@@ -156,7 +156,7 @@ TSharedPtr<FJsonObject> EFJson::DeepCopyObject(const TSharedPtr<FJsonObject>& Ob
 	}
 
 	TSharedPtr<FJsonObject> Copy = MakeShared<FJsonObject>();
-	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Object->Values)
+	for (const auto& Pair : Object->Values)
 	{
 		Copy->SetField(Pair.Key, Pair.Value.IsValid() ? DeepCopyValue(Pair.Value) : TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>()));
 	}

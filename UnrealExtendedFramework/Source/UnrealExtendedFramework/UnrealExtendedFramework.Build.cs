@@ -57,6 +57,28 @@ public static class EFUpscalerPluginDetection
 			{
 				return false;
 			}
+
+			// A plugin the .uproject keeps off this platform is not in the target either. Installed engines
+			// build Android and other non-desktop game targets in the shared environment, where a target
+			// cannot DisablePlugins, so the .uproject's lists are the only place to say it. Without this the
+			// module depends on DLSS and FSR on Android (WITH_DLSS clashes, the FSR SDK fails to compile).
+			string PlatformName = Target.Platform.ToString();
+			bool bOffThisPlatform = ProjectPlugins.Any(Plugin =>
+			{
+				string Name;
+				if (!Plugin.TryGetStringField("Name", out Name) || Name != PluginName)
+				{
+					return false;
+				}
+				string[] AllowList;
+				string[] DenyList;
+				return (Plugin.TryGetStringArrayField("PlatformAllowList", out AllowList) && !AllowList.Contains(PlatformName, StringComparer.OrdinalIgnoreCase))
+					|| (Plugin.TryGetStringArrayField("PlatformDenyList", out DenyList) && DenyList.Contains(PlatformName, StringComparer.OrdinalIgnoreCase));
+			});
+			if (bOffThisPlatform)
+			{
+				return false;
+			}
 		}
 
 		return true;

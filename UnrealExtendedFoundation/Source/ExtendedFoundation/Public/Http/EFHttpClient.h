@@ -146,7 +146,7 @@ namespace EFHttp
 	EXTENDEDFOUNDATION_API float ComputeRetryDelay(int32 RetryNumber, float BaseDelaySeconds, float RetryAfterSeconds = 0.f);
 
 	/**
-	 * True for content that is text: text/*, JSON, XML, YAML, JavaScript, form data and the +json,
+	 * True for content that is text: text/<type>, JSON, XML, YAML, JavaScript, form data and the +json,
 	 * +xml and +yaml types, any type with a charset parameter, and an empty Content-Type.
 	 */
 	EXTENDEDFOUNDATION_API bool IsTextContentType(const FString& ContentType);

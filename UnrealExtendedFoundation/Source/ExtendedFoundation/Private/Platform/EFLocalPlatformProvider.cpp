@@ -157,14 +157,14 @@ void UEFLocalPlatformProvider::LoadProfile()
 		const TSharedPtr<FJsonObject>* AchievementsJson = nullptr;
 		if (Root->TryGetObjectField(TEXT("achievements"), AchievementsJson))
 		{
-			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*AchievementsJson)->Values)
+			for (const auto& Pair : (*AchievementsJson)->Values)
 			{
 				const TSharedPtr<FJsonObject>* Entry = nullptr;
 				if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(Entry))
 				{
 					continue;
 				}
-				FAchievement& Achievement = Achievements.Add(Pair.Key);
+				FAchievement& Achievement = Achievements.Add(FString(Pair.Key));
 				(*Entry)->TryGetBoolField(TEXT("unlocked"), Achievement.bUnlocked);
 				double Progress = 0.0;
 				if ((*Entry)->TryGetNumberField(TEXT("progress"), Progress))
@@ -180,7 +180,7 @@ void UEFLocalPlatformProvider::LoadProfile()
 		const TSharedPtr<FJsonObject>* StatsJson = nullptr;
 		if (Root->TryGetObjectField(TEXT("stats"), StatsJson))
 		{
-			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*StatsJson)->Values)
+			for (const auto& Pair : (*StatsJson)->Values)
 			{
 				// Stored as text: JSON numbers lose int64 precision above 2^53.
 				int64 Value = 0;
@@ -188,7 +188,7 @@ void UEFLocalPlatformProvider::LoadProfile()
 				if (Pair.Value.IsValid() && Pair.Value->TryGetString(ValueText))
 				{
 					LexFromString(Value, *ValueText);
-					Stats.Add(Pair.Key, Value);
+					Stats.Add(FString(Pair.Key), Value);
 				}
 			}
 		}
@@ -196,14 +196,14 @@ void UEFLocalPlatformProvider::LoadProfile()
 		const TSharedPtr<FJsonObject>* BoardsJson = nullptr;
 		if (Root->TryGetObjectField(TEXT("leaderboards"), BoardsJson))
 		{
-			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*BoardsJson)->Values)
+			for (const auto& Pair : (*BoardsJson)->Values)
 			{
 				const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
 				if (!Pair.Value.IsValid() || !Pair.Value->TryGetArray(Entries))
 				{
 					continue;
 				}
-				TArray<FScore>& Scores = Leaderboards.Add(Pair.Key);
+				TArray<FScore>& Scores = Leaderboards.Add(FString(Pair.Key));
 				for (const TSharedPtr<FJsonValue>& EntryValue : *Entries)
 				{
 					const TSharedPtr<FJsonObject>* Entry = nullptr;

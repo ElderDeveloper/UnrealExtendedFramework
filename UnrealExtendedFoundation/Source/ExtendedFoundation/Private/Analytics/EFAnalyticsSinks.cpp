@@ -71,12 +71,12 @@ bool FEFAnalyticsEvent::FromJson(const TSharedPtr<FJsonObject>& Json, FEFAnalyti
 	const TSharedPtr<FJsonObject>* AttributesJson = nullptr;
 	if (Json->TryGetObjectField(TEXT("attributes"), AttributesJson))
 	{
-		for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*AttributesJson)->Values)
+		for (const auto& Pair : (*AttributesJson)->Values)
 		{
 			FString Value;
 			if (Pair.Value.IsValid() && Pair.Value->TryGetString(Value))
 			{
-				OutEvent.Attributes.Add(Pair.Key, Value);
+				OutEvent.Attributes.Add(FString(Pair.Key), Value);
 			}
 		}
 	}

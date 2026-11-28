@@ -82,7 +82,7 @@ void UEGLineOfSightComponent::RegisterAllPlayerActors(const TArray<FName>& BoneN
 {
 	if (const auto GameState = UGameplayStatics::GetGameState(this))
 	{
-		for (const auto PlayerStates : GameState->PlayerArray)
+		for (const auto& PlayerStates : GameState->PlayerArray)
 		{
 			if (PlayerStates && PlayerStates->GetPawn()) // Added null check for PlayerStates
 			{
