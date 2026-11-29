@@ -74,7 +74,8 @@ void FPerfSentinelEventRecorder::Start(const FString& InPath, double InCaptureSt
 	DestroyedTotal = 0;
 	LastChurnFlushSeconds = InCaptureStartPlatformSeconds;
 
-	Writer.Reset(IFileManager::Get().CreateFileWriter(*Path));
+	// Rows are serialized and written on PerfSentinel's writer thread; the engine callbacks below only build them.
+	Writer = FPerfSentinelSidecarFile::Open(Path);
 	if (!Writer)
 	{
 		UE_LOG(LogPerfSentinel, Warning, TEXT("EventRecorder: Cannot open event stream: %s"), *Path);

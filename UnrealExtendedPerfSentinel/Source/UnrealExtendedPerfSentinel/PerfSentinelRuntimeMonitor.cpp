@@ -36,21 +36,29 @@
 #include "Blueprint/UserWidget.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "HAL/Event.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/Runnable.h"
+#include "HAL/RunnableThread.h"
 #include "CoreGlobals.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/WorldSettings.h"
 #include "Misc/App.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 #include "Serialization/Archive.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -58,8 +66,422 @@
 #include "UObject/UObjectArray.h"
 #include "UObject/UObjectIterator.h"
 
+#include <atomic>
+
+/** A sidecar's file, shared by the game-thread FPerfSentinelSidecarFile and the writes it has queued. */
+struct FPerfSentinelSidecarStream
+{
+	FString Path;
+	TUniquePtr<IFileHandle> Handle;
+	bool bWriteFailed = false;
+};
+
+namespace PerfSentinelSidecar
+{
+/** Bytes a sidecar collects before the game thread hands them to the writer thread (about two seconds of frame rows). */
+constexpr int32 BlockBytes = 64 * 1024;
+/** Spare blocks kept for reuse, so steady appends allocate nothing. */
+constexpr int32 MaxFreeBlocks = 8;
+
+/** One queued unit of writer work: bytes or a JSON row for a stream, closing a stream, or a task. */
+struct FItem
+{
+	TSharedPtr<FPerfSentinelSidecarStream, ESPMode::ThreadSafe> Stream;
+	TArray<uint8> Bytes;
+	TSharedPtr<FJsonObject> JsonLine;
+	TUniqueFunction<void(FJsonObject&)> Finish;
+	TUniqueFunction<void()> Task;
+	bool bClose = false;
+};
+
+void WriteBytes(FPerfSentinelSidecarStream& Stream, const uint8* Data, int64 Length)
+{
+	if (!Stream.Handle || !Data || Length <= 0)
+	{
+		return;
+	}
+	if (!Stream.Handle->Write(Data, Length) && !Stream.bWriteFailed)
+	{
+		Stream.bWriteFailed = true;
+		UE_LOG(LogPerfSentinel, Warning, TEXT("PerfSentinel: Writing %s failed; later rows of this file may be missing."), *Stream.Path);
+	}
+}
+
+void WriteJsonLineNow(FPerfSentinelSidecarStream& Stream, const TSharedRef<FJsonObject>& Object, FString& Scratch)
+{
+	Scratch.Reset();
+	TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> JsonWriter =
+		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Scratch);
+	FJsonSerializer::Serialize(Object, JsonWriter);
+	Scratch.AppendChar(TEXT('\n'));
+	const FTCHARToUTF8 Utf8Line(*Scratch, Scratch.Len());
+	WriteBytes(Stream, reinterpret_cast<const uint8*>(Utf8Line.Get()), Utf8Line.Length());
+}
+
+void ProcessItem(FItem& Item, FString& Scratch)
+{
+	if (Item.Task)
+	{
+		Item.Task();
+	}
+	if (!Item.Stream)
+	{
+		return;
+	}
+	if (Item.Bytes.Num() > 0)
+	{
+		WriteBytes(*Item.Stream, Item.Bytes.GetData(), Item.Bytes.Num());
+	}
+	if (Item.JsonLine.IsValid())
+	{
+		if (Item.Finish)
+		{
+			Item.Finish(*Item.JsonLine);
+		}
+		WriteJsonLineNow(*Item.Stream, Item.JsonLine.ToSharedRef(), Scratch);
+	}
+	if (Item.bClose)
+	{
+		Item.Stream->Handle.Reset();
+	}
+}
+
+/** The one thread that serializes sidecar rows and writes every sidecar file during a capture, in queue order. */
+class FWriterThread final : public FRunnable
+{
+public:
+	FWriterThread()
+		: WorkEvent(FPlatformProcess::GetSynchEventFromPool(false))
+	{
+	}
+
+	virtual ~FWriterThread() override
+	{
+		FPlatformProcess::ReturnSynchEventToPool(WorkEvent);
+	}
+
+	bool Launch()
+	{
+		Thread.Reset(FRunnableThread::Create(this, TEXT("PerfSentinelWriter"), 256 * 1024, TPri_BelowNormal));
+		return Thread.IsValid();
+	}
+
+	/** Writes what is queued, joins the thread, then writes anything queued after the thread's last look. */
+	void Shutdown()
+	{
+		bStopping.store(true);
+		WorkEvent->Trigger();
+		if (Thread)
+		{
+			Thread->WaitForCompletion();
+			Thread.Reset();
+		}
+		ProcessQueued();
+	}
+
+	void Push(FItem&& Item)
+	{
+		{
+			FScopeLock Lock(&Mutex);
+			Queue.Add(MoveTemp(Item));
+		}
+		WorkEvent->Trigger();
+	}
+
+	void TakeBlock(TArray<uint8>& OutBlock)
+	{
+		{
+			FScopeLock Lock(&Mutex);
+			if (FreeBlocks.Num() > 0)
+			{
+				OutBlock = FreeBlocks.Pop(EAllowShrinking::No);
+				return;
+			}
+		}
+		OutBlock.Reserve(BlockBytes);
+	}
+
+	virtual uint32 Run() override
+	{
+		while (true)
+		{
+			if (!ProcessQueued())
+			{
+				if (bStopping.load())
+				{
+					break;
+				}
+				WorkEvent->Wait(100);
+			}
+		}
+		return 0;
+	}
+
+private:
+	/** Writes everything queued so far; false when nothing was queued. Runs on one thread at a time. */
+	bool ProcessQueued()
+	{
+		{
+			FScopeLock Lock(&Mutex);
+			Swap(Queue, Working);
+		}
+		if (Working.Num() == 0)
+		{
+			return false;
+		}
+		{
+			// Disk waits land here, on the writer thread, instead of in the game thread's frame.
+			TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_WriteSidecars);
+			for (FItem& Item : Working)
+			{
+				ProcessItem(Item, Scratch);
+			}
+		}
+		{
+			FScopeLock Lock(&Mutex);
+			for (FItem& Item : Working)
+			{
+				if (Item.Bytes.Max() >= BlockBytes && FreeBlocks.Num() < MaxFreeBlocks)
+				{
+					Item.Bytes.Reset();
+					FreeBlocks.Add(MoveTemp(Item.Bytes));
+				}
+			}
+		}
+		// Rows are released here, outside the lock the game thread queues under.
+		Working.Reset();
+		return true;
+	}
+
+	FCriticalSection Mutex;
+	TArray<FItem> Queue;
+	TArray<FItem> Working;
+	TArray<TArray<uint8>> FreeBlocks;
+	FString Scratch;
+	FEvent* WorkEvent = nullptr;
+	TUniquePtr<FRunnableThread> Thread;
+	std::atomic<bool> bStopping { false };
+};
+
+/** Created and destroyed on the game thread; every sidecar call comes from the game thread. */
+FWriterThread* GWriter = nullptr;
+}
+
+TUniquePtr<FPerfSentinelSidecarFile> FPerfSentinelSidecarFile::Open(const FString& InPath)
+{
+	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
+	PlatformFile.CreateDirectoryTree(*FPaths::GetPath(InPath));
+	// Readable while open, so a capture's rows can be followed live.
+	IFileHandle* Handle = PlatformFile.OpenWrite(*InPath, false, true);
+	if (!Handle)
+	{
+		return nullptr;
+	}
+	TUniquePtr<FPerfSentinelSidecarFile> File(new FPerfSentinelSidecarFile());
+	File->Path = InPath;
+	File->Stream = MakeShared<FPerfSentinelSidecarStream, ESPMode::ThreadSafe>();
+	File->Stream->Path = InPath;
+	File->Stream->Handle.Reset(Handle);
+	return File;
+}
+
+FPerfSentinelSidecarFile::~FPerfSentinelSidecarFile()
+{
+	if (!Stream)
+	{
+		return;
+	}
+	HandOverBlock();
+	if (PerfSentinelSidecar::GWriter)
+	{
+		PerfSentinelSidecar::FItem Item;
+		Item.Stream = Stream;
+		Item.bClose = true;
+		PerfSentinelSidecar::GWriter->Push(MoveTemp(Item));
+	}
+	else
+	{
+		Stream->Handle.Reset();
+	}
+	Stream.Reset();
+}
+
+void FPerfSentinelSidecarFile::Append(const ANSICHAR* Data, int32 Length)
+{
+	if (!Stream || !Data || Length <= 0)
+	{
+		return;
+	}
+	if (!PerfSentinelSidecar::GWriter)
+	{
+		HandOverBlock();
+		PerfSentinelSidecar::WriteBytes(*Stream, reinterpret_cast<const uint8*>(Data), Length);
+		return;
+	}
+	if (Block.Num() > 0 && Block.Num() + Length > PerfSentinelSidecar::BlockBytes)
+	{
+		HandOverBlock();
+	}
+	if (Block.Max() == 0)
+	{
+		PerfSentinelSidecar::GWriter->TakeBlock(Block);
+	}
+	Block.Append(reinterpret_cast<const uint8*>(Data), Length);
+}
+
+void FPerfSentinelSidecarFile::AppendJsonLine(const TSharedRef<FJsonObject>& Object, TUniqueFunction<void(FJsonObject&)>&& Finish)
+{
+	if (!Stream)
+	{
+		return;
+	}
+	// Bytes appended before this row are handed over first, so the file keeps the order rows were added in.
+	HandOverBlock();
+	if (!PerfSentinelSidecar::GWriter)
+	{
+		if (Finish)
+		{
+			Finish(*Object);
+		}
+		FString Scratch;
+		PerfSentinelSidecar::WriteJsonLineNow(*Stream, Object, Scratch);
+		return;
+	}
+	PerfSentinelSidecar::FItem Item;
+	Item.Stream = Stream;
+	Item.JsonLine = Object;
+	Item.Finish = MoveTemp(Finish);
+	PerfSentinelSidecar::GWriter->Push(MoveTemp(Item));
+}
+
+void FPerfSentinelSidecarFile::Flush()
+{
+	HandOverBlock();
+}
+
+void FPerfSentinelSidecarFile::HandOverBlock()
+{
+	if (!Stream || Block.Num() == 0)
+	{
+		return;
+	}
+	if (!PerfSentinelSidecar::GWriter)
+	{
+		PerfSentinelSidecar::WriteBytes(*Stream, Block.GetData(), Block.Num());
+		Block.Reset();
+		return;
+	}
+	PerfSentinelSidecar::FItem Item;
+	Item.Stream = Stream;
+	Item.Bytes = MoveTemp(Block);
+	PerfSentinelSidecar::GWriter->Push(MoveTemp(Item));
+	// Empty with no storage: the next Append takes a recycled block from the writer.
+	Block.Empty();
+}
+
+void FPerfSentinelSidecarFile::StartWriter()
+{
+	if (PerfSentinelSidecar::GWriter || !FPlatformProcess::SupportsMultithreading())
+	{
+		return;
+	}
+	PerfSentinelSidecar::FWriterThread* Writer = new PerfSentinelSidecar::FWriterThread();
+	if (!Writer->Launch())
+	{
+		delete Writer;
+		UE_LOG(LogPerfSentinel, Warning, TEXT("PerfSentinel: The sidecar writer thread did not start; sidecar files are written on the game thread."));
+		return;
+	}
+	PerfSentinelSidecar::GWriter = Writer;
+}
+
+void FPerfSentinelSidecarFile::StopWriter()
+{
+	PerfSentinelSidecar::FWriterThread* Writer = PerfSentinelSidecar::GWriter;
+	if (!Writer)
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_StopWriter);
+	Writer->Shutdown();
+	PerfSentinelSidecar::GWriter = nullptr;
+	delete Writer;
+}
+
+void FPerfSentinelSidecarFile::WriteJsonFile(const FString& Path, const TSharedRef<FJsonObject>& Object)
+{
+	RunOnWriter([Path, Object]()
+	{
+		FString OutputString;
+		TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer =
+			TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutputString);
+		FJsonSerializer::Serialize(Object, Writer);
+		FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(Path));
+		if (!FFileHelper::SaveStringToFile(OutputString, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+		{
+			UE_LOG(LogPerfSentinel, Warning, TEXT("PerfSentinel: Failed to write %s"), *Path);
+		}
+	});
+}
+
+void FPerfSentinelSidecarFile::RunOnWriter(TUniqueFunction<void()>&& Task)
+{
+	if (!Task)
+	{
+		return;
+	}
+	if (!PerfSentinelSidecar::GWriter)
+	{
+		Task();
+		return;
+	}
+	PerfSentinelSidecar::FItem Item;
+	Item.Task = MoveTemp(Task);
+	PerfSentinelSidecar::GWriter->Push(MoveTemp(Item));
+}
+
 namespace
 {
+/** Game-thread time one frame may spend on the world census before it continues next frame. */
+constexpr double WorldCensusSliceSeconds = 0.0002;
+
+/** The next time on a fixed grid after NowSeconds, so a periodic row keeps its phase even after a long frame. */
+double AdvanceSchedule(double DueSeconds, double IntervalSeconds, double NowSeconds)
+{
+	const double Interval = FMath::Max(0.1, IntervalSeconds);
+	const double Steps = FMath::FloorToDouble(FMath::Max(0.0, NowSeconds - DueSeconds) / Interval) + 1.0;
+	return DueSeconds + Steps * Interval;
+}
+
+/** The levels TActorIterator visits by default (EActorIteratorFlags::OnlyActiveLevels), so counts match earlier captures. */
+bool IsIteratedLevel(const ULevel* Level)
+{
+	const bool bVisibleOrAssociating = (Level->bIsVisible && !Level->bIsBeingRemoved) || Level->bIsAssociatingLevel || Level->bIsDisassociatingLevel;
+	const FLevelCollection* const LevelCollection = Level->GetCachedLevelCollection();
+	const FLevelCollection* const ActiveCollection = Level->OwningWorld ? Level->OwningWorld->GetActiveLevelCollection() : nullptr;
+	const bool bInTickingCollection = !ActiveCollection || LevelCollection == ActiveCollection;
+	const bool bStaticOrNoCollection = !LevelCollection || LevelCollection->GetType() == ELevelCollectionType::StaticLevels;
+	return bVisibleOrAssociating && (bInTickingCollection || bStaticOrNoCollection);
+}
+
+/** Writes the TopN largest counts as [{class, count}] (runs on the writer thread). */
+void SetTopClassesField(FJsonObject& Row, const TCHAR* FieldName, const TMap<FName, int32>& Counts, int32 TopN)
+{
+	TArray<TPair<FName, int32>> Sorted = Counts.Array();
+	Sorted.Sort([](const TPair<FName, int32>& A, const TPair<FName, int32>& B) { return A.Value > B.Value; });
+	TArray<TSharedPtr<FJsonValue>> Values;
+	const int32 Num = FMath::Min(TopN, Sorted.Num());
+	Values.Reserve(Num);
+	for (int32 Index = 0; Index < Num; ++Index)
+	{
+		TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+		Entry->SetStringField(TEXT("class"), Sorted[Index].Key.ToString());
+		Entry->SetNumberField(TEXT("count"), Sorted[Index].Value);
+		Values.Add(MakeShared<FJsonValueObject>(Entry));
+	}
+	Row.SetArrayField(FieldName, Values);
+}
+
 UWorld* GetPerfSentinelWorld()
 {
 	if (!GEngine)
@@ -313,15 +735,10 @@ void AddCaptureSettingsFields(const TSharedRef<FJsonObject>& Root)
 	Root->SetBoolField(TEXT("is_editor"), GIsEditor);
 }
 
+/** Serialized and written on the writer thread during a capture; the caller must not change Object afterwards. */
 void WriteJsonObjectToFile(const FString& Path, const TSharedRef<FJsonObject>& Object)
 {
-	FString OutputString;
-	TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer =
-		TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutputString);
-	FJsonSerializer::Serialize(Object, Writer);
-
-	FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(Path));
-	FFileHelper::SaveStringToFile(OutputString, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	FPerfSentinelSidecarFile::WriteJsonFile(Path, Object);
 }
 
 FString SlateVisibilityToString(ESlateVisibility Visibility)
@@ -334,10 +751,73 @@ FString SlateVisibilityToString(ESlateVisibility Visibility)
 }
 }
 
+/**
+ * Actor, component and (on the slower leak-snapshot cadence) UObject class counts, gathered a fraction of a millisecond per
+ * frame. Walking every actor and component in one frame cost 1.4-3.8 ms each second (and the UObject class walk 5-16 ms every
+ * thirty seconds) on the game thread. Counter rows report the last completed pass, at most about one interval old.
+ */
+struct FPerfSentinelRuntimeMonitor::FWorldCensus
+{
+	struct FCounts
+	{
+		int32 Actors = 0;
+		int32 TickingActors = 0;
+		int32 Components = 0;
+		int32 TickingComponents = 0;
+		int32 PrimitiveComponents = 0;
+		TMap<FName, int32> ActorClasses;
+		TMap<FName, int32> ComponentClasses;
+		TMap<FName, int32> ObjectClasses;
+		bool bClassBreakdown = false;
+		double StartedSeconds = 0.0;
+		double CompletedSeconds = 0.0;
+		/** Game-thread time the pass took, summed over its frames, and its largest single-frame slice. */
+		double WorkMs = 0.0;
+		double MaxSliceMs = 0.0;
+		int32 Frames = 0;
+
+		void Restart(bool bWithClassBreakdown, double NowSeconds)
+		{
+			Actors = TickingActors = Components = TickingComponents = PrimitiveComponents = 0;
+			ActorClasses.Reset();
+			ComponentClasses.Reset();
+			ObjectClasses.Reset();
+			bClassBreakdown = bWithClassBreakdown;
+			StartedSeconds = NowSeconds;
+			CompletedSeconds = 0.0;
+			WorkMs = 0.0;
+			MaxSliceMs = 0.0;
+			Frames = 0;
+		}
+	};
+
+	enum class EPhase : uint8
+	{
+		Idle,
+		Actors,
+		Objects
+	};
+
+	FCounts Pending;
+	FCounts Latest;
+	bool bLatestValid = false;
+	/** The latest pass's class breakdown is already in a counter row (or the pass had none). */
+	bool bLatestBreakdownWritten = true;
+	TWeakObjectPtr<UWorld> World;
+	EPhase Phase = EPhase::Idle;
+	int32 LevelIndex = 0;
+	int32 ActorIndex = 0;
+	int32 ObjectIndex = 0;
+	double NextPassSeconds = 0.0;
+	/** Passes dropped because the game world changed under them. */
+	int32 AbandonedPasses = 0;
+};
+
 FPerfSentinelRuntimeMonitor::FPerfSentinelRuntimeMonitor()
 {
 	NetworkSampler = MakeUnique<FPerfSentinelNetworkSampler>();
 	EventRecorder = MakeUnique<FPerfSentinelEventRecorder>();
+	Census = MakeUnique<FWorldCensus>();
 }
 
 FString FPerfSentinelRuntimeMonitor::GetEventsPath() const
@@ -407,18 +887,19 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	FPaths::NormalizeFilename(GameStatsPath);
 
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
+	// From here until Deactivate, sidecar rows are serialized and written on the writer thread.
+	FPerfSentinelSidecarFile::StartWriter();
 	FPerfSentinelCollectorRegistry::Get().InitializeBuiltins();
 	FPerfSentinelCollectorRegistry::Get().ResetCapture();
-	TelemetryWriter.Reset(IFileManager::Get().CreateFileWriter(*TelemetryEventsPath));
+	TelemetryWriter = FPerfSentinelSidecarFile::Open(TelemetryEventsPath);
 	if (!TelemetryWriter) { UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Cannot open telemetry stream: %s"), *TelemetryEventsPath); }
 	TelemetryCursor = 0;
 	// Rows the history dropped before this capture are not this capture's loss: report only drops after activation.
 	TelemetryDroppedAtStart = FPerfSentinelTelemetry::Get().GetUnreadDroppedRows();
 	LastTelemetryDroppedRows = TelemetryDroppedAtStart;
-	LastCollectorSampleSeconds = -TNumericLimits<double>::Max();
 	if (Settings && Settings->bCollectFrameSamples)
 	{
-		FrameSamplesWriter.Reset(IFileManager::Get().CreateFileWriter(*FrameSamplesPath));
+		FrameSamplesWriter = FPerfSentinelSidecarFile::Open(FrameSamplesPath);
 		if (!FrameSamplesWriter)
 		{
 			UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Failed to open frame sample stream: %s"), *FrameSamplesPath);
@@ -426,7 +907,7 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	}
 	if (Settings && Settings->bCollectRuntimeCounters)
 	{
-		RuntimeCountersWriter.Reset(IFileManager::Get().CreateFileWriter(*RuntimeCountersPath));
+		RuntimeCountersWriter = FPerfSentinelSidecarFile::Open(RuntimeCountersPath);
 		if (!RuntimeCountersWriter)
 		{
 			UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Failed to open runtime counter stream: %s"), *RuntimeCountersPath);
@@ -435,11 +916,10 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 
 	if (Settings && Settings->bCollectNetworkSamples)
 	{
-		NetworkSamplesWriter.Reset(IFileManager::Get().CreateFileWriter(*NetworkSamplesPath));
+		NetworkSamplesWriter = FPerfSentinelSidecarFile::Open(NetworkSamplesPath);
 		if (!NetworkSamplesWriter) { UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Cannot open network sample stream: %s"), *NetworkSamplesPath); }
 	}
 	NetworkSampler->Reset();
-	LastNetworkSampleSeconds = -TNumericLimits<double>::Max();
 
 	SpikeSnapshots.Reset();
 	FrameSampleBuffer.Reset();
@@ -450,15 +930,19 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	LastSpikeEventTimeSeconds = -TNumericLimits<double>::Max();
 	SuppressedSpikeCount = 0;
 	WorstSuppressedFrameMs = 0.0f;
-	LastRuntimeCounterTimeSeconds = -TNumericLimits<double>::Max();
-	LastLeakSnapshotTimeSeconds = -TNumericLimits<double>::Max();
 	CaptureStartPlatformSeconds = FPlatformTime::Seconds();
-	// The first per-class snapshot walks every UObject (~17 ms in the editor). Take it two seconds in, not on the
-	// first frame, so it does not pile onto the trace start-up frames.
+	// The first per-class snapshot walks every UObject. Start it two seconds in, not on the first frame, so it does not
+	// pile onto the trace start-up frames (it is time-sliced across frames as well).
 	LastLeakSnapshotTimeSeconds = CaptureStartPlatformSeconds - (Settings ? FMath::Max(0.5, static_cast<double>(Settings->LeakSnapshotIntervalSeconds)) : 30.0) + 2.0;
+	// Counter rows at the interval's start, network samples a quarter and collector snapshots half an interval later.
+	NextRuntimeCounterSeconds = CaptureStartPlatformSeconds;
+	NextNetworkSampleSeconds = CaptureStartPlatformSeconds + 0.25 * (Settings ? FMath::Max(0.1, static_cast<double>(Settings->NetworkSampleIntervalSeconds)) : 1.0);
+	NextCollectorSampleSeconds = CaptureStartPlatformSeconds + 0.5 * (Settings ? FMath::Max(0.1, static_cast<double>(Settings->CollectorIntervalSeconds)) : 1.0);
+	LastFrameSamplesHandOverSeconds = CaptureStartPlatformSeconds;
+	*Census = FWorldCensus();
 	GarbageCollectionCount = 0;
 	LastGarbageCollectPlatformSeconds = -1.0;
-	bSkipNextFrameSample = true;
+	FrameSamplesToSkip = 2;
 	bUnfocused = false;
 	UnfocusedStartSeconds = 0.0;
 	UnfocusedTotalSeconds = 0.0;
@@ -484,6 +968,13 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	if (Settings && Settings->bCaptureScreenshotOnSpike && Settings->bAsyncScreenshotCompression && GEngine && GEngine->GameViewport)
 	{
 		ScreenshotCapturedHandle = UGameViewportClient::OnScreenshotCaptured().AddRaw(this, &FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured);
+	}
+
+	// One whole pass now, in the frame that starts the capture (the analysis leaves that frame out), so the first counter row
+	// already has world counts; later passes are time-sliced.
+	if (Settings)
+	{
+		StepWorldCensus(*Settings, CaptureStartPlatformSeconds, true);
 	}
 
 	WriteRuntimeContext();
@@ -549,6 +1040,8 @@ void FPerfSentinelRuntimeMonitor::Deactivate()
 	NetworkSamplesWriter.Reset();
 	TelemetryWriter.Reset();
 	NetworkSampler->Reset();
+	// Every sidecar is complete on disk once this returns. The trace has already stopped, so the wait is outside the capture.
+	FPerfSentinelSidecarFile::StopWriter();
 	bActive = false;
 }
 
@@ -576,25 +1069,31 @@ void FPerfSentinelRuntimeMonitor::HandleEndFrame()
 		return;
 	}
 
+	// UE 5.6 does not scope FCoreDelegates::OnEndFrame, so without this every PerfSentinel cost (and any wait inside it) showed
+	// in the trace as unscoped time directly under FEngineLoop::Tick.
+	TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_EndFrame);
 	const float FrameTimeMs = FApp::GetDeltaTime() * 1000.0f;
-	UpdateFocusState(FPlatformTime::Seconds());
+	const double NowSeconds = FPlatformTime::Seconds();
+	UpdateFocusState(NowSeconds);
 	if (EventRecorder && EventRecorder->IsRecording())
 	{
-		EventRecorder->Tick(GetPerfSentinelWorld(), FPlatformTime::Seconds());
+		EventRecorder->Tick(GetPerfSentinelWorld(), NowSeconds);
 	}
-	if (bSkipNextFrameSample)
+	StepWorldCensus(*Settings, NowSeconds);
+	if (FrameSamplesToSkip > 0)
 	{
-		bSkipNextFrameSample = false;
+		--FrameSamplesToSkip;
 	}
 	else
 	{
 		RecordFrameSample(*Settings);
 	}
-	if (FPlatformTime::Seconds() - LastCollectorSampleSeconds >= FMath::Max(0.1, static_cast<double>(Settings->CollectorIntervalSeconds)))
+	if (NowSeconds >= NextCollectorSampleSeconds)
 	{
-		const double CollectorSeconds = FPlatformTime::Seconds();
-		FPerfSentinelTelemetry::Get().Record(FPerfSentinelCollectorRegistry::Get().Sample(CollectorSeconds, *Settings));
-		LastCollectorSampleSeconds = CollectorSeconds;
+		// The due time, not the frame's time, keeps each collector's own cadence check on the same fixed grid.
+		const double DueSeconds = NextCollectorSampleSeconds;
+		FPerfSentinelTelemetry::Get().Record(FPerfSentinelCollectorRegistry::Get().Sample(DueSeconds, *Settings));
+		NextCollectorSampleSeconds = AdvanceSchedule(DueSeconds, Settings->CollectorIntervalSeconds, NowSeconds);
 	}
 	FlushTelemetry(false);
 	FlushSpikeWindows(false);
@@ -669,24 +1168,31 @@ void FPerfSentinelRuntimeMonitor::RecordFrameSample(const UPerfSentinelSettings&
 	if (Settings.bWriteSpikeWindows)
 	{
 		FrameSampleBuffer.Add(Sample);
-		PruneFrameSampleBuffer(Sample.PlatformSeconds, Settings.SpikeWindowPreSeconds + Settings.SpikeWindowPostSeconds + 1.0f);
+		// Trim about once a second rather than every frame: each trim shifts the whole buffer.
+		const float RetentionSeconds = Settings.SpikeWindowPreSeconds + Settings.SpikeWindowPostSeconds + 1.0f;
+		if (Sample.PlatformSeconds - FrameSampleBuffer[0].PlatformSeconds > FMath::Max(0.0f, RetentionSeconds) + 1.0)
+		{
+			PruneFrameSampleBuffer(Sample.PlatformSeconds, RetentionSeconds);
+		}
 	}
 
-	if (Settings.bCollectNetworkSamples && NetworkSamplesWriter
-		&& Sample.PlatformSeconds - LastNetworkSampleSeconds >= FMath::Max(0.1, static_cast<double>(Settings.NetworkSampleIntervalSeconds)))
+	if (Settings.bCollectNetworkSamples && NetworkSamplesWriter && Sample.PlatformSeconds >= NextNetworkSampleSeconds)
 	{
 		AppendNetworkSample(Sample, Settings);
-		LastNetworkSampleSeconds = Sample.PlatformSeconds;
+		NextNetworkSampleSeconds = AdvanceSchedule(NextNetworkSampleSeconds, Settings.NetworkSampleIntervalSeconds, Sample.PlatformSeconds);
 	}
 
-	if (Settings.bCollectRuntimeCounters)
+	if (Settings.bCollectRuntimeCounters && Sample.PlatformSeconds >= NextRuntimeCounterSeconds)
 	{
-		const double IntervalSeconds = FMath::Max(0.1, static_cast<double>(Settings.RuntimeCounterIntervalSeconds));
-		if ((Sample.PlatformSeconds - LastRuntimeCounterTimeSeconds) >= IntervalSeconds)
-		{
-			AppendRuntimeCounters(Sample);
-			LastRuntimeCounterTimeSeconds = Sample.PlatformSeconds;
-		}
+		AppendRuntimeCounters(Sample);
+		NextRuntimeCounterSeconds = AdvanceSchedule(NextRuntimeCounterSeconds, Settings.RuntimeCounterIntervalSeconds, Sample.PlatformSeconds);
+	}
+
+	// Frame rows reach the writer thread at least once a second, so a crash loses at most about a second of them.
+	if (FrameSamplesWriter && Sample.PlatformSeconds - LastFrameSamplesHandOverSeconds >= 1.0)
+	{
+		FrameSamplesWriter->Flush();
+		LastFrameSamplesHandOverSeconds = Sample.PlatformSeconds;
 	}
 }
 
@@ -699,14 +1205,304 @@ void FPerfSentinelRuntimeMonitor::FillThreadTimings(FFrameSample& Sample)
 	Sample.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
 }
 
-void FPerfSentinelRuntimeMonitor::AppendFrameSample(const FFrameSample& Sample) const
+void FPerfSentinelRuntimeMonitor::AppendFrameSample(const FFrameSample& Sample)
 {
 	if (!FrameSamplesWriter)
 	{
 		return;
 	}
 
-	WriteJsonLine(FrameSamplesWriter.Get(), BuildFrameSampleObject(Sample));
+	// One row a frame: formatted on the stack and copied into the sidecar's block, no JSON object and no heap allocation.
+	ANSICHAR Line[768];
+	const int32 Length = FormatFrameSampleLine(Line, UE_ARRAY_COUNT(Line), Sample);
+	if (Length > 0)
+	{
+		FrameSamplesWriter->Append(Line, Length);
+	}
+}
+
+int32 FPerfSentinelRuntimeMonitor::FormatFrameSampleLine(ANSICHAR* Out, int32 Capacity, const FFrameSample& Sample, int64 SpikeFrameNumber)
+{
+	if (!Out || Capacity <= 0)
+	{
+		return 0;
+	}
+	// JSON has no NaN or infinity; -1 is what the samples already use for "not measured".
+	auto Finite = [](double Value) { return FMath::IsFinite(Value) ? Value : -1.0; };
+	// Snprintf returns -1 when the text does not fit; keep -1 once any part failed.
+	auto Advance = [](int32 Length, int32 Written) { return (Length < 0 || Written < 0) ? -1 : Length + Written; };
+
+	int32 Year = 0;
+	int32 Month = 0;
+	int32 Day = 0;
+	Sample.Timestamp.GetDate(Year, Month, Day);
+	// Same fields and ISO-8601 timestamp as the JSON objects this replaced; numbers keep float/double round-trip precision.
+	int32 Length = FCStringAnsi::Snprintf(Out, Capacity,
+		"{\"timestamp\":\"%04d-%02d-%02dT%02d:%02d:%02d.%03dZ\",\"source\":\"runtime_monitor\",\"platform_seconds\":%.17g,\"app_seconds\":%.17g,"
+		"\"frame_number\":%lld,\"frame_time_ms\":%.9g,\"delta_seconds\":%.9g,\"game_thread_ms\":%.9g,\"render_thread_ms\":%.9g,"
+		"\"rhi_thread_ms\":%.9g,\"gpu_ms\":%.9g,\"idle_ms\":%.9g",
+		Year, Month, Day, Sample.Timestamp.GetHour(), Sample.Timestamp.GetMinute(), Sample.Timestamp.GetSecond(), Sample.Timestamp.GetMillisecond(),
+		Finite(Sample.PlatformSeconds), Finite(Sample.AppSeconds), static_cast<long long>(Sample.FrameNumber),
+		Finite(Sample.FrameTimeMs), Finite(static_cast<double>(Sample.FrameTimeMs) / 1000.0), Finite(Sample.GameThreadMs),
+		Finite(Sample.RenderThreadMs), Finite(Sample.RhiThreadMs), Finite(Sample.GpuMs), Finite(Sample.IdleMs));
+	if (Length >= 0 && Sample.DrawCalls >= 0)
+	{
+		Length = Advance(Length, FCStringAnsi::Snprintf(Out + Length, Capacity - Length, ",\"draw_calls\":%d", Sample.DrawCalls));
+	}
+	if (Length >= 0 && Sample.PrimitivesDrawn >= 0)
+	{
+		Length = Advance(Length, FCStringAnsi::Snprintf(Out + Length, Capacity - Length, ",\"primitives\":%d", Sample.PrimitivesDrawn));
+	}
+	if (Length >= 0 && SpikeFrameNumber >= 0)
+	{
+		Length = Advance(Length, FCStringAnsi::Snprintf(Out + Length, Capacity - Length, ",\"spike_frame_number\":%lld", static_cast<long long>(SpikeFrameNumber)));
+	}
+	if (Length >= 0)
+	{
+		Length = Advance(Length, FCStringAnsi::Snprintf(Out + Length, Capacity - Length, ",\"app_foreground\":%s}\n", Sample.bForeground ? "true" : "false"));
+	}
+	return Length > 0 ? Length : 0;
+}
+
+void FPerfSentinelRuntimeMonitor::StepWorldCensus(const UPerfSentinelSettings& Settings, double NowSeconds, bool bUnbounded)
+{
+	if (!Census || !Settings.bCollectRuntimeCounters || Settings.CaptureProfile == EPerfSentinelCaptureProfile::LightweightBaseline)
+	{
+		return;
+	}
+
+	FWorldCensus& State = *Census;
+	UWorld* World = GetPerfSentinelWorld();
+	if (State.Phase == FWorldCensus::EPhase::Idle)
+	{
+		if (!World || NowSeconds < State.NextPassSeconds)
+		{
+			return;
+		}
+		const double LeakIntervalSeconds = FMath::Max(0.5, static_cast<double>(Settings.LeakSnapshotIntervalSeconds));
+		const bool bClassBreakdown = !bUnbounded && Settings.bCollectPerClassBreakdown && NowSeconds - LastLeakSnapshotTimeSeconds >= LeakIntervalSeconds;
+		if (bClassBreakdown)
+		{
+			LastLeakSnapshotTimeSeconds = NowSeconds;
+		}
+		State.Pending.Restart(bClassBreakdown, NowSeconds);
+		State.World = World;
+		State.Phase = FWorldCensus::EPhase::Actors;
+		State.LevelIndex = 0;
+		State.ActorIndex = 0;
+		State.ObjectIndex = 0;
+		State.NextPassSeconds = NowSeconds + FMath::Max(0.1, static_cast<double>(Settings.RuntimeCounterIntervalSeconds));
+	}
+	else if (!World || State.World.Get() != World)
+	{
+		// The game world changed under the pass (travel, end of play); its partial counts would mix two worlds.
+		State.Phase = FWorldCensus::EPhase::Idle;
+		++State.AbandonedPasses;
+		return;
+	}
+
+	TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_WorldCensus);
+	const double SliceStarted = FPlatformTime::Seconds();
+	const double Deadline = bUnbounded ? TNumericLimits<double>::Max() : SliceStarted + WorldCensusSliceSeconds;
+	FWorldCensus::FCounts& Counts = State.Pending;
+	bool bOutOfTime = false;
+
+	if (State.Phase == FWorldCensus::EPhase::Actors)
+	{
+		// Level actor arrays, read by index, so the walk can stop at the time budget and resume next frame. Components are
+		// counted through their actors; a TObjectIterator<UActorComponent> walk visits every UObject in the process.
+		const TArray<ULevel*>& Levels = World->GetLevels();
+		while (!bOutOfTime && State.LevelIndex < Levels.Num())
+		{
+			const ULevel* Level = Levels[State.LevelIndex];
+			if (!Level || !IsIteratedLevel(Level))
+			{
+				++State.LevelIndex;
+				State.ActorIndex = 0;
+				continue;
+			}
+			const bool bPersistentLevel = Level == World->PersistentLevel;
+			while (State.ActorIndex < Level->Actors.Num())
+			{
+				const AActor* Actor = Level->Actors[State.ActorIndex++];
+				// Like TActorIterator: live actors only, and only the persistent level's world settings.
+				if (IsValid(Actor) && (bPersistentLevel || !Actor->IsA<AWorldSettings>()))
+				{
+					++Counts.Actors;
+					Counts.TickingActors += Actor->IsActorTickEnabled() ? 1 : 0;
+					if (Counts.bClassBreakdown)
+					{
+						++Counts.ActorClasses.FindOrAdd(Actor->GetClass()->GetFName());
+					}
+					for (const UActorComponent* Component : Actor->GetComponents())
+					{
+						if (!Component)
+						{
+							continue;
+						}
+						++Counts.Components;
+						Counts.TickingComponents += Component->IsComponentTickEnabled() ? 1 : 0;
+						Counts.PrimitiveComponents += Component->IsA<UPrimitiveComponent>() ? 1 : 0;
+						if (Counts.bClassBreakdown)
+						{
+							++Counts.ComponentClasses.FindOrAdd(Component->GetClass()->GetFName());
+						}
+					}
+				}
+				if ((State.ActorIndex & 31) == 0 && FPlatformTime::Seconds() >= Deadline)
+				{
+					bOutOfTime = true;
+					break;
+				}
+			}
+			if (!bOutOfTime)
+			{
+				++State.LevelIndex;
+				State.ActorIndex = 0;
+			}
+		}
+		if (!bOutOfTime)
+		{
+			State.Phase = Counts.bClassBreakdown ? FWorldCensus::EPhase::Objects : FWorldCensus::EPhase::Idle;
+		}
+	}
+
+	if (!bOutOfTime && State.Phase == FWorldCensus::EPhase::Objects)
+	{
+		// The global object array by index, with the exclusions TObjectIterator<UObject> applies. The array lock is held for
+		// one slice only, never across frames.
+		const EInternalObjectFlags ExcludedFlags = GetObjectIteratorDefaultInternalExclusionFlags(EInternalObjectFlags::None);
+		GUObjectArray.LockInternalArray();
+		const int32 NumObjects = GUObjectArray.GetObjectArrayNum();
+		while (State.ObjectIndex < NumObjects)
+		{
+			FUObjectItem* Item = GUObjectArray.IndexToObject(State.ObjectIndex++);
+			const UObject* Object = Item ? static_cast<const UObject*>(Item->GetObject()) : nullptr;
+			if (Object && !Item->HasAnyFlags(ExcludedFlags) && !Object->HasAnyFlags(RF_ClassDefaultObject))
+			{
+				if (const UClass* Class = Object->GetClass())
+				{
+					++Counts.ObjectClasses.FindOrAdd(Class->GetFName());
+				}
+			}
+			if ((State.ObjectIndex & 255) == 0 && FPlatformTime::Seconds() >= Deadline)
+			{
+				bOutOfTime = true;
+				break;
+			}
+		}
+		GUObjectArray.UnlockInternalArray();
+		if (!bOutOfTime)
+		{
+			State.Phase = FWorldCensus::EPhase::Idle;
+		}
+	}
+
+	const double SliceMs = (FPlatformTime::Seconds() - SliceStarted) * 1000.0;
+	Counts.WorkMs += SliceMs;
+	Counts.MaxSliceMs = FMath::Max(Counts.MaxSliceMs, SliceMs);
+	++Counts.Frames;
+	if (State.Phase == FWorldCensus::EPhase::Idle)
+	{
+		Counts.CompletedSeconds = NowSeconds;
+		Swap(State.Latest, State.Pending);
+		State.bLatestValid = true;
+		State.bLatestBreakdownWritten = !State.Latest.bClassBreakdown;
+	}
+}
+
+void FPerfSentinelRuntimeMonitor::AddWorldCensusFields(const UWorld* World, const TSharedRef<FJsonObject>& Root, TUniqueFunction<void(FJsonObject&)>& OutFinish)
+{
+	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
+	if (Settings && Settings->CaptureProfile == EPerfSentinelCaptureProfile::LightweightBaseline)
+	{
+		Root->SetStringField(TEXT("world_inventory_status"), TEXT("disabled_by_profile"));
+		if (World)
+		{
+			Root->SetNumberField(TEXT("streaming_levels_configured"), World->GetStreamingLevels().Num());
+			Root->SetNumberField(TEXT("streaming_levels_loading"), World->GetNumStreamingLevelsBeingLoaded());
+		}
+		return;
+	}
+
+	int32 LoadedStreamingLevelCount = 0;
+	int32 VisibleStreamingLevelCount = 0;
+	if (World)
+	{
+		for (const ULevelStreaming* StreamingLevel : World->GetStreamingLevels())
+		{
+			if (StreamingLevel)
+			{
+				LoadedStreamingLevelCount += StreamingLevel->IsLevelLoaded() ? 1 : 0;
+				VisibleStreamingLevelCount += StreamingLevel->IsLevelVisible() ? 1 : 0;
+			}
+		}
+	}
+	// Live slots in the global object array: O(1), where counting with TObjectIterator walks every object.
+	Root->SetNumberField(TEXT("uobject_count"), GUObjectArray.GetObjectArrayNumMinusAvailable());
+	Root->SetStringField(TEXT("uobject_count_source"), TEXT("object_array_live_slots"));
+	Root->SetNumberField(TEXT("loaded_streaming_level_count"), LoadedStreamingLevelCount);
+	Root->SetNumberField(TEXT("visible_streaming_level_count"), VisibleStreamingLevelCount);
+
+	FWorldCensus& State = *Census;
+	if (!State.bLatestValid)
+	{
+		Root->SetStringField(TEXT("world_inventory_status"), TEXT("pending_first_pass"));
+		return;
+	}
+	const FWorldCensus::FCounts& Latest = State.Latest;
+	Root->SetNumberField(TEXT("actor_count"), Latest.Actors);
+	Root->SetNumberField(TEXT("ticking_actor_count"), Latest.TickingActors);
+	Root->SetNumberField(TEXT("component_count"), Latest.Components);
+	Root->SetNumberField(TEXT("ticking_component_count"), Latest.TickingComponents);
+	Root->SetNumberField(TEXT("primitive_component_count"), Latest.PrimitiveComponents);
+	Root->SetStringField(TEXT("world_inventory_status"), TEXT("observed"));
+	Root->SetStringField(TEXT("world_inventory_method"), TEXT("time_sliced_level_actor_walk"));
+	Root->SetNumberField(TEXT("world_census_age_seconds"), FMath::Max(0.0, FPlatformTime::Seconds() - Latest.CompletedSeconds));
+	Root->SetNumberField(TEXT("world_census_ms"), Latest.WorkMs);
+	Root->SetNumberField(TEXT("world_census_max_slice_ms"), Latest.MaxSliceMs);
+	Root->SetNumberField(TEXT("world_census_frames"), Latest.Frames);
+	Root->SetNumberField(TEXT("world_census_abandoned_passes"), State.AbandonedPasses);
+
+	if (State.bLatestBreakdownWritten)
+	{
+		return;
+	}
+	State.bLatestBreakdownWritten = true;
+	Root->SetBoolField(TEXT("has_class_breakdown"), true);
+	// Streaming-level contents (names), to detect load/unload churn.
+	if (World)
+	{
+		TArray<TSharedPtr<FJsonValue>> LoadedLevels;
+		TArray<TSharedPtr<FJsonValue>> VisibleLevels;
+		for (const ULevelStreaming* StreamingLevel : World->GetStreamingLevels())
+		{
+			if (!StreamingLevel)
+			{
+				continue;
+			}
+			const FString LevelName = StreamingLevel->GetWorldAssetPackageName();
+			if (StreamingLevel->IsLevelLoaded())
+			{
+				LoadedLevels.Add(MakeShared<FJsonValueString>(LevelName));
+			}
+			if (StreamingLevel->IsLevelVisible())
+			{
+				VisibleLevels.Add(MakeShared<FJsonValueString>(LevelName));
+			}
+		}
+		Root->SetArrayField(TEXT("loaded_streaming_levels"), LoadedLevels);
+		Root->SetArrayField(TEXT("visible_streaming_levels"), VisibleLevels);
+	}
+	// Sorting and naming the classes needs no UObject, so it runs on the writer thread with the row.
+	const int32 TopN = Settings ? FMath::Max(1, Settings->PerClassTopN) : 25;
+	OutFinish = [TopN, ActorClasses = MoveTemp(State.Latest.ActorClasses), ComponentClasses = MoveTemp(State.Latest.ComponentClasses),
+		ObjectClasses = MoveTemp(State.Latest.ObjectClasses)](FJsonObject& Row)
+	{
+		SetTopClassesField(Row, TEXT("actor_classes"), ActorClasses, TopN);
+		SetTopClassesField(Row, TEXT("component_classes"), ComponentClasses, TopN);
+		SetTopClassesField(Row, TEXT("uobject_classes"), ObjectClasses, TopN);
+	};
 }
 
 void FPerfSentinelRuntimeMonitor::AppendRuntimeCounters(const FFrameSample& Sample)
@@ -742,7 +1538,10 @@ void FPerfSentinelRuntimeMonitor::AppendRuntimeCounters(const FFrameSample& Samp
 		Root->SetStringField(TEXT("map_name"), World->GetMapName());
 		Root->SetStringField(TEXT("world_type"), WorldTypeToString(World->WorldType));
 	}
-	AddWorldCounterFields(World, Root);
+	// World counts come from the time-sliced census; the per-class breakdown (on its slower cadence) rides on the first row
+	// after its pass completes, sorted and named on the writer thread.
+	TUniqueFunction<void(FJsonObject&)> FinishOnWriter;
+	AddWorldCensusFields(World, Root, FinishOnWriter);
 	AddMemoryFields(Root);
 	AddEngineLoadFields(Root);
 	if (World)
@@ -750,18 +1549,7 @@ void FPerfSentinelRuntimeMonitor::AppendRuntimeCounters(const FFrameSample& Samp
 		Root->SetNumberField(TEXT("streaming_levels_loading"), World->GetNumStreamingLevelsBeingLoaded());
 	}
 
-	// Heavy per-class breakdown + streaming-level contents on a slower cadence to limit overhead.
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
-	if (Settings && Settings->bCollectPerClassBreakdown && Settings->CaptureProfile != EPerfSentinelCaptureProfile::LightweightBaseline)
-	{
-		const double LeakInterval = FMath::Max(0.5, static_cast<double>(Settings->LeakSnapshotIntervalSeconds));
-		if ((Sample.PlatformSeconds - LastLeakSnapshotTimeSeconds) >= LeakInterval)
-		{
-			Root->SetBoolField(TEXT("has_class_breakdown"), true);
-			AddPerClassBreakdownFields(World, Root);
-			LastLeakSnapshotTimeSeconds = Sample.PlatformSeconds;
-		}
-	}
 	Root->SetStringField(TEXT("per_class_breakdown_status"), Settings && Settings->CaptureProfile == EPerfSentinelCaptureProfile::LightweightBaseline ? TEXT("disabled_by_profile") : (Settings && Settings->bCollectPerClassBreakdown ? TEXT("scheduled") : TEXT("disabled_by_settings")));
 
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
@@ -771,8 +1559,9 @@ void FPerfSentinelRuntimeMonitor::AppendRuntimeCounters(const FFrameSample& Samp
 		Root->SetNumberField(TEXT("viewport_height"), ViewportSize.Y);
 	}
 
+	// This row's own game-thread cost on its frame; the census slices are reported separately (world_census_*).
 	Root->SetNumberField(TEXT("collector_overhead_ms"), (FPlatformTime::Seconds() - CollectorStarted) * 1000.0);
-	WriteJsonLine(RuntimeCountersWriter.Get(), Root);
+	RuntimeCountersWriter->AppendJsonLine(Root, MoveTemp(FinishOnWriter));
 }
 
 void FPerfSentinelRuntimeMonitor::AppendNetworkSample(const FFrameSample& Sample, const UPerfSentinelSettings& Settings)
@@ -845,89 +1634,6 @@ void FPerfSentinelRuntimeMonitor::FlushTelemetry(bool bFinal)
 	}
 }
 
-void FPerfSentinelRuntimeMonitor::AddPerClassBreakdownFields(const UWorld* World, const TSharedRef<FJsonObject>& Root) const
-{
-	TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_ClassBreakdown);
-	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
-	const int32 TopN = Settings ? FMath::Max(1, Settings->PerClassTopN) : 25;
-
-	TMap<FName, int32> ActorClassCounts;
-	TMap<FName, int32> ComponentClassCounts;
-	TMap<FName, int32> ObjectClassCounts;
-
-	if (World)
-	{
-		for (TActorIterator<AActor> It(const_cast<UWorld*>(World)); It; ++It)
-		{
-			if (const UClass* Class = It->GetClass())
-			{
-				ActorClassCounts.FindOrAdd(Class->GetFName())++;
-			}
-			for (const UActorComponent* Component : It->GetComponents())
-			{
-				if (Component && Component->GetClass())
-				{
-					ComponentClassCounts.FindOrAdd(Component->GetClass()->GetFName())++;
-				}
-			}
-		}
-	}
-
-	for (TObjectIterator<UObject> It; It; ++It)
-	{
-		if (const UClass* Class = It->GetClass())
-		{
-			ObjectClassCounts.FindOrAdd(Class->GetFName())++;
-		}
-	}
-
-	auto WriteTopClasses = [&Root, TopN](const TCHAR* FieldName, TMap<FName, int32>& Counts)
-	{
-		TArray<TPair<FName, int32>> Sorted = Counts.Array();
-		Sorted.Sort([](const TPair<FName, int32>& A, const TPair<FName, int32>& B) { return A.Value > B.Value; });
-
-		TArray<TSharedPtr<FJsonValue>> Values;
-		const int32 Num = FMath::Min(TopN, Sorted.Num());
-		for (int32 Index = 0; Index < Num; ++Index)
-		{
-			TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
-			Entry->SetStringField(TEXT("class"), Sorted[Index].Key.ToString());
-			Entry->SetNumberField(TEXT("count"), Sorted[Index].Value);
-			Values.Add(MakeShared<FJsonValueObject>(Entry));
-		}
-		Root->SetArrayField(FieldName, Values);
-	};
-
-	WriteTopClasses(TEXT("actor_classes"), ActorClassCounts);
-	WriteTopClasses(TEXT("component_classes"), ComponentClassCounts);
-	WriteTopClasses(TEXT("uobject_classes"), ObjectClassCounts);
-
-	// Streaming-level contents (names), to detect load/unload churn.
-	if (World)
-	{
-		TArray<TSharedPtr<FJsonValue>> LoadedLevels;
-		TArray<TSharedPtr<FJsonValue>> VisibleLevels;
-		for (const ULevelStreaming* StreamingLevel : World->GetStreamingLevels())
-		{
-			if (!StreamingLevel)
-			{
-				continue;
-			}
-			const FString LevelName = StreamingLevel->GetWorldAssetPackageName();
-			if (StreamingLevel->IsLevelLoaded())
-			{
-				LoadedLevels.Add(MakeShared<FJsonValueString>(LevelName));
-			}
-			if (StreamingLevel->IsLevelVisible())
-			{
-				VisibleLevels.Add(MakeShared<FJsonValueString>(LevelName));
-			}
-		}
-		Root->SetArrayField(TEXT("loaded_streaming_levels"), LoadedLevels);
-		Root->SetArrayField(TEXT("visible_streaming_levels"), VisibleLevels);
-	}
-}
-
 bool FPerfSentinelRuntimeMonitor::CaptureSpike(float FrameTimeMs, bool bManual)
 {
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
@@ -953,8 +1659,8 @@ bool FPerfSentinelRuntimeMonitor::CaptureSpike(float FrameTimeMs, bool bManual)
 	const bool bCooldownElapsed = (NowSeconds - LastScreenshotTimeSeconds) >= Settings->ScreenshotCooldownSeconds;
 	const int32 SpikeIndex = SpikeSnapshots.Num() + 1;
 	const int64 SpikeFrameNumber = static_cast<int64>(GFrameCounter);
+	// The directory is created by whatever writes into it first (writer thread, screenshot task or the engine's screenshot save).
 	const FString SpikeDirectory = BuildSpikeDirectory(SpikeIndex, SpikeFrameNumber);
-	FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*SpikeDirectory);
 
 	// Drop a trace bookmark so the offline analyzer can align this spike to true trace time.
 	TRACE_BOOKMARK(TEXT("PerfSentinelSpike_%d_Frame_%lld"), SpikeIndex, SpikeFrameNumber);
@@ -1128,20 +1834,20 @@ bool FPerfSentinelRuntimeMonitor::AppendSpikeEvent(const FPerfSentinelSpikeSnaps
 	const TSharedRef<FJsonObject> Root = BuildSpikeEventObject(Snapshot, ThresholdMs);
 	Root->SetStringField(TEXT("spike_directory"), MakeProjectSavedRelativePath(SpikeDirectory));
 
-	FString Line;
-	TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
-		TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
-	FJsonSerializer::Serialize(Root, Writer);
-	Line.AppendChar(TEXT('\n'));
-
-	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-	PlatformFile.CreateDirectoryTree(*FPaths::GetPath(SpikeEventsPath));
-
-	if (!FFileHelper::SaveStringToFile(Line, *SpikeEventsPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append))
+	// Serialized and appended on the writer thread; a failed append is logged there.
+	FPerfSentinelSidecarFile::RunOnWriter([Path = SpikeEventsPath, Root]()
 	{
-		UE_LOG(LogPerfSentinel, Error, TEXT("AppendSpikeEvent: Failed to append spike event: %s"), *SpikeEventsPath);
-		return false;
-	}
+		FString Line;
+		TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+			TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
+		FJsonSerializer::Serialize(Root, Writer);
+		Line.AppendChar(TEXT('\n'));
+		FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(Path));
+		if (!FFileHelper::SaveStringToFile(Line, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append))
+		{
+			UE_LOG(LogPerfSentinel, Error, TEXT("AppendSpikeEvent: Failed to append spike event: %s"), *Path);
+		}
+	});
 
 	WriteSpikeEventFile(Snapshot, ThresholdMs, SpikeDirectory);
 	return true;
@@ -1183,29 +1889,35 @@ void FPerfSentinelRuntimeMonitor::FlushSpikeWindows(bool bForce)
 
 void FPerfSentinelRuntimeMonitor::WriteSpikeWindow(const FPendingSpikeWindow& Window) const
 {
-	FString Output;
+	// Copy the window's samples (plain data); formatting and the file write happen on the writer thread.
+	TArray<FFrameSample> Samples;
 	for (const FFrameSample& Sample : FrameSampleBuffer)
 	{
-		if (Sample.PlatformSeconds < Window.StartSeconds || Sample.PlatformSeconds > Window.EndSeconds)
+		if (Sample.PlatformSeconds >= Window.StartSeconds && Sample.PlatformSeconds <= Window.EndSeconds)
 		{
-			continue;
+			Samples.Add(Sample);
 		}
-
-		FString Line;
-		TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
-			TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
-		const TSharedRef<FJsonObject> Object = BuildFrameSampleObject(Sample);
-		Object->SetNumberField(TEXT("spike_frame_number"), static_cast<double>(Window.SpikeFrameNumber));
-		FJsonSerializer::Serialize(Object, Writer);
-		Output += Line;
-		Output.AppendChar(TEXT('\n'));
 	}
 
-	FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(Window.Path));
-	if (!FFileHelper::SaveStringToFile(Output, *Window.Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	FPerfSentinelSidecarFile::RunOnWriter([Path = Window.Path, SpikeFrameNumber = Window.SpikeFrameNumber, Samples = MoveTemp(Samples)]()
 	{
-		UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Failed to write spike window: %s"), *Window.Path);
-	}
+		TArray<uint8> Output;
+		Output.Reserve(Samples.Num() * 448);
+		ANSICHAR Line[768];
+		for (const FFrameSample& Sample : Samples)
+		{
+			const int32 Length = FormatFrameSampleLine(Line, UE_ARRAY_COUNT(Line), Sample, SpikeFrameNumber);
+			if (Length > 0)
+			{
+				Output.Append(reinterpret_cast<const uint8*>(Line), Length);
+			}
+		}
+		FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(Path));
+		if (!FFileHelper::SaveArrayToFile(Output, *Path))
+		{
+			UE_LOG(LogPerfSentinel, Warning, TEXT("RuntimeMonitor: Failed to write spike window: %s"), *Path);
+		}
+	});
 }
 
 void FPerfSentinelRuntimeMonitor::PruneFrameSampleBuffer(double CurrentPlatformSeconds, float RetentionSeconds)
@@ -1476,27 +2188,6 @@ void FPerfSentinelRuntimeMonitor::WriteSpikeEventFile(const FPerfSentinelSpikeSn
 	WriteJsonObjectToFile(EventPath, BuildSpikeEventObject(Snapshot, ThresholdMs));
 }
 
-TSharedRef<FJsonObject> FPerfSentinelRuntimeMonitor::BuildFrameSampleObject(const FFrameSample& Sample) const
-{
-	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	Root->SetStringField(TEXT("timestamp"), Sample.Timestamp.ToIso8601());
-	Root->SetStringField(TEXT("source"), TEXT("runtime_monitor"));
-	Root->SetNumberField(TEXT("platform_seconds"), Sample.PlatformSeconds);
-	Root->SetNumberField(TEXT("app_seconds"), Sample.AppSeconds);
-	Root->SetNumberField(TEXT("frame_number"), static_cast<double>(Sample.FrameNumber));
-	Root->SetNumberField(TEXT("frame_time_ms"), Sample.FrameTimeMs);
-	Root->SetNumberField(TEXT("delta_seconds"), Sample.FrameTimeMs / 1000.0f);
-	Root->SetNumberField(TEXT("game_thread_ms"), Sample.GameThreadMs);
-	Root->SetNumberField(TEXT("render_thread_ms"), Sample.RenderThreadMs);
-	Root->SetNumberField(TEXT("rhi_thread_ms"), Sample.RhiThreadMs);
-	Root->SetNumberField(TEXT("gpu_ms"), Sample.GpuMs);
-	Root->SetNumberField(TEXT("idle_ms"), Sample.IdleMs);
-	if (Sample.DrawCalls >= 0) { Root->SetNumberField(TEXT("draw_calls"), Sample.DrawCalls); }
-	if (Sample.PrimitivesDrawn >= 0) { Root->SetNumberField(TEXT("primitives"), Sample.PrimitivesDrawn); }
-	Root->SetBoolField(TEXT("app_foreground"), Sample.bForeground);
-	return Root;
-}
-
 TSharedRef<FJsonObject> FPerfSentinelRuntimeMonitor::BuildSpikeEventObject(const FPerfSentinelSpikeSnapshot& Snapshot, float ThresholdMs) const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
@@ -1532,6 +2223,14 @@ void FPerfSentinelRuntimeMonitor::WriteJsonLine(FArchive* Writer, const TSharedR
 
 	FTCHARToUTF8 Utf8Line(*Line);
 	Writer->Serialize(const_cast<ANSICHAR*>(Utf8Line.Get()), Utf8Line.Length());
+}
+
+void FPerfSentinelRuntimeMonitor::WriteJsonLine(FPerfSentinelSidecarFile* Writer, const TSharedRef<FJsonObject>& Object)
+{
+	if (Writer)
+	{
+		Writer->AppendJsonLine(Object);
+	}
 }
 
 FString FPerfSentinelRuntimeMonitor::BuildSpikeDirectory(int32 SpikeIndex, int64 SpikeFrameNumber) const

@@ -22,7 +22,14 @@ bool FPerfSentinelCaptureProfilesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Standard captures CPU"), Settings->TraceChannels.Contains(TEXT("cpu")));
 	TestTrue(TEXT("Standard captures frames"), Settings->TraceChannels.Contains(TEXT("frame")));
 	TestFalse(TEXT("Standard avoids memory provider"), Settings->TraceChannels.Contains(TEXT("memory")));
+	TestFalse(TEXT("Standard leaves out Animation Insights poses"), Settings->TraceChannels.Contains(TEXT("animation")));
+	TestFalse(TEXT("Standard leaves out TaskTrace"), Settings->TraceChannels.Contains(TEXT("task")));
 	TestFalse(TEXT("Standard needs no relaunch"), Settings->CaptureProfileRequiresRelaunch());
+
+	Settings->CaptureProfile = EPerfSentinelCaptureProfile::ComprehensiveGameplay;
+	Settings->ApplyCaptureProfile();
+	TestTrue(TEXT("Comprehensive profile keeps TaskTrace"), Settings->TraceChannels.Contains(TEXT("task")));
+	TestTrue(TEXT("Comprehensive profile keeps Animation Insights"), Settings->TraceChannels.Contains(TEXT("animation")));
 
 	Settings->CaptureProfile = EPerfSentinelCaptureProfile::HitchDiagnosis;
 	Settings->ApplyCaptureProfile();

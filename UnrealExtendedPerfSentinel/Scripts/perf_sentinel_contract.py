@@ -118,6 +118,7 @@ def digest(value: Any) -> str:
 
 def status(value: Any, default: str = "unavailable") -> str:
     aliases = {"available": "measured", "observed": "measured", "observed_budget_overrun": "measured", "empty": "unavailable", "missing": "unavailable",
+               "unavailable_not_elevated": "unavailable",
                "not_requested": "disabled", "disabled_by_profile": "disabled", "disabled_by_settings": "disabled", "not_applicable": "unsupported",
                "deferred_by_budget": "truncated", "suspended_after_budget_overruns": "truncated"}
     result = aliases.get(str(value), str(value))

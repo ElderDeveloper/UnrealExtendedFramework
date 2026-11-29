@@ -138,12 +138,15 @@ TArray<FString> UPerfSentinelSettings::GetChannelsForCaptureProfile() const
 	switch (CaptureProfile)
 	{
 	case EPerfSentinelCaptureProfile::Standard:
-		// Every channel that can be switched on while the process runs. Memory allocation tracing is the one
-		// provider that has to start with the process (-trace=memory); the MemoryLeak profile covers it.
-		// Context switches and stack sampling come from the OS (ETW on Windows) and only arrive when the process is elevated;
-		// coverage reports them as missing otherwise.
-		Channels.Append({ TEXT("log"), TEXT("net"), TEXT("task"), TEXT("loadtime"), TEXT("file"), TEXT("metadata"), TEXT("assetmetadata"),
-			TEXT("slate"), TEXT("animation"), TEXT("contextswitch"), TEXT("stacksampling") });
+		// The profile for frame-time work: every channel that can be switched on while the process runs, except the two that
+		// dominate trace volume and inflate CPU cost while capturing. Animation Insights ("animation") writes every skeletal
+		// mesh's full pose every frame and TaskTrace ("task") every task launch and wait: 45% and 35% of a 25 MB/s capture.
+		// Hitch Diagnosis (task), UI / Animation (animation) and Comprehensive Gameplay (both) keep them.
+		// Memory allocation tracing has to start with the process (-trace=memory); the MemoryLeak profile covers it.
+		// Context switches and stack sampling come from the OS (ETW on Windows) and need an elevated process; a capture
+		// started without elevation leaves them out and says so when it starts.
+		Channels.Append({ TEXT("log"), TEXT("net"), TEXT("loadtime"), TEXT("file"), TEXT("metadata"), TEXT("assetmetadata"),
+			TEXT("slate"), TEXT("contextswitch"), TEXT("stacksampling") });
 		break;
 	case EPerfSentinelCaptureProfile::HitchDiagnosis:
 		Channels.Append({ TEXT("task"), TEXT("contextswitch"), TEXT("stacksampling") });

@@ -11,8 +11,8 @@ class AActor;
 class AController;
 class AGameModeBase;
 class APlayerController;
-class FArchive;
 class FJsonObject;
+class FPerfSentinelSidecarFile;
 class FViewport;
 class ULevel;
 class UNetDriver;
@@ -64,7 +64,7 @@ private:
 	void HandleLogout(AGameModeBase* GameMode, AController* Exiting);
 
 	FString Path;
-	TUniquePtr<FArchive> Writer;
+	TUniquePtr<FPerfSentinelSidecarFile> Writer;
 	double CaptureStartPlatformSeconds = 0.0;
 	int32 EventCount = 0;
 	int32 DroppedEventCount = 0;

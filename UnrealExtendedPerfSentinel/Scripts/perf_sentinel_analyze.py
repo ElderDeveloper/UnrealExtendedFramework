@@ -1100,8 +1100,13 @@ def build_coverage_manifest(metadata: dict[str, Any], native: dict[str, Any]) ->
         "screenshots": {"screenshot"},
     }
     native_coverage = native.get("coverage") if isinstance(native.get("coverage"), dict) else {}
+    # The capture names requested channels it knew could not record (context switches and stack sampling without an
+    # elevated process). Those are known gaps with a reason, not providers that went missing unexpectedly.
+    raw_reasons = metadata.get("unavailable_channel_reasons")
+    channel_reasons = {str(key).lower(): str(value) for key, value in raw_reasons.items()} if isinstance(raw_reasons, dict) else {}
     providers: dict[str, Any] = {}
     missing_requested: list[str] = []
+    unavailable_requested: list[dict[str, Any]] = []
     for provider, channels in provider_map.items():
         requested_here = bool(requested & channels)
         raw = native_coverage.get(provider) if isinstance(native_coverage.get(provider), dict) else {}
@@ -1113,7 +1118,13 @@ def build_coverage_manifest(metadata: dict[str, Any], native: dict[str, Any]) ->
         exported_subset = bool(raw.get("count_is_exported_subset")) or provider in ("timing", "logs", "load_time")
         empty = available and raw.get("count") == 0 and not exported_subset
         status = "empty" if empty else ("available" if available else ("missing" if requested_here else "not_requested"))
+        reasons = sorted({channel_reasons[channel] for channel in requested & channels if channel in channel_reasons})
+        if requested_here and status in ("missing", "empty") and reasons and all(channel in channel_reasons for channel in requested & channels):
+            status = "unavailable_not_elevated" if reasons == ["process_not_elevated"] else "unavailable"
         providers[provider] = {"status": status, "requested_channels": sorted(requested & channels), "count": raw.get("count")}
+        if reasons and status.startswith("unavailable"):
+            providers[provider]["unavailable_reasons"] = reasons
+            unavailable_requested.append({"provider": provider, "reasons": reasons})
         if requested_here and status in ("missing", "empty"):
             missing_requested.append(provider)
     launch_requirements_satisfied = bool(metadata.get("launch_requirements_satisfied", True))
@@ -1129,7 +1140,9 @@ def build_coverage_manifest(metadata: dict[str, Any], native: dict[str, Any]) ->
         "launch_requirements_satisfied": launch_requirements_satisfied,
         "providers": providers,
         "missing_requested_providers": missing_requested,
-        "complete_for_requested_profile": bool(native) and not missing_requested and launch_requirements_satisfied,
+        "unavailable_requested_providers": unavailable_requested,
+        "process_elevated": metadata.get("process_elevated"),
+        "complete_for_requested_profile": bool(native) and not missing_requested and not unavailable_requested and launch_requirements_satisfied,
     }
 
 
@@ -1815,6 +1828,20 @@ def add_native_findings(builder: FindingBuilder, native: dict[str, Any], attribu
             evidence_ids=["coverage:missing_requested_providers"],
         )
 
+    not_elevated = [row.get("provider") for row in coverage.get("unavailable_requested_providers", []) or []
+                    if isinstance(row, dict) and "process_not_elevated" in (row.get("reasons") or [])]
+    if not_elevated:
+        builder.add(
+            severity="info",
+            category="trace_coverage",
+            title="Context switches and stack samples need an elevated process",
+            evidence=[f"The capture left out {', '.join(str(value) for value in not_elevated)} because the process was not elevated; it said so when it started."],
+            suggested_next_step="Run the editor or game as administrator when thread scheduling or sampled call stacks are needed; Windows supplies them through ETW.",
+            confidence=1.0,
+            attribution="The capture checked the process token's elevation before enabling the OS event channels.",
+            evidence_ids=["metadata:unavailable_channel_reasons"],
+        )
+
     if not coverage.get("launch_requirements_satisfied", True):
         required = coverage.get("required_launch_arguments", [])
         builder.add(
@@ -2099,6 +2126,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append(f"- Complete for requested profile: {'yes' if coverage.get('complete_for_requested_profile') else 'no'}")
     missing = coverage.get("missing_requested_providers", [])
     lines.append(f"- Missing requested providers: {', '.join(missing) if missing else 'none'}")
+    unavailable = [row for row in coverage.get("unavailable_requested_providers", []) or [] if isinstance(row, dict)]
+    if unavailable:
+        lines.append("- Known unavailable providers: " + ", ".join(f"{row.get('provider')} ({', '.join(row.get('reasons') or [])})" for row in unavailable))
     if coverage.get("active_channels"):
         lines.append(f"- Active writer channels: {', '.join(coverage['active_channels'])}. Pre-enabled channels can add capture cost beyond the requested profile.")
     lines.append("")
@@ -2453,7 +2483,8 @@ def main() -> int:
     if network.get("status") == "not_applicable":
         coverage["providers"]["network"]["status"] = "not_applicable"
         coverage["missing_requested_providers"] = [provider for provider in coverage["missing_requested_providers"] if provider != "network"]
-        coverage["complete_for_requested_profile"] = bool(native) and not coverage["missing_requested_providers"] and coverage["launch_requirements_satisfied"]
+        coverage["complete_for_requested_profile"] = (bool(native) and not coverage["missing_requested_providers"]
+                                                      and not coverage.get("unavailable_requested_providers") and coverage["launch_requirements_satisfied"])
     runtime_rows = flatten_runtime_network(network_samples)
     runtime_drivers = flatten_runtime_drivers(network_samples)
     runtime_context = load_json_file(Path(str(metadata["runtime_context_file"])).resolve(), log) if metadata.get("runtime_context_file") else {}

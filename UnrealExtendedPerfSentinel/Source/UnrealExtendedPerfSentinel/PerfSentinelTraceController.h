@@ -68,4 +68,8 @@ private:
 	bool bPreviousNetChannelEnabled = false;
 	bool bChangedNetTraceVerbosity = false;
 	bool bOwnsTrace = false;
+	/** Whether this process may start the ETW session context switches and stack samples come from (unset off Windows). */
+	TOptional<bool> ProcessElevated;
+	/** Requested channels the capture left out because the process is not elevated. */
+	TArray<FString> ElevationBlockedChannels;
 };

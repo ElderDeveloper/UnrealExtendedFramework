@@ -6,9 +6,53 @@
 #include "PerfSentinelTypes.h"
 
 class FArchive;
+class FJsonObject;
 class FPerfSentinelEventRecorder;
 class FPerfSentinelNetworkSampler;
 class UPerfSentinelSettings;
+struct FPerfSentinelSidecarStream;
+
+/**
+ * One append-only capture sidecar (an ndjson stream). Appends copy bytes into a memory block and finished JSON rows are handed
+ * over whole; PerfSentinel's writer thread serializes the rows and does every disk write, in order, so the game thread never
+ * waits on the disk (a buffered WriteFile on the game thread stalled frames for hundreds of milliseconds while the trace
+ * wrote 25 MB/s). Without a running writer thread (outside a capture) the work happens on the calling thread. Game thread only.
+ */
+class FPerfSentinelSidecarFile
+{
+public:
+	/** Creates (truncates) the file at Path. Null when it cannot be created. */
+	static TUniquePtr<FPerfSentinelSidecarFile> Open(const FString& InPath);
+	/** Hands over what is left and closes the file on the writer thread, after every row queued before. */
+	~FPerfSentinelSidecarFile();
+
+	void Append(const ANSICHAR* Data, int32 Length);
+	/**
+	 * Writes Object as one condensed JSON line. It is serialized later, on the writer thread, so the caller must not change it
+	 * after this call. Finish, when set, runs on the writer thread just before serialization (for work that needs no UObject).
+	 */
+	void AppendJsonLine(const TSharedRef<FJsonObject>& Object, TUniqueFunction<void(FJsonObject&)>&& Finish = nullptr);
+	/** Hands the bytes appended so far to the writer thread without waiting for them to reach the disk. */
+	void Flush();
+	const FString& GetPath() const { return Path; }
+
+	/** Starts the writer thread for a capture. */
+	static void StartWriter();
+	/** Writes everything queued, closes the files and joins the writer thread. Blocks; call it once the trace has stopped. */
+	static void StopWriter();
+	/** Replaces the file at Path with Object as pretty JSON, on the writer thread. The caller must not change Object afterwards. */
+	static void WriteJsonFile(const FString& Path, const TSharedRef<FJsonObject>& Object);
+	/** Runs Task on the writer thread after everything queued before it, or now when no writer thread runs. */
+	static void RunOnWriter(TUniqueFunction<void()>&& Task);
+
+private:
+	FPerfSentinelSidecarFile() = default;
+	void HandOverBlock();
+
+	FString Path;
+	TSharedPtr<FPerfSentinelSidecarStream, ESPMode::ThreadSafe> Stream;
+	TArray<uint8> Block;
+};
 
 /** Captures frame-time spike observations while a trace session is active. */
 class UNREALEXTENDEDPERFSENTINEL_API FPerfSentinelRuntimeMonitor
@@ -48,10 +92,14 @@ public:
 	int32 GetEventCount() const;
 	int32 GetDroppedEventCount() const;
 
-	/** Appends one condensed JSON object and a newline as UTF-8. Shared by every ndjson sidecar writer. */
+	/** Appends one condensed JSON object and a newline as UTF-8, serialized on the calling thread. */
 	static void WriteJsonLine(FArchive* Writer, const TSharedRef<class FJsonObject>& Object);
+	/** Appends one condensed JSON object and a newline, serialized and written on the writer thread. Shared by every ndjson sidecar. */
+	static void WriteJsonLine(FPerfSentinelSidecarFile* Writer, const TSharedRef<class FJsonObject>& Object);
 
 private:
+	struct FWorldCensus;
+
 	struct FFrameSample
 	{
 		FDateTime Timestamp = FDateTime::MinValue();
@@ -96,11 +144,15 @@ private:
 	void EndUnfocused(double NowSeconds);
 	void RecordFrameSample(const UPerfSentinelSettings& Settings);
 	static void FillThreadTimings(FFrameSample& Sample);
-	void AppendFrameSample(const FFrameSample& Sample) const;
+	void AppendFrameSample(const FFrameSample& Sample);
+	/** Formats one frame sample as a JSON line (newline included) into Out without touching the heap; 0 when it does not fit. */
+	static int32 FormatFrameSampleLine(ANSICHAR* Out, int32 Capacity, const FFrameSample& Sample, int64 SpikeFrameNumber = -1);
+	/** Advances the actor/component (and, on its slower cadence, UObject class) count by a small time slice per frame. */
+	void StepWorldCensus(const UPerfSentinelSettings& Settings, double NowSeconds, bool bUnbounded = false);
+	void AddWorldCensusFields(const UWorld* World, const TSharedRef<class FJsonObject>& Root, TUniqueFunction<void(FJsonObject&)>& OutFinish);
 	void AppendRuntimeCounters(const FFrameSample& Sample);
 	void AppendNetworkSample(const FFrameSample& Sample, const UPerfSentinelSettings& Settings);
 	void FlushTelemetry(bool bFinal);
-	void AddPerClassBreakdownFields(const UWorld* World, const TSharedRef<class FJsonObject>& Root) const;
 	bool CaptureSpike(float FrameTimeMs, bool bManual);
 	void HarvestSpikeStats();
 	bool RequestSpikeScreenshot(const FString& TargetPath, bool bAsync);
@@ -114,7 +166,6 @@ private:
 	void WriteRuntimeContext() const;
 	void WriteGameStats() const;
 	void WriteSpikeEventFile(const FPerfSentinelSpikeSnapshot& Snapshot, float ThresholdMs, const FString& SpikeDirectory) const;
-	TSharedRef<FJsonObject> BuildFrameSampleObject(const FFrameSample& Sample) const;
 	TSharedRef<FJsonObject> BuildSpikeEventObject(const FPerfSentinelSpikeSnapshot& Snapshot, float ThresholdMs) const;
 	FString BuildSpikeDirectory(int32 SpikeIndex, int64 SpikeFrameNumber) const;
 	FString BuildScreenshotPath(const FString& SpikeDirectory) const;
@@ -137,27 +188,36 @@ private:
 	TArray<FPerfSentinelSpikeSnapshot> SpikeSnapshots;
 	TArray<FFrameSample> FrameSampleBuffer;
 	TArray<FPendingSpikeWindow> PendingSpikeWindows;
-	TUniquePtr<FArchive> FrameSamplesWriter;
-	TUniquePtr<FArchive> RuntimeCountersWriter;
-	TUniquePtr<FArchive> NetworkSamplesWriter;
-	TUniquePtr<FArchive> TelemetryWriter;
+	TUniquePtr<FPerfSentinelSidecarFile> FrameSamplesWriter;
+	TUniquePtr<FPerfSentinelSidecarFile> RuntimeCountersWriter;
+	TUniquePtr<FPerfSentinelSidecarFile> NetworkSamplesWriter;
+	TUniquePtr<FPerfSentinelSidecarFile> TelemetryWriter;
 	uint64 TelemetryCursor = 0;
 	uint64 LastTelemetryDroppedRows = 0;
 	uint64 TelemetryDroppedAtStart = 0;
-	double LastCollectorSampleSeconds = -TNumericLimits<double>::Max();
 	TUniquePtr<FPerfSentinelNetworkSampler> NetworkSampler;
 	TUniquePtr<FPerfSentinelEventRecorder> EventRecorder;
-	double LastNetworkSampleSeconds = -TNumericLimits<double>::Max();
+	TUniquePtr<FWorldCensus> Census;
+	/**
+	 * The once-per-interval rows run on a fixed grid with their own phase (counters at 0, network a quarter, collectors half an
+	 * interval later), so they never pile onto one frame.
+	 */
+	double NextRuntimeCounterSeconds = 0.0;
+	double NextNetworkSampleSeconds = 0.0;
+	double NextCollectorSampleSeconds = 0.0;
+	double LastFrameSamplesHandOverSeconds = 0.0;
 	double LastScreenshotTimeSeconds = -TNumericLimits<double>::Max();
 	double LastSpikeEventTimeSeconds = -TNumericLimits<double>::Max();
 	int32 SuppressedSpikeCount = 0;
 	float WorstSuppressedFrameMs = 0.0f;
-	double LastRuntimeCounterTimeSeconds = -TNumericLimits<double>::Max();
 	double LastLeakSnapshotTimeSeconds = -TNumericLimits<double>::Max();
 	double CaptureStartPlatformSeconds = 0.0;
 
-	/** The first end-of-frame after activation reports thread times left over from before the capture. */
-	bool bSkipNextFrameSample = false;
+	/**
+	 * End-of-frame samples to skip after activation. A sample reports the previous frame's delta time, so the first two
+	 * report the frame before the capture and the frame that started it (which the trace analysis leaves out too).
+	 */
+	int32 FrameSamplesToSkip = 0;
 	bool bUnfocused = false;
 	double UnfocusedStartSeconds = 0.0;
 	double UnfocusedTotalSeconds = 0.0;

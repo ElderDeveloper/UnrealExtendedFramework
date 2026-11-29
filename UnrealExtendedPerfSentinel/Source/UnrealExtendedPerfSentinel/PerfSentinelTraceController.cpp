@@ -29,10 +29,53 @@
 #include "Serialization/JsonWriter.h"
 #include "Trace/Trace.h"
 
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
+
 DEFINE_LOG_CATEGORY(LogPerfSentinel);
+
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+namespace
+{
+/** The engine's own test (UE 5.8 FPlatformEvents::CanEnable): only an elevated token may start the ETW kernel session. */
+TOptional<bool> QueryProcessElevation()
+{
+	HANDLE Token = nullptr;
+	if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &Token))
+	{
+		return false;
+	}
+	TOKEN_ELEVATION Elevation = {};
+	DWORD ReturnedSize = 0;
+	const bool bElevated = ::GetTokenInformation(Token, TokenElevation, &Elevation, sizeof(Elevation), &ReturnedSize) && Elevation.TokenIsElevated != 0;
+	::CloseHandle(Token);
+	return bElevated;
+}
+}
+#include "Windows/HideWindowsPlatformTypes.h"
+#else
+namespace
+{
+TOptional<bool> QueryProcessElevation()
+{
+	// Other platforms register these channels only where their OS supplies the events; elevation is not the gate.
+	return TOptional<bool>();
+}
+}
+#endif
 
 namespace
 {
+/** Channels whose events come from the OS (ETW on Windows) rather than from the engine. */
+bool NeedsOsEventSession(FString Channel)
+{
+	Channel.TrimStartAndEndInline();
+	Channel.RemoveFromEnd(TEXT("Channel"), ESearchCase::IgnoreCase);
+	return Channel.Equals(TEXT("contextswitch"), ESearchCase::IgnoreCase) || Channel.Equals(TEXT("stacksampling"), ESearchCase::IgnoreCase);
+}
+
 FString InferProcessRole()
 {
 	TSet<FString> Roles;
@@ -136,6 +179,27 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 
 	UE_LOG(LogPerfSentinel, Log, TEXT("StartCapture: Starting trace file: %s"), *TracePath);
 	UE_LOG(LogPerfSentinel, Log, TEXT("StartCapture: Requested channels: %s"), *ChannelsArg);
+
+	// Context switches and stack samples come from an ETW kernel session on Windows, which only an elevated process may
+	// start. Say so before the capture instead of an analysis finding them empty afterwards, and do not ask ETW for a session
+	// it will refuse.
+	ProcessElevated = QueryProcessElevation();
+	ElevationBlockedChannels.Reset();
+	if (ProcessElevated.IsSet() && !ProcessElevated.GetValue())
+	{
+		for (const FString& Channel : SafeChannels)
+		{
+			if (NeedsOsEventSession(Channel))
+			{
+				ElevationBlockedChannels.AddUnique(Channel.TrimStartAndEnd());
+			}
+		}
+		if (ElevationBlockedChannels.Num() > 0)
+		{
+			UE_LOG(LogPerfSentinel, Warning, TEXT("StartCapture: This process is not elevated, so this capture will have no context switch or stack sample data: Windows supplies them through ETW, which needs the editor or game to run as administrator. Left out: %s."),
+				*FString::Join(ElevationBlockedChannels, TEXT(", ")));
+		}
+	}
 
 	CurrentSession = FPerfSentinelTraceSession();
 	CurrentSession.ScenarioName = ScenarioName;
@@ -447,6 +511,12 @@ bool FPerfSentinelTraceController::StartTraceFile(const FString& TracePath, cons
 			continue;
 		}
 
+		if (ElevationBlockedChannels.Contains(TrimmedChannel))
+		{
+			// Reported at capture start; metadata lists it as unavailable with the reason.
+			continue;
+		}
+
 		if (!UE::Trace::IsChannel(*TrimmedChannel))
 		{
 			UE_LOG(LogPerfSentinel, Warning, TEXT("StartTraceFile: Trace channel '%s' is not registered in this runtime."), *TrimmedChannel);
@@ -600,6 +670,17 @@ void FPerfSentinelTraceController::WriteMetadataSidecar() const
 	for (const FString& Channel : CurrentSession.ActiveChannels) { ActiveChannelValues.Add(MakeShared<FJsonValueString>(Channel)); }
 	Root->SetArrayField(TEXT("active_channels"), ActiveChannelValues);
 	Root->SetArrayField(TEXT("unavailable_channels"), UnavailableChannelValues);
+	// Why a requested channel could not record: the analysis reports these as known gaps rather than missing providers.
+	TSharedRef<FJsonObject> UnavailableReasons = MakeShared<FJsonObject>();
+	for (const FString& Channel : ElevationBlockedChannels)
+	{
+		UnavailableReasons->SetStringField(Channel, TEXT("process_not_elevated"));
+	}
+	Root->SetObjectField(TEXT("unavailable_channel_reasons"), UnavailableReasons);
+	if (ProcessElevated.IsSet())
+	{
+		Root->SetBoolField(TEXT("process_elevated"), ProcessElevated.GetValue());
+	}
 	Root->SetNumberField(TEXT("network_trace_verbosity"), AppliedNetTraceVerbosity);
 	Root->SetBoolField(TEXT("network_trace_compiled"), UE_NET_TRACE_ENABLED != 0);
 	Root->SetStringField(TEXT("network_trace_status"), AppliedNetTraceVerbosity > 0 ? TEXT("enabled_verify_data_in_analysis") : (UE_NET_TRACE_ENABLED ? TEXT("not_requested") : TEXT("not_compiled")));

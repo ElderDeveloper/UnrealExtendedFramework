@@ -292,7 +292,8 @@ TSharedRef<FJsonObject> FPerfSentinelCollectorRegistry::Sample(double Seconds, c
 		Result->SetNumberField(TEXT("elapsed_ms"), 0.0);
 		if (State.Definition.bDetailed && (bLightweight || !Settings.bEnableDetailedCollectors)) { Result->SetStringField(TEXT("status"), bLightweight ? TEXT("disabled_by_profile") : TEXT("disabled_by_settings")); }
 		else if (State.ConsecutiveOverruns >= 3) { Result->SetStringField(TEXT("status"), TEXT("suspended_after_budget_overruns")); }
-		else if (Seconds - State.LastSampleSeconds < Cadence) { Result->SetStringField(TEXT("status"), TEXT("not_due")); }
+		// The monitor samples on a fixed grid of due times; the millisecond of slack keeps a one-interval collector due on every tick.
+		else if (Seconds - State.LastSampleSeconds < Cadence - 0.001) { Result->SetStringField(TEXT("status"), TEXT("not_due")); }
 		else if ((FPlatformTime::Seconds() - Started) * 1000.0 >= BudgetMs || Rows >= FMath::Clamp(Settings.MaxCollectorRows, 1, 4096)) { Result->SetStringField(TEXT("status"), TEXT("deferred_by_budget")); }
 		else
 		{

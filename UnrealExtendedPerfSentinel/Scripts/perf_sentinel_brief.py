@@ -613,7 +613,8 @@ COVERAGE_HINTS = {
     "memory_tags": "relaunch with -trace=memory,memtag (Memory Leak profile)",
     "network": "no NetDriver traffic: standalone, or no clients connected",
     "objects": "object snapshots need the UE 5.8 extractor",
-    "tasks": "add the task channel (Standard has it)", "file_activity": "add the file channel (Standard has it)",
+    "tasks": "Hitch Diagnosis or Comprehensive Gameplay (Standard leaves TaskTrace out to keep the capture light)",
+    "file_activity": "add the file channel (Standard has it)",
     "load_time": "add the loadtime channel (Standard has it)", "logs": "add the log channel (Standard has it)",
 }
 
@@ -622,7 +623,8 @@ def _coverage(coverage: dict[str, Any], native: dict[str, Any], metadata: dict[s
     providers = coverage.get("providers") or {}
     present = sorted(name for name, row in providers.items() if isinstance(row, dict) and row.get("status") == "available")
     gaps = [{"provider": name, "status": row.get("status"), "how_to_get_it": COVERAGE_HINTS.get(name, "")}
-            for name, row in sorted(providers.items()) if isinstance(row, dict) and row.get("status") in ("missing", "empty", "not_requested")]
+            for name, row in sorted(providers.items()) if isinstance(row, dict)
+            and row.get("status") in ("missing", "empty", "not_requested", "unavailable", "unavailable_not_elevated")]
     limits = []
     if native.get("timing_events_truncated"):
         limits.append(f"timing events stopped at {native.get('timing_events_limit')} rows; later slow frames have no retained scopes")
