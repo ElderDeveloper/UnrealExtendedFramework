@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "EGInteractionSystemTypes.h"
 #include "Engine/HitResult.h"
+#include "Engine/OverlapResult.h"
 #include "GameplayTasksComponent.h"
 
 struct FCollisionQueryParams;
@@ -87,7 +88,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Trace")
 	TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Visibility;
 
-	/** Radius of the sphere sweep fallback. Ignored in CameraCenter mode. */
+	/** Radius of the sphere sweep fallback (SphereSweep mode). Every mode adds it to the server's range allowance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Trace", meta = (ClampMin = "0.0"))
 	float TraceRadius = 16.0f;
 
@@ -115,6 +116,57 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Trace")
 	TArray<TObjectPtr<AActor>> AdditionalIgnoredActors;
+
+	/** Seconds between prompt rebuilds while focus and grants are unchanged. 0 rebuilds after every trace. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Trace", meta = (ClampMin = "0.0"))
+	float PromptRefreshInterval = 0.0f;
+
+	// -----------------------------------------------------------------
+	// Intent (TraceMode Intent)
+	// -----------------------------------------------------------------
+
+	/**
+	 * The channel a target's shape answers (Overlap or Block) to take part in intent assist. The project declares it
+	 * ignored by every profile, so the candidate query returns only the shapes that opted in. ECC_MAX leaves Intent
+	 * mode with the exact line alone.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent")
+	TEnumAsByte<ECollisionChannel> AssistChannel = ECC_MAX;
+
+	/** Degrees an assisted target's edge may sit off the crosshair and still be picked. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "0.0", ClampMax = "20.0"))
+	float AssistAngle = 6.0f;
+
+	/** Smallest radius (cm) an assisted target is measured with, so a small shape still has a fair size on screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "0.0"))
+	float AssistMinRadius = 20.0f;
+
+	/** Score the focused assisted target is forgiven, so a challenger has to win clearly. 0 turns stickiness off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float AssistStickiness = 0.25f;
+
+	/** The focused assisted target stays until its edge leaves AssistAngle times this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "1.0", ClampMax = "3.0"))
+	float AssistReleaseScale = 1.5f;
+
+	/** How much distance counts against angle: a target at full range scores this much worse than one at the eye. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "0.0"))
+	float AssistDistanceWeight = 0.35f;
+
+	/** Seconds a focus that nothing replaced survives, riding out a one-trace occlusion. Intent mode only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Intent", meta = (ClampMin = "0.0"))
+	float FocusGraceTime = 0.0f;
+
+	/** True when Component takes part in intent assist: Intent mode, and its collision answers AssistChannel. */
+	UFUNCTION(BlueprintPure, Category = "Extended|Interaction System")
+	bool IsAssistShape(const UPrimitiveComponent* Component) const;
+
+	/**
+	 * The intent assist score of a target centred at Anchor with Radius, seen from ViewLocation along the normalised
+	 * ViewDirection. False when it lies outside its cone (AssistAngle, widened by AssistReleaseScale while focused).
+	 * Lower wins. Pure geometry, so tests call it directly.
+	 */
+	bool ScoreAssistCandidate(const FVector& ViewLocation, const FVector& ViewDirection, const FVector& Anchor, float Radius, bool bFocused, float& OutScore) const;
 
 	// -----------------------------------------------------------------
 	// Gating
@@ -259,6 +311,15 @@ protected:
 	/** Local focus acquisition only; authoritative validation uses fresh queries. */
 	virtual bool TraceFocusLine(FHitResult& OutHit, const FVector& Start, const FVector& End, ECollisionChannel Channel, const FCollisionQueryParams& Params) const;
 
+	/**
+	 * Intent mode: a line hit without a provider that still counts as exact, so no assisted target replaces it.
+	 * A target another interaction stack serves answers true. Default: none.
+	 */
+	virtual bool IsExactLineTarget(const FHitResult& LineHit) const { return false; }
+
+	/** Runs after every focus trace, the tick's and RefreshFocus's, before the prompts are rebuilt. */
+	virtual void PostFocusTrace() {}
+
 private:
 	friend class FEGInteractionRegressionTest;
 
@@ -286,8 +347,17 @@ private:
 	int32 NextHandle = 1;
 	int32 NextActivationId = 1;
 	float TraceAccumulator = 0.0f;
+	float PromptAccumulator = 0.0f;
 	bool bInteractionBlocked = false;
 	bool bWantsLocalTick = false;
+	/** Focus or grants changed since the prompts were last rebuilt. */
+	bool bPromptsDirty = true;
+	/** The current focus came from the assist tier, so it is held by stickiness and the release cone. */
+	bool bAssistFocus = false;
+	/** World seconds the current focus was last confirmed by a trace. */
+	double LastFocusSeenTime = 0.0;
+	/** The assist tier's candidate query, kept so a trace does not allocate. */
+	TArray<FOverlapResult> AssistOverlaps;
 
 	TWeakObjectPtr<UEnhancedInputComponent> BoundInputComponent;
 	TArray<uint32> InputBindingHandles;
@@ -335,6 +405,19 @@ private:
 
 	// Trace and focus
 	void PerformTrace();
+	/** Intent mode: the exact tier on LineHit (null when the line hit nothing), then the assist tier, then grace. */
+	void PerformIntentTrace(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, const FHitResult* LineHit);
+	/** The best scored assisted target in sight. */
+	bool FindAssistTarget(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, UEGInteractionProviderComponent*& OutProvider, FHitResult& OutHit);
+	/** The focused assisted target still inside its release cone, nearer than ExactDistance and in sight. */
+	bool KeepAssistFocus(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, double ExactDistance, FHitResult& OutHit) const;
+	/** The point and radius intent assist measures Component with: its bounds' centre, the provider's AssistRadius or its smallest half extent. */
+	void GetAssistShape(const UEGInteractionProviderComponent* Provider, const UPrimitiveComponent* Component, FVector& OutAnchor, float& OutRadius) const;
+	/** The focus hit on an assisted Component, through its centre. False when it is out of sight (bRequiresLineOfSight). */
+	bool ResolveAssistHit(const FVector& ViewLocation, const FVector& Anchor, float Radius, UPrimitiveComponent* Component, const FCollisionQueryParams& Params, FHitResult& OutHit) const;
+	/** TraceInteractionLine that looks past other assisted shapes (a drop, an animal) in front of Target. True when it reaches Target. */
+	bool TraceThroughAssistShapes(FHitResult& OutHit, const FVector& Start, const FVector& End, const AActor* Target, const FCollisionQueryParams& Params) const;
+	void MarkFocusSeen(bool bFromAssist);
 	void BuildQueryParams(FCollisionQueryParams& OutParams) const;
 	bool HasLineOfSight(const FVector& ViewLocation, const FHitResult& Hit) const;
 	void SetFocus(UEGInteractionProviderComponent* Provider, const FHitResult& Hit);

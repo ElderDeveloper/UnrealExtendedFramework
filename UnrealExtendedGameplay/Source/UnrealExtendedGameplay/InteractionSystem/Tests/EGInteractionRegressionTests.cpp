@@ -133,6 +133,74 @@ bool FEGInteractionRegressionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Blur restores preexisting custom depth after option is disabled"), bool(TargetBox->bRenderCustomDepth));
 	TestEqual(TEXT("Blur restores preexisting stencil after option is disabled"), TargetBox->CustomDepthStencilValue, 17);
 
+	// Intent mode. The interactor sits at the origin looking down +X; the first target leaves the stage.
+	Target->SetActorLocation(FVector(0, 0, -5000));
+	constexpr ECollisionChannel AssistTestChannel = ECC_GameTraceChannel18;
+	System->TraceMode = EEGInteractionSystemTraceMode::Intent;
+	System->AssistChannel = AssistTestChannel;
+	System->InteractionRange = 300.0f;
+	System->AssistAngle = 6.0f;
+	System->AssistMinRadius = 20.0f;
+	System->AssistStickiness = 0.25f;
+	System->AssistReleaseScale = 1.5f;
+	System->AssistDistanceWeight = 0.35f;
+	System->bRequiresLineOfSight = true;
+
+	const FVector Eye = FVector::ZeroVector;
+	const FVector Ahead = FVector::ForwardVector;
+	float Score = 0.0f;
+	TestTrue(TEXT("Assist: a target on the crosshair is in"), System->ScoreAssistCandidate(Eye, Ahead, FVector(200, 0, 0), 10.0f, false, Score));
+	TestTrue(TEXT("Assist: a centred target scores by distance alone"), FMath::IsNearlyEqual(Score, 0.35f * 200.0f / 300.0f, 0.001f));
+	const double EdgeOffset = FMath::DegreesToRadians(FMath::RadiansToDegrees(FMath::Asin(20.0 / 200.0)) + 8.0);
+	const FVector Wide(200.0 * FMath::Cos(EdgeOffset), 200.0 * FMath::Sin(EdgeOffset), 0.0);
+	TestFalse(TEXT("Assist: an edge 8 degrees off is outside the 6 degree cone"), System->ScoreAssistCandidate(Eye, Ahead, Wide, 10.0f, false, Score));
+	TestTrue(TEXT("Assist: the focused target holds inside the 9 degree release cone"), System->ScoreAssistCandidate(Eye, Ahead, Wide, 10.0f, true, Score));
+	float Unfocused = 0.0f;
+	float Focused = 0.0f;
+	System->ScoreAssistCandidate(Eye, Ahead, FVector(200, 40, 0), 10.0f, false, Unfocused);
+	System->ScoreAssistCandidate(Eye, Ahead, FVector(200, 40, 0), 10.0f, true, Focused);
+	TestTrue(TEXT("Assist: the focused target is forgiven its stickiness"), FMath::IsNearlyEqual(Unfocused - Focused, 0.25f, 0.001f));
+	TestFalse(TEXT("Assist: a target behind the eye is out"), System->ScoreAssistCandidate(Eye, Ahead, FVector(-100, 0, 0), 10.0f, false, Score));
+	TestFalse(TEXT("Assist: a target beyond range is out"), System->ScoreAssistCandidate(Eye, Ahead, FVector(400, 0, 0), 10.0f, false, Score));
+
+	const auto MakeTarget = [&MakeBox, &Spec](const FVector& Location, float Extent, bool bAssisted)
+	{
+		UBoxComponent* Box = MakeBox(Location, Extent);
+		Box->SetCollisionResponseToChannel(ECC_GameTraceChannel18, bAssisted ? ECR_Overlap : ECR_Ignore);
+		AActor* Owner = Box->GetOwner();
+		UEGInteractionProviderComponent* NewProvider = NewObject<UEGInteractionProviderComponent>(Owner);
+		Owner->AddInstanceComponent(NewProvider);
+		NewProvider->RegisterComponent();
+		NewProvider->AddDefinition(Spec.Definition);
+		return NewProvider;
+	};
+
+	UEGInteractionProviderComponent* Cat = MakeTarget(FVector(200, 30, 0), 10.0f, true);
+	System->PerformTrace();
+	TestTrue(TEXT("Intent: the line misses and the assist tier focuses a target off the crosshair"), System->GetFocusedProvider() == Cat);
+	UEGInteractionProviderComponent* Gem = MakeTarget(FVector(200, -8, 0), 5.0f, true);
+	System->PerformTrace();
+	TestTrue(TEXT("Intent: a target nearer the crosshair beats the sticky focus"), System->GetFocusedProvider() == Gem);
+	UEGInteractionProviderComponent* Panel = MakeTarget(FVector(250, 0, 0), 10.0f, false);
+	System->PerformTrace();
+	TestTrue(TEXT("Intent: a farther exact hit leaves a nearer assisted focus in its cone"), System->GetFocusedProvider() == Gem);
+	UEGInteractionProviderComponent* Button = MakeTarget(FVector(100, 0, 0), 10.0f, false);
+	System->PerformTrace();
+	TestTrue(TEXT("Intent: a nearer exact hit wins"), System->GetFocusedProvider() == Button);
+	TestTrue(TEXT("Intent: the panel behind it stays unfocused"), System->GetFocusedProvider() != Panel);
+
+	UEGInteractionProviderComponent* Side = MakeTarget(FVector(188, 68, 0), 10.0f, true);
+	UBoxComponent* SideBox = Cast<UBoxComponent>(Side->GetOwner()->GetRootComponent());
+	const FHitResult SideHit(Side->GetOwner(), SideBox, FVector(188, 68, 0), -FVector::ForwardVector);
+	TestTrue(TEXT("Intent: the server widens its aim allowance for an assisted shape"),
+		System->ValidateServerRequest(Side, TAG_EGTestInteraction, SideHit, SideBox, ServerHit, ServerDefinition));
+	MakeTarget(FVector(150, 54.25, 0), 8.0f, true);
+	TestTrue(TEXT("Intent: the server looks past another assisted shape in front"),
+		System->ValidateServerRequest(Side, TAG_EGTestInteraction, SideHit, SideBox, ServerHit, ServerDefinition));
+	SideBox->SetCollisionResponseToChannel(AssistTestChannel, ECR_Ignore);
+	TestFalse(TEXT("Intent: the same aim is refused for a shape that takes no assist"),
+		System->ValidateServerRequest(Side, TAG_EGTestInteraction, SideHit, SideBox, ServerHit, ServerDefinition));
+
 	World->DestroyWorld(false);
 	return true;
 }

@@ -59,7 +59,12 @@ enum class EEGInteractionSystemTraceMode : uint8
 	/** Camera-centre line trace only. */
 	CameraCenter UMETA(DisplayName = "Camera Center Line Trace"),
 	/** Line trace first, sphere sweep as a fallback. */
-	SphereSweep UMETA(DisplayName = "Sphere Sweep")
+	SphereSweep UMETA(DisplayName = "Sphere Sweep"),
+	/**
+	 * Line trace first. When it finds no exact target, the shapes that answer AssistChannel are scored around the
+	 * crosshair and the best one in sight is focused, with stickiness so focus does not flicker between them.
+	 */
+	Intent UMETA(DisplayName = "Intent (Line + Assist)")
 };
 
 /**

@@ -132,6 +132,7 @@ void UEGInteractionSystemComponent::TickComponent(float DeltaTime, ELevelTick Ti
 		return;
 	}
 
+	PromptAccumulator += DeltaTime;
 	TraceAccumulator += DeltaTime;
 	if (TraceTickInterval > 0.0f && TraceAccumulator < TraceTickInterval)
 	{
@@ -140,7 +141,14 @@ void UEGInteractionSystemComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	TraceAccumulator = 0.0f;
 
 	PerformTrace();
-	RebuildPrompts();
+	PostFocusTrace();
+
+	// A new focus or grant draws at once. Otherwise presentations are only re-read at PromptRefreshInterval:
+	// RefreshFocus, RefreshPrompts and an ended interaction rebuild immediately.
+	if (bPromptsDirty || PromptRefreshInterval <= 0.0f || PromptAccumulator >= PromptRefreshInterval)
+	{
+		RebuildPrompts();
+	}
 }
 
 // =====================================================================
@@ -339,6 +347,7 @@ void UEGInteractionSystemComponent::RefreshFocus()
 	}
 
 	PerformTrace();
+	PostFocusTrace();
 	RebuildPrompts();
 }
 
@@ -731,9 +740,20 @@ bool UEGInteractionSystemComponent::ValidateServerRequest(UEGInteractionProvider
 	const FVector ViewDirection = ViewRotation.Vector();
 	const double ForwardDistance = FVector::DotProduct(AimPoint - ViewLocation, ViewDirection);
 	const float SweepRadius = TraceMode == EEGInteractionSystemTraceMode::SphereSweep ? FMath::Max(0.0f, TraceRadius) : 0.0f;
-	// Allow the sweep width plus bounded camera replication delay.
-	const double LateralAllowance = SweepRadius + FMath::Max(0.0, ForwardDistance)
-		* FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(ValidationAimTolerance, 0.0f, 45.0f)));
+	// An assisted target may be picked off the crosshair by its size and the assist cone. Whether it is assisted is
+	// read from the server's own copy of its collision, never from the client.
+	float AssistRadiusAllowance = 0.0f;
+	float AssistAngleAllowance = 0.0f;
+	if (IsAssistShape(ClientHitComponent))
+	{
+		FVector AssistAnchor;
+		GetAssistShape(Provider, ClientHitComponent, AssistAnchor, AssistRadiusAllowance);
+		AssistRadiusAllowance = FMath::Max(AssistRadiusAllowance, AssistMinRadius);
+		AssistAngleAllowance = AssistAngle * FMath::Max(1.0f, AssistReleaseScale);
+	}
+	// Allow the sweep width, the assist cone, plus bounded camera replication delay.
+	const double LateralAllowance = SweepRadius + AssistRadiusAllowance + FMath::Max(0.0, ForwardDistance)
+		* FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(FMath::Clamp(ValidationAimTolerance, 0.0f, 45.0f) + AssistAngleAllowance, 0.0f, 60.0f)));
 	if (Direction.IsNearlyZero() || ForwardDistance <= 0.0
 		|| (AimPoint - ViewLocation - ViewDirection * ForwardDistance).SizeSquared() > FMath::Square(LateralAllowance))
 	{
@@ -753,8 +773,7 @@ bool UEGInteractionSystemComponent::ValidateServerRequest(UEGInteractionProvider
 		}
 
 		FHitResult TraceHit;
-		const bool bHit = TraceInteractionLine(TraceHit, ViewLocation, TraceEnd, TraceChannel, Params);
-		if (!bHit || TraceHit.GetActor() != Target)
+		if (!TraceThroughAssistShapes(TraceHit, ViewLocation, TraceEnd, Target, Params))
 		{
 			UE_CLOG(bDebugLog, LogEGInteractionSystem, Warning, TEXT("[%s] Rejected: %s is occluded or not where the client said"), *GetNameSafe(GetOwner()), *GetNameSafe(Target));
 			return false;
@@ -912,7 +931,8 @@ void UEGInteractionSystemComponent::PerformTrace()
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	GetViewPoint(ViewLocation, ViewRotation);
-	const FVector TraceEnd = ViewLocation + ViewRotation.Vector() * InteractionRange;
+	const FVector ViewDirection = ViewRotation.Vector();
+	const FVector TraceEnd = ViewLocation + ViewDirection * InteractionRange;
 
 	FCollisionQueryParams Params;
 	BuildQueryParams(Params);
@@ -922,7 +942,16 @@ void UEGInteractionSystemComponent::PerformTrace()
 
 	// The precise line goes first: a sphere sweep alone cannot pick out a button on a panel.
 	FHitResult LineHit;
-	if (TraceFocusLine(LineHit, ViewLocation, TraceEnd, TraceChannel, Params))
+	const bool bLineHit = TraceFocusLine(LineHit, ViewLocation, TraceEnd, TraceChannel, Params);
+
+	if (TraceMode == EEGInteractionSystemTraceMode::Intent)
+	{
+		PerformIntentTrace(ViewLocation, ViewDirection, Params, bLineHit ? &LineHit : nullptr);
+		DrawDebugInfo(ViewLocation, TraceEnd, FocusedProvider.IsValid());
+		return;
+	}
+
+	if (bLineHit)
 	{
 		Provider = UEGInteractionProviderComponent::FindProvider(LineHit.GetActor());
 		BestHit = LineHit;
@@ -962,6 +991,269 @@ void UEGInteractionSystemComponent::PerformTrace()
 	}
 
 	DrawDebugInfo(ViewLocation, TraceEnd, Provider != nullptr);
+}
+
+// =====================================================================
+// Intent
+// =====================================================================
+
+void UEGInteractionSystemComponent::PerformIntentTrace(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, const FHitResult* LineHit)
+{
+	UEGInteractionProviderComponent* LineProvider = LineHit ? UEGInteractionProviderComponent::FindProvider(LineHit->GetActor()) : nullptr;
+	const bool bLineAssisted = LineProvider && IsAssistShape(LineHit->GetComponent());
+
+	// Exact tier: the line on a target that takes no assist (a shelf slot, a panel part), or on one another stack
+	// serves. A nearer assisted focus still inside its release cone survives a farther exact hit.
+	if (LineHit && !bLineAssisted && (LineProvider || IsExactLineTarget(*LineHit)))
+	{
+		FHitResult KeptHit;
+		if (KeepAssistFocus(ViewLocation, ViewDirection, Params, LineHit->Distance, KeptHit))
+		{
+			SetFocus(FocusedProvider.Get(), KeptHit);
+			MarkFocusSeen(true);
+			return;
+		}
+		if (LineProvider)
+		{
+			SetFocus(LineProvider, *LineHit);
+			MarkFocusSeen(false);
+		}
+		else
+		{
+			// Another stack's target: this one stands aside at once, with no grace.
+			ClearFocus();
+		}
+		return;
+	}
+
+	// Assist tier: the line found nothing exact, or an assisted target that has to be scored against its neighbours.
+	UEGInteractionProviderComponent* AssistProvider = nullptr;
+	FHitResult AssistHit;
+	if (FindAssistTarget(ViewLocation, ViewDirection, Params, AssistProvider, AssistHit))
+	{
+		SetFocus(AssistProvider, AssistHit);
+		MarkFocusSeen(true);
+		return;
+	}
+
+	// Nothing found: a focus confirmed moments ago survives a one-trace occlusion.
+	const UWorld* World = GetWorld();
+	const UPrimitiveComponent* Focused = FocusedComponent.Get();
+	if (FocusGraceTime > 0.0f && World && FocusedProvider.IsValid() && Focused && Focused->IsQueryCollisionEnabled()
+		&& World->GetTimeSeconds() - LastFocusSeenTime <= FocusGraceTime)
+	{
+		return;
+	}
+	ClearFocus();
+}
+
+bool UEGInteractionSystemComponent::FindAssistTarget(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, UEGInteractionProviderComponent*& OutProvider, FHitResult& OutHit)
+{
+	UWorld* World = GetWorld();
+	if (!World || AssistChannel.GetValue() == ECC_MAX)
+	{
+		return false;
+	}
+
+	// Only shapes that answer AssistChannel come back: the channel is the opt-in, and the physics scene the index.
+	AssistOverlaps.Reset();
+	World->OverlapMultiByChannel(AssistOverlaps, ViewLocation, FQuat::Identity, AssistChannel, FCollisionShape::MakeSphere(InteractionRange), Params);
+	if (AssistOverlaps.IsEmpty())
+	{
+		return false;
+	}
+
+	struct FCandidate
+	{
+		UEGInteractionProviderComponent* Provider = nullptr;
+		UPrimitiveComponent* Component = nullptr;
+		FVector Anchor = FVector::ZeroVector;
+		float Radius = 0.0f;
+		float Score = 0.0f;
+	};
+	TArray<FCandidate, TInlineAllocator<16>> Candidates;
+	for (const FOverlapResult& Overlap : AssistOverlaps)
+	{
+		UPrimitiveComponent* Component = Overlap.GetComponent();
+		const AActor* Actor = Overlap.GetActor();
+		if (!Component || !Actor || Actor == GetOwner())
+		{
+			continue;
+		}
+		UEGInteractionProviderComponent* Provider = UEGInteractionProviderComponent::FindProvider(Actor);
+		if (!Provider)
+		{
+			continue;
+		}
+
+		FCandidate Candidate;
+		Candidate.Provider = Provider;
+		Candidate.Component = Component;
+		GetAssistShape(Provider, Component, Candidate.Anchor, Candidate.Radius);
+		const bool bFocused = bAssistFocus && Provider == FocusedProvider.Get() && Component == FocusedComponent.Get();
+		if (ScoreAssistCandidate(ViewLocation, ViewDirection, Candidate.Anchor, Candidate.Radius, bFocused, Candidate.Score))
+		{
+			Candidates.Add(Candidate);
+		}
+	}
+	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.Score < B.Score; });
+
+	// The best two are checked for sight: one behind a wall gives way to the next, and no more lines are spent.
+	const int32 Tries = FMath::Min(Candidates.Num(), 2);
+	for (int32 Index = 0; Index < Tries; ++Index)
+	{
+		const FCandidate& Candidate = Candidates[Index];
+		if (ResolveAssistHit(ViewLocation, Candidate.Anchor, Candidate.Radius, Candidate.Component, Params, OutHit))
+		{
+			OutProvider = Candidate.Provider;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UEGInteractionSystemComponent::KeepAssistFocus(const FVector& ViewLocation, const FVector& ViewDirection, const FCollisionQueryParams& Params, double ExactDistance, FHitResult& OutHit) const
+{
+	const UEGInteractionProviderComponent* Provider = FocusedProvider.Get();
+	UPrimitiveComponent* Component = FocusedComponent.Get();
+	if (!bAssistFocus || !Provider || !Component || !IsAssistShape(Component))
+	{
+		return false;
+	}
+
+	FVector Anchor;
+	float Radius = 0.0f;
+	GetAssistShape(Provider, Component, Anchor, Radius);
+	float Score = 0.0f;
+	if (!ScoreAssistCandidate(ViewLocation, ViewDirection, Anchor, Radius, true, Score)
+		|| FVector::Dist(ViewLocation, Anchor) - FMath::Max(Radius, AssistMinRadius) >= ExactDistance)
+	{
+		return false;
+	}
+	return ResolveAssistHit(ViewLocation, Anchor, Radius, Component, Params, OutHit);
+}
+
+bool UEGInteractionSystemComponent::IsAssistShape(const UPrimitiveComponent* Component) const
+{
+	return TraceMode == EEGInteractionSystemTraceMode::Intent && AssistChannel.GetValue() != ECC_MAX && Component
+		&& Component->IsQueryCollisionEnabled() && Component->GetCollisionResponseToChannel(AssistChannel) != ECR_Ignore;
+}
+
+void UEGInteractionSystemComponent::GetAssistShape(const UEGInteractionProviderComponent* Provider, const UPrimitiveComponent* Component, FVector& OutAnchor, float& OutRadius) const
+{
+	OutAnchor = Component ? Component->Bounds.Origin : FVector::ZeroVector;
+	OutRadius = Provider && Provider->AssistRadius > 0.0f ? Provider->AssistRadius
+		: (Component ? float(Component->Bounds.BoxExtent.GetMin()) : 0.0f);
+}
+
+bool UEGInteractionSystemComponent::ScoreAssistCandidate(const FVector& ViewLocation, const FVector& ViewDirection, const FVector& Anchor, float Radius, bool bFocused, float& OutScore) const
+{
+	OutScore = 0.0f;
+	const double EffectiveRadius = FMath::Max(Radius, AssistMinRadius);
+	const FVector ToAnchor = Anchor - ViewLocation;
+	const double Distance = ToAnchor.Size();
+	const double Forward = FVector::DotProduct(ToAnchor, ViewDirection);
+	if (Distance - EffectiveRadius > InteractionRange || Forward <= 0.0)
+	{
+		return false;
+	}
+
+	const float Stickiness = bFocused ? AssistStickiness : 0.0f;
+	const double DistanceScore = AssistDistanceWeight * Distance / FMath::Max(InteractionRange, 1.0f);
+	if (Distance <= EffectiveRadius)
+	{
+		// The eye is inside its measured size, and it lies ahead: as centred as anything can be.
+		OutScore = float(DistanceScore) - Stickiness;
+		return true;
+	}
+
+	// How far the aim is from touching the target: the angle to its centre less its angular radius.
+	const double CentreAngle = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Forward / Distance, -1.0, 1.0)));
+	const double SizeAngle = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(EffectiveRadius / Distance, 0.0, 1.0)));
+	const double EdgeAngle = FMath::Max(0.0, CentreAngle - SizeAngle);
+	const double Cone = AssistAngle * (bFocused ? FMath::Max(1.0f, AssistReleaseScale) : 1.0f);
+	if (EdgeAngle > Cone)
+	{
+		return false;
+	}
+
+	OutScore = float(EdgeAngle / FMath::Max(AssistAngle, 0.1f) + DistanceScore) - Stickiness;
+	return true;
+}
+
+bool UEGInteractionSystemComponent::ResolveAssistHit(const FVector& ViewLocation, const FVector& Anchor, float Radius, UPrimitiveComponent* Component, const FCollisionQueryParams& Params, FHitResult& OutHit) const
+{
+	AActor* Target = Component ? Component->GetOwner() : nullptr;
+	const FVector Direction = (Anchor - ViewLocation).GetSafeNormal();
+	if (!Target || Direction.IsNearlyZero())
+	{
+		return false;
+	}
+
+	// Through the centre and out the far side, so the line cannot stop short of a shape it grazes.
+	const FVector End = Anchor + Direction * (FMath::Max(Radius, AssistMinRadius) * 2.0f);
+	if (bRequiresLineOfSight)
+	{
+		FHitResult SightHit;
+		if (!TraceThroughAssistShapes(SightHit, ViewLocation, End, Target, Params))
+		{
+			return false;
+		}
+		// The hint the server re-checks names the assisted shape itself, whichever part of the target the line met.
+		if (SightHit.GetComponent() == Component || !Component->LineTraceComponent(OutHit, ViewLocation, End, Params))
+		{
+			OutHit = SightHit;
+		}
+		return true;
+	}
+
+	if (!Component->LineTraceComponent(OutHit, ViewLocation, End, Params))
+	{
+		OutHit = FHitResult(Target, Component, Anchor, -Direction);
+		OutHit.TraceStart = ViewLocation;
+		OutHit.TraceEnd = End;
+		OutHit.Distance = float(FVector::Dist(ViewLocation, Anchor));
+	}
+	return true;
+}
+
+bool UEGInteractionSystemComponent::TraceThroughAssistShapes(FHitResult& OutHit, const FVector& Start, const FVector& End, const AActor* Target, const FCollisionQueryParams& Params) const
+{
+	FCollisionQueryParams Widened;
+	const FCollisionQueryParams* Query = &Params;
+	for (int32 Pass = 0; Pass < 4; ++Pass)
+	{
+		if (!TraceInteractionLine(OutHit, Start, End, TraceChannel, *Query))
+		{
+			return false;
+		}
+		const AActor* HitActor = OutHit.GetActor();
+		if (HitActor == Target)
+		{
+			return true;
+		}
+		// Another assisted target in front (a drop, an animal) is not a wall: look past it.
+		if (!HitActor || !IsAssistShape(OutHit.GetComponent()))
+		{
+			return false;
+		}
+		if (Query == &Params)
+		{
+			Widened = Params;
+			Query = &Widened;
+		}
+		Widened.AddIgnoredActor(HitActor);
+	}
+	return false;
+}
+
+void UEGInteractionSystemComponent::MarkFocusSeen(bool bFromAssist)
+{
+	bAssistFocus = bFromAssist && FocusedProvider.IsValid();
+	if (const UWorld* World = GetWorld())
+	{
+		LastFocusSeenTime = World->GetTimeSeconds();
+	}
 }
 
 void UEGInteractionSystemComponent::SetFocus(UEGInteractionProviderComponent* Provider, const FHitResult& Hit)
@@ -1015,6 +1307,7 @@ void UEGInteractionSystemComponent::SetFocus(UEGInteractionProviderComponent* Pr
 
 void UEGInteractionSystemComponent::ClearFocus()
 {
+	bAssistFocus = false;
 	const bool bHadFocus = FocusedProvider.IsValid() || FocusedProvider.IsStale() || Granted.Num() > 0;
 	if (!bHadFocus)
 	{
@@ -1072,6 +1365,7 @@ UEGInteraction* UEGInteractionSystemComponent::CreateInstance(UEGInteractionProv
 
 void UEGInteractionSystemComponent::Regrant()
 {
+	bPromptsDirty = true;
 	UEGInteractionProviderComponent* Provider = FocusedProvider.Get();
 	if (!Provider)
 	{
@@ -1204,6 +1498,9 @@ void UEGInteractionSystemComponent::Revoke(UEGInteraction* Interaction)
 
 void UEGInteractionSystemComponent::RebuildPrompts()
 {
+	PromptAccumulator = 0.0f;
+	bPromptsDirty = false;
+
 	TArray<FEGInteractionPrompt> NewPrompts;
 	NewPrompts.Reserve(Granted.Num());
 

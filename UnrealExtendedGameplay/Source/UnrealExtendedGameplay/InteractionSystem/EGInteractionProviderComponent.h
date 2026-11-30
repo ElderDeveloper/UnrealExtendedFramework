@@ -125,6 +125,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Focus", meta = (ClampMin = "0", ClampMax = "255", EditCondition = "bHighlightOnFocus"))
 	int32 HighlightStencilValue = 2;
 
+	/**
+	 * Radius (cm) intent assist measures this target with while one of its shapes answers the interactor's
+	 * AssistChannel. 0 takes the shape's smallest half extent. Set it when the shape is larger than what is drawn.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction System|Focus", meta = (ClampMin = "0.0"))
+	float AssistRadius = 0.0f;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
