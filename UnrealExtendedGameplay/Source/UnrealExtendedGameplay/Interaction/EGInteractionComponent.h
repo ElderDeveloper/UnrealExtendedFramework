@@ -114,10 +114,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction|Range", meta = (ClampMin = "0.0"))
 	float TraceTickInterval = 0.0f;
 
-	/** Trace on this component's own tick. Off when another component calls RefreshFocus and so shares its trace. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction|Range")
-	bool bTraceOnTick = true;
-
 	/** Seconds of missed traces tolerated before focus is dropped. Stops prompts flickering on jittery aim. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extended|Interaction|Range", meta = (ClampMin = "0.0"))
 	float LostFocusGracePeriod = 0.08f;

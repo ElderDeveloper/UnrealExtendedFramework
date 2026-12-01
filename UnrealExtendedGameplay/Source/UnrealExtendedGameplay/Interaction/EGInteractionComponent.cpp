@@ -146,11 +146,6 @@ void UEGInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 	UpdateHoldProgressFeedback();
 
-	if (!bTraceOnTick)
-	{
-		return;
-	}
-
 	TraceAccumulator += DeltaTime;
 	if (TraceTickInterval > 0.0f && TraceAccumulator < TraceTickInterval)
 	{
