@@ -170,19 +170,24 @@ bool UEEOSEcomSubsystem::QueryEntitlements()
 				return;
 			}
 
-			// Remove only our own binding — QueryOwnership may have its own pending handler
-			EntitlementsInterface->OnQueryEntitlementsCompleteDelegates.Remove(EntitlementsQueryHandle);
-			EntitlementsQueryHandle.Reset(); PendingEntitlementsInterface.Reset();
-			if (!IsEOSContextCurrent(RequestContext)) { OnEntitlementsQueried.Broadcast(false, TArray<FEEOSEntitlement>()); return; }
+			// Remove only our own binding — QueryOwnership may have its own pending handler. The Remove
+			// destroys this lambda and its captures at once, even mid-Broadcast, so everything after it
+			// uses only these local copies.
+			UEEOSEcomSubsystem* const Self = this;
+			const auto Interface = EntitlementsInterface;
+			const FEEOSRequestContext Context = RequestContext;
+			Interface->OnQueryEntitlementsCompleteDelegates.Remove(Self->EntitlementsQueryHandle);
+			Self->EntitlementsQueryHandle.Reset(); Self->PendingEntitlementsInterface.Reset();
+			if (!Self->IsEOSContextCurrent(Context)) { Self->OnEntitlementsQueried.Broadcast(false, TArray<FEEOSEntitlement>()); return; }
 
 			// Replace the cache only on SUCCESS — a transient failure must keep the
 			// last-known-good entitlements instead of turning into "you own nothing"
 			if (bWasSuccessful)
 			{
-				CachedEntitlements.Empty();
+				Self->CachedEntitlements.Empty();
 
 				TArray<TSharedRef<FOnlineEntitlement>> AllEntitlements;
-				EntitlementsInterface->GetAllEntitlements(InUserId, Namespace, AllEntitlements);
+				Interface->GetAllEntitlements(InUserId, Namespace, AllEntitlements);
 
 				for (const auto& Ent : AllEntitlements)
 				{
@@ -191,17 +196,17 @@ bool UEEOSEcomSubsystem::QueryEntitlements()
 					EInfo.EntitlementName = Ent->Name;
 					EInfo.CatalogItemId = Ent->ItemId;
 					EInfo.bRedeemed = (Ent->ConsumedCount > 0);
-					CachedEntitlements.Add(EInfo);
+					Self->CachedEntitlements.Add(EInfo);
 				}
 
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSEcomSubsystem: Queried %d entitlements"), CachedEntitlements.Num());
+				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSEcomSubsystem: Queried %d entitlements"), Self->CachedEntitlements.Num());
 			}
 			else
 			{
 				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSEcomSubsystem: QueryEntitlements failed — %s (keeping last-known-good cache)"), *FEEOSNativeOperationLease::SafeField(Error));
 			}
 
-			OnEntitlementsQueried.Broadcast(bWasSuccessful, CachedEntitlements);
+			Self->OnEntitlementsQueried.Broadcast(bWasSuccessful, Self->CachedEntitlements);
 		});
 
 	// The engine returns false WITHOUT firing any delegate when the local user has no Epic
@@ -314,19 +319,25 @@ bool UEEOSEcomSubsystem::QueryOwnership(const TArray<FString>& CatalogItemIds)
 				return;
 			}
 
-			// Remove only our own binding — a pending QueryEntitlements keeps its own handle
-			EntitlementsInterface->OnQueryEntitlementsCompleteDelegates.Remove(OwnershipQueryHandle);
-			OwnershipQueryHandle.Reset(); PendingOwnershipInterface.Reset();
-			if (!IsEOSContextCurrent(RequestContext)) { OnOwnershipQueried.Broadcast(false, TArray<FEEOSOwnership>()); return; }
+			// Remove only our own binding — a pending QueryEntitlements keeps its own handle. The Remove
+			// destroys this lambda and its captures at once, even mid-Broadcast, so everything after it
+			// uses only these local copies.
+			UEEOSEcomSubsystem* const Self = this;
+			const auto Interface = EntitlementsInterface;
+			const FEEOSRequestContext Context = RequestContext;
+			const TArray<FString> ItemIds = ItemIdsCopy;
+			Interface->OnQueryEntitlementsCompleteDelegates.Remove(Self->OwnershipQueryHandle);
+			Self->OwnershipQueryHandle.Reset(); Self->PendingOwnershipInterface.Reset();
+			if (!Self->IsEOSContextCurrent(Context)) { Self->OnOwnershipQueried.Broadcast(false, TArray<FEEOSOwnership>()); return; }
 
 			if (bWasSuccessful)
 			{
 				// Refresh cached entitlements from the fresh query
-				CachedEntitlements.Empty();
-				IOnlineSubsystem* EOSSub = GetEOSOnlineSubsystem();
+				Self->CachedEntitlements.Empty();
+				IOnlineSubsystem* EOSSub = Self->GetEOSOnlineSubsystem();
 				if (EOSSub)
 				{
-					IOnlineEntitlementsPtr EntIf = EntitlementsInterface;
+					IOnlineEntitlementsPtr EntIf = Interface;
 					if (EntIf.IsValid())
 					{
 						TArray<TSharedRef<FOnlineEntitlement>> Entitlements;
@@ -338,7 +349,7 @@ bool UEEOSEcomSubsystem::QueryOwnership(const TArray<FString>& CatalogItemIds)
 							CachedEnt.EntitlementName = Ent->Name;
 							CachedEnt.CatalogItemId = Ent->ItemId;
 							CachedEnt.bRedeemed = (Ent->ConsumedCount > 0);
-							CachedEntitlements.Add(CachedEnt);
+							Self->CachedEntitlements.Add(CachedEnt);
 						}
 					}
 				}
@@ -352,16 +363,16 @@ bool UEEOSEcomSubsystem::QueryOwnership(const TArray<FString>& CatalogItemIds)
 			// The success flag mirrors the refresh result: a failed refresh serves cache-derived
 			// answers as FAILURE so listeners never mistake them for an authoritative
 			// "all unowned" — especially when the entitlements cache was never populated.
-			CachedOwnership.Empty();
-			for (const FString& ItemId : ItemIdsCopy)
+			Self->CachedOwnership.Empty();
+			for (const FString& ItemId : ItemIds)
 			{
 				FEEOSOwnership Ownership;
 				Ownership.ItemId = ItemId;
-				Ownership.bOwned = HasEntitlement(ItemId);
-				CachedOwnership.Add(Ownership);
+				Ownership.bOwned = Self->HasEntitlement(ItemId);
+				Self->CachedOwnership.Add(Ownership);
 			}
 
-			OnOwnershipQueried.Broadcast(bWasSuccessful, CachedOwnership);
+			Self->OnOwnershipQueried.Broadcast(bWasSuccessful, Self->CachedOwnership);
 		});
 
 	// The engine returns false WITHOUT firing any delegate when the local user has no Epic

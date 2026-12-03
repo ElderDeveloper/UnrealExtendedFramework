@@ -223,32 +223,39 @@ bool UEEOSUserInfoSubsystem::QueryUserInfo(const FString& EpicAccountId)
 			}
 
 			// Our completion — release our binding and the pending request BEFORE broadcasting
-			// so a listener can start the next query from inside the completion event
-			UserInterface->OnQueryUserInfoCompleteDelegates[0].Remove(QueryUserInfoDelegateHandle);
-			QueryUserInfoDelegateHandle.Reset();
-			PendingQueryUserInfoId.Reset();
+			// so a listener can start the next query from inside the completion event. The Remove
+			// destroys this lambda and its captures at once, even mid-Broadcast, so everything
+			// after it uses only these local copies.
+			UEEOSUserInfoSubsystem* const Self = this;
+			const auto LocalUsers = UserInterface;
+			const auto LocalIdentity = Identity;
+			const auto LocalContext = Context;
+			const FString LocalAccountId = EpicAccountId;
+			LocalUsers->OnQueryUserInfoCompleteDelegates[0].Remove(Self->QueryUserInfoDelegateHandle);
+			Self->QueryUserInfoDelegateHandle.Reset();
+			Self->PendingQueryUserInfoId.Reset();
 
 			// Success is decided by whether OUR user actually resolved: the completion's
 			// bWasSuccessful reflects only the LAST read the engine processed, which can
 			// belong to a different id sharing the same accumulated completion.
 			FEEOSUserInfo Info;
-			const bool bCurrent = IsEOSContextCurrent(Context);
-			const bool bResolved = bCurrent && GetKnownUserInfo(UserInterface, Identity, *OurQueriedId, Info);
-			const auto Outcome = CompleteOperation(TEXT("QueryUserInfo"), bResolved, !bCurrent ? EEOSOperationCode::Canceled : bResolved ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
+			const bool bCurrent = Self->IsEOSContextCurrent(LocalContext);
+			const bool bResolved = bCurrent && GetKnownUserInfo(LocalUsers, LocalIdentity, *OurQueriedId, Info);
+			const auto Outcome = Self->CompleteOperation(TEXT("QueryUserInfo"), bResolved, !bCurrent ? EEOSOperationCode::Canceled : bResolved ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
 				bCurrent ? TEXT("User query completed.") : TEXT("Original query identity/platform retired."), FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
 			if (bResolved)
 			{
-				CachedUserInfo = Info;
+				Self->CachedUserInfo = Info;
 				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSUserInfoSubsystem: Queried user '%s' — %s"),
-					*FEEOSNativeOperationLease::SafeField(CachedUserInfo.EpicAccountId), *FEEOSNativeOperationLease::SafeField(CachedUserInfo.DisplayName));
-				OnUserInfoQueried.Broadcast(true, CachedUserInfo); OnOperationCompleted.Broadcast(Outcome);
+					*FEEOSNativeOperationLease::SafeField(Self->CachedUserInfo.EpicAccountId), *FEEOSNativeOperationLease::SafeField(Self->CachedUserInfo.DisplayName));
+				Self->OnUserInfoQueried.Broadcast(true, Self->CachedUserInfo); Self->OnOperationCompleted.Broadcast(Outcome);
 				return;
 			}
 
 			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSUserInfoSubsystem: QueryUserInfo failed for '%s' (engine success flag: %d) — %s"),
-				*FEEOSNativeOperationLease::SafeField(EpicAccountId), bWasSuccessful ? 1 : 0, *FEEOSNativeOperationLease::SafeField(ErrorStr));
-			OnUserInfoQueried.Broadcast(false, FEEOSUserInfo()); OnOperationCompleted.Broadcast(Outcome);
+				*FEEOSNativeOperationLease::SafeField(LocalAccountId), bWasSuccessful ? 1 : 0, *FEEOSNativeOperationLease::SafeField(ErrorStr));
+			Self->OnUserInfoQueried.Broadcast(false, FEEOSUserInfo()); Self->OnOperationCompleted.Broadcast(Outcome);
 		});
 
 	TArray<FUniqueNetIdRef> UserIds;
@@ -553,32 +560,39 @@ bool UEEOSUserInfoSubsystem::QueryUserInfoBatch(const TArray<FString>& EpicAccou
 			}
 
 			// Our completion — release our binding and the pending set BEFORE broadcasting
-			// so a listener can start the next batch from inside the completion event
-			const TArray<FUniqueNetIdRef> RequestedIds = MoveTemp(PendingBatchQueryIds);
-			PendingBatchQueryIds.Empty();
-			UserInterface->OnQueryUserInfoCompleteDelegates[0].Remove(QueryBatchDelegateHandle);
-			QueryBatchDelegateHandle.Reset();
+			// so a listener can start the next batch from inside the completion event. The
+			// Remove destroys this lambda and its captures at once, even mid-Broadcast, so
+			// everything after it uses only these local copies.
+			UEEOSUserInfoSubsystem* const Self = this;
+			const auto LocalUsers = UserInterface;
+			const auto LocalIdentity = Identity;
+			const auto LocalContext = Context;
+			const TArray<FEEOSUserInfo> LocalPreServed = PreServedResults;
+			const TArray<FUniqueNetIdRef> RequestedIds = MoveTemp(Self->PendingBatchQueryIds);
+			Self->PendingBatchQueryIds.Empty();
+			LocalUsers->OnQueryUserInfoCompleteDelegates[0].Remove(Self->QueryBatchDelegateHandle);
+			Self->QueryBatchDelegateHandle.Reset();
 
 			// Results = locally pre-served users + whatever the engine now knows about the
 			// ids we requested. Read per REQUEST (not per echo) and regardless of the
 			// engine's success flag: subset echoes mean some ids may be missing, and the
 			// flag only reflects the LAST read the engine processed — already-cached or
 			// earlier-resolved users still surface. Success = we produced any results.
-			const bool bCurrent = IsEOSContextCurrent(Context);
-			CachedSearchResults = bCurrent ? PreServedResults : TArray<FEEOSUserInfo>();
+			const bool bCurrent = Self->IsEOSContextCurrent(LocalContext);
+			Self->CachedSearchResults = bCurrent ? LocalPreServed : TArray<FEEOSUserInfo>();
 			if (bCurrent) for (const FUniqueNetIdRef& RequestedId : RequestedIds)
 			{
 				FEEOSUserInfo Info;
-				if (GetKnownUserInfo(UserInterface, Identity, *RequestedId, Info)) CachedSearchResults.Add(Info);
+				if (GetKnownUserInfo(LocalUsers, LocalIdentity, *RequestedId, Info)) Self->CachedSearchResults.Add(Info);
 			}
-			const bool bAnyResult = CachedSearchResults.Num() > 0;
-			const auto Outcome = CompleteOperation(TEXT("QueryUserInfoBatch"), bAnyResult,
+			const bool bAnyResult = Self->CachedSearchResults.Num() > 0;
+			const auto Outcome = Self->CompleteOperation(TEXT("QueryUserInfoBatch"), bAnyResult,
 				!bCurrent ? EEOSOperationCode::Canceled : bAnyResult ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure,
 				bCurrent ? TEXT("Batch query completed.") : TEXT("Original batch identity/platform retired."), FString(),
 				bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
-			OnUserSearchComplete.Broadcast(bAnyResult, CachedSearchResults);
-			if (!bShuttingDown) OnOperationCompleted.Broadcast(Outcome);
+			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
+			Self->OnUserSearchComplete.Broadcast(bAnyResult, Self->CachedSearchResults);
+			if (!Self->bShuttingDown) Self->OnOperationCompleted.Broadcast(Outcome);
 		});
 
 	const FDelegateHandle SubmittedHandle = QueryBatchDelegateHandle;

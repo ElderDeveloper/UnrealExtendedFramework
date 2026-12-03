@@ -128,23 +128,26 @@ bool UEEOSConnectSubsystem::CreateDeviceId()
 			{ LogCallbackDisposition(TEXT("DeviceLogin"), Request, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner")); return; }
 			const bool bCurrent = IsEOSContextCurrent(NativeLoginContext, false);
 			LogCallbackDisposition(TEXT("DeviceLogin"), Request, bCurrent ? TEXT("Consumed") : TEXT("StaleGeneration"), NativeLoginContext.Generation);
-			// Remove ourselves to prevent accumulation on next call
-			IdentityInterface->OnLoginCompleteDelegates->Remove(LoginCompleteDelegateHandle);
-			LoginCompleteDelegateHandle.Reset(); IdentityLease.Reset(); OperationIdentity.Reset();
+			// Remove ourselves to prevent accumulation on next call. The Remove destroys this lambda and its
+			// captures at once, even mid-Broadcast, so everything after it uses only these local copies.
+			UEEOSConnectSubsystem* const Self = this;
+			const auto Identity = IdentityInterface;
+			Identity->OnLoginCompleteDelegates->Remove(Self->LoginCompleteDelegateHandle);
+			Self->LoginCompleteDelegateHandle.Reset(); Self->IdentityLease.Reset(); Self->OperationIdentity.Reset();
 
 			// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — cache only the PUID half
 			const FString ProductUserId = bWasSuccessful ? UEEOSBlueprintLibrary::ExtractProductUserId(NewUserId.ToString()) : FString();
-			const auto NativeLocal = IdentityInterface->GetUniquePlayerId(0);
-			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && IdentityInterface->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
-			const auto Outcome = CompleteOperation(TEXT("CreateDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+			const auto NativeLocal = Identity->GetUniquePlayerId(0);
+			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
+			const auto Outcome = Self->CompleteOperation(TEXT("CreateDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
+			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
 			const bool bSuccess = bReady;
 			if (bSuccess)
 			{
-				LastIdentityGeneration = CaptureEOSContext().Generation;
-				CachedProductUserId = ProductUserId;
-				bIsConnected = true;
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID created and logged in: %s"), *FEEOSNativeOperationLease::SafeField(CachedProductUserId));
+				Self->LastIdentityGeneration = Self->CaptureEOSContext().Generation;
+				Self->CachedProductUserId = ProductUserId;
+				Self->bIsConnected = true;
+				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID created and logged in: %s"), *FEEOSNativeOperationLease::SafeField(Self->CachedProductUserId));
 			}
 			else if (bWasSuccessful)
 			{
@@ -154,7 +157,7 @@ bool UEEOSConnectSubsystem::CreateDeviceId()
 			{
 				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID creation failed — %s"), *FEEOSNativeOperationLease::SafeField(ErrorStr));
 			}
-			OnDeviceIdCreated.Broadcast(bSuccess); OnOperationCompleted.Broadcast(Outcome);
+			Self->OnDeviceIdCreated.Broadcast(bSuccess); Self->OnOperationCompleted.Broadcast(Outcome);
 		});
 
 	const bool bStarted = IdentityInterface->Login(0, Credentials);
@@ -279,33 +282,36 @@ bool UEEOSConnectSubsystem::LoginWithDeviceId(const FString& DisplayName)
 			{ LogCallbackDisposition(TEXT("DeviceLogin"), Request, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner")); return; }
 			const bool bCurrent = IsEOSContextCurrent(NativeLoginContext, false);
 			LogCallbackDisposition(TEXT("DeviceLogin"), Request, bCurrent ? TEXT("Consumed") : TEXT("StaleGeneration"), NativeLoginContext.Generation);
-			// Remove ourselves to prevent accumulation on next call
-			IdentityInterface->OnLoginCompleteDelegates->Remove(LoginCompleteDelegateHandle);
-			LoginCompleteDelegateHandle.Reset(); IdentityLease.Reset(); OperationIdentity.Reset();
+			// Remove ourselves to prevent accumulation on next call. The Remove destroys this lambda and its
+			// captures at once, even mid-Broadcast, so everything after it uses only these local copies.
+			UEEOSConnectSubsystem* const Self = this;
+			const auto Identity = IdentityInterface;
+			Identity->OnLoginCompleteDelegates->Remove(Self->LoginCompleteDelegateHandle);
+			Self->LoginCompleteDelegateHandle.Reset(); Self->IdentityLease.Reset(); Self->OperationIdentity.Reset();
 
 			// ToString() is the composite "<EpicAccountId>|<ProductUserId>" — cache only the PUID half
 			const FString ProductUserId = bWasSuccessful ? UEEOSBlueprintLibrary::ExtractProductUserId(NewUserId.ToString()) : FString();
-			const auto NativeLocal = IdentityInterface->GetUniquePlayerId(0);
-			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && IdentityInterface->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
-			const auto Outcome = CompleteOperation(TEXT("LoginWithDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
-			FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+			const auto NativeLocal = Identity->GetUniquePlayerId(0);
+			const bool bReady = bCurrent && NativeLocal.IsValid() && *NativeLocal == NewUserId && bWasSuccessful && NewUserId.IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn && !ProductUserId.IsEmpty();
+			const auto Outcome = Self->CompleteOperation(TEXT("LoginWithDeviceId"), bReady, !bCurrent ? EEOSOperationCode::Canceled : bReady ? EEOSOperationCode::Succeeded : EEOSOperationCode::NativeFailure, !bCurrent ? TEXT("Original identity/platform retired.") : ErrorStr.IsEmpty() && !bReady ? TEXT("Device login completed without a usable Product User ID.") : ErrorStr, FString(), bWasSuccessful ? TEXT("Success") : TEXT("Failure"), EEOSResultSource::NativeCallback);
+			FEEOSOutcomeDispatchScope Dispatch(Self, Outcome);
 			if (bReady)
 			{
-				LastIdentityGeneration = CaptureEOSContext().Generation;
-				CachedProductUserId = ProductUserId;
-				bIsConnected = true;
-				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID login succeeded: %s"), *FEEOSNativeOperationLease::SafeField(CachedProductUserId));
-				OnConnectLoginComplete.Broadcast(true, CachedProductUserId); OnOperationCompleted.Broadcast(Outcome);
+				Self->LastIdentityGeneration = Self->CaptureEOSContext().Generation;
+				Self->CachedProductUserId = ProductUserId;
+				Self->bIsConnected = true;
+				UE_LOG(LogExtendedEOS, Log, TEXT("EEOSConnectSubsystem: Device ID login succeeded: %s"), *FEEOSNativeOperationLease::SafeField(Self->CachedProductUserId));
+				Self->OnConnectLoginComplete.Broadcast(true, Self->CachedProductUserId); Self->OnOperationCompleted.Broadcast(Outcome);
 			}
 			else if (bWasSuccessful)
 			{
 				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID login reported success but the net id '%s' has no Product User ID"), *FEEOSNativeOperationLease::SafeField(NewUserId.ToString()));
-				OnConnectLoginComplete.Broadcast(false, TEXT("")); OnOperationCompleted.Broadcast(Outcome);
+				Self->OnConnectLoginComplete.Broadcast(false, TEXT("")); Self->OnOperationCompleted.Broadcast(Outcome);
 			}
 			else
 			{
 				UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSConnectSubsystem: Device ID login failed — %s"), *FEEOSNativeOperationLease::SafeField(ErrorStr));
-				OnConnectLoginComplete.Broadcast(false, TEXT("")); OnOperationCompleted.Broadcast(Outcome);
+				Self->OnConnectLoginComplete.Broadcast(false, TEXT("")); Self->OnOperationCompleted.Broadcast(Outcome);
 			}
 		});
 
