@@ -5,6 +5,7 @@
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformFilemanager.h"
 #include "Misc/Paths.h"
+#include "Misc/DelayedAutoRegister.h"
 #include "Engine/Engine.h"
 #include "Internationalization/StringTableRegistry.h"
 #include "EFFoundationVersion.h"
@@ -18,22 +19,21 @@ DEFINE_LOG_CATEGORY(LogExtendedFramework);
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedFrameworkModule"
 
-#if !IS_MONOLITHIC
 namespace
 {
 	/**
-	 * Registers the string table while this DLL loads. Dependent plugin modules hold LOCTABLE texts in
-	 * namespace-scope constants (EGInteractionComponent's refusal reasons), which are built during their own
-	 * DLL load - before any StartupModule - and would otherwise log a missing entry once each. A dependency's
-	 * DLL initializes before its dependents, so this runs first. Monolithic builds initialize everything
-	 * before plugins are discovered, so there StartupModule does the registration instead.
+	 * Registers the string table before any class default object is built, so a LOCTABLE text made in a
+	 * constructor (the modular settings' names, the chess UI config) finds its entry instead of logging a
+	 * missing one. A monolithic build (every packaged game) builds all CDOs in one pass in
+	 * FEngineLoop::PreInitPostStartupScreen, after the plugins are mounted but long before any plugin's
+	 * StartupModule, and outside the engine's FScopedDeferFindOrLoad; PreObjectSystemReady runs just before
+	 * that pass. A modular build loads this DLL after that phase, so the helper runs at once, while the DLL
+	 * loads: before its dependents' DLLs build their namespace-scope LOCTABLE constants (EGInteractionComponent's
+	 * refusal reasons). StartupModule registers too; the second call does nothing.
 	 */
-	struct FEFStringTableEarlyRegistration
-	{
-		FEFStringTableEarlyRegistration() { FUnrealExtendedFrameworkModule::RegisterStringTable(); }
-	} GEFStringTableEarlyRegistration;
+	FDelayedAutoRegisterHelper GEFStringTableEarlyRegistration(EDelayedRegisterRunPhase::PreObjectSystemReady,
+		[] { FUnrealExtendedFrameworkModule::RegisterStringTable(); });
 }
-#endif
 
 void FUnrealExtendedFrameworkModule::StartupModule()
 {
