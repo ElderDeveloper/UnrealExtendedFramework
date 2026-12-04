@@ -16,6 +16,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "TraceServices/AnalysisService.h"
+#include "TraceServices/ModuleService.h"
 #include "TraceServices/Model/AllocationsProvider.h"
 #include "TraceServices/Model/AnalysisSession.h"
 #include "TraceServices/Model/Bookmarks.h"
@@ -933,6 +934,191 @@ double ValidTaskDuration(double Start, double End)
 		? -1.0
 		: FMath::Max(0.0, End - Start);
 }
+
+
+constexpr int32 MaxTaskWaitScopes = 128;
+constexpr int32 MaxTaskWaitProbes = 1024;
+constexpr int32 MaxWaitRoots = 6;
+constexpr int32 MaxWaitRelationsPerKind = 2;
+constexpr int32 MaxWaitDependencyDepth = 4;
+constexpr int32 MaxWaitTaskNodes = 40;
+constexpr int32 MaxWaitCandidateScan = 4096;
+
+bool IsTaskTimestamp(double Time)
+{
+	return Time != TraceServices::FTaskInfo::InvalidTimestamp && FMath::IsFinite(Time);
+}
+
+double TaskDoneTime(const TraceServices::FTaskInfo* Task)
+{
+	if (!Task) { return TraceServices::FTaskInfo::InvalidTimestamp; }
+	if (IsTaskTimestamp(Task->CompletedTimestamp)) { return Task->CompletedTimestamp; }
+	return !Task->bTracked && IsTaskTimestamp(Task->FinishedTimestamp)
+		? Task->FinishedTimestamp : TraceServices::FTaskInfo::InvalidTimestamp;
+}
+
+struct FWaitTaskCandidate
+{
+	TaskTrace::FId Id = TaskTrace::InvalidId;
+	const TraceServices::FTaskInfo* Task = nullptr;
+	double Done = TraceServices::FTaskInfo::InvalidTimestamp;
+};
+
+template <typename T>
+TArray<FWaitTaskCandidate> SelectWaitTasks(const TraceServices::ITasksProvider& Provider, const TArray<T>& Entries,
+	int32 Limit, TFunctionRef<TaskTrace::FId(const T&)> GetId, bool& bTruncated)
+{
+	TArray<FWaitTaskCandidate> Result;
+	Result.Reserve(Limit + 1);
+	const int32 Scan = FMath::Min(Entries.Num(), MaxWaitCandidateScan);
+	bTruncated |= Entries.Num() > Limit;
+	for (int32 Index = 0; Index < Scan; ++Index)
+	{
+		const TaskTrace::FId Id = GetId(Entries[Index]);
+		if (Id == TaskTrace::InvalidId) { continue; }
+		const TraceServices::FTaskInfo* Task = Provider.TryGetTask(Id);
+		const double Done = TaskDoneTime(Task);
+		int32 Position = 0;
+		while (Position < Result.Num() && Result[Position].Done >= Done) { ++Position; }
+		if (Position == Limit) { continue; }
+		Result.Insert(FWaitTaskCandidate{ Id, Task, Done }, Position);
+		if (Result.Num() > Limit) { Result.Pop(EAllowShrinking::No); }
+	}
+	return Result;
+}
+
+void AddWaitTask(const TraceServices::ITasksProvider& Provider, const FWaitTaskCandidate& Entry, int32 Depth, int32 NodeBudget,
+	TSet<TaskTrace::FId>& Visited, TArray<TSharedPtr<FJsonValue>>& Nodes, bool& bTruncated)
+{
+	if (Visited.Contains(Entry.Id)) { return; }
+	if (Nodes.Num() >= NodeBudget) { bTruncated = true; return; }
+	Visited.Add(Entry.Id);
+
+	TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+	Item->SetStringField(TEXT("id"), LexToString(Entry.Id));
+	Item->SetBoolField(TEXT("metadata_available"), Entry.Task != nullptr);
+	Nodes.Add(JsonObjectValue(Item));
+	if (!Entry.Task) { return; }
+
+	const TraceServices::FTaskInfo& Task = *Entry.Task;
+	Item->SetStringField(TEXT("name"), Task.DebugName ? Task.DebugName : TEXT(""));
+	Item->SetBoolField(TEXT("tracked"), Task.bTracked);
+	Item->SetNumberField(TEXT("nested_count"), Task.NestedTasks.Num());
+	Item->SetNumberField(TEXT("prerequisite_count"), Task.Prerequisites.Num());
+	auto SetTime = [&Item](const TCHAR* Field, const double Time)
+	{
+		if (IsTaskTimestamp(Time)) { Item->SetNumberField(Field, Time); }
+	};
+	auto SetDuration = [&Item](const TCHAR* Field, const double Start, const double End)
+	{
+		const double Duration = ValidTaskDuration(Start, End);
+		if (Duration >= 0.0) { Item->SetNumberField(Field, Duration * 1000.0); }
+	};
+	SetTime(TEXT("created_seconds"), Task.CreatedTimestamp);
+	SetTime(TEXT("launched_seconds"), Task.LaunchedTimestamp);
+	SetTime(TEXT("scheduled_seconds"), Task.ScheduledTimestamp);
+	SetTime(TEXT("started_seconds"), Task.StartedTimestamp);
+	SetTime(TEXT("finished_seconds"), Task.FinishedTimestamp);
+	SetTime(TEXT("completed_seconds"), Task.CompletedTimestamp);
+	SetTime(TEXT("observed_done_seconds"), Entry.Done);
+	if (IsTaskTimestamp(Task.StartedTimestamp)) { Item->SetNumberField(TEXT("started_thread_id"), Task.StartedThreadId); }
+	if (IsTaskTimestamp(Task.CompletedTimestamp)) { Item->SetNumberField(TEXT("completed_thread_id"), Task.CompletedThreadId); }
+	SetDuration(TEXT("prerequisite_delay_ms"), Task.LaunchedTimestamp, Task.ScheduledTimestamp);
+	SetDuration(TEXT("queue_delay_ms"), Task.ScheduledTimestamp, Task.StartedTimestamp);
+	SetDuration(TEXT("execution_ms"), Task.StartedTimestamp, Task.FinishedTimestamp);
+	SetDuration(TEXT("completion_delay_ms"), Task.FinishedTimestamp, Task.CompletedTimestamp);
+
+	if (Depth >= MaxWaitDependencyDepth)
+	{
+		bTruncated |= !Task.Prerequisites.IsEmpty() || !Task.NestedTasks.IsEmpty();
+		return;
+	}
+
+	using FRelation = TraceServices::FTaskInfo::FRelationInfo;
+	const auto AddRelated = [&](const TCHAR* Field, const TArray<FRelation>& Relations)
+	{
+		if (Relations.IsEmpty()) { return; }
+		const auto Related = SelectWaitTasks<FRelation>(Provider, Relations, MaxWaitRelationsPerKind,
+			[](const FRelation& Relation) { return Relation.RelativeId; }, bTruncated);
+		TArray<TSharedPtr<FJsonValue>> Ids;
+		for (const FWaitTaskCandidate& Child : Related)
+		{
+			Ids.Add(MakeShared<FJsonValueString>(LexToString(Child.Id)));
+			AddWaitTask(Provider, Child, Depth + 1, NodeBudget, Visited, Nodes, bTruncated);
+		}
+		Item->SetArrayField(Field, MoveTemp(Ids));
+	};
+	// A late completion can be a nested join. Visit that branch before prerequisites.
+	AddRelated(TEXT("nested_task_ids"), Task.NestedTasks);
+	AddRelated(TEXT("prerequisite_task_ids"), Task.Prerequisites);
+}
+
+const TCHAR* SupportedWaitLookupName(const TCHAR* Timer, bool& bInnerSleep)
+{
+	// UE 5.6 validates these four names before looking up by thread and timestamp.
+	bInnerSleep = FCString::Strcmp(Timer, TEXT("WaitForTasks")) == 0;
+	if (bInnerSleep) { return TEXT("WaitUntilTasksComplete"); }
+	if (FCString::Strcmp(Timer, TEXT("WaitUntilTasksComplete")) == 0
+		|| FCString::Strcmp(Timer, TEXT("GameThreadWaitForTask")) == 0
+		|| FCString::Strcmp(Timer, TEXT("Tasks::Wait")) == 0
+		|| FCString::Strcmp(Timer, TEXT("Tasks::BusyWait")) == 0)
+	{
+		return Timer;
+	}
+	return nullptr;
+}
+
+bool AttachTaskWait(const TraceServices::ITasksProvider& Provider, FJsonObject& Scope, const TCHAR* Lookup,
+	bool bInnerSleep, uint32 ThreadId, double Start, double End)
+{
+	// The named-thread sleep is inside the TaskTrace waiting record emitted around
+	// WaitOnNamedThreadForTasks. The provider does not use the name as a key after its whitelist.
+	const double LookupTime = bInnerSleep ? Start + (End - Start) * 0.5 : Start;
+	if (!FMath::IsFinite(LookupTime) || (bInnerSleep && !FMath::IsFinite(End))) { return false; }
+	const TraceServices::FWaitingForTasks* Wait = Provider.TryGetWaiting(Lookup, ThreadId, LookupTime);
+	if (!Wait || Wait->Tasks.IsEmpty() || !IsTaskTimestamp(Wait->StartedTimestamp)) { return false; }
+	const bool bHasWaitEnd = IsTaskTimestamp(Wait->FinishedTimestamp);
+	if (bInnerSleep && (!bHasWaitEnd || Wait->StartedTimestamp > Start || Wait->FinishedTimestamp < End))
+	{
+		return false;
+	}
+
+	TSharedRef<FJsonObject> Item = MakeShared<FJsonObject>();
+	Item->SetStringField(TEXT("provider_lookup_timer"), Lookup);
+	Item->SetStringField(TEXT("match"), bInnerSleep ? TEXT("provider_wait_encloses_inner_sleep") : TEXT("provider_wait_at_scope_start"));
+	Item->SetNumberField(TEXT("provider_lookup_seconds"), LookupTime);
+	Item->SetNumberField(TEXT("waiting_started_seconds"), Wait->StartedTimestamp);
+	if (bHasWaitEnd)
+	{
+		Item->SetNumberField(TEXT("waiting_finished_seconds"), Wait->FinishedTimestamp);
+		const double Duration = ValidTaskDuration(Wait->StartedTimestamp, Wait->FinishedTimestamp);
+		if (Duration >= 0.0) { Item->SetNumberField(TEXT("wait_duration_ms"), Duration * 1000.0); }
+	}
+	Item->SetNumberField(TEXT("waited_task_count"), Wait->Tasks.Num());
+	Item->SetNumberField(TEXT("waited_task_ids_examined"), FMath::Min(Wait->Tasks.Num(), MaxWaitCandidateScan));
+	Item->SetNumberField(TEXT("dependency_depth_limit"), MaxWaitDependencyDepth);
+	Item->SetNumberField(TEXT("dependency_node_limit"), MaxWaitTaskNodes);
+
+	bool bTruncated = false;
+	const auto Roots = SelectWaitTasks<TaskTrace::FId>(Provider, Wait->Tasks, MaxWaitRoots,
+		[](const TaskTrace::FId& Id) { return Id; }, bTruncated);
+	TArray<TSharedPtr<FJsonValue>> RootIds;
+	TArray<TSharedPtr<FJsonValue>> Nodes;
+	TSet<TaskTrace::FId> Visited;
+	for (int32 Index = 0; Index < Roots.Num(); ++Index)
+	{
+		const FWaitTaskCandidate& Root = Roots[Index];
+		RootIds.Add(MakeShared<FJsonValueString>(LexToString(Root.Id)));
+		// Reserve a row for each remaining direct root even when the first join has many dependencies.
+		const int32 NodeBudget = MaxWaitTaskNodes - (Roots.Num() - Index - 1);
+		AddWaitTask(Provider, Root, 0, NodeBudget, Visited, Nodes, bTruncated);
+	}
+	Item->SetArrayField(TEXT("waited_task_ids"), MoveTemp(RootIds));
+	Item->SetArrayField(TEXT("task_nodes"), MoveTemp(Nodes));
+	Item->SetBoolField(TEXT("details_truncated"), bTruncated);
+	Scope.SetObjectField(TEXT("task_wait"), Item);
+	return true;
+}
 }
 
 UPerfSentinelAnalyzeCommandlet::UPerfSentinelAnalyzeCommandlet()
@@ -975,6 +1161,17 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 	}
 
 	ITraceServicesModule& TraceServicesModule = FModuleManager::LoadModuleChecked<ITraceServicesModule>(TEXT("TraceServices"));
+	const bool bAnalyzeTasks = FParse::Param(*Params, TEXT("AnalyzeTasks"));
+	if (bAnalyzeTasks)
+	{
+		const TSharedPtr<TraceServices::IModuleService> ModuleService = TraceServicesModule.GetModuleService();
+		if (!ModuleService)
+		{
+			UE_LOG(LogTemp, Error, TEXT("PerfSentinelAnalyze could not enable task analysis."));
+			return 3;
+		}
+		ModuleService->SetModuleEnabled(FName(TEXT("TraceModule_TasksProfiler")), true);
+	}
 	TSharedPtr<TraceServices::IAnalysisService> AnalysisService = TraceServicesModule.GetAnalysisService();
 	if (!AnalysisService)
 	{
@@ -1117,6 +1314,10 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 		}
 	}
 
+	const TraceServices::ITasksProvider* WaitProvider = bAnalyzeTasks ? TraceServices::ReadTasksProvider(*Session) : nullptr;
+	int32 TaskWaitScopesSeen = 0;
+	int32 TaskWaitScopesProbed = 0;
+	int32 TaskWaitScopesMatched = 0;
 	TArray<TSharedPtr<FJsonValue>> TimingEvents;
 	TArray<TSharedPtr<FJsonValue>> HitchWindowRows;
 	int32 TimingEventCount = 0;
@@ -1131,6 +1332,7 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 		for (const FTimelineRef& Ref : Timelines)
 		{
 			if (bWindowTruncated) { break; }
+			const bool bExportTaskWaits = WaitProvider && !Ref.bGpu && Ref.ThreadId >= 0 && Ref.Name == TEXT("GameThread");
 			TimingProvider->ReadTimeline(Ref.TimelineIndex, [&](const TraceServices::ITimingProfilerProvider::Timeline& Timeline)
 			{
 				Timeline.EnumerateEvents(Hitch.Start, Hitch.End,
@@ -1159,6 +1361,22 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 						Item->SetNumberField(TEXT("original_scope_duration_ms"), FMath::Max(0.0, ScopeEnd - Start) * 1000.0);
 						Item->SetBoolField(TEXT("scope_open_at_trace_end"), !FMath::IsFinite(End));
 						Item->SetNumberField(TEXT("depth"), Depth);
+						if (bExportTaskWaits && Timer && Timer->Name)
+						{
+							bool bInnerSleep = false;
+							if (const TCHAR* Lookup = SupportedWaitLookupName(Timer->Name, bInnerSleep))
+							{
+								++TaskWaitScopesSeen;
+								if (TaskWaitScopesMatched < MaxTaskWaitScopes && TaskWaitScopesProbed < MaxTaskWaitProbes)
+								{
+									++TaskWaitScopesProbed;
+									if (AttachTaskWait(*WaitProvider, *Item, Lookup, bInnerSleep, uint32(Ref.ThreadId), Start, End))
+									{
+										++TaskWaitScopesMatched;
+									}
+								}
+							}
+						}
 						TimingEvents.Add(JsonObjectValue(Item));
 						++WindowEvents;
 						++TimingEventCount;
@@ -1194,6 +1412,19 @@ int32 UPerfSentinelAnalyzeCommandlet::Main(const FString& Params)
 	TimingCoverage->SetBoolField(TEXT("count_is_exported_subset"), true);
 	TimingCoverage->SetNumberField(TEXT("timelines"), Timelines.Num());
 	Coverage->SetObjectField(TEXT("timing"), TimingCoverage);
+	if (bAnalyzeTasks)
+	{
+		TSharedRef<FJsonObject> TaskWaitCoverage = MakeCoverageEntry(WaitProvider != nullptr, TaskWaitScopesMatched);
+		TaskWaitCoverage->SetStringField(TEXT("scope"), TEXT("retained_game_thread_wait_timing_events"));
+		TaskWaitCoverage->SetNumberField(TEXT("candidate_scopes"), TaskWaitScopesSeen);
+		TaskWaitCoverage->SetNumberField(TEXT("scopes_probed"), TaskWaitScopesProbed);
+		TaskWaitCoverage->SetNumberField(TEXT("matched_scope_limit"), MaxTaskWaitScopes);
+		TaskWaitCoverage->SetNumberField(TEXT("probe_limit"), MaxTaskWaitProbes);
+		TaskWaitCoverage->SetBoolField(TEXT("scope_limit_reached"), TaskWaitScopesSeen > TaskWaitScopesProbed);
+		TaskWaitCoverage->SetNumberField(TEXT("waited_task_limit_per_scope"), MaxWaitRoots);
+		TaskWaitCoverage->SetStringField(TEXT("task_selection"), TEXT("latest_observed_completion_first"));
+		Coverage->SetObjectField(TEXT("task_waits"), TaskWaitCoverage);
+	}
 
 	const TraceServices::ICounterProvider* CounterProvider = Session->ReadProvider<TraceServices::ICounterProvider>(TraceServices::GetCounterProviderName());
 	TArray<TSharedPtr<FJsonValue>> CounterSummaries;

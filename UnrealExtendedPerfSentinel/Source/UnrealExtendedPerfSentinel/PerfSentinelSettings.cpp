@@ -209,7 +209,7 @@ bool UPerfSentinelSettings::AreRequiredLaunchArgumentsPresent() const
 		if (Required.StartsWith(TEXT("-trace="), ESearchCase::IgnoreCase))
 		{
 			FString ActiveTraceChannels;
-			if (!FParse::Value(*CommandLine, TEXT("-trace="), ActiveTraceChannels))
+			if (!FParse::Value(*CommandLine, TEXT("-trace="), ActiveTraceChannels, /*bShouldStopOnSeparator=*/false))
 			{
 				return false;
 			}
