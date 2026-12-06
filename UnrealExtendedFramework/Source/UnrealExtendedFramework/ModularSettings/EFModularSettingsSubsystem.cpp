@@ -836,7 +836,7 @@ void UEFModularSettingsSubsystem::RegisterConsoleCommands()
 
 	RegisterConsoleCommand(
 		TEXT("Settings.Upscaler.FrameGeneration"),
-		TEXT("Enable or disable frame generation. Usage: Settings.Upscaler.FrameGeneration <true|false>"),
+		TEXT("Set frame generation. Usage: Settings.Upscaler.FrameGeneration <Off|On|Auto|Dynamic|2X|3X|4X|5X|6X>"),
 		FConsoleCommandWithArgsDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleUpscalerFrameGenerationCommand));
 
 	RegisterConsoleCommand(
@@ -1692,7 +1692,7 @@ void UEFModularSettingsSubsystem::HandleUpscalerFrameGenerationCommand(const TAr
 {
 	if (Args.Num() < 1)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Usage: Settings.Upscaler.FrameGeneration <true|false>"));
+		UE_LOG(LogTemp, Warning, TEXT("Usage: Settings.Upscaler.FrameGeneration <Off|On|Auto|Dynamic|2X|3X|4X|5X|6X>"));
 		LogSettingValue(EFModularSettingsConsole::MakeTag(TEXT("Settings.Graphics.Upscaler.FrameGeneration")), TEXT("Frame Generation"));
 		return;
 	}
@@ -1724,7 +1724,7 @@ void UEFModularSettingsSubsystem::HandleUpscalerStatusCommand(const TArray<FStri
 		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.FSR.Mode <NativeAA|Quality|Balanced|Performance|UltraPerformance>"));
 		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.FSR.Sharpness <0.0-1.0>"));
 		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.XeSS.QualityMode <UltraPerformance|Performance|Balanced|Quality|UltraQuality|UltraQualityPlus|AntiAliasing>"));
-		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.FrameGeneration <true|false>"));
+		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.FrameGeneration <Off|On|Auto|Dynamic|2X|3X|4X|5X|6X>"));
 		UE_LOG(LogTemp, Log, TEXT("Settings.Upscaler.ResolutionScale <25-200>"));
 	}
 

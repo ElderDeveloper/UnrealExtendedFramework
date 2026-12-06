@@ -22,7 +22,8 @@ public static class EFUpscalerPluginDetection
 		"Binaries", "Config", "Content", "DerivedDataCache", "Intermediate", "Resources", "Saved", "Shaders", "Source", "ThirdParty"
 	};
 
-	private static readonly Dictionary<string, bool> SearchCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+	// The .uplugin file found under a root, or null when there is none.
+	private static readonly Dictionary<string, string> SearchCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// True when PluginName.uplugin exists under the project's or engine's plugin folders and the
@@ -35,8 +36,63 @@ public static class EFUpscalerPluginDetection
 			return false;
 		}
 
+		JsonObject ProjectDescriptor;
+		List<string> Roots = GetPluginRoots(Target, EngineDirectory, out ProjectDescriptor);
+		if (!Roots.Any(Root => FindPluginFile(Root, PluginName) != null))
+		{
+			return false;
+		}
+
+		JsonObject[] ProjectPlugins;
+		if (ProjectDescriptor != null && ProjectDescriptor.TryGetObjectArrayField("Plugins", out ProjectPlugins))
+		{
+			bool bExplicitlyDisabled = ProjectPlugins.Any(Plugin =>
+			{
+				string Name;
+				bool bEnabled;
+				return Plugin.TryGetStringField("Name", out Name) && Name == PluginName
+					&& Plugin.TryGetBoolField("Enabled", out bEnabled) && !bEnabled;
+			});
+			if (bExplicitlyDisabled)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// The descriptor's Version (the plugin's build number, not its VersionName) of the first PluginName.uplugin
+	/// under the plugin roots; -1 when there is none or it cannot be read.
+	/// </summary>
+	public static int GetPluginVersion(ReadOnlyTargetRules Target, string EngineDirectory, string PluginName)
+	{
+		JsonObject ProjectDescriptor;
+		foreach (string Root in GetPluginRoots(Target, EngineDirectory, out ProjectDescriptor))
+		{
+			string PluginFile = FindPluginFile(Root, PluginName);
+			if (PluginFile == null)
+			{
+				continue;
+			}
+			try
+			{
+				int Version;
+				return JsonObject.Read(new FileReference(PluginFile)).TryGetIntegerField("Version", out Version) ? Version : -1;
+			}
+			catch (Exception)
+			{
+				return -1;
+			}
+		}
+		return -1;
+	}
+
+	private static List<string> GetPluginRoots(ReadOnlyTargetRules Target, string EngineDirectory, out JsonObject ProjectDescriptor)
+	{
 		List<string> Roots = new List<string>();
-		JsonObject ProjectDescriptor = null;
+		ProjectDescriptor = null;
 		if (Target.ProjectFile != null)
 		{
 			string ProjectDirectory = Target.ProjectFile.Directory.FullName;
@@ -61,65 +117,44 @@ public static class EFUpscalerPluginDetection
 			}
 		}
 		Roots.Add(Path.Combine(EngineDirectory, "Plugins"));
-
-		if (!Roots.Any(Root => ContainsPlugin(Root, PluginName)))
-		{
-			return false;
-		}
-
-		JsonObject[] ProjectPlugins;
-		if (ProjectDescriptor != null && ProjectDescriptor.TryGetObjectArrayField("Plugins", out ProjectPlugins))
-		{
-			bool bExplicitlyDisabled = ProjectPlugins.Any(Plugin =>
-			{
-				string Name;
-				bool bEnabled;
-				return Plugin.TryGetStringField("Name", out Name) && Name == PluginName
-					&& Plugin.TryGetBoolField("Enabled", out bEnabled) && !bEnabled;
-			});
-			if (bExplicitlyDisabled)
-			{
-				return false;
-			}
-		}
-
-		return true;
+		return Roots;
 	}
 
-	private static bool ContainsPlugin(string Root, string PluginName)
+	private static string FindPluginFile(string Root, string PluginName)
 	{
 		string Key = Root + "|" + PluginName;
 		lock (SearchCache)
 		{
-			bool bCached;
-			if (SearchCache.TryGetValue(Key, out bCached))
+			string Cached;
+			if (SearchCache.TryGetValue(Key, out Cached))
 			{
-				return bCached;
+				return Cached;
 			}
 		}
 
-		bool bFound = Directory.Exists(Root) && SearchFolder(new DirectoryInfo(Root), PluginName + ".uplugin", 0);
+		string Found = Directory.Exists(Root) ? SearchFolder(new DirectoryInfo(Root), PluginName + ".uplugin", 0) : null;
 
 		lock (SearchCache)
 		{
-			SearchCache[Key] = bFound;
+			SearchCache[Key] = Found;
 		}
-		return bFound;
+		return Found;
 	}
 
-	private static bool SearchFolder(DirectoryInfo Folder, string PluginFileName, int Depth)
+	private static string SearchFolder(DirectoryInfo Folder, string PluginFileName, int Depth)
 	{
 		try
 		{
-			if (File.Exists(Path.Combine(Folder.FullName, PluginFileName)))
+			string Candidate = Path.Combine(Folder.FullName, PluginFileName);
+			if (File.Exists(Candidate))
 			{
-				return true;
+				return Candidate;
 			}
 
 			// Another plugin's root: plugins do not nest, so nothing below it can match.
 			if (Depth >= MaxSearchDepth || Folder.EnumerateFiles("*.uplugin").Any())
 			{
-				return false;
+				return null;
 			}
 
 			foreach (DirectoryInfo Child in Folder.EnumerateDirectories())
@@ -128,9 +163,10 @@ public static class EFUpscalerPluginDetection
 				{
 					continue;
 				}
-				if (SearchFolder(Child, PluginFileName, Depth + 1))
+				string Found = SearchFolder(Child, PluginFileName, Depth + 1);
+				if (Found != null)
 				{
-					return true;
+					return Found;
 				}
 			}
 		}
@@ -140,7 +176,7 @@ public static class EFUpscalerPluginDetection
 		catch (IOException)
 		{
 		}
-		return false;
+		return null;
 	}
 }
 
@@ -216,6 +252,19 @@ public class UnrealExtendedFramework : ModuleRules
 			PublicDependencyModuleNames.Add("DLSSBlueprint");
 		}
 		PublicDefinitions.Add("WITH_DLSS=" + (bWithDLSS ? "1" : "0"));
+
+		// DLSS frame generation comes from NVIDIA's Streamline plugin, not the DLSS one: it runs
+		// beside any upscaler (or none), on RTX 40 (2X) and RTX 50 (up to 6X and Dynamic). The setting
+		// uses the 8.9 plugin's API (Dynamic, 5X, 6X, the V-Sync query; descriptor Version 144), so an
+		// older plugin builds the setting without its NVIDIA modes.
+		const int MinDLSSGPluginVersion = 144;
+		bool bWithDLSSG = EFUpscalerPluginDetection.DoesPluginExistAndIsEnabled(Target, EngineDirectory, "StreamlineDLSSG")
+			&& EFUpscalerPluginDetection.GetPluginVersion(Target, EngineDirectory, "StreamlineDLSSG") >= MinDLSSGPluginVersion;
+		if (bWithDLSSG)
+		{
+			PublicDependencyModuleNames.Add("StreamlineDLSSGBlueprint");
+		}
+		PublicDefinitions.Add("WITH_DLSSG=" + (bWithDLSSG ? "1" : "0"));
 
 		// As of UE 5.7 the newest FSR plugin uses the single name "FSR"; FSR4 and FSR3 are the older names.
 		bool bWithFSRGeneric = EFUpscalerPluginDetection.DoesPluginExistAndIsEnabled(Target, EngineDirectory, "FSR");

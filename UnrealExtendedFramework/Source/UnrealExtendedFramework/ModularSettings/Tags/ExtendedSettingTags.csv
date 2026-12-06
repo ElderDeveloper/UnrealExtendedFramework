@@ -57,5 +57,5 @@ Settings.Graphics.Upscaler.DLSS.RayReconstruction,Settings.Graphics.Upscaler.DLS
 Settings.Graphics.Upscaler.FSR.Mode,Settings.Graphics.Upscaler.FSR.Mode,FSR quality mode (NativeAA/Quality/Balanced/Performance/UltraPerformance)
 Settings.Graphics.Upscaler.FSR.Sharpness,Settings.Graphics.Upscaler.FSR.Sharpness,FSR sharpening strength (0.0 - 1.0)
 Settings.Graphics.Upscaler.XeSS.QualityMode,Settings.Graphics.Upscaler.XeSS.QualityMode,XeSS quality mode (UltraPerf/.../AntiAliasing)
-Settings.Graphics.Upscaler.FrameGeneration,Settings.Graphics.Upscaler.FrameGeneration,Frame Generation on/off (FSR FFI / XeSS XeFG)
+Settings.Graphics.Upscaler.FrameGeneration,Settings.Graphics.Upscaler.FrameGeneration,Frame Generation mode (NVIDIA DLSS-FG Auto/Dynamic/2X-6X; On for FSR FFI / XeSS XeFG)
 Settings.Graphics.Upscaler.ResolutionScale,Settings.Graphics.Upscaler.ResolutionScale,Manual resolution scale percentage (r.ScreenPercentage)

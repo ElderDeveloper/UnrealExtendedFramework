@@ -2,7 +2,7 @@
 
 // EFUpscalerSettings.h
 // Modular Settings for image upscalers (DLSS, FSR, XeSS), frame generation, and resolution scale.
-// Uses compile-time guards: WITH_DLSS, WITH_FSR, WITH_XESS (set by UnrealExtendedFramework.Build.cs).
+// Uses compile-time guards: WITH_DLSS, WITH_DLSSG, WITH_FSR, WITH_XESS (set by UnrealExtendedFramework.Build.cs).
 
 #pragma once
 
@@ -16,6 +16,9 @@
 // Compile-time upscaler guards — default to 0 if not defined by Build.cs
 #ifndef WITH_DLSS
 #define WITH_DLSS 0
+#endif
+#ifndef WITH_DLSSG
+#define WITH_DLSSG 0
 #endif
 #ifndef WITH_FSR4
 #define WITH_FSR4 0
@@ -36,6 +39,10 @@
 // Vendor includes (compile-guarded)
 #if WITH_DLSS
 #include "DLSSLibrary.h"
+#endif
+
+#if WITH_DLSSG
+#include "StreamlineLibraryDLSSG.h"
 #endif
 
 #if WITH_FSR
@@ -338,10 +345,10 @@ public:
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Frame Generation (FSR FFI / XeSS XeFG)
+//  Frame Generation (NVIDIA DLSS-FG / FSR FFI / XeSS XeFG)
 // ─────────────────────────────────────────────────────────────────────────────
 UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Frame Generation")
-class UNREALEXTENDEDFRAMEWORK_API UEFUpscalerFrameGenSetting : public UEFModularSettingsBool
+class UNREALEXTENDEDFRAMEWORK_API UEFUpscalerFrameGenSetting : public UEFModularSettingsMultiSelect
 {
 	GENERATED_BODY()
 
@@ -351,18 +358,84 @@ public:
 		SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.FrameGeneration"));
 		DisplayName = LOCTABLE("ExtendedFramework", "Settings.FrameGeneration");
 		ConfigCategory = TEXT("Graphics");
-		DefaultValue = false;
-		Value = false;
+		DefaultValue = TEXT("Off");
+
+		// On is the upscaler's own frame generation (FSR frame interpolation, XeSS XeFG), used while that upscaler is
+		// selected. The rest are NVIDIA DLSS frame generation (the StreamlineDLSSG plugin), which runs beside any upscaler
+		// or none: Auto turns it off where it would cost frame rate, Dynamic picks the multiplier every frame to meet the
+		// display's refresh rate, and 2X to 6X present that many frames for each one rendered. Which of them a machine
+		// offers is IsOptionSupported's answer: 2X and Auto on RTX 40, Dynamic and up to 6X on RTX 50.
+		Values = {
+			TEXT("Off"),
+			TEXT("On"),
+			TEXT("Auto"),
+			TEXT("Dynamic"),
+			TEXT("2X"),
+			TEXT("3X"),
+			TEXT("4X"),
+			TEXT("5X"),
+			TEXT("6X")
+		};
+
+		DisplayNames = {
+			LOCTABLE("ExtendedFramework", "Common.Off"),
+			LOCTABLE("ExtendedFramework", "Common.On"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGenerationAuto"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGenerationDynamic"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGeneration2X"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGeneration3X"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGeneration4X"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGeneration5X"),
+			LOCTABLE("ExtendedFramework", "Settings.FrameGeneration6X")
+		};
+
+		SelectedIndex = 0;
 	}
 
 	virtual void Apply_Implementation() override;
 
-	/** Hidden when no upscaler on this machine can generate frames (FSR, or XeSS with XeFG). */
+	/** Hidden when this machine offers no option but Off. */
 	virtual bool IsSupportedOnThisMachine() const override;
 
-	/** Check if frame generation is supported with the currently active upscaler. */
+	/**
+	 * Whether this machine runs an option. A machine with DLSS frame generation is offered only its modes; any other
+	 * is offered On when its upscaler can generate frames. Every option is offered until the vendor modules load.
+	 */
+	virtual bool IsOptionSupported(const FString& OptionValue) const override;
+
+	/** A saved choice this GPU cannot run becomes its nearest one: Auto and Dynamic stand for each other, and a
+	 *  multiplier past the GPU's limit becomes the highest it reaches. */
+	virtual FString AdjustValueToDevice(const FString& InValue) const override;
+
+	/** Whether the selected option generates frames on this machine with the current upscaler. */
 	UFUNCTION(BlueprintPure, Category = "FrameGen")
 	bool IsFrameGenAvailable() const;
+
+	/** Whether an option is one of NVIDIA DLSS frame generation's modes (not Off, not On). */
+	static bool IsDLSSFrameGenerationOption(const FString& OptionValue);
+
+	/**
+	 * Whether V-Sync may be on beside this option. DLSS frame generation takes the game's V-Sync only on a driver that
+	 * supports it (NVIDIA's DLSS-G guide, VSync with Frame Generation); elsewhere the menu must turn V-Sync off and lock it.
+	 */
+	UFUNCTION(BlueprintPure, Category = "FrameGen")
+	bool IsVSyncAllowedWith(const FString& OptionValue) const;
+
+	/**
+	 * Holds frame generation off while any holder holds it: a loading screen, a full-screen menu, a pause. NVIDIA asks
+	 * for it there, because nothing moves and the generated frames only cost. The player's choice is kept and comes back
+	 * when the last holder lets go, and DLSS frame generation keeps its resources meanwhile, so it resumes without a
+	 * rebuild. A holder that is destroyed stops holding; let go explicitly all the same, since that is when it resumes.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "FrameGen", meta = (DefaultToSelf = "Holder"))
+	static void SetFrameGenerationHeld(const UObject* Holder, bool bHeld);
+
+	UFUNCTION(BlueprintPure, Category = "FrameGen")
+	static bool IsFrameGenerationHeld();
+
+private:
+	/** Set while an Apply made before the vendor modules loaded is waiting for the PostEngineInit phase. */
+	FDelegateHandle UpscalerModulesLoadedHandle;
 };
 
 
