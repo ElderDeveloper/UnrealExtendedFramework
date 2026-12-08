@@ -11,6 +11,7 @@
 #include "EEOSAuthSubsystem.generated.h"
 
 class FOnlineAccountCredentials;
+struct FEEOSConnectExpiryNotify;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEOSLoginComplete, bool, bSuccess, const FString&, ErrorMessage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnEOSLogoutComplete);
@@ -29,6 +30,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnEOSAuthConnectLoginComplete, b
  *
  * For Steam/console releases: use ConnectLogin directly without Auth Login.
  * For Epic releases: Auth Login → auto-chain → Connect Login.
+ *
+ * The native identity's Connect login lasts about an hour and is kept renewed here, past the engine's single attempt
+ * (the Connect login keep-alive, below).
  *
  * Return-value convention (all action methods):
  * - true  = the operation was started (or completed synchronously); its completion
@@ -245,6 +249,9 @@ public:
 	/** Internal: called by static EOS callbacks to update Connect login state. Not intended for Blueprint use. */
 	void SetConnectLoginResult(bool bSuccess, const FString& ProductUserId, const FString& Error, int64 RequestId = 0, const FString& SDKResult = FString());
 	bool IsConnectRequestCurrent(int64 RequestId) const { return !bShuttingDown && RequestId && RequestId == ActiveSDKConnectRequest && IsEOSContextCurrent(SDKConnectContext); }
+	/** Internal: the Connect login keep-alive's static EOS callbacks (the SDK's expiry notice, a renewal's result). Not intended for Blueprint use. */
+	void HandleConnectAuthExpiring(const FString& ProductUserId);
+	void FinishConnectRenewal(int64 Request, bool bSuccess, const FString& ProductUserId, const FString& SDKResult);
 
 private:
 
@@ -286,6 +293,36 @@ private:
 	/** True when the current logout was initiated by DeletePersistentAuth — makes
 	 *  HandleLogoutComplete follow up with OnPersistentAuthDeleted. */
 	bool bPendingPersistentAuthDeleteViaLogout = false;
+
+	/**
+	 * Connect login keep-alive, for the Connect login of the native identity (the engine's login flow). That login lasts
+	 * about an hour; the SDK announces its expiry about ten minutes ahead, and a fresh EOS_Connect_Login renews it. The
+	 * engine renews once at that notice and never retries, so a platform ticket that fails at that moment lets the login
+	 * lapse while the 5.6 identity still reports LoggedIn, and nothing that needs Epic's backend works for it again: no new
+	 * peer reaches a host through P2P. The keep-alive renews after each notice, and at once when it sees a lapse, and
+	 * retries until a renewal lands. A raw ConnectLogin made without the native identity is not renewed here.
+	 */
+	uint64 ConnectExpiryNotifyId = 0; // EOS_NotificationId
+	TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> ConnectExpiryNotifyPlatform;
+	FEEOSConnectExpiryNotify* ConnectExpiryNotifyContext = nullptr;
+	/** The Product User ID being renewed, and when the next attempt starts (FPlatformTime::Seconds; 0 = none due). */
+	FString ConnectRenewalProductUserId;
+	double ConnectRenewalDueSeconds = 0.0;
+	/** The attempt in flight (its platform ticket or its EOS_Connect_Login), 0 = none, and when it started. */
+	int64 ConnectRenewalRequest = 0;
+	double ConnectRenewalStartedSeconds = 0.0;
+	int32 ConnectRenewalFailures = 0;
+	/** Identity ticks in a row that found the native identity logged in and its Connect login not. */
+	int32 ConnectLapsedTicks = 0;
+	bool bConnectRenewalUnsupportedReported = false;
+	FString GetNativeProductUserId() const;
+	void TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn);
+	void UpdateConnectExpiryNotify();
+	void RemoveConnectExpiryNotify();
+	void ScheduleConnectRenewal(const FString& ProductUserId, double DelaySeconds, const TCHAR* Reason);
+	void StartConnectRenewal();
+	void CancelConnectRenewal();
+	void FailConnectRenewal(int64 Request, const FString& Message, const FString& SDKResult = FString());
 
 	void HandleLoginComplete(int32 LocalUserNum, bool bWasSuccessful, const FUniqueNetId& UserId, const FString& Error);
 	void HandleLogoutComplete(int32 LocalUserNum, bool bWasSuccessful);

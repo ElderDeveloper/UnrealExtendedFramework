@@ -113,6 +113,8 @@ void UEEOSAuthSubsystem::Deinitialize()
 	if (GetGameInstance()) GetGameInstance()->GetTimerManager().ClearTimer(AutoLoginTimer);
 	if (IdentityTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(IdentityTicker);
 	IdentityTicker.Reset();
+	RemoveConnectExpiryNotify();
+	ConnectRenewalRequest = 0; ConnectRenewalDueSeconds = 0.0; ConnectRenewalFailures = 0; ConnectLapsedTicks = 0; ConnectRenewalProductUserId.Empty();
 	if (bNativeIdentitySubmitted && (LoginDelegateHandle.IsValid() || LogoutDelegateHandle.IsValid()))
 		EEOSIdentity::FRetired::Hold(OperationIdentity, IdentityLease, GetOwningEOSInstanceName(), LogoutDelegateHandle.IsValid());
 	if (OperationIdentity.IsValid())
@@ -1039,6 +1041,319 @@ void UEEOSAuthSubsystem::SetConnectLoginResult(bool bSuccess, const FString& Pro
 	OnOperationCompleted.Broadcast(Outcome);
 }
 
+// ── Connect login keep-alive ─────────────────────────────────────────────────
+//
+// An EOS Connect login lasts about an hour, and every Game Service acts for it: lobbies, and the P2P signalling through
+// which a new peer's connection request reaches this machine. The SDK announces the expiry about ten minutes ahead
+// (EOS_Connect_AddNotifyAuthExpiration), and renewing is a fresh EOS_Connect_Login with fresh credentials. The engine
+// renews once at that notice (FUserManagerEOS::AutoRefreshConnectLogin) and never retries. When the platform cannot mint
+// a ticket at that moment (Steam reconnecting to its servers), its 5.6 code calls Logout, which removes nothing from a
+// login without an Epic account, so the identity keeps reporting LoggedIn over a login that has lapsed: peers already
+// connected keep their links, and nobody new gets through. The keep-alive renews after every notice, whether or not the
+// engine's attempt landed (that cannot be read back, and a second login is harmless), renews at once when it sees a
+// lapse, and retries with a backoff until a renewal lands or the identity logs out.
+
+#if WITH_EOS_SDK
+
+struct FEEOSConnectExpiryNotify
+{
+	TWeakObjectPtr<UEEOSAuthSubsystem> Self;
+};
+
+namespace EEOSConnectKeepAlive
+{
+	/** After a notice the engine's own attempt goes first; the keep-alive's follows this long after. */
+	constexpr double AfterNoticeSeconds = 30.0;
+	/** An attempt with no answer by then is abandoned (its late answer is ignored) and retried. */
+	constexpr double AttemptTimeoutSeconds = 60.0;
+	/** Identity ticks (0.5 s apart) a lapse must last before the keep-alive acts on it, past a status still settling. */
+	constexpr int32 LapsedTicksBeforeRenewal = 3;
+
+	struct FRenewal
+	{
+		TWeakObjectPtr<UEEOSAuthSubsystem> Self;
+		IEOSPlatformHandlePtr Platform;
+		int64 Request = 0;
+	};
+
+	static FString ProductUserIdToString(EOS_ProductUserId UserId)
+	{
+		char Buffer[EOS_PRODUCTUSERID_MAX_LENGTH + 1] = {};
+		int32_t Length = sizeof(Buffer);
+		return UserId && EOS_ProductUserId_ToString(UserId, Buffer, &Length) == EOS_EResult::EOS_Success ? FString(UTF8_TO_TCHAR(Buffer)) : FString();
+	}
+
+	static void EOS_CALL OnAuthExpiration(const EOS_Connect_AuthExpirationCallbackInfo* Data)
+	{
+		if (!Data || !Data->ClientData) return;
+		// The context lives until the notification is removed (RemoveConnectExpiryNotify); only its weak pointer is read.
+		const TWeakObjectPtr<UEEOSAuthSubsystem> WeakSelf = static_cast<const FEEOSConnectExpiryNotify*>(Data->ClientData)->Self;
+		const FString ProductUserId = ProductUserIdToString(Data->LocalUserId);
+		AsyncTask(ENamedThreads::GameThread, [WeakSelf, ProductUserId]()
+		{
+			if (UEEOSAuthSubsystem* Self = WeakSelf.Get()) Self->HandleConnectAuthExpiring(ProductUserId);
+		});
+	}
+
+	static void EOS_CALL OnRenewalLogin(const EOS_Connect_LoginCallbackInfo* Data)
+	{
+		if (!Data || !Data->ClientData || !EOS_EResult_IsOperationComplete(Data->ResultCode)) return;
+		TUniquePtr<FRenewal> Renewal(static_cast<FRenewal*>(Data->ClientData));
+		const bool bSuccess = Data->ResultCode == EOS_EResult::EOS_Success;
+		const FString ProductUserId = bSuccess ? ProductUserIdToString(Data->LocalUserId) : FString();
+		const FString SDKResult = ANSI_TO_TCHAR(EOS_EResult_ToString(Data->ResultCode));
+		AsyncTask(ENamedThreads::GameThread, [WeakSelf = Renewal->Self, Request = Renewal->Request, bSuccess, ProductUserId, SDKResult]()
+		{
+			if (UEEOSAuthSubsystem* Self = WeakSelf.Get()) Self->FinishConnectRenewal(Request, bSuccess, ProductUserId, SDKResult);
+		});
+	}
+
+	/** Issues the renewal's EOS_Connect_Login; false when it could not be issued. */
+	static bool SubmitLogin(UEEOSAuthSubsystem* Self, const IEOSPlatformHandlePtr& Platform, int64 Request, EOS_EExternalCredentialType Type, const FString& Token)
+	{
+		const EOS_HConnect Connect = Platform.IsValid() ? EOS_Platform_GetConnectInterface(*Platform) : nullptr;
+		if (!Connect || Token.IsEmpty()) return false;
+		const FTCHARToUTF8 TokenUtf8(*Token);
+		EOS_Connect_Credentials Credentials = {};
+		Credentials.ApiVersion = EOS_CONNECT_CREDENTIALS_API_LATEST;
+		Credentials.Type = Type;
+		Credentials.Token = TokenUtf8.Get();
+		EOS_Connect_LoginOptions Options = {};
+		Options.ApiVersion = EOS_CONNECT_LOGIN_API_LATEST;
+		Options.Credentials = &Credentials;
+		Options.UserLoginInfo = nullptr; // Steam tickets and Epic tokens take none (EOS_Connect_LoginOptions).
+		EOS_Connect_Login(Connect, &Options, new FRenewal{Self, Platform, Request}, &OnRenewalLogin);
+		return true;
+	}
+}
+
+#endif // WITH_EOS_SDK
+
+FString UEEOSAuthSubsystem::GetNativeProductUserId() const
+{
+	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
+	const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
+	const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
+	return Local.IsValid() && Local->IsValid() && Identity->GetLoginStatus(0) == ELoginStatus::LoggedIn
+		? UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString()) : FString();
+}
+
+void UEEOSAuthSubsystem::TickConnectKeepAlive(const FString& ProductUserId, bool bConnectLoggedIn)
+{
+#if WITH_EOS_SDK
+	UpdateConnectExpiryNotify();
+	if (ProductUserId.IsEmpty() || (!ConnectRenewalProductUserId.IsEmpty() && ConnectRenewalProductUserId != ProductUserId))
+	{
+		// Logged out, or another user now: nothing of the old login is left to renew.
+		CancelConnectRenewal();
+		ConnectLapsedTicks = 0;
+		if (ProductUserId.IsEmpty()) return;
+	}
+	ConnectLapsedTicks = bConnectLoggedIn ? 0 : ConnectLapsedTicks + 1;
+	if (ConnectLapsedTicks == EEOSConnectKeepAlive::LapsedTicksBeforeRenewal && !ConnectRenewalRequest && ConnectRenewalDueSeconds <= 0.0)
+	{
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: the Connect login of %s has lapsed while the identity still reports it logged in; renewing it"),
+			*FEEOSNativeOperationLease::SafeField(ProductUserId));
+		ConnectRenewalFailures = 0;
+		ScheduleConnectRenewal(ProductUserId, 0.0, TEXT("Lapsed"));
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (ConnectRenewalRequest && Now - ConnectRenewalStartedSeconds > EEOSConnectKeepAlive::AttemptTimeoutSeconds)
+	{
+		FailConnectRenewal(ConnectRenewalRequest, TEXT("The renewal got no answer."));
+	}
+	if (!ConnectRenewalRequest && ConnectRenewalDueSeconds > 0.0 && Now >= ConnectRenewalDueSeconds)
+	{
+		StartConnectRenewal();
+	}
+#endif
+}
+
+void UEEOSAuthSubsystem::UpdateConnectExpiryNotify()
+{
+#if WITH_EOS_SDK
+	const IEOSPlatformHandlePtr Platform = GetOwningEOSPlatform();
+	if (ConnectExpiryNotifyContext && ConnectExpiryNotifyPlatform.Pin() == Platform) return; // Registered on the live platform.
+	RemoveConnectExpiryNotify();
+	const EOS_HConnect Connect = Platform.IsValid() ? EOS_Platform_GetConnectInterface(*Platform) : nullptr;
+	if (!Connect) return;
+	EOS_Connect_AddNotifyAuthExpirationOptions Options = {};
+	Options.ApiVersion = EOS_CONNECT_ADDNOTIFYAUTHEXPIRATION_API_LATEST;
+	FEEOSConnectExpiryNotify* Context = new FEEOSConnectExpiryNotify{this};
+	const EOS_NotificationId Id = EOS_Connect_AddNotifyAuthExpiration(Connect, &Options, Context, &EEOSConnectKeepAlive::OnAuthExpiration);
+	if (Id == EOS_INVALID_NOTIFICATIONID)
+	{
+		delete Context;
+		return;
+	}
+	ConnectExpiryNotifyId = Id; ConnectExpiryNotifyPlatform = Platform; ConnectExpiryNotifyContext = Context;
+#endif
+}
+
+void UEEOSAuthSubsystem::RemoveConnectExpiryNotify()
+{
+#if WITH_EOS_SDK
+	if (!ConnectExpiryNotifyContext) return;
+	if (const IEOSPlatformHandlePtr Platform = ConnectExpiryNotifyPlatform.Pin())
+	{
+		if (const EOS_HConnect Connect = EOS_Platform_GetConnectInterface(*Platform))
+		{
+			EOS_Connect_RemoveNotifyAuthExpiration(Connect, ConnectExpiryNotifyId);
+		}
+	}
+	// Removal is synchronous, and a platform whose handle is gone is no longer ticked: neither calls back again.
+	delete ConnectExpiryNotifyContext;
+	ConnectExpiryNotifyContext = nullptr; ConnectExpiryNotifyId = 0; ConnectExpiryNotifyPlatform.Reset();
+#endif
+}
+
+void UEEOSAuthSubsystem::HandleConnectAuthExpiring(const FString& ProductUserId)
+{
+	if (bShuttingDown) return;
+	if (ProductUserId.IsEmpty() || ProductUserId != GetNativeProductUserId())
+	{
+		UE_LOG(LogExtendedEOS, Verbose, TEXT("EEOSAuthSubsystem: Connect login expiry notice for %s, not the native identity's; left to its owner"),
+			*FEEOSNativeOperationLease::SafeField(ProductUserId));
+		return;
+	}
+	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: the Connect login of %s expires in about ten minutes"), *FEEOSNativeOperationLease::SafeField(ProductUserId));
+	if (ConnectRenewalRequest || ConnectRenewalDueSeconds > 0.0) return; // A renewal is already on its way.
+	ConnectRenewalFailures = 0;
+#if WITH_EOS_SDK
+	ScheduleConnectRenewal(ProductUserId, EEOSConnectKeepAlive::AfterNoticeSeconds, TEXT("ExpiryNotice"));
+#endif
+}
+
+void UEEOSAuthSubsystem::ScheduleConnectRenewal(const FString& ProductUserId, double DelaySeconds, const TCHAR* Reason)
+{
+	ConnectRenewalProductUserId = ProductUserId;
+	ConnectRenewalDueSeconds = FPlatformTime::Seconds() + DelaySeconds;
+	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: renewing the Connect login of %s in %.0f s (%s)"),
+		*FEEOSNativeOperationLease::SafeField(ProductUserId), DelaySeconds, Reason);
+}
+
+void UEEOSAuthSubsystem::StartConnectRenewal()
+{
+	ConnectRenewalDueSeconds = 0.0;
+	if (IdentityLease.IsValid() || ConnectLease.IsValid() || bConnectLoginInFlight)
+	{
+		// The plugin's own login or logout is under way; try again after it.
+		ScheduleConnectRenewal(ConnectRenewalProductUserId, 5.0, TEXT("IdentityBusy"));
+		return;
+	}
+	const int64 Request = BeginOperation(TEXT("ConnectRenewal"), ConnectRenewalProductUserId);
+	ConnectRenewalRequest = Request;
+	ConnectRenewalStartedSeconds = FPlatformTime::Seconds();
+#if WITH_EOS_SDK
+	IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
+	const IOnlineIdentityPtr Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
+	const IEOSPlatformHandlePtr Platform = GetOwningEOSPlatform();
+	if (!Identity.IsValid() || !Platform.IsValid())
+	{
+		FailConnectRenewal(Request, TEXT("The EOS identity or platform is unavailable."));
+		return;
+	}
+
+	// With an Epic account the Connect login rides on its access token, which the SDK keeps fresh by itself.
+	if (EEOSIdentity::HasLocalEpicAccount(Identity))
+	{
+		if (!EEOSConnectKeepAlive::SubmitLogin(this, Platform, Request, EOS_EExternalCredentialType::EOS_ECT_EPIC, Identity->GetAuthToken(0)))
+		{
+			FailConnectRenewal(Request, TEXT("The Epic account has no access token."));
+		}
+		return;
+	}
+
+	// Without one it rides on a platform ticket, minted fresh for every login: the ticket the engine's login asks for
+	// (FUserManagerEOS::GetPlatformAuthToken, ToEOS_EExternalCredentialType), for the one platform this renews, Steam.
+	IOnlineSubsystem* PlatformOSS = IOnlineSubsystem::GetByPlatform();
+	const IOnlineIdentityPtr PlatformIdentity = PlatformOSS && PlatformOSS->GetSubsystemName() == STEAM_SUBSYSTEM
+		? PlatformOSS->GetIdentityInterface() : IOnlineIdentityPtr();
+	if (!PlatformIdentity.IsValid())
+	{
+		if (!bConnectRenewalUnsupportedReported)
+		{
+			bConnectRenewalUnsupportedReported = true;
+			UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: no Connect login renewal for the platform '%s'; the engine's single attempt is the only one"),
+				PlatformOSS ? *PlatformOSS->GetSubsystemName().ToString() : TEXT("none"));
+		}
+		ConnectRenewalRequest = 0;
+		CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::UnsupportedCapability, TEXT("No renewal credentials for this platform."));
+		return;
+	}
+	const FString TokenType = UEOSSettings::GetSettings().SteamTokenType;
+	const EOS_EExternalCredentialType Type = TokenType == TEXT("App")
+		? EOS_EExternalCredentialType::EOS_ECT_STEAM_APP_TICKET : EOS_EExternalCredentialType::EOS_ECT_STEAM_SESSION_TICKET;
+	const TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> WeakPlatform = Platform;
+	PlatformIdentity->GetLinkedAccountAuthToken(0, TokenType, IOnlineIdentity::FOnGetLinkedAccountAuthTokenCompleteDelegate::CreateWeakLambda(this,
+		[this, Request, WeakPlatform, Type](int32, bool bWasSuccessful, const FExternalAuthToken& AuthToken)
+		{
+			if (bShuttingDown || Request != ConnectRenewalRequest) return;
+			const FString Token = AuthToken.HasTokenString() ? AuthToken.TokenString
+				: AuthToken.HasTokenData() ? BytesToHex(AuthToken.TokenData.GetData(), AuthToken.TokenData.Num()) : FString();
+			if (!bWasSuccessful || Token.IsEmpty())
+			{
+				FailConnectRenewal(Request, TEXT("The platform gave no login ticket."));
+				return;
+			}
+			if (!EEOSConnectKeepAlive::SubmitLogin(this, WeakPlatform.Pin(), Request, Type, Token))
+			{
+				FailConnectRenewal(Request, TEXT("The EOS platform is gone."));
+			}
+		}));
+#else
+	FailConnectRenewal(Request, TEXT("Built without the EOS SDK."));
+#endif
+}
+
+void UEEOSAuthSubsystem::CancelConnectRenewal()
+{
+	if (ConnectRenewalRequest)
+	{
+		CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::Canceled, TEXT("Its identity is no longer logged in."));
+	}
+	ConnectRenewalRequest = 0; ConnectRenewalDueSeconds = 0.0; ConnectRenewalFailures = 0; ConnectRenewalProductUserId.Empty();
+}
+
+void UEEOSAuthSubsystem::FailConnectRenewal(int64 Request, const FString& Message, const FString& SDKResult)
+{
+	if (bShuttingDown || !Request || Request != ConnectRenewalRequest) return;
+	ConnectRenewalRequest = 0;
+	++ConnectRenewalFailures;
+	CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::NativeFailure, Message, FString(), FString(),
+		SDKResult.IsEmpty() ? EEOSResultSource::Plugin : EEOSResultSource::SDKCallback, SDKResult);
+	UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: renewing the Connect login of %s failed (%s%s%s), attempt %d"),
+		*FEEOSNativeOperationLease::SafeField(ConnectRenewalProductUserId), *Message, SDKResult.IsEmpty() ? TEXT("") : TEXT(": "), *SDKResult, ConnectRenewalFailures);
+	// 10, 20, 40 and 80 s, then every two minutes: several tries inside the notice's ten minutes, and on after a lapse.
+	const double Delay = FMath::Min(10.0 * double(1 << FMath::Min(ConnectRenewalFailures - 1, 4)), 120.0);
+	ScheduleConnectRenewal(ConnectRenewalProductUserId, Delay, TEXT("Retry"));
+}
+
+void UEEOSAuthSubsystem::FinishConnectRenewal(int64 Request, bool bSuccess, const FString& ProductUserId, const FString& SDKResult)
+{
+	if (bShuttingDown || !Request || Request != ConnectRenewalRequest) return;
+	if (!bSuccess)
+	{
+		FailConnectRenewal(Request, TEXT("EOS_Connect_Login failed."), SDKResult);
+		return;
+	}
+	const FString Expected = ConnectRenewalProductUserId;
+	ConnectRenewalRequest = 0; ConnectRenewalDueSeconds = 0.0; ConnectRenewalFailures = 0; ConnectLapsedTicks = 0;
+	if (ProductUserId != Expected)
+	{
+		// The platform account now maps to another product user: this identity's login was not renewed, and trying
+		// again would log in the same other user.
+		UE_LOG(LogExtendedEOS, Warning, TEXT("EEOSAuthSubsystem: renewing the Connect login of %s logged in %s instead; not retried"),
+			*FEEOSNativeOperationLease::SafeField(Expected), *FEEOSNativeOperationLease::SafeField(ProductUserId));
+		CompleteOperation(TEXT("ConnectRenewal"), false, EEOSOperationCode::NativeFailure, TEXT("The renewal logged in another product user."),
+			ProductUserId, FString(), EEOSResultSource::SDKCallback, SDKResult);
+		return;
+	}
+	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSAuthSubsystem: renewed the Connect login of %s"), *FEEOSNativeOperationLease::SafeField(ProductUserId));
+	CompleteOperation(TEXT("ConnectRenewal"), true, EEOSOperationCode::Succeeded, TEXT("Connect login renewed."), ProductUserId, FString(),
+		EEOSResultSource::SDKCallback, SDKResult);
+}
+
 // ── Queries ──────────────────────────────────────────────────────────────────
 
 EEOSLoginStatus UEEOSAuthSubsystem::GetLoginStatus() const
@@ -1262,13 +1577,13 @@ bool UEEOSAuthSubsystem::TickNativeIdentity(float)
 		if (Status == EEOSLoginStatus::NotLoggedIn) { CachedProductUserId.Empty(); bConnectedToGameServices = false; }
 		OnLoginStatusChanged.Broadcast(Status);
 	}
+	// The SDK's own Connect status, not the identity's: a lapsed Connect login leaves the 5.6 identity LoggedIn.
+	const FString Puid = Status == EEOSLoginStatus::LoggedIn ? GetNativeProductUserId() : FString();
+	const bool bConnectLoggedIn = !Puid.IsEmpty() && GetEOSReadiness().bConnectLoggedIn;
 	if (Status == EEOSLoginStatus::LoggedIn)
 	{
-		IOnlineSubsystem* OSS = GetExistingEOSOnlineSubsystem();
-		const auto Identity = OSS ? OSS->GetIdentityInterface() : IOnlineIdentityPtr();
-		const auto Local = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : FUniqueNetIdPtr();
-		const FString Puid = Local.IsValid() ? UEEOSBlueprintLibrary::ExtractProductUserId(Local->ToString()) : FString();
-		CachedProductUserId = GetEOSReadiness().bConnectLoggedIn ? Puid : FString(); bConnectedToGameServices = !CachedProductUserId.IsEmpty();
+		CachedProductUserId = bConnectLoggedIn ? Puid : FString(); bConnectedToGameServices = !CachedProductUserId.IsEmpty();
 	}
+	TickConnectKeepAlive(Puid, bConnectLoggedIn);
 	return true;
 }
