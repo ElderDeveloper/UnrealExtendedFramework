@@ -449,7 +449,7 @@ int32 ReplaceNonFiniteNumbers(const TSharedPtr<FJsonValue>& Value)
 	if (Value->Type == EJson::Object)
 	{
 		const TSharedPtr<FJsonObject> Object = Value->AsObject();
-		for (TPair<FString, TSharedPtr<FJsonValue>>& Field : Object->Values)
+		for (auto& Field : Object->Values)
 		{
 			if (Field.Value.IsValid() && Field.Value->Type == EJson::Number && !FMath::IsFinite(Field.Value->AsNumber()))
 			{
