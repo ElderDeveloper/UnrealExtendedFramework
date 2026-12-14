@@ -2,6 +2,8 @@
 #include "EGQuestPluginEditorModule.h"
 
 #include "Engine/BlueprintCore.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Templates/SharedPointer.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -43,6 +45,18 @@ DEFINE_LOG_CATEGORY(LogEGQuestPluginEditor)
 // Just some constants
 static const FName QUEST_BROWSER_TAB_ID("QuestBrowser");
 
+namespace
+{
+	FSimpleMulticastDelegate& GetPostEngineInitDelegate()
+	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+		return FCoreDelegates::GetOnPostEngineInit();
+#else
+		return FCoreDelegates::OnPostEngineInit;
+#endif
+	}
+}
+
 FEGQuestPluginEditorModule::FEGQuestPluginEditorModule() : QuestPluginAssetCategoryBit(EAssetTypeCategories::UI)
 {
 }
@@ -57,7 +71,7 @@ void FEGQuestPluginEditorModule::StartupModule()
 	}
 
 	UE_LOG(LogEGQuestPluginEditor, Log, TEXT("QuestPluginEditorModule: StartupModule"));
-	OnPostEngineInitHandle = FCoreDelegates::GetOnPostEngineInit().AddRaw(this, &Self::HandleOnPostEngineInit);
+	OnPostEngineInitHandle = GetPostEngineInitDelegate().AddRaw(this, &Self::HandleOnPostEngineInit);
 	OnBeginPIEHandle = FEditorDelegates::BeginPIE.AddRaw(this, &Self::HandleOnBeginPIE);
 	OnPostPIEStartedHandle = FEditorDelegates::PostPIEStarted.AddRaw(this, &Self::HandleOnPostPIEStarted);
 	OnEndPIEHandle = FEditorDelegates::EndPIE.AddRaw(this, &Self::HandleOnEndPIEHandle);
@@ -240,7 +254,7 @@ void FEGQuestPluginEditorModule::ShutdownModule()
 	}
 	if (OnPostEngineInitHandle.IsValid())
 	{
-		FCoreDelegates::GetOnPostEngineInit().Remove(OnPostEngineInitHandle);
+		GetPostEngineInitDelegate().Remove(OnPostEngineInitHandle);
 	}
 
 	UE_LOG(LogEGQuestPluginEditor, Log, TEXT("QuestPluginEditorModule: ShutdownModule"));

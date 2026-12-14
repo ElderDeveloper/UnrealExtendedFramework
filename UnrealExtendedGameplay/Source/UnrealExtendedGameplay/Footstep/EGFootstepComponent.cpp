@@ -7,8 +7,12 @@
 #include "NiagaraFunctionLibrary.h"
 #include "Engine/DataTable.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/EngineVersionComparison.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "UnrealExtendedFramework/Libraries/Trace/EFTraceLibrary.h"
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+#include "CascadeFunctionLibrary.h"
+#endif
 
 
 void UEGFootstepComponent::SpawnFootStepEvents(const FVector LegPosition)
@@ -55,7 +59,11 @@ void UEGFootstepComponent::SpawnEffects(const FFootStepStruct* footStepStruct , 
 {
 	if (footStepStruct->Particle)
 	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		UCascadeFunctionLibrary::SpawnEmitterAtLocation(GetWorld(),
+#else
 		UGameplayStatics::SpawnEmitterAtLocation(GetWorld(),
+#endif
 			footStepStruct->Particle,
 			HitStruct->HitResult.Location + footStepStruct->ParticleLocationPlus,
 			footStepStruct->ParticleRotatorPlus,

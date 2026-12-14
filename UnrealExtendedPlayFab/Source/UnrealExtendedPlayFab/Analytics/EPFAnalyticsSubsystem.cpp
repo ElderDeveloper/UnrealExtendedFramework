@@ -117,7 +117,7 @@ void UEPFAnalyticsSubsystem::Deinitialize()
 			const FTimespan Duration = Now - SessionStartTime;
 
 			TMap<FString, FString> Body;
-			Body.Add(TEXT("SessionDurationSeconds"), FString::FromInt(FMath::FloorToInt(Duration.GetTotalSeconds())));
+			Body.Add(TEXT("SessionDurationSeconds"), FString::FromInt(FMath::FloorToInt32(Duration.GetTotalSeconds())));
 			Body.Add(TEXT("EventsLogged"),           FString::FromInt(EventsLoggedCount));
 			DispatchOrQueue(TEXT("session_end"), Body);
 		}
