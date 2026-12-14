@@ -246,6 +246,11 @@ public class UnrealExtendedFramework : ModuleRules
 				"ExtendedFoundation"
 			});
 
+		if (Target.Version.MajorVersion > 5 || (Target.Version.MajorVersion == 5 && Target.Version.MinorVersion >= 9))
+		{
+			PublicDependencyModuleNames.Add("CascadeRuntime");
+		}
+
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{

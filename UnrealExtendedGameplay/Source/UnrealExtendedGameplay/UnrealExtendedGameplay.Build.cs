@@ -50,6 +50,11 @@ public class UnrealExtendedGameplay : ModuleRules
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
+
+		if (Target.Version.MajorVersion > 5 || (Target.Version.MajorVersion == 5 && Target.Version.MinorVersion >= 9))
+		{
+			PublicDependencyModuleNames.Add("CascadeRuntime");
+		}
 			
 		
 		PrivateDependencyModuleNames.AddRange(
