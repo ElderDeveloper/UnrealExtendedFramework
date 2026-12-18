@@ -36,6 +36,9 @@ void UEEOSUISubsystem::Deinitialize()
 	ExternalUITicker.Reset();
 	if (BoundExternalUI.IsValid()) BoundExternalUI->OnExternalUIChangeDelegates.Remove(ExternalUIChangeHandle);
 	ExternalUIChangeHandle.Reset(); BoundExternalUI.Reset(); bOverlayVisible = false;
+	// PIE can replace the default EOS subsystem before GC destroys this UObject.
+	// Drop the retained identity while its user manager can still unregister with the SDK.
+	ExternalUIContext = FEEOSRequestContext{};
 	Super::Deinitialize();
 }
 
