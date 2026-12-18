@@ -371,7 +371,7 @@ void UEEOSCustomInvitesSubsystem::Deinitialize()
 #if WITH_EOS_SDK
 	UnregisterNotificationCallbacks();
 #endif
-
+	NotificationContext = FEEOSRequestContext{};
 	PendingInvites.Empty();
 	PendingJoinRequests.Empty();
 	CurrentPayload.Empty();

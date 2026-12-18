@@ -233,6 +233,7 @@ void UEEOSChatSubsystem::Deinitialize()
 	if (bOriginalMember && OriginalChat.IsValid() && Local.IsValid() && Local->IsValid())
 		for (const auto& Channel : JoinedChannels) OriginalChat->ExitRoom(*Local, FChatRoomId(Channel.Key));
 	JoinedChannels.Empty(); ChannelHistory.Empty(); UnreadCounts.Empty(); PendingJoinCallContexts.Empty();
+	ChatBindingContext = FEEOSRequestContext{};
 	Super::Deinitialize();
 }
 
