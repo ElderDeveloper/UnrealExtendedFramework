@@ -1,0 +1,2 @@
+# Keep the standalone AnimationTrial targets out of host projects.
+# PrepareTrial.ps1 copies the sample below this directory into its own project.
