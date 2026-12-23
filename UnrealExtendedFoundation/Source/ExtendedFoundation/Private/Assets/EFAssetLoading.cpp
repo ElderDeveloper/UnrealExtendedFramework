@@ -16,6 +16,11 @@ namespace EFAssetLoadingPrivate
 
 TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, TFunction<void()> OnLoaded)
 {
+	return Preload(MoveTemp(Paths), MoveTemp(OnLoaded), FStreamableManager::DefaultAsyncLoadPriority);
+}
+
+TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, TFunction<void()> OnLoaded, TAsyncLoadPriority Priority)
+{
 	Paths.RemoveAll([](const FSoftObjectPath& Path) { return Path.IsNull(); });
 	if (Paths.Num() == 0)
 	{
@@ -31,7 +36,7 @@ TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, T
 	{
 		Delegate = FStreamableDelegate::CreateLambda([Callback = MoveTemp(OnLoaded)]() { Callback(); });
 	}
-	return EFAssetLoadingPrivate::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), MoveTemp(Delegate));
+	return EFAssetLoadingPrivate::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), MoveTemp(Delegate), Priority);
 }
 
 void EFAssets::ReportSynchronousLoad(const FSoftObjectPath& Path, const TCHAR* Context)

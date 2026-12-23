@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "0.2.0",
+	"FriendlyName": "Unreal Extended SQL",
+	"Description": "SQLite sessions, read-only catalogs, transactional world storage and server-authoritative replication.",
+	"Category": "Extended",
+	"CreatedBy": "Kemal Erdem YILMAZ",
+	"CreatedByURL": "https://moonpunchgames.com",
+	"EnabledByDefault": false,
+	"CanContainContent": false,
+	"IsExperimentalVersion": true,
+	"Installed": false,
+	"Modules": [
+		{ "Name": "ExtendedSQL", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "ExtendedSQLNet", "Type": "Runtime", "LoadingPhase": "Default", "PlatformAllowList": ["Win64"] },
+		{ "Name": "ExtendedSQLNodes", "Type": "UncookedOnly", "LoadingPhase": "Default", "PlatformAllowList": ["Win64"] },
+		{ "Name": "ExtendedSQLEditor", "Type": "Editor", "LoadingPhase": "Default", "PlatformAllowList": ["Win64"] }
+	],
+	"Plugins": [
+		{ "Name": "UnrealExtendedFoundation", "Enabled": true },
+		{ "Name": "SQLiteCore", "Enabled": true }
+	]
+}

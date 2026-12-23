@@ -1,0 +1,268 @@
+{
+  "milestone": "04",
+  "platform": "Win64",
+  "engine": "5.6.1",
+  "date": "2026-12-22",
+  "host": "ESQLProbe with synthetic profiles and a disposable project directory",
+  "editor": {
+    "target": "ESQLProbeEditor Development",
+    "configuration": "Non-unity, unattended, NullRHI",
+    "passed": 19,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.FrameCost",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.TypedRead",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.GridAndExchange",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.UnrealProperties",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.VisualQuery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.CommittedFeed",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.Contracts",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.PIE.Isolation",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.LiveReads",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.Snapshots",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Connection",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Ownership",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Recovery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      }
+    ]
+  },
+  "tools": {
+    "command": "python -B -m unittest discover -s Tools -p \"test_*.py\" -v",
+    "suites": [
+      {
+        "runtime": "Python",
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "passed": 40
+      },
+      {
+        "runtime": "Engine",
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "passed": 40
+      }
+    ],
+    "tests": [
+      "test_ambiguous_key_rename_blocks_publication",
+      "test_busy_wal_and_verified_candidate",
+      "test_composite_key_typed_exchange",
+      "test_draft_conflict_and_missing_base",
+      "test_draft_handoff_external_edit_checkout_revalidation",
+      "test_exit_after_every_replacement",
+      "test_field_conflicts_delete_insert_and_incompatible_schema",
+      "test_hot_journal_private_rollback",
+      "test_invalid_manifests_scripts_query_contracts_and_index",
+      "test_mid_publication_mutation_blocks_base_and_retains_recovery",
+      "test_rebuild_is_deterministic_and_never_exports_world_rows",
+      "test_unknown_hash_and_missing_stage_stop_every_replacement",
+      "test_independent_json_fields_and_atomic_paste",
+      "test_process_reopen_and_rebuild",
+      "test_refusals_are_byte_preserving",
+      "test_tree_structure_operations",
+      "test_command_rehearsal_isolated_with_diff_and_refusal",
+      "test_fixture_rows_and_frame_safety",
+      "test_frame_budget_and_index",
+      "test_large_result_can_exceed_the_editor_preview",
+      "test_named_function_policy_matches_runtime_with_and_without_fixtures",
+      "test_parameters_defaults_nullability_and_cardinality",
+      "test_preview_caps_keep_counts_and_validate_every_value",
+      "test_resident_metadata",
+      "test_validate_all_rows_and_charge_every_cell",
+      "test_busy_discard_preserves_draft",
+      "test_creation_undo_redo_and_branch",
+      "test_exact_real_defaults_and_untyped_exchange",
+      "test_existing_table_keeps_dependent_objects_and_converts_exact_numbers",
+      "test_failed_changes_leave_draft_exact",
+      "test_late_sidecar_never_becomes_the_reviewed_original",
+      "test_managed_json_metadata_cannot_disappear",
+      "test_manual_objects_and_stale_review",
+      "test_rehearsal_draft_history_and_clean_export",
+      "test_trial_edits_extensions_and_stopped_publication",
+      "test_composite_parent_and_child_join_sort_and_group",
+      "test_left_on_filter_keeps_null_zero_and_empty_contract",
+      "test_reject_ambiguous_graphs_and_handwritten_overwrite",
+      "test_review_revision_and_incompatible_pins",
+      "test_stable_pins_after_reopen_rename_hide_reorder_and_publish"
+    ]
+  },
+  "shipping": {
+    "target": "ESQLProbe Shipping",
+    "sample": "BP_Expedition",
+    "launches": [
+      {
+        "mode": "Buy",
+        "passed": true,
+        "restored": false,
+        "credits": 25,
+        "accepted": 1,
+        "refused": 1,
+        "compared_reads": 2
+      },
+      {
+        "mode": "Resume",
+        "passed": true,
+        "restored": true,
+        "credits": 25,
+        "accepted": 0,
+        "refused": 0,
+        "compared_reads": 2
+      }
+    ]
+  },
+  "live": {
+    "mode": "-ESQLLive",
+    "targets": [
+      "UnrealEditor-Cmd -game",
+      "ESQLProbe Win64 Shipping"
+    ],
+    "identical_reports": true,
+    "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+    "seed": 41717,
+    "commands": 24,
+    "refused": 3,
+    "unchanged_writes": 4,
+    "revision": 21,
+    "compared_reads": 25,
+    "null_fields": 6,
+    "table_calls": 17,
+    "row_calls": 13,
+    "list_calls": 9,
+    "resident_bytes": 3068
+  },
+  "frame": {
+    "unit": "SQLite VM instructions",
+    "limit": 1500,
+    "native": {
+      "fixture": "stock",
+      "index": "stock_lane",
+      "input_rows": 50000,
+      "output_rows": 100,
+      "scan": 150208,
+      "indexed": 410,
+      "ordered_rows_equal": true
+    },
+    "authoring": {
+      "fixture": "score",
+      "index": "score_party",
+      "input_rows": 50000,
+      "output_rows": 100,
+      "scan": 150309,
+      "indexed": 613,
+      "plan": "SEARCH score USING INDEX score_party (party=?)"
+    }
+  },
+  "checks": {
+    "visual": "Composite key joins, ON filters, nullable LEFT JOIN matches, ordering and aggregates. Stable input and output IDs during rename, reorder, hide and publish. Rejected stale reviews and incompatible pin changes.",
+    "workspace": "Typed named reads, plan, bounded previews, complete result validation and isolated command rehearsal. Verified the same SQL function policy in authoring and runtime.",
+    "budget": "The unindexed frame read failed without returning partial rows. A separate interaction run measured the full scan. An index produced identical ordered results within the frame allowance.",
+    "feed": "Checked rollback, retry, cascades, replacements, generated fields, changed keys, repeated writes and net changes.",
+    "resident": "Tested initial and write-time memory refusal, case-sensitive keys, list moves, watcher self-removal and delivery deferred to a later update.",
+    "packaged": "A generated Blueprint and native C++ read ordered mission progress before the first command and after every attempt. Compared SQL NULL, typed fields, resident rows and lists with independent expectations. Checked watcher counts before each command callback."
+  },
+  "limits": [
+    "Headless Win64 runs with synthetic worlds. No rendered frame timings or other platforms.",
+    "The two engine startup condition messages previously reproduced before discovery were present. The individual test results contain no errors.",
+    "The native and authoring cost fixtures use different projections. Each comparison keeps its own SQL and data fixed.",
+    "The visual editor supports one join and typed records with stable IDs. New test worlds use the expanded Expedition schema."
+  ]
+}

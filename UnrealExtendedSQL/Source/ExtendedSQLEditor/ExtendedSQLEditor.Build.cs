@@ -1,0 +1,19 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+using UnrealBuildTool;
+
+public class ExtendedSQLEditor : ModuleRules
+{
+	public ExtendedSQLEditor(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("bcrypt.lib");
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Json", "ExtendedSQL", "ExtendedFoundation", "DeveloperSettings", "UMG", "Blutility" });
+		PrivateDependencyModuleNames.AddRange(new[] {
+			"SQLiteCore", "Projects", "Slate", "SlateCore", "UnrealEd", "JsonUtilities",
+			"PropertyEditor", "Kismet", "BlueprintGraph", "ExtendedSQLNodes", "GraphEditor", "GameplayTags",
+			"ClassViewer", "InputCore", "ToolWidgets", "DeveloperToolSettings",
+			"WorkspaceMenuStructure", "SourceControl", "ContentBrowser", "AssetRegistry", "DesktopPlatform"
+		});
+	}
+}

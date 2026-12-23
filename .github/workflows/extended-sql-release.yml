@@ -1,0 +1,43 @@
+name: Unreal Extended SQL release candidates
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [esql-a, esql-b]
+    runs-on: [self-hosted, Windows, X64, ue-5.6.1, "${{ matrix.machine }}"]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and validate isolated projects
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "esql-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          python -B UnrealExtendedSQL/Tests/Release.py build "$env:UE_56_ENGINE" $work --samples
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath "$work/Candidate.json" -Destination Candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.machine }}
+          path: Candidate.json
+          if-no-files-found: error
+          retention-days: 14
+  compare:
+    needs: candidate
+    runs-on: [self-hosted, Windows, X64, ue-5.6.1, esql-a]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: reports
+      - name: Compare independent logical digests
+        shell: pwsh
+        run: python -B UnrealExtendedSQL/Tests/Release.py compare reports/esql-a/Candidate.json reports/esql-b/Candidate.json

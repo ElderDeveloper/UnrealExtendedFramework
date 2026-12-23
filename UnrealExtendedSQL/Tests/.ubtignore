@@ -1,0 +1,2 @@
+UnrealBuildTool compiles the rules it finds below a plugin's Tests folder into every project that contains the plugin.
+The acceptance host is a project of its own. PrepareHost.ps1 copies it elsewhere, without this file.

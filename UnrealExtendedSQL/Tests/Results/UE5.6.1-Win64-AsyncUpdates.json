@@ -1,0 +1,1783 @@
+{
+  "date": "2026-12-22",
+  "target": "UE 5.6.1 Win64 Development Editor, non-unity, Entry, one Windows PC",
+  "protocol": 2,
+  "previous": "UE5.6.1-Win64-AsyncJoin.json",
+  "sources_sha256": {
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLContract.cpp": "221931854fe065abc81a5b437e8d1c6781ad7895a0bceaa756274fd70ab4029b",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLContract.h": "6dcf475825ae0a4b0749dc499026f169e0d6153abfbd7967636a8bbccf2c4601",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLExecution.cpp": "dcc55f5a3d09829c5762d02178540a4c414e2ad726181c4c476435a782f91105",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLExecution.h": "fe012119f56de1e6060f8f54294abc1404f13e8cab3ec011660374313d13be15",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.cpp": "cf624ba6edc63cac54710980a6392a894d79d0a4d1d4c9f56d7264e51f51c69c",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.h": "18f82c3c66942c04337a6c539f54b83aa493f293425c49e69fd42718c99c255f",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.cpp": "23044326cc984085fb9c88a6c2fb443d6efb7ac9f94be38869e9f5a8f14e6163",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.h": "ba5c7cd5525e1fb0d556d69b18f7072731a68230fbdfea9f4e19b29d2eed5cc6",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLSession.cpp": "b66b77e85c855cec2c6ce3513a593bb6ccbd49597d0eb323721175e0168951c5",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ExtendedSQLModule.cpp": "af1fa1a98bd4da59708d40308c366e321dc337e637847d924e218702b03592a3",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLFeedTests.cpp": "81b382bb5c52acbd7dfb5ed03588303291afabba1d4cb758a4f3dd87b9664364",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLResidentTests.cpp": "f77a44bcf868e2420291ec1bfe30a31a531f6aa96e09a97832a089cb8aa765e6",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLSessionTests.cpp": "d65baae1627157ae4c30d9770c49ee149a8816c2a8b0b2b1111c9c9e52c3ad8c",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLSession.h": "2d2c6f66660b8ec4fc25d883bc0012acfffebcd9a358a9828fbc48de4dec5e6a",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLStatement.h": "412e70f4289c0fe314beeb9cb08c3bfc8af186848127ea9fd85c96ca8119a4b5",
+    "UnrealExtendedSQL/Tests/FaultProbe.py": "2576aa4df8d35a78f9ce5e69072960d8c3ddfd8dda547aa4da923cc606d0b654",
+    "UnrealExtendedSQL/Tests/Host/CrashProbe.py": "c0cb29ece723594eed3294dea3b6bac6c516f0adba7de0f7ed0933889c5a3de0",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/ESQLProbe.cpp": "59416634b5e71641c3260e8b3207b26ac6900bb226c39b6cc2334e5ed8e205ad",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLBenchmark.cpp": "dfea03f74311e6189092269ac91cf52e779c46fb8106a21a0f043cf147ede343",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLNetworkProbe.cpp": "f9f227b47b76af8575d4026995418eeb2a73f16b5f625c47b5af12ba2aa23108",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLServerScale.cpp": "6bb951c0cc5cfbabb6f7b5e70bf73e2612073d87ab9b3085d7fa898186f763e0",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLStress.cpp": "3ff02230f2abc2de41aa39cd57f629921c4d94a0dd2ef807c7616f9902588ce5",
+    "UnrealExtendedSQL/Tests/NetworkProbe.py": "82a66b69c9b2a29311c2a758d6d8ca7a1c2f4f42e07c3c148a09055fb9aa1f27",
+    "UnrealExtendedSQL/Tests/Release.py": "ca5090c22c9b78d4372186c00440e99a5d396429ba392843367b06411ab4cc72",
+    "UnrealExtendedSQL/Tests/StressProbe.py": "793a1a64d7e6b535dbc2da4b2c8d9981495a73320556f5f0417d8a4b3606d50d",
+    "UnrealExtendedSQL/Tests/TemplateProbe.py": "099c015f7ddfcf5a0e1b092925717bdab0335460ed6e8871c90951e8b998de3c",
+    "UnrealExtendedSQL/Tests/test_release.py": "2d5ff01403b2ecbdf341898b450ea2d5337e810706839e5b2ddecca048b33cd4",
+    "UnrealExtendedSQL/Tests/test_template_probe.py": "b39f7fad055486c7ce2c8e4b1b3eed1873c0ffa7de4f60ad5a6082a822d7a8a8",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLChannel.cpp": "160df409c1b1ad91b778b96f24ca40cdf163ff03fa949157953257acb267511a",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLPolicy.cpp": "794a6c5b4359caff88561133e1844d0bd8e48b93e60bc52e67e4a294815340c4",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLReplica.cpp": "507ceaaf6ce6fcfc1f46e950f14694cb61ac11a4f0d9edb76b3ff058f74b5b19",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLStream.cpp": "725cbdfcddf17cbfb67af8c75f43a532151d3e95bbc95448217c611f4ec48d36",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ExtendedSQLNetModule.cpp": "635f801cb81a9731f0c75a4b9e560293dd0371fa90abb3efef9d0b500432ed96",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLReplicaTests.cpp": "679f2c680efcbfb10c668eb3eca3252cbe865f647a895bc10867ffbc745d5d72",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp": "288ea00918c22fa1c9175aad7c4e2b46bb805588e8c908ae9c8f83057fec6d6b",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLChannel.h": "0acac0b86188840c2616f90427eb26365344348c80f4b2bd0be5cb035a70aca4",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLPolicy.h": "d4b47a0c892a9c61d3c78aa61c9c6097994149c56386e9fcacae5f1cbeee7feb",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLReplica.h": "0af2876c184b3dee1c2d1d4a84788b7cac9c82014bb583e57dcc94665e990f8f",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLStream.h": "f4f2a42f774ab5b390e9a6f8a804c25fb8eb0f57f4fca3c6a536037b1305ca68"
+  },
+  "stress": {
+    "method": "Entry, NullRHI. Three fresh processes per fixture before the change and five after it. The earlier path already handled initial joins asynchronously. Nearest-rank percentiles in microseconds across all samples, no outliers removed. Host activity outside the test was uncontrolled.",
+    "scope": "Earlier sparse_apply measured synchronous SQL apply after decoding. Updated sparse_apply mirrors sparse_game_thread. For each asynchronous phase the active game thread metric sums final-fragment submission and all polls through publication. Worker time includes checksum, decode, diff, typed validation, SQLite and resident and notification indexes. Wall time spans the final packet through generation of the confirmation, including 1 ms polling sleeps. These intervals can overlap. The 33 sparse samples include the merged successor. The replacement follows the original 35 transactions and has its own counters.",
+    "baseline": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 22797,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 3,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 48,
+            "p50": 443.6,
+            "p95": 579.998,
+            "p100": 838.401
+          },
+          "unchanged_publish": {
+            "samples": 96,
+            "p50": 10.099,
+            "p95": 15.803,
+            "p100": 17.703
+          },
+          "sparse_publish": {
+            "samples": 96,
+            "p50": 31.099,
+            "p95": 51.8,
+            "p100": 57.802
+          },
+          "sparse_apply": {
+            "samples": 99,
+            "p50": 119.101,
+            "p95": 176.601,
+            "p100": 270.102
+          },
+          "queued_publish": {
+            "samples": 384,
+            "p50": 19.502,
+            "p95": 21.599,
+            "p100": 96.101
+          },
+          "initial_submit_game_thread": {
+            "samples": 3,
+            "p50": 11.902,
+            "p95": 13.199,
+            "p100": 13.199
+          },
+          "initial_publish_game_thread": {
+            "samples": 3,
+            "p50": 10.8,
+            "p95": 36.303,
+            "p100": 36.303
+          },
+          "initial_peak_pump": {
+            "samples": 3,
+            "p50": 10.8,
+            "p95": 36.303,
+            "p100": 36.303
+          },
+          "initial_game_thread": {
+            "samples": 3,
+            "p50": 23.201,
+            "p95": 50.001,
+            "p100": 50.001
+          },
+          "initial_worker": {
+            "samples": 3,
+            "p50": 691.4,
+            "p95": 704.4,
+            "p100": 704.4
+          },
+          "initial_wall": {
+            "samples": 3,
+            "p50": 1432.899,
+            "p95": 2043.299,
+            "p100": 2043.299
+          }
+        }
+      },
+      "full": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 91149,
+        "row_notifications": 16384,
+        "list_entries_and_exits": 32768,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 278528,
+        "guest_bytes": 130587,
+        "ack_bytes": 2772,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 3,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 48,
+            "p50": 1776.201,
+            "p95": 2936.101,
+            "p100": 3499.1
+          },
+          "unchanged_publish": {
+            "samples": 96,
+            "p50": 391.901,
+            "p95": 583.798,
+            "p100": 2104.301
+          },
+          "sparse_publish": {
+            "samples": 96,
+            "p50": 1034.2,
+            "p95": 1817.8,
+            "p100": 2483.1
+          },
+          "sparse_apply": {
+            "samples": 99,
+            "p50": 2050.601,
+            "p95": 2331.603,
+            "p100": 3739.402
+          },
+          "queued_publish": {
+            "samples": 384,
+            "p50": 635.099,
+            "p95": 792.898,
+            "p100": 2087.399
+          },
+          "initial_submit_game_thread": {
+            "samples": 3,
+            "p50": 21.8,
+            "p95": 23,
+            "p100": 23
+          },
+          "initial_publish_game_thread": {
+            "samples": 3,
+            "p50": 26.301,
+            "p95": 48.801,
+            "p100": 48.801
+          },
+          "initial_peak_pump": {
+            "samples": 3,
+            "p50": 26.301,
+            "p95": 48.801,
+            "p100": 48.801
+          },
+          "initial_game_thread": {
+            "samples": 3,
+            "p50": 80.496,
+            "p95": 81.699,
+            "p100": 81.699
+          },
+          "initial_worker": {
+            "samples": 3,
+            "p50": 14401.4,
+            "p95": 19676.3,
+            "p100": 19676.3
+          },
+          "initial_wall": {
+            "samples": 3,
+            "p50": 15700.903,
+            "p95": 21830.998,
+            "p100": 21830.998
+          }
+        }
+      }
+    },
+    "updated": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 22797,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "replacement_transactions": 1,
+        "replacement_rows_checked": 256,
+        "replacement_guest_bytes": 4580,
+        "replacement_ack_bytes": 84,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 5,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 80,
+            "p50": 493.8,
+            "p95": 740.501,
+            "p100": 845.102
+          },
+          "unchanged_publish": {
+            "samples": 160,
+            "p50": 13.102,
+            "p95": 31.002,
+            "p100": 57.198
+          },
+          "sparse_publish": {
+            "samples": 160,
+            "p50": 36.5,
+            "p95": 68.702,
+            "p100": 84.803
+          },
+          "sparse_apply": {
+            "samples": 165,
+            "p50": 19.8,
+            "p95": 39.298,
+            "p100": 69.696
+          },
+          "queued_publish": {
+            "samples": 640,
+            "p50": 20.999,
+            "p95": 42.301,
+            "p100": 58.599
+          },
+          "initial_submit_game_thread": {
+            "samples": 5,
+            "p50": 14.897,
+            "p95": 16.797,
+            "p100": 16.797
+          },
+          "initial_publish_game_thread": {
+            "samples": 5,
+            "p50": 12.7,
+            "p95": 14.7,
+            "p100": 14.7
+          },
+          "initial_peak_pump": {
+            "samples": 5,
+            "p50": 12.7,
+            "p95": 14.7,
+            "p100": 14.7
+          },
+          "initial_game_thread": {
+            "samples": 5,
+            "p50": 28.197,
+            "p95": 31.896,
+            "p100": 31.896
+          },
+          "initial_worker": {
+            "samples": 5,
+            "p50": 792.3,
+            "p95": 1092.9,
+            "p100": 1092.9
+          },
+          "initial_wall": {
+            "samples": 5,
+            "p50": 1487.9,
+            "p95": 1870.099,
+            "p100": 1870.099
+          },
+          "sparse_submit_game_thread": {
+            "samples": 165,
+            "p50": 6.501,
+            "p95": 12.1,
+            "p100": 18.902
+          },
+          "sparse_publish_game_thread": {
+            "samples": 165,
+            "p50": 12.8,
+            "p95": 28.2,
+            "p100": 55.198
+          },
+          "sparse_peak_pump": {
+            "samples": 165,
+            "p50": 12.8,
+            "p95": 28.2,
+            "p100": 55.198
+          },
+          "sparse_game_thread": {
+            "samples": 165,
+            "p50": 19.8,
+            "p95": 39.298,
+            "p100": 69.696
+          },
+          "sparse_worker": {
+            "samples": 165,
+            "p50": 211.8,
+            "p95": 377.6,
+            "p100": 771.6
+          },
+          "sparse_wall": {
+            "samples": 165,
+            "p50": 1887.701,
+            "p95": 1980.8,
+            "p100": 2478.7
+          },
+          "replacement_submit_game_thread": {
+            "samples": 5,
+            "p50": 7.398,
+            "p95": 12.703,
+            "p100": 12.703
+          },
+          "replacement_publish_game_thread": {
+            "samples": 5,
+            "p50": 12.401,
+            "p95": 18.898,
+            "p100": 18.898
+          },
+          "replacement_peak_pump": {
+            "samples": 5,
+            "p50": 12.401,
+            "p95": 18.898,
+            "p100": 18.898
+          },
+          "replacement_game_thread": {
+            "samples": 5,
+            "p50": 18.094,
+            "p95": 33.103,
+            "p100": 33.103
+          },
+          "replacement_worker": {
+            "samples": 5,
+            "p50": 1769.5,
+            "p95": 3011.6,
+            "p100": 3011.6
+          },
+          "replacement_wall": {
+            "samples": 5,
+            "p50": 3170.401,
+            "p95": 3371.999,
+            "p100": 3371.999
+          }
+        }
+      },
+      "full": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 91149,
+        "row_notifications": 16384,
+        "list_entries_and_exits": 32768,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 278528,
+        "guest_bytes": 130587,
+        "ack_bytes": 2772,
+        "replacement_transactions": 1,
+        "replacement_rows_checked": 8192,
+        "replacement_guest_bytes": 145461,
+        "replacement_ack_bytes": 1533,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 5,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 80,
+            "p50": 1808.703,
+            "p95": 2136.498,
+            "p100": 4053.902
+          },
+          "unchanged_publish": {
+            "samples": 160,
+            "p50": 432.1,
+            "p95": 859,
+            "p100": 1858.003
+          },
+          "sparse_publish": {
+            "samples": 160,
+            "p50": 1130.1,
+            "p95": 1953.099,
+            "p100": 3405.903
+          },
+          "sparse_apply": {
+            "samples": 165,
+            "p50": 46.398,
+            "p95": 76.7,
+            "p100": 127.602
+          },
+          "queued_publish": {
+            "samples": 640,
+            "p50": 692.3,
+            "p95": 1205.899,
+            "p100": 3096.8
+          },
+          "initial_submit_game_thread": {
+            "samples": 5,
+            "p50": 18.802,
+            "p95": 22.3,
+            "p100": 22.3
+          },
+          "initial_publish_game_thread": {
+            "samples": 5,
+            "p50": 21.201,
+            "p95": 28.301,
+            "p100": 28.301
+          },
+          "initial_peak_pump": {
+            "samples": 5,
+            "p50": 21.201,
+            "p95": 28.301,
+            "p100": 28.301
+          },
+          "initial_game_thread": {
+            "samples": 5,
+            "p50": 64.507,
+            "p95": 70.803,
+            "p100": 70.803
+          },
+          "initial_worker": {
+            "samples": 5,
+            "p50": 16552.1,
+            "p95": 18337.3,
+            "p100": 18337.3
+          },
+          "initial_wall": {
+            "samples": 5,
+            "p50": 16660.899,
+            "p95": 20155.601,
+            "p100": 20155.601
+          },
+          "sparse_submit_game_thread": {
+            "samples": 165,
+            "p50": 19.599,
+            "p95": 36.4,
+            "p100": 106.301
+          },
+          "sparse_publish_game_thread": {
+            "samples": 165,
+            "p50": 18.597,
+            "p95": 36.299,
+            "p100": 54.598
+          },
+          "sparse_peak_pump": {
+            "samples": 165,
+            "p50": 18.6,
+            "p95": 36.299,
+            "p100": 54.598
+          },
+          "sparse_game_thread": {
+            "samples": 165,
+            "p50": 46.398,
+            "p95": 76.7,
+            "p100": 127.602
+          },
+          "sparse_worker": {
+            "samples": 165,
+            "p50": 4289.9,
+            "p95": 6760.5,
+            "p100": 11513
+          },
+          "sparse_wall": {
+            "samples": 165,
+            "p50": 5444.299,
+            "p95": 7719.699,
+            "p100": 13732.303
+          },
+          "replacement_submit_game_thread": {
+            "samples": 5,
+            "p50": 16.101,
+            "p95": 19.599,
+            "p100": 19.599
+          },
+          "replacement_publish_game_thread": {
+            "samples": 5,
+            "p50": 19.2,
+            "p95": 22.899,
+            "p100": 22.899
+          },
+          "replacement_peak_pump": {
+            "samples": 5,
+            "p50": 20.899,
+            "p95": 32.298,
+            "p100": 32.298
+          },
+          "replacement_game_thread": {
+            "samples": 5,
+            "p50": 92.611,
+            "p95": 133.697,
+            "p100": 133.697
+          },
+          "replacement_worker": {
+            "samples": 5,
+            "p50": 54049.7,
+            "p95": 60611.5,
+            "p100": 60611.5
+          },
+          "replacement_wall": {
+            "samples": 5,
+            "p50": 55912.998,
+            "p95": 60775.6,
+            "p100": 60775.6
+          }
+        }
+      }
+    }
+  },
+  "rendered": {
+    "method": "Five fresh 1280x720 D3D12 offscreen processes on Entry. Each guest joins, changes the last amount, then replaces all 8192 amounts under a new scope. Ten warm-up ticks before each phase. One window of up to 32 fragments or 65536 bytes per tick, then one poll per tick. Guest work includes receiving fragments and handling receipts. Wall time runs from first fragment until the guest produces its applied confirmation. Frame gaps include other engine work and the interval after publication. Sender preparation, processing the final confirmation and row verification are outside the guest timings. Raw samples in microseconds. Summary statistics across five runs rounded to three decimals.",
+    "runs": [
+      {
+        "initial": {
+          "ticks": 10,
+          "polls": 8,
+          "fragments": 63,
+          "guest_bytes": 128816,
+          "ack_bytes": 1344,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 25966.999994125217,
+          "wall_us": 28055.600821971893,
+          "total_game_thread_us": 159.80377793312073,
+          "max_game_thread_us": 79.30025458335876,
+          "max_frame_gap_us": 4913.497716188431,
+          "game_thread_us": [
+            43.798238039016724,
+            79.30025458335876,
+            2.1010637283325195,
+            5.200505256652832,
+            2.4996697902679443,
+            2.000480890274048,
+            2.000480890274048,
+            1.7993152141571045,
+            2.201646566390991,
+            18.902122974395752
+          ],
+          "frame_gap_us": [
+            1964.8000597953796,
+            3437.8990530967712,
+            3965.7019078731537,
+            4913.497716188431,
+            3016.5016651153564,
+            3264.397382736206,
+            2852.402627468109,
+            1916.9002771377563,
+            2713.3002877235413,
+            2480.7974696159363
+          ]
+        },
+        "sparse": {
+          "ticks": 4,
+          "polls": 3,
+          "fragments": 1,
+          "guest_bytes": 53,
+          "ack_bytes": 42,
+          "max_outstanding_bytes": 53,
+          "max_outstanding_packets": 1,
+          "worker_us": 6797.899986850098,
+          "wall_us": 7927.000522613525,
+          "total_game_thread_us": 30.897557735443115,
+          "max_game_thread_us": 16.298145055770874,
+          "max_frame_gap_us": 3079.3994665145874,
+          "game_thread_us": [
+            16.298145055770874,
+            1.5012919902801514,
+            1.6987323760986328,
+            11.399388313293457
+          ],
+          "frame_gap_us": [
+            2313.3009672164917,
+            2522.8001177310944,
+            3079.3994665145874,
+            2656.7988097667694
+          ]
+        },
+        "replacement": {
+          "ticks": 33,
+          "polls": 30,
+          "fragments": 72,
+          "guest_bytes": 145461,
+          "ack_bytes": 1533,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 84101.39998886734,
+          "wall_us": 91677.49807238579,
+          "total_game_thread_us": 136.18916273117065,
+          "max_game_thread_us": 28.099864721298218,
+          "max_frame_gap_us": 4850.100725889206,
+          "game_thread_us": [
+            21.10004425048828,
+            17.799437046051025,
+            28.099864721298218,
+            2.8014183044433594,
+            1.7993152141571045,
+            2.1010637283325195,
+            2.600252628326416,
+            1.8998980522155762,
+            1.7993152141571045,
+            1.7993152141571045,
+            1.6987323760986328,
+            2.000480890274048,
+            1.996755599975586,
+            1.6987323760986328,
+            2.4996697902679443,
+            2.1010637283325195,
+            1.5012919902801514,
+            2.298504114151001,
+            2.1010637283325195,
+            2.298504114151001,
+            1.5981495380401611,
+            2.1979212760925293,
+            1.7024576663970947,
+            2.3990869522094727,
+            1.300126314163208,
+            2.000480890274048,
+            2.000480890274048,
+            1.7993152141571045,
+            1.8998980522155762,
+            2.600252628326416,
+            2.1979212760925293,
+            1.5981495380401611,
+            10.90019941329956
+          ],
+          "frame_gap_us": [
+            2560.1983070373535,
+            2643.0003345012665,
+            3277.398645877838,
+            2573.002129793167,
+            2479.5979261398315,
+            2476.7033755779266,
+            3277.0000398159027,
+            3478.2998263835907,
+            1857.5973808765411,
+            2461.399883031845,
+            2581.600099802017,
+            3109.801560640335,
+            3359.6977591514587,
+            4850.100725889206,
+            2541.8996810913086,
+            2557.702362537384,
+            2687.5995099544525,
+            2625.2008974552155,
+            2539.597451686859,
+            2605.4009795188904,
+            2632.100135087967,
+            2631.198614835739,
+            2561.9007647037506,
+            2585.8990848064423,
+            2734.299749135971,
+            2765.2010321617126,
+            3334.600478410721,
+            3779.4001400470734,
+            3284.2010259628296,
+            3970.7981050014496,
+            2290.8002138137817,
+            2553.3996522426605,
+            2576.70134305954
+          ]
+        },
+        "stage": "complete",
+        "passed": true,
+        "requested_width": 1280,
+        "requested_height": 720,
+        "projection_rows": 8192,
+        "replica_rows_checked": 24576,
+        "applied_transactions": 3
+      },
+      {
+        "initial": {
+          "ticks": 6,
+          "polls": 4,
+          "fragments": 63,
+          "guest_bytes": 128816,
+          "ack_bytes": 1344,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 21389.79997835122,
+          "wall_us": 36688.197404146194,
+          "total_game_thread_us": 127.1963119506836,
+          "max_game_thread_us": 69.30157542228699,
+          "max_frame_gap_us": 10100.603103637695,
+          "game_thread_us": [
+            27.69753336906433,
+            69.30157542228699,
+            1.7993152141571045,
+            2.4996697902679443,
+            2.1010637283325195,
+            23.797154426574707
+          ],
+          "frame_gap_us": [
+            5870.800465345383,
+            6115.499883890152,
+            7037.40119934082,
+            7548.898458480835,
+            10100.603103637695,
+            8118.297904729843
+          ]
+        },
+        "sparse": {
+          "ticks": 2,
+          "polls": 1,
+          "fragments": 1,
+          "guest_bytes": 53,
+          "ack_bytes": 42,
+          "max_outstanding_bytes": 53,
+          "max_outstanding_packets": 1,
+          "worker_us": 5341.100011719391,
+          "wall_us": 10185.100138187408,
+          "total_game_thread_us": 43.29904913902283,
+          "max_game_thread_us": 21.80039882659912,
+          "max_frame_gap_us": 10163.400322198868,
+          "game_thread_us": [
+            21.80039882659912,
+            21.498650312423706
+          ],
+          "frame_gap_us": [
+            10163.400322198868,
+            6175.599992275238
+          ]
+        },
+        "replacement": {
+          "ticks": 34,
+          "polls": 31,
+          "fragments": 72,
+          "guest_bytes": 145461,
+          "ack_bytes": 1533,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 87187.8000034485,
+          "wall_us": 97674.79822039604,
+          "total_game_thread_us": 153.78743410110474,
+          "max_game_thread_us": 29.902905225753784,
+          "max_frame_gap_us": 4673.801362514496,
+          "game_thread_us": [
+            19.6993350982666,
+            23.19738268852234,
+            29.902905225753784,
+            2.000480890274048,
+            1.5012919902801514,
+            1.5012919902801514,
+            1.7993152141571045,
+            1.8998980522155762,
+            1.8030405044555664,
+            1.7993152141571045,
+            2.3990869522094727,
+            2.1979212760925293,
+            2.4996697902679443,
+            2.0973384380340576,
+            3.200024366378784,
+            1.7993152141571045,
+            2.1010637283325195,
+            2.201646566390991,
+            2.1010637283325195,
+            2.000480890274048,
+            1.7993152141571045,
+            2.7976930141448975,
+            1.8998980522155762,
+            1.8998980522155762,
+            2.1979212760925293,
+            1.7993152141571045,
+            2.1979212760925293,
+            1.601874828338623,
+            1.7993152141571045,
+            1.8998980522155762,
+            2.0973384380340576,
+            1.6987323760986328,
+            3.6992132663726807,
+            18.697232007980347
+          ],
+          "frame_gap_us": [
+            3611.1995577812195,
+            4021.2012827396393,
+            2652.399241924286,
+            3104.7016382217407,
+            2497.900277376175,
+            3062.799572944641,
+            2106.398344039917,
+            2709.3999087810516,
+            2832.900732755661,
+            2912.4990105628967,
+            2627.599984407425,
+            2325.0021040439606,
+            3513.198345899582,
+            3251.6010105609894,
+            2034.500241279602,
+            3097.9998409748077,
+            3664.5978689193726,
+            4673.801362514496,
+            3070.998936891556,
+            2720.4006910324097,
+            2775.002270936966,
+            3450.397402048111,
+            1814.1008913516998,
+            2725.299447774887,
+            2592.898905277252,
+            2774.9016880989075,
+            2729.4009923934937,
+            1956.0977816581726,
+            2485.401928424835,
+            3357.8984439373016,
+            3582.6005041599274,
+            3360.699862241745,
+            3560.0997507572174,
+            4356.000572443008
+          ]
+        },
+        "stage": "complete",
+        "passed": true,
+        "requested_width": 1280,
+        "requested_height": 720,
+        "projection_rows": 8192,
+        "replica_rows_checked": 24576,
+        "applied_transactions": 3
+      },
+      {
+        "initial": {
+          "ticks": 6,
+          "polls": 4,
+          "fragments": 63,
+          "guest_bytes": 128816,
+          "ack_bytes": 1344,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 21586.400020169094,
+          "wall_us": 37804.59985136986,
+          "total_game_thread_us": 126.09362602233887,
+          "max_game_thread_us": 64.39909338951111,
+          "max_frame_gap_us": 9383.69706273079,
+          "game_thread_us": [
+            28.30103039741516,
+            64.39909338951111,
+            1.7993152141571045,
+            1.996755599975586,
+            1.996755599975586,
+            27.60067582130432
+          ],
+          "frame_gap_us": [
+            8836.701512336731,
+            8091.997355222702,
+            7015.801966190338,
+            6234.999746084213,
+            7605.701684951782,
+            9383.69706273079
+          ]
+        },
+        "sparse": {
+          "ticks": 5,
+          "polls": 4,
+          "fragments": 1,
+          "guest_bytes": 53,
+          "ack_bytes": 42,
+          "max_outstanding_bytes": 53,
+          "max_outstanding_packets": 1,
+          "worker_us": 10291.599988704547,
+          "wall_us": 13209.398835897446,
+          "total_game_thread_us": 52.794814109802246,
+          "max_game_thread_us": 22.999942302703857,
+          "max_frame_gap_us": 3631.4018070697784,
+          "game_thread_us": [
+            22.999942302703857,
+            1.6987323760986328,
+            2.1979212760925293,
+            2.898275852203369,
+            22.999942302703857
+          ],
+          "frame_gap_us": [
+            3534.8013043403625,
+            2952.1994292736053,
+            3067.798912525177,
+            3631.4018070697784,
+            3104.3998897075653
+          ]
+        },
+        "replacement": {
+          "ticks": 34,
+          "polls": 31,
+          "fragments": 72,
+          "guest_bytes": 145461,
+          "ack_bytes": 1533,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 89536.29998723045,
+          "wall_us": 99392.99896359444,
+          "total_game_thread_us": 156.68943524360657,
+          "max_game_thread_us": 28.699636459350586,
+          "max_frame_gap_us": 4468.50061416626,
+          "game_thread_us": [
+            28.699636459350586,
+            17.4008309841156,
+            23.499131202697754,
+            2.902001142501831,
+            2.3990869522094727,
+            2.4996697902679443,
+            1.601874828338623,
+            2.1979212760925293,
+            1.8998980522155762,
+            1.8998980522155762,
+            1.7993152141571045,
+            2.1010637283325195,
+            2.1010637283325195,
+            3.997236490249634,
+            1.6987323760986328,
+            1.5981495380401611,
+            2.3990869522094727,
+            3.0994415283203125,
+            4.298985004425049,
+            1.8998980522155762,
+            1.5981495380401611,
+            2.298504114151001,
+            2.000480890274048,
+            1.7993152141571045,
+            2.000480890274048,
+            1.601874828338623,
+            1.5012919902801514,
+            1.4975666999816895,
+            1.7993152141571045,
+            1.8998980522155762,
+            2.600252628326416,
+            2.4996697902679443,
+            3.200024366378784,
+            20.39968967437744
+          ],
+          "frame_gap_us": [
+            3453.5005688667297,
+            3334.7979187965393,
+            4279.199987649918,
+            3059.700131416321,
+            3213.5024666786194,
+            3304.39954996109,
+            2389.59863781929,
+            2379.49937582016,
+            2480.302006006241,
+            3490.5001521110535,
+            2717.1969413757324,
+            2458.1030011177063,
+            2427.9989302158356,
+            2593.9978659152985,
+            3062.702715396881,
+            2755.500376224518,
+            4131.600260734558,
+            3451.2989223003387,
+            3490.399569272995,
+            2637.7998292446136,
+            2898.8011181354523,
+            2917.9975390434265,
+            2058.800309896469,
+            2590.7009840011597,
+            2813.9986097812653,
+            2400.6031453609467,
+            3223.1993973255157,
+            2936.799079179764,
+            2852.298319339752,
+            2922.6019978523254,
+            3232.1996986865997,
+            3687.5009536743164,
+            3725.498914718628,
+            4468.50061416626
+          ]
+        },
+        "stage": "complete",
+        "passed": true,
+        "requested_width": 1280,
+        "requested_height": 720,
+        "projection_rows": 8192,
+        "replica_rows_checked": 24576,
+        "applied_transactions": 3
+      },
+      {
+        "initial": {
+          "ticks": 5,
+          "polls": 3,
+          "fragments": 63,
+          "guest_bytes": 128816,
+          "ack_bytes": 1344,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 17485.99999700673,
+          "wall_us": 29390.301555395126,
+          "total_game_thread_us": 102.00962424278259,
+          "max_game_thread_us": 54.601579904556274,
+          "max_frame_gap_us": 9199.999272823334,
+          "game_thread_us": [
+            22.903084754943848,
+            54.601579904556274,
+            1.7024576663970947,
+            2.000480890274048,
+            20.802021026611328
+          ],
+          "frame_gap_us": [
+            9199.999272823334,
+            6446.700543165207,
+            6104.297935962677,
+            7626.8017292022705,
+            8607.298135757446
+          ]
+        },
+        "sparse": {
+          "ticks": 2,
+          "polls": 1,
+          "fragments": 1,
+          "guest_bytes": 53,
+          "ack_bytes": 42,
+          "max_outstanding_bytes": 53,
+          "max_outstanding_packets": 1,
+          "worker_us": 4917.799989925697,
+          "wall_us": 8609.600365161896,
+          "total_game_thread_us": 30.49895167350769,
+          "max_game_thread_us": 18.697232007980347,
+          "max_frame_gap_us": 8597.798645496368,
+          "game_thread_us": [
+            18.697232007980347,
+            11.801719665527344
+          ],
+          "frame_gap_us": [
+            8597.798645496368,
+            7593.5013592243195
+          ]
+        },
+        "replacement": {
+          "ticks": 29,
+          "polls": 26,
+          "fragments": 72,
+          "guest_bytes": 145461,
+          "ack_bytes": 1533,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 68784.00000277907,
+          "wall_us": 76427.50069499016,
+          "total_game_thread_us": 145.59924602508545,
+          "max_game_thread_us": 32.40257501602173,
+          "max_frame_gap_us": 3882.8998804092407,
+          "game_thread_us": [
+            26.401132345199585,
+            21.599233150482178,
+            32.40257501602173,
+            1.5012919902801514,
+            1.7993152141571045,
+            1.4007091522216797,
+            1.300126314163208,
+            1.996755599975586,
+            1.8030405044555664,
+            2.201646566390991,
+            1.6987323760986328,
+            1.7993152141571045,
+            2.4996697902679443,
+            5.200505256652832,
+            1.6987323760986328,
+            1.7993152141571045,
+            1.8998980522155762,
+            1.6987323760986328,
+            1.601874828338623,
+            2.1979212760925293,
+            2.1010637283325195,
+            2.1010637283325195,
+            1.7024576663970947,
+            2.1979212760925293,
+            2.1979212760925293,
+            2.1010637283325195,
+            1.7993152141571045,
+            2.000480890274048,
+            14.897435903549194
+          ],
+          "frame_gap_us": [
+            2507.999539375305,
+            2285.800874233246,
+            2563.1003081798553,
+            2526.000142097473,
+            2528.499811887741,
+            2690.497785806656,
+            2458.5016071796417,
+            3264.9002969264984,
+            2489.600330591202,
+            2737.9989624023438,
+            3232.4008643627167,
+            3420.397639274597,
+            2730.3993701934814,
+            3663.100302219391,
+            2273.4999656677246,
+            2329.401671886444,
+            2124.100923538208,
+            2533.5997343063354,
+            2587.6984000205994,
+            3279.399126768112,
+            2820.4023838043213,
+            2524.70001578331,
+            2588.39875459671,
+            2560.000866651535,
+            2598.1999933719635,
+            2518.7991559505463,
+            2692.40140914917,
+            3882.8998804092407,
+            3456.0970962047577
+          ]
+        },
+        "stage": "complete",
+        "passed": true,
+        "requested_width": 1280,
+        "requested_height": 720,
+        "projection_rows": 8192,
+        "replica_rows_checked": 24576,
+        "applied_transactions": 3
+      },
+      {
+        "initial": {
+          "ticks": 5,
+          "polls": 3,
+          "fragments": 63,
+          "guest_bytes": 128816,
+          "ack_bytes": 1344,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 19607.39999776706,
+          "wall_us": 36244.10182237625,
+          "total_game_thread_us": 179.20508980751038,
+          "max_game_thread_us": 94.3988561630249,
+          "max_frame_gap_us": 11003.401130437851,
+          "game_thread_us": [
+            46.20105028152466,
+            94.3988561630249,
+            2.000480890274048,
+            2.201646566390991,
+            34.403055906295776
+          ],
+          "frame_gap_us": [
+            9519.49879527092,
+            11003.401130437851,
+            8512.701839208603,
+            7185.198366641998,
+            7227.998226881027
+          ]
+        },
+        "sparse": {
+          "ticks": 3,
+          "polls": 2,
+          "fragments": 1,
+          "guest_bytes": 53,
+          "ack_bytes": 42,
+          "max_outstanding_bytes": 53,
+          "max_outstanding_packets": 1,
+          "worker_us": 8368.1000105571,
+          "wall_us": 8588.898926973343,
+          "total_game_thread_us": 32.901763916015625,
+          "max_game_thread_us": 19.099563360214233,
+          "max_frame_gap_us": 4878.8003623485565,
+          "game_thread_us": [
+            19.099563360214233,
+            2.1010637283325195,
+            11.701136827468872
+          ],
+          "frame_gap_us": [
+            3698.5985934734344,
+            4878.8003623485565,
+            3875.7026195526123
+          ]
+        },
+        "replacement": {
+          "ticks": 21,
+          "polls": 18,
+          "fragments": 72,
+          "guest_bytes": 145461,
+          "ack_bytes": 1533,
+          "max_outstanding_bytes": 65536,
+          "max_outstanding_packets": 32,
+          "worker_us": 77065.29999268241,
+          "wall_us": 86107.80164599419,
+          "total_game_thread_us": 117.80858039855957,
+          "max_game_thread_us": 25.4996120929718,
+          "max_frame_gap_us": 5594.197660684586,
+          "game_thread_us": [
+            23.10052514076233,
+            25.4996120929718,
+            21.900981664657593,
+            2.302229404449463,
+            1.601874828338623,
+            2.7976930141448975,
+            2.1010637283325195,
+            2.3990869522094727,
+            1.7024576663970947,
+            2.0973384380340576,
+            1.903623342514038,
+            2.201646566390991,
+            2.0973384380340576,
+            2.898275852203369,
+            2.201646566390991,
+            2.4996697902679443,
+            1.7024576663970947,
+            1.5981495380401611,
+            2.1010637283325195,
+            1.6987323760986328,
+            11.403113603591919
+          ],
+          "frame_gap_us": [
+            3812.4993443489075,
+            3839.600831270218,
+            4435.401409864426,
+            5594.197660684586,
+            4937.902092933655,
+            3984.197974205017,
+            3922.3022758960724,
+            4068.3001279830933,
+            3886.498510837555,
+            3795.7020103931427,
+            5199.600011110306,
+            5048.599094152451,
+            4969.39942240715,
+            3819.100558757782,
+            3827.7991116046906,
+            3857.601433992386,
+            3924.1984486579895,
+            3862.8019392490387,
+            5395.5987095832825,
+            3915.1012897491455,
+            3881.700336933136
+          ]
+        },
+        "stage": "complete",
+        "passed": true,
+        "requested_width": 1280,
+        "requested_height": 720,
+        "projection_rows": 8192,
+        "replica_rows_checked": 24576,
+        "applied_transactions": 3
+      }
+    ],
+    "summary": {
+      "initial": {
+        "ticks": {
+          "min": 5,
+          "median": 6,
+          "max": 10
+        },
+        "polls": {
+          "min": 3,
+          "median": 4,
+          "max": 8
+        },
+        "fragments": {
+          "min": 63,
+          "median": 63,
+          "max": 63
+        },
+        "guest_bytes": {
+          "min": 128816,
+          "median": 128816,
+          "max": 128816
+        },
+        "ack_bytes": {
+          "min": 1344,
+          "median": 1344,
+          "max": 1344
+        },
+        "max_outstanding_bytes": {
+          "min": 65536,
+          "median": 65536,
+          "max": 65536
+        },
+        "max_outstanding_packets": {
+          "min": 32,
+          "median": 32,
+          "max": 32
+        },
+        "worker_us": {
+          "min": 17486,
+          "median": 21389.8,
+          "max": 25967
+        },
+        "wall_us": {
+          "min": 28055.601,
+          "median": 36244.102,
+          "max": 37804.6
+        },
+        "total_game_thread_us": {
+          "min": 102.01,
+          "median": 127.196,
+          "max": 179.205
+        },
+        "max_game_thread_us": {
+          "min": 54.602,
+          "median": 69.302,
+          "max": 94.399
+        },
+        "max_frame_gap_us": {
+          "min": 4913.498,
+          "median": 9383.697,
+          "max": 11003.401
+        }
+      },
+      "sparse": {
+        "ticks": {
+          "min": 2,
+          "median": 3,
+          "max": 5
+        },
+        "polls": {
+          "min": 1,
+          "median": 2,
+          "max": 4
+        },
+        "fragments": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "guest_bytes": {
+          "min": 53,
+          "median": 53,
+          "max": 53
+        },
+        "ack_bytes": {
+          "min": 42,
+          "median": 42,
+          "max": 42
+        },
+        "max_outstanding_bytes": {
+          "min": 53,
+          "median": 53,
+          "max": 53
+        },
+        "max_outstanding_packets": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "worker_us": {
+          "min": 4917.8,
+          "median": 6797.9,
+          "max": 10291.6
+        },
+        "wall_us": {
+          "min": 7927.001,
+          "median": 8609.6,
+          "max": 13209.399
+        },
+        "total_game_thread_us": {
+          "min": 30.499,
+          "median": 32.902,
+          "max": 52.795
+        },
+        "max_game_thread_us": {
+          "min": 16.298,
+          "median": 19.1,
+          "max": 23
+        },
+        "max_frame_gap_us": {
+          "min": 3079.399,
+          "median": 4878.8,
+          "max": 10163.4
+        }
+      },
+      "replacement": {
+        "ticks": {
+          "min": 21,
+          "median": 33,
+          "max": 34
+        },
+        "polls": {
+          "min": 18,
+          "median": 30,
+          "max": 31
+        },
+        "fragments": {
+          "min": 72,
+          "median": 72,
+          "max": 72
+        },
+        "guest_bytes": {
+          "min": 145461,
+          "median": 145461,
+          "max": 145461
+        },
+        "ack_bytes": {
+          "min": 1533,
+          "median": 1533,
+          "max": 1533
+        },
+        "max_outstanding_bytes": {
+          "min": 65536,
+          "median": 65536,
+          "max": 65536
+        },
+        "max_outstanding_packets": {
+          "min": 32,
+          "median": 32,
+          "max": 32
+        },
+        "worker_us": {
+          "min": 68784,
+          "median": 84101.4,
+          "max": 89536.3
+        },
+        "wall_us": {
+          "min": 76427.501,
+          "median": 91677.498,
+          "max": 99392.999
+        },
+        "total_game_thread_us": {
+          "min": 117.809,
+          "median": 145.599,
+          "max": 156.689
+        },
+        "max_game_thread_us": {
+          "min": 25.5,
+          "median": 28.7,
+          "max": 32.403
+        },
+        "max_frame_gap_us": {
+          "min": 3882.9,
+          "median": 4673.801,
+          "max": 5594.198
+        }
+      }
+    }
+  },
+  "verification": {
+    "native": {
+      "succeeded": 43,
+      "failed": 0,
+      "succeededWithWarnings": 0,
+      "notRun": 0,
+      "inProcess": 0,
+      "suite": [
+        "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "UnrealExtendedSQL.Contracts.FrameCost",
+        "UnrealExtendedSQL.Contracts.TypedRead",
+        "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "UnrealExtendedSQL.Editor.GridAndExchange",
+        "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "UnrealExtendedSQL.Editor.PlayInspector",
+        "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "UnrealExtendedSQL.Editor.UnrealProperties",
+        "UnrealExtendedSQL.Editor.VisualQuery",
+        "UnrealExtendedSQL.Execution.CommittedFeed",
+        "UnrealExtendedSQL.Execution.Contracts",
+        "UnrealExtendedSQL.Execution.IndexedJournal",
+        "UnrealExtendedSQL.Execution.ReplicaFeed",
+        "UnrealExtendedSQL.Net.DependentVisibility",
+        "UnrealExtendedSQL.Net.Policies",
+        "UnrealExtendedSQL.Network.AsyncReplica",
+        "UnrealExtendedSQL.Network.AsyncUpdates",
+        "UnrealExtendedSQL.Network.Authority",
+        "UnrealExtendedSQL.Network.Backpressure",
+        "UnrealExtendedSQL.Network.CompactRows",
+        "UnrealExtendedSQL.Network.MalformedRows",
+        "UnrealExtendedSQL.Network.Replica",
+        "UnrealExtendedSQL.Network.ReplicaPressure",
+        "UnrealExtendedSQL.Network.Resume",
+        "UnrealExtendedSQL.Network.Stream",
+        "UnrealExtendedSQL.Persistence.Generations",
+        "UnrealExtendedSQL.Persistence.Ledger",
+        "UnrealExtendedSQL.PIE.Isolation",
+        "UnrealExtendedSQL.Session.LiveReads",
+        "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "UnrealExtendedSQL.Session.QueuePressure",
+        "UnrealExtendedSQL.Session.ReadBudget",
+        "UnrealExtendedSQL.Session.Snapshots",
+        "UnrealExtendedSQL.Session.WatcherDispatch",
+        "UnrealExtendedSQL.Storage.Connection",
+        "UnrealExtendedSQL.Storage.Ownership",
+        "UnrealExtendedSQL.Storage.Recovery",
+        "UnrealExtendedSQL.Support.Report",
+        "UnrealExtendedSQL.World.ContentPacks",
+        "UnrealExtendedSQL.World.ReleaseUpgrade",
+        "UnrealExtendedSQL.World.RepairReferences"
+      ],
+      "exit_code": 0
+    },
+    "python": [
+      {
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "release_passed": 5,
+        "template_passed": 9,
+        "tools_passed": 40,
+        "exit_code": 0
+      },
+      {
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "release_passed": 5,
+        "template_passed": 9,
+        "tools_passed": 40,
+        "exit_code": 0
+      }
+    ],
+    "server_scale": {
+      "passed": true,
+      "step": "complete",
+      "dedicated_server": true,
+      "simulated_guests": 64,
+      "async_initial_loads": 64,
+      "async_updates": 64,
+      "guest_commands": 64,
+      "wrong_world_refused": true,
+      "parallel_world_writes": 2,
+      "worlds_reopened": 3,
+      "replica_rows_checked": 8192,
+      "payload_bytes": 139904
+    },
+    "loopback": {
+      "passed": true,
+      "cases": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "port": 64426,
+          "passed": true,
+          "seconds": 20.427,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 468.4771001338959,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "listen",
+          "iris": true,
+          "port": 59049,
+          "passed": true,
+          "seconds": 18.639,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 272.81490340828896,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": false,
+          "port": 59502,
+          "passed": true,
+          "seconds": 21.936,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 430.9004992246628,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "port": 63609,
+          "passed": true,
+          "seconds": 22.152,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 833.561897277832,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        }
+      ]
+    },
+    "loopback_scope": "Two clients per case on loopback, 5% outgoing loss, 60 ms delay. Server bytes include downstream SQL fragments across the whole scenario. Lag excludes travel. One unchanged resume advances the stream without changing the SQL revision.",
+    "short_fault": {
+      "seed": 71023,
+      "overnight": false,
+      "passed": true,
+      "rounds": [
+        {
+          "seed": 1671960877,
+          "commands": 32,
+          "kill_at": 6,
+          "recovered": 7,
+          "first_digest": "867ea8bfb175bbc9fa29ff459bd8796684f8cf5a69706f54332f8994ae3e6f54",
+          "final": 39,
+          "common_digest": "42d43cfab4db28254c64731e61f0cff00b9f87148cb5fdc5a172b986cb6d786b",
+          "guests": 4,
+          "late_join": true,
+          "owner_change": true,
+          "disconnected": true,
+          "server_kills": 2,
+          "verified_reopen": true
+        }
+      ],
+      "elapsed_seconds": 46.851
+    },
+    "startup_note": "Two existing engine Condition failed messages occurred before test discovery. No plugin test reported an error or warning."
+  },
+  "limits": "The live typed receiver uses a worker for all transactions. Manual Apply and the generic Receive callback are synchronous. A guest reads the previous resident view during an apply. SQL reads can return Busy until the next publication. Host projection and project observers run on the game thread. Rendered stress uses an in-process sender. Gameplay maps, remote transport, Shipping, two-machine parity and overnight stability were outside this run."
+}

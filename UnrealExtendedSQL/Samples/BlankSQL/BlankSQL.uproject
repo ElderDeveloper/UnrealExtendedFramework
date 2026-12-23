@@ -1,0 +1,10 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Plugins": [
+		{
+			"Name": "UnrealExtendedSQL",
+			"Enabled": true
+		}
+	]
+}

@@ -1,0 +1,425 @@
+{
+  "date": "2026-12-22",
+  "target": "Win64, Development Editor -game, Entry, D3D12",
+  "render_request": "1280x720 offscreen",
+  "generator_sqlite": "3.49.1",
+  "samples_per_series": 100,
+  "templates": {
+    "small": {
+      "rows_per_table": 1000,
+      "catalog_bytes": 266240,
+      "world_initial_bytes": 45056,
+      "longest_json_chars": 3106,
+      "size": "small",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": true,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2153623552,
+      "guests_measured": 0,
+      "process_peak_bytes": 2204033024,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 1768.7,
+          "p95": 3401.3,
+          "p99": 4131.4
+        },
+        "cold": {
+          "p50": 556.4,
+          "p95": 13229.1,
+          "p99": 19260
+        },
+        "warm": {
+          "p50": 295.3,
+          "p95": 9030.6,
+          "p99": 21186.2
+        },
+        "indexed": {
+          "p50": 233.1,
+          "p95": 16384.3,
+          "p99": 24773.8
+        },
+        "scan": {
+          "p50": 217.1,
+          "p95": 5040.1,
+          "p99": 10661.3
+        },
+        "single": {
+          "p50": 200.9,
+          "p95": 7001.6,
+          "p99": 12752
+        },
+        "batch_16": {
+          "p50": 299.2,
+          "p95": 5467,
+          "p99": 8565.9
+        },
+        "game_thread": {
+          "p50": 28.901,
+          "p95": 44.703,
+          "p99": 88.297
+        },
+        "frame_interval": {
+          "p50": 20867.698,
+          "p95": 42841.2,
+          "p99": 92933.998
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 40,
+        "scan": 3021,
+        "single": 25,
+        "batch_16": 400
+      }
+    },
+    "medium": {
+      "rows_per_table": 100000,
+      "catalog_bytes": 25673728,
+      "world_initial_bytes": 2842624,
+      "longest_json_chars": 3108,
+      "size": "medium",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2138533888,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 14636,
+      "baseline_ack_bytes": 189,
+      "changes_200_guest_bytes": 10978,
+      "changes_200_ack_bytes": 147,
+      "process_peak_bytes": 2199576576,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 46450.5,
+          "p95": 56767.5,
+          "p99": 61727.2
+        },
+        "cold": {
+          "p50": 162.7,
+          "p95": 988.6,
+          "p99": 3083.8
+        },
+        "warm": {
+          "p50": 47.2,
+          "p95": 153,
+          "p99": 319.6
+        },
+        "indexed": {
+          "p50": 78.3,
+          "p95": 145.6,
+          "p99": 380.7
+        },
+        "scan": {
+          "p50": 4752.6,
+          "p95": 8599.7,
+          "p99": 12680.5
+        },
+        "single": {
+          "p50": 2990.8,
+          "p95": 6990,
+          "p99": 8972.3
+        },
+        "batch_16": {
+          "p50": 374.5,
+          "p95": 1208.8,
+          "p99": 2991.8
+        },
+        "game_thread": {
+          "p50": 27.403,
+          "p95": 53.901,
+          "p99": 89.798
+        },
+        "frame_interval": {
+          "p50": 38579.602,
+          "p95": 60078.9,
+          "p99": 80927.704
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 3010,
+        "scan": 301011,
+        "single": 25,
+        "batch_16": 400
+      }
+    },
+    "large": {
+      "rows_per_table": 1000000,
+      "catalog_bytes": 256655360,
+      "world_initial_bytes": 30621696,
+      "longest_json_chars": 3109,
+      "size": "large",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2140880896,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 14636,
+      "baseline_ack_bytes": 189,
+      "changes_200_guest_bytes": 10978,
+      "changes_200_ack_bytes": 147,
+      "process_peak_bytes": 2531500032,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 527327.8,
+          "p95": 614767.5,
+          "p99": 646982.1
+        },
+        "cold": {
+          "p50": 312.7,
+          "p95": 16485.9,
+          "p99": 24309
+        },
+        "warm": {
+          "p50": 135.9,
+          "p95": 6529.2,
+          "p99": 10506
+        },
+        "indexed": {
+          "p50": 576.6,
+          "p95": 10247.5,
+          "p99": 26503
+        },
+        "scan": {
+          "p50": 117297.3,
+          "p95": 3915846.2,
+          "p99": 7629413.9
+        },
+        "single": {
+          "p50": 12479.1,
+          "p95": 41158.8,
+          "p99": 53179.6
+        },
+        "batch_16": {
+          "p50": 701.9,
+          "p95": 8874.7,
+          "p99": 11898.2
+        },
+        "game_thread": {
+          "p50": 34.302,
+          "p95": 55.298,
+          "p99": 63.401
+        },
+        "frame_interval": {
+          "p50": 38555.101,
+          "p95": 54895.103,
+          "p99": 74228.201
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 30010,
+        "scan": 3010011,
+        "single": 25,
+        "batch_16": 400
+      }
+    }
+  },
+  "probe_sources_sha256": {
+    "Tests/Host/Source/ESQLProbe/Private/ESQLBenchmark.cpp": "CD11DDFE1A32A6B7290ACAFBC03FD79AAB05C6349686E0E1F0352E0F74CAD16D",
+    "Tests/Host/Source/ESQLProbe/Private/ESQLProbeRequest.h": "70945E41F4E52E595788FC5D1D777F9EC962737E34D25E92A86D02BF8FAD77E5",
+    "Tests/Host/Source/ESQLProbe/ESQLProbe.cpp": "44D755B5382A8E2996C27BF722FFDC362D8A6801FC422A2B677D77FD307CF318"
+  },
+  "diagnostics": {
+    "initial_medium": "Full scan reached the original 4.5 second scan timeout on iteration 38. The benchmark now yields CPU on long requests and allows up to 30 seconds for diagnostic reads.",
+    "initial_large": "A full scan timed out after 30 seconds during concurrent release tests on iteration 30. The complete run uses fresh fixtures.",
+    "conditions": "Concurrent release work affected the earlier small and medium samples. Primary measurements ran sequentially with the other Unreal release tasks paused. Other system activity was not isolated.",
+    "source_check": "The primary runs used the same Development Editor build. The three benchmark source files matched the host byte for byte. Only ESQLSoak.cpp and ESQLTwinCommandlet.cpp were recompiled between the earlier concurrent runs and this build.",
+    "earlier_timeouts": [
+      {
+        "size": "medium",
+        "iteration": 38,
+        "scan_steps": 287402,
+        "total_us": 4918999.8,
+        "limit_ms": 4500
+      },
+      {
+        "size": "large",
+        "iteration": 30,
+        "scan_steps": 2458801,
+        "total_us": 30568672.8,
+        "limit_ms": 30000
+      }
+    ],
+    "concurrent_runs": {
+      "small": {
+        "rows_per_table": 1000,
+        "catalog_bytes": 266240,
+        "world_initial_bytes": 45056,
+        "longest_json_chars": 3106,
+        "size": "small",
+        "engine": "5.6.1-44394996+++UE5+Release-5.6",
+        "platform": "WindowsEditor",
+        "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+        "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+        "editor_build": true,
+        "shipping_build": false,
+        "null_rhi": false,
+        "memory_world": true,
+        "ram_bytes": 137299812352,
+        "process_before_bytes": 2170351616,
+        "guests_measured": 0,
+        "process_peak_bytes": 2200051712,
+        "completed_frame_reads": 110,
+        "microseconds": {
+          "open": {
+            "p50": 2165.1,
+            "p95": 18748.3,
+            "p99": 59576.1
+          },
+          "cold": {
+            "p50": 296.7,
+            "p95": 131922.5,
+            "p99": 168587.4
+          },
+          "warm": {
+            "p50": 259.3,
+            "p95": 159814.2,
+            "p99": 193103.1
+          },
+          "indexed": {
+            "p50": 239,
+            "p95": 115763.9,
+            "p99": 176326.8
+          },
+          "scan": {
+            "p50": 316,
+            "p95": 126494,
+            "p99": 233807.9
+          },
+          "single": {
+            "p50": 316.4,
+            "p95": 95522,
+            "p99": 122919
+          },
+          "batch_16": {
+            "p50": 382.3,
+            "p95": 122923.7,
+            "p99": 193562.7
+          },
+          "game_thread": {
+            "p50": 28.402,
+            "p95": 51.398,
+            "p99": 146.899
+          },
+          "frame_interval": {
+            "p50": 19880.999,
+            "p95": 42278.2,
+            "p99": 56670.502
+          }
+        },
+        "max_steps": {
+          "cold": 23,
+          "warm": 23,
+          "indexed": 40,
+          "scan": 3021,
+          "single": 25,
+          "batch_16": 400
+        }
+      },
+      "medium": {
+        "rows_per_table": 100000,
+        "catalog_bytes": 25673728,
+        "world_initial_bytes": 2842624,
+        "longest_json_chars": 3108,
+        "size": "medium",
+        "engine": "5.6.1-44394996+++UE5+Release-5.6",
+        "platform": "WindowsEditor",
+        "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+        "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+        "editor_build": true,
+        "shipping_build": false,
+        "null_rhi": false,
+        "memory_world": false,
+        "ram_bytes": 137299812352,
+        "process_before_bytes": 2126671872,
+        "guests_measured": 1,
+        "baseline_guest_bytes": 14636,
+        "baseline_ack_bytes": 189,
+        "changes_200_guest_bytes": 10978,
+        "changes_200_ack_bytes": 147,
+        "process_peak_bytes": 2168356864,
+        "completed_frame_reads": 110,
+        "microseconds": {
+          "open": {
+            "p50": 49710.7,
+            "p95": 75619.5,
+            "p99": 80329.7
+          },
+          "cold": {
+            "p50": 327,
+            "p95": 7060.3,
+            "p99": 15323.4
+          },
+          "warm": {
+            "p50": 149.1,
+            "p95": 4990.4,
+            "p99": 7033.9
+          },
+          "indexed": {
+            "p50": 129.4,
+            "p95": 4995.4,
+            "p99": 12005.4
+          },
+          "scan": {
+            "p50": 10416.4,
+            "p95": 948957.3,
+            "p99": 2471467.1
+          },
+          "single": {
+            "p50": 17696.6,
+            "p95": 102588.1,
+            "p99": 135078.8
+          },
+          "batch_16": {
+            "p50": 598.7,
+            "p95": 5976.2,
+            "p99": 13014.7
+          },
+          "game_thread": {
+            "p50": 23.801,
+            "p95": 35.699,
+            "p99": 135.198
+          },
+          "frame_interval": {
+            "p50": 13776.299,
+            "p95": 34287.9,
+            "p99": 42661.902
+          }
+        },
+        "max_steps": {
+          "cold": 23,
+          "warm": 23,
+          "indexed": 3010,
+          "scan": 301011,
+          "single": 25,
+          "batch_16": 400
+        }
+      }
+    }
+  }
+}
