@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-23",
+  "engine": "5.6.1-44394996+++UE5+Release-5.6",
+  "platform": "Win64",
+  "host": "Isolated ESQLProbe with synthetic worlds, Expedition and campaign",
+  "editor": {
+    "passed": 66,
+    "failed": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "feature_tests": [
+      {
+        "fullTestPath": "UnrealExtendedSQL.Assets.Retention",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.BlueprintFeatures",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.Studio",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Network.CatalogDiagnostics",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Persistence.CheckpointsAndDecisions",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.StructMapping",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.Caches",
+        "state": "Success"
+      }
+    ]
+  },
+  "python": {
+    "versions": [
+      "3.13.3",
+      "3.11.8 (UE)"
+    ],
+    "tools_passed_each": 49,
+    "release_passed_each": 16
+  },
+  "shipping": {
+    "build": true,
+    "passed": true,
+    "staged_bundle_files": 14,
+    "checks": {
+      "generated_owner": true,
+      "generated_open": true,
+      "generated_mapping": true,
+      "generated_reuse": true,
+      "generated_close": true,
+      "campaign_open": true,
+      "campaign_purchase": true,
+      "campaign_export": true,
+      "campaign_import": true,
+      "campaign_arrival": true,
+      "campaign_balance": true
+    }
+  },
+  "network": [
+    {
+      "mode": "listen",
+      "iris": false,
+      "two_guest_session": true,
+      "both_guests_rejected_with_table_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "listen",
+      "iris": true,
+      "two_guest_session": true,
+      "both_guests_rejected_with_table_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "dedicated",
+      "iris": false,
+      "two_guest_session": true,
+      "both_guests_rejected_with_table_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "dedicated",
+      "iris": true,
+      "two_guest_session": true,
+      "both_guests_rejected_with_table_differences": true,
+      "mismatched_replica_bytes": 0
+    }
+  ],
+  "scope": [
+    "One UE 5.6.1 Win64 machine with NullRHI. No project saves used.",
+    "The transient Blueprint graph executed mapping, array conversion and parameter binding. Other automation covered the native APIs and compiled graph pins.",
+    "The mismatch fixture checked one changed, one missing and one extra table on both guests. Byte counts refer only to replica payloads. Network runs used editor processes on localhost.",
+    "Unreal logged two Condition failed lines before test discovery. The automation report and exit status were clean."
+  ]
+}

@@ -1,0 +1,1233 @@
+{
+  "date": "2026-12-22",
+  "target": "UE 5.6.1 Win64 Development Editor, non-unity, Entry, one Windows PC",
+  "protocol": 2,
+  "stress": {
+    "fixture": "ESQLStress in an isolated game process, NullRHI. Control has 256 watchers and 256 projected rows. Full has 1024 watchers and 8192 projected rows. Both also have 128 list watchers and one table watcher.",
+    "timing": "Nearest rank, microseconds. Two processes per completed comparison, same workload and engine. Watch timing covers submit and game-thread updates. Publish and replica apply are timed separately. Other machine activity was uncontrolled.",
+    "counters": "Per run. Sixteen watcher commits, an initial guest projection, 32 unchanged publishes each followed by one sparse change, one held edit and 128 edits coalesced into a single successor. Check all SQL rows at 34 cuts and check the held value separately.",
+    "original": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 284173,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 2,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 32,
+            "p50": 9459.7,
+            "p95": 12589.231,
+            "p100": 12927.499
+          },
+          "initial_apply": {
+            "samples": 2,
+            "p50": 6142.799,
+            "p95": 6614.7,
+            "p100": 6614.7
+          },
+          "unchanged_publish": {
+            "samples": 64,
+            "p50": 3424.7,
+            "p95": 4312.299,
+            "p100": 4556.503
+          },
+          "sparse_publish": {
+            "samples": 64,
+            "p50": 3563.9,
+            "p95": 4538,
+            "p100": 5426.001
+          },
+          "sparse_apply": {
+            "samples": 66,
+            "p50": 4583.601,
+            "p95": 6243.199,
+            "p100": 7898.699
+          },
+          "queued_publish": {
+            "samples": 256,
+            "p50": 3429.8,
+            "p95": 4604.802,
+            "p100": 5946.301
+          }
+        }
+      },
+      "full": {
+        "stage": "write failed (1, SQLite 9, 2000102 steps) SQL execution budget exhausted.",
+        "passed": false,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 2000102,
+        "row_notifications": 0,
+        "list_entries_and_exits": 0,
+        "table_notifications": 0,
+        "queued_edits": 128,
+        "applied_transactions": 0,
+        "replica_rows_checked": 0,
+        "guest_bytes": 0,
+        "ack_bytes": 0,
+        "max_outstanding_bytes": 0,
+        "max_outstanding_packets": 0,
+        "microseconds": {
+          "watch_game_thread": [
+            325.16568899154663
+          ]
+        }
+      }
+    },
+    "intermediate": {
+      "only_change": "Use the journal primary key for old and new numeric key tests.",
+      "status": "Stopped after 120 seconds without a report. No timing inferred."
+    },
+    "updated": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 22797,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 2,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 32,
+            "p50": 928.257,
+            "p95": 1611.885,
+            "p100": 2034.418
+          },
+          "unchanged_publish": {
+            "samples": 64,
+            "p50": 11.399,
+            "p95": 21.201,
+            "p100": 32.902
+          },
+          "sparse_publish": {
+            "samples": 64,
+            "p50": 34.6,
+            "p95": 63.099,
+            "p100": 71.801
+          },
+          "sparse_apply": {
+            "samples": 66,
+            "p50": 138.298,
+            "p95": 261.299,
+            "p100": 393.998
+          },
+          "queued_publish": {
+            "samples": 256,
+            "p50": 21.402,
+            "p95": 41.101,
+            "p100": 70.903
+          },
+          "initial_apply": {
+            "samples": 2,
+            "p50": 4603.2,
+            "p95": 4612.003,
+            "p100": 4612.003
+          }
+        }
+      },
+      "full": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 91149,
+        "row_notifications": 16384,
+        "list_entries_and_exits": 32768,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 278528,
+        "guest_bytes": 130587,
+        "ack_bytes": 2772,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 2,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 32,
+            "p50": 2986.997,
+            "p95": 5021.192,
+            "p100": 5269.866
+          },
+          "unchanged_publish": {
+            "samples": 64,
+            "p50": 682.7,
+            "p95": 1714.099,
+            "p100": 2130.9
+          },
+          "sparse_publish": {
+            "samples": 64,
+            "p50": 2045.199,
+            "p95": 3282.599,
+            "p100": 5633.298
+          },
+          "sparse_apply": {
+            "samples": 66,
+            "p50": 3912.501,
+            "p95": 6966.3,
+            "p100": 10911.2
+          },
+          "queued_publish": {
+            "samples": 256,
+            "p50": 1439.802,
+            "p95": 2499.1,
+            "p100": 3404.297
+          },
+          "initial_apply": {
+            "samples": 2,
+            "p50": 175973.501,
+            "p95": 292044.498,
+            "p100": 292044.498
+          }
+        }
+      }
+    },
+    "original_sources_sha256": {
+      "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLSession.cpp": "f4bec116d12850bcfad480919173b2825e532f0a8543ec046f71ce5899a66f05",
+      "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLSession.h": "88dc6ff68323e28944eb8a57c55519e907e3fa7232878148e0f063ce53ddc587",
+      "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.cpp": "b0d257d6e7e949459c7c7c8051fa62783030e22017cfd32e620cffa6e0324d09",
+      "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.h": "cf0d8730d6f061dbd03f3b410d507aea3f1b7adcc1299a68d00b2027a4227572",
+      "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.cpp": "620fe673588302be0326a782b90dcdfd1a202d28343838bc2c9896806c6f2576",
+      "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLReplica.cpp": "ee494fd92a1723b46af1f6ad9ac18fd1e21cfc54075087e879261044d8bffb8a",
+      "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLStream.cpp": "552a3e06a2f10e5ce87db1d23881ef85cfe766c07b93a7cc38ea4e4269a5065d",
+      "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLChannel.cpp": "451b7014b34f8c068182e7b5da47af8614897b4b67e5f4fb58a601ad291e5463",
+      "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLStress.cpp": "606587cc375805584388f050de0b683e925f1663bcf244b2621895e3459c0f22"
+    },
+    "note": "The full original update exceeded the diagnostic two-million-step ceiling before notifying watchers. The release probe enforces 30000 steps for control and 120000 for full. Production budgets are unchanged."
+  },
+  "sources_sha256": {
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLSession.cpp": "12ce48839d2b8ae01f8358b346af3cff96786e5418bc24e44b534eb81e0d954e",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLSession.h": "f889bbf3c04a116c38cc106c1f48294e93318a107e76b9e22956e41977f23d37",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.cpp": "ddac4528aba797df68afa6298dff1c2f44ce1cd913ba68667ff92759d4bfb0ca",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.h": "03160bbb0c0eb61220e11c48a84a5781dd21ca139cfbce3f5beaa0e08968522c",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.cpp": "c837e7527e1edc4cad3f9e94f1bb728a9d0a42f070f31c0ec94e20797dc4d6fd",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLReplica.cpp": "a0e6c1262cb4f3554249e2998f014ccce5b83a8c1e1af279aa22ef312bb02f46",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLStream.cpp": "48c44d97402fd97cbc58de5205915f878d78f08bbe1e81d6d6f565078edf3551",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLChannel.cpp": "451b7014b34f8c068182e7b5da47af8614897b4b67e5f4fb58a601ad291e5463",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLStress.cpp": "606587cc375805584388f050de0b683e925f1663bcf244b2621895e3459c0f22",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLPolicy.cpp": "794a6c5b4359caff88561133e1844d0bd8e48b93e60bc52e67e4a294815340c4",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLPolicy.h": "d4b47a0c892a9c61d3c78aa61c9c6097994149c56386e9fcacae5f1cbeee7feb",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp": "288ea00918c22fa1c9175aad7c4e2b46bb805588e8c908ae9c8f83057fec6d6b",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLReplicaTests.cpp": "7b80c8a62a1679d5e6d3f8cd4a8b7e106b1e884f0509735f9139ee0e674cc257",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLFeedTests.cpp": "15ed1f91b23f713faa2ee4cba6754218a827072c39a4b7a5081fba6895e6e101",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLResidentTests.cpp": "f77a44bcf868e2420291ec1bfe30a31a531f6aa96e09a97832a089cb8aa765e6",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLSessionTests.cpp": "fc33582e5e7d751a02b75d8b459b51ab49c001d72fbac392d30a2a49726cf9f3",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLNetworkProbe.cpp": "f9f227b47b76af8575d4026995418eeb2a73f16b5f625c47b5af12ba2aa23108",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLBenchmark.cpp": "942baab1079735dcdf00a00fe16cdc4502e82efb85780d288110dade636fd7bd",
+    "UnrealExtendedSQL/Tests/StressProbe.py": "30c82c10c8f82ed7380a0b4a1666bb3571b7455b11895c91a2b5d5a8be6129f6",
+    "UnrealExtendedSQL/Tests/NetworkProbe.py": "82a66b69c9b2a29311c2a758d6d8ca7a1c2f4f42e07c3c148a09055fb9aa1f27",
+    "UnrealExtendedSQL/Tests/TemplateProbe.py": "67058abb789d2bd6cad6964645a36b30d22685dd90599b71849f684e4ffe887d",
+    "UnrealExtendedSQL/Tests/FaultProbe.py": "2576aa4df8d35a78f9ce5e69072960d8c3ddfd8dda547aa4da923cc606d0b654",
+    "UnrealExtendedSQL/Tests/Release.py": "181b5edd12f9846c36fdd4d46679e93cd8271a19923e9bb456b28ac9ac063bc2",
+    "UnrealExtendedSQL/Tests/test_release.py": "f19698be9e11b061b5cc82b4029a993a2e9bccea5deb7abe55190aaf9f4ce078",
+    "UnrealExtendedSQL/Tests/Host/CrashProbe.py": "c0cb29ece723594eed3294dea3b6bac6c516f0adba7de0f7ed0933889c5a3de0"
+  },
+  "generator_sqlite": "3.49.1",
+  "samples_per_series": 100,
+  "render_request": "1280x720 offscreen",
+  "templates": {
+    "small": {
+      "rows_per_table": 1000,
+      "catalog_bytes": 266240,
+      "world_initial_bytes": 45056,
+      "longest_json_chars": 3106,
+      "size": "small",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": true,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2153611264,
+      "guests_measured": 0,
+      "process_peak_bytes": 2180083712,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 1463.8,
+          "p95": 2354.6,
+          "p99": 2489.4
+        },
+        "cold": {
+          "p50": 157.4,
+          "p95": 2276.7,
+          "p99": 2708.3
+        },
+        "warm": {
+          "p50": 93.2,
+          "p95": 2184.9,
+          "p99": 3012.5
+        },
+        "indexed": {
+          "p50": 67.8,
+          "p95": 2825.9,
+          "p99": 4605.5
+        },
+        "scan": {
+          "p50": 108.2,
+          "p95": 676.5,
+          "p99": 2498.2
+        },
+        "single": {
+          "p50": 83.1,
+          "p95": 646.1,
+          "p99": 2687.6
+        },
+        "batch_16": {
+          "p50": 178,
+          "p95": 871.3,
+          "p99": 3242.1
+        },
+        "game_thread": {
+          "p50": 24.602,
+          "p95": 39,
+          "p99": 44.499
+        },
+        "frame_interval": {
+          "p50": 3834.4,
+          "p95": 5229.197,
+          "p99": 6785.899
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 40,
+        "scan": 3021,
+        "single": 25,
+        "batch_16": 400
+      }
+    },
+    "medium": {
+      "rows_per_table": 100000,
+      "catalog_bytes": 25673728,
+      "world_initial_bytes": 2842624,
+      "longest_json_chars": 3108,
+      "size": "medium",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2160173056,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2218131456,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 46617.8,
+          "p95": 55723.8,
+          "p99": 58661.5
+        },
+        "cold": {
+          "p50": 185.2,
+          "p95": 4893.6,
+          "p99": 23484.5
+        },
+        "warm": {
+          "p50": 60.9,
+          "p95": 3424.3,
+          "p99": 28647.4
+        },
+        "indexed": {
+          "p50": 85.1,
+          "p95": 3059.9,
+          "p99": 12843
+        },
+        "scan": {
+          "p50": 5006,
+          "p95": 7955.7,
+          "p99": 18480.2
+        },
+        "single": {
+          "p50": 3014.6,
+          "p95": 25507.9,
+          "p99": 46517.8
+        },
+        "batch_16": {
+          "p50": 391,
+          "p95": 2991.4,
+          "p99": 6481.9
+        },
+        "game_thread": {
+          "p50": 25,
+          "p95": 38.899,
+          "p99": 110.999
+        },
+        "frame_interval": {
+          "p50": 4411.802,
+          "p95": 8994.799,
+          "p99": 10379.601
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 3010,
+        "scan": 301011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.04311,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2276.187,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.005594301968813,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.0036900006234646,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.003678698092699,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.002791702747345,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.0030322968959808,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.0045752003788948,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0025724023580551,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.0029520988464355,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0018952004611492,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.0123283974826336,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    },
+    "large": {
+      "rows_per_table": 1000000,
+      "catalog_bytes": 256655360,
+      "world_initial_bytes": 30621696,
+      "longest_json_chars": 3109,
+      "size": "large",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2152001536,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2463092736,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 386842.4,
+          "p95": 463332.5,
+          "p99": 473215.1
+        },
+        "cold": {
+          "p50": 140.4,
+          "p95": 432.7,
+          "p99": 4291.7
+        },
+        "warm": {
+          "p50": 39,
+          "p95": 208.5,
+          "p99": 3682.4
+        },
+        "indexed": {
+          "p50": 388.8,
+          "p95": 602.7,
+          "p99": 4494.7
+        },
+        "scan": {
+          "p50": 36460.1,
+          "p95": 85845.5,
+          "p99": 167565.7
+        },
+        "single": {
+          "p50": 6951.8,
+          "p95": 10482,
+          "p99": 12176.1
+        },
+        "batch_16": {
+          "p50": 297.2,
+          "p95": 689.5,
+          "p99": 836.9
+        },
+        "game_thread": {
+          "p50": 27.098,
+          "p95": 40.3,
+          "p99": 45.702
+        },
+        "frame_interval": {
+          "p50": 10893.401,
+          "p95": 12736.797,
+          "p99": 13126.101
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 30010,
+        "scan": 3010011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.059838,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2272.402,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.0024757012724876,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.0098734013736248,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.0126297995448112,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.0131081975996494,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.0014872997999191,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.0029301010072231,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0016347989439964,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.004184901714325,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0030241012573242,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.0084900967776775,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    }
+  },
+  "medium_repeat": {
+    "rows_per_table": 100000,
+    "catalog_bytes": 25673728,
+    "world_initial_bytes": 2842624,
+    "longest_json_chars": 3108,
+    "size": "medium",
+    "engine": "5.6.1-44394996+++UE5+Release-5.6",
+    "platform": "WindowsEditor",
+    "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+    "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+    "editor_build": true,
+    "shipping_build": false,
+    "null_rhi": false,
+    "memory_world": false,
+    "ram_bytes": 137299812352,
+    "process_before_bytes": 2164555776,
+    "guests_measured": 1,
+    "baseline_guest_bytes": 3159,
+    "baseline_ack_bytes": 63,
+    "baseline_fragments": 2,
+    "changes_200_guest_bytes": 2223,
+    "changes_200_ack_bytes": 63,
+    "changes_200_fragments": 2,
+    "process_peak_bytes": 2238066688,
+    "completed_frame_reads": 110,
+    "microseconds": {
+      "open": {
+        "p50": 42162.4,
+        "p95": 50515.3,
+        "p99": 52132.7
+      },
+      "cold": {
+        "p50": 145.8,
+        "p95": 290.7,
+        "p99": 581.8
+      },
+      "warm": {
+        "p50": 41.8,
+        "p95": 84.1,
+        "p99": 260.4
+      },
+      "indexed": {
+        "p50": 69.3,
+        "p95": 149.9,
+        "p99": 477.8
+      },
+      "scan": {
+        "p50": 4631.7,
+        "p95": 6491.7,
+        "p99": 7763.2
+      },
+      "single": {
+        "p50": 2514.7,
+        "p95": 5970.9,
+        "p99": 7625.3
+      },
+      "batch_16": {
+        "p50": 300.1,
+        "p95": 883.7,
+        "p99": 2303.5
+      },
+      "game_thread": {
+        "p50": 25.5,
+        "p95": 38.799,
+        "p99": 84.598
+      },
+      "frame_interval": {
+        "p50": 4482.001,
+        "p95": 10327,
+        "p99": 14676.698
+      }
+    },
+    "max_steps": {
+      "cold": 23,
+      "warm": 23,
+      "indexed": 3010,
+      "scan": 301011,
+      "single": 25,
+      "batch_16": 400
+    },
+    "bandwidth": {
+      "budget_bytes_per_second": 8000,
+      "rows_per_update": 200,
+      "baseline_two_way_bytes": 3222,
+      "updates": 10,
+      "elapsed_seconds": 10.034045,
+      "guest_bytes": 22230,
+      "ack_bytes": 630,
+      "two_way_bytes": 22860,
+      "average_bytes_per_second": 2278.244,
+      "peak_bytes_per_second": 2286,
+      "samples": [
+        {
+          "update": 1,
+          "interval_seconds": 1.0049459002912045,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 2,
+          "interval_seconds": 1.0029445998370647,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 3,
+          "interval_seconds": 1.0020916983485222,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 4,
+          "interval_seconds": 1.0045045018196106,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 5,
+          "interval_seconds": 1.0037738010287285,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 6,
+          "interval_seconds": 1.0011615976691246,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 7,
+          "interval_seconds": 1.0053924024105072,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 8,
+          "interval_seconds": 1.0034662000834942,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 9,
+          "interval_seconds": 1.001869197934866,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        },
+        {
+          "update": 10,
+          "interval_seconds": 1.0038951002061367,
+          "guest_bytes": 2223,
+          "ack_bytes": 63,
+          "fragments": 2,
+          "two_way_bytes": 2286
+        }
+      ]
+    }
+  },
+  "bandwidth_scope": "In-process one-guest SQL stream. Peak equals the largest complete 200-row delta charged at one update per second, including fragment headers and replies. Initial baseline separate. No Unreal RPC framing, packet overhead, retries or other traffic.",
+  "verification": {
+    "native": {
+      "succeeded": 39,
+      "failed": 0,
+      "succeededWithWarnings": 0,
+      "notRun": 0,
+      "inProcess": 0,
+      "suite": [
+        "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "UnrealExtendedSQL.Contracts.FrameCost",
+        "UnrealExtendedSQL.Contracts.TypedRead",
+        "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "UnrealExtendedSQL.Editor.GridAndExchange",
+        "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "UnrealExtendedSQL.Editor.PlayInspector",
+        "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "UnrealExtendedSQL.Editor.UnrealProperties",
+        "UnrealExtendedSQL.Editor.VisualQuery",
+        "UnrealExtendedSQL.Execution.CommittedFeed",
+        "UnrealExtendedSQL.Execution.Contracts",
+        "UnrealExtendedSQL.Execution.IndexedJournal",
+        "UnrealExtendedSQL.Net.DependentVisibility",
+        "UnrealExtendedSQL.Net.Policies",
+        "UnrealExtendedSQL.Network.Authority",
+        "UnrealExtendedSQL.Network.Backpressure",
+        "UnrealExtendedSQL.Network.CompactRows",
+        "UnrealExtendedSQL.Network.MalformedRows",
+        "UnrealExtendedSQL.Network.Replica",
+        "UnrealExtendedSQL.Network.ReplicaPressure",
+        "UnrealExtendedSQL.Network.Resume",
+        "UnrealExtendedSQL.Network.Stream",
+        "UnrealExtendedSQL.Persistence.Generations",
+        "UnrealExtendedSQL.Persistence.Ledger",
+        "UnrealExtendedSQL.PIE.Isolation",
+        "UnrealExtendedSQL.Session.LiveReads",
+        "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "UnrealExtendedSQL.Session.QueuePressure",
+        "UnrealExtendedSQL.Session.Snapshots",
+        "UnrealExtendedSQL.Session.WatcherDispatch",
+        "UnrealExtendedSQL.Storage.Connection",
+        "UnrealExtendedSQL.Storage.Ownership",
+        "UnrealExtendedSQL.Storage.Recovery",
+        "UnrealExtendedSQL.Support.Report",
+        "UnrealExtendedSQL.World.ContentPacks",
+        "UnrealExtendedSQL.World.ReleaseUpgrade",
+        "UnrealExtendedSQL.World.RepairReferences"
+      ],
+      "exit_code": 0
+    },
+    "python": [
+      {
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "release_passed": 4,
+        "template_passed": 7,
+        "tools_passed": 40,
+        "exit_code": 0
+      },
+      {
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "release_passed": 4,
+        "template_passed": 7,
+        "tools_passed": 40,
+        "exit_code": 0
+      }
+    ],
+    "server_scale": {
+      "passed": true,
+      "step": "complete",
+      "dedicated_server": true,
+      "simulated_guests": 64,
+      "guest_commands": 64,
+      "wrong_world_refused": true,
+      "parallel_world_writes": 2,
+      "worlds_reopened": 3,
+      "replica_rows_checked": 8192,
+      "payload_bytes": 139904
+    },
+    "loopback": {
+      "passed": true,
+      "cases": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "port": 51576,
+          "passed": true,
+          "seconds": 24.149,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 618.6982020735741,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "listen",
+          "iris": true,
+          "port": 65031,
+          "passed": true,
+          "seconds": 20.122,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 381.16179779171944,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": false,
+          "port": 65287,
+          "passed": true,
+          "seconds": 28.095,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 770.5750986933708,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "port": 57958,
+          "passed": true,
+          "seconds": 27.322,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 668.9437031745911,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        }
+      ]
+    },
+    "short_fault": {
+      "seed": 71023,
+      "overnight": false,
+      "passed": true,
+      "rounds": [
+        {
+          "seed": 1671960877,
+          "commands": 32,
+          "kill_at": 6,
+          "recovered": 7,
+          "first_digest": "867ea8bfb175bbc9fa29ff459bd8796684f8cf5a69706f54332f8994ae3e6f54",
+          "final": 39,
+          "common_digest": "42d43cfab4db28254c64731e61f0cff00b9f87148cb5fdc5a172b986cb6d786b",
+          "guests": 4,
+          "late_join": true,
+          "owner_change": true,
+          "disconnected": true,
+          "server_kills": 2,
+          "verified_reopen": true
+        }
+      ],
+      "elapsed_seconds": 75.302
+    },
+    "random_database_interruptions": {
+      "passed": true,
+      "executable": "UnrealEditor-Cmd.exe",
+      "kills_requested": 5,
+      "seed": 74123,
+      "jobs": 1,
+      "kills_verified": 5,
+      "stops_verified": 0,
+      "sqlite": "3.49.1",
+      "executable_sha256": "d74d195246b64ea169353c4d3e49cfbdc9a5178a8550ba93c0999cdf06209a16",
+      "acknowledged_writes": 113,
+      "seconds": 60.606
+    },
+    "loopback_scope": "Two clients per case on loopback, 5% outgoing loss, 60 ms delay. Server bytes include downstream SQL fragments across the whole scenario. Lag excludes travel. One unchanged resume advances the stream without changing the SQL revision.",
+    "earlier_counter_failure": {
+      "driver_error": "client_2 failed. Incomplete replay or reconnect",
+      "host_report": {
+        "passed": true,
+        "error": "",
+        "role": "listen",
+        "iris": false,
+        "bytes": 25263,
+        "channels": 4,
+        "peak_bytes": 12385,
+        "peak_messages": 7,
+        "lag_ms": 333.4010988473892,
+        "hidden_bytes": 0,
+        "join_write": true,
+        "loss_percent": 5,
+        "delay_ms": 60
+      },
+      "clients": [
+        {
+          "passed": true,
+          "error": "",
+          "role": "client",
+          "iris": false,
+          "bytes": 12677,
+          "channels": 2,
+          "player": "ada",
+          "batches": 5,
+          "stage": 4,
+          "buy_replies": 2,
+          "overlapping_reads": 2
+        },
+        {
+          "passed": false,
+          "error": "Incomplete replay or reconnect",
+          "role": "client",
+          "iris": false,
+          "bytes": 12586,
+          "channels": 2,
+          "player": "bo",
+          "batches": 4,
+          "stage": 4,
+          "buy_replies": 0,
+          "overlapping_reads": 2
+        }
+      ],
+      "note": "The first diagnostic counted local SQL revisions as stream batches. Both clients reached stage 4, but a merged update left one client with four SQL revisions. An unchanged resume confirms a batch without writing. The corrected host reads the actual stream counter and requires exactly one fewer SQL revision. All four cases were then repeated."
+    },
+    "startup_note": "Two existing engine Condition failed messages occurred before test discovery. No plugin test reported an error or warning."
+  },
+  "limits": "Local editor host only. No fresh Shipping cook, physical network measurement, power loss test, second runner or overnight qualification."
+}

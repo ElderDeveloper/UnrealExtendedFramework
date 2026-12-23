@@ -1,0 +1,2 @@
+{"version":1,"mode":"write","id":"record_purchase","expect_rows":[1],
+ "parameters":[{"id":"price","name":"amount","type":"int64"}]}

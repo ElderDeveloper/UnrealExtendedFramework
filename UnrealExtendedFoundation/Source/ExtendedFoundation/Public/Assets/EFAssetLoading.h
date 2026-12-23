@@ -33,6 +33,8 @@ namespace EFAssets
 	 * nothing to load.
 	 */
 	EXTENDEDFOUNDATION_API TSharedPtr<FStreamableHandle> Preload(TArray<FSoftObjectPath> Paths, TFunction<void()> OnLoaded = nullptr);
+	/** Same lifetime contract with an explicit streamable priority. */
+	EXTENDEDFOUNDATION_API TSharedPtr<FStreamableHandle> Preload(TArray<FSoftObjectPath> Paths, TFunction<void()> OnLoaded, TAsyncLoadPriority Priority);
 
 	/**
 	 * Development builds: logs once per asset that it was loaded synchronously at a point of use,

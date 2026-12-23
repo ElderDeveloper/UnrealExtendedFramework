@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "id": "campaign",
+  "databases": {"world": {"storage": "durable", "tables": ["sql_config", "wallet", "events"]}},
+  "resident": [{"table": "world.sql_config"}, {"table": "world.wallet"}],
+  "tracked": ["world.events"]
+}

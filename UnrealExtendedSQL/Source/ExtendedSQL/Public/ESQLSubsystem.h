@@ -1,0 +1,74 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#pragma once
+
+#include "ESQLSession.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "ESQLSubsystem.generated.h"
+
+USTRUCT()
+struct EXTENDEDSQL_API FESQLSessionEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString ProfileId;
+};
+
+/** Explicit game-instance ownership. Map changes keep sessions, PIE copies use separate worlds. */
+UCLASS(BlueprintType)
+class EXTENDEDSQL_API UESQLSubsystem final : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+	FESQLResult OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out);
+	/** Trusted UFS files only. Install all bundled contracts before announcing session readiness. */
+	FESQLResult OpenMemoryProfile(const FString& ProfileId);
+	/** Open the selected managed world. Only initialize with world.sql and seed.sql when the slot is absent. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL", meta=(DisplayName="Open SQL Durable Profile"))
+	bool OpenDurableProfile(const FString& ProfileId, const FString& SlotId, FString& Error, bool bCreateIfMissing = true);
+	/** Absolute slot path including any PIE suffix. Empty for invalid IDs or an unresolved PIE context. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL", meta=(DisplayName="Get SQL Durable Profile Path"))
+	FString GetDurableProfilePath(const FString& ProfileId, const FString& SlotId) const;
+	/** Read the original version-1 world and seed exactly as used by the durable opener. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL", meta=(DisplayName="Load SQL Bundle Release"))
+	bool LoadBundleRelease(const FString& ProfileId, FESQLRelease& Release, FString& Error) const;
+	/** Drain and close the profile in this game instance. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL", meta=(DisplayName="Close SQL Profile"))
+	bool CloseProfile(const FString& ProfileId, FString& Error);
+	/** Validate another existing durable bundle slot privately, then flush and replace the active session. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL")
+	bool SwitchSQLSave(const FString& ProfileId, const FString& SlotId, FString& Error);
+	/** Capture these once per new managed request. Keep the original values when retrying. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Writes", meta=(WorldContext="WorldContextObject"))
+	static bool GetSQLReceiptScope(UObject* WorldContextObject, const FString& ProfileId, FString& WorldId, int64& Epoch);
+	TSharedPtr<FESQLSession> FindSession(const FString& ProfileId) const;
+	/** Resolve an open session for a Blueprint context, matching the exact profile ID. */
+	static TSharedPtr<FESQLSession> FindOpenSession(UObject* Context, const FString& ProfileId);
+	FESQLResult CloseSession(const FString& ProfileId);
+#if WITH_EDITOR
+	void GetPlaySessions(TArray<TSharedPtr<FESQLSession>>& Out) const;
+#endif
+
+private:
+	friend class FESQLBundlesTest;
+	friend class FESQLSetupTest;
+	struct FContractSource { FString Sql, Json; };
+	FESQLResult OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
+		const FString& ContentRoot, const FString& SaveRoot, bool bSwitch = false);
+	FESQLResult OpenConfigured(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out,
+		TConstArrayView<FContractSource> Sources, const FESQLRelease* InitialRelease = nullptr, bool bSwitch = false);
+	void OnWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+	void UpdateSessions();
+	void Detach();
+	TWeakObjectPtr<UWorld> BoundWorld;
+	FDelegateHandle UpdateHandle;
+	TMap<FString, TSharedPtr<FESQLSession>> Sessions;
+	TSet<FString> Switching;
+	/** Worlds that were closed and not announced yet. One closed from inside its own update stays open until that update ends. */
+	TMap<FString, TWeakPtr<FESQLSession>> Closing;
+	void AnnounceClosed();
+	bool bClosing = false;
+};

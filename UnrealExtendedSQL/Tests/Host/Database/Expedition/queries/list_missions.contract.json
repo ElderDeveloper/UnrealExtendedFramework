@@ -1,0 +1,13 @@
+{
+  "id": "list_missions",
+  "version": 1,
+  "mode": "read",
+  "cardinality": "many",
+  "budget": {"class": "interaction", "max_rows": 100},
+  "parameters": [{"id": "in_01", "name": "minimum", "type": "int64"}],
+  "columns": [
+    {"id": "out_01", "alias": "mission_id", "type": "text"},
+    {"id": "out_02", "alias": "title", "type": "text"},
+    {"id": "out_03", "alias": "credits", "type": "int64"}
+  ]
+}

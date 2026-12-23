@@ -1,0 +1,151 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "ESQLAssets.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Engine/Texture2D.h"
+#include "GameFramework/Actor.h"
+#include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetsTest, "UnrealExtendedSQL.Assets.Resolve",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLAssetsTest::RunTest(const FString&)
+{
+	const auto Game = MakeShared<EFTest::FScopedGameInstance>();
+	auto* Resolver = Game->GetSubsystem<UESQLAssetSubsystem>();
+	if (!TestNotNull(TEXT("SQL asset resolver"), Resolver)) return false;
+	struct FState
+	{
+		int32 Batches = 0;
+		int32 Classes = 0;
+		int32 Cancellations = 0;
+	};
+	const auto State = MakeShared<FState>();
+	const FESQLValue Icon = FESQLValue::Text(TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+	const FSoftObjectPath Path(Icon.TextValue);
+	FESQLAssetOptions Options;
+	Options.Scope = TEXT("panel");
+	Options.Priority = 50;
+	Options.bPin = true;
+	Options.ExpectedClass = UTexture2D::StaticClass();
+	FESQLResult Query;
+	Query.Columns = {TEXT("icon")};
+	Query.PinIds = {TEXT("field_icon")};
+	Query.Rows = {{Icon}, {FESQLValue::Null()}, {Icon}, {FESQLValue::Integer(1)}, {FESQLValue::Text(TEXT("invalid"))}};
+	Resolver->PreloadColumn(Query, TEXT("field_icon"), Options,
+		[this, State](const TArray<FESQLLoadedAsset>& Fields, const FEFResult& Result)
+	{
+		++State->Batches;
+		TestTrue(TEXT("Partial failure"), Result.HasCode(EFResultCodes::InvalidArgument));
+		if (!TestEqual(TEXT("One result per row"), Fields.Num(), 5)) return;
+		TestTrue(TEXT("Texture loaded"), Fields[0].Result.IsSuccess() && Cast<UTexture2D>(Fields[0].Object.Get()));
+		TestTrue(TEXT("SQL NULL stays empty"), Fields[1].Result.IsSuccess() && !Fields[1].Object);
+		TestTrue(TEXT("Duplicates preserved"), Fields[0].Object == Fields[2].Object);
+		TestTrue(TEXT("Rejected integer and malformed path"), !Fields[3].Result.IsSuccess() && !Fields[4].Result.IsSuccess());
+	});
+
+	Options.Scope = TEXT("discard");
+	Options.bPin = false;
+	const int64 Ticket = Resolver->Request(Icon, Options, [this, State](const auto& Fields, const FEFResult& Result)
+	{
+		++State->Cancellations;
+		TestTrue(TEXT("Cancelled the single field"), Result.IsCancelled() && Fields.Num() == 1 && Fields[0].Result.IsCancelled());
+	});
+	Resolver->ReleaseScope(Options.Scope);
+	TestFalse(TEXT("Cancellation is final"), Resolver->Cancel(Ticket));
+
+	FESQLRecord Row;
+	Row.PinIds = {TEXT("icon")};
+	Row.Values = {Icon};
+	Options.Scope = TEXT("second");
+	auto* Column = UESQLLoadAssets::LoadColumn(Game->Get(), {Row}, TEXT("icon"), Options);
+	Column->Activate();
+	auto* Single = UESQLLoadAssets::LoadAsset(Game->Get(), Icon, Options);
+	Single->Activate();
+	Single->Cancel();
+	TestTrue(TEXT("Blueprint cancel finished"), Single->IsFinished());
+
+	Options.bClassReference = true;
+	Options.ExpectedClass = AActor::StaticClass();
+	Resolver->Request(FESQLValue::Text(AActor::StaticClass()->GetPathName()), Options,
+		[this, State](const auto& Fields, const FEFResult& Result)
+	{
+		++State->Classes;
+		TestTrue(TEXT("Class loaded"), Result.IsSuccess() && Fields.Num() == 1 &&
+			Fields[0].AssetClass.Get() == AActor::StaticClass());
+	});
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("SQL asset loads"), [State, Resolver, Path]
+	{
+		return State->Batches && State->Classes && Resolver->FindCached(TEXT("second"), Path);
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Game, State, Resolver, Path, Icon]
+	{
+		TestEqual(TEXT("One batch reply"), State->Batches, 1);
+		TestEqual(TEXT("One class reply"), State->Classes, 1);
+		TestEqual(TEXT("One cancellation reply"), State->Cancellations, 1);
+		TestNull(TEXT("No late release resurrection"), Resolver->FindCached(TEXT("discard"), Path));
+		TestNotNull(TEXT("Successful rows retained on a partial failure"), Resolver->FindCached(TEXT("panel"), Path));
+		TestEqual(TEXT("Load pins only one distinct successful path"), Resolver->GetCacheStats(TEXT("panel")).Pinned, 1);
+		TestTrue(TEXT("Explicit eviction overrides pin"), Resolver->Evict(TEXT("panel"), Path));
+		TestFalse(TEXT("Evict once"), Resolver->Evict(TEXT("panel"), Path));
+		Resolver->ReleaseScope(TEXT("panel"));
+		TestNull(TEXT("Released first scope"), Resolver->FindCached(TEXT("panel"), Path));
+		TestNotNull(TEXT("Blueprint column retained the same texture"), Resolver->FindCached(TEXT("second"), Path));
+		const FSoftObjectPath ClassPath(AActor::StaticClass());
+		TestTrue(TEXT("Protect texture"), Resolver->SetPinned(TEXT("second"), Path, true));
+		TestTrue(TEXT("Protect class"), Resolver->SetPinned(TEXT("second"), ClassPath, true));
+		TestTrue(TEXT("Set capacity"), Resolver->ConfigureScope(TEXT("second"), 1, 0));
+		TestEqual(TEXT("Pins take precedence"), Resolver->GetCacheStats(TEXT("second")).Entries, 2);
+		TestTrue(TEXT("Unpin class"), Resolver->SetPinned(TEXT("second"), ClassPath, false));
+		TestNull(TEXT("Unpinned entry evicted"), Resolver->FindCached(TEXT("second"), ClassPath));
+		TestTrue(TEXT("Statistics include retention and misses"), Resolver->GetCacheStats(TEXT("second")).Evictions == 1 &&
+			Resolver->GetCacheStats(TEXT("second")).Misses > 0);
+		FESQLAssetOptions Wrong;
+		Wrong.Scope = TEXT("second");
+		Wrong.ExpectedClass = AActor::StaticClass();
+		const int64 Cached = Resolver->Request(Icon, Wrong, [this, Resolver](const auto& Fields, const FEFResult& Result)
+		{
+			TestTrue(TEXT("Cached asset still type checked"), Result.HasCode(TEXT("TypeMismatch")) &&
+				Fields.Num() == 1 && !Fields[0].Object);
+			Resolver->ReleaseScope(TEXT("second"));
+		});
+		TestEqual(TEXT("Cache hit answered immediately"), Cached, int64(0));
+		TestNull(TEXT("Release inside callback"), Resolver->FindCached(TEXT("second"), Path));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetPolicyTest, "UnrealExtendedSQL.Assets.Retention",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLAssetPolicyTest::RunTest(const FString&)
+{
+	const auto Game = MakeShared<EFTest::FScopedGameInstance>();
+	auto* Resolver = Game->GetSubsystem<UESQLAssetSubsystem>();
+	if (!TestNotNull(TEXT("SQL asset cache"), Resolver)) return false;
+	FESQLAssetOptions Options;
+	Options.Scope = TEXT("temporary");
+	Options.bClassReference = true;
+	const FSoftObjectPath A(AActor::StaticClass()), B(UTexture2D::StaticClass());
+	TArray<FESQLValue> Paths{FESQLValue::Text(A.ToString()), FESQLValue::Text(B.ToString())};
+	Resolver->Preload(Paths, Options, [this, Resolver, A, B](const auto&, const FEFResult& Result)
+	{
+		TestTrue(TEXT("Classes loaded"), Result.IsSuccess());
+		TestNotNull(TEXT("Refresh A"), Resolver->FindCached(TEXT("temporary"), A));
+		TestTrue(TEXT("Capacity one"), Resolver->ConfigureScope(TEXT("temporary"), 1, 0));
+		TestNull(TEXT("B was least recently used"), Resolver->FindCached(TEXT("temporary"), B));
+		TestNotNull(TEXT("A retained"), Resolver->FindCached(TEXT("temporary"), A));
+		TestTrue(TEXT("Set idle timeout"), Resolver->ConfigureScope(TEXT("temporary"), 1, 0.05));
+	});
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Ticker releases idle entries without another lookup"), [Game, Resolver]
+	{
+		const auto Stats = Resolver->GetCacheStats(TEXT("temporary"));
+		return Stats.Entries == 0 && Stats.Evictions == 2;
+	}));
+	return true;
+}
+
+#endif

@@ -1,0 +1,202 @@
+{
+  "date": "2026-12-22",
+  "milestone": 7,
+  "engine": "5.6.1",
+  "platform": "Win64",
+  "release_qualified": false,
+  "pending": [
+    "independent second Windows build and comparison",
+    "overnight fault run"
+  ],
+  "native": {
+    "passed": 32,
+    "failed": 0,
+    "warnings": 0,
+    "tests": [
+      "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+      "UnrealExtendedSQL.Contracts.FrameCost",
+      "UnrealExtendedSQL.Contracts.TypedRead",
+      "UnrealExtendedSQL.Editor.DeliveryDraft",
+      "UnrealExtendedSQL.Editor.ExternalHandoff",
+      "UnrealExtendedSQL.Editor.GridAndExchange",
+      "UnrealExtendedSQL.Editor.NamedWorkspace",
+      "UnrealExtendedSQL.Editor.PlayInspector",
+      "UnrealExtendedSQL.Editor.ProjectExtensions",
+      "UnrealExtendedSQL.Editor.UnrealProperties",
+      "UnrealExtendedSQL.Editor.VisualQuery",
+      "UnrealExtendedSQL.Execution.CommittedFeed",
+      "UnrealExtendedSQL.Execution.Contracts",
+      "UnrealExtendedSQL.Net.DependentVisibility",
+      "UnrealExtendedSQL.Net.Policies",
+      "UnrealExtendedSQL.Network.Authority",
+      "UnrealExtendedSQL.Network.Replica",
+      "UnrealExtendedSQL.Network.Resume",
+      "UnrealExtendedSQL.Network.Stream",
+      "UnrealExtendedSQL.PIE.Isolation",
+      "UnrealExtendedSQL.Persistence.Generations",
+      "UnrealExtendedSQL.Persistence.Ledger",
+      "UnrealExtendedSQL.Session.LiveReads",
+      "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+      "UnrealExtendedSQL.Session.Snapshots",
+      "UnrealExtendedSQL.Storage.Connection",
+      "UnrealExtendedSQL.Storage.Ownership",
+      "UnrealExtendedSQL.Storage.Recovery",
+      "UnrealExtendedSQL.Support.Report",
+      "UnrealExtendedSQL.World.ContentPacks",
+      "UnrealExtendedSQL.World.ReleaseUpgrade",
+      "UnrealExtendedSQL.World.RepairReferences"
+    ],
+    "final_repeat_passed": 32
+  },
+  "authoring": [
+    {
+      "python": "3.13.3",
+      "sqlite": "3.49.1",
+      "passed": 40
+    },
+    {
+      "python": "3.11.8",
+      "sqlite": "3.43.1",
+      "passed": 40
+    }
+  ],
+  "samples": {
+    "SQLConsumer": {
+      "platform": "Win64",
+      "configuration": "Shipping",
+      "runs": [
+        {
+          "original_points": 127,
+          "bonus": 2,
+          "reopened": 129
+        },
+        {
+          "original_points": 127,
+          "bonus": 2,
+          "reopened": 129
+        }
+      ]
+    },
+    "BlankSQL": {
+      "platform": "Win64",
+      "configuration": "Shipping",
+      "runs": [
+        {
+          "query_receipt_bytes": 1732,
+          "source_directory": false
+        },
+        {
+          "query_receipt_bytes": 1732,
+          "source_directory": false
+        }
+      ]
+    }
+  },
+  "editor_only": "ESQLVerify passed",
+  "server": {
+    "passed": true,
+    "step": "complete",
+    "dedicated_server": true,
+    "simulated_guests": 64,
+    "guest_commands": 64,
+    "wrong_world_refused": true,
+    "parallel_world_writes": 2,
+    "worlds_reopened": 3,
+    "replica_rows_checked": 8192,
+    "payload_bytes": 269760
+  },
+  "twin": {
+    "catalog_rows": 22656,
+    "catalog_tables": 133,
+    "counts_digest": "c6954cd03c7b857596817fc792613d547c3678b3b336c634cab033a8c71146f9",
+    "distinct_paths": 19281,
+    "documents": 28851,
+    "json_columns": 172,
+    "logical_digest": "efa03589b4a783c4289e385f716dfbd1111f0d48adb5e9f8b9652a67fc95cb71",
+    "occurrences": 157534,
+    "reopened": true,
+    "sqlite": "3.49.1",
+    "world_rollback": true,
+    "world_tables": 68,
+    "native_batches": 34,
+    "peak_vm_steps": 464427
+  },
+  "templates": "UE5.6.1-Win64-M07-Templates.json",
+  "limits": [
+    "Two engine startup smoke errors preceded test discovery. All SQL tests reported zero errors and warnings.",
+    "64 recipient replicas ran in one editor server process. The network fault run uses a separate listen server.",
+    "The original single-statement twin census exceeded its time budget. The final fixture uses 34 bounded reads.",
+    "The first short four-guest run stalled after step 4. The final driver writes separate checkpoints and limits the client frame rate.",
+    "Medium and large measured 10978 downstream bytes per 200 changes plus 147 acknowledgment bytes. One such update per second exceeds the proposed 8 KB/s budget."
+  ],
+  "coop": {
+    "seed": 71023,
+    "overnight": false,
+    "passed": true,
+    "rounds": [
+      {
+        "seed": 1671960877,
+        "commands": 32,
+        "kill_at": 6,
+        "recovered": 8,
+        "first_digest": "dee27fd65d5326d40b9e15e23fa3c40a4a1a6e82072fb6f956ef975b0a12ea81",
+        "final": 40,
+        "common_digest": "1ae220489b4a24856f82057927b5b4bf883138725195b49c457ff045b5723983",
+        "guests": 4,
+        "late_join": true,
+        "owner_change": true,
+        "disconnected": true,
+        "server_kills": 2,
+        "verified_reopen": true
+      }
+    ],
+    "elapsed_seconds": 212.93
+  },
+  "other_checks": {
+    "template_verifier": 3,
+    "release_runner": 3,
+    "editor_sample_generation": [
+      "BP_Starter",
+      "BP_Receipt",
+      "BP_Expedition"
+    ]
+  },
+  "packs": {
+    "fixture": "UnrealExtendedSQL.World.ContentPacks",
+    "order": true,
+    "compatibility": true,
+    "missing_pack_consent": true,
+    "saved_progress_after_reinstall": true
+  },
+  "support": {
+    "fixture": "UnrealExtendedSQL.Support.Report",
+    "default_deny": true,
+    "redacted": true,
+    "explicit_copy": true,
+    "archived_failure_reproduced": true,
+    "wrong_catalog_rejected": true
+  },
+  "local_ci": {
+    "format": 1,
+    "engine": [
+      5,
+      6,
+      1
+    ],
+    "platform": "Win64",
+    "source": "0a61b6c45f04a3911a67ac5c988ef2bb47d6c6eeb3150f215536cb37b1f8c7c9",
+    "logical": "49bf64ae5e49067f1d32f8c5aada427aa28ee8f0ac85cbada1cc6f0002e5514f",
+    "assets": [
+      "/Game/Starter/BP_Receipt.BP_Receipt_C"
+    ],
+    "shipping": {
+      "Probe": true,
+      "Buy": true,
+      "Resume": true
+    },
+    "physical_hosts": 1,
+    "compared": false,
+    "verification": "Local execution in stages. Remote workflow not dispatched.",
+    "runtime_checks": 25
+  }
+}

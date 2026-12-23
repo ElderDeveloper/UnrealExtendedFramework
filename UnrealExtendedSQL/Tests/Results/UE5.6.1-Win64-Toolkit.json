@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-23",
+  "engine": "5.6.1-44394996+++UE5+Release-5.6",
+  "platform": "Win64",
+  "host": "Isolated ESQLProbe with synthetic worlds, Expedition and campaign",
+  "editor": {
+    "passed": 79,
+    "failed": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "feature_tests": [
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.BlueprintFeatures",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.ContractGeneration",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.ProjectSetup",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Network.GuestCheckpoints",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Persistence.CheckpointsAndDecisions",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Persistence.SaveGamesAndReceipts",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.CollectionMapping",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.StructMapping",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.Bundles",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.JobFailureRecovery",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.QueryStreams",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.TimedJobs",
+        "state": "Success"
+      }
+    ]
+  },
+  "python": {
+    "versions": [
+      "3.13.3",
+      "3.11.8 (UE)"
+    ],
+    "tools_passed_each": 56,
+    "release_passed_each": 18
+  },
+  "shipping": {
+    "build": true,
+    "passed": true,
+    "staged_bundle_files": 14,
+    "manifest_selected_files": 13,
+    "checks": {
+      "generated_owner": true,
+      "generated_open": true,
+      "generated_mapping": true,
+      "generated_reuse": true,
+      "generated_returning_contract": true,
+      "generated_returning": true,
+      "generated_close": true,
+      "campaign_open": true,
+      "campaign_purchase": true,
+      "campaign_export": true,
+      "campaign_import": true,
+      "campaign_arrival": true,
+      "campaign_balance": true
+    }
+  },
+  "network": [
+    {
+      "mode": "listen",
+      "iris": false,
+      "guest_checkpoints_verified": 2,
+      "both_guests_rejected_with_table_and_index_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "listen",
+      "iris": true,
+      "guest_checkpoints_verified": 2,
+      "both_guests_rejected_with_table_and_index_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "dedicated",
+      "iris": false,
+      "guest_checkpoints_verified": 2,
+      "both_guests_rejected_with_table_and_index_differences": true,
+      "mismatched_replica_bytes": 0
+    },
+    {
+      "mode": "dedicated",
+      "iris": true,
+      "guest_checkpoints_verified": 2,
+      "both_guests_rejected_with_table_and_index_differences": true,
+      "mismatched_replica_bytes": 0
+    }
+  ],
+  "scope": [
+    "UE 5.6.1 Win64 with NullRHI and synthetic fixtures. No project saves used.",
+    "A transient Blueprint executed generated query and command nodes. The expedition commandlet generated a header, UnrealHeaderTool processed it and the automation test executed the native read wrapper. The wider graph compiled the new receipt and pagination pins.",
+    "The loopback probe used two clients, simulated 5% loss and 60 ms delay. It read both exported files after travel. The mismatch probe checked changed prices and index, missing table and extra table before opening a replica. Byte counts refer to replica payloads.",
+    "Network runs preceded the final receipt scope getter and graph test. The network module was unchanged. Unreal logged two Condition failed lines before test discovery and a compiler preference warning during packaging. Automation and packaging exited successfully."
+  ]
+}

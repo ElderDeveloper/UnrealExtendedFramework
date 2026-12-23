@@ -1,0 +1,3 @@
+{"version":1,"mode":"read","id":"lookup","cardinality":"one",
+ "parameters":[{"id":"p","name":"id","type":"int64"}],
+ "columns":[{"id":"amount","alias":"cost","type":"int64"}]}

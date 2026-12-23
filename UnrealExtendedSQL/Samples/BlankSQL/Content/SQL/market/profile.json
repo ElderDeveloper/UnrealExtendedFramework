@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "id": "market",
+  "databases": {"world": {"storage": "memory", "tables": ["stock", "price"]}},
+  "resident": [{"table": "world.stock", "lists": ["lane"]}],
+  "tracked": ["world.price"]
+}

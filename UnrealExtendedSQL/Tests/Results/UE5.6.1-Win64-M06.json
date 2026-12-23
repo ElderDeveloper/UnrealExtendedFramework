@@ -1,0 +1,474 @@
+{
+  "milestone": "06",
+  "platform": "Win64",
+  "engine": "5.6.1",
+  "date": "2026-12-22",
+  "host": "Independent ESQLProbe Development Editor. Each scenario uses a host process and two headless game clients with distinct user directories.",
+  "editor": {
+    "target": "ESQLProbeEditor",
+    "configuration": "Non-unity, unattended, NullRHI",
+    "passed": 30,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.FrameCost",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.TypedRead",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.GridAndExchange",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.PlayInspector",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.UnrealProperties",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.VisualQuery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.CommittedFeed",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.Contracts",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Net.DependentVisibility",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Net.Policies",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Network.Authority",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Network.Replica",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Network.Resume",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Network.Stream",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Persistence.Generations",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Persistence.Ledger",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.PIE.Isolation",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.LiveReads",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.Snapshots",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Connection",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Ownership",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Recovery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.World.ReleaseUpgrade",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.World.RepairReferences",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      }
+    ]
+  },
+  "tools": {
+    "command": "python -B -m unittest discover -s Tools -p \"test_*.py\" -v",
+    "suites": [
+      {
+        "runtime": "Python",
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "passed": 40
+      },
+      {
+        "runtime": "Engine",
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "passed": 40
+      }
+    ],
+    "tests": [
+      "test_ambiguous_key_rename_blocks_publication",
+      "test_busy_wal_and_verified_candidate",
+      "test_composite_key_typed_exchange",
+      "test_draft_conflict_and_missing_base",
+      "test_draft_handoff_external_edit_checkout_revalidation",
+      "test_exit_after_every_replacement",
+      "test_field_conflicts_delete_insert_and_incompatible_schema",
+      "test_hot_journal_private_rollback",
+      "test_invalid_manifests_scripts_query_contracts_and_index",
+      "test_mid_publication_mutation_blocks_base_and_retains_recovery",
+      "test_rebuild_is_deterministic_and_never_exports_world_rows",
+      "test_unknown_hash_and_missing_stage_stop_every_replacement",
+      "test_independent_json_fields_and_atomic_paste",
+      "test_process_reopen_and_rebuild",
+      "test_refusals_are_byte_preserving",
+      "test_tree_structure_operations",
+      "test_command_rehearsal_isolated_with_diff_and_refusal",
+      "test_fixture_rows_and_frame_safety",
+      "test_frame_budget_and_index",
+      "test_large_result_can_exceed_the_editor_preview",
+      "test_named_function_policy_matches_runtime_with_and_without_fixtures",
+      "test_parameters_defaults_nullability_and_cardinality",
+      "test_preview_caps_keep_counts_and_validate_every_value",
+      "test_resident_metadata",
+      "test_validate_all_rows_and_charge_every_cell",
+      "test_busy_discard_preserves_draft",
+      "test_creation_undo_redo_and_branch",
+      "test_exact_real_defaults_and_untyped_exchange",
+      "test_existing_table_keeps_dependent_objects_and_converts_exact_numbers",
+      "test_failed_changes_leave_draft_exact",
+      "test_late_sidecar_never_becomes_the_reviewed_original",
+      "test_managed_json_metadata_cannot_disappear",
+      "test_manual_objects_and_stale_review",
+      "test_rehearsal_draft_history_and_clean_export",
+      "test_trial_edits_extensions_and_stopped_publication",
+      "test_composite_parent_and_child_join_sort_and_group",
+      "test_left_on_filter_keeps_null_zero_and_empty_contract",
+      "test_reject_ambiguous_graphs_and_handwritten_overwrite",
+      "test_review_revision_and_incompatible_pins",
+      "test_stable_pins_after_reopen_rename_hide_reorder_and_publish"
+    ]
+  },
+  "network": {
+    "passed": true,
+    "cases": [
+      {
+        "mode": "listen",
+        "iris": false,
+        "passed": true,
+        "seconds": 54.213,
+        "server": {
+          "passed": true,
+          "error": "",
+          "role": "listen",
+          "iris": false,
+          "bytes": 25768,
+          "channels": 4,
+          "peak_bytes": 12477,
+          "peak_messages": 7,
+          "lag_ms": 398.6114002764225,
+          "hidden_bytes": 0,
+          "join_write": true,
+          "loss_percent": 5,
+          "delay_ms": 60
+        },
+        "clients": [
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": false,
+            "bytes": 12915,
+            "channels": 2,
+            "player": "ada",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 2,
+            "overlapping_reads": 2
+          },
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": false,
+            "bytes": 12853,
+            "channels": 2,
+            "player": "bo",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 0,
+            "overlapping_reads": 2
+          }
+        ]
+      },
+      {
+        "mode": "listen",
+        "iris": true,
+        "passed": true,
+        "seconds": 54.699,
+        "server": {
+          "passed": true,
+          "error": "",
+          "role": "listen",
+          "iris": true,
+          "bytes": 25768,
+          "channels": 4,
+          "peak_bytes": 12477,
+          "peak_messages": 7,
+          "lag_ms": 379.6552009880543,
+          "hidden_bytes": 0,
+          "join_write": true,
+          "loss_percent": 5,
+          "delay_ms": 60
+        },
+        "clients": [
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": true,
+            "bytes": 12915,
+            "channels": 2,
+            "player": "ada",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 2,
+            "overlapping_reads": 2
+          },
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": true,
+            "bytes": 12853,
+            "channels": 2,
+            "player": "bo",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 0,
+            "overlapping_reads": 2
+          }
+        ]
+      },
+      {
+        "mode": "dedicated",
+        "iris": false,
+        "passed": true,
+        "seconds": 57.663,
+        "server": {
+          "passed": true,
+          "error": "",
+          "role": "dedicated",
+          "iris": false,
+          "bytes": 25768,
+          "channels": 4,
+          "peak_bytes": 12477,
+          "peak_messages": 7,
+          "lag_ms": 443.0970996618271,
+          "hidden_bytes": 0,
+          "join_write": true,
+          "loss_percent": 5,
+          "delay_ms": 60
+        },
+        "clients": [
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": false,
+            "bytes": 12915,
+            "channels": 2,
+            "player": "ada",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 2,
+            "overlapping_reads": 2
+          },
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": false,
+            "bytes": 12853,
+            "channels": 2,
+            "player": "bo",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 0,
+            "overlapping_reads": 2
+          }
+        ]
+      },
+      {
+        "mode": "dedicated",
+        "iris": true,
+        "passed": true,
+        "seconds": 55.067,
+        "server": {
+          "passed": true,
+          "error": "",
+          "role": "dedicated",
+          "iris": true,
+          "bytes": 25768,
+          "channels": 4,
+          "peak_bytes": 12477,
+          "peak_messages": 7,
+          "lag_ms": 799.3698976933956,
+          "hidden_bytes": 0,
+          "join_write": true,
+          "loss_percent": 5,
+          "delay_ms": 60
+        },
+        "clients": [
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": true,
+            "bytes": 12915,
+            "channels": 2,
+            "player": "ada",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 2,
+            "overlapping_reads": 2
+          },
+          {
+            "passed": true,
+            "error": "",
+            "role": "client",
+            "iris": true,
+            "bytes": 12853,
+            "channels": 2,
+            "player": "bo",
+            "batches": 6,
+            "stage": 4,
+            "buy_replies": 0,
+            "overlapping_reads": 2
+          }
+        ]
+      }
+    ]
+  },
+  "driver": "Tests/NetworkProbe.py",
+  "measurements": {
+    "bytes": "Combined bytes of server-to-guest SQL application fragments, including their headers. Excludes receipts, commands, Unreal overhead and retransmissions.",
+    "lag_ms": "Longest measured time from queuing a visible projection to application confirmation across both guests. Travel time is excluded.",
+    "peak": "Per-guest unacknowledged SQL fragment high water marks. The native suite separately tests 32 messages, 64 KiB join and 16 KiB live caps."
+  },
+  "checks": {
+    "policies": "Generated STRICT guest schemas, checked queries, evaluated owner, crew, public, parent and custom rules. Included array and map paths, withheld new fields, false flags, and null visibility.",
+    "commands": "Required connection proof, refused spectators, spoofed or malformed inputs and rate violations, checked duplicate login, request pruning and restore epoch. A replay after lost delivery reduced 100 credits to 65 once.",
+    "stream": "Withheld confirmations, acknowledged fragments independently, enforced byte and message windows, interrupted a private transfer, recovered gaps, removed access and switched worlds.",
+    "replica": "Compared typed SQL replicas with projections, including esql_shown, duplicate-key rollback, read-only access and atomic watcher callbacks. A hidden-only edit emitted zero payload.",
+    "travel": "Applied a purchase during play after the join overlapped a write. ServerTravel reloaded Entry, replaced both channels and reconnected both guests. A queued read overlapped each join. The crate moved to Bo as crew membership changed."
+  },
+  "regression": "The first Iris attempt fell back to standard replication. The driver rejected that result. The host now enables the Iris plugin and registered subobject lists, and verifies the driver on every process.",
+  "limits": [
+    "Windows loopback with synthetic trusted identities and Editor -server. No external platform authentication, internet measurements or packaged dedicated binary.",
+    "One player per connection. Full in-memory per-viewer projections, bounded local transaction, uncompressed fragment stream. No shared compressed cache, catalog numbering or large attachment path.",
+    "The engine logged two known startup conditions before discovery. Iris issued editor module-load and level-visibility serializer warnings. No automation test failed."
+  ]
+}

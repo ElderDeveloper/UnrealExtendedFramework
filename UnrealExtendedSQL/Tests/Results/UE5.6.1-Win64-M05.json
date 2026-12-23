@@ -1,0 +1,426 @@
+{
+  "milestone": "05",
+  "platform": "Win64",
+  "engine": "5.6.1",
+  "date": "2026-12-22",
+  "host": "ESQLProbe with synthetic worlds in isolated temporary user directories",
+  "editor": {
+    "target": "ESQLProbeEditor Development",
+    "configuration": "Non-unity, unattended, NullRHI",
+    "passed": 24,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.FrameCost",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.TypedRead",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.GridAndExchange",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.PlayInspector",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.UnrealProperties",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.VisualQuery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.CommittedFeed",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.Contracts",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Persistence.Generations",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Persistence.Ledger",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.PIE.Isolation",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.LiveReads",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.Snapshots",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Connection",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Ownership",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Recovery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.World.ReleaseUpgrade",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.World.RepairReferences",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      }
+    ]
+  },
+  "tools": {
+    "command": "python -B -m unittest discover -s Tools -p \"test_*.py\" -v",
+    "suites": [
+      {
+        "runtime": "Python",
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "passed": 40
+      },
+      {
+        "runtime": "Engine",
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "passed": 40
+      }
+    ],
+    "tests": [
+      "test_ambiguous_key_rename_blocks_publication",
+      "test_busy_wal_and_verified_candidate",
+      "test_composite_key_typed_exchange",
+      "test_draft_conflict_and_missing_base",
+      "test_draft_handoff_external_edit_checkout_revalidation",
+      "test_exit_after_every_replacement",
+      "test_field_conflicts_delete_insert_and_incompatible_schema",
+      "test_hot_journal_private_rollback",
+      "test_invalid_manifests_scripts_query_contracts_and_index",
+      "test_mid_publication_mutation_blocks_base_and_retains_recovery",
+      "test_rebuild_is_deterministic_and_never_exports_world_rows",
+      "test_unknown_hash_and_missing_stage_stop_every_replacement",
+      "test_independent_json_fields_and_atomic_paste",
+      "test_process_reopen_and_rebuild",
+      "test_refusals_are_byte_preserving",
+      "test_tree_structure_operations",
+      "test_command_rehearsal_isolated_with_diff_and_refusal",
+      "test_fixture_rows_and_frame_safety",
+      "test_frame_budget_and_index",
+      "test_large_result_can_exceed_the_editor_preview",
+      "test_named_function_policy_matches_runtime_with_and_without_fixtures",
+      "test_parameters_defaults_nullability_and_cardinality",
+      "test_preview_caps_keep_counts_and_validate_every_value",
+      "test_resident_metadata",
+      "test_validate_all_rows_and_charge_every_cell",
+      "test_busy_discard_preserves_draft",
+      "test_creation_undo_redo_and_branch",
+      "test_exact_real_defaults_and_untyped_exchange",
+      "test_existing_table_keeps_dependent_objects_and_converts_exact_numbers",
+      "test_failed_changes_leave_draft_exact",
+      "test_late_sidecar_never_becomes_the_reviewed_original",
+      "test_managed_json_metadata_cannot_disappear",
+      "test_manual_objects_and_stale_review",
+      "test_rehearsal_draft_history_and_clean_export",
+      "test_trial_edits_extensions_and_stopped_publication",
+      "test_composite_parent_and_child_join_sort_and_group",
+      "test_left_on_filter_keeps_null_zero_and_empty_contract",
+      "test_reject_ambiguous_graphs_and_handwritten_overwrite",
+      "test_review_revision_and_incompatible_pins",
+      "test_stable_pins_after_reopen_rename_hide_reorder_and_publish"
+    ]
+  },
+  "shipping": {
+    "target": "ESQLProbe Shipping",
+    "driver": "Tests/GenerationProbe.py",
+    "recovery": {
+      "seed": 50217,
+      "passed": true,
+      "transfers": [
+        {
+          "passed": true,
+          "before_debit": true,
+          "source": 65,
+          "destination": 135,
+          "retries": 2
+        },
+        {
+          "passed": true,
+          "before_debit": false,
+          "source": 65,
+          "destination": 135,
+          "retries": 2
+        },
+        {
+          "passed": true,
+          "before_debit": false,
+          "source": 65,
+          "destination": 135,
+          "retries": 2
+        },
+        {
+          "passed": true,
+          "before_debit": false,
+          "source": 65,
+          "destination": 135,
+          "retries": 2
+        }
+      ],
+      "baseline": {
+        "generation": 3,
+        "revision": 3,
+        "active_revision": 3,
+        "credits": 65,
+        "x": 50217,
+        "seed": 50217
+      },
+      "boundaries": {
+        "vfs.write": 48,
+        "vfs.sync": 20,
+        "suspend.begin": 1,
+        "vfs.truncate": 4,
+        "suspend.end": 1,
+        "vfs.delete": 3,
+        "slot.sync": 4,
+        "slot.write": 3,
+        "slot.rename": 3,
+        "slot.published": 1,
+        "slot.delete": 5
+      },
+      "corrupt": {
+        "generation": 2,
+        "revision": 0,
+        "active_revision": 3,
+        "credits": 65,
+        "x": 50217,
+        "seed": 50217
+      },
+      "errors_injected": 93,
+      "forced_exits": 93,
+      "reopened": 186,
+      "exit_order": [
+        60,
+        49,
+        12,
+        90,
+        23,
+        67,
+        87,
+        58,
+        79,
+        62,
+        52,
+        44,
+        45,
+        30,
+        85,
+        46,
+        86,
+        91,
+        39,
+        57,
+        35,
+        4,
+        24,
+        22,
+        31,
+        64,
+        34,
+        73,
+        76,
+        61,
+        63,
+        17,
+        8,
+        41,
+        68,
+        2,
+        88,
+        6,
+        3,
+        70,
+        37,
+        19,
+        78,
+        32,
+        89,
+        9,
+        59,
+        56,
+        72,
+        18,
+        93,
+        10,
+        53,
+        20,
+        71,
+        11,
+        29,
+        75,
+        16,
+        33,
+        50,
+        65,
+        15,
+        51,
+        69,
+        28,
+        74,
+        27,
+        55,
+        25,
+        82,
+        81,
+        14,
+        26,
+        40,
+        66,
+        83,
+        92,
+        38,
+        77,
+        7,
+        48,
+        5,
+        42,
+        13,
+        47,
+        84,
+        1,
+        43,
+        80,
+        54,
+        21,
+        36
+      ],
+      "outcomes": {
+        "ok refused ok": 52,
+        "killed": 93,
+        "ok unknown ok": 24,
+        "ok ok refused": 5,
+        "unknown unknown ok": 10,
+        "ok ok ok": 2
+      },
+      "selected_generations": {
+        "2": 155,
+        "3": 31
+      },
+      "barriers": {
+        "debits_not_applied": 16,
+        "acknowledged_debits": 166,
+        "checkpointed_positions": 136,
+        "published_pairs": 30,
+        "stops_before_publication": 78
+      }
+    },
+    "sample": {
+      "live_comparisons": 25,
+      "restored": true,
+      "credits": 25
+    }
+  },
+  "regression": {
+    "seed": 50217,
+    "initial_boundary": 93,
+    "issue": "The initial trace allowed suspend.begin to race the first two file operations. The driver now waits for the full-sync command reply before submitting suspend and checks the operation prefix for each injected error."
+  },
+  "checks": {
+    "upgrades": "Created and upgraded three synthetic release fixtures, carried rows forward by name, checked seeds, release checksums, version bounds and preservation of the source.",
+    "references": "Resolved ID chains, exercised removals, unknown keys and explicit collision rules. Rejected cycles and changes without an unambiguous answer.",
+    "collection": "One atomic collection before backup. Reopened the destination, rejected a stale pair, failed a collection without replacing the generation and restored the last verified predecessor. The restored epoch refuses an obsolete writer.",
+    "receipts": "Checked distinct reader start positions, shared trim floor, cursor and mutation rollback, coalesced purchases, replay after reopening, refusal retention, pruning, restore epochs and AUTOINCREMENT continuity.",
+    "transfer": "Stopped before debit, after debit, after credit and after settlement. Reopened both files and retried twice. Every case ended with 65 and 135 credits.",
+    "recovery": "Each observed mutation boundary was tried once with a returned error and once with a process stop. Checked every earlier verified copy for unchanged bytes. The post-run audit checked every reopened world against the purchase, suspend and publication boundaries. A separate corruption case changed a SQL value while preserving structural integrity.",
+    "editor": "Compared read-only captures, standalone saves, queue depth and slow reads. Verified compatible catalog replacement in a selected PIE session, isolation and refusal of incompatible changes."
+  },
+  "limits": [
+    "The host ran headless on Windows using local storage. Process stops and injected I/O failures do not establish power-loss durability or platform suspend deadlines.",
+    "Upgrade fixtures use explicit project release plans. The snapshot path uses a single backup between groups. Paired saves require matching revisions. Managed world catalog changes require reopen.",
+    "Two previously reproduced engine startup condition messages occurred before test discovery. The listed automation tests completed without warnings or errors."
+  ]
+}
