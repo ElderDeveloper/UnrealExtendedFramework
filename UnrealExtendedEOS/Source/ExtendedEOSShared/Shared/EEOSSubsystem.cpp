@@ -97,6 +97,9 @@ IOnlineSubsystem* UEEOSSubsystem::GetEOSOnlineSubsystem() const
 {
 	if (IOnlineSubsystem* Existing = GetExistingEOSOnlineSubsystem()) return Existing;
 	if (bEOSShuttingDown) return nullptr;
+	// An offline launch can disable EOS through the platform config or command line.
+	// Only enabled services should spend the creation budget or report a failed start.
+	if (!IOnlineSubsystem::IsEnabled(EOS_SUBSYSTEM)) return nullptr;
 	const FName Instance = GetOwningEOSInstanceName();
 	FCreationBudget& Budget = CreationBudgets.FindOrAdd(Instance);
 	if (Budget.Remaining <= 0)

@@ -1,0 +1,13 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#pragma once
+
+float4 EAnimMul(float4 A, float4 B)
+{
+	return float4(A.w * B.xyz + B.w * A.xyz + cross(A.xyz, B.xyz), A.w * B.w - dot(A.xyz, B.xyz));
+}
+
+float3 EAnimRotate(float4 Q, float3 V)
+{
+	return V + 2 * cross(Q.xyz, cross(Q.xyz, V) + Q.w * V);
+}

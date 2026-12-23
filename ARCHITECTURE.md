@@ -19,7 +19,7 @@ UnrealExtendedFramework (core)  settings system, libraries, AI/EQS, subtitles, l
         │  only plugins that need the core's features depend on it
         │
 Gameplay                        uses the core's trace and math libraries
-GAS · Quest · Save · Debug · PerfSentinel · Atlassian   depend on the foundation only (or nothing)
+GAS · Quest · Save · Animation · Debug · PerfSentinel · Atlassian   depend on the foundation only (or nothing)
 PlayFab · EOS · Steam           service plugins: the foundation only
 ```
 
@@ -67,6 +67,7 @@ PlayFab · EOS · Steam           service plugins: the foundation only
 | `EF` | Foundation and core framework |
 | `EG` | Gameplay and Quest |
 | `ESave` | Save |
+| `EAnim` | Animation |
 | `EDbg` | Debug |
 | `EGAS` | GAS extensions |
 | `EPF` | PlayFab |

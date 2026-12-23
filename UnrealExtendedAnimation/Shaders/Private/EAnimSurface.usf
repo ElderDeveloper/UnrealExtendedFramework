@@ -1,0 +1,54 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/UnrealExtendedAnimation/Private/EAnimMath.ush"
+
+StructuredBuffer<float4> EAnimBind;
+StructuredBuffer<float4> EAnimCurrent;
+StructuredBuffer<float4> EAnimActors;
+StructuredBuffer<float4> EAnimGeometry;
+RWStructuredBuffer<float4> EAnimFinished;
+uint EAnimVertexCount;
+uint EAnimTotalVertices;
+
+struct FVertexFactoryInput
+{
+	float4 BindPosition, TangentSign, NormalU, DeltaV;
+	float4 NormalDelta, TangentDelta, Joints, Weights;
+	uint InstanceId, VertexId;
+};
+
+uint EAnimActorRow(FVertexFactoryInput V) { return 4u * V.InstanceId; }
+float4 EAnimReadPose(uint Row, bool Previous) { return EAnimCurrent[Row]; }
+float4 EAnimReadActor(uint Row, bool Previous) { return EAnimActors[Row]; }
+
+#include "/Plugin/UnrealExtendedAnimation/Private/EAnimSkinning.ush"
+
+[numthreads(64, 1, 1)]
+void MainCS(uint3 Id : SV_DispatchThreadID)
+{
+	uint Flat = Id.x + Id.y * (65535u * 64u);
+	if (Flat >= EAnimTotalVertices) return;
+	FVertexFactoryInput V;
+	uint Slot = Flat / EAnimVertexCount;
+	float4 Address = EAnimActors[Slot * 4u + 3u];
+	bool Relative = EAnimRelativeSurface(Address);
+	V.InstanceId = Relative ? (uint)Address.x - 1u : Slot;
+	V.VertexId = Flat % EAnimVertexCount;
+	uint Base = V.VertexId * 8u;
+	V.BindPosition = EAnimGeometry[Base];
+	V.TangentSign = EAnimGeometry[Base + 1u];
+	V.NormalU = EAnimGeometry[Base + 2u];
+	V.DeltaV = EAnimGeometry[Base + 3u];
+	V.NormalDelta = EAnimGeometry[Base + 4u];
+	V.TangentDelta = EAnimGeometry[Base + 5u];
+	V.Joints = EAnimGeometry[Base + 6u];
+	V.Weights = EAnimGeometry[Base + 7u];
+	float3x3 Basis;
+	float Sign;
+	float3 Position = EAnimSkinDirect(V, false, Relative, Basis, Sign);
+	EAnimFinished[3u * Flat] = float4(Position, Sign);
+	// Retain the producing dispatch's epoch and revision for the asynchronous probe.
+	EAnimFinished[3u * Flat + 1u] = float4(Basis[0], EAnimCurrent[1].w);
+	EAnimFinished[3u * Flat + 2u] = float4(Basis[2], EAnimCurrent[2].w);
+}

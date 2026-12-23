@@ -1,0 +1,7 @@
+# Optional local inputs for the offline verifiers and generated review pages.
+*.csv
+*.txt
+*.zip
+*.png
+*.html
+*.utrace

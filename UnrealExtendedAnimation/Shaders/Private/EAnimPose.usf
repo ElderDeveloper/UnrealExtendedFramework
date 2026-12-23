@@ -1,0 +1,117 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/UnrealExtendedAnimation/Private/EAnimMath.ush"
+
+StructuredBuffer<uint2> EAnimKeys;
+StructuredBuffer<float4> EAnimRest;
+StructuredBuffer<float4> EAnimInputs;
+StructuredBuffer<float4> EAnimOverrides;
+RWStructuredBuffer<float4> EAnimOut;
+uint EAnimJointCount;
+uint EAnimPoseCount;
+uint EAnimEpoch;
+uint EAnimRevision;
+
+float4 EAnimUnpack(uint Address)
+{
+	uint2 K = EAnimKeys[Address];
+	return f16tof32(uint4(K.x, K.x >> 16, K.y, K.y >> 16) & 65535);
+}
+
+float4 EAnimBlend(float4 A, float4 B, float Alpha)
+{
+	return normalize(lerp(A, dot(A, B) < 0 ? -B : B, Alpha));
+}
+
+float4 EAnimWeightDelta(float4 Delta, float Alpha)
+{
+	Delta = Delta.w < 0 ? -Delta : Delta;
+	float Angle = acos(saturate(Delta.w));
+	if (Delta.w > 0.9999) return normalize(lerp(float4(0,0,0,1), Delta, Alpha));
+	return float4(Delta.xyz * (sin(Alpha * Angle) / sin(Angle)), cos(Alpha * Angle));
+}
+
+void EAnimTrack(inout float4 Q, inout float3 T, inout float3 S, uint JointRow, float4 Track, float Mask, int Basis, bool Compact)
+{
+	float Weight = Mask * Track.w;
+	if (Weight <= 0) return;
+	uint Offset = Compact ? (JointRow / 3u) * 2u : JointRow;
+	uint A = (uint)Track.x + Offset;
+	uint B = (uint)Track.y + Offset;
+	float4 FirstT = EAnimUnpack(A + 1);
+	uint Presence = (uint)FirstT.w;
+	uint Ref = JointRow + (uint)max(Basis, 0);
+	if ((Presence & 1u) != 0u)
+	{
+		float4 Rotation = EAnimBlend(normalize(EAnimUnpack(A)), normalize(EAnimUnpack(B)), Track.z);
+		if (Basis >= 0)
+		{
+			float4 Inverse = EAnimRest[Ref] * float4(-1, -1, -1, 1);
+			Q = normalize(EAnimMul(Q, EAnimWeightDelta(EAnimMul(Inverse, Rotation), Weight)));
+		}
+		else Q = EAnimBlend(Q, Rotation, Weight);
+	}
+	if ((Presence & 2u) != 0u)
+	{
+		float3 Position = EAnimRest[JointRow + 1].xyz + lerp(FirstT.xyz, EAnimUnpack(B + 1).xyz, Track.z);
+		T = Basis >= 0 ? T + (Position - EAnimRest[Ref + 1].xyz) * Weight : lerp(T, Position, Weight);
+	}
+	if ((Presence & 4u) != 0u)
+	{
+		float3 Scale = EAnimRest[JointRow + 2].xyz;
+		[branch] if (!Compact && (Presence & 8u) == 0u)
+			Scale = lerp(EAnimUnpack(A + 2).xyz, EAnimUnpack(B + 2).xyz, Track.z);
+		S = Basis >= 0 ? S * lerp(1.0.xxx, Scale / EAnimRest[Ref + 2].xyz, Weight) : lerp(S, Scale, Weight);
+	}
+}
+
+// One thread owns an entire pose. Parents are visible to their children without
+// inter-group synchronization. The palette stays in component space for attachments.
+[numthreads(64, 1, 1)]
+void MainCS(uint3 Id : SV_DispatchThreadID)
+{
+	if (Id.x >= EAnimPoseCount) return;
+	uint First = Id.x * (4u + (EAnimJointCount + 3u) / 4u);
+	uint Staging = Id.x * EAnimJointCount * 3u;
+	float4 Base = EAnimInputs[First];
+	if (Base.z < 0)
+	{
+		[loop] for (uint I = 0; I < 3u * EAnimJointCount; I += 3u)
+		{
+			uint SourceRow = (uint)Base.x + I;
+			EAnimOut[Staging + I] = EAnimOverrides[SourceRow];
+			EAnimOut[Staging + I + 1] = float4(EAnimOverrides[SourceRow + 1].xyz, EAnimEpoch);
+			EAnimOut[Staging + I + 2] = float4(EAnimOverrides[SourceRow + 2].xyz, EAnimRevision);
+		}
+		return;
+	}
+	float4 Layer = EAnimInputs[First + 1];
+	float4 Goal = EAnimInputs[First + 2];
+	int4 Policy = (int4)EAnimInputs[First + 3];
+	[loop] for (uint Joint = 0; Joint < EAnimJointCount; ++Joint)
+	{
+		uint Row = Joint * 3u;
+		float4 Q = EAnimRest[Row];
+		float3 T = EAnimRest[Row + 1].xyz;
+		float3 S = EAnimRest[Row + 2].xyz;
+		int Parent = (int)EAnimRest[Row + 1].w;
+
+		EAnimTrack(Q, T, S, Row, Base, 1.0, -1, Policy.z != 0);
+		EAnimTrack(Q, T, S, Row, Layer, EAnimInputs[First + 4u + Joint / 4u][Joint % 4u], Policy.y, Policy.w != 0);
+
+		if (Parent >= 0)
+		{
+			uint P = Staging + (uint)Parent * 3u;
+			float4 ParentQ = EAnimOut[P];
+			float3 ParentScale = EAnimOut[P + 2].xyz;
+			T = EAnimOut[P + 1].xyz + EAnimRotate(ParentQ, ParentScale * T);
+			Q = normalize(EAnimMul(ParentQ, Q));
+			S *= ParentScale;
+		}
+		if ((int)Joint == Policy.x) T = lerp(T, Goal.xyz, Goal.w);
+		EAnimOut[Staging + Row] = Q;
+		EAnimOut[Staging + Row + 1] = float4(T, EAnimEpoch);
+		EAnimOut[Staging + Row + 2] = float4(S, EAnimRevision);
+	}
+}
