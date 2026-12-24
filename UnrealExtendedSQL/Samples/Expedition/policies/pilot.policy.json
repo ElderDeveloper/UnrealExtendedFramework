@@ -1,0 +1,90 @@
+{
+  "table": "pilot",
+  "version": 1,
+  "key": [
+    "id"
+  ],
+  "columns": [
+    "id",
+    "display_name",
+    "crew_id",
+    "profile",
+    "loadout"
+  ],
+  "audience": {
+    "kind": "owner",
+    "owner_column": "id",
+    "group_columns": {
+      "crew": "crew_id"
+    }
+  },
+  "column_audiences": {
+    "display_name": "everyone",
+    "crew_id": "everyone",
+    "profile": "everyone",
+    "loadout": "everyone"
+  },
+  "json_columns": [
+    "profile",
+    "loadout"
+  ],
+  "fields": [
+    {
+      "column": "profile",
+      "path": [
+        "stats",
+        "missions"
+      ],
+      "type": "number",
+      "audience": "crew"
+    },
+    {
+      "column": "profile",
+      "path": [
+        "stats",
+        "rank"
+      ],
+      "type": "string",
+      "audience": "crew"
+    },
+    {
+      "column": "profile",
+      "path": [
+        "preferences",
+        "color"
+      ],
+      "type": "string",
+      "audience": "owner"
+    },
+    {
+      "column": "loadout",
+      "path": [
+        "tools",
+        null,
+        "id"
+      ],
+      "type": "string",
+      "audience": "crew"
+    },
+    {
+      "column": "loadout",
+      "path": [
+        "tools",
+        null,
+        "level"
+      ],
+      "type": "number",
+      "audience": "owner"
+    },
+    {
+      "column": "loadout",
+      "path": [
+        "preferences",
+        "alerts"
+      ],
+      "type": "boolean",
+      "audience": "owner"
+    }
+  ],
+  "branch_limits": []
+}

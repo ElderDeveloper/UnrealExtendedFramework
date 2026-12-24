@@ -67,6 +67,9 @@ void ESQL::FPlay::Record(const FString& Name, double DurationMs, const FESQLResu
 void ESQL::FPlay::Describe(FESQLPlayInfo& Out) const
 {
 	Out.Source = Source;
+	Out.Profile = Profile;
+	Out.Instance = Instance;
+	Out.bReplica = bReplica;
 	Out.Catalog = Catalog;
 	Out.CatalogGeneration = Generation;
 	TMap<FString, FESQLQueryCost> Top;

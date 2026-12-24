@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "expedition",
+  "databases": {
+    "catalog": {
+      "storage": "image",
+      "tables": [
+        "mission",
+        "region"
+      ]
+    },
+    "world": {
+      "storage": "durable",
+      "tables": [
+        "pilot",
+        "progress",
+        "crew_state",
+        "audit_log"
+      ],
+      "attach": [
+        "catalog"
+      ]
+    }
+  },
+  "budgets": {
+    "max_rows": 200
+  }
+}

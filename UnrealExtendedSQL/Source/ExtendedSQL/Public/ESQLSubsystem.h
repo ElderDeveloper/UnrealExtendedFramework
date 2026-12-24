@@ -49,12 +49,16 @@ public:
 	static TSharedPtr<FESQLSession> FindOpenSession(UObject* Context, const FString& ProfileId);
 	FESQLResult CloseSession(const FString& ProfileId);
 #if WITH_EDITOR
+	/** Every session of this play instance, the replicas of a guest included. */
 	void GetPlaySessions(TArray<TSharedPtr<FESQLSession>>& Out) const;
+	/** Shows a session in the PIE inspector that does not belong to this subsystem. Its owner keeps it. */
+	void ShowPlaySession(const TSharedRef<FESQLSession>& Session, EESQLRole Role);
 #endif
 
 private:
 	friend class FESQLBundlesTest;
 	friend class FESQLSetupTest;
+	friend class FESQLWorldRowsTest;
 	struct FContractSource { FString Sql, Json; };
 	FESQLResult OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
 		const FString& ContentRoot, const FString& SaveRoot, bool bSwitch = false);
@@ -66,6 +70,9 @@ private:
 	TWeakObjectPtr<UWorld> BoundWorld;
 	FDelegateHandle UpdateHandle;
 	TMap<FString, TSharedPtr<FESQLSession>> Sessions;
+#if WITH_EDITOR
+	TArray<TWeakPtr<FESQLSession>> Shown;
+#endif
 	TSet<FString> Switching;
 	/** Worlds that were closed and not announced yet. One closed from inside its own update stays open until that update ends. */
 	TMap<FString, TWeakPtr<FESQLSession>> Closing;

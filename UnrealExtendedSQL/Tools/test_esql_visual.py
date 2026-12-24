@@ -1,8 +1,11 @@
 """Visual graph integration using the same typed candidate as the grid and named SQL."""
+from contextlib import closing
 from copy import deepcopy
+import sqlite3
 import unittest
 
 from esql_source import cell, compile_tree, decode, encoded, parse, read_tree
+from esql_visual import compile_design
 from test_esql import Workspace as _Fixture
 
 
@@ -197,6 +200,51 @@ INSERT INTO legacy VALUES (NULL,'Null identity');
         with self.assertRaisesRegex(ValueError, "changed"):
             self.call("visual_save", design=changed, expected_revision=stale["revision"])
         self.assertEqual(read_tree(self.src), before)
+
+    def test_blueprint_members_live_in_the_design(self):
+        design = missions()
+        design.update(node="Mission stars", row="FMissionStars")
+        design["columns"][0]["pin"] = "localized"
+        design["columns"][1].update(type="int32", nullable=True)
+        design["filters"][1]["default"] = 90
+        contract = self.call("visual_compile", design=design)["contract"]
+        self.assertEqual(("Mission stars", "FMissionStars", 1), (contract["node"], contract["row"], contract["version"]))
+        self.assertEqual(["text", "int32?", "int64?"], [c["type"] for c in contract["columns"]])
+        self.assertEqual(["localized", None, None], [c.get("pin") for c in contract["columns"]])
+        self.assertEqual([None, 90], [p.get("default") for p in contract["parameters"]])
+        for change, reason in ((dict(node=" "), "title"), (dict(row="Mission"), "struct name"), (dict(version=0), "version")):
+            self.assertRaisesRegex(ValueError, reason, self.call, "visual_compile", design=dict(design, **change))
+        for spec, reason in ((dict(pin="localized"), "cannot be a localized"), (dict(type="double"), "cannot become"),
+                             (dict(length=True), "needs a JSON column"), (dict(nullable=1), "flag")):
+            changed = deepcopy(design)
+            changed["columns"][1] = dict(id="out_02", alias="credits", column="reward", **spec)
+            self.assertRaisesRegex(ValueError, reason, self.call, "visual_compile", design=changed)
+
+    def test_a_raised_version_allows_a_breaking_change(self):
+        compiled = self.call("visual_compile", design=missions())
+        self.call("visual_save", design=compiled["design"], expected_revision=compiled["revision"])
+        narrow = missions()
+        narrow["columns"][1]["type"] = "int32"
+        self.assertRaisesRegex(ValueError, "Raise the version", self.call, "visual_compile", design=narrow)
+        text = missions()
+        text["columns"][0]["pin"] = "localized"
+        self.assertRaisesRegex(ValueError, "out_01 changed type", self.call, "visual_compile", design=text)
+        self.assertEqual("text", self.call("visual_compile", design=dict(text, version=2))["contract"]["columns"][0]["type"])
+        narrow["version"] = 2
+        compiled = self.call("visual_compile", design=narrow)
+        self.assertEqual(2, compiled["contract"]["version"])
+        self.call("visual_save", design=compiled["design"], expected_revision=compiled["revision"])
+        self.assertRaisesRegex(ValueError, "cannot go back", self.call, "visual_compile", design=missions())
+
+    def test_number_of_json_entries(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            tables = {"note": dict(database="main", fields={"body": dict(type="text", nullable=False)}, keys=["body"], targets=[["body"]], links=[])}
+            design = dict(id="lengths", table="note", columns=[dict(id="out_01", column="body", alias="entries", length=True)])
+            result = compile_design(design, tables)
+            self.assertEqual("int64?", result["contract"]["columns"][0]["type"])
+            db.execute("CREATE TABLE note(body TEXT)")
+            db.executemany("INSERT INTO note VALUES (?)", [("[1,2,3]",), ('{"a":1}',), ("broken",)])
+            self.assertEqual([(3,), (None,), (None,)], db.execute(result["sql"]).fetchall())
 
 
 del _Fixture

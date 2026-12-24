@@ -5,7 +5,7 @@ A Blueprint-only project can open a game-instance authority session with named q
 ## Build a bundle
 
 - `world.sql` contains the schema. Use DDL only for durable profiles. Use `seed.sql` for optional initial inserts. Memory bundles also support inserts in `world.sql`.
-- Keep managed seeds idempotent. The world preparation path reruns seeds after upgrades and profile imports. Begin each statement with `INSERT INTO` and name the conflict target, as in the [campaign seed](Samples/BlankSQL/Content/SQL/campaign/seed.sql).
+- Keep managed seeds idempotent. The world preparation path reruns seeds after upgrades and profile imports. Begin each statement with `INSERT INTO` and end it with an `ON CONFLICT` clause, which never changes an existing row, as in the [campaign seed](Samples/BlankSQL/Content/SQL/campaign/seed.sql).
 - Optional `profile.json` declares a format-1 profile. The ID must equal the directory name. Choose `memory` or `durable` for the `world` database and declare any resident or tracked tables and budgets. If omitted, the open node selects the storage mode.
 - `contracts.txt` lists all contract basenames, one per line. Blank lines and lines beginning with `#` are ignored. Each entry loads `<name>.sql` and `<name>.contract.json`. Use up to 256 unique names. A comment-only file allows profiles with no named queries or commands. Without the list, the original `query` pair and optional `command` pair load as before.
 - The contract JSON's `id` is the name callers use. Every contract must pass validation before the session becomes available. Missing pairs, duplicate IDs or a failed SQL preparation prevent startup.

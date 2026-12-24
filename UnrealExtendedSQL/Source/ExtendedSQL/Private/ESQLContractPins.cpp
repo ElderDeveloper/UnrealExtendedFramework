@@ -2,6 +2,9 @@
 
 #include "ESQLContractPins.h"
 
+#include "ESQLText.h"
+#include "Json/EFJsonLibrary.h"
+
 TMap<FString, FESQLValue> UESQLContractPins::EmptyInputs()
 {
 	return {};
@@ -118,4 +121,28 @@ void UESQLContractPins::ReadBytes(const TArray<FESQLRecord>& Rows, const FString
 	FESQLBytes& Value, TArray<FESQLBytes>& Values, bool& bNull, TArray<bool>& Nulls)
 {
 	ReadColumn(Rows, Id, Value, Values, bNull, Nulls, [](const FESQLValue& Cell){ return FESQLBytes(Cell.BlobValue); });
+}
+
+void UESQLContractPins::ReadLocalized(const TArray<FESQLRecord>& Rows, const FString& Id,
+	FText& Value, TArray<FText>& Values, bool& bNull, TArray<bool>& Nulls)
+{
+	ReadColumn(Rows, Id, Value, Values, bNull, Nulls, [](const FESQLValue& Cell)
+	{
+		FText Text;
+		UESQLText::ReadSQLText(Cell, Text);
+		return Text;
+	});
+}
+
+void UESQLContractPins::ReadJson(const TArray<FESQLRecord>& Rows, const FString& Id,
+	FEFJsonValue& Value, TArray<FEFJsonValue>& Values, bool& bNull, TArray<bool>& Nulls)
+{
+	ReadColumn(Rows, Id, Value, Values, bNull, Nulls, [](const FESQLValue& Cell)
+	{
+		// The parser takes only an object or an array at the root.
+		FEFJsonValue List;
+		const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+		return UEFJsonLibrary::ParseJsonValue(TEXT("[") + Cell.TextValue + TEXT("]"), List) && List.IsValid() &&
+			List.Value->TryGetArray(Items) && Items->Num() == 1 ? FEFJsonValue((*Items)[0]) : FEFJsonValue();
+	});
 }

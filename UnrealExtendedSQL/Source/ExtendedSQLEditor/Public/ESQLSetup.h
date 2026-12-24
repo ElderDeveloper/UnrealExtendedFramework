@@ -15,6 +15,9 @@ struct EXTENDEDSQLEDITOR_API FESQLSetupResult
 	FString SourceDirectory;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
 	TArray<FString> Files;
+	/** What a SQLite file holds that a project cannot take over. */
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
+	TArray<FString> Notes;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
 	FString Instructions;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
@@ -29,8 +32,11 @@ class EXTENDEDSQLEDITOR_API UESQLSetupLibrary final : public UBlueprintFunctionL
 {
 	GENERATED_BODY()
 public:
-	/** With Preview enabled this validates the example without creating source files or changing project settings. */
+	/** With Preview enabled this validates the project without creating source files or changing project settings.
+	 * A first table makes a project with that one empty table instead of the example.
+	 * A SQLite file makes a project with all its tables and rows. The file stays as it is. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Project", meta=(DisplayName="Set Up SQL Project"))
 	static bool SetupSQLProject(const FString& ProfileId, FESQLSetupResult& Result, FString& Error,
-		bool bDurable = true, bool bConfigurePackaging = true, bool bPreview = true);
+		bool bDurable = true, bool bConfigurePackaging = true, bool bPreview = true,
+		const FString& FirstTable = TEXT(""), const FString& DatabaseFile = TEXT(""));
 };

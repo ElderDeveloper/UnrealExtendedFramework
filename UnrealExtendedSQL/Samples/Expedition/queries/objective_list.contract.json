@@ -1,0 +1,45 @@
+{
+  "id": "objective_list",
+  "version": 1,
+  "mode": "read",
+  "cardinality": "many",
+  "budget": {
+    "class": "interaction",
+    "max_rows": 100
+  },
+  "parameters": [
+    {
+      "id": "in_01",
+      "name": "mission_id",
+      "type": "text",
+      "default": "beacon"
+    }
+  ],
+  "columns": [
+    {
+      "id": "out_01",
+      "alias": "mission_id",
+      "type": "text"
+    },
+    {
+      "id": "out_02",
+      "alias": "objective_index",
+      "type": "int64"
+    },
+    {
+      "id": "out_03",
+      "alias": "kind",
+      "type": "text?"
+    },
+    {
+      "id": "out_04",
+      "alias": "target",
+      "type": "text?"
+    },
+    {
+      "id": "out_05",
+      "alias": "required_count",
+      "type": "int64?"
+    }
+  ]
+}

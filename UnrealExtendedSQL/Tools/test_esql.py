@@ -38,7 +38,8 @@ class Workspace(unittest.TestCase):
         self.addCleanup(lambda: beside(self.src, ".pending").unlink(missing_ok=True))
 
     def call(self, action, **kw):
-        return execute(action, self.src, self.work, kw)
+        result = execute(action, self.src, self.work, kw)
+        return result() if callable(result) else result
 
     def edit(self, **kwargs):
         return self.call("edit", **dict({"table": "mission", "key": [cell("beacon")],

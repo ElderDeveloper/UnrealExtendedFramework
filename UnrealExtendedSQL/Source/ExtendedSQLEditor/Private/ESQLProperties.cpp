@@ -34,39 +34,6 @@ namespace ESQL::Properties
 			return FSoftClassPath(Path).ResolveClass();
 		}
 
-		TArray<FChoice> Names(const FJsonObject& Spec)
-		{
-			TArray<FChoice> Result;
-			if (Read(Spec, TEXT("type")) == TEXT("enum"))
-			{
-				const FString Path = Read(Spec, TEXT("enum"));
-				if (!FPackageName::IsValidObjectPath(Path)) return Result;
-				const auto* Enum = FindObject<UEnum>(nullptr, *Path);
-				if (!Enum) return Result;
-				for (int32 I = 0; I < Enum->NumEnums(); ++I)
-				{
-					const FString Name = Enum->GetNameStringByIndex(I);
-					if (Enum->HasMetaData(TEXT("Hidden"), I) ||
-						(I == Enum->NumEnums() - 1 && Name.EndsWith(TEXT("_MAX")))) continue;
-					Result.Add(FChoice{Name, Name + TEXT("  |  ") + Enum->GetDisplayNameTextByIndex(I).ToString(), {}, false});
-				}
-			}
-			else
-			{
-				const FString Root = Read(Spec, TEXT("root"));
-				FGameplayTagContainer All;
-				UGameplayTagsManager::Get().RequestAllGameplayTags(All, true);
-				for (const FGameplayTag& Tag : All)
-				{
-					const FString Name = Tag.ToString();
-					if (Root.IsEmpty() || Exact(Root, Name) || Name.StartsWith(Root + TEXT("."), ESearchCase::CaseSensitive))
-						Result.Add(FChoice{Name, Name, {}, false});
-				}
-				Result.Sort([](const FChoice& A, const FChoice& B) { return A.Value < B.Value; });
-			}
-			return Result;
-		}
-
 		bool ValidPath(const FString& Path, bool bClass, const UClass* Required, TSet<FName>* Packages)
 		{
 			if (!Required || !FPackageName::IsValidObjectPath(Path)) return false;
@@ -136,6 +103,60 @@ namespace ESQL::Properties
 			}
 			return true;
 		}
+	}
+
+	TArray<FChoice> Names(const FJsonObject& Spec)
+	{
+		TArray<FChoice> Result;
+		if (Read(Spec, TEXT("type")) == TEXT("enum"))
+		{
+			const FString Path = Read(Spec, TEXT("enum"));
+			if (!FPackageName::IsValidObjectPath(Path)) return Result;
+			const auto* Enum = FindObject<UEnum>(nullptr, *Path);
+			if (!Enum) return Result;
+			for (int32 I = 0; I < Enum->NumEnums(); ++I)
+			{
+				const FString Name = Enum->GetNameStringByIndex(I);
+				if (Enum->HasMetaData(TEXT("Hidden"), I) ||
+					(I == Enum->NumEnums() - 1 && Name.EndsWith(TEXT("_MAX")))) continue;
+				Result.Add(FChoice{Name, Name + TEXT("  |  ") + Enum->GetDisplayNameTextByIndex(I).ToString(), {}, false});
+			}
+		}
+		else
+		{
+			const FString Root = Read(Spec, TEXT("root"));
+			FGameplayTagContainer All;
+			UGameplayTagsManager::Get().RequestAllGameplayTags(All, true);
+			for (const FGameplayTag& Tag : All)
+			{
+				const FString Name = Tag.ToString();
+				if (Root.IsEmpty() || Exact(Root, Name) || Name.StartsWith(Root + TEXT("."), ESearchCase::CaseSensitive))
+					Result.Add(FChoice{Name, Name, {}, false});
+			}
+			Result.Sort([](const FChoice& A, const FChoice& B) { return A.Value < B.Value; });
+		}
+		return Result;
+	}
+
+	bool HoldsPath(const FJsonObject& Spec, const FString& Path)
+	{
+		const UClass* Required = BoundClass(Spec);
+		return Required && ValidPath(Path, Read(Spec, TEXT("type")) == TEXT("class"), Required, nullptr);
+	}
+
+	TSharedRef<SWidget> PathPicker(const FJsonObject& Spec, const FString& Path, bool bOptional, TFunction<void(const TOptional<FString>&)> Set)
+	{
+		UClass* Required = BoundClass(Spec);
+		if (!Required) return Message(TEXT("Unknown Unreal class in column metadata."));
+		const bool bValid = HoldsPath(Spec, Path);
+		if (Read(Spec, TEXT("type")) == TEXT("class"))
+			return SNew(SClassPropertyEntryBox).MetaClass(Required).AllowNone(bOptional)
+				.SelectedClass_Lambda([bValid, Path]() -> const UClass* { return bValid ? FSoftClassPath(Path).ResolveClass() : nullptr; })
+				.OnSetClass_Lambda([Set](const UClass* Chosen) { Set(Chosen ? TOptional<FString>(Chosen->GetPathName()) : TOptional<FString>()); });
+		return SNew(SObjectPropertyEntryBox).AllowedClass(Required).AllowClear(bOptional)
+			.DisplayThumbnail(true).ThumbnailPool(UThumbnailManager::Get().GetSharedThumbnailPool())
+			.ObjectPath(bValid ? Path : FString())
+			.OnObjectChanged_Lambda([Set](const FAssetData& Data) { Set(Data.IsValid() ? TOptional<FString>(Data.GetObjectPathString()) : TOptional<FString>()); });
 	}
 }
 
@@ -270,24 +291,9 @@ TSharedPtr<SWidget> ESQL::MakePropertyEditor(const FESQLWorkbench& Workbench, co
 		return Box;
 	}
 
-	UClass* Required = BoundClass(*Spec);
-	if (!Required) return Message(TEXT("Unknown Unreal class in column metadata."));
-	const bool bClass = Type == TEXT("class");
-	const bool bValid = !bNull && ValidPath(Value, bClass, Required, nullptr);
-	if (!bNull) Box->AddSlot().AutoHeight()[Message(bValid ? Value : TEXT("Missing or incompatible — ") + Value)];
-	if (bClass)
-	{
-		Box->AddSlot().AutoHeight()[SNew(SClassPropertyEntryBox).MetaClass(Required).AllowNone(bOptional)
-			.SelectedClass_Lambda([bValid, Value]() -> const UClass* { return bValid ? FSoftClassPath(Value).ResolveClass() : nullptr; })
-			.OnSetClass_Lambda([Apply](const UClass* Chosen)
-				{ Apply(Chosen ? MakeCell(Chosen->GetPathName()) : MakeCell({}, true)); })];
-	}
-	else
-	{
-		Box->AddSlot().AutoHeight()[SNew(SObjectPropertyEntryBox).AllowedClass(Required).AllowClear(bOptional)
-			.DisplayThumbnail(true).ThumbnailPool(UThumbnailManager::Get().GetSharedThumbnailPool())
-			.ObjectPath(bValid ? Value : FString()).OnObjectChanged_Lambda([Apply](const FAssetData& Data)
-				{ Apply(Data.IsValid() ? MakeCell(Data.GetObjectPathString()) : MakeCell({}, true)); })];
-	}
+	if (!BoundClass(*Spec)) return Message(TEXT("Unknown Unreal class in column metadata."));
+	if (!bNull) Box->AddSlot().AutoHeight()[Message(HoldsPath(*Spec, Value) ? Value : TEXT("Missing or incompatible — ") + Value)];
+	Box->AddSlot().AutoHeight()[PathPicker(*Spec, bNull ? FString() : Value, bOptional,
+		[Apply](const TOptional<FString>& Path) { Apply(Path ? MakeCell(*Path) : MakeCell({}, true)); })];
 	return Box;
 }

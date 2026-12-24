@@ -1,0 +1,38 @@
+{
+  "id": "mission_json",
+  "version": 1,
+  "mode": "read",
+  "cardinality": "many",
+  "budget": {
+    "class": "interaction",
+    "max_rows": 100
+  },
+  "parameters": [],
+  "columns": [
+    {
+      "id": "out_01",
+      "alias": "id",
+      "type": "text"
+    },
+    {
+      "id": "out_02",
+      "alias": "time_limit_sec",
+      "type": "int64"
+    },
+    {
+      "id": "out_03",
+      "alias": "optional",
+      "type": "bool"
+    },
+    {
+      "id": "out_04",
+      "alias": "objective_count",
+      "type": "int64"
+    },
+    {
+      "id": "out_05",
+      "alias": "reward_count",
+      "type": "int64"
+    }
+  ]
+}

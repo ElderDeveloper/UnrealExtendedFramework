@@ -44,6 +44,9 @@ private:
 	FString ProfileId;
 	UPROPERTY()
 	FString ContractId;
+	/** The title that the contract gave when the node was placed. */
+	UPROPERTY()
+	FString Title;
 	/** Serialized pin schema keeps existing links inspectable after deletion or incompatible changes. */
 	UPROPERTY()
 	FString Declaration;

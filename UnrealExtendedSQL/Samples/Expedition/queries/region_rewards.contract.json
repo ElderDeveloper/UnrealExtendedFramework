@@ -1,0 +1,28 @@
+{
+  "id": "region_rewards",
+  "version": 1,
+  "mode": "read",
+  "cardinality": "many",
+  "budget": {
+    "class": "interaction",
+    "max_rows": 100
+  },
+  "parameters": [],
+  "columns": [
+    {
+      "id": "out_01",
+      "alias": "region",
+      "type": "text"
+    },
+    {
+      "id": "out_02",
+      "alias": "missions",
+      "type": "int64"
+    },
+    {
+      "id": "out_03",
+      "alias": "total_reward",
+      "type": "int64"
+    }
+  ]
+}

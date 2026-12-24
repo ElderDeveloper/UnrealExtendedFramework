@@ -1,0 +1,12 @@
+[
+ {"list": true, "shot": "narrow-data"},
+ {"click": "left", "list": true, "shot": "narrow-explorer"},
+ {"click": "open:pilot", "list": true, "shot": "narrow-table"},
+ {"click": "tab:schema", "list": true, "shot": "narrow-schema"},
+ {"click": "tab:query", "wait": 600, "list": true, "shot": "narrow-query"},
+ {"click": "tab:bp", "list": true, "shot": "narrow-blueprint"},
+ {"click": "tab:net", "list": true, "shot": "narrow-replication"},
+ {"click": "tab:sync", "list": true, "shot": "narrow-changes"},
+ {"click": "tab:migration", "list": true, "shot": "narrow-migrations"},
+ {"click": "tab:pie", "list": true, "shot": "narrow-pie"}
+]

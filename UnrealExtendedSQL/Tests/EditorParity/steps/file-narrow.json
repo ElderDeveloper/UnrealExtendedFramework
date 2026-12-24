@@ -1,0 +1,16 @@
+[
+ {"click": "openFile", "file": "shop.db", "list": true, "shot": "file-narrow-data"},
+ {"click": "left", "list": true, "shot": "file-narrow-explorer"},
+ {"click": "fileTable:0", "list": true},
+ {"click": "right", "list": true},
+ {"click": "right", "list": true},
+ {"click": "row:1", "list": true},
+ {"click": "dbRowEdit", "list": true, "shot": "file-narrow-row"},
+ {"click": "dismiss"},
+ {"click": "tab:schema", "list": true, "shot": "file-narrow-schema"},
+ {"click": "dbSchemaNew", "list": true, "shot": "file-narrow-new"},
+ {"click": "dismiss"},
+ {"click": "tab:query", "wait": 1200, "list": true, "shot": "file-narrow-query"},
+ {"click": "tab:net", "list": true, "shot": "file-narrow-needs"},
+ {"click": "endFile", "list": true}
+]

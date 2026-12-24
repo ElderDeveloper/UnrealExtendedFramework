@@ -9,7 +9,7 @@ import re
 import sqlite3
 import unittest
 
-from esql_source import compile_tree, encoded
+from esql_source import build, cell, decode, encoded
 from esql_visual import compile_design, relations
 
 TABLES = {
@@ -63,25 +63,25 @@ def aggregate(function, values):
 
 def evaluate(design, data, params):
     """The meaning of the graph as the workbench describes it, from Python rows alone."""
-    join = design.get("join")
+    joins = [dict(design["join"], side="right")] if design.get("join") else []
+    joins += design.get("joins", [])
     side = lambda spec: spec.get("side", "left")
     pick = lambda pair, spec: None if pair[side(spec)] is None else pair[side(spec)][spec["column"]]
     conditions = design.get("filters", [])
-    pairs = []
-    for left in data[design["table"]]:
-        if not join:
-            pairs.append(dict(left=left, right=None))
-            continue
-        matched = False
-        for right in data[join["table"]]:
-            both = dict(left=left, right=right)
-            keys = all(left[p["left"]] is not None and left[p["left"]] == right[p["right"]] for p in join["pairs"])
-            if keys and all(holds(pick(both, c), c["op"], params.get(c.get("name"))) for c in conditions if c.get("on")):
-                pairs.append(both)
-                matched = True
-        if not matched and join["kind"] == "LEFT":
-            pairs.append(dict(left=left, right=None))
-    pairs = [p for p in pairs if all(holds(pick(p, c), c["op"], params.get(c.get("name"))) for c in conditions if not c.get("on"))]
+    fits = lambda pair, c: holds(pick(pair, c), c["op"], decode(c["value"]) if "value" in c else params.get(c.get("name")))
+    pairs = [dict(left=left) for left in data[design["table"]]]
+    for join in joins:
+        # A condition on the first table belongs to the first join, every other one to the join of its table.
+        own = [c for c in conditions if c.get("on") and side(c) in (join["side"], "left" if join["side"] == "right" else "")]
+        found = []
+        for pair in pairs:
+            start = pair[join.get("from", "left")]
+            near = [dict(pair, **{join["side"]: row}) for row in data[join["table"]]
+                    if start is not None and all(start[p["left"]] is not None and start[p["left"]] == row[p["right"]] for p in join["pairs"])]
+            near = [n for n in near if all(fits(n, c) for c in own)]
+            found += near or ([dict(pair, **{join["side"]: None})] if join["kind"] == "LEFT" else [])
+        pairs = found
+    pairs = [p for p in pairs if all(fits(p, c) for c in conditions if not c.get("on"))]
     shown = [c for c in design["columns"] if not c.get("hidden")]
     if not any(c.get("aggregate") for c in shown):
         return [[pick(p, c) for c in shown] for p in pairs]
@@ -117,6 +117,13 @@ class VisualModel(unittest.TestCase):
             if names:
                 sides["right"] = other
                 design["join"] = dict(table=other, kind=r.choice(["LEFT", "INNER"]), pairs=[dict(left=names[0], right=names[1])])
+        for name in "cd" if "join" in design and r.random() < .5 else "":
+            start = r.choice(list(sides))
+            other = r.choice(["tag", "owned"]) if sides[start] == "item" else "item"
+            names = ("id", "item_id") if sides[start] == "item" else ("item_id", "id")
+            design.setdefault("joins", []).append({"side": name, "from": start, "table": other, "kind": r.choice(["LEFT", "INNER"]),
+                                                   "pairs": [dict(left=names[0], right=names[1])]})
+            sides[name] = other
         serial, params = 0, {}
         grouped = r.random() < .5
         for _ in range(r.randint(1, 5)):
@@ -133,7 +140,8 @@ class VisualModel(unittest.TestCase):
                                           aggregate=function, hidden=r.random() < .15))
         if all(c["hidden"] for c in design["columns"]):
             design["columns"][0]["hidden"] = False
-        fixed = {p["left"] for p in design.get("join", {}).get("pairs", [])}, {p["right"] for p in design.get("join", {}).get("pairs", [])}
+        keys = {j.get("side", "right"): j["pairs"][0]["right"] for j in [design.get("join"), *design.get("joins", [])] if j}
+        keys["left"] = design["join"]["pairs"][0]["left"] if "join" in design else ""
         for _ in range(r.randint(0, 3)):
             serial += 1
             side = r.choice(list(sides))
@@ -141,12 +149,18 @@ class VisualModel(unittest.TestCase):
             text = TABLES[sides[side]][1][column].startswith("TEXT")
             op = r.choice(["=", "!=", "<", "<=", ">", ">=", "IS NULL", "IS NOT NULL"] + ["LIKE"] * text)
             on = "right" in sides and r.random() < .5
-            if on and op == "=" and column in fixed[side == "right"]:
+            if on and op == "=" and column == keys[side]:
                 on = False
-            item = dict(id=f"in_{serial}", side=side, column=column, op=op, name=f"p{serial}", on=on)
+            item = dict(id=f"in_{serial}", side=side, column=column, op=op, on=on)
             design["filters"].append(item)
-            if not op.startswith("IS "):
-                params[item["name"]] = self.random_value(r, sides[side], column)
+            if op.startswith("IS "):
+                continue
+            value = self.random_value(r, sides[side], column)
+            if r.random() < .4:
+                item["value"] = cell(value)
+            else:
+                item["name"] = f"p{serial}"
+                params[item["name"]] = value
         visible = [c for c in design["columns"] if not c["hidden"]]
         for c in r.sample(visible, r.randint(0, len(visible))):
             design["order"].append(dict(id=c["id"], direction=r.choice(["ASC", "DESC"])))
@@ -162,8 +176,7 @@ class VisualModel(unittest.TestCase):
             fields = ",".join(f"{n} {t}" for n, t in columns.items())
             link = ",FOREIGN KEY(item_id) REFERENCES item(id)" if table == "tag" else ""
             files[f"schema/{table}.sql"] = f"CREATE TABLE {table}({fields},PRIMARY KEY({','.join(keys)}){link}) STRICT;\n"
-        state, _, _ = compile_tree(files)
-        tables = relations(state, files)
+        tables = relations(build(files).state, files)
         checked = rows_seen = 0
         for round_ in range(12 * scale):
             data = {t: [] for t in TABLES}

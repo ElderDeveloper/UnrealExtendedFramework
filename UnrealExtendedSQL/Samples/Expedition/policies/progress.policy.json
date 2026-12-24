@@ -1,0 +1,26 @@
+{
+  "table": "progress",
+  "version": 1,
+  "key": [
+    "pilot_id",
+    "mission_id"
+  ],
+  "columns": [
+    "pilot_id",
+    "mission_id",
+    "stars"
+  ],
+  "audience": {
+    "kind": "owner",
+    "owner_column": "pilot_id",
+    "group_columns": {
+      "crew": "$owner"
+    }
+  },
+  "column_audiences": {
+    "stars": "everyone"
+  },
+  "json_columns": [],
+  "fields": [],
+  "branch_limits": []
+}

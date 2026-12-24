@@ -8,7 +8,9 @@ import tempfile
 import time
 import uuid
 
-from esql_source import digest, encoded, manifest, name, parse, read_tree, require, snapshot, source_text, validate
+import esql_cache as cache
+from esql_cache import manifest, tree
+from esql_source import digest, encoded, name, parse, read_tree, require, snapshot, source_text, validate
 
 DB_FILES = ("work.db", "work.db-wal", "work.db-shm", "work.db-journal")
 BASE = "base/state.json"
@@ -128,22 +130,39 @@ def require_settled(source, work=None):
     require(owner == work or not (owner / RECORD).exists(), f"Recover the interrupted publication in {owner} first")
 
 
-class HeldFiles(dict):
-    def __init__(self):
-        super().__init__()
-        self.handles = {}
+class HeldFiles:
+    """The working database and its sidecars, closed for every other program. Their content is read when somebody needs it."""
+
+    def __init__(self, work):
+        self.work, self.handles, self.content, self.prints = work, {}, {}, {}
+
+    def __getitem__(self, entry):
+        if entry not in self.content:
+            handle = self.handles.get(entry)
+            if handle:
+                handle.seek(0)
+            self.content[entry] = handle.read() if handle else None
+        return self.content[entry]
+
+    def __setitem__(self, entry, data):
+        self.content[entry], self.prints[entry] = data, fingerprint(data)
+
+    def fingerprints(self):
+        for entry in DB_FILES:
+            if entry not in self.prints:
+                handle = self.handles.get(entry)
+                self.prints[entry] = cache.held(self.work / entry, handle, lambda: fingerprint(self[entry])) if handle else None
+        return dict(self.prints)
 
 
 @contextmanager
 def hold_database(work):
     with ExitStack() as handles:
-        data = HeldFiles()
+        data = HeldFiles(work)
         for entry in DB_FILES:
             path = work / entry
-            data[entry] = None
             if path.exists():
                 data.handles[entry] = handles.enter_context(lock_file(path))
-                data[entry] = data.handles[entry].read()
         yield data
 
 
@@ -152,8 +171,8 @@ def fingerprint(data):
 
 
 def inspect(data, recovered=None, base=None):
-    require(data["work.db"], "Missing working database")
-    hashes = {k: fingerprint(v) for k, v in data.items()}
+    hashes = data.fingerprints()
+    require(hashes["work.db"], "Missing working database")
     require(recovered is None or hashes == recovered["files"], "Working database or sidecars changed after recovery")
     if base and hashes == {**dict.fromkeys(DB_FILES), "work.db": base.get("image")}:
         return base["state"]  # Byte for byte what the last publication wrote, with its state beside it.
@@ -164,37 +183,46 @@ def inspect(data, recovered=None, base=None):
             require(candidate.is_absolute(), "Expected absolute path for the private snapshot")
             write_new(path, candidate.read_bytes())
         else:
-            for entry, payload in data.items():
-                if payload is not None:
-                    write_new(temp / entry, payload)
+            for entry in DB_FILES:
+                if data[entry] is not None:
+                    write_new(temp / entry, data[entry])
         with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, isolation_level=None, timeout=0)) as db:
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA locking_mode=EXCLUSIVE")
             db.execute("SELECT count(*) FROM sqlite_schema").fetchone()  # Roll back a hot journal on the copy.
             require(db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] == "delete", "Cannot checkpoint private copy")
             validate(db)
-            return snapshot(db)
+            state = snapshot(db)
+    for table, info in state["tables"].items():  # The file itself does not tell which database a table belongs to.
+        known = base["state"]["tables"].get(table, {}) if base else {}
+        info.update({k: known[k] for k in ("storage", "seeded") if k in known})
+    return state
 
 
 def read(path):
+    if not os.path.lexists(path):
+        return None
     require(path.resolve() == path, f"Refusing a linked path {path}")
     return path.read_bytes() if path.exists() else None
 
 
+# Every kind of source file that a publication may write or delete. The part between belongs to one table or query.
+WRITTEN = {"queries": (".contract.json", ".sql"), "commands": (".contract.json", ".sql"), "views": (".sql",),
+           "policies": (".policy.json",), "migrations": (".sql",), "columns": (".json",),
+           "rows": (".rows.sql",), "seeds": (".rows.sql",), "schema": (".generated.sql", ".sql")}
+
+
 def tracked_path(rel):
+    """True for a source file, False for a file of the workspace. Never trust a path from a draft or a record."""
     if rel == "profile.json":
         return True
-    if rel.startswith("queries/"):
-        for suffix in (".sql", ".contract.json"):
-            if rel.endswith(suffix):
-                name(rel[len("queries/"):-len(suffix)])
-                return True
-        raise ValueError("Invalid generated query path")
-    for prefix, suffix in (("rows/", ".rows.sql"), ("schema/", ".generated.sql"), ("columns/", ".json")):
-        if rel.startswith(prefix):
-            require(rel.endswith(suffix), "Invalid publication target")
-            name(rel[len(prefix):-len(suffix)])
-            return True
+    folder, _, title = rel.partition("/")
+    if folder in WRITTEN:
+        ending = next((e for e in WRITTEN[folder] if title.endswith(e)), None)
+        require(ending, f"Invalid publication target {rel}")
+        identity = title[:-len(ending)]
+        name(identity[5:] if folder == "migrations" and identity[:4].isdigit() and identity[4:5] == "_" else identity)
+        return True
     require(rel in (*DB_FILES, BASE, DRAFT), "Unknown publication target")
     return False
 
@@ -241,12 +269,12 @@ def recover(source, work, req, database, after_replace=None):
     paths = [c["path"] for c in changes]
     require(len(set(paths)) == len(changes) and paths[-1] == BASE, "Incomplete publication record")
     checkout(source, paths, req)
-    tree = manifest(read_tree(source))["files"]
-    tracked = {p: h for p, h in tree.items() if p not in paths}
+    now = manifest(tree(source))["files"]
+    tracked = {p: h for p, h in now.items() if p not in paths}
     require(tracked == record["unchanged"], "An unrelated source file changed during publication")
     for entry in DB_FILES:
         if entry not in paths:
-            require(fingerprint(database[entry]) == record["database"][entry], f"Unexpected change in {entry}")
+            require(database.fingerprints()[entry] == record["database"][entry], f"Unexpected change in {entry}")
     if DRAFT not in paths:
         require(fingerprint(read(work / DRAFT)) == record["draft"], "An unrelated draft changed")
 
@@ -256,7 +284,7 @@ def recover(source, work, req, database, after_replace=None):
     for index, item in enumerate(changes):
         rel = item["path"]
         dest = destination(source, work, rel)
-        current = fingerprint(database[rel] if rel in DB_FILES else read(dest))
+        current = database.fingerprints()[rel] if rel in DB_FILES else fingerprint(read(dest))
         require(current in (item["old"], item["new"]), f"Unknown destination hash for {dest}")
         values = {}
         for kind in ("old", "new"):
@@ -287,7 +315,7 @@ def recover(source, work, req, database, after_replace=None):
             else:
                 actual = fingerprint(read(path))
             require(actual == wanted, f"Changed during publication {path}")
-        require(manifest(read_tree(source))["revision"] == record["revision"], "Published source revision differs")
+        require(manifest(tree(source))["revision"] == record["revision"], "Published source revision differs")
 
     published = any(map(tracked_path, paths))
     if published:
@@ -321,6 +349,7 @@ def publish(source, work, req, files, database, updates, revision, after_replace
     for rel, data in originals.items():
         if tracked_path(rel):
             require(source_text(data) == files.get(rel), f"Tracked source changed during review: {rel}")
+    # This once every file is read, however unchanged it looks.
     require(read_tree(source) == files, "Tracked source changed during review")
     updates = {rel: payload for rel, payload in updates.items() if payload != originals[rel]}
     if not updates:
@@ -331,7 +360,7 @@ def publish(source, work, req, files, database, updates, revision, after_replace
     checkout(source, updates, req)
     unchanged = {p: h for p, h in manifest(files)["files"].items() if p not in updates}
     record = dict(format=1, txn=uuid.uuid4().hex, root=str(source), revision=revision, unchanged=unchanged,
-                  database={k: fingerprint(v) for k, v in database.items()},
+                  database=database.fingerprints(),
                   draft=fingerprint(read(work / DRAFT)), changes=[])
     folder = staged(work, record["txn"], 0, "old").parent
     # Without a record nothing is pending, so stages of an attempt that failed before it wrote one are of no use.

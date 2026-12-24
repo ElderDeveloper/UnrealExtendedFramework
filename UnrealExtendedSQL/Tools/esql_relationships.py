@@ -2,7 +2,8 @@
 import re
 
 from esql_json import document
-from esql_source import decode, parse, require
+from esql_schema import managed
+from esql_source import decode, described, require
 
 
 def steps(path):
@@ -97,7 +98,7 @@ def validate(state, files, extra=(), visitor=None):
     tables = state["tables"]
     rules = []
     for table in tables:
-        items = parse(files.get(f"columns/{table}.json", "{}")).get("relationships", [])
+        items = described(files, table).get("relationships", [])
         require(type(items) is list, f"{table}: expected a list of relationships")
         for item in items:
             require(type(item) is dict and "table" not in item, f"{table}: invalid relationship declaration")
@@ -146,7 +147,7 @@ def validate(state, files, extra=(), visitor=None):
             for value, where in references(decode(row[pos]), path, optional, f"{label(node)}.{column}"):
                 require(value in allowed, f"{where}: missing {label((target, value))}")
                 if visitor:
-                    visitor(target, value, where)
+                    visitor(target, value, where, bool(path))
                 if group:
                     graph["edges"][node].append((target, value))
                 count += 1
@@ -154,3 +155,13 @@ def validate(state, files, extra=(), visitor=None):
         check_graph(group, graph)
     return dict(rules=len(rules), graphs=len(graphs), references=count)
 
+
+def do_relationships(s):
+    """The references between tables count too. The compile has checked them already."""
+    result = validate(s.state, s.files, s.req.get("rules", []))
+    for table, info in s.state["tables"].items():
+        for ref in (managed(s.files, table) or {}).get("references", []):
+            places = [info["columns"].index(column) for column in ref["columns"]]
+            result["rules"] += 1
+            result["references"] += sum(all(row[i]["type"] != "null" for i in places) for row in info["rows"])
+    return result

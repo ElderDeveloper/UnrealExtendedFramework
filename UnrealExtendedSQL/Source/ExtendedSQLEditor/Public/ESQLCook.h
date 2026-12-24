@@ -48,4 +48,16 @@ public:
 	/** Build, opt in to automatic refresh and save per-profile UFS staging rules in project settings. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Cooking")
 	static bool ConfigureSQLCatalogStaging(TArray<FString>& Notes, FString& Error);
+
+	/** Refresh the generated files of one configured profile. Other profiles, and faults in them, play no part. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL|Cooking")
+	static bool BuildSQLCatalog(const FString& SourceDirectory, TArray<FString>& Notes, FString& Error);
+
+	/** True when cooking builds this profile and packaging takes its catalog along. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Cooking")
+	static bool IsSQLProjectConfigured(const FString& SourceDirectory);
+
+	/** Add a profile to the cooking settings and configure its staging. The settings stay as they were when that fails. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL|Cooking")
+	static bool AddSQLProject(const FString& SourceDirectory, TArray<FString>& Notes, FString& Error);
 };

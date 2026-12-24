@@ -1,0 +1,3 @@
+id,title,region,reward,difficulty,repeatable,objectives,rewards,time_limit_sec,optional,icon
+beacon,Light the beacon,nowhere,120,Standard,1,"[{""kind"":""activate"",""target"":""beacon"",""count"":1}]","[{""item"":""alloy"",""amount"":2}]",180,0,beacon
+relay,"Mend the ""relay""; twice",dusk,-5,Easy,1,"[{""kind"":""repair"",""target"":""relay"",""count"":2}]","[{""item"":""crystal"",""amount"":3}]",210,1,net

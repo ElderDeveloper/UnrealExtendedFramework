@@ -1,0 +1,6 @@
+id;title;region;reward;difficulty;repeatable;objectives;rewards;time_limit_sec;optional;icon
+beacon;Light the beacon;dusk;120;Standard;1;"[{""kind"":""activate"",""target"":""beacon"",""count"":1}]";"[{""item"":""alloy"",""amount"":2}]";180;0;beacon
+relay;"Mend the ""relay""; twice";dusk;80;Easy;1;"[{""kind"":""repair"",""target"":""relay"",""count"":2}]";"[{""item"":""crystal"",""amount"":3}]";210;1;net
+summit;Crown of fire;ember;500;Elite;0;"[{""kind"":""collect"",""target"":""summit"",""count"":1}]";"[{""item"":""crystal"",""amount"":5}]";270;1;peak
+survey;Survey the ice;frost;205;Hard;0;"[{""kind"":""survey"",""target"":""survey"",""count"":3}]";"[{""item"":""alloy"",""amount"":4}]";240;0;ice
+zenith;Reach the zenith;dusk;120;Standard;1;"[{""kind"":""activate"",""target"":""beacon"",""count"":1}]";"[{""item"":""alloy"",""amount"":2}]";180;0;beacon

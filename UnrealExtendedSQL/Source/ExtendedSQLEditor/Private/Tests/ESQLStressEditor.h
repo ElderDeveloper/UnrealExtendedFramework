@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ESQLToolHost.h"
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -66,9 +67,12 @@ namespace ESQL::Stress
 	class FFileCounter final : public IPlatformFile
 	{
 	public:
-		/** Authoring tool processes started, contracts read, files queried one by one and bytes the tool sent back. */
-		TAtomic<int32> ToolRuns{0}, ContractReads{0}, StatQueries{0};
-		TAtomic<int64> ReplyBytes{0};
+		/** Contracts read and files queried one by one. */
+		TAtomic<int32> ContractReads{0}, StatQueries{0};
+
+		/** Requests to the authoring tool and the bytes it sent back. */
+		int32 ToolRuns() const { return FToolHost::Get().NumRequests - Requests; }
+		int64 ReplyBytes() const { return FToolHost::Get().NumReplyBytes - Bytes; }
 
 		static FFileCounter& Get()
 		{
@@ -84,10 +88,10 @@ namespace ESQL::Stress
 
 		void Reset()
 		{
-			ToolRuns = 0;
+			Requests = FToolHost::Get().NumRequests;
+			Bytes = FToolHost::Get().NumReplyBytes;
 			ContractReads = 0;
 			StatQueries = 0;
-			ReplyBytes = 0;
 		}
 
 		virtual bool Initialize(IPlatformFile*, const TCHAR*) override { return true; }
@@ -120,19 +124,18 @@ namespace ESQL::Stress
 		{
 			const FStringView Name(File);
 			if (Name.EndsWith(TEXT(".contract.json"))) ++ContractReads;
-			if (Name.EndsWith(TEXT("response.json")) && Name.Contains(TEXT("ESQL-Request-"))) ReplyBytes += Lower->FileSize(File);
 			return Lower->OpenRead(File, bAllowWrite);
 		}
 
 		virtual IFileHandle* OpenWrite(const TCHAR* File, bool bAppend, bool bAllowRead) override
 		{
-			const FStringView Name(File);
-			if (Name.EndsWith(TEXT("request.json")) && Name.Contains(TEXT("ESQL-Request-"))) ++ToolRuns;
 			return Lower->OpenWrite(File, bAppend, bAllowRead);
 		}
 
 	private:
 		explicit FFileCounter(IPlatformFile& File) : Lower(&File) {}
 		IPlatformFile* Lower;
+		int32 Requests = 0;
+		int64 Bytes = 0;
 	};
 }

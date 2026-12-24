@@ -1,11 +1,14 @@
 """Acceptance checks for the delivery example, spanning separate workbench processes."""
 import csv
 import io
+import json
+from pathlib import Path
+import random
 import subprocess
 import sys
 import unittest
 
-from esql_json import document, tree
+from esql_json import decoded, document, patch, quoted, read, tree
 from esql_publish import DRAFT
 from esql_source import cell, encoded, parse, read_tree
 from test_esql import TOOLS, Workspace as _Fixture
@@ -81,6 +84,15 @@ class Authoring(unittest.TestCase):
         self.assertEqual(tree(str(list(range(100))), [], 48)["children"][0]["name"], "48")
         self.assertFalse(tree(str(list(range(100))), [], 96)["more"])
 
+    def test_page_shows_only_the_wanted_columns(self):
+        page = self.call("page", table="delivery", only=["id"])
+        self.assertEqual((page["columns"], page["types"], page["rows"]), (["id"], ["TEXT"], [[cell("a")], [cell("b")]]))
+        self.assertEqual(page["saved_keys"], self.call("page", table="delivery")["saved_keys"])
+        page = self.call("page", table="delivery", only=["cargo"], find=[cell("b")], limit=1)
+        self.assertEqual((page["found"], page["offset"], page["rows"]), (1, 1, [[cell(CARGO)]]))
+        with self.assertRaisesRegex(ValueError, "Unknown column"):
+            self.call("page", table="delivery", only=["missing"])
+
     def test_refusals_are_byte_preserving(self):
         before = self.draft.read_bytes()
         with self.assertRaisesRegex(ValueError, "Unsafe JSON integer"):
@@ -137,6 +149,54 @@ class Authoring(unittest.TestCase):
         for name, value in self.initial.items():
             if name != "profile.json":
                 self.assertEqual(read_tree(self.src)[name], value)
+
+
+class SharedRules(unittest.TestCase):
+    """The table that the Unreal window and the HTML editor answer too."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = json.loads((Path(__file__).parent / "json_cases.json").read_text("ascii"))
+
+    def said(self, call, *args):
+        try:
+            return call(*args), None
+        except ValueError as exc:
+            return None, str(exc)
+
+    def test_documents(self):
+        for case in self.cases["documents"]:
+            text = case["text"] + case.get("repeat", "") * case.get("times", 0) + case.get("end", "")
+            with self.subTest(text=text[:80]):
+                self.assertEqual(self.said(document, text)[1], case["error"])
+
+    def test_edits(self):
+        for case in self.cases["edits"]:
+            with self.subTest(**case):
+                result, error = self.said(patch, case["text"], [str(step) for step in case["path"]], case)
+                if not error:
+                    result, error = result, self.said(document, result)[1]
+                self.assertEqual(error, case.get("error"))
+                if not error:
+                    self.assertEqual(result, case["result"])
+
+    def test_quotes(self):
+        for case in self.cases["quotes"]:
+            self.assertEqual(quoted(case["words"]), case["quoted"])
+
+    def test_decoder_and_reader_agree(self):
+        """decoded() decides, read() explains. A text that only one of them takes would have no message or a wrong one."""
+        parts = random.Random(5)
+        atoms = """{ } [ ] , : "a" "b" "\\u0061" "\\ud83d\\ude00" "\\ud800" "\\udc00" "\\x" "\\u12g4" "\\u0000" 1 -0 01 1.10 1. .5 1E+2 1e 1e400 1e-400 1e22 1e+22
+            9007199254740991 9007199254740992 0.1 0.10000000000000001 5e-324 2.5e-324 1e99999999999999999999 0e99999999999999999999 true false null nul NaN -Infinity - 'a' " \\""".split()
+        atoms += [" ", "\n", "\r\n", "\ufeff", '"\ud800"', '"\U0001f600"', '"\t"', "1" + "0" * 400 + ".5"]
+        agreed = 0
+        for _ in range(20000):
+            text = "".join(parts.choice(atoms) for _ in range(parts.randrange(1, 9)))
+            fast, slow = self.said(decoded, text)[1], self.said(read, text)[1]
+            self.assertEqual(fast is None, slow is None, ascii(text))
+            agreed += fast is None
+        self.assertGreater(agreed, 500)
 
 
 del _Fixture

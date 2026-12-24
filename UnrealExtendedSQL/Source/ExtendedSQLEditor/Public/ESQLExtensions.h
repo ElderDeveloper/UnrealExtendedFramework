@@ -35,6 +35,13 @@ public:
 	static bool NeedsPreflight(const FString& Action);
 	static bool CheckCandidate(const FJsonObject& Result, FString& OutError);
 
+	/** The text of a cell and what the extension says about it. False when no module registered this field. */
+	static bool ShowCell(const FJsonObject& Page, const FString& Table, const FString& Column, const FJsonObject& Cell,
+		FString& OutText, FString& OutNote);
+	/** Decode and check project input without storing it. */
+	static bool ReadText(const FJsonObject& Page, const FString& Table, const FString& Column, const FString& Text, bool bImport,
+		FJsonObject& OutCell, FString& OutError);
+
 	/** Decode project input, then use the same optimistic edit as the ordinary grid. */
 	static bool ApplyText(const FESQLWorkbench& Workbench, const FJsonObject& Page, const FString& Table,
 		const FString& Column, const TArray<TSharedPtr<FJsonValue>>& Key, const FJsonObject& Cell,

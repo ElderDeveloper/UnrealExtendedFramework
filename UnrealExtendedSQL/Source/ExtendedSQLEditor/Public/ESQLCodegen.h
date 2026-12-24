@@ -8,6 +8,24 @@
 #include "ESQLCodegen.generated.h"
 
 class UBlueprint;
+class UEdGraphNode;
+
+/** One place that runs a named query or command: a node of a Blueprint, or a generated C++ struct. */
+USTRUCT(BlueprintType)
+struct EXTENDEDSQLEDITOR_API FESQLUse
+{
+	GENERATED_BODY()
+
+	/** The Blueprint or the level, or the path of the struct. */
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
+	FSoftObjectPath Asset;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
+	FString Graph;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL")
+	FString Title;
+	/** Null for a struct. */
+	TWeakObjectPtr<UEdGraphNode> Node;
+};
 
 /** Native and Editor Utility access to generated contracts. Profiles come from Extended SQL Cooking. */
 UCLASS()
@@ -34,6 +52,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Generation")
 	static bool CheckSQLBlueprint(UBlueprint* Blueprint, TArray<FString>& Errors, TArray<FString>& Notes);
+
+	/** Every node and generated struct that names this query or command, in Blueprints of the game and its plugins.
+	 * Also finds a contract that is no longer registered. Names that a graph computes cannot be found. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL|Generation")
+	static bool FindSQLUses(const FString& ProfileId, const FString& ContractId, TArray<FESQLUse>& Uses, FString& Error);
 
 	/** Inspect a reflected struct against the named input or output fields without executing SQL. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Generation", meta=(AutoCreateRefTerm="Options"))

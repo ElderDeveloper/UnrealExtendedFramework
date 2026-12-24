@@ -1,0 +1,28 @@
+{
+  "id": "pilot_scores",
+  "version": 1,
+  "mode": "read",
+  "cardinality": "many",
+  "budget": {
+    "class": "interaction",
+    "max_rows": 100
+  },
+  "parameters": [],
+  "columns": [
+    {
+      "id": "out_01",
+      "alias": "pilot_id",
+      "type": "text"
+    },
+    {
+      "id": "out_02",
+      "alias": "attempts",
+      "type": "int64"
+    },
+    {
+      "id": "out_03",
+      "alias": "stars",
+      "type": "int64"
+    }
+  ]
+}

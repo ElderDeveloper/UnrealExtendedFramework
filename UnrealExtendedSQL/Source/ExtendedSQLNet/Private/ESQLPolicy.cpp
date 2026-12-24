@@ -20,11 +20,37 @@ namespace ESQL::Visibility
 		return FESQLResult::Error(EESQLStatus::SchemaMismatch, Reason);
 	}
 
+	// The engine's reader lets some mistakes pass: a value that is missing before a comma or a closing bracket, raw
+	// control characters in a text, and True for true. Only the exponent of a number has a capital letter.
+	static bool IsStrict(const FString& Json)
+	{
+		bool bText = false;
+		TCHAR Last = 0;
+		for (int32 I = 0; I < Json.Len(); ++I)
+		{
+			const TCHAR C = Json[I];
+			if (bText)
+			{
+				if (C < 0x20) return false;
+				if (C == '\\') ++I;
+				else if (C == '"') bText = false;
+				continue;
+			}
+			if (C == ' ' || C == '\t' || C == '\n' || C == '\r') continue;
+			if ((C == ']' || C == '}' || C == ',') && (Last == ',' || Last == ':')) return false;
+			if (C == ',' && (Last == '[' || Last == '{')) return false;
+			if (C >= 'A' && C <= 'Z' && (C != 'E' || Last < '0' || Last > '9')) return false;
+			bText = C == '"';
+			Last = C;
+		}
+		return true;
+	}
+
 	// The JSON DOM collapses duplicate and case-colliding keys. Reject them before
 	// that can relabel a hidden value with the spelling of an allowed field.
 	static bool Unambiguous(const FString& Json)
 	{
-		if (Json.Len() > 1024 * 1024 || Json.Len() != FCString::Strlen(*Json)) return false;
+		if (Json.Len() > 1024 * 1024 || Json.Len() != FCString::Strlen(*Json) || !IsStrict(Json)) return false;
 		struct FFrame { bool bObject = false; TSet<FString> Names; };
 		TArray<FFrame> Stack;
 		auto Reader = TJsonReaderFactory<>::Create(Json);
@@ -333,6 +359,7 @@ namespace ESQL::Visibility
 
 	struct FRelation
 	{
+		FESQLPolicyIssue Issue;
 		FString Name, Kind, Owner, Parent, ForeignKey, RowFlag;
 		bool bFlag = false;
 		TMap<FString, FString> Groups, Permissions;
@@ -366,76 +393,114 @@ namespace ESQL::Visibility
 			return {};
 		}
 
+		/** The first problem is the one that counts. */
+		bool Fail(const FString& Field, const FString& Reason)
+		{
+			if (Issue.Reason.IsEmpty()) Issue = {Name, Field, Reason};
+			return false;
+		}
+
+		FString UnknownGrant(const FString& Grant) const
+		{
+			if (Kind.Equals(TEXT("same_as"))) return TEXT("A table that follows another one knows only everyone and server_only.");
+			if (Grant.Equals(TEXT("owner"))) return TEXT("Choose the column with the owner first.");
+			return Grant.IsEmpty() ? FString(TEXT("Choose an audience.")) : FString::Printf(TEXT("Map a column to the group \"%s\" first."), *Grant);
+		}
+
 		bool ValidGrant(const FString& Grant) const
 		{
 			return Grant.Equals(TEXT("everyone")) || Grant.Equals(TEXT("server_only")) ||
 				(Grant.Equals(TEXT("owner")) && !Owner.IsEmpty()) || (Format::ValidName(Grant) && Groups.Contains(Grant));
 		}
 
+		/** The host looks up owners, groups and parents by these columns on every change. */
+		bool Lookup(const FString& Field, const FString& Id, bool bText)
+		{
+			if (!Format::ValidName(Id) || !Schema.Types.Contains(Id)) return Fail(Field, FString::Printf(TEXT("%s has no column \"%s\"."), *Name, *Id));
+			if (bText && Schema.Types.FindChecked(Id) != TEXT("TEXT")) return Fail(Field, FString::Printf(TEXT("%s.%s must be a TEXT column."), *Name, *Id));
+			return Schema.Indexed(Id) || Fail(Field, FString::Printf(TEXT("Give %s.%s an index. The host finds rows by it."), *Name, *Id));
+		}
+
 		bool Audience(const FJsonObject& Obj, const TArray<FESQLAudienceRule>& Rules)
 		{
-			if (!ReadString(Obj, TEXT("kind"), Kind)) return false;
+			if (!ReadString(Obj, TEXT("kind"), Kind)) return Fail(TEXT("audience.kind"), TEXT("Choose who receives the rows."));
 			if (Kind.Equals(TEXT("same_as")))
 			{
-				return Known(Obj, {TEXT("kind"), TEXT("table"), TEXT("column")}) &&
-					ReadString(Obj, TEXT("table"), Parent) && Format::ValidName(Parent) &&
-					ReadString(Obj, TEXT("column"), ForeignKey) && Format::ValidName(ForeignKey) && Schema.Indexed(ForeignKey);
+				if (!Known(Obj, {TEXT("kind"), TEXT("table"), TEXT("column")})) return Fail(TEXT("audience"), TEXT("\"same_as\" takes only a table and a column."));
+				if (!ReadString(Obj, TEXT("table"), Parent) || !Format::ValidName(Parent)) return Fail(TEXT("audience.table"), TEXT("Choose the table to follow."));
+				if (!ReadString(Obj, TEXT("column"), ForeignKey)) return Fail(TEXT("audience.column"), TEXT("Choose the column with the key of ") + Parent + TEXT("."));
+				return Lookup(TEXT("audience.column"), ForeignKey, false);
 			}
-			if (!Known(Obj, {TEXT("kind"), TEXT("owner_column"), TEXT("group_columns"), TEXT("rule")})) return false;
-			auto IndexedText = [&](const FString& Id)
+			if (!Known(Obj, {TEXT("kind"), TEXT("owner_column"), TEXT("group_columns"), TEXT("rule")})) return Fail(TEXT("audience"), TEXT("The audience has an unknown member."));
+			if (Obj.HasField(TEXT("owner_column")) && !Obj.HasTypedField<EJson::Null>(TEXT("owner_column")))
 			{
-				return Format::ValidName(Id) && Schema.Indexed(Id) && Schema.Types.FindChecked(Id) == TEXT("TEXT");
-			};
-			if (Obj.HasField(TEXT("owner_column")) && !Obj.HasTypedField<EJson::Null>(TEXT("owner_column")) &&
-				(!ReadString(Obj, TEXT("owner_column"), Owner) || !IndexedText(Owner))) return false;
+				if (!ReadString(Obj, TEXT("owner_column"), Owner)) return Fail(TEXT("audience.owner_column"), TEXT("Name a column, or use null for no owner."));
+				if (!Lookup(TEXT("audience.owner_column"), Owner, true)) return false;
+			}
 			if (Obj.HasField(TEXT("group_columns")))
 			{
 				const TSharedPtr<FJsonObject>* Mappings = nullptr;
-				if (!Obj.TryGetObjectField(TEXT("group_columns"), Mappings)) return false;
+				if (!Obj.TryGetObjectField(TEXT("group_columns"), Mappings)) return Fail(TEXT("audience.group_columns"), TEXT("Expected an object of group names and columns."));
 				for (const auto& Pair : (*Mappings)->Values)
 				{
-					const FString& Key = Pair.Key;
+					const FString Key(Pair.Key);
+					const FString Place = TEXT("audience.group_columns.") + Key;
 					if (!Format::ValidName(Key) || Key == TEXT("everyone") || Key == TEXT("server_only") ||
-						Key == TEXT("owner") || Key == TEXT("custom") || Key == TEXT("same_as") ||
-						Pair.Value->Type != EJson::String) return false;
+						Key == TEXT("owner") || Key == TEXT("custom") || Key == TEXT("same_as"))
+						return Fail(Place, FString::Printf(TEXT("A group cannot be called \"%s\"."), *Key));
+					if (Pair.Value->Type != EJson::String) return Fail(Place, TEXT("Name a column or \"$owner\"."));
 					const FString Id = Pair.Value->AsString();
-					if (Id.Equals(TEXT("$owner")) ? Owner.IsEmpty() : !IndexedText(Id)) return false;
+					if (Id.Equals(TEXT("$owner")))
+					{
+						if (Owner.IsEmpty()) return Fail(Place, TEXT("Choose the column with the owner first."));
+					}
+					else if (!Lookup(Place, Id, true)) return false;
 					Groups.Add(Key, Id);
 				}
 			}
-			if (!Kind.Equals(TEXT("custom"))) return !Obj.HasField(TEXT("rule")) && ValidGrant(Kind);
+			if (!Kind.Equals(TEXT("custom")))
+			{
+				if (Obj.HasField(TEXT("rule"))) return Fail(TEXT("audience.rule"), TEXT("Only a custom audience has a rule."));
+				return ValidGrant(Kind) || Fail(TEXT("audience.kind"), UnknownGrant(Kind));
+			}
 			const TSharedPtr<FJsonObject>* Spec = nullptr;
 			FString Id;
 			int32 Version = 0;
 			TArray<FString> Inputs;
-			if (!Obj.TryGetObjectField(TEXT("rule"), Spec) ||
-				!Known(**Spec, {TEXT("id"), TEXT("version"), TEXT("inputs")}) ||
-				!ReadString(**Spec, TEXT("id"), Id) || !Format::ReadLimit(**Spec, TEXT("version"), Version) ||
-				Version <= 0 || !NamesIn(**Spec, TEXT("inputs"), Inputs)) return false;
-			for (const auto& Input : Inputs) if (!Schema.Types.Contains(Input)) return false;
+			if (!Obj.TryGetObjectField(TEXT("rule"), Spec) || !Known(**Spec, {TEXT("id"), TEXT("version"), TEXT("inputs")}) ||
+				!ReadString(**Spec, TEXT("id"), Id)) return Fail(TEXT("audience.rule"), TEXT("Name the C++ rule that decides."));
+			if (!Format::ReadLimit(**Spec, TEXT("version"), Version) || Version <= 0) return Fail(TEXT("audience.rule"), TEXT("The C++ rule needs a positive version."));
+			if (!NamesIn(**Spec, TEXT("inputs"), Inputs)) return Fail(TEXT("audience.rule"), TEXT("List the input columns of the C++ rule once each."));
+			for (const auto& Input : Inputs)
+				if (!Schema.Types.Contains(Input)) return Fail(TEXT("audience.rule"), FString::Printf(TEXT("%s has no column \"%s\"."), *Name, *Input));
 			for (const auto& Rule : Rules)
 			{
 				if (!Rule.Id.Equals(Id) || Rule.Version != Version) continue;
-				if (Custom.Allows || !Rule.Allows || Rule.Inputs != Inputs) return false;
+				if (Custom.Allows || !Rule.Allows) return Fail(TEXT("audience.rule"), Id + TEXT(" is registered twice or has no function."));
+				if (Rule.Inputs != Inputs) return Fail(TEXT("audience.rule"), Id + TEXT(" takes the inputs ") + FString::Join(Rule.Inputs, TEXT(", ")) + TEXT("."));
 				Custom = Rule;
 			}
-			return !!Custom.Allows;
+			return Custom.Allows || Fail(TEXT("audience.rule"), FString::Printf(TEXT("Register version %d of the C++ rule %s."), Version, *Id));
 		}
 
 		bool Paths(const FJsonObject& Obj, bool bBranch)
 		{
+			const TCHAR* Member = bBranch ? TEXT("branch_limits") : TEXT("fields");
 			const FArray* Entries = nullptr;
-			if (!Obj.TryGetArrayField(bBranch ? TEXT("branch_limits") : TEXT("fields"), Entries)) return false;
-			for (const auto& Entry : *Entries)
+			if (!Obj.TryGetArrayField(Member, Entries)) return Fail(Member, TEXT("Expected a list."));
+			for (int32 Index = 0; Index < Entries->Num(); ++Index)
 			{
+				const FString Place = FString::Printf(TEXT("%s[%d]"), Member, Index);
 				const TSharedPtr<FJsonObject>* Spec = nullptr;
 				const FArray* Parts = nullptr;
 				FString Column, Type, Grant;
-				if (!Entry->TryGetObject(Spec) ||
+				if (!(*Entries)[Index]->TryGetObject(Spec) ||
 					!Known(**Spec, {TEXT("column"), TEXT("path"), TEXT("type"), TEXT("audience")}) ||
-					!ReadString(**Spec, TEXT("column"), Column) || !Format::ValidName(Column) || !Json.Contains(Column) ||
-					!ReadString(**Spec, TEXT("type"), Type) || !ReadString(**Spec, TEXT("audience"), Grant) || !ValidGrant(Grant) ||
-					!(*Spec)->TryGetArrayField(TEXT("path"), Parts) || Parts->Num() > 60) return false;
+					!ReadString(**Spec, TEXT("column"), Column) || !ReadString(**Spec, TEXT("type"), Type) || !ReadString(**Spec, TEXT("audience"), Grant) ||
+					!(*Spec)->TryGetArrayField(TEXT("path"), Parts)) return Fail(Place, TEXT("Expected a column, a path, a type and an audience."));
+				if (!Format::ValidName(Column) || !Json.Contains(Column)) return Fail(Place, FString::Printf(TEXT("\"%s\" is not one of the JSON columns that this rule sends."), *Column));
+				if (!ValidGrant(Grant)) return Fail(Place, UnknownGrant(Grant));
+				if (Parts->Num() > 60) return Fail(Place, TEXT("A path has at most 60 parts."));
 				EJson Tag = EJson::None;
 				if (Type.Equals(TEXT("object"))) Tag = EJson::Object;
 				if (Type.Equals(TEXT("array"))) Tag = EJson::Array;
@@ -443,8 +508,10 @@ namespace ESQL::Visibility
 				if (Type.Equals(TEXT("number"))) Tag = EJson::Number;
 				if (Type.Equals(TEXT("boolean"))) Tag = EJson::Boolean;
 				if (Type.Equals(TEXT("null"))) Tag = EJson::Null;
-				if (Tag == EJson::None || bBranch != (Tag == EJson::Object || Tag == EJson::Array) ||
-					!Json.FindChecked(Column).Insert(*Parts, Tag, Grant)) return false;
+				if (Tag == EJson::None || bBranch != (Tag == EJson::Object || Tag == EJson::Array))
+					return Fail(Place, bBranch ? TEXT("A group limit is for an object or an array.") : TEXT("A field is a string, number, boolean or null."));
+				if (!Json.FindChecked(Column).Insert(*Parts, Tag, Grant))
+					return Fail(Place, TEXT("This path is listed twice, or it mixes a name with \"any key\" at the same place."));
 			}
 			return true;
 		}
@@ -456,49 +523,60 @@ namespace ESQL::Visibility
 			int32 Version = 0;
 			TArray<FString> Keys, Columns, JsonColumns;
 			if (!Known(Obj, {TEXT("table"), TEXT("version"), TEXT("key"), TEXT("columns"), TEXT("audience"),
-				TEXT("column_audiences"), TEXT("json_columns"), TEXT("fields"), TEXT("branch_limits"), TEXT("rows")}) ||
-				!Format::ReadLimit(Obj, TEXT("version"), Version) || Version <= 0 ||
-				!Format::ValidName(Name) || Name.StartsWith(TEXT("esql_")) || !Schema.Read(Db, Name) ||
-				!NamesIn(Obj, TEXT("key"), Keys) || Keys != Schema.Keys || !NamesIn(Obj, TEXT("columns"), Columns) ||
-				!NamesIn(Obj, TEXT("json_columns"), JsonColumns) || !Obj.TryGetObjectField(TEXT("audience"), Scope) ||
-				!Audience(**Scope, Rules) || !Obj.TryGetObjectField(TEXT("column_audiences"), Fields)) return false;
+				TEXT("column_audiences"), TEXT("json_columns"), TEXT("fields"), TEXT("branch_limits"), TEXT("rows")}))
+				return Fail(FString(), TEXT("The rule has an unknown member."));
+			if (!Format::ReadLimit(Obj, TEXT("version"), Version) || Version <= 0) return Fail(TEXT("version"), TEXT("Enter a whole number from 1."));
+			if (!Format::ValidName(Name) || Name.StartsWith(TEXT("esql_"))) return Fail(TEXT("table"), TEXT("The table needs a snake_case name that does not start with esql_."));
+			if (!Schema.Read(Db, Name)) return Fail(TEXT("table"), Name + TEXT(" must be a STRICT table with a primary key and snake_case columns."));
+			if (!NamesIn(Obj, TEXT("key"), Keys) || Keys != Schema.Keys) return Fail(TEXT("key"), TEXT("List the primary key in order: ") + FString::Join(Schema.Keys, TEXT(", ")) + TEXT("."));
+			if (!NamesIn(Obj, TEXT("columns"), Columns)) return Fail(TEXT("columns"), TEXT("List each column once."));
+			if (!NamesIn(Obj, TEXT("json_columns"), JsonColumns)) return Fail(TEXT("json_columns"), TEXT("List each JSON column once."));
+			if (!Obj.TryGetObjectField(TEXT("audience"), Scope)) return Fail(TEXT("audience.kind"), TEXT("Choose who receives the rows."));
+			if (!Audience(**Scope, Rules)) return false;
+			if (!Obj.TryGetObjectField(TEXT("column_audiences"), Fields)) return Fail(TEXT("column_audiences"), TEXT("Expected an object of columns and audiences."));
 
 			if (Obj.HasField(TEXT("rows")))
 			{
 				FString Predicate, Compare;
-				if (!ReadString(Obj, TEXT("rows"), Predicate) || !Predicate.Split(TEXT("="), &RowFlag, &Compare)) return false;
+				const TCHAR* Expected = TEXT("Write a condition such as \"open = 1\" or \"open = 0\" with an INTEGER column.");
+				if (!ReadString(Obj, TEXT("rows"), Predicate) || !Predicate.Split(TEXT("="), &RowFlag, &Compare)) return Fail(TEXT("rows"), Expected);
 				RowFlag.TrimStartAndEndInline();
 				Compare.TrimStartAndEndInline();
 				bFlag = Compare == TEXT("1");
 				const FString Type = Schema.Types.FindRef(RowFlag);
 				if (!Format::ValidName(RowFlag) || (Type != TEXT("INT") && Type != TEXT("INTEGER")) ||
-					(!bFlag && Compare != TEXT("0"))) return false;
+					(!bFlag && Compare != TEXT("0"))) return Fail(TEXT("rows"), Expected);
 			}
 
-			for (const auto& Key : Keys) if (!Columns.Contains(Key)) return false;
+			for (const auto& Key : Keys) if (!Columns.Contains(Key)) return Fail(TEXT("columns"), TEXT("The key column ") + Key + TEXT(" must be sent."));
 			for (const FString& Field : JsonColumns)
 			{
-				if (Keys.Contains(Field) || !Columns.Contains(Field) || Schema.Types.FindRef(Field) != TEXT("TEXT")) return false;
+				if (Keys.Contains(Field) || !Columns.Contains(Field) || Schema.Types.FindRef(Field) != TEXT("TEXT"))
+					return Fail(TEXT("json_columns"), Field + TEXT(" must be a TEXT column that the rule sends and that is no key."));
 				Json.Add(Field);
 			}
 			if (!Paths(Obj, false) || !Paths(Obj, true)) return false;
 			for (const auto& Pair : (*Fields)->Values)
 			{
-				if (!Format::ValidName(Pair.Key) || !Columns.Contains(Pair.Key) || Keys.Contains(Pair.Key) ||
-					Pair.Value->Type != EJson::String || !ValidGrant(Pair.Value->AsString())) return false;
-				Permissions.Add(Pair.Key, Pair.Value->AsString());
+				const FString Field(Pair.Key);
+				const FString Place = TEXT("column_audiences.") + Field;
+				if (!Format::ValidName(Field) || !Columns.Contains(Field) || Keys.Contains(Field))
+					return Fail(Place, Field + TEXT(" is a key or not a column that the rule sends."));
+				const FString Grant = Pair.Value->Type == EJson::String ? Pair.Value->AsString() : FString();
+				if (!ValidGrant(Grant)) return Fail(Place, UnknownGrant(Grant));
+				Permissions.Add(Field, Grant);
 			}
 			for (const FString& Field : Columns)
 			{
-				if (!Schema.Types.Contains(Field)) return false;
+				if (!Schema.Types.Contains(Field)) return Fail(TEXT("columns"), FString::Printf(TEXT("%s has no column \"%s\"."), *Name, *Field));
 				if (Keys.Contains(Field)) Permissions.Add(Field, TEXT("everyone"));
 				const FString* Grant = Permissions.Find(Field);
-				if (!Grant) return false;
+				if (!Grant) return Fail(TEXT("column_audiences.") + Field, TEXT("Choose an audience for ") + Field + TEXT("."));
 				const FPath* Path = Json.Find(Field);
 				if (*Grant != TEXT("server_only") && Kind != TEXT("server_only") && (!Path || Path->HasVisibleLeaf()))
 					Sent.Add(Field);
 			}
-			if (Sent.Num() > 63) return false;
+			if (Sent.Num() > 63) return Fail(TEXT("columns"), TEXT("A guest table has at most 63 columns."));
 			// Public and owner grants need only two masks. Nested, group
 			// and custom rules still evaluate their complete grant sets.
 			bOwnerOnly = Kind.Equals(TEXT("owner"));
@@ -628,10 +706,16 @@ namespace ESQL::Visibility
 }
 
 FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FString>& PolicyJson,
-	const TArray<FESQLAudienceRule>& Rules)
+	const TArray<FESQLAudienceRule>& Rules, FESQLPolicyIssue* OutIssue)
 {
 	using namespace ESQL::Visibility;
 	*this = {};
+	if (OutIssue) *OutIssue = {};
+	const auto Wrong = [OutIssue](const TCHAR* Summary, const FESQLPolicyIssue& Issue)
+	{
+		if (OutIssue) *OutIssue = Issue;
+		return Invalid(FString::Printf(TEXT("%s %s. %s%s%s"), Summary, *Issue.Table, *Issue.Field, Issue.Field.IsEmpty() ? TEXT("") : TEXT(": "), *Issue.Reason));
+	};
 	sqlite3* Db = nullptr;
 	ON_SCOPE_EXIT { if (Db) sqlite3_close_v2(Db); };
 	if (WorldSchema.IsEmpty() || WorldSchema.Len() != FCString::Strlen(*WorldSchema) ||
@@ -639,7 +723,10 @@ FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FStrin
 			ESQL::FileLayer::Name()) != SQLITE_OK || !ESQL::FileLayer::Configure(Db) ||
 		sqlite3_exec(Db, "PRAGMA temp_store=MEMORY", nullptr, nullptr, nullptr) != SQLITE_OK ||
 		sqlite3_exec(Db, TCHAR_TO_UTF8(*WorldSchema), nullptr, nullptr, nullptr) != SQLITE_OK)
+	{
+		if (OutIssue) OutIssue->Reason = Db ? FString(UTF8_TO_TCHAR(sqlite3_errmsg(Db))) : FString(TEXT("SQLite did not start."));
 		return Invalid(TEXT("Cannot prepare the trusted world schema."));
+	}
 
 	FESQLPolicy Built;
 	auto Compiled = MakeShared<FPlan>();
@@ -651,9 +738,11 @@ FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FStrin
 	{
 		FRelation Rule;
 		TSharedPtr<FJsonObject> Root;
-		if (!Unambiguous(Text) || !EFJson::ParseObject(Text, Root) || !ReadString(*Root, TEXT("table"), Rule.Name) ||
-			ByName.Contains(Rule.Name) || !Rule.Compile(Db, *Root, Rules))
-			return Invalid(TEXT("Invalid replication policy or schema for ") + Rule.Name);
+		if (!Unambiguous(Text) || !EFJson::ParseObject(Text, Root)) Rule.Fail(FString(), TEXT("This is not valid JSON, or a name appears twice in it."));
+		else if (!ReadString(*Root, TEXT("table"), Rule.Name)) Rule.Fail(TEXT("table"), TEXT("Name the table of the rule."));
+		else if (ByName.Contains(Rule.Name)) Rule.Fail(TEXT("table"), Rule.Name + TEXT(" has two rules."));
+		if (Rule.Issue.Reason.IsEmpty() && !Rule.Compile(Db, *Root, Rules)) Rule.Fail(FString(), TEXT("The rule does not fit the table."));
+		if (!Rule.Issue.Reason.IsEmpty()) return Wrong(TEXT("Invalid replication policy or schema for"), Rule.Issue);
 		FTCHARToUTF8 Bytes(*Text);
 		Signature.Update(Bytes.Get(), Bytes.Length() + 1);
 		const FString Name = Rule.Name;
@@ -672,7 +761,15 @@ FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FStrin
 			const FString& Parent = ByName.FindChecked(Id).Parent;
 			return Parent.IsEmpty() || Built.Keys.Contains(Parent);
 		});
-		if (Position == INDEX_NONE) return Invalid(TEXT("Missing, private or cyclic policy parent."));
+		if (Position == INDEX_NONE)
+		{
+			// The end of a chain has the cause. Without an end it is a circle.
+			const FString* End = Remaining.FindByPredicate([&](const FString& Id) { return !Remaining.Contains(ByName.FindChecked(Id).Parent); });
+			const FString& Child = End ? *End : Remaining[0];
+			const FString& Parent = ByName.FindChecked(Child).Parent;
+			return Wrong(TEXT("Missing, private or cyclic policy parent for"), {Child, TEXT("audience.table"),
+				!End ? FString(TEXT("The rules follow each other in a circle.")) : Parent + (ByName.Contains(Parent) ? TEXT(" sends nothing to guests.") : TEXT(" has no rule."))});
+		}
 		const FString Name = Remaining[Position];
 		Remaining.RemoveAt(Position);
 		const FRelation& Rule = ByName.FindChecked(Name);
@@ -681,7 +778,8 @@ FESQLResult FESQLPolicy::Compile(const FString& WorldSchema, const TArray<FStrin
 		{
 			const auto& Parent = ByName.FindChecked(Rule.Parent).Schema;
 			if (Parent.Keys.Num() != 1 || Parent.Types.FindChecked(Parent.Keys[0]) != Rule.Schema.Types.FindChecked(Rule.ForeignKey))
-				return Invalid(TEXT("Incompatible parent key for ") + Name);
+				return Wrong(TEXT("Incompatible parent key for"), {Name, TEXT("audience.column"),
+					FString::Printf(TEXT("%s needs one key column of the same type as %s.%s."), *Rule.Parent, *Name, *Rule.ForeignKey)});
 			Compiled->Parents.Add(Rule.Parent);
 		}
 		Built.GuestSchema += Rule.Schema.DDL(Name, Rule.Sent);

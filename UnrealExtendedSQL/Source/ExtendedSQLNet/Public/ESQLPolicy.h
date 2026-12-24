@@ -24,6 +24,12 @@ struct FESQLAudienceRule
 	TFunction<bool(const FESQLViewer&, TConstArrayView<FESQLValue>)> Allows;
 };
 
+/** Why a rule does not compile. Field is the place in its file, such as "audience.owner_column", "fields[2]" or "column_audiences.credits". */
+struct FESQLPolicyIssue
+{
+	FString Table, Field, Reason;
+};
+
 /** Compile once from trusted release data. A failed compilation invalidates this instance. */
 struct EXTENDEDSQLNET_API FESQLPolicy
 {
@@ -32,7 +38,7 @@ struct EXTENDEDSQLNET_API FESQLPolicy
 	TMap<FString, TArray<FString>> Columns, Keys;
 
 	FESQLResult Compile(const FString& WorldSchema, const TArray<FString>& PolicyJson,
-		const TArray<FESQLAudienceRule>& Rules = {});
+		const TArray<FESQLAudienceRule>& Rules = {}, FESQLPolicyIssue* OutIssue = nullptr);
 	/** True only for the exact guest DDL emitted by the last successful compile. */
 	bool HasGeneratedGuestSchema() const;
 	/** Verify a guest read contract against a disposable replica during the build. */

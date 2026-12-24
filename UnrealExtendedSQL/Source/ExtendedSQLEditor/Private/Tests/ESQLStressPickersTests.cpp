@@ -248,7 +248,7 @@ bool FESQLStressPickerBrowseTest::RunTest(const FString&)
 			if (!Bench.Run(TEXT("page"), Request, Page, Error)) { AddError(Error); return; }
 			ESQL::TrackWorkbench(Bench, *Page);
 		}
-		const int32 Extra = Files.ToolRuns.Load() - Pages;
+		const int32 Extra = Files.ToolRuns() - Pages;
 		AddInfo(FString::Printf(TEXT("%d pages viewed, %d further tool runs for one visible row pin"), Pages, Extra));
 		TestEqual(TEXT("Viewing pages of an unchanged draft reloads the whole catalog"), Extra, 0);
 
@@ -294,9 +294,9 @@ bool FESQLStressPickerBrokenTest::RunTest(const FString&)
 			UEdGraphPin* Pin = nullptr;
 			Pins.Add(MakeRowPin(Profile, FString::Printf(TEXT("item_%06d"), I), Pin));
 		}
-		AddInfo(FString::Printf(TEXT("%d row pins on a source that does not build, %d tool runs"), Pins.Num(), Files.ToolRuns.Load()));
+		AddInfo(FString::Printf(TEXT("%d row pins on a source that does not build, %d tool runs"), Pins.Num(), Files.ToolRuns()));
 		TestTrue(TEXT("The reason is shown"), ESQL::Authoring::FindControl(Pins.Last().ToSharedRef(), TEXT("STextBlock"), TEXT("item_000005  ")).IsValid());
-		TestEqual(TEXT("A source that does not build is tried again for every picker"), Files.ToolRuns.Load(), 1);
+		TestEqual(TEXT("A source that does not build is tried again for every picker"), Files.ToolRuns(), 1);
 		// Fixing the file must be noticed at once.
 		FString Error;
 		TestTrue(TEXT("Repaired fixture"), SaveItems(Scratch, Profile, 5, None));
@@ -352,7 +352,7 @@ bool FESQLStressMovesTest::RunTest(const FString&)
 			FAssetRegistryModule::AssetRenamed(Objects[I], Before[I]);
 		}
 		if (!Bench.Run(TEXT("page"), MakeShared<FJsonObject>(), Page, Error)) { AddError(Error); return; }
-		const int32 Runs = Files.ToolRuns.Load();
+		const int32 Runs = Files.ToolRuns();
 		AddInfo(FString::Printf(TEXT("%d moved assets, %d used by the catalog, %d tool runs"), Assets, Used, Runs));
 		const auto& Rows = Page->GetArrayField(TEXT("rows"));
 		for (int32 I = 0; I < Used; ++I)
@@ -567,8 +567,8 @@ bool FESQLStressStampTest::RunTest(const FString&)
 		Files.Reset();
 		const int32 Lookups = 10;
 		for (int32 I = 0; I < Lookups; ++I) TestTrue(TEXT("Cached catalog"), Lookup(Profile, Error).IsValid());
-		AddInfo(FString::Printf(TEXT("%d lookups of an unchanged source: %d file queries, %d tool runs"), Lookups, Files.StatQueries.Load(), Files.ToolRuns.Load()));
-		TestEqual(TEXT("Tool runs for an unchanged source"), Files.ToolRuns.Load(), 0);
+		AddInfo(FString::Printf(TEXT("%d lookups of an unchanged source: %d file queries, %d tool runs"), Lookups, Files.StatQueries.Load(), Files.ToolRuns()));
+		TestEqual(TEXT("Tool runs for an unchanged source"), Files.ToolRuns(), 0);
 		TestTrue(FString::Printf(TEXT("%d lookups query %d files one by one"), Lookups, Files.StatQueries.Load()), Files.StatQueries.Load() < Others);
 	});
 

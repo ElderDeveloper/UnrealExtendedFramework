@@ -4,7 +4,11 @@ Register each trusted project directory containing `profile.json` under **Projec
 
 ## Blueprint graphs
 
-Search an Event Graph under **Extended SQL → Generated → <profile>** for the contract name. The editor discovers actions at startup. After editing a contract on disk, run **Refresh SQL Nodes** in an Editor Utility Blueprint. Refreshing the menu leaves existing graph instances intact.
+The **Blueprint** tab of the Extended SQL window shows the node of the open query with its pins. **Add to Blueprint** places it in a graph that is open in Unreal, or in a new Actor Blueprint whose Begin Play runs it. A node uses the published contract, so publish changes first. **Find uses** lists the Blueprints and generated structs that name the query and opens them. `UESQLCodegen::FindSQLUses` gives the same list to native code and Editor Utilities.
+
+The contract's optional `node` is the node's title and an output's `member` is the name of its pin. An output of type `text` with `"pin": "localized"` arrives as Text, with `"pin": "json"` as **EF Json Value**. The tab edits these members for visual and handwritten queries.
+
+You can also search an Event Graph under **Extended SQL → Generated → <profile>** for the contract name. The editor discovers actions at startup. After editing a contract on disk, run **Refresh SQL Nodes** in an Editor Utility Blueprint. Refreshing the menu leaves existing graph instances intact.
 
 - Wire inputs by name. A new node starts with the declared defaults where available. Set **Is Null** to send SQL NULL. An unconnected required input sends its current pin literal.
 - Use **On Success** and **On Failure** for completion. A `many` declaration produces one array per output, in the same row order. For a single or optional row, check **Row Count** before reading the scalar outputs. Nullable outputs include matching **Is Null** pins. Byte values use **ESQL Bytes** with a **Data** array. Connect it with Make and Break nodes or with **Split Struct Pin**. **Rows** remains available for general mapping. The node decodes a connected output once when the query completes, so a loop over a `many` output does not decode the rows again.

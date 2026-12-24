@@ -97,9 +97,11 @@ bool FESQLExtensions::Unregister(FGuid Token)
 
 bool FESQLExtensions::NeedsPreflight(const FString& Action)
 {
-	return Action == TEXT("edit") || Action == TEXT("paste") || Action == TEXT("json_edit")
-		|| Action == TEXT("import") || Action == TEXT("undo") || Action == TEXT("redo")
-		|| Action == TEXT("schema_apply") || Action == TEXT("visual_save") || Action == TEXT("apply_suggestions");
+	// Every action under EDITS in Tools/esql_work.py that saves a draft.
+	static const TSet<FString> Edits = { TEXT("edit"), TEXT("paste"), TEXT("json_edit"), TEXT("import"), TEXT("undo"), TEXT("redo"),
+		TEXT("schema_apply"), TEXT("visual_save"), TEXT("apply_suggestions"), TEXT("row_apply"), TEXT("table_rename"),
+		TEXT("table_drop"), TEXT("file_save"), TEXT("change_revert"), TEXT("resolve") };
+	return Edits.Contains(Action);
 }
 
 bool FESQLExtensions::CheckCandidate(const FJsonObject& Result, FString& OutError)
@@ -152,16 +154,34 @@ bool FESQLExtensions::CheckCandidate(const FJsonObject& Result, FString& OutErro
 	return true;
 }
 
+bool FESQLExtensions::ShowCell(const FJsonObject& Page, const FString& Table, const FString& Column, const FJsonObject& Cell,
+	FString& OutText, FString& OutNote)
+{
+	using namespace ESQL::Extensions;
+	const auto Provider = Resolve(Page, Declaration(Page, Table, Column), Table, Column, OutNote);
+	if (!Provider) return false;
+	if (Provider->Validate(Cell, OutNote))
+	{
+		OutText = Provider->Format(Cell);
+		OutNote = Provider->Inspect(Cell);
+	}
+	return true;
+}
+
+bool FESQLExtensions::ReadText(const FJsonObject& Page, const FString& Table, const FString& Column, const FString& Text, bool bImport,
+	FJsonObject& OutCell, FString& OutError)
+{
+	using namespace ESQL::Extensions;
+	const auto Provider = Resolve(Page, Declaration(Page, Table, Column), Table, Column, OutError);
+	return Provider && (bImport ? Provider->Import(Text, OutCell, OutError) : Provider->Parse(Text, OutCell, OutError)) && Provider->Validate(OutCell, OutError);
+}
+
 bool FESQLExtensions::ApplyText(const FESQLWorkbench& Workbench, const FJsonObject& Page, const FString& Table,
 	const FString& Column, const TArray<TSharedPtr<FJsonValue>>& Key, const FJsonObject& Cell,
 	const FString& Text, bool bImport, FString& OutError)
 {
-	using namespace ESQL::Extensions;
-	const auto Provider = Resolve(Page, Declaration(Page, Table, Column), Table, Column, OutError);
-	if (!Provider) return false;
 	auto Value = MakeShared<FJsonObject>();
-	const bool bParsed = bImport ? Provider->Import(Text, *Value, OutError) : Provider->Parse(Text, *Value, OutError);
-	if (!bParsed || !Provider->Validate(*Value, OutError)) return false;
+	if (!ReadText(Page, Table, Column, Text, bImport, *Value, OutError)) return false;
 	auto Request = MakeShared<FJsonObject>();
 	Request->SetStringField(TEXT("table"), Table);
 	Request->SetArrayField(TEXT("key"), Key);
@@ -181,13 +201,7 @@ TSharedPtr<SWidget> FESQLExtensions::MakeEditor(const FESQLWorkbench& Workbench,
 	const auto* Field = Declaration(Page, Table, Column);
 	if (!IsExtension(Field)) return nullptr;
 	FString Message, Initial;
-	const auto Provider = Resolve(Page, Field, Table, Column, Message);
-	if (!Provider) return SNew(STextBlock).Text(FText::FromString(Message)).AutoWrapText(true);
-	if (Provider->Validate(Cell, Message))
-	{
-		Initial = Provider->Format(Cell);
-		Message = Provider->Inspect(Cell);
-	}
+	if (!ShowCell(Page, Table, Column, Cell, Initial, Message)) return SNew(STextBlock).Text(FText::FromString(Message)).AutoWrapText(true);
 	const auto Input = SNew(SEditableTextBox).Text(FText::FromString(Initial))
 		.OnTextChanged_Lambda([OnDirty](const FText&) { OnDirty(true); });
 	const auto Status = SNew(STextBlock).Text(FText::FromString(Message)).AutoWrapText(true);

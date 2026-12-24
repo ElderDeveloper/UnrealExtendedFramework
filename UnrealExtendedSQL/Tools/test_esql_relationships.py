@@ -63,7 +63,8 @@ class Draft(unittest.TestCase):
         metadata["relationships"] = [dict(column="title", target="mission")]
         path.write_bytes(encoded(metadata))
         self.call("init")
-        self.assertEqual(self.call("relationships")["references"], 2)
+        said = self.call("relationships")
+        self.assertEqual([said["rules"], said["graphs"], said["references"]], [1, 0, 2])
         with self.assertRaisesRegex(ValueError, "missing"):
             self.edit(column="title", value=cell("not_found"))
         self.edit()

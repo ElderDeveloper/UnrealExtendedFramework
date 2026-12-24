@@ -35,3 +35,7 @@ For an upgrade, retain the complete old release declarations, verified generatio
 - Add [typed packs](../Packs.md) at the loading barrier. Bind a local [report policy](../Tests/Host/Reports.md) only after defining consent, access and retention.
 - A co-op project can add the [`ExtendedSQLNet` module](../Networking.md) and register a versioned command factory on the authority before the first login. Resolve identities on the server.
 - Put custom field handling in an editor module. Implement [IESQLEditorExtension](../Source/ExtendedSQLEditor/Public/ESQLExtensions.h), register a stable ID and version, retain the token and unregister on shutdown. The [credits example](../Tests/Host/Source/ESQLExampleExtensions) shows the lifecycle. Keep editor dependencies out of runtime Build.cs files.
+
+## Expedition
+
+[Expedition](Expedition) is a project folder for the editors, not an application. It has six tables in two databases, two views, five queries, replication policies, a migration and display hints, all in the format of the [authoring tools](../Tools/README.md). Open it under **Tools → Extended SQL**, or in the page `Documents/UnrealExtendedSQLEditor.html`, which carries a copy of these files. After a change run `python -B Tests/EditorParity/embed.py`, or the [parity tests](../Tests/EditorParity/README.md) fail.

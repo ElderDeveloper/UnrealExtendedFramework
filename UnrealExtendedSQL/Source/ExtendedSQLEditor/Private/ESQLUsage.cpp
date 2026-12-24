@@ -91,6 +91,9 @@ namespace ESQL::Usage
 		const TArray<Bindings::FEntry>& Entries;
 		TArray<FString>& Errors;
 		TArray<FString>& Notes;
+		/** Hears of every literal profile and name, also of those that no longer exist. */
+		TFunction<void(UEdGraphNode& Node, const FString& Profile, const FString& Id)> Found;
+		mutable UEdGraphNode* Current = nullptr;
 
 		/** The contract that a literal profile and name select. */
 		const FDeclaredContract* Resolve(const FString& Path, const UEdGraphPin& Profile, const UEdGraphPin& Id, bool bWrite) const
@@ -100,6 +103,7 @@ namespace ESQL::Usage
 				Notes.Add(Path + TEXT("Dynamic profile or query. Verify the binding at runtime."));
 				return nullptr;
 			}
+			if (Found) Found(*Current, Profile.DefaultValue, Id.DefaultValue);
 			const auto* Entry = Find(Entries, Profile.DefaultValue, Id.DefaultValue);
 			if (!Entry && !Profile.DefaultValue.IsEmpty() &&
 				FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("SQL") / Profile.DefaultValue / TEXT("world.sql")))
@@ -177,8 +181,10 @@ namespace ESQL::Usage
 		void Inspect(UK2Node_AsyncAction& Node) const
 		{
 			const FString Path = Node.GetPathName() + TEXT(" ");
+			Current = &Node;
 			if (auto* Typed = Cast<UK2Node_ESQLContract>(&Node))
 			{
+				if (Found) Found(Node, Typed->GetProfileId(), Typed->GetContractId());
 				FString Error;
 				if (!Typed->CheckBinding(Entries, Error)) Errors.Add(Path + Error);
 				return;
@@ -232,6 +238,86 @@ namespace ESQL::Usage
 			}
 		}
 	};
+
+	/** Every Blueprint of the project that can hold a SQL node, level Blueprints included. */
+	static void Visit(TArray<FString>& Errors, TFunctionRef<void(UBlueprint&)> Each)
+	{
+		auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		if (!Registry.IsSearchAllAssets()) Registry.SearchAllAssets(true);
+		else Registry.WaitForCompletion();
+		// A saved package with a SQL node imports one of these modules. Loading every Blueprint of a project just to find
+		// none would fill the memory of each cook. Assets that are already loaded can have unsaved nodes.
+		TSet<FName> Users;
+		for (const TCHAR* Module : {TEXT("/Script/ExtendedSQL"), TEXT("/Script/ExtendedSQLNodes")})
+		{
+			TArray<FName> Found;
+			Registry.GetReferencers(FName(Module), Found);
+			Users.Append(Found);
+		}
+
+		FARFilter Filter;
+		Filter.ClassPaths.Add(UBlueprint::StaticClass()->GetClassPathName());
+		Filter.ClassPaths.Add(UWorld::StaticClass()->GetClassPathName());
+		Filter.bRecursiveClasses = true;
+		Filter.bRecursivePaths = true;
+		Filter.PackagePaths.Add(TEXT("/Game"));
+		for (const auto& Plugin : IPluginManager::Get().GetEnabledPlugins())
+			if (Plugin->CanContainContent() && Plugin->GetLoadedFrom() == EPluginLoadedFrom::Project)
+				Filter.PackagePaths.Add(FName(*Plugin->GetMountedAssetPath()));
+		TArray<FAssetData> Assets;
+		Registry.GetAssets(Filter, Assets);
+		for (const auto& Asset : Assets)
+		{
+			const bool bUser = Users.Contains(Asset.PackageName);
+			UObject* Object = Asset.FastGetAsset(bUser);
+			if (!Object && !bUser) continue;
+			auto* BP = Cast<UBlueprint>(Object);
+			if (const auto* World = Cast<UWorld>(Object))
+			{
+				// A level's own Blueprint is part of the map, not an asset of its own.
+				BP = World->PersistentLevel ? World->PersistentLevel->GetLevelScriptBlueprint(true) : nullptr;
+				if (!BP) continue;
+			}
+			if (BP) Each(*BP);
+			else Errors.Add(TEXT("Cannot inspect Blueprint ") + Asset.GetSoftObjectPath().ToString());
+		}
+	}
+}
+
+bool UESQLCodegen::FindSQLUses(const FString& ProfileId, const FString& ContractId, TArray<FESQLUse>& Uses, FString& Error)
+{
+	Uses.Reset();
+	Error.Reset();
+	const TArray<ESQL::Bindings::FEntry> None;
+	TArray<FString> Ignored, Notes, Errors;
+	ESQL::Usage::FInspector Inspector{None, Ignored, Notes};
+	Inspector.Found = [&](UEdGraphNode& Node, const FString& Profile, const FString& Id)
+	{
+		if (!Profile.Equals(ProfileId) || !Id.Equals(ContractId)) return;
+		if (Uses.ContainsByPredicate([&Node](const FESQLUse& Known){ return Known.Node == &Node; })) return;
+		auto& Use = Uses.AddDefaulted_GetRef();
+		Use.Node = &Node;
+		Use.Graph = Node.GetGraph()->GetName();
+		Use.Title = Node.GetNodeTitle(ENodeTitleType::ListView).ToString();
+		Use.Asset = Node.GetTypedOuter<UBlueprint>();
+		if (const auto* World = Node.GetTypedOuter<UWorld>()) Use.Asset = World;
+	};
+	ESQL::Usage::Visit(Errors, [&Inspector](UBlueprint& Blueprint){ Inspector.Inspect(Blueprint); });
+	for (TObjectIterator<UScriptStruct> It; It; ++It)
+		if (It->HasMetaData(TEXT("ESQLSignature")) && It->GetMetaData(TEXT("ESQLProfile")).Equals(ProfileId) &&
+			It->GetMetaData(TEXT("ESQLContract")).Equals(ContractId))
+		{
+			auto& Use = Uses.AddDefaulted_GetRef();
+			Use.Asset = *It;
+			Use.Title = It->GetStructCPPName();
+		}
+	Uses.Sort([](const FESQLUse& A, const FESQLUse& B)
+	{
+		const FString Left = A.Asset.ToString() + A.Graph + A.Title, Right = B.Asset.ToString() + B.Graph + B.Title;
+		return Left < Right;
+	});
+	Error = FString::Join(Errors, TEXT(" "));
+	return Errors.IsEmpty();
 }
 
 bool UESQLCodegen::CheckSQLStruct(const FString& ProfileId, const FString& ContractId, UScriptStruct* StructType,
@@ -299,46 +385,8 @@ bool UESQLCodegen::ValidateSQLUsage(TArray<FString>& Errors, TArray<FString>& No
 		}
 	}
 
-	auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-	if (!Registry.IsSearchAllAssets()) Registry.SearchAllAssets(true);
-	else Registry.WaitForCompletion();
-	// A saved package with a SQL node imports one of these modules. Loading every Blueprint of a project just to find
-	// none would fill the memory of each cook. Assets that are already loaded can have unsaved nodes.
-	TSet<FName> Users;
-	for (const TCHAR* Module : {TEXT("/Script/ExtendedSQL"), TEXT("/Script/ExtendedSQLNodes")})
-	{
-		TArray<FName> Found;
-		Registry.GetReferencers(FName(Module), Found);
-		Users.Append(Found);
-	}
-
-	FARFilter Filter;
-	Filter.ClassPaths.Add(UBlueprint::StaticClass()->GetClassPathName());
-	Filter.ClassPaths.Add(UWorld::StaticClass()->GetClassPathName());
-	Filter.bRecursiveClasses = true;
-	Filter.bRecursivePaths = true;
-	Filter.PackagePaths.Add(TEXT("/Game"));
-	for (const auto& Plugin : IPluginManager::Get().GetEnabledPlugins())
-		if (Plugin->CanContainContent() && Plugin->GetLoadedFrom() == EPluginLoadedFrom::Project)
-			Filter.PackagePaths.Add(FName(*Plugin->GetMountedAssetPath()));
-	TArray<FAssetData> Assets;
-	Registry.GetAssets(Filter, Assets);
 	const ESQL::Usage::FInspector Inspector{Entries, Errors, Notes};
-	for (const auto& Asset : Assets)
-	{
-		const bool bUser = Users.Contains(Asset.PackageName);
-		UObject* Object = Asset.FastGetAsset(bUser);
-		if (!Object && !bUser) continue;
-		auto* BP = Cast<UBlueprint>(Object);
-		if (const auto* World = Cast<UWorld>(Object))
-		{
-			// A level's own Blueprint is part of the map, not an asset of its own.
-			BP = World->PersistentLevel ? World->PersistentLevel->GetLevelScriptBlueprint(true) : nullptr;
-			if (!BP) continue;
-		}
-		if (BP) Inspector.Inspect(*BP);
-		else Errors.Add(TEXT("Cannot inspect Blueprint ") + Asset.GetSoftObjectPath().ToString());
-	}
+	ESQL::Usage::Visit(Errors, [&Inspector](UBlueprint& Blueprint){ Inspector.Inspect(Blueprint); });
 	Errors.Sort();
 	Notes.Sort();
 	return Errors.IsEmpty();

@@ -10,6 +10,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Json/EFJsonLibrary.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeExit.h"
 
@@ -140,6 +141,33 @@ bool UESQLCookLibrary::DiscoverCookPackages(const FString& SourceDirectory, TArr
 	return InspectSQLProfile(SourceDirectory, Packages, Notes, Error, bScanText, nullptr);
 }
 
+namespace ESQL::Cook
+{
+	static FString Absolute(const FString& Folder)
+	{
+		FString Path = FPaths::ConvertRelativePathToFull(FPaths::IsRelative(Folder) ? FPaths::ProjectDir() / Folder : Folder);
+		FPaths::NormalizeDirectoryName(Path);
+		return Path;
+	}
+
+	static bool IsListed(const FString& Source)
+	{
+		return GetDefault<UESQLCookSettings>()->SourceDirectories.ContainsByPredicate(
+			[&Source](const FString& Entry) { return FPaths::IsSamePath(Absolute(Entry), Absolute(Source)); });
+	}
+
+	static bool Stage(const FBuildJob& Job, TArray<FString>& Notes, FString& Error)
+	{
+		const auto Request = MakeShared<FJsonObject>();
+		Request->SetStringField(TEXT("content"), FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()));
+		Request->SetStringField(TEXT("source_revision"), Job.Revision);
+		TSharedPtr<FJsonObject> Result;
+		if (!FESQLWorkbench(Job.Source).Run(TEXT("stage_catalog"), Request, Result, Error)) return false;
+		Notes.Add(Job.Folder + (Result->GetBoolField(TEXT("changed")) ? TEXT(" rebuilt") : TEXT(" current")));
+		return true;
+	}
+}
+
 static bool ProcessSQLProfiles(TArray<FName>& Packages, TArray<FString>& Notes, FString& Error,
 	TArray<ESQL::Cook::FBuildJob>* Jobs, bool bRequireStaging)
 {
@@ -179,14 +207,7 @@ static bool ProcessSQLProfiles(TArray<FName>& Packages, TArray<FString>& Notes, 
 	if (Jobs)
 	{
 		for (const auto& Job : *Jobs)
-		{
-			const auto Request = MakeShared<FJsonObject>();
-			Request->SetStringField(TEXT("content"), FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir()));
-			Request->SetStringField(TEXT("source_revision"), Job.Revision);
-			TSharedPtr<FJsonObject> Result;
-			if (!FESQLWorkbench(Job.Source).Run(TEXT("stage_catalog"), Request, Result, Error)) return false;
-			Results.Add(Job.Folder + (Result->GetBoolField(TEXT("changed")) ? TEXT(" rebuilt") : TEXT(" current")));
-		}
+			if (!ESQL::Cook::Stage(Job, Results, Error)) return false;
 	}
 	Packages = Collected.Array();
 	Packages.Sort(FNameLexicalLess());
@@ -236,4 +257,36 @@ bool UESQLCookLibrary::ConfigureSQLCatalogStaging(TArray<FString>& Notes, FStrin
 		return false;
 	}
 	return true;
+}
+
+bool UESQLCookLibrary::BuildSQLCatalog(const FString& SourceDirectory, TArray<FString>& Notes, FString& Error)
+{
+	TArray<FName> Packages;
+	ESQL::Cook::FBuildJob Job;
+	return InspectSQLProfile(SourceDirectory, Packages, Notes, Error, GetDefault<UESQLCookSettings>()->bScanText, &Job)
+		&& ESQL::Cook::Stage(Job, Notes, Error);
+}
+
+bool UESQLCookLibrary::IsSQLProjectConfigured(const FString& SourceDirectory)
+{
+	using namespace ESQL::Cook;
+	FString Text, Id;
+	FEFJsonObject Profile;
+	return IsListed(SourceDirectory) && FFileHelper::LoadFileToString(Text, *(Absolute(SourceDirectory) / TEXT("profile.json")))
+		&& UEFJsonLibrary::ParseJsonObject(Text, Profile) && Profile.IsValid() && Profile.Object->TryGetStringField(TEXT("id"), Id)
+		&& GetDefault<UESQLCookSettings>()->bBuildCatalogs && IsStaged(TEXT("ExtendedSQLGenerated/") + Id);
+}
+
+bool UESQLCookLibrary::AddSQLProject(const FString& SourceDirectory, TArray<FString>& Notes, FString& Error)
+{
+	using namespace ESQL::Cook;
+	auto* Settings = GetMutableDefault<UESQLCookSettings>();
+	const bool bAdd = !IsListed(SourceDirectory);
+	FString Path = Absolute(SourceDirectory);
+	const FString Home = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+	if (Path.StartsWith(Home)) Path.RightChopInline(Home.Len()); // Another checkout of the project lies elsewhere.
+	if (bAdd) Settings->SourceDirectories.Add(Path);
+	if (ConfigureSQLCatalogStaging(Notes, Error)) return true;
+	if (bAdd) Settings->SourceDirectories.Pop();
+	return false;
 }

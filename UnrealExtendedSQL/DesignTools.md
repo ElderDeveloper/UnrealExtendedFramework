@@ -26,7 +26,7 @@ The Details panel and Blueprint pins use the same metadata. **Get Filtered Rows*
 
 ## Simulate draft changes
 
-Select a table and choose **Simulate / validate**. The default `UESQLSimulation` draws one primary key per trial. Leave the weight column blank for uniform selection, or enter an integer or real column with finite nonnegative weights and a positive total. Set a seed and 1 to 100,000 trials. Enable **Compare with last synchronized base** to rerun the same seeds on the retained base from initialization or the last successful publication. Choose draft-only for a newly created table.
+Select a table and choose **Tools → Run simulation…** in the window's own menu. The default `UESQLSimulation` draws one primary key per trial. Keep **Same chance for every row** for uniform selection, or choose an integer or real column with finite nonnegative weights and a positive total. Set a seed and 1 to 100,000 trials. Tick **Compare with the published data** to rerun the same seeds on the retained base from initialization or the last successful publication. Choose draft-only for a newly created table.
 
 The workbench fetches both inputs under one lock. It reports draft count and percentage, baseline percentage and the change in percentage points for up to 100 results. The C++ and Blueprint **Run SQL Simulation** node returns every outcome, including outcomes unique to one input. Baseline values are zero when comparison is off.
 

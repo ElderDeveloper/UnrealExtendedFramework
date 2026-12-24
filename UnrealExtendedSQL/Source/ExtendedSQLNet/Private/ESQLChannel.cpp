@@ -2,7 +2,9 @@
 
 #include "ESQLChannel.h"
 
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "ESQLSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Hash/Blake3.h"
 
@@ -199,6 +201,9 @@ void AESQLChannel::ClientWelcome_Implementation(const FString& Problem, const FS
 		Local->Error = TEXT("replica");
 		return;
 	}
+#if WITH_EDITOR
+	if (auto* Play = UGameInstance::GetSubsystem<UESQLSubsystem>(GetGameInstance())) Play->ShowPlaySession(Local->Replica.Session().ToSharedRef(), EESQLRole::Replica);
+#endif
 	Local->World = World;
 	Local->LayoutTag = Join.LobbyTag();
 	Local->Epoch = Epoch;

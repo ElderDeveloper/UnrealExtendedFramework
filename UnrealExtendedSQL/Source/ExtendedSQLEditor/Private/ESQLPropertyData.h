@@ -107,7 +107,14 @@ namespace ESQL::Properties
 	void OnMoved(const FAssetData& Data, const FString& OldPath);
 	/** Bring the tracked drafts up to date with the asset moves reported so far. */
 	void RepairMoves();
+	/** Saved assets that name a row. The tool's row_references knows the rows and the places inside JSON values. */
 	TArray<FString> FindReferences(const FESQLRowRef& Row);
+	/** The names that an enum or tag column can hold. */
+	TArray<FChoice> Names(const FJsonObject& Spec);
+	/** Whether an asset or class column can hold this path. */
+	bool HoldsPath(const FJsonObject& Spec, const FString& Path);
+	/** Unreal's own picker for an asset or class column. Set gets no value for None. */
+	TSharedRef<SWidget> PathPicker(const FJsonObject& Spec, const FString& Path, bool bOptional, TFunction<void(const TOptional<FString>&)> Set);
 	void RegisterReferences();
 	void UnregisterReferences();
 	TSharedRef<SWidget> Picker(TArray<FChoice> Options, TFunction<TOptional<FString>()> GetValue,

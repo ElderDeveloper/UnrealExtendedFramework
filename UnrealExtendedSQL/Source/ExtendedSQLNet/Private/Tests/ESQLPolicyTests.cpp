@@ -120,6 +120,15 @@ bool FESQLPolicyTest::RunTest(const FString&)
 	Image.Rows[0][3] = FESQLValue::Text(TEXT(R"({"rank":"visible","Rank":"private"})"));
 	if (!Project()) return false;
 	TestFalse(TEXT("Reject ambiguous JSON keys"), Output[0].IsShown(2));
+	for (const TCHAR* Malformed : {TEXT("{\"rank\":\"visible\",}"), TEXT("{\"rank\":\"vis\tible\"}"), TEXT("{\"rank\":\"visible\",\"tools\":[1,]}"), TEXT("{\"rank\":\"vis\nible\"}"), TEXT("{\"rank\":\"visible\",\"on\":True}"), TEXT("{\"rank\":\"visible\",\"on\":}")})
+	{
+		Image.Rows[0][3] = FESQLValue::Text(Malformed);
+		if (!Project()) return false;
+		TestFalse(TEXT("Withhold malformed JSON"), Output[0].IsShown(2));
+	}
+	Image.Rows[0][3] = FESQLValue::Text(TEXT(" { \"rank\" : \"a,]\\\\\" , \"x\" : [ ] } "));
+	if (!Project()) return false;
+	TestTrue(TEXT("White space and brackets in a text are fine"), Output[0].IsShown(2) && Profile().Equals(TEXT(R"({"rank":"a,]\\"})")));
 	Image.Rows[0][3] = FESQLValue::Text(TEXT(R"({"Rank":"private","rank2":3})"));
 	if (!Project()) return false;
 	TestFalse(TEXT("Path spelling is exact"), Output[0].IsShown(2));

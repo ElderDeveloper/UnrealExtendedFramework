@@ -6,12 +6,13 @@
 #include "K2Node_ESQLContract.h"
 #include "ESQLProperties.h"
 #include "ESQLReleaseReview.h"
+#include "ESQLToolHost.h"
 #include "Framework/Docking/TabManager.h"
 #include "GameDelegates.h"
 #include "Misc/CoreDelegates.h"
 #include "Modules/ModuleManager.h"
-#include "SESQLWorkbench.h"
 #include "Widgets/Docking/SDockTab.h"
+#include "Window/ESQLWindow.h"
 #include "WorkspaceMenuStructure.h"
 #include "WorkspaceMenuStructureModule.h"
 
@@ -31,15 +32,19 @@ public:
 		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TEXT("ExtendedSQLWorkbench"),
 			FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&)
 			{
-				return SNew(SDockTab).TabRole(ETabRole::NomadTab)[ESQL::MakeWorkbench()];
+				ESQL::Window::FOptions Options;
+				Options.bRemember = true;
+				const auto Content = ESQL::Window::MakeWindow(Options);
+				return SNew(SDockTab).TabRole(ETabRole::NomadTab).OnCanCloseTab_Lambda([Content] { return ESQL::Window::CanClose(Content); })[Content];
 			}))
 			.SetDisplayName(NSLOCTEXT("ExtendedSQL", "Workbench", "Extended SQL"))
-			.SetTooltipText(NSLOCTEXT("ExtendedSQL", "WorkbenchTip", "Review a working catalog and publish tracked SQL."))
+			.SetTooltipText(NSLOCTEXT("ExtendedSQL", "WorkbenchTip", "Edit the tables, rows and queries of a SQL project."))
 			.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory());
 	}
 
 	virtual void ShutdownModule() override
 	{
+		ESQL::FToolHost::Get().Stop();
 		ESQL::Bindings::SetDirectorySource({});
 		FGameDelegates::Get().GetModifyCookDelegate().Remove(CookHandle);
 		FCoreDelegates::OnFEngineLoopInitComplete.Remove(StartupHandle);

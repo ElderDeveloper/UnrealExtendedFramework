@@ -92,7 +92,7 @@ bool FESQLAuthoringTest::RunTest(const FString&)
 	if (!Click(TEXT("{\"stop\"")) || !Click(TEXT("stop    array")) || !Click(TEXT("1    number")) ||
 		!Type(TEXT("9")) || !Click(TEXT("Apply value")) || !Click(TEXT("[]")) ||
 		!Type(TEXT("[9007199254740993]")) || !Click(TEXT("Apply value"))) return false;
-	TestTrue(TEXT("Lossy input stays available for repair"), FindControl(Grid, TEXT("STextBlock"), TEXT("Unsafe JSON integer")).IsValid());
+	TestTrue(TEXT("Lossy input stays available for repair"), FindControl(Grid, TEXT("STextBlock"), TEXT("Line 1, column 2: Unsafe JSON integer")).IsValid());
 	if (!Type(TEXT("[\"雪\"]")) || !Click(TEXT("Apply value")) || !Run(TEXT("page"), Page)) return false;
 	const auto& Edited = Reply->GetArrayField(TEXT("rows"))[0]->AsArray();
 	const auto Value = [](const auto& Row, int32 Index){ return Row[Index]->AsObject()->GetStringField(TEXT("value")); };

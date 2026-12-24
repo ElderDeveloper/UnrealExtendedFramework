@@ -7,14 +7,12 @@
 #include "ESQLExtensions.h"
 #include "ESQLProperties.h"
 #include "ESQLPropertyData.h"
+#include "ESQLToolHost.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
-#include "Interfaces/IPluginManager.h"
-#include "Json/EFJsonLibrary.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Crc.h"
 #include "Misc/ScopedSlowTask.h"
-#include "Misc/ScopeExit.h"
 
 namespace ESQL
 {
@@ -32,35 +30,28 @@ namespace ESQL
 	}
 
 	/** Waits for the tool, but lets the user stop it. A project script can contain a query that never ends. */
-	static bool RunTool(const FString& Python, const FString& Params, bool bCanStop, int32& Code, FString& Errors)
+	static bool Wait(int32 Id, bool bCanStop, TSharedPtr<FJsonObject>& Reply, FString& Error)
 	{
-		void *Read = nullptr, *Write = nullptr;
-		if (!FPlatformProcess::CreatePipe(Read, Write)) return true;
-		FProcHandle Process = FPlatformProcess::CreateProc(*Python, *Params, false, true, true, nullptr, 0, nullptr, Write);
-		bool bStopped = false;
-		if (Process.IsValid())
+		auto& Host = FToolHost::Get();
+		FScopedSlowTask Progress(0, NSLOCTEXT("ExtendedSQL", "Tool", "Running the SQL authoring tool"));
+		Progress.MakeDialogDelayed(1.f, bCanStop);
+		while (!Host.Take(Id, Reply, Error))
 		{
-			FScopedSlowTask Progress(0, NSLOCTEXT("ExtendedSQL", "Tool", "Running the SQL authoring tool"));
-			Progress.MakeDialogDelayed(1.f, bCanStop);
-			while (FPlatformProcess::IsProcRunning(Process))
-			{
-				Errors += FPlatformProcess::ReadPipe(Read); // A full pipe would block the tool.
-				Progress.TickProgress(); // Opens the window and keeps it alive.
-				if (bCanStop && Progress.ShouldCancel())
-				{
-					bStopped = true;
-					FPlatformProcess::TerminateProc(Process, true);
-					break;
-				}
-				FPlatformProcess::Sleep(.002f);
-			}
-			Errors += FPlatformProcess::ReadPipe(Read);
-			FPlatformProcess::WaitForProc(Process);
-			FPlatformProcess::GetProcReturnCode(Process, &Code);
-			FPlatformProcess::CloseProc(Process);
+			Progress.TickProgress(); // Opens the window and keeps it alive.
+			if (bCanStop && Progress.ShouldCancel()) Host.Kill();
+			else FPlatformProcess::Sleep(.0005f);
 		}
-		FPlatformProcess::ClosePipe(Read, Write);
-		return !bStopped;
+		return Reply.IsValid();
+	}
+
+	/** The tool's own errors say what is wrong with the request. Without a reply the error is there already. */
+	static bool Accept(const TSharedPtr<FJsonObject>& Reply, FString& Error)
+	{
+		bool bOK = false;
+		if (!Reply.IsValid()) return false;
+		if (!Reply->TryGetBoolField(TEXT("ok"), bOK)) Error = TEXT("The authoring tool returned no valid response.");
+		else if (!bOK && !Reply->TryGetStringField(TEXT("error"), Error)) Error = TEXT("Authoring operation failed.");
+		return bOK;
 	}
 }
 
@@ -89,7 +80,13 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 	ESQL::Properties::RepairMoves(); // A draft follows its moved assets before anything else reads or changes it.
 	// Neither reviewed choices nor checkout authorization should leak into a later request.
 	Request = MakeShared<FJsonObject>(*Request);
-	if (Action == TEXT("preview")) Request->SetBoolField(TEXT("include_candidate"), true);
+	// Unreal checks the columns of its own types. The rows of all other tables would only cost time on their way.
+	const auto AskForCandidate = [](FJsonObject& Asked)
+	{
+		if (!Asked.HasField(TEXT("include_candidate"))) Asked.SetStringField(TEXT("candidate_tables"), TEXT("declared"));
+		Asked.SetBoolField(TEXT("include_candidate"), true);
+	};
+	if (Action == TEXT("preview")) AskForCandidate(*Request);
 	if (Action == TEXT("sync") || Action == TEXT("recover"))
 	{
 		TSharedPtr<FJsonObject> Plan;
@@ -131,7 +128,7 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 		// Project validators see the exact typed candidate before the durable edit. Without one there is nothing to try.
 		auto Trial = MakeShared<FJsonObject>(*Request);
 		Trial->SetBoolField(TEXT("validate_only"), true);
-		Trial->SetBoolField(TEXT("include_candidate"), true);
+		AskForCandidate(*Trial);
 		TSharedPtr<FJsonObject> Proposed;
 		if (!Execute(Action, Trial, Proposed, OutError) || !FESQLExtensions::CheckCandidate(*Proposed, OutError)) return false;
 		if (bReviewOnly)
@@ -152,70 +149,51 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 bool FESQLWorkbench::Execute(const FString& Action, TSharedRef<FJsonObject> Request,
 	TSharedPtr<FJsonObject>& OutResult, FString& OutError) const
 {
-	static const TArray<FString> Actions = { TEXT("init"), TEXT("page"), TEXT("edit"), TEXT("preview"),
-		TEXT("schema_info"), TEXT("schema_preview"), TEXT("schema_apply"), TEXT("properties"),
-		TEXT("published_properties"), TEXT("path_review"), TEXT("setup_project"),
-		TEXT("relationships"), TEXT("stage_catalog"), TEXT("profile_table"), TEXT("suggest_columns"), TEXT("apply_suggestions"),
-		TEXT("query_info"), TEXT("query_run"), TEXT("visual_info"), TEXT("visual_compile"), TEXT("visual_save"),
-		TEXT("undo"), TEXT("redo"), TEXT("json_tree"), TEXT("json_edit"), TEXT("paste"),
-		TEXT("handoff"), TEXT("sync"), TEXT("recover"), TEXT("status"), TEXT("import"), TEXT("export"), TEXT("discard") };
-	// Avoid case-folding discrepancies with Python argument parsing. User data travels only in JSON.
-	if (!Actions.ContainsByPredicate([&](const FString& Name) { return Name.Equals(Action, ESearchCase::CaseSensitive); })
-		|| Source.Contains(TEXT("\"")) || Work.Contains(TEXT("\"")))
+	// The tool knows its actions. A name of any other form could change the command line. User data travels only in JSON.
+	bool bName = !Action.IsEmpty();
+	for (const TCHAR Ch : Action) bName &= (Ch >= 'a' && Ch <= 'z') || Ch == '_';
+	if (!bName || Source.Contains(TEXT("\"")) || Work.Contains(TEXT("\"")))
 	{
 		OutError = TEXT("Invalid workbench action or path.");
 		return false;
 	}
-	const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQL"));
-	const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe"));
-	const FString Script = Plugin ? FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Tools/esql.py")) : FString();
-	if (!FPaths::FileExists(Script) || !FPaths::FileExists(Python))
-	{
-		OutError = TEXT("Install the Win64 engine Python runtime and the plugin's Tools/esql.py.");
-		return false;
-	}
-
-	const FString Temp = FPaths::Combine(FPlatformProcess::UserTempDir(), TEXT("ESQL-Request-") + FGuid::NewGuid().ToString());
-	IFileManager& FS = IFileManager::Get();
-	if (FS.DirectoryExists(*Temp) || !FS.MakeDirectory(*Temp))
-	{
-		OutError = TEXT("Could not create a temporary request directory.");
-		return false;
-	}
-	ON_SCOPE_EXIT { FS.DeleteDirectory(*Temp, false, true); };
-	const FString Input = Temp / TEXT("request.json");
-	const FString Output = Temp / TEXT("response.json");
-	const FString Payload = UEFJsonLibrary::JsonObjectToString(FEFJsonObject(Request));
-	if (Payload.IsEmpty() || !FFileHelper::SaveStringToFile(Payload, *Input, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-	{
-		OutError = TEXT("Could not save the workbench request.");
-		return false;
-	}
-	// -E and -s keep PYTHONHOME, PYTHONPATH and user packages of another Python installation out of the engine's.
-	const FString Params = FString::Printf(TEXT("-E -s -B \"%s\" %s --source \"%s\" --work \"%s\" --request \"%s\" --response \"%s\""),
-		*Script, *Action, *Source, *Work, *Input, *Output);
-	FString StdErr, Body;
-	int32 Code = -1;
-	FEFJsonObject Reply;
-	bool bOK = false;
 	// These write several project files. Interrupting a publication would leave it to Recover.
-	const bool bCanStop = Action != TEXT("sync") && Action != TEXT("recover") && Action != TEXT("stage_catalog") && Action != TEXT("setup_project");
-	if (!ESQL::RunTool(Python, Params, bCanStop, Code, StdErr))
+	const bool bCanStop = Action != TEXT("sync") && Action != TEXT("recover") && Action != TEXT("stage_catalog") &&
+		Action != TEXT("setup_project") && Action != TEXT("project_from_db") && Action != TEXT("merge");
+	const int32 Id = ESQL::FToolHost::Get().Send(Action, Source, Work, Request, OutError);
+	return Id && ESQL::Wait(Id, bCanStop, OutResult, OutError) && ESQL::Accept(OutResult, OutError);
+}
+
+TSharedRef<FESQLCall> FESQLWorkbench::Start(const FString& Action, TSharedRef<FJsonObject> Request) const
+{
+	const TSharedRef<FESQLCall> Call = MakeShareable(new FESQLCall);
+	Call->Id = ESQL::FToolHost::Get().Send(Action, Source, Work, Request, Call->Error);
+	Call->bDone = !Call->Id;
+	return Call;
+}
+
+FESQLCall::~FESQLCall()
+{
+	if (bDone || !IsInGameThread()) return;
+	Cancel();
+	Poll();
+}
+
+bool FESQLCall::Poll()
+{
+	auto& Host = ESQL::FToolHost::Get();
+	if (!bDone && Host.Take(Id, Result, Error))
 	{
-		OutError = TEXT("Stopped the authoring tool. Check the project's scripts for a query that never ends.");
-		return false;
+		bDone = true;
+		ESQL::Accept(Result, Error);
 	}
-	if (!FFileHelper::LoadFileToString(Body, *Output) || !UEFJsonLibrary::ParseJsonObject(Body, Reply)
-		|| !Reply.IsValid() || !Reply.Object->TryGetBoolField(TEXT("ok"), bOK))
-	{
-		OutError = FString::Printf(TEXT("Authoring tool returned no valid response (exit %d). %s"), Code, *StdErr.Right(1000));
-		return false;
-	}
-	OutResult = Reply.Object;
-	if (!bOK || Code != 0)
-	{
-		if (!OutResult->TryGetStringField(TEXT("error"), OutError)) OutError = TEXT("Authoring operation failed.");
-		return false;
-	}
-	return true;
+	else if (!bDone && CancelTime > 0 && FPlatformTime::Seconds() - CancelTime > 1) Host.Kill();
+	return bDone;
+}
+
+void FESQLCall::Cancel()
+{
+	if (bDone || CancelTime > 0) return;
+	CancelTime = FPlatformTime::Seconds();
+	ESQL::FToolHost::Get().Cancel(Id);
 }

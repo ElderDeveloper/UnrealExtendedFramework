@@ -10,7 +10,7 @@
 #include "Misc/Paths.h"
 
 bool UESQLSetupLibrary::SetupSQLProject(const FString& ProfileId, FESQLSetupResult& Result, FString& Error,
-	bool bDurable, bool bConfigurePackaging, bool bPreview)
+	bool bDurable, bool bConfigurePackaging, bool bPreview, const FString& FirstTable, const FString& DatabaseFile)
 {
 	Result = {};
 	Error.Reset();
@@ -26,16 +26,11 @@ bool UESQLSetupLibrary::SetupSQLProject(const FString& ProfileId, FESQLSetupResu
 	}
 	const FString Relative = TEXT("Database/") + ProfileId;
 	const FString Source = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Relative);
-	auto* Settings = GetMutableDefault<UESQLCookSettings>();
-	bool bRegistered = false;
+	const auto* Settings = GetDefault<UESQLCookSettings>();
 	for (const auto& Entry : Settings->SourceDirectories)
 	{
 		const FString Folder = FPaths::IsRelative(Entry) ? FPaths::ProjectDir() / Entry : Entry;
-		if (FPaths::IsSamePath(Folder, Source))
-		{
-			bRegistered = true;
-			continue;
-		}
+		if (FPaths::IsSamePath(Folder, Source)) continue;
 		FString Json, OtherId;
 		FEFJsonObject Config;
 		if (FFileHelper::LoadFileToString(Json, *(Folder / TEXT("profile.json"))) &&
@@ -50,14 +45,19 @@ bool UESQLSetupLibrary::SetupSQLProject(const FString& ProfileId, FESQLSetupResu
 	Request->SetStringField(TEXT("profile"), ProfileId);
 	Request->SetBoolField(TEXT("durable"), bDurable);
 	Request->SetBoolField(TEXT("preview"), bPreview);
+	if (!FirstTable.IsEmpty()) Request->SetStringField(TEXT("table"), FirstTable);
+	if (!DatabaseFile.IsEmpty()) Request->SetStringField(TEXT("database"), FPaths::ConvertRelativePathToFull(DatabaseFile));
 	TSharedPtr<FJsonObject> Reply;
-	if (!FESQLWorkbench::ForSource(Source).Run(TEXT("setup_project"), Request, Reply, Error)) return false;
+	if (!FESQLWorkbench::ForSource(Source).Run(DatabaseFile.IsEmpty() ? TEXT("setup_project") : TEXT("project_from_db"), Request, Reply, Error)) return false;
+	Reply->TryGetStringArrayField(TEXT("notes"), Result.Notes);
 	Result.SourceDirectory = Source;
 	Reply->TryGetStringArrayField(TEXT("files"), Result.Files);
 	Reply->TryGetBoolField(TEXT("existing"), Result.bExisting);
 	Result.Instructions = bDurable ? TEXT("Open SQL Durable Profile with slot main and profile ") :
 		TEXT("Open SQL Memory Profile with profile ");
-	Result.Instructions += ProfileId + TEXT(". Run read_counter or increment_counter with the text input id set to example.");
+	Result.Instructions += ProfileId + TEXT(".");
+	if (FirstTable.IsEmpty() && DatabaseFile.IsEmpty())
+		Result.Instructions += TEXT(" Run read_counter or increment_counter with the text input id set to example.");
 	if (!bConfigurePackaging)
 	{
 		Result.Instructions = TEXT("Register this folder in Extended SQL Cooking and run Configure SQL Catalog Staging before play. ") +
@@ -65,11 +65,9 @@ bool UESQLSetupLibrary::SetupSQLProject(const FString& ProfileId, FESQLSetupResu
 		return true;
 	}
 	if (bPreview) return true;
-	if (!bRegistered) Settings->SourceDirectories.Add(Relative);
 	TArray<FString> Notes;
-	if (!UESQLCookLibrary::ConfigureSQLCatalogStaging(Notes, Error))
+	if (!UESQLCookLibrary::AddSQLProject(Source, Notes, Error))
 	{
-		if (!bRegistered) Settings->SourceDirectories.Pop();
 		Error += TEXT(" Source saved in ") + Source + TEXT(". Correct the issue and repeat setup with the same options.");
 		return false;
 	}

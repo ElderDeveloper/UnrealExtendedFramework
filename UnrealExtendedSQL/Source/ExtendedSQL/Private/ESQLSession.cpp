@@ -72,6 +72,8 @@ namespace
 #if WITH_EDITOR
 		TFunction<FESQLResult(ESQL::FConnection&, ESQL::FFeed&, TArray<FESQLDelta>&)> EditorTask;
 		FString NewCatalog;
+		/** The inspector's own read. */
+		bool bInspecting = false;
 		double ReadMs = 0;
 		double ReadSubmitted = 0, ReadFinished = 0;
 #endif
@@ -589,7 +591,7 @@ struct FESQLSession::FImpl
 					++Play->Generation;
 				}
 			}
-			if (Play && Job->Kind == EKind::Read && !Job->EditorTask && !Job->Cancelled.Load())
+			if (Play && Job->Kind == EKind::Read && !Job->EditorTask && !Job->bInspecting && !Job->Cancelled.Load())
 				Play->Record(Job->Contract ? Job->Contract->Id : Job->Query.Sql.Left(128), Job->ReadMs, Job->Result);
 #endif
 		}
@@ -1609,6 +1611,9 @@ void FESQLPIE::Register(FESQLSession& Session, const FESQLProfile& Profile, int3
 	auto& Play = Session.Impl->Play;
 	Play = MakeUnique<ESQL::FPlay>();
 	Play->Source = FString::Printf(TEXT("PIE %d · %s"), Instance, *Profile.Id);
+	Play->Profile = Profile.Id;
+	Play->Instance = Instance;
+	Play->bReplica = Profile.Role == EESQLRole::Replica;
 	Play->Catalog = Profile.CatalogPath;
 	Play->MaxImageMB = Profile.MaxImageMB;
 	Play->bManaged = Profile.bManagedWorld;
@@ -1656,6 +1661,15 @@ int64 FESQLPIE::Capture(FESQLSession& Session, FCapture Callback)
 	});
 	if (Ticket) State.Play->bCapturing = true;
 	return Ticket;
+}
+
+int64 FESQLPIE::Read(FESQLSession& Session, FESQLStatement Statement, FESQLSession::FCallback Callback)
+{
+	check(IsInGameThread());
+	auto Job = MakeShared<FRequest>(EKind::Read);
+	Job->Query = MoveTemp(Statement);
+	Job->bInspecting = true;
+	return Session.Impl->Submit(Job, MoveTemp(Callback));
 }
 
 int64 FESQLPIE::SwapCatalog(FESQLSession& Session, FString Path, FESQLSession::FCallback Callback)

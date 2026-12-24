@@ -70,6 +70,15 @@ class Paths(unittest.TestCase):
         self.assertEqual(self.cli("recover", source, work, checked_out=plan["files"])["files"], plan["files"])
         self.assertIn(b"'three'", (self.root / "real/Database/stress/rows/t.rows.sql").read_bytes())
 
+    def test_a_linked_folder_inside_a_project_is_refused(self):
+        source = self.root / "stress"
+        project(source, TABLE, ROW)
+        (source / "rows").rename(self.root / "rows")
+        link(self.root / "rows", source / "rows")
+        self.addCleanup(lambda: os.rmdir(source / "rows") if os.name == "nt" else (source / "rows").unlink())
+        with self.assertRaisesRegex(ValueError, "Invalid folder rows"):
+            read_tree(source)
+
     def test_unusual_folder_names(self):
         for name in ("Müşteri Köşesi", "プロジェクト 雪", "emoji 😀", "it's 100% [x] #1 & co"):
             with self.subTest(name=name):

@@ -56,7 +56,7 @@ class Drivers(unittest.TestCase):
             (framework / plugin / "Source/Module").mkdir(parents=True)
             shutil.copy2(SQL.parent / plugin / f"{plugin}.uplugin", framework / plugin)
         # The rest of the plugin that the script needs. A few source files stand for all of them.
-        for part in ("Tests/Host", "Tools", "Samples/BlankSQL/Content/SQL/campaign"):
+        for part in ("Tests/Host", "Tools", "Samples/BlankSQL/Content/SQL/campaign", "Samples/Expedition"):
             shutil.copytree(SQL / part, framework / "UnrealExtendedSQL" / part, ignore=shutil.ignore_patterns("__pycache__"))
         for script in ("PrepareHost.ps1", "BuildExpedition.ps1"):
             shutil.copy2(SQL / "Tests" / script, framework / "UnrealExtendedSQL/Tests")
@@ -72,7 +72,8 @@ class Drivers(unittest.TestCase):
 
         def expected():
             return {p.relative_to(framework).as_posix() for plugin in framework.iterdir() for p in plugin.rglob("*") if p.is_file()
-                    and p.relative_to(plugin).parts[0] in (f"{plugin.name}.uplugin", "Source", "Config", "Resources", "Tools")}
+                    and (p.relative_to(plugin).parts[0] in (f"{plugin.name}.uplugin", "Source", "Config", "Resources", "Tools")
+                         or p.relative_to(plugin).as_posix().startswith("Samples/Expedition/"))}
 
         self.assertEqual(prepare(), expected())
         (module / "ESQLRenamed.cpp").unlink()

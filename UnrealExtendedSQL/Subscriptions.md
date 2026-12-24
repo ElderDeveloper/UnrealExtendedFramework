@@ -73,7 +73,7 @@ C++ uses `FESQLSession::WatchAll`, `WatchTable`, `WatchRow` or `WatchList`. A ze
 
 ## Change history
 
-In **Tools → Extended SQL → PIE inspector**, refresh the sessions, select a profile, then choose **Start history**. Play the game and filter by an exact table name. The inspector shows the latest 50 matching changes with the operation, key, command, ticket, revision and each changed column. Text previews stop at 128 characters and blobs show their size. **Clear history** keeps recording. **Stop and clear** disables it.
+In **Tools → Extended SQL → PIE Inspector** choose a session, **Changes** and **Record changes**. Play the game and filter by a part of a table or command name. The list shows the newest 1,024 changes with revision, operation, table, key, changed values, command and ticket. Choose a change to see every column before and after it. **Clear** keeps recording. **Stop recording** ends it and forgets the changes.
 
 For a custom inspector, call **Set SQL History Capacity** before issuing commands, then **Get SQL Change History**. Break each entry and use **Get SQL Change Columns** to label its values. The mask uses one bit per column, with bit 63 shared by index 63 and higher. Compare the values for an exact list on wide tables.
 

@@ -1,0 +1,26 @@
+{
+  "table": "crew_state",
+  "version": 1,
+  "key": [
+    "crew_id"
+  ],
+  "columns": [
+    "crew_id",
+    "wins",
+    "level"
+  ],
+  "audience": {
+    "kind": "crew",
+    "owner_column": null,
+    "group_columns": {
+      "crew": "crew_id"
+    }
+  },
+  "column_audiences": {
+    "wins": "everyone",
+    "level": "everyone"
+  },
+  "json_columns": [],
+  "fields": [],
+  "branch_limits": []
+}

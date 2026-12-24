@@ -8,9 +8,9 @@ public class ExtendedSQLEditor : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("bcrypt.lib");
-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Json", "ExtendedSQL", "ExtendedFoundation", "DeveloperSettings", "UMG", "Blutility" });
+		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Json", "ExtendedSQL", "ExtendedSQLNet", "ExtendedFoundation", "DeveloperSettings", "UMG", "Blutility" });
 		PrivateDependencyModuleNames.AddRange(new[] {
-			"SQLiteCore", "Projects", "Slate", "SlateCore", "UnrealEd", "JsonUtilities",
+			"SQLiteCore", "Projects", "ApplicationCore", "Slate", "SlateCore", "UnrealEd", "JsonUtilities",
 			"PropertyEditor", "Kismet", "BlueprintGraph", "ExtendedSQLNodes", "GraphEditor", "GameplayTags",
 			"ClassViewer", "InputCore", "ToolWidgets", "DeveloperToolSettings",
 			"WorkspaceMenuStructure", "SourceControl", "ContentBrowser", "AssetRegistry", "DesktopPlatform"

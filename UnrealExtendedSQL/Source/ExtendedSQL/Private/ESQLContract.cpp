@@ -92,7 +92,7 @@ bool DescribeContract(const FString& Json, FDeclaredContract& Out)
 	FString Mode;
 	int32 Version = 0;
 	if (!StringField(Object, TEXT("id"), Shape.Id) || !Format::ValidName(Shape.Id) ||
-		!Format::ReadLimit(Object, TEXT("version"), Version) || Version != 1 ||
+		!Format::ReadLimit(Object, TEXT("version"), Version) ||
 		!StringField(Object, TEXT("mode"), Mode) || (!Mode.Equals(TEXT("read")) && !Mode.Equals(TEXT("write"))))
 		return false;
 	Shape.bWrite = Mode.Equals(TEXT("write"));
@@ -105,10 +105,18 @@ bool DescribeContract(const FString& Json, FDeclaredContract& Out)
 		!(Shape.Cardinality.Equals(TEXT("one")) || Shape.Cardinality.Equals(TEXT("many")) ||
 		  Shape.Cardinality.Equals(TEXT("optional")) || (Shape.Cardinality.Equals(TEXT("scalar")) && Outputs.Num() == 1))))
 		return false;
+	StringField(Object, TEXT("node"), Shape.Node);
 	for (const auto& Field : Inputs)
 		Shape.Fields.Add({Field.PinId, Field.Name, Field.Type, true, Field.bNullable, Field.Default});
-	for (const auto& Field : Outputs)
-		Shape.Fields.Add({Field.PinId, Field.Name, Field.Type, false, Field.bNullable, {}});
+	for (int32 I = 0; I < Outputs.Num(); ++I)
+	{
+		const auto& Field = Outputs[I];
+		auto& Pin = Shape.Fields.Add_GetRef({Field.PinId, Field.Name, Field.Type, false, Field.bNullable, {}});
+		const FJsonObject& Column = *Object.GetArrayField(TEXT("columns"))[I]->AsObject();
+		StringField(Column, TEXT("member"), Pin.Member);
+		if (Column.HasField(TEXT("pin")) && (!StringField(Column, TEXT("pin"), Pin.Pin) || Field.Storage != EESQLType::Text ||
+			!(Pin.Pin.Equals(TEXT("localized")) || Pin.Pin.Equals(TEXT("json"))))) return false;
+	}
 	Out = MoveTemp(Shape);
 	return true;
 }
@@ -144,9 +152,9 @@ FESQLResult FContract::Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthor
 	int32 Version = 0;
 	FString Mode;
 	if (!StringField(Root, TEXT("id"), Id) || !Format::ValidName(Id)
-		|| !Format::ReadLimit(Root, TEXT("version"), Version) || Version != 1
+		|| !Format::ReadLimit(Root, TEXT("version"), Version)
 		|| !StringField(Root, TEXT("mode"), Mode) || !(Mode.Equals(TEXT("read")) || Mode.Equals(TEXT("write"))))
-		return InvalidContract(TEXT("Expected a version-1 read or write contract with a snake_case id."));
+		return InvalidContract(TEXT("Expected a read or write contract with a positive version and a snake_case id."));
 	bWrite = Mode.Equals(TEXT("write"));
 	if (bWrite && !bAuthority)
 		return FESQLResult::Error(EESQLStatus::AccessDenied, TEXT("Commands require an authority session."));

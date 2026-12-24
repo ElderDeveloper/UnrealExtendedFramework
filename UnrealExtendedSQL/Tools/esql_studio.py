@@ -143,3 +143,25 @@ def apply_metadata(files, accepted):
             fields[column] = spec
         result[path] = encoded(doc).decode()
     return result
+
+
+def do_profile_table(s):
+    return profile_table(s.state, s.original, s.req)
+
+
+def reviewed_suggestions(s):
+    proposals = suggestions(s.files, s.state, s.req)
+    return proposals, digest(encoded([s.revision, s.req["table"], proposals]))
+
+
+def do_suggest_columns(s):
+    proposals, review = reviewed_suggestions(s)
+    return dict(review=review, suggestions=proposals)
+
+
+def do_apply_suggestions(s):
+    proposals, review = reviewed_suggestions(s)
+    require(s.req.get("review") == review, "Review the current suggestions before accepting")
+    selected, choices = s.req["selected"], {p["column"]: p["descriptor"] for p in proposals}
+    require(type(selected) is list and selected and set(selected) <= set(choices), "Select suggested columns")
+    s.files = apply_metadata(s.files, {s.req["table"]: {col: choices[col] for col in selected}})

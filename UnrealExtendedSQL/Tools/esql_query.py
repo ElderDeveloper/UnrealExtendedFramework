@@ -1,9 +1,10 @@
 """Typed named-query previews and measured fixture gates on disposable SQLite connections."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import math
 import sqlite3
 from time import perf_counter
 
+from esql_later import Later
 from esql_source import (apply_script, cell, decode, digest, encoded, file_id, guard, name, parse,
                          positive_limit, quote, require, snapshot, statements)
 
@@ -205,8 +206,10 @@ def measure(db, profile, spec, parts, params, limit=0):
         if write:
             require(not db.execute("PRAGMA foreign_key_check").fetchone(), "Command violated foreign key")
             if limit:
-                from esql_work import changes
-                result["diff"] = changes(before, snapshot(db))
+                from esql_rows import row_sql
+                after = snapshot(db)["tables"]
+                result["diff"] = "\n".join(line for table, info in before["tables"].items() if info != after[table]
+                                           for line in row_sql(table, info, after[table]))
                 require(len(result["diff"].encode()) <= preview_limit, "Command diff exceeds preview limit")
         if limit:
             result.update(columns=spec.get("columns", []), rows=rows, more=count > len(rows), limit=limit)
@@ -245,7 +248,26 @@ def visual(action, req, state, files, revision):
     return dict(result, revision=revision)
 
 
-def workspace(action, req, state, files, image, ddl, revision):
+@contextmanager
+def private(image, ddl, files, profile, later=None, benchmark=False):
+    """A disposable copy of both databases, attached as in the game. The seeded world is part of its script."""
+    with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
+        if later:
+            later.db = db
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("ATTACH ':memory:' AS catalog")
+        db.deserialize(image, name="catalog")
+        db.executescript(ddl)
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA recursive_triggers=ON")
+        if benchmark:
+            apply_script(db, files.get("seeds/benchmark.sql", ""), "fixture")
+            validate_sizes(db, profile)
+        require(not (later and later.cancelled), "Cancelled")
+        yield db
+
+
+def workspace(action, req, state, files, image, ddl, revision, later=None):
     profile = parse(files["profile.json"])
     if "design" in req:
         item = visual("visual_compile", req, state, files, revision)
@@ -267,16 +289,38 @@ def workspace(action, req, state, files, image, ddl, revision):
         item = entries[req["id"]]
     limit = req.get("limit", 50)
     require(type(limit) is int and 1 <= limit <= 200, "Preview limit must be 1 to 200")
-    with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
-        db.execute("PRAGMA trusted_schema=OFF")
-        db.execute("ATTACH ':memory:' AS catalog")
-        db.deserialize(image, name="catalog")
-        db.executescript(ddl)
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA recursive_triggers=ON")
-        if req.get("benchmark"):
-            apply_script(db, files.get("seeds/benchmark.sql", ""), "fixture")
-            validate_sizes(db, profile)
+    with private(image, ddl, files, profile, later, req.get("benchmark")) as db:
         spec = item["contract"]
         result = measure(db, profile, spec, list(statements(item["sql"])), req.get("params", {}), limit)
         return dict(result, revision=revision, sql=item["sql"])
+
+
+def do_visual_info(s):
+    return visual("visual_info", s.req, s.state, s.files, s.revision)
+
+
+def do_visual_compile(s):
+    return visual("visual_compile", s.req, s.state, s.files, s.revision)
+
+
+def do_visual_save(s):
+    """Save a reviewed graph as the pair of files that it makes."""
+    design = s.req["design"]
+    result = visual("visual_compile", s.req, s.state, s.files, s.revision)
+    require(design == result["design"], "Review the complete visual query before saving")
+    s.files = visual_sources(s.files, s.state, {name(design["id"]): design})
+
+
+def do_query_info(s):
+    return run(s, "query_info")
+
+
+def do_query_run(s):
+    return run(s, "query_run")
+
+
+def run(s, action):
+    require(s.tracked() == s.original, "Reconcile source changes before running queries")
+    built = s.built()
+    image, ddl = built.image, built.ddl
+    return Later(lambda later: workspace(action, s.req, s.state, s.files, image, ddl, s.revision, later))

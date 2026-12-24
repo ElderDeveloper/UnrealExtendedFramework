@@ -73,6 +73,7 @@ bool FESQLStressPythonTest::RunTest(const FString&)
 		ON_SCOPE_EXIT { FPlatformMisc::SetEnvironmentVar(Pair.Key, *Old); };
 		TSharedPtr<FJsonObject> Page;
 		FString Error;
+		ESQL::FToolHost::Get().Stop(); // The next process inherits the variable.
 		TestTrue(FString::Printf(TEXT("The workbench opens with %s set. %s"), Pair.Key, *Error),
 			Bench.Run(TEXT("init"), MakeShared<FJsonObject>(), Page, Error));
 		if (!Error.IsEmpty()) AddInfo(Error.Left(600));
@@ -92,12 +93,18 @@ namespace ESQL::Stress
 			Buttons += bShowCancelButton;
 			FFeedbackContext::StartSlowTask(Task, bShowCancelButton);
 		}
+		virtual void FinalizeSlowTask() override
+		{
+			FFeedbackContext::FinalizeSlowTask();
+			if (Windows == 1 && AfterFirst) AfterFirst();
+		}
 		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type Verbosity, const FName& Category) override
 		{
 			if (Previous) Previous->Serialize(Text, Verbosity, Category);
 		}
 		virtual bool ReceivedUserCancel() override { return ++Asked > 3; }
 		FFeedbackContext* Previous = nullptr;
+		TFunction<void()> AfterFirst;
 	};
 }
 
@@ -138,6 +145,7 @@ bool FESQLStressCancelTest::RunTest(const FString&)
 	FCancelContext Never;
 	Never.Previous = GWarn;
 	Never.Asked = MIN_int32; // The preview before the publication may still be cancelled, so do not press the button.
+	Never.AfterFirst = [] { ESQL::FToolHost::Get().Kill(); }; // A new process compiles again. This one would be done before a window opens.
 	{
 		TGuardValue<FFeedbackContext*> Guard(GWarn, &Never);
 		TestTrue(TEXT("Publish. ") + Error, Bench.Run(TEXT("sync"), MakeShared<FJsonObject>(), Page, Error));
@@ -163,12 +171,12 @@ bool FESQLStressEditCostTest::RunTest(const FString&)
 	if (!Bench.Run(TEXT("init"), MakeShared<FJsonObject>(), Page, Error)) { AddError(Error); return false; }
 	Files.Reset();
 	if (!Bench.Run(TEXT("edit"), EditBody(TEXT("note_000007"), TEXT("Changed")), Page, Error)) { AddError(Error); return false; }
-	AddInfo(FString::Printf(TEXT("One cell of 2000 rows: %d tool runs, %lld bytes returned"), Files.ToolRuns.Load(), Files.ReplyBytes.Load()));
-	TestEqual(TEXT("Tool runs for one cell without a project extension"), Files.ToolRuns.Load(), 1);
+	AddInfo(FString::Printf(TEXT("One cell of 2000 rows: %d tool runs, %lld bytes returned"), Files.ToolRuns(), Files.ReplyBytes()));
+	TestEqual(TEXT("Tool runs for one cell without a project extension"), Files.ToolRuns(), 1);
 	TestTrue(TEXT("The edit is in the draft"), Page->GetBoolField(TEXT("can_undo")) && Page->GetStringField(TEXT("sql")).Contains(TEXT("Changed")));
 	Files.Reset();
 	if (!Bench.Run(TEXT("undo"), MakeShared<FJsonObject>(), Page, Error)) { AddError(Error); return false; }
-	TestEqual(TEXT("Tool runs for one undo"), Files.ToolRuns.Load(), 1);
+	TestEqual(TEXT("Tool runs for one undo"), Files.ToolRuns(), 1);
 	TestTrue(TEXT("The undo restores the draft"), !Page->GetBoolField(TEXT("can_undo")) && Page->GetStringField(TEXT("sql")).IsEmpty());
 
 	// A declared project extension still sees the candidate before the draft changes.

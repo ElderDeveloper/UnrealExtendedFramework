@@ -52,6 +52,7 @@ Follow the [content-only Blueprint and C++ examples](Samples/README.md) for setu
 | [Replay persistent random choices](Checkpoints.md) | Get or Create SQL Random Decision | `UESQLDecision::Request` |
 | [Build and stage catalogs](Studio.md#build-a-runtime-bundle) | Configure SQL Catalog Staging, Build SQL Catalogs | `UESQLCookLibrary` |
 | [Profile and balance tables](Studio.md) | Profile SQL Table | `UESQLStudioLibrary::ProfileSQLTable` |
+| [Open and edit any SQLite file](Studio.md#open-any-sqlite-file) | **Tools → Extended SQL → Open .db** | |
 | [Customize row and table panels](Studio.md) | Register SQL Panels, Save SQL Cell | `UESQLTablePanel` |
 | [Suggest column types](Studio.md) | Suggest SQL Columns, Apply SQL Suggestions | `UESQLStudioLibrary`, `FESQLColumnRule` |
 | [Diagnose multiplayer catalog mismatches](Compatibility.md) | Fingerprint SQL Tables, Compare SQL Tables, On Catalog Mismatch | `UESQLCompatibility` in `ExtendedSQLNet` |
@@ -86,10 +87,10 @@ The [profile](Tests/Host/Database/Expedition/profile.json) declares the owner of
 
 ## Edit a catalog
 
-Open **Tools → Extended SQL** in the Editor. Use **Open project** to select a directory containing `profile.json`. The sample defaults to `Database/Expedition`. Each editor action calls the authoring tool synchronously using the engine's bundled Win64 Python. After a second the editor shows a progress window with **Cancel**, which stops the tool. Publication, recovery and project setup cannot be cancelled. The game needs only staged data and the runtime module.
+Open **Tools → Extended SQL** in the Editor. Use **File → Open SQL project…** to select a directory containing `profile.json`. The window starts with the last project, or with `Database/Expedition`. Each editor action asks the authoring tool, one process of the engine's bundled Win64 Python that starts with the first action and ends with the editor. It locks files only while it works on an action. If it stops, the next action starts it again. After a second the editor shows a progress window with **Cancel**, which stops the tool. Publication, recovery and project setup cannot be cancelled. The game needs only staged data and the runtime module.
 
 1. Choose a table, select a cell and apply a typed value to the draft. Paging uses the ordered primary key. Keyless tables and keys with nullable or unsupported collations stay read-only. Applying a cell checks the original value so a stale edit cannot silently overwrite a later change. Multi-line text keeps the line endings that the cell already uses.
-2. **Hand off .db** opens only the local working database. Close the external editor before proceeding. The draft is retained. **Preview SQL** recovers a private copy with its sidecars and compares the working file, tracked text and last synchronized base. Choose a side for each conflicting field and review the file list. Ambiguous renames and schema changes require a migration.
+2. **Tools → Hand off working database** opens only the local working database. Close the external editor before proceeding. The draft is retained. **Preview SQL** recovers a private copy with its sidecars and compares the working file, tracked text and last synchronized base. Choose a side for each conflicting field and review the file list. Ambiguous renames and schema changes require a migration.
 3. **Publish** asks checkout-based providers for access, rebuilds the candidate, validates its typed state and updates managed row files, local database and base. Resolve any Git index conflicts first. No Git staging or commits happen in the workbench. **Recover** resumes a recorded publication after interruption. If a stage is missing or a destination has unexpected bytes, preserve the workspace and restore the missing evidence before retrying.
 4. Use CSV, JSON or an Unreal Data Table to exchange typed rows. CSV uses `\N` for SQL NULL and an empty text field for an empty string. Escape a leading backslash in text by doubling it. Blobs use `\blob:` followed by hex. JSON uses an array of row objects with `type` and exact string `value` per cell. The generated Data Table uses `FESQLExchangeRow`. Import upserts the supplied keys and preserves omitted rows. Importing a file or Data Table that this workspace exported keeps every cell that somebody changed in the draft after the export. If the table changed the same cell too, the import stops and names it. An edit that was discarded or undone since the export comes back.
 
@@ -99,12 +100,12 @@ Keep the source directory in Git. Keep `Saved/ExtendedSQL` local. Its working da
 
 The [third milestone](Tests/Results/UE5.6.1-Win64-M03.json) uses the same draft for schema changes, the grid and project-specific editors. Try this in a disposable Expedition profile.
 
-1. Choose **New table** and enter `delivery`. Add `id` and `mission_id` as TEXT, `quantity` as INTEGER with a default of 1, and `route` and `cargo` as TEXT with **JSON** enabled. Choose `id` as the primary key. Add the `mission (id)` relationship and enter `mission_id` as the local column.
-2. Choose **Rehearse schema**, review the generated SQL and files, then apply. Add two rows with different IDs and the same mission, `beacon`. Try changing the key to `mission_id` alone. The duplicate prevents application. Try `mission_id, id` to give both rows distinct composite keys.
-3. Open either JSON cell and enter a document such as `{"stop":[1,2]}`. Reopen it and select a member to edit one value. The raw text box belongs to the selected node. Use **Parent** to return to the root. For bulk edits, select a starting cell and choose **Paste block here**. Review how the proposed SQL represents strings and NULL before applying.
+1. Choose **New table** and enter `delivery`. Add `id` and `mission_id` as TEXT, `quantity` as INTEGER with a default of 1, and `route` and `cargo` as JSON. Tick **Key** for `id`. Select `mission_id` and choose `mission.id` under **References**.
+2. Choose **Test changes**, read the report, then **Create table**. Add two rows with different IDs and the same mission, `beacon`. Open **Edit table** and make `mission_id` the only key. The duplicate prevents application. Tick `id` as well and set **Key part** to give both rows distinct composite keys.
+3. Open either JSON cell and enter a document such as `{"stop":[1,2]}`. Reopen it and select a member to edit one value. The raw text box belongs to the selected node. Use **Parent** to return to the root. For bulk edits, click a starting cell and choose **More → Paste a block…**, or press Ctrl+V in the grid. **Review** lists every cell that changes before you apply the block. `\N` stands for NULL.
 4. **Undo** and **Redo** include schema changes and entire paste operations. Each application saves locally. Reopen the profile to resume the draft or use **Preview SQL** and **Publish** to update the tracked files. Publication resets draft history.
 
-Only the designer's own generated tables support automatic schema changes. Handwritten SQL remains visible and read-only in the designer. Renames and column drops require an explicit migration. Resolve external changes before editing a pending schema.
+Only the designer's own generated tables support automatic schema changes, in the catalog and in the world. Handwritten SQL remains visible and read-only in the designer. References, queries, views and commands follow a renamed table or column. A dropped column, a new type and a new key have to be confirmed. A column that a query or a reference uses cannot be dropped. All this changes the project's files. Existing saves need a [migration](Tests/Host/Worlds.md) as well. Resolve external changes before editing a pending schema.
 
 ### Unreal integration
 
@@ -116,11 +117,14 @@ The [example editor module](Tests/Host/Source/ESQLExampleExtensions) registers t
 
 ## Design and run a query
 
-1. Open **Design query** on a catalog table. Choose fields, aliases and Blueprint member names. The designer supports one INNER or LEFT join to a typed catalog or world table. Select a declared relationship or match every part of a primary or unique key. For a LEFT join, put filters for an optional match in ON to keep unmatched rows. Filters in WHERE can remove those rows.
-2. Choose aggregates and sort directions. The designer groups by the visible fields without aggregates. **Generate SQL and pins** shows the contract. Bind values and choose **Run query** to see results, the plan and measured steps. **Save query to draft** records the reviewed graph. Publish the SQL and its contract together. Reopen a stale design before saving.
-3. Use **Run named SQL** to run an existing read or **Rehearse command** to inspect changes on a fresh seeded world. The tool discards the copy after each run. The preview shows a prefix of the results. Validation covers every row.
+1. Open **Queries** in the Extended SQL window and choose a table in **FROM**, or **Build a query** in the menu of a table. Add LEFT or INNER joins. The editor proposes the declared relationship, and a join by hand must cover a full primary or unique key. For a LEFT join, tick **In join** on a filter for an optional match to keep unmatched rows. A filter in WHERE can remove those rows.
+2. Tick the columns. **Order and names** changes their order and SQL names and chooses counts, sums and other totals, which group by the plain columns. A filter compares with a **Parameter**, which becomes an input pin, or with a **Fixed value**. The generated SQL, the results and the cost check follow every change.
+3. **Save query** writes the SQL and its contract into the draft, **Save as named query** starts another one. Publish them together with the rest of the draft.
+4. **SQL** opens the generated statement as scratch text. Saved SQL shows its contract on the right: types, defaults, budget and version. A command shows **Rehearse**, which runs it on a fresh seeded world, lists the changed rows and discards the copy.
 
-The contract stores the graph and permanent IDs for typed inputs and outputs. Renaming an alias, renaming a member, moving a field or hiding and showing it preserves its ID. Deleted IDs stay reserved. Use a new query name for changes to cardinality or an existing pin's type, direction or nullability. Handwritten queries can run in the named workspace and remain under manual control. Blueprint can use **Read Named Query** and **Read SQL Field by ID** on `FESQLRecord`, [typed contract nodes or generated reflected structs](Generation.md).
+**Cost check** shows what SQLite plans to do, the rows and steps of the last run against the budget, and an index that SQLite has planned the query with. **Add this index** puts it into the design of a managed table. A run stops at 200 rows, 256,000 characters or four seconds, and can be cancelled.
+
+The contract stores the graph and permanent IDs for typed inputs and outputs. Renaming an alias, renaming a member, moving a field or hiding and showing it preserves its ID. Deleted IDs stay reserved. A change to the cardinality or to a published pin's type or nullability needs a higher version or a new query name. A pin cannot change its direction. Blueprint can use **Read Named Query** and **Read SQL Field by ID** on `FESQLRecord`, [typed contract nodes or generated reflected structs](Generation.md).
 
 ### Live reads
 

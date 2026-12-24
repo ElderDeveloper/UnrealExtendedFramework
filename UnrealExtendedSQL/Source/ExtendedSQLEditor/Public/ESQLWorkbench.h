@@ -6,8 +6,29 @@
 #include "Dom/JsonObject.h"
 #include "Misc/Paths.h"
 
+/** A slow read that runs beside the editor. Ask Poll once a frame until it is true. Dropping the last reference cancels it. */
+class EXTENDEDSQLEDITOR_API FESQLCall
+{
+public:
+	~FESQLCall();
+
+	/** True once there is a result or an error. */
+	bool Poll();
+	void Cancel();
+
+	/** Null after a failure. */
+	TSharedPtr<FJsonObject> Result;
+	FString Error;
+
+private:
+	friend class FESQLWorkbench;
+	int32 Id = 0;
+	double CancelTime = 0;
+	bool bDone = false;
+};
+
 /** Editor and commandlet clients use the same source, working file and on-disk draft.
- * Operations are explicit, synchronous barriers. No child holds an open handle between calls. */
+ * Operations are explicit, synchronous barriers. The tool holds no open handle between calls. */
 class EXTENDEDSQLEDITOR_API FESQLWorkbench
 {
 public:
@@ -20,6 +41,9 @@ public:
 	/** Sync and recovery always verify checkout before replacing source files. */
 	bool Run(const FString& Action, TSharedRef<FJsonObject> Request,
 		TSharedPtr<FJsonObject>& OutResult, FString& OutError) const;
+
+	/** For read actions that can take seconds. The editor and other actions go on meanwhile. */
+	TSharedRef<FESQLCall> Start(const FString& Action, TSharedRef<FJsonObject> Request) const;
 
 	const FString& GetSourceDirectory() const { return Source; }
 	const FString& GetWorkDirectory() const { return Work; }

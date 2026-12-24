@@ -19,7 +19,9 @@ namespace ESQL
 			bool bFailed;
 		};
 
-		FString Source, Catalog;
+		FString Source, Profile, Catalog;
+		int32 Instance = INDEX_NONE;
+		bool bReplica = false;
 		int64 Generation = 0;
 		bool bSwapping = false;
 		bool bCapturing = false;

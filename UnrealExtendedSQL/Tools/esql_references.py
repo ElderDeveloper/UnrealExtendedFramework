@@ -63,3 +63,7 @@ def path_review(state, files, request):
                 elif updated != raw:
                     edits.append(dict(table=table, column=column, key=keys, expected_cell=row[pos], value=cell(updated)))
     return dict(edits=edits, hits=hits, problems=problems, review=digest(encoded(edits)))
+
+
+def do_path_review(s):
+    return dict(path_review(s.state, s.files, s.req), revision=s.revision, profile=s.spec["id"])

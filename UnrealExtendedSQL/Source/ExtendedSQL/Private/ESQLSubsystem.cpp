@@ -237,7 +237,8 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 	if (!bDurable)
 	{
 		Profile.InitialSchema = MoveTemp(Release.Schema);
-		if (!Release.WorldSeed.IsEmpty()) Profile.InitialSchema += TEXT("\n;\n") + Release.WorldSeed;
+		// Like a durable world, a memory world checks references when its seed is complete. Rows can refer to later ones.
+		if (!Release.WorldSeed.IsEmpty()) Profile.InitialSchema += TEXT("\n;\nPRAGMA defer_foreign_keys=ON;\n") + Release.WorldSeed;
 	}
 
 	// Use an explicit allowlist so the same contracts load from loose files and packaged UFS.
@@ -404,7 +405,22 @@ void UESQLSubsystem::GetPlaySessions(TArray<TSharedPtr<FESQLSession>>& Out) cons
 	check(IsInGameThread());
 	Out.Reset();
 	const FWorldContext* Context = GetGameInstance()->GetWorldContext();
-	if (Context && Context->WorldType == EWorldType::PIE) Sessions.GenerateValueArray(Out);
+	if (!Context || Context->WorldType != EWorldType::PIE) return;
+	Sessions.GenerateValueArray(Out);
+	for (const auto& Weak : Shown)
+		if (const auto Session = Weak.Pin(); Session && Session->IsOpen()) Out.Add(Session);
+}
+
+void UESQLSubsystem::ShowPlaySession(const TSharedRef<FESQLSession>& Session, EESQLRole Role)
+{
+	const FWorldContext* Context = GetGameInstance()->GetWorldContext();
+	if (!Context || Context->WorldType != EWorldType::PIE || Context->PIEInstance == INDEX_NONE) return;
+	FESQLProfile Profile;
+	Profile.Id = Session->GetId();
+	Profile.Role = Role;
+	FESQLPIE::Register(*Session, Profile, Context->PIEInstance);
+	Shown.RemoveAll([](const TWeakPtr<FESQLSession>& Weak){ return !Weak.IsValid(); });
+	Shown.AddUnique(Session);
 }
 #endif
 
