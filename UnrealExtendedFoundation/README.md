@@ -126,7 +126,7 @@ for the rules.
 | `Http/EFHttpSubsystem.h` | Base URL, default headers, cancellable handles per game instance |
 | `Http/EFAsyncHttpRequest.h` | The **Http Request** Blueprint node |
 | `Http/EFHttpMock.h` | `FEFScopedHttpMock`: canned answers and request recording |
-| `Json/EFJsonLibrary.h` | JSON read/write, path lookup, struct conversion, files |
+| `Json/EFJsonLibrary.h` | JSON read/write, path lookup, struct conversion, files. Refuses text nested deeper than 128 levels |
 | `Result/EFResult.h` | `FEFResult`, `EFResultCodes` |
 | `Async/EFAsyncActionBase.h` | Base class for async Blueprint nodes |
 | `Async/EFPendingCalls.h` | Per-call completion callbacks in a subsystem |

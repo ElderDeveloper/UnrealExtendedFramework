@@ -4,7 +4,6 @@
 
 #include "ESQLAssetPath.h"
 #include "ESQLContractPins.h"
-#include "ESQLNesting.h"
 #include "ESQLText.h"
 #include "GameplayTagContainer.h"
 #include "Json/EFJsonLibrary.h"
@@ -385,7 +384,7 @@ namespace ESQL::Mapping
 		{
 			FEFJsonValue Json;
 			if ((!Struct && !Field->IsA<FArrayProperty>() && !Field->IsA<FMapProperty>() && !Field->IsA<FSetProperty>()) ||
-				!ESQL::IsShallow(Value.TextValue) || !UEFJsonLibrary::ParseJsonValue(Value.TextValue, Json)) return false;
+				!UEFJsonLibrary::ParseJsonValue(Value.TextValue, Json)) return false;
 			return DecodeJson(Field, Dest, Json.Value, Options, Error);
 		}
 		return true;

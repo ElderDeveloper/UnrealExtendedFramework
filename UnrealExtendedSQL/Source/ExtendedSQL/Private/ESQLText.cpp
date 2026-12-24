@@ -1,7 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "ESQLText.h"
-#include "ESQLNesting.h"
+#include "Json/EFJsonTypes.h"
 #include "Internationalization/Text.h"
 
 FString FESQLRowRef::Token() const
@@ -49,7 +49,7 @@ bool UESQLText::ReadSQLText(const FESQLValue& Value, FText& Text)
 	{
 		// Without required quotes Unreal turns a malformed macro into plain text for the player.
 		FText Parsed;
-		const TCHAR* End = ESQL::IsShallow(Str) ? FTextStringHelper::ReadFromBuffer(*Str, Parsed, nullptr, nullptr, true) : nullptr;
+		const TCHAR* End = EFJson::IsShallow(Str) ? FTextStringHelper::ReadFromBuffer(*Str, Parsed, nullptr, nullptr, true) : nullptr;
 		if (!End || End != *Str + Str.Len()) return false;
 		Text = MoveTemp(Parsed);
 	}
