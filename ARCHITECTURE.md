@@ -1,8 +1,7 @@
 # Architecture and conventions
 
-How the Extended plugins fit together, and the rules every plugin follows. New plugins start from the
-template (`python3 Scripts/new_extended_plugin.py <Name> --prefix <Prefix>`), which already follows
-all of this.
+How the Extended plugins fit together, and the rules every plugin follows. Every new plugin follows the
+layering, module, async, settings, and testing rules below.
 
 ## Layers
 
@@ -20,7 +19,7 @@ UnrealExtendedFramework (core)  settings system, libraries, AI/EQS, subtitles, l
         │
 Gameplay                        uses the core's trace and math libraries
 GAS · Quest · Save · Animation · Debug · PerfSentinel · Atlassian   depend on the foundation only (or nothing)
-PlayFab · EOS · Steam           service plugins: the foundation only
+PlayFab · EOS · Steam · Firebase   service plugins: the foundation only
 ```
 
 - **The foundation stays light.** It may depend only on modules every engine install has without a
@@ -30,7 +29,7 @@ PlayFab · EOS · Steam           service plugins: the foundation only
 - **Shared contracts live in the foundation.** When several plugins must meet without depending on
   each other, the meeting point goes in the foundation and the plugins depend on it. Examples: a
   result type, a status report, a message channel, an analytics sink, a platform provider. Steam,
-  EOS and PlayFab each implement `UEFPlatformProviderSubsystem`, and none of them knows the
+  EOS, PlayFab and Firebase each implement `UEFPlatformProviderSubsystem`, and none of them knows the
   others.
 - **The core is not a dependency dump.** Do not add a module to the core's Build.cs because a
   dependent plugin needs it; the dependent declares its own.
@@ -43,7 +42,7 @@ PlayFab · EOS · Steam           service plugins: the foundation only
 
 | Need | Use | Header |
 |:--|:--|:--|
-| HTTP call with retries, timeouts, cancellation, safe logging; JSON, form or binary bodies (responses keep only the form they need), custom verbs, tags | `FEFHttpOperation::Start`, `UEFHttpSubsystem`, **Http Request** node | `Http/EFHttpClient.h`, `Http/EFHttpSubsystem.h` |
+| HTTP call with retries, timeouts, cancellation, safe logging (incl. log-safe URL overrides), streaming chunks and progress; JSON, form or binary bodies (responses keep only the form they need), custom verbs, tags | `FEFHttpOperation::Start`, `UEFHttpSubsystem`, **Http Request** node | `Http/EFHttpClient.h`, `Http/EFHttpSubsystem.h` |
 | Offline HTTP in tests or demos | `FEFScopedHttpMock` | `Http/EFHttpMock.h` |
 | JSON read/write/path lookup/struct conversion | `UEFJsonLibrary`, `EFJson::` | `Json/EFJsonLibrary.h` |
 | A success/failure every plugin understands | `FEFResult`, `EFResultCodes` | `Result/EFResult.h` |
@@ -58,7 +57,7 @@ PlayFab · EOS · Steam           service plugins: the foundation only
 | Telling other systems something happened, without knowing who listens | `UEFMessageSubsystem::BroadcastMessage`, **Listen For Message** | `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` |
 | Recording an analytics event; feeding a back end | `UEFAnalyticsSubsystem::RecordEvent`, `IEFAnalyticsSink` | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` |
 | Achievements, stats, leaderboards, cloud files, presence on any store | `UEFPlatformSubsystem`; a store implements `UEFPlatformProviderSubsystem` | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` |
-| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 2, "Plugin")` | `EFFoundationVersion.h` |
+| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 4, "Plugin")` | `EFFoundationVersion.h` |
 
 ## Naming
 
@@ -73,6 +72,7 @@ PlayFab · EOS · Steam           service plugins: the foundation only
 | `EPF` | PlayFab |
 | `EEOS` | EOS |
 | `ESteam` | Steam |
+| `EFB` | Firebase |
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
 
@@ -119,7 +119,12 @@ copyright line; third-party and vendored code keeps its original notice.
   gameplay-tag channels under the plugin's own root, `Extended.<Plugin>.*`, and a USTRUCT payload.
   Don't call the listener directly.
 - Analytics events come from game code or from forwarded message channels. Plugins never send
-  analytics on their own, except to record that a debug tool was used.
+  analytics on their own, except:
+  - to record that a debug tool was used (`UnrealExtendedDebug`); and
+  - on mobile builds using the native Firebase Analytics C++ SDK (`UnrealExtendedFirebase`), which
+    emits Firebase's standard lifecycle events (`first_open`, `session_start`, `app_update`) when
+    analytics collection is enabled. Automatic screen reporting stays disabled, and SDK analytics
+    collection strictly follows `UEFAnalyticsSubsystem`'s consent state.
 - A plugin that wraps a store or back end exposes it through the platform layer (a provider
   subsystem) or as an analytics sink, in addition to its own detailed API. Answer every provider
   call once, return `SupportsFeature` false for what the store can never do, and register through
@@ -152,13 +157,12 @@ copyright line; third-party and vendored code keeps its original notice.
 
 - Automation tests live in each module's `Private/Tests` (or the plugin's test module), run offline,
   and use `FEFScopedHttpMock` instead of real services. New test names start with the plugin name
-  (`UnrealExtendedPlayFab.`, `ExtendedFoundation.`), so `Automation RunTests <prefix>` runs one plugin.
-  Older suites use `ExtendedFramework.` (Log, Log Viewer, UI Lab), `ExtendedAtlassian.`,
-  `QuestPlugin.` and `PerfSentinel.`.
-- `python3 Scripts/lint_repository.py` checks descriptors, cross-plugin and cross-module
-  dependencies, copyright headers and redirect syntax without Unreal. CI runs it on every push.
-- Building and running the automation tests needs Unreal Engine, so it runs on a developer machine
-  or a self-hosted runner:
+  (`UnrealExtendedPlayFab.`, `UnrealExtendedFirebase.`, `ExtendedFoundation.`), so
+  `Automation RunTests <prefix>` runs one plugin. Older suites use `ExtendedFramework.` (Log, Log
+  Viewer, UI Lab), `ExtendedAtlassian.`, `QuestPlugin.` and `PerfSentinel.`.
+- Building and running the automation tests requires Unreal Engine, so validate changes by compiling
+  the affected plugin modules on the supported engine versions (UE 5.6 and UE 5.8) and running the
+  automation suite:
 
   ```text
   UnrealEditor-Cmd.exe YourProject.uproject -ExecCmds="Automation RunTests ExtendedFoundation+ExtendedFramework+UnrealExtended+ExtendedAtlassian+QuestPlugin+PerfSentinel;Quit" -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"

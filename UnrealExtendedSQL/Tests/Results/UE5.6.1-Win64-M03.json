@@ -1,0 +1,180 @@
+{
+  "milestone": "03",
+  "platform": "Win64",
+  "engine": "5.6.1",
+  "date": "2026-12-22",
+  "host": "ESQLProbe with synthetic profiles and a disposable project directory",
+  "editor": {
+    "target": "ESQLProbeEditor Development",
+    "configuration": "Non-unity, unattended, NullRHI",
+    "passed": 14,
+    "failed": 0,
+    "tests": [
+      {
+        "name": "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Contracts.TypedRead",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.GridAndExchange",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Editor.UnrealProperties",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Execution.Contracts",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.PIE.Isolation",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Session.Snapshots",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Connection",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Ownership",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "name": "UnrealExtendedSQL.Storage.Recovery",
+        "state": "Success",
+        "errors": 0,
+        "warnings": 0
+      }
+    ]
+  },
+  "tools": {
+    "command": "python -B -m unittest discover -s Tools -p \"test_*.py\" -v",
+    "suites": [
+      {
+        "runtime": "Python",
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "passed": 26
+      },
+      {
+        "runtime": "Engine",
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "passed": 26
+      }
+    ],
+    "tests": [
+      "test_ambiguous_key_rename_blocks_publication",
+      "test_busy_wal_and_verified_candidate",
+      "test_composite_key_typed_exchange",
+      "test_draft_conflict_and_missing_base",
+      "test_draft_handoff_external_edit_checkout_revalidation",
+      "test_exit_after_every_replacement",
+      "test_field_conflicts_delete_insert_and_incompatible_schema",
+      "test_hot_journal_private_rollback",
+      "test_invalid_manifests_scripts_query_contracts_and_index",
+      "test_mid_publication_mutation_blocks_base_and_retains_recovery",
+      "test_rebuild_is_deterministic_and_never_exports_world_rows",
+      "test_unknown_hash_and_missing_stage_stop_every_replacement",
+      "test_independent_json_fields_and_atomic_paste",
+      "test_process_reopen_and_rebuild",
+      "test_refusals_are_byte_preserving",
+      "test_tree_structure_operations",
+      "test_busy_discard_preserves_draft",
+      "test_creation_undo_redo_and_branch",
+      "test_exact_real_defaults_and_untyped_exchange",
+      "test_existing_table_keeps_dependent_objects_and_converts_exact_numbers",
+      "test_failed_changes_leave_draft_exact",
+      "test_late_sidecar_never_becomes_the_reviewed_original",
+      "test_managed_json_metadata_cannot_disappear",
+      "test_manual_objects_and_stale_review",
+      "test_rehearsal_draft_history_and_clean_export",
+      "test_trial_edits_extensions_and_stopped_publication"
+    ]
+  },
+  "shipping": {
+    "target": "ESQLProbe Shipping",
+    "sample": "BP_Expedition",
+    "launches": [
+      {
+        "mode": "Buy",
+        "passed": true,
+        "restored": false,
+        "credits": 25,
+        "accepted": 1,
+        "refused": 1,
+        "compared_reads": 2
+      },
+      {
+        "mode": "Resume",
+        "passed": true,
+        "restored": true,
+        "credits": 25,
+        "accepted": 0,
+        "refused": 0,
+        "compared_reads": 2
+      }
+    ]
+  },
+  "checks": {
+    "schema": "Rehearsed a managed table with composite key, reference, REAL conversion and defaults. Preserved manual SQL, dependent view and index. Rejected duplicate identities and lossy conversions.",
+    "rows": "Edited independent route and cargo fields. Exercised raw and nested edits, typed rectangular paste, undo and redo. Verified rejected input left draft bytes unchanged.",
+    "assets": "Constructed Details and Blueprint pin widgets, checked reference keys and typed fields, renamed an isolated registered asset and verified references and draft repair.",
+    "extensions": "Registered the project credits editor, importer, inspector and validator. Unloaded and reloaded the project module, checked missing-version errors and refused publication.",
+    "reopen": "Compared the approved candidate, metadata, SQL and revision after opening a saved draft in a fresh process. Verified publication rebuilt the candidate and left no further changes."
+  },
+  "limits": [
+    "Headless automation, no rendered visual review or live source-control server.",
+    "The engine produced two previously reproduced startup condition messages before test discovery. The individual automation results are listed above.",
+    "Shipping checks exercise the sample runtime. Schema editing and project extensions run in the editor."
+  ]
+}

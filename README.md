@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?style=for-the-badge&logo=unrealengine&logoColor=white">
   <img alt="C++ and Blueprint" src="https://img.shields.io/badge/API-C%2B%2B%20%2B%20Blueprint-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
-  <img alt="Twelve plugins" src="https://img.shields.io/badge/Suite-12%20Plugins-00A6A6?style=for-the-badge">
+  <img alt="Thirteen plugins" src="https://img.shields.io/badge/Suite-13%20Plugins-00A6A6?style=for-the-badge">
   <img alt="Mixed licensing" src="https://img.shields.io/badge/License-MIT%20%2B%20Additional%20Terms-F2C94C?style=for-the-badge">
 </p>
 
@@ -48,12 +48,12 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 
 ## ✨ Why Extended Framework?
 
-- **Modular by design** — twelve separately enableable plugins instead of one monolith, on a shared foundation that depends on no other plugin.
-- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS and PlayFab (or the built-in Local provider) answer behind it.
+- **Modular by design** — thirteen separately enableable plugins instead of one monolith, on a shared foundation that depends on no other plugin.
+- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it.
 - **Blueprint-friendly** — subsystems, async actions, actor components, settings, and data types are exposed where appropriate.
 - **C++ ready** — explicit module boundaries and reusable public APIs for native projects.
 - **Runtime + editor workflows** — gameplay systems are paired with validation, authoring, reporting, and debugging tools.
-- **Online-service breadth** — EOS, PlayFab, and Steam integrations live behind dedicated modules.
+- **Online-service breadth** — EOS, Firebase, PlayFab, and Steam integrations live behind dedicated modules.
 - **Team workflow in the editor** — Jira and Confluence work, sprint boards, and annotated bug capture without leaving Unreal.
 - **Production-minded systems** — persistence, replication, diagnostics, commandlets, automation tests, and performance evidence are first-class concerns.
 - **Selective adoption** — the core is useful by itself, while several specialized plugins can also stand alone.
@@ -62,7 +62,7 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client and mock, JSON, shared results, async node base, settings base, credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.2.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.4.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, UI Lab, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -72,6 +72,7 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 | [**UnrealExtendedPlayFab**](UnrealExtendedPlayFab/) | PlayFab client integration | Authentication, player data, inventory, currency, matchmaking, CloudScript, groups, analytics, async Blueprint actions | `1.0` |
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
+| [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
@@ -90,6 +91,7 @@ flowchart TB
     PlayFab["UnrealExtendedPlayFab"]
     EOS["UnrealExtendedEOS"]
     Steam["UnrealExtendedSteam"]
+    Firebase["UnrealExtendedFirebase"]
     Perf["UnrealExtendedPerfSentinel"]
     Atlassian["UnrealExtendedAtlassian<br/>editor-only"]
     Vendor["Optional vendor upscalers<br/>DLSS · FSR · XeSS"]
@@ -105,6 +107,7 @@ flowchart TB
     Foundation --> Atlassian
     Foundation --> PlayFab
     Foundation --> EOS
+    Foundation --> Firebase
     Core -->|required| Gameplay
     Vendor -. compile-time integration .-> Core
     Perf -. profiles the whole project .-> Core
@@ -115,12 +118,12 @@ flowchart TB
     classDef tooling fill:#4A3215,stroke:#F5B942,color:#fff;
     class Foundation,Core foundation;
     class Gameplay,GAS,Quest,Save gameplay;
-    class PlayFab,EOS,Steam online;
+    class PlayFab,EOS,Steam,Firebase online;
     class Perf,Vendor,Atlassian,Debug tooling;
 ```
 
 > [!NOTE]
-> `UnrealExtendedFoundation` depends on no other plugin, so every plugin can use it. Only Gameplay also requires the core framework. Steam, EOS and PlayFab each implement the foundation's platform provider, so game code talks to one API and never to a specific store. See [ARCHITECTURE.md](ARCHITECTURE.md) for the layering rules.
+> `UnrealExtendedFoundation` depends on no other plugin, so every plugin can use it. Only Gameplay also requires the core framework. Steam, EOS, PlayFab and Firebase each implement the foundation's platform provider, so game code talks to one API and never to a specific store. See [ARCHITECTURE.md](ARCHITECTURE.md) for the layering rules.
 
 ## 🚀 Feature Highlights
 
@@ -277,6 +280,19 @@ A desktop-focused Steam integration split into small runtime and editor modules:
 > [!WARNING]
 > Steam modules are restricted to **Win64, Linux, and macOS** by the plugin descriptor. Access to and redistribution of the Steamworks SDK are governed by Valve's terms.
 
+### 🔥 Extended Firebase
+
+A modular Firebase client, server Admin, Blueprint, and editor integration built on Foundation `1.4.0`:
+
+- **SDK-free REST default on desktop** (Win64, macOS, Linux) with retries, per-path write ordering, circuit breakers, Server-Sent Events (SSE) listeners for Realtime Database, and resumable Cloud Storage uploads.
+- **Native Firebase C++ SDK (`14.2.0`)** on Android/iOS and opt-in on desktop for offline Firestore persistence and native `OnDisconnect`.
+- **Server-side Admin (`ExtendedFirebaseAdmin`)** built directly on UE's OpenSSL: `RS256` JWT signing and ID token verification, custom token minting, OAuth2/ADC/metadata-server credentials, keyless IAM signing, Cloud Storage V4 Signed URLs, and full Admin service clients (compiled out of Game Shipping by default).
+- **Platform provider & GA4 analytics sink:** exposes Cloud Storage (for `UnrealExtendedSave`), Stats, Leaderboards (`Direct` or `Callable`), Achievements, Presence, and GA4 Measurement Protocol v2 through Foundation's shared contracts.
+- **Blueprints & editor tooling:** async Blueprint actions, owner-bound listener nodes, `CustomThunk` struct-to-Firestore codecs, Config Importer, Editor Doctor, Credential Store panel, Cook Security Check, and a ready-to-run local Emulator + Security Rules + reference TypeScript Cloud Functions template in `Resources/FirebaseProject/`.
+
+> [!NOTE]
+> See the [Firebase plugin README](UnrealExtendedFirebase/README.md) for Firebase project setup, optional C++ SDK `14.2.0` download instructions, Windows MSVC toolchain notes, emulator testing, and security guidance.
+
 ### 📋 Extended Atlassian
 
 A native Slate **Backlot** workspace for Jira and Confluence Cloud inside the editor — no embedded browser:
@@ -321,6 +337,7 @@ PerfSentinel.AnalysisStatus
 | Core engine plugins | Enabled automatically through each `.uplugin` dependency declaration |
 | Service accounts | Required only for the online provider you enable |
 | Steamworks SDK | Obtain through an authorized Steamworks account and follow [the Steam plugin license](UnrealExtendedSteam/LICENSE) |
+| Firebase C++ SDK *(optional on desktop)* | Desktop runs SDK-free over REST; download Firebase C++ SDK `14.2.0` for mobile or opt-in native desktop (Apache 2.0) |
 
 ## 📦 Installation
 
@@ -349,6 +366,7 @@ YourProject/
         ├── UnrealExtendedPlayFab/
         ├── UnrealExtendedEOS/
         ├── UnrealExtendedSteam/
+        ├── UnrealExtendedFirebase/
         ├── UnrealExtendedPerfSentinel/
         └── UnrealExtendedAtlassian/
 ```
@@ -400,6 +418,7 @@ All required non-vendor dependencies below ship with the local UE 5.8 installati
 | UnrealExtendedPlayFab | Foundation | — |
 | UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture |
 | UnrealExtendedSteam | Foundation | OnlineSubsystem, OnlineSubsystemUtils |
+| UnrealExtendedFirebase | Foundation | AndroidPermission *(optional, Android only)* |
 | UnrealExtendedPerfSentinel | Foundation | ToolsetRegistry *(editor only)* |
 | UnrealExtendedAtlassian | Foundation | — *(engine modules only: HTTP, Json, Slate, UnrealEd)* |
 
@@ -504,6 +523,9 @@ Every plugin's settings derive from `UEFDeveloperSettings` and sit under **Proje
 | Steam client | Extended Framework → Extended Steam | `UESteamSettings` |
 | Steam Web API | Extended Framework → Extended Steam Web | `UESteamWebSettings` |
 | Steam publishing | Extended Framework → Extended Steam Publish | `UESteamPublishSettings` |
+| Firebase client | Extended Framework → Extended Firebase | `UEFBSettings` |
+| Firebase Admin | Extended Framework → Extended Firebase Admin | `UEFBAdminSettings` |
+| Firebase build / SDK | Extended Framework → Extended Firebase Build | `UEFBBuildSettings` |
 | Perf Sentinel | Extended Framework → Extended Perf Sentinel | `UPerfSentinelSettings` |
 | Quest editor | Extended Framework → Extended Quest | `UEGQuestPluginSettings` |
 | Subtitles | Extended Framework → Extended Subtitle Settings | `UEFSubtitleProjectSettings` |
@@ -544,6 +566,14 @@ Use the module that owns the API you include:
 | Steam sockets | `ExtendedSteamSockets` |
 | Steam Web API | `ExtendedSteamWeb` |
 | Steam Blueprint async actions | `ExtendedSteamBlueprints` |
+| Firebase shared types/settings/codecs | `ExtendedFirebaseShared` |
+| Firebase REST transport & endpoints | `ExtendedFirebaseRest` |
+| Firebase client runtime & platform provider | `ExtendedFirebase` |
+| Firebase server Admin (Win64/Mac/Linux) | `ExtendedFirebaseAdmin` |
+| Firebase client Blueprint actions & library | `ExtendedFirebaseBlueprints` |
+| Firebase Admin Blueprint actions (Win64/Mac/Linux) | `ExtendedFirebaseAdminBlueprints` |
+| Firebase editor tooling (importer, Doctor, cook check) | `ExtendedFirebaseEditor` |
+| Firebase automation tests (UncookedOnly) | `ExtendedFirebaseTesting` |
 | Perf Sentinel runtime | `UnrealExtendedPerfSentinel` |
 | Perf Sentinel editor | `UnrealExtendedPerfSentinelEditor` |
 | Atlassian API, models, credentials | `UnrealExtendedAtlassian` |
@@ -553,13 +583,13 @@ Editor modules must never be added to a shipping runtime target.
 
 ## 🧪 Testing and Validation
 
-The suite includes Unreal Automation tests across the foundation, core, Gameplay, EOS, PlayFab, Quest, Steam, Perf Sentinel, and Atlassian plugins. They run offline: HTTP-based clients are tested against `FEFScopedHttpMock`. Steam contains the broadest offline contract suite, covering subsystem registration and major client, OSS, sockets, storage, UGC, and Web API surfaces.
+The suite includes Unreal Automation tests across the foundation, core, Gameplay, EOS, PlayFab, Firebase, Quest, Steam, Perf Sentinel, and Atlassian plugins. They run offline: HTTP-based clients are tested against `FEFScopedHttpMock`. Steam and Firebase contain broad offline contract suites, and Firebase additionally ships opt-in local Emulator (`-FirebaseRunEmulatorTests`) and JS Security Rules suites.
 
 ### From the editor
 
 1. Open **Tools → Test Automation**.
 2. Disable smoke-only filtering if you want the full set.
-3. Filter for `ExtendedFoundation`, `ExtendedFramework`, `UnrealExtended` (core, Gameplay, Save, Debug, PlayFab, EOS, Steam), `ExtendedAtlassian`, `QuestPlugin`, or `PerfSentinel`.
+3. Filter for `ExtendedFoundation`, `ExtendedFramework`, `UnrealExtended` (core, Gameplay, Save, Debug, PlayFab, EOS, Steam, Firebase), `ExtendedAtlassian`, `QuestPlugin`, or `PerfSentinel`.
 4. Run the relevant group before integrating a plugin update.
 
 ### From the command line
@@ -570,9 +600,7 @@ UnrealEditor-Cmd.exe YourProject.uproject `
   -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"
 ```
 
-Without Unreal, `python3 Scripts/lint_repository.py` checks plugin descriptors, cross-plugin and cross-module dependencies, copyright headers and redirect syntax; CI runs it on every push.
-
-Quest content can additionally be checked with the included validation and statistics commandlets. Perf Sentinel can be driven by console commands or its analyze commandlet for repeatable performance gates. Atlassian ships network-free parity and visual golden-capture suites (`ExtendedAtlassian.Parity`, `ExtendedAtlassian.Visual.GoldenCapture`).
+Quest content can additionally be checked with the included validation and statistics commandlets. Perf Sentinel can be driven by console commands or its analyze commandlet for repeatable performance gates. Atlassian ships network-free parity and visual golden-capture suites (`ExtendedAtlassian.Parity`, `ExtendedAtlassian.Visual.GoldenCapture`). Firebase includes opt-in local Emulator (`-FirebaseRunEmulatorTests`) and Security Rules test suites under `UnrealExtendedFirebase/Resources/FirebaseProject/`.
 
 ## 🔐 Credentials and Security
 
@@ -601,11 +629,9 @@ ExtendedFramework/
 ├── UnrealExtendedPlayFab/         # PlayFab services + async Blueprint nodes
 ├── UnrealExtendedEOS/             # EOS services + Blueprint layer
 ├── UnrealExtendedSteam/           # Steamworks, OSS, sockets, Web API, editor
+├── UnrealExtendedFirebase/        # Firebase client (REST + Native SDK), Admin, GA4, Blueprints, editor, emulators
 ├── UnrealExtendedPerfSentinel/    # Capture, analysis, reports, regression gates
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
-├── Templates/ExtendedPlugin/      # Template for new plugins (see Scripts/new_extended_plugin.py)
-├── Scripts/                       # Plugin generator and repository lint
-├── .github/workflows/             # CI: repository lint and template check
 ├── ARCHITECTURE.md                # Layering, conventions, async and settings rules
 ├── LICENSE
 └── README.md
@@ -627,6 +653,7 @@ The public API prefixes help identify ownership at a glance:
 | `EPF` / `UEPF` | PlayFab integration |
 | `EEOS` / `UEEOS` | Epic Online Services integration |
 | `ESteam` / `UESteam` | Steam integration |
+| `EFB` / `UEFB` | Firebase integration |
 | `PerfSentinel` | Performance tooling |
 | `ExtendedAtlassian` / `SExtendedAtlassian` | Atlassian integration |
 
@@ -681,8 +708,8 @@ When reporting a problem, include:
 
 For code changes:
 
-1. Follow [ARCHITECTURE.md](ARCHITECTURE.md). Start new plugins with `python3 Scripts/new_extended_plugin.py <Name> --prefix <Prefix>`.
-2. Run `python3 Scripts/lint_repository.py` before pushing.
+1. Follow [ARCHITECTURE.md](ARCHITECTURE.md) for layering, module boundaries, naming, and settings conventions.
+2. Build affected modules on the supported engine versions and run the relevant automation suites before pushing.
 3. Keep changes within the smallest reasonable module boundary.
 4. Preserve Blueprint compatibility and serialized names unless a migration path is included (CoreRedirects).
 5. Add or update automation coverage when behavior changes.

@@ -2,6 +2,7 @@
 
 #include "Http/EFHttpClient.h"
 
+#include "Async/Async.h"
 #include "CoreGlobals.h"
 #include "GenericPlatform/GenericPlatformHttp.h"
 #include "HAL/PlatformTime.h"
@@ -30,11 +31,41 @@ int32 FEFHttpOperation::GetActiveCount()
 	return EFHttpPrivate::ActiveOperationCount;
 }
 
+void IEFHttpTransport::SendStreaming(
+	const FEFHttpRequest& Request,
+	const FString& FinalUrl,
+	TFunction<bool(const uint8* Data, int32 NumBytes)> OnChunk,
+	TFunction<void(const FEFHttpResponse&)> OnResponse)
+{
+	Send(Request, FinalUrl, [OnChunk = MoveTemp(OnChunk), OnResponse = MoveTemp(OnResponse)](const FEFHttpResponse& Response) mutable
+	{
+		if (OnChunk)
+		{
+			if (Response.BodyBytes.Num() > 0)
+			{
+				OnChunk(Response.BodyBytes.GetData(), Response.BodyBytes.Num());
+			}
+			else if (!Response.Body.IsEmpty())
+			{
+				const FTCHARToUTF8 Utf8(*Response.Body);
+				OnChunk(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+			}
+		}
+		if (OnResponse)
+		{
+			OnResponse(Response);
+		}
+	});
+}
+
 // ─── FEFHttpOperation ───────────────────────────────────────────────────────────
 
-FEFHttpOperation::FEFHttpOperation(const FEFHttpRequest& InRequest, FOnComplete InOnComplete)
+FEFHttpOperation::FEFHttpOperation(const FEFHttpRequest& InRequest, FCallbacks InCallbacks)
 	: Request(InRequest)
-	, OnComplete(MoveTemp(InOnComplete))
+	, OnComplete(MoveTemp(InCallbacks.OnComplete))
+	, OnStreamChunk(MoveTemp(InCallbacks.OnStreamChunk))
+	, OnProgress(MoveTemp(InCallbacks.OnProgress))
+	, ShouldRetry(MoveTemp(InCallbacks.ShouldRetry))
 {
 }
 
@@ -45,9 +76,21 @@ FEFHttpOperation::~FEFHttpOperation()
 	ReleaseHttpRequest();
 }
 
+FString FEFHttpOperation::GetLogUrl() const
+{
+	return !Request.LogUrlOverride.IsEmpty() ? Request.LogUrlOverride : EFHttp::RedactUrlForLog(FinalUrl);
+}
+
 TSharedRef<FEFHttpOperation> FEFHttpOperation::Start(const FEFHttpRequest& InRequest, FOnComplete InOnComplete)
 {
-	TSharedRef<FEFHttpOperation> Operation = MakeShared<FEFHttpOperation>(InRequest, MoveTemp(InOnComplete));
+	FCallbacks Callbacks;
+	Callbacks.OnComplete = MoveTemp(InOnComplete);
+	return Start(InRequest, MoveTemp(Callbacks));
+}
+
+TSharedRef<FEFHttpOperation> FEFHttpOperation::Start(const FEFHttpRequest& InRequest, FCallbacks InCallbacks)
+{
+	TSharedRef<FEFHttpOperation> Operation = MakeShared<FEFHttpOperation>(InRequest, MoveTemp(InCallbacks));
 	Operation->StartTimeSeconds = FPlatformTime::Seconds();
 	++EFHttpPrivate::ActiveOperationCount;
 	Operation->FinalUrl = EFHttp::BuildUrl(InRequest.Url, InRequest.QueryParameters);
@@ -106,7 +149,10 @@ void FEFHttpOperation::Cancel(bool bNotify)
 		bFinished = true;
 		--EFHttpPrivate::ActiveOperationCount;
 		OnComplete = nullptr;
-		UE_LOG(LogEFHttp, Verbose, TEXT("%s %s cancelled."), *EFHttp::GetVerbString(Request), *EFHttp::RedactUrlForLog(FinalUrl));
+		OnStreamChunk = nullptr;
+		OnProgress = nullptr;
+		ShouldRetry = nullptr;
+		UE_LOG(LogEFHttp, Verbose, TEXT("%s %s cancelled."), *EFHttp::GetVerbString(Request), *GetLogUrl());
 		return;
 	}
 
@@ -126,17 +172,53 @@ void FEFHttpOperation::BeginAttempt()
 
 	++AttemptCount;
 	const int32 AttemptNumber = AttemptCount;
+	StreamedBytesReceived.Store(0);
+	bExceededMaxResponseBytes.Store(false);
+	bStreamAbortedByCaller.Store(false);
 
 	// A transport override (tests, offline mocks) replaces the engine's HTTP module entirely.
 	if (const TSharedPtr<IEFHttpTransport> Transport = EFHttp::GetTransportOverride())
 	{
-		UE_LOG(LogEFHttp, Verbose, TEXT("%s %s (attempt %d, transport override)"), *EFHttp::GetVerbString(Request), *EFHttp::RedactUrlForLog(FinalUrl), AttemptNumber);
+		UE_LOG(LogEFHttp, Verbose, TEXT("%s %s (attempt %d, transport override)"), *EFHttp::GetVerbString(Request), *GetLogUrl(), AttemptNumber);
 
 		const TSharedRef<FEFHttpOperation> Self = AsShared();
-		Transport->Send(Request, FinalUrl, [Self, AttemptNumber](const FEFHttpResponse& Response)
+		if (OnStreamChunk)
 		{
-			Self->HandleTransportResponse(AttemptNumber, Response);
-		});
+			Transport->SendStreaming(
+				Request,
+				FinalUrl,
+				[Self, AttemptNumber](const uint8* Data, int32 NumBytes) -> bool
+				{
+					if (Self->bFinished || AttemptNumber != Self->AttemptCount || Self->bStreamAbortedByCaller.Load())
+					{
+						return false;
+					}
+					const int64 NewTotal = Self->StreamedBytesReceived.Load() + NumBytes;
+					Self->StreamedBytesReceived.Store(NewTotal);
+					if (Self->Request.MaxResponseBytes > 0 && NewTotal > Self->Request.MaxResponseBytes)
+					{
+						Self->bExceededMaxResponseBytes.Store(true);
+						return false;
+					}
+					if (Self->OnStreamChunk && !Self->OnStreamChunk(Data, NumBytes))
+					{
+						Self->bStreamAbortedByCaller.Store(true);
+						return false;
+					}
+					return true;
+				},
+				[Self, AttemptNumber](const FEFHttpResponse& Response)
+				{
+					Self->HandleTransportResponse(AttemptNumber, Response);
+				});
+		}
+		else
+		{
+			Transport->Send(Request, FinalUrl, [Self, AttemptNumber](const FEFHttpResponse& Response)
+			{
+				Self->HandleTransportResponse(AttemptNumber, Response);
+			});
+		}
 		return;
 	}
 
@@ -167,10 +249,101 @@ void FEFHttpOperation::BeginAttempt()
 	{
 		NewRequest->SetTimeout(Request.TimeoutSeconds);
 	}
+	if (Request.ActivityTimeoutSeconds > 0.f)
+	{
+		NewRequest->SetActivityTimeout(Request.ActivityTimeoutSeconds);
+	}
 
 	// The delegate holds the operation alive while the request is in flight. HandleAttemptComplete
 	// drops the request pointer, which breaks the cycle once the HTTP module releases the request.
 	const TSharedRef<FEFHttpOperation> Self = AsShared();
+
+	if (OnStreamChunk)
+	{
+		// SetResponseBodyReceiveStreamDelegateV2 runs on the HTTP thread; enforce MaxResponseBytes
+		// atomically there and marshal chunks onto the game thread for the caller.
+		TWeakPtr<FEFHttpOperation> WeakOp = AsWeak();
+		NewRequest->SetResponseBodyReceiveStreamDelegateV2(FHttpRequestStreamDelegateV2::CreateLambda(
+			[WeakOp, AttemptNumber](void* Ptr, int64& InOutLength)
+			{
+				TSharedPtr<FEFHttpOperation> Op = WeakOp.Pin();
+				if (!Op.IsValid() || Op->bFinished || Op->AttemptCount != AttemptNumber || Op->bStreamAbortedByCaller.Load())
+				{
+					InOutLength = 0;
+					return;
+				}
+				if (InOutLength <= 0 || !Ptr)
+				{
+					return;
+				}
+
+				const int64 NewTotal = Op->StreamedBytesReceived.Load() + InOutLength;
+				Op->StreamedBytesReceived.Store(NewTotal);
+				if (Op->Request.MaxResponseBytes > 0 && NewTotal > Op->Request.MaxResponseBytes)
+				{
+					Op->bExceededMaxResponseBytes.Store(true);
+					InOutLength = 0;
+					return;
+				}
+
+				TArray<uint8> Chunk;
+				Chunk.Append(static_cast<const uint8*>(Ptr), static_cast<int32>(InOutLength));
+				AsyncTask(ENamedThreads::GameThread, [WeakOp, AttemptNumber, Chunk = MoveTemp(Chunk)]()
+				{
+					if (TSharedPtr<FEFHttpOperation> GameOp = WeakOp.Pin())
+					{
+						if (!GameOp->bFinished && GameOp->AttemptCount == AttemptNumber && GameOp->OnStreamChunk)
+						{
+							if (!GameOp->OnStreamChunk(Chunk.GetData(), Chunk.Num()))
+							{
+								GameOp->bStreamAbortedByCaller.Store(true);
+								GameOp->Cancel(/*bNotify=*/true);
+							}
+						}
+					}
+				});
+			}));
+	}
+
+	if (OnProgress || Request.MaxResponseBytes > 0)
+	{
+		NewRequest->OnRequestProgress64().BindLambda(
+			[Self, AttemptNumber](FHttpRequestPtr ProgressRequest, uint64 BytesSent, uint64 BytesReceived)
+			{
+				if (Self->bFinished || AttemptNumber != Self->AttemptCount)
+				{
+					return;
+				}
+				if (Self->Request.MaxResponseBytes > 0 && static_cast<int64>(BytesReceived) > Self->Request.MaxResponseBytes)
+				{
+					Self->bExceededMaxResponseBytes.Store(true);
+					Self->ReleaseHttpRequest();
+					FEFHttpResponse OverLimit;
+					OverLimit.Result = EEFHttpResult::HttpError;
+					OverLimit.Url = Self->FinalUrl;
+					OverLimit.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Self->Request.MaxResponseBytes);
+					Self->Finish(MoveTemp(OverLimit));
+					return;
+				}
+				if (Self->OnProgress)
+				{
+					int64 TotalBytes = -1;
+					if (ProgressRequest.IsValid())
+					{
+						if (const FHttpResponsePtr PartialResp = ProgressRequest->GetResponse())
+						{
+							const uint64 ContentLen = PartialResp->GetContentLength();
+							if (ContentLen > 0)
+							{
+								TotalBytes = static_cast<int64>(ContentLen);
+							}
+						}
+					}
+					Self->OnProgress(BytesSent, BytesReceived, TotalBytes);
+				}
+			});
+	}
+
 	NewRequest->OnProcessRequestComplete().BindLambda(
 		[Self, AttemptNumber](FHttpRequestPtr CompletedRequest, FHttpResponsePtr Response, bool bConnectedSuccessfully)
 		{
@@ -179,7 +352,7 @@ void FEFHttpOperation::BeginAttempt()
 
 	HttpRequest = NewRequest;
 
-	UE_LOG(LogEFHttp, Verbose, TEXT("%s %s (attempt %d)"), *EFHttp::GetVerbString(Request), *EFHttp::RedactUrlForLog(FinalUrl), AttemptNumber);
+	UE_LOG(LogEFHttp, Verbose, TEXT("%s %s (attempt %d)"), *EFHttp::GetVerbString(Request), *GetLogUrl(), AttemptNumber);
 
 	if (!NewRequest->ProcessRequest())
 	{
@@ -219,22 +392,41 @@ void FEFHttpOperation::HandleAttemptComplete(int32 AttemptNumber, FHttpRequestPt
 	FEFHttpResponse Response;
 	Response.Url = FinalUrl;
 
+	if (bExceededMaxResponseBytes.Load())
+	{
+		Response.Result = EEFHttpResult::HttpError;
+		Response.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Request.MaxResponseBytes);
+		Finish(MoveTemp(Response));
+		return;
+	}
+
 	if (bConnectedSuccessfully && HttpResponse.IsValid())
 	{
 		Response.StatusCode = HttpResponse->GetResponseCode();
 		Response.ContentType = HttpResponse->GetContentType();
-		const EEFHttpResponseBodyMode BodyMode = EFHttp::ResolveResponseBodyMode(Request.ResponseBodyMode, Response.ContentType);
-		if (BodyMode != EEFHttpResponseBodyMode::Bytes)
+		if (!OnStreamChunk)
 		{
-			Response.Body = HttpResponse->GetContentAsString();
-		}
-		if (BodyMode != EEFHttpResponseBodyMode::Text)
-		{
-			Response.BodyBytes = HttpResponse->GetContent();
+			const TArray<uint8>& RawBytes = HttpResponse->GetContent();
+			if (Request.MaxResponseBytes > 0 && RawBytes.Num() > Request.MaxResponseBytes)
+			{
+				Response.Result = EEFHttpResult::HttpError;
+				Response.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Request.MaxResponseBytes);
+				Finish(MoveTemp(Response));
+				return;
+			}
+			const EEFHttpResponseBodyMode BodyMode = EFHttp::ResolveResponseBodyMode(Request.ResponseBodyMode, Response.ContentType);
+			if (BodyMode != EEFHttpResponseBodyMode::Bytes)
+			{
+				Response.Body = HttpResponse->GetContentAsString();
+			}
+			if (BodyMode != EEFHttpResponseBodyMode::Text)
+			{
+				Response.BodyBytes = RawBytes;
+			}
 		}
 		Response.Headers = EFHttp::ParseHeaderLines(HttpResponse->GetAllHeaders());
 
-		if (EFHttp::IsSuccessStatus(Response.StatusCode))
+		if (EFHttp::IsAcceptedStatus(Request, Response.StatusCode))
 		{
 			Response.Result = EEFHttpResult::Success;
 		}
@@ -278,10 +470,33 @@ void FEFHttpOperation::HandleTransportResponse(int32 AttemptNumber, FEFHttpRespo
 
 	Response.Url = FinalUrl;
 
+	if (bExceededMaxResponseBytes.Load())
+	{
+		Response.Result = EEFHttpResult::HttpError;
+		Response.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Request.MaxResponseBytes);
+		Finish(MoveTemp(Response));
+		return;
+	}
+
+	// Enforce MaxResponseBytes on mock/transport responses as well.
+	if (!OnStreamChunk && Request.MaxResponseBytes > 0)
+	{
+		const int64 SizeBytes = Response.BodyBytes.Num() > 0 ? Response.BodyBytes.Num() : FTCHARToUTF8(*Response.Body).Length();
+		if (SizeBytes > Request.MaxResponseBytes)
+		{
+			Response.Body.Empty();
+			Response.BodyBytes.Empty();
+			Response.Result = EEFHttpResult::HttpError;
+			Response.ErrorMessage = FString::Printf(TEXT("Response exceeded MaxResponseBytes limit (%lld bytes)."), Request.MaxResponseBytes);
+			Finish(MoveTemp(Response));
+			return;
+		}
+	}
+
 	// A transport may answer with text or with bytes; keep the forms the request asked for, as a real response does.
 	const EEFHttpResponseBodyMode BodyMode = EFHttp::ResolveResponseBodyMode(Request.ResponseBodyMode, Response.ContentType);
-	const bool bKeepText = BodyMode != EEFHttpResponseBodyMode::Bytes;
-	const bool bKeepBytes = BodyMode != EEFHttpResponseBodyMode::Text;
+	const bool bKeepText = !OnStreamChunk && BodyMode != EEFHttpResponseBodyMode::Bytes;
+	const bool bKeepBytes = !OnStreamChunk && BodyMode != EEFHttpResponseBodyMode::Text;
 	if (bKeepText && Response.Body.IsEmpty() && Response.BodyBytes.Num() > 0)
 	{
 		Response.Body = EFHttpPrivate::DecodeUtf8(Response.BodyBytes);
@@ -303,7 +518,7 @@ void FEFHttpOperation::HandleTransportResponse(int32 AttemptNumber, FEFHttpRespo
 	if (Response.Result == EEFHttpResult::Success || Response.Result == EEFHttpResult::HttpError)
 	{
 		// A transport that produced a status decides nothing else: the status does.
-		if (EFHttp::IsSuccessStatus(Response.StatusCode))
+		if (EFHttp::IsAcceptedStatus(Request, Response.StatusCode))
 		{
 			Response.Result = EEFHttpResult::Success;
 		}
@@ -328,7 +543,8 @@ void FEFHttpOperation::ProcessAttemptResponse(FEFHttpResponse Response)
 		|| (Request.bRetryOnServerErrors && Response.Result == EEFHttpResult::HttpError && EFHttp::IsRetryableStatus(Response.StatusCode));
 	const bool bVerbAllowsRetry = EFHttp::IsIdempotent(Request.Verb) || Request.bAllowRetryForNonIdempotentVerbs;
 
-	if (bRetryableResult && bVerbAllowsRetry && AttemptCount <= Request.MaxRetries)
+	if (bRetryableResult && bVerbAllowsRetry && AttemptCount <= Request.MaxRetries
+		&& (!ShouldRetry || ShouldRetry(Response, AttemptCount)))
 	{
 		ScheduleRetry(Response);
 		return;
@@ -343,7 +559,7 @@ void FEFHttpOperation::ScheduleRetry(const FEFHttpResponse& FailedResponse)
 	const float Delay = EFHttp::ComputeRetryDelay(AttemptCount, Request.RetryDelaySeconds, RetryAfter ? EFHttp::ParseRetryAfterSeconds(*RetryAfter) : 0.f);
 
 	UE_LOG(LogEFHttp, Log, TEXT("%s %s: %s Retrying in %.2fs (retry %d of %d)."),
-		*EFHttp::GetVerbString(Request), *EFHttp::RedactUrlForLog(FinalUrl), *FailedResponse.ErrorMessage, Delay, AttemptCount, Request.MaxRetries);
+		*EFHttp::GetVerbString(Request), *GetLogUrl(), *FailedResponse.ErrorMessage, Delay, AttemptCount, Request.MaxRetries);
 
 	const TSharedRef<FEFHttpOperation> Self = AsShared();
 	PendingTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
@@ -395,7 +611,7 @@ void FEFHttpOperation::Finish(FEFHttpResponse Response)
 	}
 
 	const FString Verb = EFHttp::GetVerbString(Request);
-	const FString LogUrl = EFHttp::RedactUrlForLog(FinalUrl);
+	const FString LogUrl = GetLogUrl();
 	switch (Response.Result)
 	{
 	case EEFHttpResult::Success:
@@ -419,6 +635,8 @@ void FEFHttpOperation::Finish(FEFHttpResponse Response)
 	// Move the callback out first: it may release the last reference to this operation.
 	FOnComplete Callback = MoveTemp(OnComplete);
 	OnComplete = nullptr;
+	OnStreamChunk = nullptr;
+	OnProgress = nullptr;
 	if (Callback)
 	{
 		Callback(Response);
@@ -435,6 +653,7 @@ void FEFHttpOperation::ReleaseHttpRequest()
 	const FHttpRequestPtr Released = MoveTemp(HttpRequest);
 	HttpRequest.Reset();
 	Released->OnProcessRequestComplete().Unbind();
+	Released->OnRequestProgress64().Unbind();
 	Released->CancelRequest();
 }
 
@@ -507,6 +726,11 @@ bool EFHttp::IsIdempotent(EEFHttpVerb Verb)
 bool EFHttp::IsSuccessStatus(int32 StatusCode)
 {
 	return StatusCode >= 200 && StatusCode <= 299;
+}
+
+bool EFHttp::IsAcceptedStatus(const FEFHttpRequest& Request, int32 StatusCode)
+{
+	return IsSuccessStatus(StatusCode) || Request.AcceptedStatusCodes.Contains(StatusCode);
 }
 
 bool EFHttp::IsRetryableStatus(int32 StatusCode)
@@ -743,11 +967,22 @@ TMap<FString, FString> EFHttp::ParseHeaderLines(const TArray<FString>& HeaderLin
 float EFHttp::ParseRetryAfterSeconds(const FString& HeaderValue)
 {
 	const FString Trimmed = HeaderValue.TrimStartAndEnd();
-	if (Trimmed.IsEmpty() || !Trimmed.IsNumeric())
+	if (Trimmed.IsEmpty())
 	{
 		return 0.f;
 	}
+	if (Trimmed.IsNumeric())
+	{
+		const float Seconds = FCString::Atof(*Trimmed);
+		return Seconds > 0.f ? Seconds : 0.f;
+	}
 
-	const float Seconds = FCString::Atof(*Trimmed);
-	return Seconds > 0.f ? Seconds : 0.f;
+	// RFC 7231 HTTP-date form (e.g. "Thu, 10 Dec 2026 12:05:00 GMT")
+	FDateTime RetryUtc;
+	if (FDateTime::ParseHttpDate(Trimmed, RetryUtc))
+	{
+		const double DeltaSeconds = (RetryUtc - FDateTime::UtcNow()).GetTotalSeconds();
+		return DeltaSeconds > 0.0 ? static_cast<float>(DeltaSeconds) : 0.f;
+	}
+	return 0.f;
 }

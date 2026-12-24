@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "expedition",
+  "databases": {
+    "catalog": {"storage": "image", "tables": ["mission", "perk"]},
+    "world": {"storage": "memory", "tables": ["wallet", "owned_perk", "progress"], "attach": ["catalog"]}
+  },
+  "resident": [{"table":"catalog.mission"}, {"table":"world.progress","lists":["lane"]}],
+  "budgets": {"max_rows": 100, "queue_depth": 32, "image_mb": 64, "resident_mb": 8}
+}

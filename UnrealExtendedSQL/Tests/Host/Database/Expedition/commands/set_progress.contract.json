@@ -1,0 +1,12 @@
+{
+  "id": "set_progress",
+  "version": 1,
+  "mode": "write",
+  "parameters": [
+    {"id":"pilot_01","name":"pilot","type":"text"},
+    {"id":"mission_02","name":"mission","type":"text"},
+    {"id":"lane_03","name":"lane","type":"text"},
+    {"id":"score_04","name":"score","type":"int64"}
+  ],
+  "expect_rows": [1]
+}

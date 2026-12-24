@@ -1,0 +1,1 @@
+CREATE TABLE owned_perk (perk_id TEXT PRIMARY KEY NOT NULL) STRICT;

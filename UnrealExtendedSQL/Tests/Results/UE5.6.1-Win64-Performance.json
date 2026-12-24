@@ -1,0 +1,1959 @@
+{
+  "date": "2026-12-22",
+  "target": "UE 5.6.1 Win64 Development Editor, non-unity, Entry, one Windows PC",
+  "protocol": 2,
+  "previous": "UE5.6.1-Win64-Stress.json",
+  "sources_sha256": {
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLContract.cpp": "221931854fe065abc81a5b437e8d1c6781ad7895a0bceaa756274fd70ab4029b",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLContract.h": "6dcf475825ae0a4b0749dc499026f169e0d6153abfbd7967636a8bbccf2c4601",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLExecution.cpp": "dcc55f5a3d09829c5762d02178540a4c414e2ad726181c4c476435a782f91105",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLExecution.h": "fe012119f56de1e6060f8f54294abc1404f13e8cab3ec011660374313d13be15",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.cpp": "cf624ba6edc63cac54710980a6392a894d79d0a4d1d4c9f56d7264e51f51c69c",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLFeed.h": "18f82c3c66942c04337a6c539f54b83aa493f293425c49e69fd42718c99c255f",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.cpp": "8aac748c5b1914fae777d5326b97b38b37ce5e1c4c760c4f7e66daa68cf90095",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLResident.h": "a994f1dc7fc9ec8bd6749791cdd1b500107c9ba36a65d3ed5aa0c7f28cdddc8d",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/ESQLSession.cpp": "a72f59d62fb51ac8b367b5d0a8c4a2ce88a6920019850c04c4a7d3da6df5b222",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLFeedTests.cpp": "81b382bb5c52acbd7dfb5ed03588303291afabba1d4cb758a4f3dd87b9664364",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLResidentTests.cpp": "f77a44bcf868e2420291ec1bfe30a31a531f6aa96e09a97832a089cb8aa765e6",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Private/Tests/ESQLSessionTests.cpp": "d65baae1627157ae4c30d9770c49ee149a8816c2a8b0b2b1111c9c9e52c3ad8c",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLSession.h": "2be1a2d92d2a13b58eef4c708ba06ccf3e8b5f0d7911d9e477ece5612673d2c5",
+    "UnrealExtendedSQL/Source/ExtendedSQL/Public/ESQLStatement.h": "412e70f4289c0fe314beeb9cb08c3bfc8af186848127ea9fd85c96ca8119a4b5",
+    "UnrealExtendedSQL/Tests/FaultProbe.py": "2576aa4df8d35a78f9ce5e69072960d8c3ddfd8dda547aa4da923cc606d0b654",
+    "UnrealExtendedSQL/Tests/Host/CrashProbe.py": "c0cb29ece723594eed3294dea3b6bac6c516f0adba7de0f7ed0933889c5a3de0",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/ESQLProbe.cpp": "59416634b5e71641c3260e8b3207b26ac6900bb226c39b6cc2334e5ed8e205ad",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLBenchmark.cpp": "dfea03f74311e6189092269ac91cf52e779c46fb8106a21a0f043cf147ede343",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLNetworkProbe.cpp": "f9f227b47b76af8575d4026995418eeb2a73f16b5f625c47b5af12ba2aa23108",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLStress.cpp": "606587cc375805584388f050de0b683e925f1663bcf244b2621895e3459c0f22",
+    "UnrealExtendedSQL/Tests/NetworkProbe.py": "82a66b69c9b2a29311c2a758d6d8ca7a1c2f4f42e07c3c148a09055fb9aa1f27",
+    "UnrealExtendedSQL/Tests/Release.py": "892f09caa9c9f1c0900f86fbbb03ac9ea6c2658a3e0eac29cbc397eac839ecd0",
+    "UnrealExtendedSQL/Tests/StressProbe.py": "30c82c10c8f82ed7380a0b4a1666bb3571b7455b11895c91a2b5d5a8be6129f6",
+    "UnrealExtendedSQL/Tests/TemplateProbe.py": "099c015f7ddfcf5a0e1b092925717bdab0335460ed6e8871c90951e8b998de3c",
+    "UnrealExtendedSQL/Tests/test_release.py": "f19698be9e11b061b5cc82b4029a993a2e9bccea5deb7abe55190aaf9f4ce078",
+    "UnrealExtendedSQL/Tests/test_template_probe.py": "b39f7fad055486c7ce2c8e4b1b3eed1873c0ffa7de4f60ad5a6082a822d7a8a8",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLChannel.cpp": "451b7014b34f8c068182e7b5da47af8614897b4b67e5f4fb58a601ad291e5463",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLPolicy.cpp": "794a6c5b4359caff88561133e1844d0bd8e48b93e60bc52e67e4a294815340c4",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLReplica.cpp": "633dc1472955e2f7cdcb58c2b5f499affa445685010fc03a07152b7811793f19",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLStream.cpp": "48c44d97402fd97cbc58de5205915f878d78f08bbe1e81d6d6f565078edf3551",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLReplicaTests.cpp": "c9ca0645850d16360fad59b6a12be00a9aa87beeddb6b03919568c15615bcf3f",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp": "288ea00918c22fa1c9175aad7c4e2b46bb805588e8c908ae9c8f83057fec6d6b",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Public/ESQLPolicy.h": "d4b47a0c892a9c61d3c78aa61c9c6097994149c56386e9fcacae5f1cbeee7feb"
+  },
+  "stress": {
+    "method": "UE editor host with NullRHI. Three fresh baseline processes per case, five final. Same counters, watcher and stream inputs. Times in microseconds, nearest rank. One first apply per process. Watcher time excludes the worker wait. Apply includes validation, local SQL and resident publication. Excludes projection, transport, decoding and the verification scan.",
+    "baseline": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 22797,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 3,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 48,
+            "p50": 821.11,
+            "p95": 1235.94,
+            "p100": 1748.554
+          },
+          "unchanged_publish": {
+            "samples": 96,
+            "p50": 10.8,
+            "p95": 18.302,
+            "p100": 25.5
+          },
+          "sparse_publish": {
+            "samples": 96,
+            "p50": 32.902,
+            "p95": 39.801,
+            "p100": 59.001
+          },
+          "sparse_apply": {
+            "samples": 99,
+            "p50": 127.9,
+            "p95": 196.8,
+            "p100": 262.801
+          },
+          "queued_publish": {
+            "samples": 384,
+            "p50": 23.302,
+            "p95": 44.201,
+            "p100": 53.599
+          },
+          "initial_apply": {
+            "samples": 3,
+            "p50": 4331.902,
+            "p95": 4591.1,
+            "p100": 4591.1
+          }
+        },
+        "initial_apply_us": [
+          4591.1,
+          4331.902,
+          4188.698
+        ]
+      },
+      "full": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 91149,
+        "row_notifications": 16384,
+        "list_entries_and_exits": 32768,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 278528,
+        "guest_bytes": 130587,
+        "ack_bytes": 2772,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 3,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 48,
+            "p50": 2304.833,
+            "p95": 4241.198,
+            "p100": 4739.482
+          },
+          "unchanged_publish": {
+            "samples": 96,
+            "p50": 450.198,
+            "p95": 1240.201,
+            "p100": 1766.499
+          },
+          "sparse_publish": {
+            "samples": 96,
+            "p50": 1173.802,
+            "p95": 2453.901,
+            "p100": 2731.8
+          },
+          "sparse_apply": {
+            "samples": 99,
+            "p50": 2310.101,
+            "p95": 3706.001,
+            "p100": 4453.7
+          },
+          "queued_publish": {
+            "samples": 384,
+            "p50": 744.998,
+            "p95": 1284.1,
+            "p100": 2509.4
+          },
+          "initial_apply": {
+            "samples": 3,
+            "p50": 149630.8,
+            "p95": 237287.298,
+            "p100": 237287.298
+          }
+        },
+        "initial_apply_us": [
+          149278.801,
+          237287.298,
+          149630.8
+        ]
+      }
+    },
+    "updated": {
+      "control": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 256,
+        "watched_rows": 256,
+        "max_watch_steps": 22797,
+        "row_notifications": 4096,
+        "list_entries_and_exits": 8192,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 8704,
+        "guest_bytes": 5810,
+        "ack_bytes": 1491,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 5,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 80,
+            "p50": 504.3,
+            "p95": 944.802,
+            "p100": 1702.997
+          },
+          "unchanged_publish": {
+            "samples": 160,
+            "p50": 10.9,
+            "p95": 18.802,
+            "p100": 26.103
+          },
+          "sparse_publish": {
+            "samples": 160,
+            "p50": 32.697,
+            "p95": 59.303,
+            "p100": 66.001
+          },
+          "sparse_apply": {
+            "samples": 165,
+            "p50": 125.997,
+            "p95": 213.701,
+            "p100": 273
+          },
+          "queued_publish": {
+            "samples": 640,
+            "p50": 21.398,
+            "p95": 26.703,
+            "p100": 50.697
+          },
+          "initial_apply": {
+            "samples": 5,
+            "p50": 622.001,
+            "p95": 1015,
+            "p100": 1015
+          }
+        },
+        "initial_apply_us": [
+          518.501,
+          622.001,
+          1015,
+          597.898,
+          670.5
+        ]
+      },
+      "full": {
+        "stage": "complete",
+        "passed": true,
+        "projection_rows": 8192,
+        "watched_rows": 1024,
+        "max_watch_steps": 91149,
+        "row_notifications": 16384,
+        "list_entries_and_exits": 32768,
+        "table_notifications": 16,
+        "queued_edits": 128,
+        "applied_transactions": 35,
+        "replica_rows_checked": 278528,
+        "guest_bytes": 130587,
+        "ack_bytes": 2772,
+        "max_outstanding_bytes": 2048,
+        "max_outstanding_packets": 1,
+        "runs": 5,
+        "microseconds": {
+          "watch_game_thread": {
+            "samples": 80,
+            "p50": 1756.8,
+            "p95": 2290.201,
+            "p100": 2970.302
+          },
+          "unchanged_publish": {
+            "samples": 160,
+            "p50": 397.898,
+            "p95": 529.703,
+            "p100": 856.102
+          },
+          "sparse_publish": {
+            "samples": 160,
+            "p50": 1019.5,
+            "p95": 1331.4,
+            "p100": 2032.001
+          },
+          "sparse_apply": {
+            "samples": 165,
+            "p50": 1959.6,
+            "p95": 2239.801,
+            "p100": 3259.998
+          },
+          "queued_publish": {
+            "samples": 640,
+            "p50": 668.898,
+            "p95": 840.697,
+            "p100": 1327.097
+          },
+          "initial_apply": {
+            "samples": 5,
+            "p50": 7961.698,
+            "p95": 9019.3,
+            "p100": 9019.3
+          }
+        },
+        "initial_apply_us": [
+          8111,
+          9019.3,
+          7347.099,
+          7869.001,
+          7961.698
+        ]
+      }
+    },
+    "first_apply_median_decrease_percent": 94.7
+  },
+  "medium_latency": {
+    "method": "Offscreen 1280x720. Each run measures 100 cold and 100 immediate repeat joins in 100 fresh sessions. SQL and fixtures unchanged. 23 steps per lookup. Combined percentiles use nearest rank over all 300 individual readings per condition. No discarded samples. OS file cache and machine load uncontrolled. Queued, execution and delivery timings are editor instrumentation. Slowest shows a single sample, including work outside the phase intervals.",
+    "baseline_method": "Original BackgroundHigh pipe and polling host with timing instrumentation. Three new medium runs.",
+    "updated_method": "Idle 1500-step lookups on a normal worker, serialized with the existing background queue. Host waits for worker completion then pumps the callback. Gameplay frame reads remain asynchronous. The two changes are measured together. Bench is the medium template in the three-size run. Repeat1 and Repeat2 are independent medium-only runs.",
+    "baseline": {
+      "runs": [
+        {
+          "run": "Before1",
+          "cold_us": {
+            "p50": 126.8,
+            "p95": 231.9,
+            "p99": 318.1
+          },
+          "warm_us": {
+            "p50": 25.4,
+            "p95": 51.1,
+            "p99": 72.5
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 40.498,
+                "p95": 72.2,
+                "p99": 75.303,
+                "max": 88.498
+              },
+              "execution": {
+                "p50": 77.799,
+                "p95": 152.498,
+                "p99": 221.897,
+                "max": 229.899
+              },
+              "delivery": {
+                "p50": 2,
+                "p95": 5.398,
+                "p99": 8.799,
+                "max": 23.101
+              },
+              "slowest": {
+                "sample": 42,
+                "wall": 326,
+                "queued": 74.901,
+                "execution": 229.899,
+                "delivery": 5.301,
+                "other": 15.899
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 3.397,
+                "p95": 7.898,
+                "p99": 10.699,
+                "max": 90.297
+              },
+              "execution": {
+                "p50": 20.597,
+                "p95": 38.3,
+                "p99": 59.102,
+                "max": 64.902
+              },
+              "delivery": {
+                "p50": 0.503,
+                "p95": 0.902,
+                "p99": 2,
+                "max": 2.097
+              },
+              "slowest": {
+                "sample": 4,
+                "wall": 158.6,
+                "queued": 90.297,
+                "execution": 64.902,
+                "delivery": 1.2,
+                "other": 2.201
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        },
+        {
+          "run": "Before2",
+          "cold_us": {
+            "p50": 117.4,
+            "p95": 191.6,
+            "p99": 254.7
+          },
+          "warm_us": {
+            "p50": 26,
+            "p95": 42.3,
+            "p99": 97
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 33.3,
+                "p95": 55.801,
+                "p99": 64.902,
+                "max": 272.2
+              },
+              "execution": {
+                "p50": 71.801,
+                "p95": 119.001,
+                "p99": 149,
+                "max": 155.598
+              },
+              "delivery": {
+                "p50": 2,
+                "p95": 3.9,
+                "p99": 4.601,
+                "max": 16.302
+              },
+              "slowest": {
+                "sample": 100,
+                "wall": 374.8,
+                "queued": 272.2,
+                "execution": 93.3,
+                "delivery": 2.5,
+                "other": 6.801
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 3.301,
+                "p95": 6.001,
+                "p99": 7.499,
+                "max": 8.099
+              },
+              "execution": {
+                "p50": 21.003,
+                "p95": 34.798,
+                "p99": 66.798,
+                "max": 112.701
+              },
+              "delivery": {
+                "p50": 0.499,
+                "p95": 0.902,
+                "p99": 3.699,
+                "max": 22.601
+              },
+              "slowest": {
+                "sample": 99,
+                "wall": 120.4,
+                "queued": 4.198,
+                "execution": 112.701,
+                "delivery": 1.3,
+                "other": 2.2
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        },
+        {
+          "run": "Before3",
+          "cold_us": {
+            "p50": 155.1,
+            "p95": 416.2,
+            "p99": 812.8
+          },
+          "warm_us": {
+            "p50": 42.3,
+            "p95": 269.2,
+            "p99": 4995.3
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 40.703,
+                "p95": 90.901,
+                "p99": 192.698,
+                "max": 13450.399
+              },
+              "execution": {
+                "p50": 101.902,
+                "p95": 192.299,
+                "p99": 237.1,
+                "max": 282.902
+              },
+              "delivery": {
+                "p50": 2.902,
+                "p95": 144.999,
+                "p99": 535.902,
+                "max": 580.002
+              },
+              "slowest": {
+                "sample": 7,
+                "wall": 14149.9,
+                "queued": 13450.399,
+                "execution": 109.3,
+                "delivery": 580.002,
+                "other": 10.199
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 5.201,
+                "p95": 36.798,
+                "p99": 3011.402,
+                "max": 8759.7
+              },
+              "execution": {
+                "p50": 31.4,
+                "p95": 100.102,
+                "p99": 157.397,
+                "max": 3020.201
+              },
+              "delivery": {
+                "p50": 0.801,
+                "p95": 87.6,
+                "p99": 1812.1,
+                "max": 1994.703
+              },
+              "slowest": {
+                "sample": 6,
+                "wall": 10901.8,
+                "queued": 8759.7,
+                "execution": 138.599,
+                "delivery": 1994.703,
+                "other": 8.798
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        }
+      ],
+      "combined_us": {
+        "cold": {
+          "samples": 300,
+          "p50": 131,
+          "p95": 305.1,
+          "p99": 525.3,
+          "max": 14149.9
+        },
+        "warm": {
+          "samples": 300,
+          "p50": 30.9,
+          "p95": 114.6,
+          "p99": 431.9,
+          "max": 10901.8
+        }
+      }
+    },
+    "updated": {
+      "runs": [
+        {
+          "run": "Bench",
+          "cold_us": {
+            "p50": 121.9,
+            "p95": 152.1,
+            "p99": 233.9
+          },
+          "warm_us": {
+            "p50": 34.3,
+            "p95": 70,
+            "p99": 88.9
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 35.901,
+                "p95": 47.598,
+                "p99": 49.401,
+                "max": 58.398
+              },
+              "execution": {
+                "p50": 64.198,
+                "p95": 84.903,
+                "p99": 130.299,
+                "max": 189.301
+              },
+              "delivery": {
+                "p50": 14.998,
+                "p95": 34.299,
+                "p99": 36.001,
+                "max": 36.001
+              },
+              "slowest": {
+                "sample": 20,
+                "wall": 275.9,
+                "queued": 45.899,
+                "execution": 189.301,
+                "delivery": 29.4,
+                "other": 11.3
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 2.6,
+                "p95": 15.199,
+                "p99": 17.2,
+                "max": 22.203
+              },
+              "execution": {
+                "p50": 22.002,
+                "p95": 43.299,
+                "p99": 57.001,
+                "max": 62.302
+              },
+              "delivery": {
+                "p50": 6.899,
+                "p95": 11.999,
+                "p99": 15.501,
+                "max": 27.601
+              },
+              "slowest": {
+                "sample": 20,
+                "wall": 97.4,
+                "queued": 16.801,
+                "execution": 62.302,
+                "delivery": 14.998,
+                "other": 3.299
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        },
+        {
+          "run": "Repeat1",
+          "cold_us": {
+            "p50": 120.2,
+            "p95": 152.4,
+            "p99": 165
+          },
+          "warm_us": {
+            "p50": 34.2,
+            "p95": 78.3,
+            "p99": 89.3
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 29.001,
+                "p95": 46,
+                "p99": 49.397,
+                "max": 49.599
+              },
+              "execution": {
+                "p50": 64.701,
+                "p95": 83.1,
+                "p99": 90.1,
+                "max": 91.098
+              },
+              "delivery": {
+                "p50": 14.801,
+                "p95": 34.6,
+                "p99": 40.099,
+                "max": 85
+              },
+              "slowest": {
+                "sample": 25,
+                "wall": 191.9,
+                "queued": 26.297,
+                "execution": 73.303,
+                "delivery": 85,
+                "other": 7.301
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 2.5,
+                "p95": 16.201,
+                "p99": 22.203,
+                "max": 23.998
+              },
+              "execution": {
+                "p50": 22.4,
+                "p95": 44.301,
+                "p99": 54.501,
+                "max": 55.499
+              },
+              "delivery": {
+                "p50": 7.398,
+                "p95": 15.501,
+                "p99": 30.003,
+                "max": 32.201
+              },
+              "slowest": {
+                "sample": 93,
+                "wall": 91.5,
+                "queued": 22.203,
+                "execution": 55.499,
+                "delivery": 11.798,
+                "other": 2
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        },
+        {
+          "run": "Repeat2",
+          "cold_us": {
+            "p50": 123.6,
+            "p95": 168.7,
+            "p99": 183.7
+          },
+          "warm_us": {
+            "p50": 41.5,
+            "p95": 91.5,
+            "p99": 109.7
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 27.4,
+                "p95": 46.1,
+                "p99": 50.399,
+                "max": 56.3
+              },
+              "execution": {
+                "p50": 69.1,
+                "p95": 94.6,
+                "p99": 119.098,
+                "max": 161.201
+              },
+              "delivery": {
+                "p50": 15.698,
+                "p95": 33.602,
+                "p99": 35.699,
+                "max": 36.202
+              },
+              "slowest": {
+                "sample": 10,
+                "wall": 258.5,
+                "queued": 50.399,
+                "execution": 161.201,
+                "delivery": 35.1,
+                "other": 11.8
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 3.003,
+                "p95": 19.301,
+                "p99": 25.6,
+                "max": 28.8
+              },
+              "execution": {
+                "p50": 25.302,
+                "p95": 54.598,
+                "p99": 63.799,
+                "max": 169.501
+              },
+              "delivery": {
+                "p50": 8.099,
+                "p95": 15.501,
+                "p99": 18.802,
+                "max": 20.5
+              },
+              "slowest": {
+                "sample": 8,
+                "wall": 184.2,
+                "queued": 2,
+                "execution": 169.501,
+                "delivery": 8.799,
+                "other": 3.9
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        }
+      ],
+      "combined_us": {
+        "cold": {
+          "samples": 300,
+          "p50": 122,
+          "p95": 153.6,
+          "p99": 191.9,
+          "max": 275.9
+        },
+        "warm": {
+          "samples": 300,
+          "p50": 36.8,
+          "p95": 79.6,
+          "p99": 97.4,
+          "max": 184.2
+        }
+      }
+    }
+  },
+  "generator_sqlite": "3.49.1",
+  "samples_per_series": 100,
+  "render_request": "1280x720 offscreen",
+  "templates": {
+    "small": {
+      "rows_per_table": 1000,
+      "catalog_bytes": 266240,
+      "world_initial_bytes": 45056,
+      "longest_json_chars": 3106,
+      "size": "small",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": true,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2144231424,
+      "guests_measured": 0,
+      "process_peak_bytes": 2176761856,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 1027.3,
+          "p95": 1266.5,
+          "p99": 1452.6
+        },
+        "cold": {
+          "p50": 79.9,
+          "p95": 102.8,
+          "p99": 138.8
+        },
+        "warm": {
+          "p50": 51.2,
+          "p95": 68.2,
+          "p99": 76.3
+        },
+        "indexed": {
+          "p50": 54.7,
+          "p95": 84.9,
+          "p99": 163.3
+        },
+        "scan": {
+          "p50": 67,
+          "p95": 103.3,
+          "p99": 134.8
+        },
+        "single": {
+          "p50": 55.1,
+          "p95": 94.1,
+          "p99": 136.7
+        },
+        "batch_16": {
+          "p50": 118.7,
+          "p95": 194,
+          "p99": 563.3
+        },
+        "game_thread": {
+          "p50": 19.502,
+          "p95": 27.5,
+          "p99": 30.201
+        },
+        "frame_interval": {
+          "p50": 2606.697,
+          "p95": 3323.101,
+          "p99": 3677.398
+        }
+      },
+      "read_phases_us": {
+        "cold": {
+          "queued": {
+            "p50": 13.702,
+            "p95": 22.199,
+            "p99": 37.1,
+            "max": 318.401
+          },
+          "execution": {
+            "p50": 44.8,
+            "p95": 54.501,
+            "p99": 63.099,
+            "max": 71.298
+          },
+          "delivery": {
+            "p50": 16,
+            "p95": 21.402,
+            "p99": 39.499,
+            "max": 43.4
+          },
+          "slowest": {
+            "sample": 99,
+            "wall": 393.5,
+            "queued": 318.401,
+            "execution": 54.501,
+            "delivery": 14.998,
+            "other": 5.6
+          }
+        },
+        "warm": {
+          "queued": {
+            "p50": 4.798,
+            "p95": 14.1,
+            "p99": 17.2,
+            "max": 18.5
+          },
+          "execution": {
+            "p50": 28.297,
+            "p95": 41.801,
+            "p99": 43.5,
+            "max": 48.399
+          },
+          "delivery": {
+            "p50": 11.601,
+            "p95": 17.3,
+            "p99": 21.301,
+            "max": 50.198
+          },
+          "slowest": {
+            "sample": 67,
+            "wall": 110.1,
+            "queued": 16.302,
+            "execution": 40.2,
+            "delivery": 50.198,
+            "other": 3.4
+          }
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 40,
+        "scan": 3021,
+        "single": 25,
+        "batch_16": 400
+      }
+    },
+    "medium": {
+      "rows_per_table": 100000,
+      "catalog_bytes": 25673728,
+      "world_initial_bytes": 2842624,
+      "longest_json_chars": 3108,
+      "size": "medium",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2159546368,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2248769536,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 26879.5,
+          "p95": 30508.8,
+          "p99": 32188.4
+        },
+        "cold": {
+          "p50": 121.9,
+          "p95": 152.1,
+          "p99": 233.9
+        },
+        "warm": {
+          "p50": 34.3,
+          "p95": 70,
+          "p99": 88.9
+        },
+        "indexed": {
+          "p50": 98.4,
+          "p95": 115.6,
+          "p99": 152.6
+        },
+        "scan": {
+          "p50": 2483.1,
+          "p95": 3047,
+          "p99": 3379.4
+        },
+        "single": {
+          "p50": 1217.7,
+          "p95": 1510.1,
+          "p99": 1812.8
+        },
+        "batch_16": {
+          "p50": 135.2,
+          "p95": 177.7,
+          "p99": 246.8
+        },
+        "game_thread": {
+          "p50": 16,
+          "p95": 22.4,
+          "p99": 55.6
+        },
+        "frame_interval": {
+          "p50": 2592.798,
+          "p95": 8726.303,
+          "p99": 10693.699
+        }
+      },
+      "read_phases_us": {
+        "cold": {
+          "queued": {
+            "p50": 35.901,
+            "p95": 47.598,
+            "p99": 49.401,
+            "max": 58.398
+          },
+          "execution": {
+            "p50": 64.198,
+            "p95": 84.903,
+            "p99": 130.299,
+            "max": 189.301
+          },
+          "delivery": {
+            "p50": 14.998,
+            "p95": 34.299,
+            "p99": 36.001,
+            "max": 36.001
+          },
+          "slowest": {
+            "sample": 20,
+            "wall": 275.9,
+            "queued": 45.899,
+            "execution": 189.301,
+            "delivery": 29.4,
+            "other": 11.3
+          }
+        },
+        "warm": {
+          "queued": {
+            "p50": 2.6,
+            "p95": 15.199,
+            "p99": 17.2,
+            "max": 22.203
+          },
+          "execution": {
+            "p50": 22.002,
+            "p95": 43.299,
+            "p99": 57.001,
+            "max": 62.302
+          },
+          "delivery": {
+            "p50": 6.899,
+            "p95": 11.999,
+            "p99": 15.501,
+            "max": 27.601
+          },
+          "slowest": {
+            "sample": 20,
+            "wall": 97.4,
+            "queued": 16.801,
+            "execution": 62.302,
+            "delivery": 14.998,
+            "other": 3.299
+          }
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 3010,
+        "scan": 301011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.02108,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2281.191,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.0026929005980492,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.0024725012481213,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.0011592991650105,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.0011998005211353,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.002769898623228,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.0026986002922058,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0021270997822285,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.0008880011737347,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0018632002174854,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.003208201378584,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    },
+    "large": {
+      "rows_per_table": 1000000,
+      "catalog_bytes": 256655360,
+      "world_initial_bytes": 30621696,
+      "longest_json_chars": 3109,
+      "size": "large",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2152886272,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2487652352,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 272266,
+          "p95": 295660.4,
+          "p99": 304719.8
+        },
+        "cold": {
+          "p50": 123.1,
+          "p95": 155.2,
+          "p99": 214.8
+        },
+        "warm": {
+          "p50": 34.1,
+          "p95": 64.8,
+          "p99": 101.5
+        },
+        "indexed": {
+          "p50": 299.7,
+          "p95": 431.4,
+          "p99": 486.9
+        },
+        "scan": {
+          "p50": 25096.4,
+          "p95": 28312.6,
+          "p99": 31067.9
+        },
+        "single": {
+          "p50": 2408.7,
+          "p95": 5989.5,
+          "p99": 6220.2
+        },
+        "batch_16": {
+          "p50": 153.3,
+          "p95": 253,
+          "p99": 266.1
+        },
+        "game_thread": {
+          "p50": 21.8,
+          "p95": 32.097,
+          "p99": 33.9
+        },
+        "frame_interval": {
+          "p50": 2735.797,
+          "p95": 3681.5,
+          "p99": 15990.898
+        }
+      },
+      "read_phases_us": {
+        "cold": {
+          "queued": {
+            "p50": 36.903,
+            "p95": 48.302,
+            "p99": 53.301,
+            "max": 55.201
+          },
+          "execution": {
+            "p50": 67.402,
+            "p95": 95.9,
+            "p99": 126.801,
+            "max": 169.598
+          },
+          "delivery": {
+            "p50": 14.503,
+            "p95": 34.5,
+            "p99": 35.502,
+            "max": 37.201
+          },
+          "slowest": {
+            "sample": 42,
+            "wall": 255.8,
+            "queued": 53.301,
+            "execution": 169.598,
+            "delivery": 19.703,
+            "other": 13.198
+          }
+        },
+        "warm": {
+          "queued": {
+            "p50": 2.202,
+            "p95": 14.901,
+            "p99": 25.999,
+            "max": 159.699
+          },
+          "execution": {
+            "p50": 21.8,
+            "p95": 39.6,
+            "p99": 53.898,
+            "max": 59.102
+          },
+          "delivery": {
+            "p50": 6.899,
+            "p95": 12.7,
+            "p99": 14.499,
+            "max": 28.599
+          },
+          "slowest": {
+            "sample": 28,
+            "wall": 229.7,
+            "queued": 159.699,
+            "execution": 53.898,
+            "delivery": 12.8,
+            "other": 3.303
+          }
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 30010,
+        "scan": 3010011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.024659,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2280.377,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.0017935000360012,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.00302379950881,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.0043912008404732,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.0013232007622719,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.0024602971971035,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.0021773017942905,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0025851987302303,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.0024157017469406,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0030623003840446,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.0014263987541199,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    }
+  },
+  "bandwidth_scope": "In-process one-guest SQL stream. Peak equals the largest complete 200-row delta charged at one update per second, including fragment headers and replies. Initial baseline separate. No Unreal RPC framing, packet overhead, retries or other traffic.",
+  "verification": {
+    "native": {
+      "succeeded": 41,
+      "failed": 0,
+      "succeededWithWarnings": 0,
+      "notRun": 0,
+      "inProcess": 0,
+      "suite": [
+        "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+        "UnrealExtendedSQL.Contracts.FrameCost",
+        "UnrealExtendedSQL.Contracts.TypedRead",
+        "UnrealExtendedSQL.Editor.DeliveryDraft",
+        "UnrealExtendedSQL.Editor.ExternalHandoff",
+        "UnrealExtendedSQL.Editor.GridAndExchange",
+        "UnrealExtendedSQL.Editor.NamedWorkspace",
+        "UnrealExtendedSQL.Editor.PlayInspector",
+        "UnrealExtendedSQL.Editor.ProjectExtensions",
+        "UnrealExtendedSQL.Editor.UnrealProperties",
+        "UnrealExtendedSQL.Editor.VisualQuery",
+        "UnrealExtendedSQL.Execution.CommittedFeed",
+        "UnrealExtendedSQL.Execution.Contracts",
+        "UnrealExtendedSQL.Execution.IndexedJournal",
+        "UnrealExtendedSQL.Execution.ReplicaFeed",
+        "UnrealExtendedSQL.Net.DependentVisibility",
+        "UnrealExtendedSQL.Net.Policies",
+        "UnrealExtendedSQL.Network.Authority",
+        "UnrealExtendedSQL.Network.Backpressure",
+        "UnrealExtendedSQL.Network.CompactRows",
+        "UnrealExtendedSQL.Network.MalformedRows",
+        "UnrealExtendedSQL.Network.Replica",
+        "UnrealExtendedSQL.Network.ReplicaPressure",
+        "UnrealExtendedSQL.Network.Resume",
+        "UnrealExtendedSQL.Network.Stream",
+        "UnrealExtendedSQL.Persistence.Generations",
+        "UnrealExtendedSQL.Persistence.Ledger",
+        "UnrealExtendedSQL.PIE.Isolation",
+        "UnrealExtendedSQL.Session.LiveReads",
+        "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+        "UnrealExtendedSQL.Session.QueuePressure",
+        "UnrealExtendedSQL.Session.ReadBudget",
+        "UnrealExtendedSQL.Session.Snapshots",
+        "UnrealExtendedSQL.Session.WatcherDispatch",
+        "UnrealExtendedSQL.Storage.Connection",
+        "UnrealExtendedSQL.Storage.Ownership",
+        "UnrealExtendedSQL.Storage.Recovery",
+        "UnrealExtendedSQL.Support.Report",
+        "UnrealExtendedSQL.World.ContentPacks",
+        "UnrealExtendedSQL.World.ReleaseUpgrade",
+        "UnrealExtendedSQL.World.RepairReferences"
+      ],
+      "exit_code": 0
+    },
+    "smoke": {
+      "submit_update_p50_us": 1.70036219060421,
+      "submit_update_p95_us": 4.298868589103222,
+      "submit_update_p99_us": 6.0019956436008215,
+      "join_samples": 128,
+      "join_p50_us": 18.5999961104244,
+      "join_p95_us": 30.499999411404133,
+      "join_p99_us": 40.99999205209315,
+      "join_steps": 23,
+      "passed": true,
+      "editor_build": true,
+      "shipping_build": false,
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "checks": {
+        "create_user_directory": true,
+        "open_world_with_catalog": true,
+        "refuse_second_owner": true,
+        "shared_catalog_in_memory": true,
+        "shared_catalog_value": true,
+        "prepared_catalog_join": true,
+        "runtime_functions": true,
+        "utc_clock": true,
+        "random_samples": true,
+        "text_math": true,
+        "timed_join": true,
+        "verified_copy": true,
+        "copy_commit_rollback": true,
+        "standalone_copy": true,
+        "busy_inspection_refused": true,
+        "private_snapshot": true,
+        "copy_before_later_commit": true,
+        "snapshot_read_only": true,
+        "source_bytes_unchanged": true,
+        "missing_source": true,
+        "read_cancelled_once": true,
+        "drain_on_close": true,
+        "reopen": true,
+        "persisted_changes": true
+      }
+    },
+    "python": [
+      {
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "release_passed": 4,
+        "template_passed": 9,
+        "tools_passed": 40,
+        "exit_code": 0
+      },
+      {
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "release_passed": 4,
+        "template_passed": 9,
+        "tools_passed": 40,
+        "exit_code": 0
+      }
+    ],
+    "server_scale": {
+      "passed": true,
+      "step": "complete",
+      "dedicated_server": true,
+      "simulated_guests": 64,
+      "guest_commands": 64,
+      "wrong_world_refused": true,
+      "parallel_world_writes": 2,
+      "worlds_reopened": 3,
+      "replica_rows_checked": 8192,
+      "payload_bytes": 139904
+    },
+    "loopback": {
+      "passed": true,
+      "cases": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "port": 52648,
+          "passed": true,
+          "seconds": 21.161,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 369.7301000356674,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "listen",
+          "iris": true,
+          "port": 59751,
+          "passed": true,
+          "seconds": 21.255,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 371.0216023027897,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": false,
+          "port": 64426,
+          "passed": true,
+          "seconds": 22.912,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 299.29110035300255,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "port": 63421,
+          "passed": true,
+          "seconds": 22.306,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 701.9484974443913,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "sql_revisions": 5,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        }
+      ]
+    },
+    "loopback_scope": "Two clients per case on loopback, 5% outgoing loss, 60 ms delay. Server bytes include downstream SQL fragments across the whole scenario. Lag excludes travel. One unchanged resume advances the stream without changing the SQL revision.",
+    "short_fault": {
+      "seed": 71023,
+      "overnight": false,
+      "passed": true,
+      "rounds": [
+        {
+          "seed": 1671960877,
+          "commands": 32,
+          "kill_at": 6,
+          "recovered": 7,
+          "first_digest": "867ea8bfb175bbc9fa29ff459bd8796684f8cf5a69706f54332f8994ae3e6f54",
+          "final": 39,
+          "common_digest": "42d43cfab4db28254c64731e61f0cff00b9f87148cb5fdc5a172b986cb6d786b",
+          "guests": 4,
+          "late_join": true,
+          "owner_change": true,
+          "disconnected": true,
+          "server_kills": 2,
+          "verified_reopen": true
+        }
+      ],
+      "elapsed_seconds": 47.895
+    },
+    "random_database_interruptions": {
+      "passed": true,
+      "executable": "UnrealEditor-Cmd.exe",
+      "kills_requested": 5,
+      "seed": 74123,
+      "jobs": 1,
+      "kills_verified": 5,
+      "stops_verified": 0,
+      "sqlite": "3.49.1",
+      "executable_sha256": "d74d195246b64ea169353c4d3e49cfbdc9a5178a8550ba93c0999cdf06209a16",
+      "acknowledged_writes": 130,
+      "seconds": 46.193
+    },
+    "startup_note": "Two existing engine Condition failed messages occurred before test discovery. No plugin test reported an error or warning."
+  },
+  "development_checks": {
+    "description": "Earlier candidate, before the final worker handoff fix. Kept separate from final comparisons. The new ReadBudget test then stalled on close. A trace showed a queued background successor failed to run after the first bounded read. Replaced worker chaining with an idle-pipe check from game-thread submission or delivery. Final standalone and suite ReadBudget tests both passed.",
+    "initial_apply_us": [
+      7513.098,
+      12297.798
+    ],
+    "medium": {
+      "runs": [
+        {
+          "run": "TrialMed1",
+          "cold_us": {
+            "p50": 125.9,
+            "p95": 169.5,
+            "p99": 232.4
+          },
+          "warm_us": {
+            "p50": 30.8,
+            "p95": 73,
+            "p99": 116.4
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 38.698,
+                "p95": 48.701,
+                "p99": 53.7,
+                "max": 57.802
+              },
+              "execution": {
+                "p50": 67.1,
+                "p95": 103.6,
+                "p99": 155.3,
+                "max": 185.899
+              },
+              "delivery": {
+                "p50": 14.201,
+                "p95": 34.6,
+                "p99": 38.3,
+                "max": 38.899
+              },
+              "slowest": {
+                "sample": 44,
+                "wall": 283.1,
+                "queued": 46.6,
+                "execution": 185.899,
+                "delivery": 38.899,
+                "other": 11.701
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 1.9,
+                "p95": 14.402,
+                "p99": 22.903,
+                "max": 25.202
+              },
+              "execution": {
+                "p50": 20.199,
+                "p95": 42.599,
+                "p99": 72.397,
+                "max": 83.998
+              },
+              "delivery": {
+                "p50": 6.799,
+                "p95": 11.999,
+                "p99": 13.4,
+                "max": 42.8
+              },
+              "slowest": {
+                "sample": 44,
+                "wall": 122.7,
+                "queued": 21.901,
+                "execution": 83.998,
+                "delivery": 13.303,
+                "other": 3.498
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        },
+        {
+          "run": "TrialMed2",
+          "cold_us": {
+            "p50": 121.4,
+            "p95": 184.7,
+            "p99": 258.5
+          },
+          "warm_us": {
+            "p50": 30.6,
+            "p95": 77,
+            "p99": 88.8
+          },
+          "read_phases_us": {
+            "cold": {
+              "queued": {
+                "p50": 37.201,
+                "p95": 50.001,
+                "p99": 53.801,
+                "max": 55.898
+              },
+              "execution": {
+                "p50": 67.1,
+                "p95": 112.202,
+                "p99": 170.399,
+                "max": 187.598
+              },
+              "delivery": {
+                "p50": 14.301,
+                "p95": 34.798,
+                "p99": 37,
+                "max": 38.899
+              },
+              "slowest": {
+                "sample": 69,
+                "wall": 277.5,
+                "queued": 43.999,
+                "execution": 187.598,
+                "delivery": 34.6,
+                "other": 11.302
+              }
+            },
+            "warm": {
+              "queued": {
+                "p50": 2,
+                "p95": 16.499,
+                "p99": 21.901,
+                "max": 23.898
+              },
+              "execution": {
+                "p50": 20.001,
+                "p95": 42.599,
+                "p99": 53.901,
+                "max": 58.1
+              },
+              "delivery": {
+                "p50": 6.899,
+                "p95": 15.002,
+                "p99": 20.102,
+                "max": 25.198
+              },
+              "slowest": {
+                "sample": 69,
+                "wall": 106.5,
+                "queued": 21.901,
+                "execution": 53.901,
+                "delivery": 25.198,
+                "other": 5.5
+              }
+            }
+          },
+          "steps": {
+            "cold": 23,
+            "warm": 23
+          },
+          "peak_bytes_per_second": 2286
+        }
+      ],
+      "combined_us": {
+        "cold": {
+          "samples": 200,
+          "p50": 124.5,
+          "p95": 173.5,
+          "p99": 258.5,
+          "max": 283.1
+        },
+        "warm": {
+          "samples": 200,
+          "p50": 30.6,
+          "p95": 77,
+          "p99": 106.5,
+          "max": 122.7
+        }
+      }
+    },
+    "mixed_priority_close_retest": "passed"
+  },
+  "limits": "Local editor host only. No fresh Shipping cook, physical network measurement, power loss test, second runner or overnight qualification."
+}

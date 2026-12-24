@@ -1,0 +1,14 @@
+{
+  "name": "efb-rules-tests",
+  "version": "1.0.0",
+  "description": "Firebase Emulator Security Rules unit tests for UnrealExtendedFirebase.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test rules.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.14.0"
+  }
+}

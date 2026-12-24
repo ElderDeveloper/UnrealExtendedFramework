@@ -1,0 +1,6 @@
+{
+  "id": "answer", "version": 1, "mode": "read", "cardinality": "scalar",
+  "budget": {"class": "interaction", "max_rows": 1},
+  "parameters": [{"id":"in_01", "name":"minimum", "type":"int64"}],
+  "columns": [{"id":"out_01", "alias":"answer", "type":"int64"}]
+}

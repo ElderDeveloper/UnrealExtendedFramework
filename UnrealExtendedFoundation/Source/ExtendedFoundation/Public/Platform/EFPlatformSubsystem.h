@@ -117,6 +117,15 @@ public:
 	/** Sends queued writes whose feature has a provider now. Runs on its own when a provider registers and periodically. */
 	void FlushQueuedWrites();
 
+	/**
+	 * Discards queued writes tagged with UserId (answering their callbacks with Cancelled).
+	 * Call when a player signs out or switches accounts so pending writes cannot land in another user's account (Foundation 1.4).
+	 */
+	int32 DiscardQueuedWritesForUser(const FString& UserId);
+
+	/** Discards all queued writes (answering their callbacks with Cancelled, Foundation 1.4). */
+	int32 DiscardAllQueuedWrites();
+
 	// Catalog
 
 	/** The catalog from the settings, loaded on first use, or null. */
@@ -139,6 +148,7 @@ private:
 	struct FQueuedWrite
 	{
 		EEFPlatformFeature Feature = EEFPlatformFeature::Achievements;
+		FString UserId;
 		FString Description;
 		TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)> Send;
 		FOnResult OnDone;

@@ -1,0 +1,7 @@
+{
+  "id": "buy_perk",
+  "version": 1,
+  "mode": "write",
+  "parameters": [{"id": "in_01", "name": "perk_id", "type": "text"}],
+  "expect_rows": [1, 1]
+}

@@ -139,6 +139,34 @@ struct EXTENDEDFOUNDATION_API FEFHttpRequest
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Http", AdvancedDisplay)
 	TArray<FName> Tags;
+
+	/**
+	 * Additional HTTP status codes treated as Success alongside 2xx (for example 308 Resume
+	 * Incomplete for resumable uploads or 304 Not Modified for conditional fetches).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Http", AdvancedDisplay)
+	TArray<int32> AcceptedStatusCodes;
+
+	/**
+	 * Optional response body limit in bytes (0 means unlimited). Requests exceeding this size
+	 * abort and fail instead of buffering unbounded data.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Http", AdvancedDisplay, meta = (ClampMin = "0"))
+	int64 MaxResponseBytes = 0;
+
+	/**
+	 * Optional per-request activity timeout in seconds (0 uses the engine default). Long-lived
+	 * streaming responses (such as Server-Sent Events) raise this above their heartbeat interval.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Http", AdvancedDisplay, meta = (ClampMin = "0", Units = "Seconds"))
+	float ActivityTimeoutSeconds = 0.f;
+
+	/**
+	 * Optional log-safe URL template printed in LogEFHttp instead of RedactUrlForLog(Url), so
+	 * sensitive path segments (tokens, uids, installation ids) never reach logs.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Http", AdvancedDisplay)
+	FString LogUrlOverride;
 };
 
 /** The outcome of a request: the final attempt's response, or why there was none. */
