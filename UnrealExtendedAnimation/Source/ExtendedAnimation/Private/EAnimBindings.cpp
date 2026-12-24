@@ -19,6 +19,7 @@ FEFResult FEAnimPlayback::Select(const FEAnimSelection& Choice)
 	const auto Changed = Affected(State(Track->State),Selected);
 	Track->State = Selected->Id;
 	Track->Seconds = Choice.Seconds;
+	Track->Age = Selected->Rate > 0 ? Choice.Seconds / Selected->Rate : Choice.Seconds;
 	Track->bFinished = !Selected->bLoop && Choice.Seconds == Take->Duration;
 	Queued.Remove(Selected->Group);
 	Suspended.Remove(Selected->Group);
@@ -49,6 +50,9 @@ double FEAnimPlayback::NextWake() const
 	for (const auto& Pair : Queued) Next = FMath::Min(Next,FMath::Max(0.,Pair.Value.Expiry - Now));
 	for (const auto& T : Tracks)
 	{
+		// A finished source may still be held, with a request waiting for it.
+		if (const auto* Held = T.bOverlay ? nullptr : State(T.State); Held && Queued.Contains(Held->Group) && Held->HoldSeconds > T.Age + 1.e-9)
+			Next = FMath::Min(Next,Held->HoldSeconds - T.Age);
 		if (T.bFinished) continue;
 		const auto* S = State(T.State);
 		if (!S || S->Clock != EEAnimClock::Source) return 0;
@@ -57,6 +61,17 @@ double FEAnimPlayback::NextWake() const
 		const auto* Data = Compiled.Find(T.State);
 		if (!Take || !Data) return 0;
 		const double Phase = S->bLoop ? FMath::Fmod(T.Seconds,Take->Duration) : T.Seconds;
+		if (const auto* Request = T.bOverlay ? nullptr : Queued.Find(S->Group))
+			if (const auto* Waiting = Rule(Request->Rule); Waiting && Waiting->Open > Phase + 1.e-9)
+				Next = FMath::Min(Next,(Waiting->Open-Phase)/S->Rate);
+		for (int32 Index : Data->Cues)
+		{
+			if (!Program->Cues.IsValidIndex(Index)) continue;
+			const auto& Cue = Program->Cues[Index];
+			if (!Cue.bEnabled || Cue.State != T.State) continue;
+			if (Cue.Time > Phase + 1.e-9) Next = FMath::Min(Next,(Cue.Time-Phase)/S->Rate);
+			else if (Cue.bWindow && Cue.End > Phase + 1.e-9) Next = FMath::Min(Next,(Cue.End-Phase)/S->Rate);
+		}
 		for (double Time : Data->Boundaries)
 			if (Time > Phase + 1.e-9)
 			{

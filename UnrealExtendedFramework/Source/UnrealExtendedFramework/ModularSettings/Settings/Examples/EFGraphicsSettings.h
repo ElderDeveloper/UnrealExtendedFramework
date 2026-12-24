@@ -1167,10 +1167,20 @@ public:
 
 	/**
 	 * The preset whose (device-adjusted) values equal every registered sub-setting's default, or Custom.
-	 * This is Overall Quality's own device default unless a device rule names one.
+	 * This is Overall Quality's own device default unless a device rule names one. Empty when the project
+	 * registers none of them: every preset would match then, and the first one is Low, which is how a game
+	 * with an Overall Quality row alone started every player on Low whatever its asset said.
 	 */
 	FString DeriveDefaultFromSubSettings() const
 	{
+		if (!GetGraphicsSettingTags().ContainsByPredicate([this](const FGameplayTag& Tag)
+		{
+			return Cast<UEFModularSettingsMultiSelect>(UEFModularSettingsLibrary::GetModularSetting(this, Tag, EEFSettingsSource::Local)) != nullptr;
+		}))
+		{
+			return FString();
+		}
+
 		for (int32 PresetIndex = 0; PresetIndex < 4 && PresetIndex < Values.Num(); ++PresetIndex)
 		{
 			bool bMatches = true;
@@ -1278,10 +1288,23 @@ public:
 			ModularSettingsSubsystem->OnSettingsChanged.AddDynamic(this, &UEFOverallQualitySetting::OnSettingChanged);
 		}
 
+		// A container asset saves its own copy of the option list, and one saved before Custom existed has only the four
+		// presets. The last option is read as Custom (GetCustomQualityIndex), so Ultra was taken for it, and a mix of
+		// levels had no value to be saved as.
+		if (!Values.Contains(CustomOption))
+		{
+			Values.Add(CustomOption);
+			DisplayNames.SetNum(Values.Num() - 1);
+			DisplayNames.Add(LOCTABLE("ExtendedFramework", "Settings.OverallQualityCustom"));
+		}
+
 		// Lock "Custom" so the stepper UI can't navigate to it.
 		// The system sets it directly via field assignment when needed.
-		SetOptionLocked(TEXT("Custom"), true);
+		SetOptionLocked(CustomOption, true);
 	}
+
+	/** The value of a mix of quality levels no preset describes. SetValueFromString takes it; a player cannot pick it. */
+	static constexpr const TCHAR* CustomOption = TEXT("Custom");
 
 	UFUNCTION()
 	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting)

@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "Systems/Pool/EFObjectPoolSubsystem.h"
 #include "Testing/EFTestHelpers.h"
 #include "Tests/EFPoolTestTypes.h"
@@ -21,6 +22,10 @@ bool FEFObjectPoolTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	// The engine drops an actor's events until its world has initialized its actors, and starts its tick when it begins play.
+	// Not World->BeginPlay(): it would prewarm the project's own pools, which the counts below would include.
+	World->InitializeActorsForPlay(FURL());
+	World->GetWorldSettings()->NotifyBeginPlay();
 
 	const FTransform Here(FVector(100, 0, 0));
 	AEFPoolTestActor* First = Pool->Acquire<AEFPoolTestActor>(AEFPoolTestActor::StaticClass(), Here);

@@ -93,9 +93,9 @@ FEFResult UEAnimMotionProgram::Validate() const
 		if (!Bank->FindTake(S.Clip)) return Invalid(S.Id, TEXT("Missing take ") + S.Clip.ToString());
 		if (!S.Group.IsNone() && !ById(Groups, S.Group)) return Invalid(S.Id, TEXT("Missing group ") + S.Group.ToString());
 		if (!S.Layer.IsNone() && !ById(Layers, S.Layer)) return Invalid(S.Id, TEXT("Missing layer ") + S.Layer.ToString());
-		if (!(S.Rate >= 0 && S.Rate <= 1000) || !(S.DistancePerCycle > 0) || !(S.BlendSeconds >= 0) ||
-			!FMath::IsFinite(S.DistancePerCycle) || !FMath::IsFinite(S.BlendSeconds))
-			return Invalid(S.Id, TEXT("Invalid rate, distance or blend"));
+		if (!(S.Rate >= 0 && S.Rate <= 1000) || !(S.DistancePerCycle > 0) || !(S.HoldSeconds >= 0) ||
+			!FMath::IsFinite(S.DistancePerCycle) || !FMath::IsFinite(S.HoldSeconds))
+			return Invalid(S.Id, TEXT("Invalid rate, distance or hold"));
 		if (S.bLoop && Bank->FindTake(S.Clip)->Duration <= 0) return Invalid(S.Id, TEXT("Cannot loop a zero-length take"));
 	}
 	for (const auto& L : Layers)
@@ -106,10 +106,24 @@ FEFResult UEAnimMotionProgram::Validate() const
 			return Invalid(L.Id,TEXT("Unknown confidence input"));
 		if (!L.PeerSet.IsNone())
 		{
-			if (L.bAdditive) return Invalid(L.Id,TEXT("Only overrides can be normalized as peers"));
+			if (L.Mode != EEAnimLayerMode::Base && L.Mode != EEAnimLayerMode::Override)
+				return Invalid(L.Id,TEXT("Only base and override layers can be normalized as peers"));
 			for (const auto& Peer : Layers)
-				if (Peer.PeerSet == L.PeerSet && Peer.Priority != L.Priority)
-					return Invalid(L.Id,TEXT("Peer layers must have one priority"));
+				if (Peer.PeerSet == L.PeerSet && (Peer.Priority != L.Priority || Peer.Mode != L.Mode))
+					return Invalid(L.Id,TEXT("Peer layers must have one mode and one priority"));
+		}
+	}
+	TMap<FName,FName> Fences;
+	for (const auto& L : Layers)
+	{
+		if (L.Mode != EEAnimLayerMode::Protect || L.bMuted) continue;
+		const auto* Mask = ById(Masks, L.Mask);
+		for (const auto& Joint : Rig.Joints)
+		{
+			if (Mask && Mask->Weights.FindRef(Joint.Id) <= 0) continue;
+			if (const FName* Owner = Fences.Find(Joint.Id))
+				return Invalid(L.Id, FString::Printf(TEXT("Protect layer %s already owns joint %s"), *Owner->ToString(), *Joint.Id.ToString()));
+			Fences.Add(Joint.Id, L.Id);
 		}
 	}
 	for (const auto& Mask : Masks)
@@ -126,12 +140,21 @@ FEFResult UEAnimMotionProgram::Validate() const
 		if (!Cue.Claim.IsNone() && !Cue.bWindow) return Invalid(Cue.Id, TEXT("Claim requires a window"));
 		for (const auto& Other : Cues)
 		{
-			if (&Cue == &Other || !Cue.bMandatory || !Other.bMandatory || Cue.Claim.IsNone() || Cue.Claim != Other.Claim) continue;
+			if (&Cue == &Other || !Cue.bEnabled || !Other.bEnabled || !Cue.bMandatory || !Other.bMandatory || Cue.Claim.IsNone() || Cue.Claim != Other.Claim) continue;
 			const FEAnimState* Peer = ById(States, Other.State);
 			if (Peer && (Peer == S || Peer->Group != S->Group) && Cue.Time < Other.End && Other.Time < Cue.End)
 				return Invalid(Cue.Id, TEXT("Conflicting mandatory writer ") + Other.Id.ToString());
 		}
 	}
+	auto Writes = [&](const FEAnimState& S, int32 Joint)
+	{
+		const auto* L = ById(Layers, S.Layer);
+		const auto* Mask = L ? ById(Masks, L->Mask) : nullptr;
+		return Bank->FindTake(S.Clip)->Presence[Joint] && (!Mask || Mask->Weights.FindRef(Rig.Joints[Joint].Id) > 0);
+	};
+	TSet<FName> Overlays;
+	for (const auto& Rule : Rules)
+		if (Rule.Policy == EEAnimInterrupt::Overlay) Overlays.Add(Rule.To);
 	TMultiMap<FName, FName> Immediate;
 	for (const auto& Rule : Rules)
 	{
@@ -141,13 +164,30 @@ FEFResult UEAnimMotionProgram::Validate() const
 		if (Rule.Trigger.IsNone() || !FMath::IsFinite(Rule.Threshold) || !FMath::IsFinite(Rule.QueueSeconds) || Rule.QueueSeconds < 0)
 			return Invalid(Rule.Id, TEXT("Missing trigger or invalid threshold or deadline"));
 		if (!Rule.Guard.IsNone() && !ById(Inputs, Rule.Guard)) return Invalid(Rule.Id, TEXT("Missing guard input ") + Rule.Guard.ToString());
+		const auto* Source = Bank->FindTake(From->Clip);
+		if (!FMath::IsFinite(Rule.Open) || !FMath::IsFinite(Rule.Close) || Rule.Open < 0 || Rule.Close < 0 ||
+			Rule.Open > Source->Duration || Rule.Close > Source->Duration || (From->bLoop && Rule.Open >= Source->Duration) ||
+			(Rule.Close > 0 && Rule.Close <= Rule.Open))
+			return Invalid(Rule.Id, TEXT("The transition window must open before it closes, inside the source take"));
+		if (!FMath::IsFinite(Rule.BlendSeconds) || Rule.BlendSeconds < 0) return Invalid(Rule.Id, TEXT("Invalid blend time"));
+		if (Rule.Policy == EEAnimInterrupt::Overlay)
+		{
+			if (To == From || To->bLoop || To->Rate <= 0) return Invalid(Rule.Id, TEXT("An overlay needs another state that plays once"));
+			const auto* L = ById(Layers, To->Layer);
+			for (int32 J = 0; (!L || L->Mode != EEAnimLayerMode::Additive) && J < Rig.Joints.Num(); ++J)
+				if (Writes(*From,J) && Writes(*To,J))
+					return Invalid(Rule.Id, FString::Printf(TEXT("Overlay and source both write %s. Use an additive layer or separate masks."),
+						*Rig.Joints[J].Id.ToString()));
+		}
 		if (Rule.Policy == EEAnimInterrupt::Reject) continue;
 		// Entry triggers are broadcast to all active groups, even on a self transition.
+		// An overlay runs beside its group's own track, so its entry reaches that track too.
 		for (const auto& Cue : Cues)
 		{
-			if (Cue.Time != 0 || Cue.Trigger != Rule.Trigger) continue;
+			if (!Cue.bEnabled || Cue.Time != 0 || Cue.Trigger != Rule.Trigger) continue;
 			const auto* Sender = ById(States, Cue.State);
-			if (Sender == From || Sender->Group != From->Group) Immediate.Add(Sender->Id, To->Id);
+			if (Sender == From && (Rule.Open > 0 || (Rule.WaitsForHold() && From->HoldSeconds > 0))) continue;
+			if (Sender == From || Sender->Group != From->Group || Overlays.Contains(Sender->Id)) Immediate.Add(Sender->Id, To->Id);
 		}
 	}
 	for (const auto& S : States)

@@ -37,6 +37,10 @@ public:
 	FEFHttpMockTransport& AddResponse(EEFHttpVerb Verb, const FString& UrlContains, int32 Status, const FString& Body = FString(),
 		const TMap<FString, FString>& Headers = TMap<FString, FString>(), bool bOnce = false);
 
+	/** Answers a streaming request by delivering Chunks one per tick before completing with Status (Foundation 1.4). */
+	FEFHttpMockTransport& AddStreamResponse(EEFHttpVerb Verb, const FString& UrlContains, int32 Status, const TArray<FString>& Chunks,
+		const TMap<FString, FString>& Headers = TMap<FString, FString>(), bool bOnce = false);
+
 	/** Answers with Status and a raw body, e.g. an image. */
 	FEFHttpMockTransport& AddBinaryResponse(EEFHttpVerb Verb, const FString& UrlContains, int32 Status, const TArray<uint8>& BodyBytes,
 		const FString& ContentType = TEXT("application/octet-stream"), bool bOnce = false);
@@ -53,6 +57,11 @@ public:
 	void Reset();
 
 	virtual void Send(const FEFHttpRequest& Request, const FString& FinalUrl, TFunction<void(const FEFHttpResponse&)> OnResponse) override;
+	virtual void SendStreaming(
+		const FEFHttpRequest& Request,
+		const FString& FinalUrl,
+		TFunction<bool(const uint8* Data, int32 NumBytes)> OnChunk,
+		TFunction<void(const FEFHttpResponse&)> OnResponse) override;
 
 private:
 	struct FRule
@@ -60,6 +69,7 @@ private:
 		EEFHttpVerb Verb = EEFHttpVerb::Get;
 		FString UrlContains;
 		FEFHttpResponse Response;
+		TArray<FString> StreamChunks;
 		bool bOnce = false;
 	};
 

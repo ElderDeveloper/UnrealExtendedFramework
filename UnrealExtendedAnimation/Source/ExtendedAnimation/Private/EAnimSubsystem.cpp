@@ -481,7 +481,7 @@ bool FEAnimPlayback::BuildSurfaceFrame(FEAnimSurfaceFrame& Frame) const
 			Frame.Overlay = S->Clip;
 			Frame.OverlaySeconds = T.Seconds;
 			Frame.Weight = Influence(L);
-			if (L) { Frame.Mask = Weights(L->Mask); Frame.bAdditive = L->bAdditive; }
+			if (L) { Frame.Mask = Weights(L->Mask); Frame.bAdditive = L->Mode == EEAnimLayerMode::Additive; }
 		}
 	}
 	return !Frame.Base.IsNone();

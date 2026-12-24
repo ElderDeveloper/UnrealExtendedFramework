@@ -55,7 +55,6 @@ namespace TrialCombat
 			S.Layer = Layer.Id;
 			S.Clock = Clock;
 			S.Clip = Clip;
-			S.BlendSeconds = .1;
 			if (Id == "ready") S.Rate = 0;
 		};
 		State("ready",EEAnimClock::Source,"reach");
@@ -70,6 +69,7 @@ namespace TrialCombat
 			R.Id = R.Trigger = Id;
 			R.From = From;
 			R.To = To;
+			R.BlendSeconds = .1;
 			if (To == "dodge") R.Policy = EEAnimInterrupt::ForceStop;
 		};
 		Rule("windup","ready","charge");

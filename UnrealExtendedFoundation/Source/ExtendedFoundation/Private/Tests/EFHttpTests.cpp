@@ -4,12 +4,14 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Engine/GameInstance.h"
 #include "Http/EFHttpClient.h"
 #include "Http/EFHttpLibrary.h"
 #include "Http/EFHttpMock.h"
 #include "Http/EFHttpSubsystem.h"
 #include "Json/EFJsonLibrary.h"
 #include "Testing/EFTestHelpers.h"
+#include "UObject/Package.h"
 
 // Every test here is offline: none of them opens a connection.
 
@@ -167,7 +169,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFHttpSubsystemPrepareTest, "ExtendedFoundatio
 
 bool FEFHttpSubsystemPrepareTest::RunTest(const FString& Parameters)
 {
-	UEFHttpSubsystem* Http = NewObject<UEFHttpSubsystem>();
+	UGameInstance* TempGI = NewObject<UGameInstance>(GetTransientPackage());
+	UEFHttpSubsystem* Http = NewObject<UEFHttpSubsystem>(TempGI);
 	Http->SetBaseUrl(TEXT(" https://api.test/v1/ "));
 	Http->SetDefaultHeader(TEXT("authorization"), TEXT("Bearer default"));
 	Http->SetDefaultHeader(TEXT("X-Client"), TEXT("tests"));
@@ -330,7 +333,8 @@ bool FEFHttpMockedResponsesTest::RunTest(const FString& Parameters)
 	});
 
 	// Cancelling by tag stops only the tagged requests.
-	UEFHttpSubsystem* Http = NewObject<UEFHttpSubsystem>();
+	UGameInstance* TempGI = NewObject<UGameInstance>(GetTransientPackage());
+	UEFHttpSubsystem* Http = NewObject<UEFHttpSubsystem>(TempGI);
 	const FEFHttpRequest Slow = UEFHttpLibrary::AddRequestTag(UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/slow")), TEXT("Level"));
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
@@ -376,6 +380,73 @@ bool FEFHttpMockedResponsesTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("an invalid custom verb is never sent"), State->BadVerb.Attempts, 0);
 
 		TestTrue(TEXT("the untagged request completes"), State->Untagged.IsSuccess());
+		State->Mock.Reset();
+		return true;
+	}));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFHttpFoundation14Test, "ExtendedFoundation.Http.StreamingAcceptedStatusAndLimits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFHttpFoundation14Test::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		TSharedPtr<FEFScopedHttpMock> Mock = MakeShared<FEFScopedHttpMock>();
+		TArray<FString> Chunks;
+		FEFHttpResponse StreamResp;
+		FEFHttpResponse Accepted308Resp;
+		FEFHttpResponse OverLimitResp;
+		int32 Done = 0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+
+	State->Mock->Get().AddStreamResponse(EEFHttpVerb::Get, TEXT("/events"), 200,
+		{ TEXT("event: put\n"), TEXT("data: {\"path\":\"/\"}\n\n") },
+		{ { TEXT("Content-Type"), TEXT("text/event-stream") } });
+	State->Mock->Get().AddResponse(EEFHttpVerb::Put, TEXT("/upload"), 308, FString(), { { TEXT("Range"), TEXT("bytes=0-262143") } });
+	State->Mock->Get().AddResponse(EEFHttpVerb::Get, TEXT("/too-big"), 200, TEXT("0123456789ABCDEF"));
+
+	// 1. Streaming response chunks
+	FEFHttpRequest StreamReq = UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/events"));
+	StreamReq.ActivityTimeoutSeconds = 90.f;
+	StreamReq.LogUrlOverride = TEXT("https://a.test/events/{stream}");
+	FEFHttpOperation::FCallbacks StreamCbs;
+	StreamCbs.OnStreamChunk = [State](const uint8* Data, int32 Num) -> bool
+	{
+		FUTF8ToTCHAR Conv(reinterpret_cast<const ANSICHAR*>(Data), Num);
+		State->Chunks.Add(FString(Conv.Length(), Conv.Get()));
+		return true;
+	};
+	StreamCbs.OnComplete = [State](const FEFHttpResponse& Resp) { State->StreamResp = Resp; ++State->Done; };
+	FEFHttpOperation::Start(StreamReq, MoveTemp(StreamCbs));
+
+	// 2. AcceptedStatusCodes treats 308 as Success
+	FEFHttpRequest UploadReq = UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/upload"), EEFHttpVerb::Put);
+	UploadReq.AcceptedStatusCodes.Add(308);
+	FEFHttpOperation::Start(UploadReq, [State](const FEFHttpResponse& Resp) { State->Accepted308Resp = Resp; ++State->Done; });
+
+	// 3. MaxResponseBytes enforces size cap
+	FEFHttpRequest CapReq = UEFHttpLibrary::MakeHttpRequest(TEXT("https://a.test/too-big"));
+	CapReq.MaxResponseBytes = 8;
+	CapReq.bLogFailuresAsWarnings = false;
+	FEFHttpOperation::Start(CapReq, [State](const FEFHttpResponse& Resp) { State->OverLimitResp = Resp; ++State->Done; });
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("Foundation 1.4 HTTP tests"), [State] { return State->Done == 3; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("stream request succeeded"), State->StreamResp.IsSuccess());
+		TestEqual(TEXT("received 2 stream chunks"), State->Chunks.Num(), 2);
+		TestEqual(TEXT("first chunk matches"), State->Chunks.Num() > 0 ? State->Chunks[0] : FString(), FString(TEXT("event: put\n")));
+
+		TestTrue(TEXT("308 accepted as Success"), State->Accepted308Resp.IsSuccess());
+		TestEqual(TEXT("308 status code preserved"), State->Accepted308Resp.StatusCode, 308);
+
+		TestFalse(TEXT("oversized response rejected"), State->OverLimitResp.IsSuccess());
+		TestTrue(TEXT("oversized error mentions MaxResponseBytes"), State->OverLimitResp.ErrorMessage.Contains(TEXT("MaxResponseBytes")));
+
 		State->Mock.Reset();
 		return true;
 	}));

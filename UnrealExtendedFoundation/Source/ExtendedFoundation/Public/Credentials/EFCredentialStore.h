@@ -36,6 +36,15 @@ public:
 
 	static bool Has(const FString& Service, const FString& Account);
 
+	/**
+	 * Per-game scoped runtime secret storage (Foundation 1.4): isolates secrets by FApp::GetProjectName()
+	 * so two games installed for the same OS user never overwrite each other's persisted player sessions.
+	 */
+	static bool SaveForGame(const FString& Service, const FString& Account, const FString& Secret);
+	static bool LoadForGame(const FString& Service, const FString& Account, FString& OutSecret);
+	static bool DeleteForGame(const FString& Service, const FString& Account);
+	static bool HasForGame(const FString& Service, const FString& Account);
+
 	/** True on platforms that encrypt secrets at rest (Windows, macOS). */
 	static bool IsProtectedAtRest();
 

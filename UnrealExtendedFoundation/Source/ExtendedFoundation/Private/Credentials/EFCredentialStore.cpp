@@ -5,6 +5,7 @@
 #include "ExtendedFoundationModule.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/App.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -403,6 +404,37 @@ bool FEFCredentialStore::Has(const FString& Service, const FString& Account)
 	const bool bFound = Load(Service, Account, Ignored);
 	Ignored.Reset();
 	return bFound;
+}
+
+namespace EFCredentialStorePrivate
+{
+	FString ScopeServiceForGame(const FString& Service)
+	{
+		const FString Project = FApp::GetProjectName();
+		const FString CleanProject = SanitizeServiceName(Project.IsEmpty() ? TEXT("DefaultGame") : Project);
+		return FString::Printf(TEXT("Games.%s.%s"), *CleanProject, *Service);
+	}
+}
+
+bool FEFCredentialStore::SaveForGame(const FString& Service, const FString& Account, const FString& Secret)
+{
+	return !Service.IsEmpty() && Save(EFCredentialStorePrivate::ScopeServiceForGame(Service), Account, Secret);
+}
+
+bool FEFCredentialStore::LoadForGame(const FString& Service, const FString& Account, FString& OutSecret)
+{
+	OutSecret.Reset();
+	return !Service.IsEmpty() && Load(EFCredentialStorePrivate::ScopeServiceForGame(Service), Account, OutSecret);
+}
+
+bool FEFCredentialStore::DeleteForGame(const FString& Service, const FString& Account)
+{
+	return Service.IsEmpty() || Delete(EFCredentialStorePrivate::ScopeServiceForGame(Service), Account);
+}
+
+bool FEFCredentialStore::HasForGame(const FString& Service, const FString& Account)
+{
+	return !Service.IsEmpty() && Has(EFCredentialStorePrivate::ScopeServiceForGame(Service), Account);
 }
 
 bool FEFCredentialStore::IsProtectedAtRest()

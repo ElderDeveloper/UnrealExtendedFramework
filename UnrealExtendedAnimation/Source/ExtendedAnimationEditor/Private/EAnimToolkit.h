@@ -30,9 +30,11 @@ private:
 namespace EAnimEditor
 {
 	void CommitFocusedField();
+	TSharedRef<SWidget> SelectionDetails(UObject* Asset, FName List, FName Id);
 	bool RestoreSnapshot(UObject* Asset, const UObject* Snapshot);
 	FDateTime AssetRevision(UObject* Asset);
 	TSharedRef<SWidget> Workspace(UObject* Asset, TWeakPtr<FEAnimToolkit> Toolkit);
+	TSharedRef<SWidget> ValidationView();
 	TSharedRef<SDockTab> ValidationTab(const FSpawnTabArgs& Args);
 	inline const FName ValidationId(TEXT("ExtendedAnimation.Validation"));
 }

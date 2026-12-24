@@ -76,6 +76,10 @@ bool FEAnimAdmissionTrial::RunTest(const FString&)
 	TestTrue(TEXT("Shared clock"),FMath::IsNearlyEqual(Viewer.SourceSeconds(Role,1,1),.3,1.e-6));
 	TestTrue(TEXT("Missing member aborts and frees all"),Stage.RemoveMember(Members[To],S) && S.bTerminal && !S.bCommitted);
 	TestTrue(TEXT("Recycled roles admitted"),Stage.Admit(*Program,Members,Variants,Entity,2,1,From,To,.45).bSuccess);
+	TestTrue(TEXT("A role lost on the beat wins over the transfer"),Stage.RemoveMember(Members[From],S,.45) && S.bTerminal &&
+		!S.bCommitted && S.Time == .45 && S.Owner == From);
+	TestTrue(TEXT("A role lost later keeps the transfer"),Stage.Admit(*Program,Members,Variants,Entity,3,1,From,To,.45).bSuccess &&
+		Stage.RemoveMember(Members[From],S,.46) && S.bTerminal && S.bCommitted && S.Owner == To);
 	FString Report;
 	const bool Passed = FEAnimNetworkTrial::Run(*Program,From,To,Report);
 	AddInfo(Report);

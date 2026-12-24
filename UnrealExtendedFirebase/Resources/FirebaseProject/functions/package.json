@@ -1,0 +1,21 @@
+{
+  "name": "efb-reference-functions",
+  "version": "1.0.0",
+  "description": "Reference TypeScript Cloud Functions (2nd gen) for UnrealExtendedFirebase.",
+  "private": true,
+  "engines": {
+    "node": "20"
+  },
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

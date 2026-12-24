@@ -13,6 +13,8 @@
 
 bool FEAnimPreview::Compile(UObject* Asset, FName SelectedTake)
 {
+	ImpactSequence.Reset();
+	EndFall();
 	FString Error;
 	if (!EAnimEditor::Validate(Asset, Error))
 	{
@@ -23,7 +25,8 @@ bool FEAnimPreview::Compile(UObject* Asset, FName SelectedTake)
 	auto* Draft = Cast<UEAnimMotionProgram>(Asset);
 	auto* SourceBank = Draft ? Draft->Bank.Get() : Cast<UEAnimMotionBank>(Asset);
 	auto* SourceRig = SourceBank ? SourceBank->Rig.Get() : Cast<UEAnimRigBinding>(Asset);
-	if (auto* Part = Cast<UEAnimPart>(Asset)) SourceRig = Part->Rig;
+	auto* SourcePart = Cast<UEAnimPart>(Asset);
+	if (SourcePart) SourceRig = SourcePart->Rig;
 	TStrongObjectPtr<UEAnimRigBinding> R(SourceRig ? DuplicateObject(SourceRig, GetTransientPackage()) : nullptr);
 	TStrongObjectPtr<UEAnimMotionBank> B(SourceBank ? DuplicateObject(SourceBank, GetTransientPackage()) : nullptr);
 	TStrongObjectPtr<UEAnimMotionProgram> P(Draft ? DuplicateObject(Draft, GetTransientPackage()) : nullptr);
@@ -49,6 +52,7 @@ bool FEAnimPreview::Compile(UObject* Asset, FName SelectedTake)
 	FirstResidual = -1;
 	Cursor = 0;
 	LastVisual = 0;
+	StandalonePart.Reset(SourcePart ? DuplicateObject(SourcePart,GetTransientPackage()) : nullptr);
 	Rig = MoveTemp(R);
 	Bank = MoveTemp(B);
 	Program = MoveTemp(P);
@@ -79,6 +83,7 @@ void FEAnimPreview::Unpin()
 
 void FEAnimPreview::PinNext()
 {
+	EndFall();
 	TArray<TPair<UEAnimSubsystem*, FEAnimHandle>> Handles;
 	for (const FWorldContext& Context : GEngine->GetWorldContexts())
 	{
@@ -124,12 +129,13 @@ void FEAnimPreview::PinNext()
 void FEAnimPreview::Step(double Delta)
 {
 	if (Pinned.IsSet()) { Evaluate(); return; }
+	if (Fall) { StepFall(Delta); return; }
 	if (!bPlaying) return;
 	Seconds += Delta;
 	if (Program)
 	{
 		ReplayStep(Player,Cursor,Seconds-Delta,Seconds);
-		if (Player.Finished()) bPlaying = false;
+		if (Player.Finished() && !HasImpactSequence()) bPlaying = false;
 	}
 	else if (Bank)
 	{
@@ -145,6 +151,8 @@ void FEAnimPreview::Step(double Delta)
 void FEAnimPreview::Scrub(double Time)
 {
 	if (Pinned.IsSet()) return;
+	EndFall();
+	bBindPose = false;
 	bPlaying = false;
 	Seconds = FMath::Clamp(Time, 0., Span);
 	if (Program)
@@ -155,9 +163,25 @@ void FEAnimPreview::Scrub(double Time)
 		Cursor = 0;
 		ReplayStep(Player,Cursor,0,Seconds);
 		Garments.Reset();
-		LastVisual = Seconds;
+		// Reconstruct the selected cloth sample when seeking, including wind.
+		LastVisual = bFrameCloth ? 0. : Seconds;
 	}
 	Evaluate();
+}
+
+double FEAnimPreview::SourceTime(FName Clip) const
+{
+	const auto* Playback = Pinned.IsSet() ? (PinnedWorld.IsValid() ? PinnedWorld->Inspect(Pinned) : nullptr)
+		: Program ? &Player : nullptr;
+	if (Playback)
+	{
+		for (const auto& Track : Playback->GetTracks())
+		{
+			const auto* State=Playback->State(Track.State);
+			if (State && State->Clip==Clip) return Track.Seconds;
+		}
+	}
+	return Seconds;
 }
 
 void FEAnimPreview::Evaluate()
@@ -178,6 +202,23 @@ void FEAnimPreview::Evaluate()
 	if (bPageMiss) return; // Preview-only fault. The logical clock still advances.
 	Pose.Reset();
 	if (!Rig) return;
+	if (HasImpactSequence())
+	{
+		const auto& Track = *ImpactSequence;
+		Pose = Track.Frames[Track.Sample(Seconds)].Bones;
+		return;
+	}
+	if (bBindPose || IsolatingFace() || IsolatingCloth())
+	{
+		TArray<FTransform> Rest;
+		Rest.Reserve(Rig->Joints.Num());
+		for (const auto& Joint : Rig->Joints) Rest.Add(Joint.Rest);
+		// Keep sampled provider rotations but remove unrelated body animation during facial authoring.
+		if (!bBindPose && IsolatingFace()) Player.GetFace()->Pose(Rest);
+		FEAnimMotion::BuildComponentPose(*Rig, Rest, Pose);
+		if (IsolatingCloth()) SimulateProviders();
+		return;
+	}
 	if (Program)
 	{
 		if (Player.Evaluate(Pose)) SimulateProviders();

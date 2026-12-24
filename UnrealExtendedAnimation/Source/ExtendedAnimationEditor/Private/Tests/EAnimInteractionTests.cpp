@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "EAnimPreview.h"
 #include "EAnimToolkit.h"
+#include "Studio/EAnimStudioEdit.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
 #include "Framework/Application/SlateApplication.h"
@@ -91,6 +92,95 @@ bool FEAnimListRecovery::RunTest(const FString& Parameters)
 	if (!EAnimInteraction::CanUndo(Dependent) || !EAnimInteraction::CanUndo(Bank)) return false;
 	GEditor->UndoTransaction();
 	TestTrue(TEXT("One undo restores both assets"),Dependent->States[0].Clip == Old && Bank->Takes.Num() == 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimLinkedEdits, "UnrealExtendedAnimation.Editor.LinkedEdits",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEAnimLinkedEdits::RunTest(const FString& Parameters)
+{
+	using namespace EAnimEditor;
+	TStrongObjectPtr<UEAnimMotionProgram> Program(NewObject<UEAnimMotionProgram>(GetTransientPackage(),NAME_None,RF_Transactional));
+	auto* Bank = NewObject<UEAnimMotionBank>(GetTransientPackage(),NAME_None,RF_Transactional);
+	auto* Rig = NewObject<UEAnimRigBinding>(GetTransientPackage(),NAME_None,RF_Transactional);
+	FString Error;
+	if (!FillExample(*Program,*Rig,*Bank,*NewObject<UEAnimPart>(),true,Error)) { AddError(Error); return false; }
+	// A snapshot shares the rig but is not part of the document.
+	auto* Snapshot = DuplicateObject(Bank,GetTransientPackage());
+	const auto Rename = [&](UObject* Asset,FName List,FName From,FName To)
+	{
+		const auto Used = Links(Asset,List,From,Program.Get());
+		return Change(Asset,List,From,EChange::Rename,To,&Used);
+	};
+
+	const FName Role = Rig->Roles[0].Id;
+	Rig->Roles[0].bRequired = true;
+	Bank->Takes[0].RequiredRoles = {Role};
+	Snapshot->Takes[0].RequiredRoles = {Role};
+	TestEqual(TEXT("A required role can be renamed"),Rename(Rig,"Roles",Role,"Core"),FName("Core"));
+	TestEqual(TEXT("Takes follow the role"),Bank->Takes[0].RequiredRoles[0],FName("Core"));
+	TestEqual(TEXT("Snapshots keep their own names"),Snapshot->Takes[0].RequiredRoles[0],Role);
+	const auto Required = Links(Rig,"Roles","Core",Program.Get());
+	Change(Rig,"Roles","Core",EChange::Remove,NAME_None,&Required);
+	TestTrue(TEXT("A required role still cannot be removed"),Ids(Rig,"Roles").Contains("Core"));
+	GEditor->UndoTransaction();
+	TestTrue(TEXT("One undo restores the role and its takes"),Rig->Roles[0].Id == Role && Bank->Takes[0].RequiredRoles[0] == Role);
+	TestTrue(TEXT("Spelling alone can change"),Rename(Rig,"Roles",Role,FName(*Role.ToString().ToUpper())).IsEqual(FName(*Role.ToString().ToUpper()),ENameCase::CaseSensitive));
+
+	if (Rig->Sockets.IsEmpty()) { auto& Socket = Rig->Sockets.AddDefaulted_GetRef(); Socket.Id = "Grip"; Socket.Joint = Rig->Joints[0].Id; }
+	auto& Scene = Program->Roles.AddDefaulted_GetRef();
+	Scene.Id = "Linked";
+	Scene.Socket = Rig->Sockets[0].Id;
+	Rename(Rig,"Sockets",Rig->Sockets[0].Id,"Handle");
+	TestEqual(TEXT("Scene roles follow the socket"),Program->Roles.Last().Socket,FName("Handle"));
+	const auto Used = Links(Rig,"Sockets","Handle",Program.Get());
+	TestFalse(TEXT("A scene role may lose its socket"),Used.bNeedsReplacement);
+	Change(Rig,"Sockets","Handle",EChange::Remove,NAME_None,&Used);
+	TestTrue(TEXT("Removal clears the link"),Program->Roles.Last().Socket.IsNone());
+
+	Program->Inputs.AddDefaulted_GetRef().Id = "Pace";
+	Program->Layers.Reset();
+	const auto AddLayer = [&](FName Id,int32 Priority,EEAnimLayerMode Mode = EEAnimLayerMode::Override)
+	{
+		auto& Layer = Program->Layers.AddDefaulted_GetRef();
+		Layer.Id = Id;
+		Layer.Priority = Priority;
+		Layer.Mode = Mode;
+	};
+	AddLayer("Aim",0,EEAnimLayerMode::Additive);
+	AddLayer("Action",5);
+	AddLayer("Base",0);
+	AddLayer("Tied",5);
+	Program->Layers[1].ConfidenceInput = "Pace";
+	Rename(Program.Get(),"Inputs","Pace","Speed");
+	TestEqual(TEXT("Layer confidence follows its input"),Program->Layers[1].ConfidenceInput,FName("Speed"));
+	const auto Order = [&]{ return EAnimStudio::LayerOrder(*Program); };
+	TestTrue(TEXT("Rows follow playback order"),Order() == TArray<FName>{"Base","Action","Tied","Aim"});
+	FString Reason;
+	TestTrue(TEXT("Tied layers can be reordered"),EAnimStudio::MoveLayer(*Program,"Action",1,Reason) && Order() == TArray<FName>{"Base","Tied","Action","Aim"});
+	TestTrue(TEXT("Layers with different priorities swap"),EAnimStudio::MoveLayer(*Program,"Base",1,Reason) && Order() == TArray<FName>{"Tied","Base","Action","Aim"});
+	TestFalse(TEXT("An override cannot pass an additive layer"),EAnimStudio::MoveLayer(*Program,"Action",1,Reason));
+	TestFalse(TEXT("The refusal gives a reason"),Reason.IsEmpty());
+
+	Program->Layers.Reset();
+	AddLayer("Lock",-50,EEAnimLayerMode::Protect);
+	AddLayer("Grip",-20,EEAnimLayerMode::Correction);
+	AddLayer("Aim",0,EEAnimLayerMode::Additive);
+	AddLayer("Action",10);
+	AddLayer("Walk",90,EEAnimLayerMode::Base);
+	TestTrue(TEXT("Modes come before priorities"),Order() == TArray<FName>{"Walk","Action","Aim","Grip","Lock"});
+	Reason.Reset();
+	TestFalse(TEXT("Two layers cannot protect one joint"),EAnimStudio::CanCompose(*Program,Program->Layers[1],EEAnimLayerMode::Protect,Reason));
+	TestFalse(TEXT("The conflict names its owner"),!Reason.Contains(TEXT("Lock")));
+	TestTrue(TEXT("Every other mode is free"),EAnimStudio::CanCompose(*Program,Program->Layers[1],EEAnimLayerMode::Base,Reason));
+
+	FEAnimRule Timed;
+	TestEqual(TEXT("A rule starts without a window"),EAnimStudio::WindowText(Timed),FString(TEXT("Always")));
+	Timed.Open = .3;
+	TestEqual(TEXT("A window may stay open"),EAnimStudio::WindowText(Timed),FString(TEXT("300 – end")));
+	Timed.Close = .6205;
+	TestEqual(TEXT("A window keeps tenths"),EAnimStudio::WindowText(Timed),FString(TEXT("300 – 620.5")));
 	return true;
 }
 

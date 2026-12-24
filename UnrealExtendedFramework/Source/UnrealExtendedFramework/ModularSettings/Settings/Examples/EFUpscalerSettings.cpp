@@ -7,6 +7,7 @@
 
 #include "EFUpscalerSettings.h"
 
+#include "DynamicRHI.h"
 #include "Interfaces/IPluginManager.h"
 #include "UnrealEngine.h"
 
@@ -251,7 +252,10 @@ bool UEFUpscalerSelectSetting::IsUpscalerAvailable(const FString& UpscalerName)
 #if WITH_FSR
 	if (UpscalerName == TEXT("FSR"))
 	{
-		return true; // FSR is software-based, always available when the plugin is compiled in
+		// Any graphics card can run it, but the plugin draws through D3D12 only. On the D3D11 a game falls back to (a chip
+		// without 64-bit atomics, such as Intel's UHD graphics) it stays idle: chosen there, it left the slowest machines
+		// rendering at full resolution under its name.
+		return GDynamicRHI && RHIGetInterfaceType() == ERHIInterfaceType::D3D12;
 	}
 #endif
 

@@ -49,7 +49,7 @@ bool FEAnimFacialTests::RunTest(const FString& Parameters)
 	Rule.Trigger = TEXT("hit");
 	Rule.From = Program->Entry;
 	Rule.To = TEXT("reach");
-	Program->States[1].BlendSeconds = 0.25;
+	Rule.BlendSeconds = 0.25;
 	if (!TestTrue(TEXT("Face program"), Player.Bind(Program).bSuccess && Player.Start(NAME_None))) return false;
 	auto Weight = [&](){ return Player.GetFace()->Shapes.FindRef(Shape); };
 	TestTrue(TEXT("Baked fallback"), FMath::IsNearlyEqual(Weight(), 0.2f));

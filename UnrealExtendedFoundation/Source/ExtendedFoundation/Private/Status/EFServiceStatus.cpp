@@ -86,7 +86,7 @@ FString FEFServiceStatusRegistry::FormatReport(bool bIncludeDetails)
 	FString Report = TEXT("Extended.Status");
 	for (const FEFServiceStatus& Status : Statuses)
 	{
-		Report += FString::Printf(TEXT("\n  %-10s %-13s %s"), *Status.Service.ToString(), StateToString(Status.State), *Status.Summary);
+		Report += FString::Printf(TEXT("\n  %-15s %-13s %s"), *Status.Service.ToString(), StateToString(Status.State), *Status.Summary);
 		if (bIncludeDetails)
 		{
 			for (const TPair<FString, FString>& Detail : Status.Details)

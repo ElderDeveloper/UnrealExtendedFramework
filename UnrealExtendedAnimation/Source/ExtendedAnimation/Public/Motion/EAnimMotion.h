@@ -121,6 +121,8 @@ struct EXTENDEDANIMATION_API FEAnimTake
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Take") FName Id;
 #if WITH_EDITORONLY_DATA
 	UPROPERTY(EditAnywhere, Category="Import") TSoftObjectPtr<UAnimSequence> Source;
+	/** The source of the current payload. It differs from Source until the take is imported again. */
+	UPROPERTY(VisibleAnywhere, Category="Import") FString BakedSource;
 #endif
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Take") bool bLoop = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Take") EEAnimRootPolicy RootPolicy = EEAnimRootPolicy::InPlace;

@@ -2,10 +2,12 @@
 
 #include "Platform/EFPlatformProvider.h"
 
+#include "Engine/GameInstance.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Subsystems/SubsystemCollection.h"
 
 namespace EFPlatformMessages
 {
@@ -237,5 +239,5 @@ TArray<FString> UEFPlatformCatalog::FindProblems() const
 
 UEFPlatformSettings::UEFPlatformSettings()
 {
-	ProviderOrder = { FName(TEXT("Steam")), FName(TEXT("EOS")), FName(TEXT("PlayFab")), FName(TEXT("Local")) };
+	ProviderOrder = { FName(TEXT("Steam")), FName(TEXT("EOS")), FName(TEXT("PlayFab")), FName(TEXT("Firebase")), FName(TEXT("Local")) };
 }

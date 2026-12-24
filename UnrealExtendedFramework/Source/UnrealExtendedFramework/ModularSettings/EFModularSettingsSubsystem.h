@@ -161,6 +161,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Modular Settings|Device")
 	TArray<FString> GetMatchedHardwareRuleSections() const { return DeviceRules.HardwareSections; }
 
+	/**
+	 * The saved values as read from disk, before any of them reaches a setting: the player's own and this device family's.
+	 * Both are empty when there is no save yet. A game mends here what an older build of its own saved wrong, once, by
+	 * editing or removing entries; a value taken out follows the device default again. Bind at module startup, before a
+	 * game instance starts.
+	 */
+	using FStoredValues = TMap<FGameplayTag, FString>;
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FOnStoredValuesLoaded, FStoredValues& /*UserValues*/, FStoredValues& /*DeviceValues*/);
+	static FOnStoredValuesLoaded& OnStoredValuesLoaded();
+
 	/** Everything the device rules resolved to. */
 	const FEFResolvedDeviceRules& GetDeviceRules() const { return DeviceRules; }
 
@@ -262,6 +272,10 @@ private:
 	 */
 	bool bApplyingStoredValues = false;
 
+	/** Hands the quality levels to the renderer once the engine has started (Initialize runs before that in a game). */
+	void HandleEngineStarted();
+
+	FDelegateHandle EngineStartedHandle;
 	FDelegateHandle DeviceProfileChangedHandle;
 	FDelegateHandle LoadingPhaseHandle;
 	FTSTicker::FDelegateHandle PendingReapplyHandle;

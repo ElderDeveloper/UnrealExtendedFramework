@@ -32,7 +32,7 @@ FEFResult FEAnimPlayback::Bind(UEAnimMotionProgram* InProgram)
 	Program.Reset(InProgram);
 	TraceCapacity = GetDefault<UEAnimSettings>()->TraceCapacity;
 	bKeepHistory = !Program->Bodies.IsEmpty() ||
-		Program->States.ContainsByPredicate([](const auto& S){ return S.BlendSeconds > 0; });
+		Program->Rules.ContainsByPredicate([](const auto& R){ return R.BlendSeconds > 0; });
 	for (const auto& Input : Program->Inputs) Inputs.Add(Input.Id, Input.DefaultValue);
 	for (int32 I = 0; I < Program->States.Num(); ++I)
 	{
@@ -50,10 +50,9 @@ FEFResult FEAnimPlayback::Bind(UEAnimMotionProgram* InProgram)
 	for (int32 I = 0; I < Program->Cues.Num(); ++I)
 	{
 		const auto& Cue = Program->Cues[I];
-		auto& Data = Compiled.FindChecked(Cue.State);
-		Data.Cues.Add(I);
-		Data.Boundaries.Add(Cue.Time);
-		if (Cue.bWindow) Data.Boundaries.Add(Cue.End);
+		// Keep the row bound. An authored switch may change while the program
+		// is live. Advance and NextWake consult the same current flag.
+		Compiled.FindChecked(Cue.State).Cues.Add(I);
 	}
 	for (auto& Pair : Compiled) Pair.Value.Boundaries.Sort();
 	for (int32 I = 0; I < Program->Rules.Num(); ++I)
@@ -175,7 +174,7 @@ void FEAnimPlayback::Enter(FName Id)
 		if (M.Time == 0) Emit({M.Id, Id, 0, 0, M.End > 0 ? EEAnimBoundary::Open : EEAnimBoundary::Impulse});
 	for (const auto& C : Program->Cues)
 	{
-		if (C.State != Id || C.Time != 0) continue;
+		if (!C.bEnabled || C.State != Id || C.Time != 0) continue;
 		Emit({C.Id, Id, 0, 0, C.bWindow ? EEAnimBoundary::Open : EEAnimBoundary::Impulse});
 		if (!C.Trigger.IsNone() && Trigger(C.Trigger)) break;
 	}
@@ -207,7 +206,7 @@ void FEAnimPlayback::RebuildWindows()
 		for (const auto& M : Take->Markers)
 			if (M.Time <= At && At < M.End) Windows.Add(M.Id);
 		for (const auto& Cue : Program->Cues)
-			if (Cue.State == S->Id && Cue.bWindow && Cue.Time <= At && At < Cue.End)
+			if (Cue.bEnabled && Cue.State == S->Id && Cue.bWindow && Cue.Time <= At && At < Cue.End)
 			{
 				Windows.Add(Cue.Id);
 				if (!Cue.Claim.IsNone()) Claims.Add(Cue.Claim);
@@ -218,6 +217,7 @@ void FEAnimPlayback::RebuildWindows()
 void FEAnimPlayback::Seek(double Seconds)
 {
 	if (!FMath::IsFinite(Seconds) || Seconds < 0) return;
+	Tracks.RemoveAll([](const auto& T){ return T.bOverlay; });
 	for (auto& T : Tracks)
 	{
 		const auto* S = State(T.State);
@@ -225,6 +225,7 @@ void FEAnimPlayback::Seek(double Seconds)
 		const auto* Take = Program->Bank->FindTake(S->Clip);
 		if (!Take) continue;
 		T.Seconds = S->bLoop ? Seconds : FMath::Min(Seconds, Take->Duration);
+		T.Age = S->Rate > 0 ? Seconds / S->Rate : Seconds;
 		T.bFinished = !S->bLoop && Seconds >= Take->Duration;
 	}
 	Outgoing.Reset();
@@ -264,46 +265,91 @@ TBitArray<> FEAnimPlayback::Affected(const FEAnimState* Source, const FEAnimStat
 	return Changed;
 }
 
+void FEAnimPlayback::Carry(const TBitArray<>& Changed, double Seconds, EEAnimBlend Curve, TFunctionRef<void()> Swap)
+{
+	TArray<FTransform> Old, Incoming;
+	if (Seconds > 0) Locals(Old, nullptr);
+	Outgoing.RemoveAll([&](const auto& R){ return !Changed.IsValidIndex(R.Joint) || Changed[R.Joint]; });
+	Swap();
+	if (Old.IsEmpty() || !Locals(Incoming,nullptr) || Incoming.Num() != Old.Num()) return;
+	const TArray<FTransform>& Prior = LatestTime < Now ? Latest : Previous;
+	const double Span = Now - (LatestTime < Now ? LatestTime : PreviousTime);
+	for (TConstSetBitIterator<> It(Changed); It; ++It)
+	{
+		const int32 J = It.GetIndex();
+		const auto& A = Old[J];
+		const auto& B = Incoming[J];
+		FVector Linear = FVector::ZeroVector, Angular = FVector::ZeroVector;
+		if (Curve == EEAnimBlend::Inertial && Prior.IsValidIndex(J)) FEAnimDynamics::Velocity(Prior[J],A,Span,Linear,Angular);
+		FQuat Q = A.GetRotation() * B.GetRotation().Inverse();
+		if (Q.W < 0) Q = Q * -1.;
+		const FVector Offset = A.GetLocation() - B.GetLocation();
+		const FVector Angle = Q.ToRotationVector();
+		Outgoing.Add({J, Offset, Angle, A.GetScale3D() - B.GetScale3D(),
+			Linear.GetClampedToMaxSize(2 * Offset.Size() / Seconds),
+			Angular.GetClampedToMaxSize(2 * Angle.Size() / Seconds), Now, Seconds, Curve});
+	}
+}
+
 bool FEAnimPlayback::Change(const FEAnimRule& Rule)
 {
-	FEAnimTrack* T = Tracks.FindByPredicate([&](const auto& Track){ return Track.State == Rule.From; });
+	const int32 At = Tracks.IndexOfByPredicate([&](const auto& Track){ return Track.State == Rule.From && !Track.bOverlay; });
 	const auto* Target = State(Rule.To);
-	if (!T || !Target) return false;
-	const auto* Source = State(T->State);
+	if (At < 0 || !Target) return false;
+	const auto* Source = State(Rule.From);
 	if (!Source || !Program->Bank->FindTake(Target->Clip)) return false;
-	const auto Changed = Affected(Source,Target);
-	TArray<FTransform> Old;
-	if (Target->BlendSeconds > 0) Locals(Old, nullptr);
-	Outgoing.RemoveAll([&](const auto& R){ return !Changed.IsValidIndex(R.Joint) || Changed[R.Joint]; });
-	if (Rule.Policy == EEAnimInterrupt::Suspend) Suspended.Add(Target->Group, *T);
-	if (Rule.Policy == EEAnimInterrupt::ForceStop) Suspended.Remove(Target->Group);
-	Queued.Remove(Target->Group);
-	*T = FEAnimTrack{Rule.To};
-	TArray<FTransform> Incoming;
-	if (!Old.IsEmpty() && Locals(Incoming,nullptr) && Incoming.Num() == Old.Num())
+	if (Rule.Policy == EEAnimInterrupt::Overlay)
 	{
-		const TArray<FTransform>& Prior = LatestTime < Now ? Latest : Previous;
-		const double Span = Now - (LatestTime < Now ? LatestTime : PreviousTime);
-		for (TConstSetBitIterator<> It(Changed); It; ++It)
+		Carry(Affected(Target,Target), Rule.BlendSeconds, Rule.Curve, [&]
 		{
-			const int32 J = It.GetIndex();
-			const auto& A = Old[J];
-			const auto& B = Incoming[J];
-			FVector Linear = FVector::ZeroVector, Angular = FVector::ZeroVector;
-			if (Prior.IsValidIndex(J)) FEAnimDynamics::Velocity(Prior[J],A,Span,Linear,Angular);
-			FQuat Q = A.GetRotation() * B.GetRotation().Inverse();
-			if (Q.W < 0) Q = Q * -1.;
-			const FVector Offset = A.GetLocation() - B.GetLocation();
-			const FVector Angle = Q.ToRotationVector();
-			Outgoing.Add({J, Offset, Angle, A.GetScale3D() - B.GetScale3D(),
-				Linear.GetClampedToMaxSize(2 * Offset.Size() / Target->BlendSeconds),
-				Angular.GetClampedToMaxSize(2 * Angle.Size() / Target->BlendSeconds), Now, Target->BlendSeconds});
-		}
+			// A second request restarts the same overlay. Different overlays may run together.
+			Tracks.RemoveAll([&](const auto& T){ return T.bOverlay && T.State == Rule.To; });
+			Tracks.Add(FEAnimTrack{Rule.To, 0, false, true, 0, Rule.Id});
+		});
+		Record(TEXT("Overlay ") + Rule.Id.ToString());
 	}
-	Record(TEXT("Transition ") + Rule.Id.ToString());
+	else
+	{
+		auto Changed = Affected(Source,Target);
+		auto Stops = [&](const FEAnimTrack& T)
+		{
+			const auto* S = T.bOverlay && Rule.Policy == EEAnimInterrupt::ForceStop ? State(T.State) : nullptr;
+			return S && S->Group == Target->Group;
+		};
+		for (const auto& T : Tracks)
+			if (Stops(T)) Changed.CombineWithBitwiseOR(Affected(State(T.State),State(T.State)), EBitwiseOperatorFlags::MaxSize);
+		Carry(Changed, Rule.BlendSeconds, Rule.Curve, [&]
+		{
+			if (Rule.Policy == EEAnimInterrupt::Suspend) Suspended.Add(Target->Group, Tracks[At]);
+			if (Rule.Policy == EEAnimInterrupt::ForceStop) Suspended.Remove(Target->Group);
+			Queued.Remove(Target->Group);
+			Tracks[At] = FEAnimTrack{Rule.To};
+			// Overlays follow every group track, so this cannot move the entry above.
+			Tracks.RemoveAll(Stops);
+		});
+		Record(TEXT("Transition ") + Rule.Id.ToString());
+	}
 	RebuildWindows();
 	Enter(Rule.To);
 	return true;
+}
+
+const FEAnimRule* FEAnimPlayback::Rule(FName Id) const
+{
+	return Program->Rules.FindByPredicate([Id](const auto& R){ return R.Id == Id; });
+}
+
+EEAnimGate FEAnimPlayback::Check(const FEAnimRule& R) const
+{
+	const auto* T = Tracks.FindByPredicate([&](const auto& Track){ return Track.State == R.From && !Track.bOverlay; });
+	const auto* S = T ? State(R.From) : nullptr;
+	const auto* Take = S ? Program->Bank->FindTake(S->Clip) : nullptr;
+	if (!Take) return EEAnimGate::Inactive;
+	if (!R.Guard.IsNone() && Inputs.FindRef(R.Guard) < R.Threshold) return EEAnimGate::Guard;
+	constexpr double Epsilon = 1.e-9;
+	if (R.WaitsForHold() && T->Age + Epsilon < S->HoldSeconds) return EEAnimGate::Hold;
+	const double At = (S->bLoop ? FMath::Fmod(T->Seconds, Take->Duration) : T->Seconds) + Epsilon;
+	return At < R.Open ? EEAnimGate::Early : R.Close > 0 && At >= R.Close ? EEAnimGate::Late : EEAnimGate::Open;
 }
 
 bool FEAnimPlayback::Trigger(FName Name)
@@ -313,6 +359,8 @@ bool FEAnimPlayback::Trigger(FName Name)
 	FString Failed;
 	for (const auto& T : Tracks)
 	{
+		// An overlay plays to its end and takes no rules of its own.
+		if (T.bOverlay) continue;
 		const FEAnimRule* Best = nullptr;
 		const auto* Data = Compiled.Find(T.State);
 		const auto* Rules = Data ? Data->Transitions.Find(Name) : nullptr;
@@ -322,9 +370,11 @@ bool FEAnimPlayback::Trigger(FName Name)
 			if (!Program->Rules.IsValidIndex(Index)) continue;
 			const auto& R = Program->Rules[Index];
 			if (R.From != T.State || R.Trigger != Name) continue;
-			if (!R.Guard.IsNone() && Inputs.FindRef(R.Guard) < R.Threshold)
+			const auto Gate = Check(R);
+			if (Gate != EEAnimGate::Open && !Waits(R,Gate))
 			{
-				if (Failed.IsEmpty()) Failed = R.Id.ToString() + TEXT(" failed ") + R.Guard.ToString();
+				if (Failed.IsEmpty()) Failed = R.Id.ToString() + (Gate == EEAnimGate::Hold ? TEXT(" held by ") + T.State.ToString() : Gate == EEAnimGate::Early ? FString(TEXT(" too early")) :
+					Gate == EEAnimGate::Late ? FString(TEXT(" expired")) : TEXT(" failed ") + R.Guard.ToString());
 				continue;
 			}
 			if (!Best || R.Priority > Best->Priority || (R.Priority == Best->Priority && R.Id.LexicalLess(Best->Id))) Best = &R;
@@ -337,7 +387,7 @@ bool FEAnimPlayback::Trigger(FName Name)
 	{
 		const auto* From = State(R->From);
 		if (!From || R->Policy == EEAnimInterrupt::Reject) continue;
-		if (R->Policy == EEAnimInterrupt::Queue && Claims.Num() > 0)
+		if (R->Policy == EEAnimInterrupt::Queue && (Claims.Num() > 0 || Waits(*R,Check(*R))))
 		{
 			const FRequest* Pending = Queued.Find(From->Group);
 			if ((Pending && Pending->Priority > R->Priority) || (!Pending && Queued.Num() >= GetDefault<UEAnimSettings>()->MaxQueuedRequests)) continue;
@@ -393,7 +443,16 @@ void FEAnimPlayback::AdvanceClocks(double Delta, double Presentation, double Dis
 			if (S->Clock == EEAnimClock::Distance) Speed = Distance / S->DistancePerCycle * D * S->Rate;
 			if (S->Clock == EEAnimClock::External) Speed = FMath::Max(0., ExternalTime - T.Seconds) / Left;
 			Speeds.Add(T.bFinished ? 0. : Speed);
+			// Stop where the source's hold ends, so a waiting rule starts on that exact time.
+			if (Delta > 0 && !T.bOverlay && Queued.Contains(S->Group) && S->HoldSeconds > T.Age + Epsilon) Shorten((S->HoldSeconds - T.Age) / Delta);
 			if (T.bFinished || Speed <= 0) continue;
+			if (const auto* Request = T.bOverlay ? nullptr : Queued.Find(S->Group))
+			{
+				// Stop where the waiting rule opens, so it starts on that exact time.
+				const auto* Waiting = Rule(Request->Rule);
+				const double Phase = S->bLoop ? FMath::Fmod(T.Seconds, D) : T.Seconds;
+				if (Waiting && Waiting->From == T.State && Waiting->Open > Phase + Epsilon) Shorten((Waiting->Open - Phase) / Speed);
+			}
 			if (!S->bLoop) Shorten(FMath::Max(0., D - T.Seconds) / Speed);
 			auto Consider = [&](double At, FName Id, EEAnimBoundary Kind, FName Trigger = NAME_None)
 			{
@@ -412,6 +471,7 @@ void FEAnimPlayback::AdvanceClocks(double Delta, double Presentation, double Dis
 			{
 				if (!Program->Cues.IsValidIndex(Index)) continue;
 				const auto& C = Program->Cues[Index];
+				if (!C.bEnabled) continue;
 				if (C.State != T.State) continue;
 				Consider(C.Time, C.Id, C.bWindow ? EEAnimBoundary::Open : EEAnimBoundary::Impulse, C.Trigger);
 				if (C.bWindow) Consider(C.End, C.Id, EEAnimBoundary::Close);
@@ -423,6 +483,7 @@ void FEAnimPlayback::AdvanceClocks(double Delta, double Presentation, double Dis
 			const auto* S = State(T.State);
 			const auto* Take = Program->Bank->FindTake(S->Clip);
 			const double Before = T.Seconds;
+			T.Age += Step * Delta;
 			T.Seconds += Speeds[I] * Step;
 			if (!S->bLoop && T.Seconds >= Take->Duration - Epsilon) { T.Seconds = Take->Duration; T.bFinished = true; }
 			if (I == 0 && Take->RootPolicy == EEAnimRootPolicy::Extract)
@@ -437,21 +498,34 @@ void FEAnimPlayback::AdvanceClocks(double Delta, double Presentation, double Dis
 		for (auto It = Queued.CreateIterator(); It; ++It)
 			if (It.Value().Expiry <= Now + Epsilon) It.RemoveCurrent();
 		RebuildWindows();
-		for (auto& T : Tracks)
+		// A transition can enter a state whose cue starts an overlay. Index the
+		// tracks, because that addition may move them.
+		for (int32 I = 0; I < Tracks.Num(); ++I)
 		{
-			const FName Group = State(T.State)->Group;
-			if (const auto* Request = Queued.Find(Group); Request && (T.bFinished || Claims.IsEmpty()))
+			if (Tracks[I].bOverlay) continue;
+			const FName Group = State(Tracks[I].State)->Group;
+			if (const auto* Request = Queued.Find(Group); Request && (Tracks[I].bFinished || Claims.IsEmpty()))
 			{
-				const auto* Rule = Program->Rules.FindByPredicate([&](const auto& R){return R.Id == Request->Rule;});
-				if (Rule && (Rule->Guard.IsNone() || Inputs.FindRef(Rule->Guard) >= Rule->Threshold)) Change(*Rule);
+				const auto* Waiting = Rule(Request->Rule);
+				const auto Gate = Waiting ? Check(*Waiting) : EEAnimGate::Late;
+				if (Gate == EEAnimGate::Open) Change(*Waiting);
+				else if (Gate == EEAnimGate::Late) Queued.Remove(Group);
 			}
-			if (T.bFinished && Suspended.Contains(Group)) Suspended.RemoveAndCopyValue(Group, T);
+			if (Tracks[I].bFinished && Suspended.Contains(Group)) Suspended.RemoveAndCopyValue(Group, Tracks[I]);
 		}
 		Crossings.StableSort([](const FBoundary& A, const FBoundary& B){ return A.Event.Kind < B.Event.Kind; });
 		for (const auto& B : Crossings)
 			if (!B.Trigger.IsNone()) Trigger(B.Trigger);
 		for (const auto& B : Crossings)
 			if (Tracks.ContainsByPredicate([&](const auto& T){ return T.State == B.Event.State; })) Emit(B.Event);
+		for (int32 I = Tracks.Num() - 1; I >= 0; --I)
+		{
+			if (!Tracks[I].bOverlay || !Tracks[I].bFinished) continue;
+			const auto* Ended = State(Tracks[I].State);
+			const auto* Started = Rule(Tracks[I].Rule);
+			Carry(Affected(Ended,Ended), Started ? Started->BlendSeconds : 0., Started ? Started->Curve : EEAnimBlend::Inertial, [&]{ Tracks.RemoveAt(I); });
+			Record(TEXT("Overlay ended ") + Ended->Id.ToString());
+		}
 		if (Step == 0 && Finished()) break;
 	}
 	RebuildWindows();
@@ -474,7 +548,7 @@ bool FEAnimPlayback::Locals(TArray<FTransform>& Out, FEAnimPoseCache* Cache) con
 		{
 			const auto* S = State(T.State);
 			const auto* L = S ? Layer(S->Layer) : nullptr;
-			return L ? static_cast<int64>(L->Priority) + (L->bAdditive ? (1LL << 33) : 0) : MIN_int64;
+			return L ? L->Rank() : MIN_int64;
 		};
 		return Rank(A) < Rank(B);
 	});
@@ -528,14 +602,14 @@ bool FEAnimPlayback::Locals(TArray<FTransform>& Out, FEAnimPoseCache* Cache) con
 		}
 		const TArray<float>* Mask = L ? Masks.Find(L->Mask) : nullptr;
 		if (!FEAnimMotion::Compose(Rig, *Take, *Sample, Mask ? TConstArrayView<float>(*Mask) : TConstArrayView<float>(),
-			Influence(L), L && L->bAdditive, Out)) return false;
+			Influence(L), L && L->Mode == EEAnimLayerMode::Additive, Out)) return false;
 	}
 	for (const auto& R : Outgoing)
 	{
 		if (!Out.IsValidIndex(R.Joint)) return false;
 		auto& Transform = Out[R.Joint];
 		const double X = FMath::Clamp((Now - R.Start) / R.Duration, 0., 1.);
-		const double Weight = 1 - X * X * (3 - 2 * X);
+		const double Weight = R.Curve == EEAnimBlend::Linear ? 1 - X : 1 - X * X * (3 - 2 * X);
 		const double Tangent = R.Duration * X * (1 - X) * (1 - X);
 		Transform.AddToTranslation(Weight * R.Position + Tangent * R.Velocity);
 		const FQuat Offset = FQuat::MakeFromRotationVector(Weight * R.Rotation + Tangent * R.Angular);
@@ -549,13 +623,33 @@ bool FEAnimPlayback::Evaluate(TArray<FTransform>& Out, FEAnimPoseCache* Cache) c
 {
 	TArray<FTransform> Local;
 	if (!Locals(Local, Cache)) return false;
+	const auto Fence = Fenced();
 	// Apply once after body interruptions, outside the common sample cache and outgoing residual.
-	if (Face) Face->Pose(Local);
+	if (Face)
+	{
+		TArray<TPair<int32,FTransform>> Kept;
+		for (TConstSetBitIterator<> It(Fence); It; ++It) Kept.Emplace(It.GetIndex(),Local[It.GetIndex()]);
+		Face->Pose(Local);
+		for (const auto& Joint : Kept) Local[Joint.Key] = Joint.Value;
+	}
 	const auto& Rig = *Program->Bank->Rig;
 	const bool bBuilt = Cache && !Rig.Joints[0].bPrivate ? Cache->Resolve(Rig,Local,Out) :
 		FEAnimMotion::BuildComponentPose(Rig, Local, Out);
 	if (!bBuilt) return false;
-	return FEAnimContacts::Solve(Rig, Program->Constraints, Out);
+	return FEAnimContacts::Solve(Rig, Program->Constraints, Out, nullptr, &Fence);
+}
+
+TBitArray<> FEAnimPlayback::Fenced() const
+{
+	TBitArray<> Joints;
+	for (const auto& T : Tracks)
+	{
+		const auto* S = State(T.State);
+		const auto* L = S ? Layer(S->Layer) : nullptr;
+		if (!L || L->Mode != EEAnimLayerMode::Protect || Influence(L) <= 0) continue;
+		Joints.CombineWithBitwiseOR(Affected(S,S), EBitwiseOperatorFlags::MaxSize);
+	}
+	return Joints;
 }
 
 bool FEAnimPlayback::Socket(FName SocketId, FTransform& Out) const

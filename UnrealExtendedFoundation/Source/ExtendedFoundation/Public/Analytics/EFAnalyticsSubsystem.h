@@ -78,6 +78,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Analytics")
 	FString GetSessionId() const { return SessionId; }
 
+	/** UTC timestamp when the current analytics session started (Foundation 1.4). */
+	UFUNCTION(BlueprintPure, Category = "Extended Framework|Analytics")
+	FDateTime GetSessionStartUtc() const { return SessionStartUtc; }
+
 	/** Adds a sink. A sink with the same name replaces the old one. Sinks named in DisabledSinks are ignored. */
 	void AddSink(TSharedRef<IEFAnalyticsSink> Sink);
 
@@ -132,6 +136,7 @@ private:
 	FString UserId;
 	int64 NextSequence = 1;
 	double SessionStartSeconds = 0.0;
+	FDateTime SessionStartUtc;
 	EEFAnalyticsConsent Consent = EEFAnalyticsConsent::Unknown;
 	FTSTicker::FDelegateHandle FlushTickerHandle;
 	int32 StatusHandle = 0;

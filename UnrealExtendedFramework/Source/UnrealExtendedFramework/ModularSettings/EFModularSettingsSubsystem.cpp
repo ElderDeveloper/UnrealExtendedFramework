@@ -3,11 +3,13 @@
 #include "EFModularSettingsSubsystem.h"
 #include "EFModularSettingsLibrary.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/DefaultValueHelper.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "SaveGame/EFSettingsSaveGame.h"
+#include "Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "Settings/EFModularSettingsBase.h"
 #include "Settings/Examples/EFGraphicsSettings.h"
 #include "Async/Async.h"
@@ -188,6 +190,9 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 {
 	Super::Initialize(SubsystemCollectionBase);
 
+	// The device settings list and apply the saved device below, and the order of subsystems is not otherwise given.
+	SubsystemCollectionBase.InitializeDependency<UEFAudioDeviceSubsystem>();
+
 	if (const UEFModularProjectSettings* ProjectSettings = GetDefault<UEFModularProjectSettings>())
 	{
 		for (const TSoftObjectPtr<UEFModularSettingsContainer>& ContainerPtr : ProjectSettings->LocalSettingsContainers)
@@ -230,6 +235,14 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 	// Force apply all settings to ensure engine state matches loaded settings. Overall Quality first,
 	// so its preset can never overwrite an individual setting the player changed on its own.
 	ApplyAllSettingsInOrder();
+
+	// UGameUserSettings leaves the quality levels alone until the engine has finished starting, and in a game this
+	// subsystem starts before that: the levels above are saved and shown while the picture keeps the last run's, or Epic
+	// on a first launch. They are handed over once the engine takes them, which is still before the first map.
+	if (GEngine && !GEngine->IsInitialized())
+	{
+		EngineStartedHandle = FCoreDelegates::OnPostEngineInit.AddUObject(this, &UEFModularSettingsSubsystem::HandleEngineStarted);
+	}
 
 	if (UDeviceProfileManager::DeviceProfileManagerSingleton)
 	{
@@ -278,8 +291,20 @@ void UEFModularSettingsSubsystem::Deinitialize()
 		PendingReapplyHandle.Reset();
 	}
 
+	FCoreDelegates::OnPostEngineInit.Remove(EngineStartedHandle);
+	EngineStartedHandle.Reset();
+
 	UnregisterConsoleCommands();
 	Super::Deinitialize();
+}
+
+
+void UEFModularSettingsSubsystem::HandleEngineStarted()
+{
+	if (UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+	{
+		UserSettings->ApplyNonResolutionSettings();
+	}
 }
 
 
@@ -1407,6 +1432,13 @@ void UEFModularSettingsSubsystem::LoadFromDiskAsync()
 }
 
 
+UEFModularSettingsSubsystem::FOnStoredValuesLoaded& UEFModularSettingsSubsystem::OnStoredValuesLoaded()
+{
+	static FOnStoredValuesLoaded Delegate;
+	return Delegate;
+}
+
+
 void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame)
 {
 	LoadedUserValues.Reset();
@@ -1417,6 +1449,7 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 	// save lets a later config patch move every player who never changed a setting.
 	if (!LoadedGame)
 	{
+		OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
 		ApplyStoredValues();
 		UE_LOG(LogEFDeviceSettings, Log, TEXT("No settings save; using the defaults for device profile '%s' (family '%s')"),
 			*DeviceRules.ActiveProfile, *DeviceRules.DeviceFamily);
@@ -1426,6 +1459,7 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 	if (LoadedGame->SaveVersion < UEFSettingsSaveGame::SparseSaveVersion)
 	{
 		MigrateVersion1Save(*LoadedGame);
+		OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
 		ApplyStoredValues();
 
 		// Written at once, so the migration never runs twice on the same file.
@@ -1438,6 +1472,7 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 	{
 		LoadedDeviceBuckets.Add(Bucket.Key, Bucket.Value.Values);
 	}
+	OnStoredValuesLoaded().Broadcast(LoadedUserValues, LoadedDeviceBuckets.FindOrAdd(DeviceRules.DeviceFamily));
 
 	ApplyStoredValues();
 	UE_LOG(LogTemp, Log, TEXT("Modular settings loaded from slot: %s (%d user value(s), %d device famil%s)"),

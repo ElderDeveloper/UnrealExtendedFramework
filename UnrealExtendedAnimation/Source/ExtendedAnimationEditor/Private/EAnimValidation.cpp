@@ -14,6 +14,11 @@
 
 TSharedRef<SDockTab> EAnimEditor::ValidationTab(const FSpawnTabArgs& Args)
 {
+	return SNew(SDockTab).TabRole(ETabRole::NomadTab)[ValidationView()];
+}
+
+TSharedRef<SWidget> EAnimEditor::ValidationView()
+{
 	auto Results = SNew(SScrollBox);
 	auto Run = [Results]()
 	{
@@ -51,11 +56,8 @@ TSharedRef<SDockTab> EAnimEditor::ValidationTab(const FSpawnTabArgs& Args)
 		if (Assets.IsEmpty()) Results->AddSlot()[SNew(STextBlock).Text(NSLOCTEXT("EAnim","Empty","No animation assets found."))];
 		return FReply::Handled();
 	};
-	return SNew(SDockTab).TabRole(ETabRole::NomadTab)
-	[
-		SNew(SVerticalBox)
+	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(6)
 		[SNew(SButton).Text(NSLOCTEXT("EAnim", "Scan", "Validate project animation assets")).OnClicked_Lambda(Run)]
-		+ SVerticalBox::Slot().FillHeight(1)[Results]
-	];
+		+ SVerticalBox::Slot().FillHeight(1)[Results];
 }

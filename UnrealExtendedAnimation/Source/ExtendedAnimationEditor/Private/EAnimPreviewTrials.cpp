@@ -6,6 +6,17 @@
 #include "EAnimRecords.h"
 #include "Rendering/EAnimSurfaceComponent.h"
 
+namespace EAnimEditor
+{
+	// FEAnimScene is also used by the authoring viewport. Its synchronous
+	// notifications must never become part of a game-world recording.
+	static thread_local bool bPreviewScene = false;
+	bool IsPreviewScene()
+	{
+		return bPreviewScene;
+	}
+}
+
 void FEAnimPreview::Issue(FName Name, TOptional<float> Value, FName Head)
 {
 	if (!Program || Pinned.IsSet() || Name.IsNone()) return;
@@ -59,7 +70,20 @@ void FEAnimPreview::SimulateProviders()
 	for (const auto& G : Program->Garments)
 	{
 		auto& Fabric = Garments.FindOrAdd(G.Id);
-		if (!Fabric.Simulate(G,*Rig,Pose,Delta,{}))
+		// Reconstruct up to the last second on a jump in the isolated rest
+		// pose. A long jump cannot be integrated as a single clamped step.
+		const bool bSelected = bFrameCloth && G.Id == ActiveGarment;
+		const double Interval = bSelected && IsolatingCloth() ? FMath::Min(Delta,1.) : FMath::Min(Delta,1./15.);
+		const int32 Steps = bSelected ? FMath::Max(1,FMath::CeilToInt(Interval*60.)) : 1;
+		const double Dt = Interval/Steps;
+		bool bOK = true;
+		for (int32 Index=0; Index<Steps && bOK; ++Index)
+		{
+			const double At = Seconds-Interval+Dt*(Index+1);
+			const FVector Gust = FVector(-1.,.22*FMath::Sin(At*4.),0.)*(bSelected ? Wind*1200. : 0.);
+			bOK = Fabric.SimulateWithAcceleration(G,*Rig,Pose,Dt,{},Gust);
+		}
+		if (!bOK)
 			Report = TEXT("Invalid simulation binding ") + G.Id.ToString();
 	}
 	Participants.Reset();
@@ -67,6 +91,7 @@ void FEAnimPreview::SimulateProviders()
 	SceneOwner = AttachmentSection = NAME_None;
 	if (bShowRoles)
 	{
+		TGuardValue<bool> Guard(EAnimEditor::bPreviewScene, true);
 		FEAnimScene Scene;
 		FEAnimStage Stage;
 		TMap<FName,FGuid> Members;
@@ -87,9 +112,13 @@ void FEAnimPreview::SimulateProviders()
 		const auto Result = Stage.Admit(*Program,Members,Variants,Entity,1,1,
 			Actors[0],Actors[1],Giver->Beat);
 		if (!Result.bSuccess) { Report = Result.ToString(); return; }
-		if (!Stage.AdvanceTo(Entity,Seconds,false,Scene.Snapshot)) { Report = TEXT("Invalid scene time"); return; }
+		// A cancelled scene keeps the owner and the pose of its last moment.
+		const auto End = SceneEnd(Giver->Beat);
+		const bool bEnded = End && *End <= Seconds;
+		if (!Stage.AdvanceTo(Entity,bEnded ? *End : Seconds,bEnded,Scene.Snapshot)) { Report = TEXT("Invalid scene time"); return; }
 		FString Summary = FString::Printf(TEXT("Handoff %s > %s at %.3f s    owner %s"),
 			*Actors[0].ToString(),*Actors[1].ToString(),Giver->Beat,*Scene.Snapshot.Owner.ToString());
+		if (bEnded) Summary += FString::Printf(TEXT("\nCancelled at %.3f s"),*End);
 		TMap<FName,TArray<FTransform>> Staged;
 		TMap<FName,FTransform> Sockets, Contacts;
 		const auto& Quality = Program->Quality ? *Program->Quality : *GetDefault<UEAnimQualityProfile>();
@@ -203,6 +232,7 @@ UEAnimPart* FEAnimPreview::WithoutAttachment(UEAnimPart& Part,FName Section)
 
 void FEAnimPreview::NetworkTrial()
 {
+	TGuardValue<bool> Guard(EAnimEditor::bPreviewScene, true);
 	if (!Program || Program->Roles.Num() < 2)
 	{
 		Report = TEXT("Compile at least two scene roles to replay the handoff.");

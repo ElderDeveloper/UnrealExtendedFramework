@@ -1,0 +1,226 @@
+# Unreal Extended Firebase
+
+Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` (`1.4.0+`).
+
+- **SDK-free REST client by default on desktop** (Win64, macOS, Linux) — compiles and ships without downloading the Firebase C++ SDK, keeps executable size small, and uses Foundation's HTTP pipeline with retries, write ordering, circuit breakers, and Server-Sent Events (SSE) streaming.
+- **Native Firebase C++ SDK (`14.2.0`)** on mobile (Android, iOS) and opt-in on desktop for development workflows, offline Firestore persistence, and native Realtime Database `OnDisconnect`.
+- **Server-side Firebase Admin** (`ExtendedFirebaseAdmin`, Win64/Mac/Linux) built directly on UE's bundled OpenSSL (`RS256` JWT signing/verification, Google OAuth2, Workload Identity/ADC, keyless IAM signing, Cloud Storage V4 Signed URLs) — compiled out of Shipping Game targets by default unless explicitly opted in.
+- **Foundation integration** — `UEFBPlatformProvider` plugs Firebase into `UEFPlatformSubsystem` (Cloud Storage for `UnrealExtendedSave`, Stats, Leaderboards, Achievements, Presence), and `UEFBAnalyticsSinkSubsystem` feeds `UEFAnalyticsSubsystem` into GA4 Measurement Protocol v2 or the native mobile Analytics SDK.
+- **Complete Blueprint & Editor suite** — async Blueprint actions, owner-bound listener nodes, `CustomThunk` struct-to-Firestore converters, Config Importer, Doctor diagnostics, Credential Store UI, Cook Security Check, and a ready-to-run local Emulator + Security Rules + TypeScript Cloud Functions template.
+
+---
+
+## Architecture & Modules
+
+| Module | Type | Platforms | Role |
+|:--|:--|:--|:--|
+| `ExtendedFirebaseShared` | Runtime (`PostConfigInit`) | All | Value/document/query types, codecs, validation, error mapping, settings (`UEFBSettings`, `UEFBAdminSettings`, `UEFBBuildSettings`), tags, messages, JWT decoder |
+| `ExtendedFirebaseRest` | Runtime | All | `FEFBRestClient`, authorizers, retry policy, circuit breaker, emulator URL routing, REST endpoint builders |
+| `ExtendedFirebase` | Runtime | All | Client subsystems (`App`, `Auth`, `Firestore`, `Database`, `Storage`, `Functions`, `RemoteConfig`, `AppCheck`, `Messaging`, `Installations`, `Analytics`), REST & Native back ends, `UEFBPlatformProvider`, GA4 client & analytics sink |
+| `ExtendedFirebaseAdmin` | Runtime | Win64, Mac, Linux | `FEFBAdminClient` + server/editor subsystems for Auth, Firestore, Database, Storage (incl. V4 signed URLs), Messaging, Remote Config, App Check, Analytics |
+| `ExtendedFirebaseBlueprints` | Runtime | All | Client async Blueprint nodes (`UEFBAsyncActionBase`), owner-bound listener nodes, `UEFBBlueprintLibrary` (`FEFBValue` builders, `CustomThunk` struct codecs) |
+| `ExtendedFirebaseAdminBlueprints` | Runtime | Win64, Mac, Linux | Admin async Blueprint nodes for dedicated servers and editor utilities |
+| `ExtendedFirebaseEditor` | Editor | Win64, Mac, Linux | Config Importer, Editor Doctor, Credential Store panel, Cook Security Check, Emulator project template copier |
+| `ExtendedFirebaseTesting` | UncookedOnly | Win64, Mac, Linux | Offline, Emulator, Native, Privacy, Blueprint, Editor, and opt-in Live automation tests |
+| `ExtendedFirebaseLibrary` | ThirdParty | Win64, Mac, Linux, Android, iOS | Build-time detection of Firebase C++ SDK `14.2.0`, per-service compile toggles, engine Firebase plugin conflict check |
+
+---
+
+## Project Setup Checklist
+
+Follow this checklist when provisioning a Firebase project outside Unreal:
+
+1. **Create separate environments:** create one Firebase project per environment (`Dev` and `Prod`). Upgrade to the **Blaze** plan if you use Cloud Storage (required since 3 February 2026), Cloud Functions, or Identity Platform.
+2. **Register apps:**
+   - **Android:** register your package name and add SHA-256 signing fingerprints (including Google Play App Signing) for Play Integrity and Google Sign-In.
+   - **iOS:** register your bundle ID and Team ID, and upload an APNs authentication key for Cloud Messaging.
+   - **Web app (for desktop builds):** register a Web app; its App ID drives REST Remote Config fetch, Installations, and App Check on desktop, and its linked GA4 Web data stream receives desktop analytics.
+3. **Provision products (mind permanent region choices):** create Cloud Firestore (database location is permanent), Realtime Database, Cloud Storage bucket, Auth sign-in providers, App Check providers per app, and link Google Analytics (GA4).
+4. **Enable required Google Cloud APIs:** Identity Toolkit, Token Service, Cloud Firestore, Cloud Storage for Firebase, Firebase Installations, Firebase Remote Config, Firebase Remote Config Realtime, Firebase App Check, Firebase Cloud Messaging; plus Cloud Functions, Cloud Run Admin, Cloud Build, and Artifact Registry for Gen-2 Functions; and IAM Service Account Credentials for keyless Admin signing.
+5. **Restrict your desktop API key:** desktop builds send no HTTP referrer or mobile signature, so restrict the Web/desktop API key strictly by **API restrictions** to Identity Toolkit, Token Service, Cloud Firestore, Firebase Installations, Firebase Remote Config, and Firebase App Check. Keep app restrictions on Android and iOS keys.
+6. **Deploy Security Rules and Indexes:** copy [`Resources/FirebaseProject/`](Resources/FirebaseProject/) into your game repository (also available via the Editor Doctor panel), adapt the rules to your game schema, verify them on local emulators, and run:
+   ```bash
+   firebase deploy --only firestore,database,storage
+   ```
+7. **Deploy reference Cloud Functions (optional but recommended for competitive/trusted writes):** store third-party secrets (e.g., Steam publisher Web API key, GA4 API secret) in Secret Manager with `firebase functions:secrets:set`, never in source control, then run:
+   ```bash
+   firebase deploy --only functions
+   ```
+8. **Import config into Unreal:** open **Window → Extended Firebase** (or **Project Settings → Extended Framework → Extended Firebase**) and import `google-services.json`, `GoogleService-Info.plist`, or your Web/desktop config JSON for each environment (`Dev`, `Prod`).
+9. **Provision dedicated-server Admin accounts:** create one least-privilege service account per environment (see the IAM table below). Never commit service-account JSON files to `Content/`, `Config/`, or staged directories.
+10. **Configure budget alerts:** set Google Cloud billing alerts at **50%, 90%, and 100%** on each project routed to an operator. Do **not** attach an automatic "disable billing" webhook, which can tear down active project resources.
+
+---
+
+## Environments & Configuration
+
+- **`UEFBSettings::Environments`** stores named `FEFBAppOptions` entries (default: `Dev` and `Prod`).
+- **`UEFBBuildSettings`** maps Unreal build configurations to environments (`Shipping` / `Test` → `Prod`; `Debug` / `DebugGame` / `Development` → `Dev`), and selects which imported mobile config file (`Build/Android/google-services*.json`, `Build/IOS/GoogleService-Info*.plist`) is packaged.
+- **Runtime override (development builds only):** pass `-FirebaseEnvironment=<Name>` on the command line. Shipping builds without `EFB_ALLOW_DEV_FEATURES` always use `ShippingEnvironment`.
+- **Isolated state:** persisted REST sessions, installations, caches, and GA4 client IDs are keyed by `ProjectId` (and app name), so switching environments never mixes user sessions or data.
+- **Emulator safety:** run local emulators with a `demo-` project ID (such as `demo-efb-tests`). The Firebase CLI guarantees `demo-` projects never contact live Google Cloud resources.
+
+---
+
+## Firebase C++ SDK Download & Windows Toolchain Notes
+
+Desktop builds work out of the box with **zero SDK download** via the REST back end (`Win64Backend = Rest`, `MacBackend = Rest`, `LinuxBackend = Rest` in `UEFBBuildSettings`).
+
+To enable the Native C++ SDK (required for mobile and optional for desktop PIE/development):
+
+1. Download **Firebase C++ SDK `14.2.0`** (pinned minimum version: `EFB_SDK_MIN_VERSION = 140200`):
+   - `https://dl.google.com/firebase/sdk/cpp/firebase_cpp_sdk_14.2.0.zip`
+2. Supply the extracted SDK via either:
+   - Setting the `FIREBASE_CPP_SDK_DIR` environment variable to the directory containing `include/firebase/app.h`, **or**
+   - Extracting directly into [`Source/ThirdParty/ExtendedFirebaseLibrary/SDK/`](Source/ThirdParty/ExtendedFirebaseLibrary/SDK/) (gitignored — never commit SDK binaries).
+3. Configure per-service toggles (`bIncludeAuth`, `bIncludeFirestore`, `bIncludeDatabase`, `bIncludeStorage`, `bIncludeFunctions`, `bIncludeRemoteConfig`, `bIncludeAppCheck`, `bIncludeMessaging`, `bIncludeAnalytics`, `bIncludeCrashlytics`) in **Project Settings → Extended Framework → Extended Firebase Build** (`UEFBBuildSettings`).
+
+### Windows MSVC Toolchain & Binary Size Notes
+
+- **MSVC Toolset:** Google's prebuilt `14.2.0` Win64 static libraries (`libs/windows/VS2019/MD/x64/Release/*.lib`) were compiled with MSVC `14.44` (`_MSC_VER` 19.44). On **UE 5.6**, pass `-CompilerVersion=14.44.35207` (or a newer `14.44+` toolset) to UnrealBuildTool when linking the Native SDK; **UE 5.8** selects `14.44+` automatically.
+- **Windows SDK compatibility:** `firebase_firestore.lib` references `_Avx2WmemEnabled` from Windows SDK `10.0.26100.0`. `EFBAppRegistry.cpp` defines Microsoft's matching weak `/alternatename:_Avx2WmemEnabled=EFB_Avx2WmemEnabledWeakFallback` alias so builds link cleanly on both Windows SDK `10.0.22621.0` and `10.0.26100.0`.
+- **Win64 Shipping Executable Impact (measured on UE 5.8, monolithic `Win64 Shipping`):**
+  - Default REST back end (no SDK): **`168,151,552` bytes (160.36 MiB)**
+  - Opt-in Native back end (`Win64Backend=Native`, Firebase C++ SDK `14.2.0`): **`184,663,552` bytes (176.11 MiB)** — **`+16.51 MB (+15.75 MiB)`**
+  - Enabling Native Firestore links gRPC, BoringSSL, and Abseil; keep `Win64Backend = Rest` for lean Shipping desktop builds and toggle unused services off in `UEFBBuildSettings`.
+
+---
+
+## Foundation Platform Layer (`UEFBPlatformProvider`)
+
+When `UEFBSettings::bEnablePlatformProvider` is enabled, `UEFBPlatformProvider` registers with `UEFPlatformSubsystem` under provider name `Firebase`. Place `Firebase` **before** `Local` in **Project Settings → Extended Framework → Extended Platform → Provider Order** so `Local` remains a fallback for features you leave disabled.
+
+| Feature | Storage / Backend Path | Notes |
+|:--|:--|:--|
+| **Cloud Storage** (`UnrealExtendedSave` sync) | Storage: `saves/{uid}/{filename}` | Per-user cloud save files with size cap (`storage.rules`) and seamless `UnrealExtendedSave` integration |
+| **Stats** | Firestore: `stats/{uid}` | `Direct` (Firestore field transforms) or `Callable` (`updatePlayerStats` Cloud Function) |
+| **Leaderboards** | Firestore: `leaderboards/{boardId}/entries/{uid}` | `Direct` (`KeepBest` via precondition/transaction or `Latest`) or `Callable` (`submitLeaderboardScore` with limited-use App Check); supports `Top`, `AroundUser` (rank via `COUNT` aggregation + window math), and `Friends` (chunked `IN` queries); composite indexes defined in `firestore.indexes.json` |
+| **Achievements** | Firestore: `achievements/{uid}/items/{id}` | Monotonic progress and permanent unlock (atomic Native transaction or REST `updateTime` precondition retry loop) |
+| **Presence** | Realtime Database: `presence/{uid}` | Native backend uses `.info/connected` + `OnDisconnect`; REST backend uses periodic heartbeat + server-clock staleness (`IsPresenceEntryOnline`) |
+
+### Account & Data Erasure
+
+Call `UEFBPlatformProvider::DeleteUserAndData` (or the **Delete Firebase User And Data** Blueprint node) to erase a signed-in user's platform data in safe order (Cloud Storage saves → Stats → Achievements → Leaderboard entries → Presence → Firebase Installations ID → Firebase Auth account) while the user's credentials are still valid. It returns a per-item `FEFBBatchResult` reporting any item that failed (e.g., `RequiresRecentLogin` on Auth deletion). For out-of-band erasure requests received by email, use `FEFBAdminClient` or the reference `deleteUserAndData` Cloud Function.
+
+---
+
+## Analytics & GA4 Measurement Protocol v2
+
+`UEFBAnalyticsSinkSubsystem` connects Foundation's `UEFAnalyticsSubsystem` directly to Firebase / Google Analytics 4:
+
+| Target | Transport | Notes |
+|:--|:--|:--|
+| **Desktop / REST** | GA4 Measurement Protocol v2 (`FEFBGa4MeasurementClient`) | Sends sanitized events (<= 40-char names, <= 25 params, reserved names blocked, up to 5 global attributes) with `session_id` and `engagement_time_msec`, offline queue persistence across restarts, and exponential backoff. |
+| **Production Desktop** | Recommended: HTTPS proxy (`ga4Proxy` Cloud Function) | Keeps the GA4 Measurement Protocol `api_secret` strictly server-side in Secret Manager. |
+| **Development Desktop** | Optional: direct to `/mp/collect` or `/debug/mp/collect` | Dev-only `api_secret` is stored in `FEFCredentialStore` (never in `.ini` files). |
+| **Mobile (Android / iOS)** | Native Firebase Analytics C++ SDK | Automatic screen reporting is disabled; SDK collection follows `UEFAnalyticsSubsystem` consent (see the mobile analytics exception in `ARCHITECTURE.md`). |
+
+- **Consent:** when consent is required, analytics starts disabled, GA4 payloads omit `user_id` and send `DENIED` consent fields until granted, and `ResetAnalyticsData` clears device-side state on mobile.
+
+---
+
+## Firebase Admin on Dedicated Servers & Editor
+
+`ExtendedFirebaseAdmin` runs on Win64, macOS, and Linux using UE's OpenSSL and `FEFBRestClient`.
+
+- **Shipping safety:** in `Game` Shipping targets, Admin subsystems are compiled out unless your target explicitly defines `ProjectDefinitions.Add("EFB_ALLOW_ADMIN_IN_SHIPPING=1")`. Dedicated `Server` targets and Editor builds enable Admin automatically.
+- **Credential resolution order (`EFBAdminCredentials`):**
+  1. Emulator mode (dev builds only, sends `Bearer owner` / `access_token=owner` and accepts unsigned emulator ID tokens).
+  2. `UEFBAdminSettings` env var holding raw service-account JSON (`FIREBASE_SERVICE_ACCOUNT_JSON`).
+  3. `GOOGLE_APPLICATION_CREDENTIALS` file path (or configured env var).
+  4. Google Cloud Metadata Server (GCE / GKE / Cloud Run — keyless OAuth2 + `iamcredentials.googleapis.com` `signJwt` / `signBlob`).
+  5. `FEFCredentialStore` (`UnrealExtendedFirebaseAdmin` / `<ProjectId>`) in Editor and Development builds only.
+
+### Least-Privilege IAM Roles
+
+Grant each server service account only the roles it requires:
+
+| Admin Capability | Minimum IAM Role |
+|:--|:--|
+| Auth user lookup, custom claims, disable/delete | `roles/firebaseauth.admin` (or `roles/firebaseauth.viewer` for read-only) |
+| Custom tokens & Storage V4 Signed URLs (keyless on GCP) | `roles/iam.serviceAccountTokenCreator` (on the service account itself) |
+| Firestore read/write | `roles/datastore.user` |
+| Realtime Database read/write | `roles/firebasedatabase.admin` |
+| Cloud Storage read/write/sign | `roles/storage.objectAdmin` (scoped to the game bucket) |
+| Cloud Messaging (FCM send & topics) | `roles/firebasecloudmessaging.admin` |
+| Remote Config template read/publish | `roles/firebaseremoteconfig.admin` |
+| App Check custom token minting | `roles/firebaseappcheck.admin` |
+
+---
+
+## Security & Logging Hygiene
+
+- **Never commit secrets:** service-account JSONs, private PEM keys, GA4 API secrets, and App Check debug tokens must never appear in `Default*.ini`, `Content/`, or staged packaging folders. The **Cook Security Check** (`UE::Cook::FDelegates::CookStarted`) scans every target platform's config hierarchy and staged folders and **fails the cook** for Shipping/Test builds or when `-FirebaseCookCheck=Fail` is passed.
+- **Realtime Database REST & `LogHttp`:** Firebase Realtime Database REST requires `?auth=<idToken>` for client Firebase Auth ID tokens (Google OAuth2 `Bearer` headers are accepted only for Admin/service tokens). While Foundation's `FEFHttpOperation` redacts query parameters and `UnrealExtendedFirebase` supplies redacted `LogUrlOverride` paths, Unreal Engine's own `LogHttp` prints full URLs on timeouts/retries/Verbose. **In Shipping builds that use RTDB over REST, configure `[Core.Log] LogHttp=Error` in `DefaultEngine.ini`.** `Extended.Firebase.Doctor` warns if a lower verbosity is detected.
+- **Diagnostic console commands (dev builds):**
+  - `Extended.Status` / `Extended.Status brief` — live status of Firebase App, Auth, Admin, and GA4 without any PII, UIDs, emails, or tokens.
+  - `Extended.Firebase.Doctor` — checks configuration, SDK presence, MSVC toolset, `ProviderOrder`, `LogHttp`, TLS `bVerifyPeer`, Admin scopes, and cook security rules.
+  - `Extended.Firebase.Trace 1` — logs one redacted line per request (`service`, `method`, templated `path`, `status`, `duration`, `retries`).
+
+---
+
+## Local Emulators & Automated Testing
+
+A complete Firebase project template ships in [`Resources/FirebaseProject/`](Resources/FirebaseProject/) (`firebase.json`, `firestore.rules`, `firestore.indexes.json`, `database.rules.json`, `storage.rules`, `tests/`, and `functions/`).
+
+### 1. Offline Automation Tests (No Network / No Emulators)
+
+Runs against `FEFScopedHttpMock` and fake backends, both with and without the Native C++ SDK:
+
+```powershell
+UnrealEditor-Cmd.exe YourProject.uproject `
+  -ExecCmds="Automation RunTests UnrealExtendedFirebase+ExtendedFoundation;Quit" `
+  -unattended -nop4 -NullRHI -nosplash -TestExit="Automation Test Queue Empty"
+```
+
+### 2. Security Rules Unit Tests (Firebase Emulator)
+
+```powershell
+cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject
+npm --prefix tests install
+firebase emulators:exec --only firestore,database,storage --project demo-efb-tests "npm --prefix tests test"
+```
+
+### 3. Reference Cloud Functions Build (TypeScript)
+
+```powershell
+cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject/functions
+npm install
+npm run build
+```
+
+### 4. End-to-End C++ Emulator Suite (REST, Functions & Native SDK)
+
+```powershell
+cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject
+firebase emulators:exec --only auth,firestore,database,storage,functions --project demo-efb-tests `
+  "UnrealEditor-Cmd.exe YourProject.uproject -FirebaseRunEmulatorTests -FirebaseRunFunctionsEmulatorTests -ExecCmds=\"Automation RunTests UnrealExtendedFirebase.Emulator;Quit\" -unattended -nop4 -NullRHI -nosplash -TestExit=\"Automation Test Queue Empty\""
+```
+
+### 5. Opt-In Live Project Smoke Suite
+
+Never runs by default. Requires `-FirebaseRunLiveTests` and credentials for a dedicated Blaze test project with a budget alert.
+
+---
+
+## Operations, Costs & Store Privacy Declarations
+
+- **Pricing & Cost Drivers:** Pricing changes over time; consult Google's live pricing pages before launch:
+  - [Firebase Pricing](https://firebase.google.com/pricing)
+  - [Cloud Firestore Pricing](https://firebase.google.com/docs/firestore/pricing)
+  - [Realtime Database Pricing](https://firebase.google.com/docs/database/usage/billing)
+  - [Cloud Storage Pricing](https://cloud.google.com/storage/pricing)
+  - [Cloud Functions Pricing](https://firebase.google.com/docs/functions/pricing)
+  - Main cost drivers in this plugin: Firestore document reads (including `COUNT` leaderboard ranks at 1 read per 1,000 index entries and listener reconnects after 30 minutes), Realtime Database downloaded bytes (presence heartbeats/listeners), Cloud Storage save uploads/downloads, Cloud Functions invocations (`Callable` leaderboards/stats, `ga4Proxy`, auth token exchange), and Remote Config fetches above the daily free tier (keep the default 12-hour minimum fetch interval).
+- **Kill Switches:** use Remote Config boolean flags (e.g., `firebase_leaderboards_enabled`, `firebase_presence_enabled`) to disable individual features without shipping a client patch, and use Admin `DisableUser` to block compromised accounts.
+- **Store Privacy Declarations:** declare only the services your game enables using Firebase's official disclosures:
+  - [Google Play Data Safety — Firebase](https://firebase.google.com/docs/android/play-data-safety)
+  - [Apple App Privacy — Firebase](https://firebase.google.com/docs/ios/app-store-data-collection)
+  - Mobile builds exclude `AdSupport` and advertising identifiers, so no App Tracking Transparency (ATT) prompt is required by this plugin. For desktop/Steam builds, document Firebase, GA4 data retention, Crashlytics crash keys, and account-deletion instructions in your game's privacy policy.
+- **Mobile Packaging (Android / iOS):** Android integration uses [`ExtendedFirebase_UPL.xml`](Source/ThirdParty/ExtendedFirebaseLibrary/ExtendedFirebase_UPL.xml) with the optional `AndroidPermission` plugin, and iOS links Firebase `.xcframework` bundles from the SDK. The build system stops with an explicit error if Unreal Engine's built-in `Firebase` plugin is enabled simultaneously on mobile to prevent duplicate native SDK symbols. Physical device verification (Google Play services present/absent, APNs push, Crashlytics dSYM/symbol upload, Play Integrity / App Attest) requires Android NDK / Xcode hardware toolchains.
+
+---
+
+## Third-Party Notices
+
+When linking the optional Firebase C++ SDK (`14.2.0`), you must include Google's Apache License 2.0 notice and third-party attributions bundled with the SDK (curl, BoringSSL, zlib, FlatBuffers, LevelDB, Snappy, nanopb, and for Firestore: gRPC, Abseil, c-ares, RE2). See [`Source/ThirdParty/ExtendedFirebaseLibrary/ExtendedFirebaseLibrary.tps`](Source/ThirdParty/ExtendedFirebaseLibrary/ExtendedFirebaseLibrary.tps) and [`Source/ThirdParty/ExtendedFirebaseLibrary/SDK/README.md`](Source/ThirdParty/ExtendedFirebaseLibrary/SDK/README.md).

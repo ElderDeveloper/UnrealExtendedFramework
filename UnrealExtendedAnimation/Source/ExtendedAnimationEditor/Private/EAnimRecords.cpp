@@ -48,6 +48,8 @@ namespace EAnimEditor
 	}
 
 	// Name references are typed by their target list. Identical spellings in unrelated lists are legal.
+	// The last argument marks a link that needs a replacement. Emptying it would fail validation, or
+	// quietly widen a mask or drop a guard. Removal clears the others.
 	static void VisitReferences(UEAnimMotionProgram& P, FName List, TFunctionRef<void(FName&, const TCHAR*, FName, bool)> Visit)
 	{
 		if (List == "States")
@@ -66,14 +68,54 @@ namespace EAnimEditor
 		if (List == "Groups") for (auto& S : P.States) Visit(S.Group, TEXT("States"), S.Id, true);
 		if (List == "Takes") for (auto& S : P.States) Visit(S.Clip, TEXT("States"), S.Id, true);
 		if (List == "Masks") for (auto& L : P.Layers) Visit(L.Mask, TEXT("Layers"), L.Id, true);
-		if (List == "Inputs") for (auto& R : P.Rules) Visit(R.Guard, TEXT("Rules"), R.Id, true);
+		if (List == "Inputs")
+		{
+			for (auto& R : P.Rules) Visit(R.Guard, TEXT("Rules"), R.Id, true);
+			for (auto& L : P.Layers) Visit(L.ConfidenceInput, TEXT("Layers"), L.Id, true);
+		}
+		if (List == "Sockets") for (auto& R : P.Roles) Visit(R.Socket, TEXT("Roles"), R.Id, false);
 		if (List == "Bodies") for (auto& B : P.Bodies) Visit(B.Parent, TEXT("Bodies"), B.Id, true);
 	}
 
-	FLinks Links(UObject* Asset, FName List, FName Id)
+	// Load every asset of one class that references another, so a rename reaches closed documents too.
+	static bool LoadReferencers(UObject* Asset, const UClass* Type, FString& Blocker)
+	{
+		auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+		if (Registry.IsLoadingAssets())
+		{
+			Blocker = TEXT("Wait for asset discovery to finish before changing linked records.");
+			return false;
+		}
+		TArray<FName> Packages;
+		Registry.GetReferencers(Asset->GetOutermost()->GetFName(), Packages);
+		for (FName Package : Packages)
+		{
+			TArray<FAssetData> Assets;
+			Registry.GetAssetsByPackageName(Package, Assets);
+			for (const auto& Data : Assets)
+			{
+				if (Data.AssetClassPath != Type->GetClassPathName() || Data.GetAsset()) continue;
+				Blocker = FString::Printf(TEXT("Cannot load dependent asset %s"), *Data.GetObjectPathString());
+				return false;
+			}
+		}
+		return true;
+	}
+
+	FLinks Links(UObject* Asset, FName List, FName Id, UEAnimMotionProgram* Open)
 	{
 		FLinks Out;
 		if (Id.IsNone()) return Out;
+		const auto Uses = [](const UEAnimMotionProgram& P, const UObject* Source)
+		{
+			return P.Bank && (P.Bank == Source || P.Bank->Rig == Source);
+		};
+		const auto AddPrograms = [&]
+		{
+			for (TObjectIterator<UEAnimMotionProgram> It; It; ++It)
+				if (Uses(**It,Asset) && (*It == Open || (It->IsAsset() && !It->GetPackage()->HasAnyPackageFlags(PKG_PlayInEditor))))
+					Out.Programs.AddUnique(*It);
+		};
 		if (auto* Program = Cast<UEAnimMotionProgram>(Asset))
 		{
 			Out.Programs.Add(Program);
@@ -81,43 +123,51 @@ namespace EAnimEditor
 			{
 				const auto* Role = Program->Roles.FindByPredicate([Id](const auto& R){ return R.Id == Id; });
 				if (Role && Role->bRequired) Out.Blocker = TEXT("Rebind the required role or clear Required before removing it.");
+				Out.bRemovalOnly = true;
 			}
 		}
 		if (auto* Rig = Cast<UEAnimRigBinding>(Asset); Rig && List == "Roles")
 		{
 			const auto* Role = Rig->Roles.FindByPredicate([Id](const auto& R){ return R.Id == Id; });
 			if (Role && Role->bRequired) Out.Blocker = TEXT("Rebind the required role or clear Required before removing it.");
+			Out.bRemovalOnly = true;
+			FString Unloaded;
+			if (Rig->IsAsset() && !LoadReferencers(Rig,UEAnimMotionBank::StaticClass(),Unloaded))
+			{
+				Out.Blocker = Unloaded;
+				Out.bRemovalOnly = false;
+				return Out;
+			}
+			// Preview and diff snapshots are separate copies and must keep their own names.
+			for (TObjectIterator<UEAnimMotionBank> It; It; ++It)
+			{
+				if (It->Rig != Rig || !(It->IsAsset() || (Open && Open->Bank == *It))) continue;
+				bool bUsed = false;
+				for (const auto& Take : It->Takes)
+				{
+					if (!Take.RequiredRoles.Contains(Id)) continue;
+					bUsed = true;
+					Out.Descriptions.AddUnique(It->GetName() / TEXT("Takes") / Take.Id.ToString());
+				}
+				if (bUsed) Out.Banks.Add(*It);
+			}
+		}
+		if (auto* Rig = Cast<UEAnimRigBinding>(Asset); Rig && List == "Sockets")
+		{
+			// Scene roles name these sockets through any bank on this rig.
+			if (Rig->IsAsset())
+			{
+				if (!LoadReferencers(Rig,UEAnimMotionBank::StaticClass(),Out.Blocker)) return Out;
+				TArray<UEAnimMotionBank*> Banks;
+				for (TObjectIterator<UEAnimMotionBank> It; It; ++It) if (It->Rig == Rig && It->IsAsset()) Banks.Add(*It);
+				for (auto* Bank : Banks) if (!LoadReferencers(Bank,UEAnimMotionProgram::StaticClass(),Out.Blocker)) return Out;
+			}
+			AddPrograms();
 		}
 		if (auto* Bank = Cast<UEAnimMotionBank>(Asset); Bank && List == "Takes")
 		{
-			auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
-			if (Registry.IsLoadingAssets())
-			{
-				Out.Blocker = TEXT("Wait for asset discovery to finish before changing take links.");
-				return Out;
-			}
-			TArray<FName> Packages;
-			Registry.GetReferencers(Bank->GetOutermost()->GetFName(), Packages);
-			for (FName Package : Packages)
-			{
-				TArray<FAssetData> Assets;
-				Registry.GetAssetsByPackageName(Package, Assets);
-				for (const auto& Data : Assets)
-				{
-					if (Data.AssetClassPath == UEAnimMotionProgram::StaticClass()->GetClassPathName() && !Data.GetAsset())
-					{
-						Out.Blocker = FString::Printf(TEXT("Cannot load dependent program %s"), *Data.GetObjectPathString());
-						return Out;
-					}
-				}
-			}
-			for (TObjectIterator<UEAnimMotionProgram> It; It; ++It)
-			{
-				if (It->Bank == Bank && It->IsAsset() && !It->GetPackage()->HasAnyPackageFlags(PKG_PlayInEditor))
-				{
-					Out.Programs.Add(*It);
-				}
-			}
+			if (Bank->IsAsset() && !LoadReferencers(Bank,UEAnimMotionProgram::StaticClass(),Out.Blocker)) return Out;
+			AddPrograms();
 		}
 		for (auto* P : Out.Programs)
 		{
@@ -147,10 +197,11 @@ namespace EAnimEditor
 		auto* Array = FindFProperty<FArrayProperty>(Asset->GetClass(), List);
 		auto* Key = Identifier(Array);
 		if (!Key || (Edit != EChange::Add && Index == INDEX_NONE)) return Id;
-		if (Edit == EChange::Rename && (NewName.IsNone() || All.Contains(NewName))) return Id;
+		// Names ignore case, so a new spelling of the same ID is still this record.
+		if (Edit == EChange::Rename && (NewName.IsNone() || (NewName != Id && All.Contains(NewName)))) return Id;
 		if (Edit == EChange::Remove || Edit == EChange::Rename)
 		{
-			if (!References || !References->Blocker.IsEmpty()) return Id;
+			if (!References || (!References->Blocker.IsEmpty() && (Edit == EChange::Remove || !References->bRemovalOnly))) return Id;
 			if (Edit == EChange::Remove && (References->bNeedsReplacement || !NewName.IsNone())
 				&& (NewName == Id || !All.Contains(NewName))) return Id;
 		}
@@ -179,12 +230,10 @@ namespace EAnimEditor
 				bool bTouched = false;
 				VisitReferences(*P, List, [&](FName& Value, const TCHAR*, FName Owner, bool bRequired)
 				{
-					if (Value == Id && !NewName.IsNone())
-					{
-						if (!bTouched && P != Asset) { P->SetFlags(RF_Transactional); P->Modify(); }
-						bTouched = true;
-						Value = NewName;
-					}
+					if (Value != Id || (NewName.IsNone() && (bRequired || List == "States"))) return;
+					if (!bTouched && P != Asset) { P->SetFlags(RF_Transactional); P->Modify(); }
+					bTouched = true;
+					Value = NewName;
 				});
 				if (List == "States" && NewName.IsNone())
 				{
@@ -194,6 +243,19 @@ namespace EAnimEditor
 					for (auto& G : P->Groups) if (G.Entry == Id) G.Entry = NAME_None;
 				}
 				if (bTouched && P != Asset) P->PostEditChange();
+			}
+			for (auto* Bank : References->Banks)
+			{
+				Bank->SetFlags(RF_Transactional);
+				Bank->Modify();
+				for (auto& Take : Bank->Takes)
+				{
+					const int32 Role = Take.RequiredRoles.IndexOfByKey(Id);
+					if (Role == INDEX_NONE) continue;
+					if (NewName.IsNone() || (NewName != Id && Take.RequiredRoles.Contains(NewName))) Take.RequiredRoles.RemoveAt(Role);
+					else Take.RequiredRoles[Role] = NewName;
+				}
+				Bank->PostEditChange();
 			}
 			if (Edit == EChange::Remove)
 			{
@@ -211,6 +273,14 @@ namespace EAnimEditor
 		return Result;
 	}
 
+	void SeedBlend(const UEAnimMotionProgram& Program, FEAnimRule& Rule)
+	{
+		const auto* Peer = Program.Rules.FindByPredicate([&](const auto& R){ return R.Id != Rule.Id && R.To == Rule.To; });
+		if (!Peer) Peer = Program.Rules.FindByPredicate([&](const auto& R){ return R.Id != Rule.Id; });
+		Rule.BlendSeconds = Peer ? Peer->BlendSeconds : .1;
+		Rule.Curve = Peer ? Peer->Curve : EEAnimBlend::Inertial;
+	}
+
 	FName Connect(UEAnimMotionProgram& Program, FName From, FName To)
 	{
 		const TArray<FName> States = Ids(&Program, TEXT("States"));
@@ -223,6 +293,7 @@ namespace EAnimEditor
 		Rule.From = From;
 		Rule.To = To;
 		Rule.Trigger = Id;
+		SeedBlend(Program,Rule);
 		Program.PostEditChange();
 		return Id;
 	}
