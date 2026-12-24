@@ -5,11 +5,15 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Curves/CurveVector.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/EngineVersionComparison.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Particles/ParticleSystem.h"
 #include "Particles/ParticleSystemComponent.h"
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+#include "CascadeFunctionLibrary.h"
+#endif
 
 UEGSpawnScaledParticle::UEGSpawnScaledParticle()
 {
@@ -42,7 +46,11 @@ UFXSystemComponent* UEGSpawnScaledParticle::SpawnEffect(USkeletalMeshComponent* 
 			}
 			return Component;
 		}
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+		return UCascadeFunctionLibrary::SpawnEmitterAttached(PSTemplate, MeshComp, SocketName, LocationOffset, RotationOffset, StartingScale);
+#else
 		return UGameplayStatics::SpawnEmitterAttached(PSTemplate, MeshComp, SocketName, LocationOffset, RotationOffset, StartingScale);
+#endif
 	}
 
 	const FTransform SocketTransform = MeshComp->GetSocketTransform(SocketName);
@@ -53,7 +61,11 @@ UFXSystemComponent* UEGSpawnScaledParticle::SpawnEffect(USkeletalMeshComponent* 
 	{
 		return UNiagaraFunctionLibrary::SpawnSystemAtLocation(MeshComp, NiagaraSystem, Location, Rotation, StartingScale, true);
 	}
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 9, 0)
+	return UCascadeFunctionLibrary::SpawnEmitterAtLocation(MeshComp->GetWorld(), PSTemplate, FTransform(Rotation, Location, StartingScale));
+#else
 	return UGameplayStatics::SpawnEmitterAtLocation(MeshComp->GetWorld(), PSTemplate, FTransform(Rotation, Location, StartingScale));
+#endif
 }
 
 void UEGSpawnScaledParticle::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)

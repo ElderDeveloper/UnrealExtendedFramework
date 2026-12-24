@@ -1,0 +1,23 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Unreal Extended Animation",
+	"Description": "Rig binding, baked motion, layered playback and pose rendering with native asset editors.",
+	"Category": "Extended",
+	"CreatedBy": "Kemal Erdem YILMAZ",
+	"CreatedByURL": "https://moonpunchgames.com",
+	"CanContainContent": true,
+	"EnabledByDefault": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": true,
+	"Installed": false,
+	"Modules": [
+		{ "Name": "ExtendedAnimationShaders", "Type": "Runtime", "LoadingPhase": "PostConfigInit", "TargetDenyList": ["Server"] },
+		{ "Name": "ExtendedAnimation", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "ExtendedAnimationEditor", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+	],
+	"Plugins": [
+		{ "Name": "UnrealExtendedFoundation", "Enabled": true }
+	]
+}

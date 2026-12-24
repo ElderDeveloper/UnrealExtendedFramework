@@ -1,0 +1,100 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+void EAnimSkinFour(float4 JointIndices, float4 JointWeights, float3 P, uint PaletteRow, uint BindRow,
+	bool Previous, inout float3 Out, inout float3 X, inout float3 Y, inout float3 Z)
+{
+	[unroll] for (uint I = 0; I < 4; ++I)
+	{
+		float W = JointWeights[I];
+		if (W > 0)
+		{
+			uint Offset = 3u * (uint)JointIndices[I];
+			uint J = PaletteRow + Offset;
+			uint B = BindRow + Offset;
+			float4 Q = EAnimReadPose(J, Previous);
+			float3 T = EAnimReadPose(J + 1, Previous).xyz;
+			float3 S = EAnimReadPose(J + 2, Previous).xyz;
+			float4 C0 = EAnimBind[B];
+			float4 C1 = EAnimBind[B + 1];
+			float4 C2 = EAnimBind[B + 2];
+			float4 Position = float4(P, 1);
+			float3 Local = float3(dot(Position, C0), dot(Position, C1), dot(Position, C2));
+			Out += (T + EAnimRotate(Q, S * Local)) * W;
+			X += EAnimRotate(Q, S * float3(C0.x, C1.x, C2.x)) * W;
+			Y += EAnimRotate(Q, S * float3(C0.y, C1.y, C2.y)) * W;
+			Z += EAnimRotate(Q, S * float3(C0.z, C1.z, C2.z)) * W;
+		}
+	}
+}
+
+// Cache-only address in an otherwise empty garment range. Current and
+// previous actor packets can use different layouts and slot mappings.
+bool EAnimRelativeSurface(float4 Range)
+{
+	return Range.w > 0 && Range.z == 0 && Range.x > 0;
+}
+
+// Apply the shape once in the part's own bind space. A single weighted linear
+// transform supplies both tangent and inverse-transpose normal directions.
+float3 EAnimSkinDirect(FVertexFactoryInput V, bool Previous, bool Relative, out float3x3 Basis, out float Sign)
+{
+	uint Actor = EAnimActorRow(V);
+	float4 AQ = EAnimReadActor(Actor, Previous);
+	float4 AT = EAnimReadActor(Actor + 1, Previous);
+	float4 AS = EAnimReadActor(Actor + 2, Previous);
+	float3 P = V.BindPosition.xyz + V.DeltaV.xyz * AS.w;
+	float3 Out = 0;
+	float3 X = 0, Y = 0, Z = 0;
+	// The packed rigid case retains pre-skinned material inputs, morphs,
+	// non-uniform placement and the same current/previous palette selection.
+	[branch] if (V.NormalDelta.w < 0)
+	{
+		uint J = (uint)AT.w + 3u * (uint)V.Joints.x;
+		float4 Q = EAnimReadPose(J, Previous);
+		float3 S = EAnimReadPose(J + 2u, Previous).xyz;
+		Out = EAnimReadPose(J + 1u, Previous).xyz + EAnimRotate(Q, S * (P + V.Joints.yzw));
+		X = EAnimRotate(Q, float3(S.x, 0, 0));
+		Y = EAnimRotate(Q, float3(0, S.y, 0));
+		Z = EAnimRotate(Q, float3(0, 0, S.z));
+	}
+	else
+	{
+		EAnimSkinFour(V.Joints, V.Weights, P, (uint)AT.w, (uint)V.BindPosition.w, Previous, Out, X, Y, Z);
+		[loop] for (uint GroupIndex = 0; GroupIndex < (uint)V.TangentDelta.w; ++GroupIndex)
+		{
+			uint ExtraRow = (uint)V.NormalDelta.w + 2u * GroupIndex;
+			EAnimSkinFour(EAnimBind[ExtraRow], EAnimBind[ExtraRow + 1], P, (uint)AT.w,
+				(uint)V.BindPosition.w, Previous, Out, X, Y, Z);
+		}
+	}
+	X = EAnimRotate(AQ, X * AS.xyz);
+	Y = EAnimRotate(AQ, Y * AS.xyz);
+	Z = EAnimRotate(AQ, Z * AS.xyz);
+	float Parity = dot(X, cross(Y,Z)) < 0 ? -1.0 : 1.0;
+	float3 Normal = V.NormalU.xyz + V.NormalDelta.xyz * AS.w;
+	float3 Tangent = V.TangentSign.xyz + V.TangentDelta.xyz * AS.w;
+	float3 N = mul(Normal, float3x3(cross(Y,Z), cross(Z,X), cross(X,Y))) * Parity;
+	N = dot(N,N) > 1e-12 ? normalize(N) : V.NormalU.xyz;
+	// Garment targets already live in rig space. Blend once, after skinning.
+	uint3 Range = (uint3)EAnimReadActor(Actor + 3, Previous).xyz;
+	if (V.VertexId >= Range.y && V.VertexId - Range.y < Range.z)
+	{
+		uint Row = Range.x + 2u * (V.VertexId - Range.y);
+		float4 Fabric = EAnimReadActor(Row, Previous);
+		float3 FabricNormal = EAnimReadActor(Row + 1, Previous).xyz;
+		Out = lerp(Out, Fabric.xyz, Fabric.w);
+		// Non-uniform placement changes direction, never the garment's blend weight.
+		float3 Mapped = normalize(EAnimRotate(AQ, FabricNormal / AS.xyz));
+		float3 Blended = lerp(N, Mapped, Fabric.w);
+		if (dot(Blended, Blended) > 1e-12) N = normalize(Blended);
+	}
+	float3 T = mul(Tangent, float3x3(X,Y,Z));
+	T -= N * dot(T,N);
+	// A folded garment may face exactly along its source tangent.
+	float3 Axis = abs(N.z) < 0.9 ? float3(0,0,1) : float3(0,1,0);
+	T = dot(T,T) > 1e-12 ? normalize(T) : normalize(cross(Axis,N));
+	Sign = V.TangentSign.w * Parity;
+	Basis = float3x3(T, cross(N,T) * Sign, N);
+	float3 Placed = EAnimRotate(AQ, AS.xyz * Out);
+	return Relative ? Placed : AT.xyz + Placed;
+}

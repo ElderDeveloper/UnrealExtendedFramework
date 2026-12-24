@@ -1,0 +1,124 @@
+{
+  "date": "2026-12-23",
+  "engine": "5.6.1-44394996+++UE5+Release-5.6",
+  "platform": "Win64",
+  "host": "Standalone ESQLProbe with synthetic saves and the campaign sample",
+  "editor": {
+    "passed": 60,
+    "failed": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "feature_tests": [
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.BlueprintFeatures",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.DesignTools",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Network.Attachments",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.ConfigAndBatch",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.EventReaders",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Runtime.LocalizedText",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.Bundles",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.World.ArchiveCommandlet",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.World.CheckArchive",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.World.DeclarativeCopy",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.World.PlayerProfile",
+        "state": "Success"
+      }
+    ],
+    "startup_note": "Two previously recorded engine Condition failed messages appeared before test discovery. The exported SQL suite and release validator passed."
+  },
+  "python": [
+    "Python 3.13.3 and UE Python 3.11.8 each passed 45 Tools tests and 16 Tests tests."
+  ],
+  "campaign": {
+    "editor_game_passed": true,
+    "shipping_passed": true,
+    "shipping_build": true,
+    "checks": {
+      "campaign_owner": true,
+      "campaign_release": true,
+      "campaign_open": true,
+      "campaign_purchase": true,
+      "campaign_export": true,
+      "campaign_import": true,
+      "campaign_arrival": true,
+      "campaign_balance": true
+    }
+  },
+  "network": [
+    {
+      "mode": "listen",
+      "iris": false,
+      "passed": true,
+      "loss_percent": 5,
+      "delay_ms": 60,
+      "attachment_bytes": 16421,
+      "cache_verified": true,
+      "other_player_denied": true
+    },
+    {
+      "mode": "listen",
+      "iris": true,
+      "passed": true,
+      "loss_percent": 5,
+      "delay_ms": 60,
+      "attachment_bytes": 16421,
+      "cache_verified": true,
+      "other_player_denied": true
+    },
+    {
+      "mode": "dedicated",
+      "iris": false,
+      "passed": true,
+      "loss_percent": 5,
+      "delay_ms": 60,
+      "attachment_bytes": 16421,
+      "cache_verified": true,
+      "other_player_denied": true
+    },
+    {
+      "mode": "dedicated",
+      "iris": true,
+      "passed": true,
+      "loss_percent": 5,
+      "delay_ms": 60,
+      "attachment_bytes": 16421,
+      "cache_verified": true,
+      "other_player_denied": true
+    }
+  ],
+  "scope": [
+    "One local Win64 machine, UE 5.6.1 and NullRHI. No external player files or production saves were used.",
+    "The Blueprint compiler test uses a transient graph. C++ tests exercise the runtime and Editor Utility functions.",
+    "Network runs used a local editor server and two clients. The cooked Shipping probe verified the purchase and profile transfer."
+  ]
+}

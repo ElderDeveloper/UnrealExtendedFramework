@@ -336,9 +336,9 @@ void UEFAnalyticsSubsystem::RecordStructEvent(const FString& Name, const UScript
 		const TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
 		if (FJsonObjectConverter::UStructToJsonObject(Struct, StructData, Json))
 		{
-			for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Json->Values)
+			for (const auto& Pair : Json->Values)
 			{
-				Attributes.Add(Pair.Key, EFAnalyticsPrivate::JsonValueToAttribute(Pair.Value));
+				Attributes.Add(FString(Pair.Key), EFAnalyticsPrivate::JsonValueToAttribute(Pair.Value));
 			}
 		}
 	}

@@ -1,0 +1,2 @@
+{"version":1,"mode":"write","id":"raise_cost","expect_rows":[1],
+ "parameters":[{"id":"p","name":"id","type":"int64"}]}

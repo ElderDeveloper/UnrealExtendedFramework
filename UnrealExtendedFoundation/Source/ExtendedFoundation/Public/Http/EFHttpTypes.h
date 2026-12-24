@@ -47,7 +47,7 @@ UENUM(BlueprintType)
 enum class EEFHttpResponseBodyMode : uint8
 {
 	/**
-	 * Body for text content types (text/*, JSON, XML, JavaScript, form data, any type with a charset,
+	 * Body for text content types (text/<type>, JSON, XML, JavaScript, form data, any type with a charset,
 	 * or no Content-Type at all); BodyBytes for everything else, such as images and octet-stream files.
 	 */
 	Auto,

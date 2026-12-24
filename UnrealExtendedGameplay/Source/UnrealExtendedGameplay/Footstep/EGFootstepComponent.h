@@ -10,6 +10,7 @@
 
 
 class UParticleEmitter;
+class UParticleSystem;
 class UDataTable;
 class USoundBase;
 class UMaterialInterface;

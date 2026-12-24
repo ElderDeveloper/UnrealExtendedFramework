@@ -85,12 +85,7 @@ void UEFEQSTestDistanceBetween::RunTest(FEnvQueryInstance& QueryInstance) const
 	{
 		TArray<AActor*> Array;
 		UGameplayStatics::GetAllActorsOfClass(GetWorld(), SearchActor, Array);
-		AActor* TargetActor = nullptr;
-		for (const auto i : Array)
-		{
-			TargetActor = i;
-			break;
-		}
+		AActor* TargetActor = Array.Num() > 0 ? Array[0] : nullptr;
 
 
 		

@@ -2,6 +2,7 @@
 #include "PerfSentinelAgentToolset.h"
 #include "PerfSentinelAgentService.h"
 #include "Dom/JsonObject.h"
+#include "Editor.h"
 #include "Misc/CoreDelegates.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
 
@@ -9,9 +10,16 @@ namespace
 {
 FDelegateHandle DeferredRegistrationHandle;
 
+// The registry is an editor subsystem. Asking it whether it is up while GEditor is still null (this module
+// starts in the Default phase) or already gone (shutdown) logs "IsAvailable: Editor is not available".
+bool IsRegistryAvailable()
+{
+	return GEditor && UToolsetRegistry::IsAvailable();
+}
+
 void RegisterNow()
 {
-	if (IsRunningCommandlet() || !UToolsetRegistry::IsAvailable()) { return; }
+	if (IsRunningCommandlet() || !IsRegistryAvailable()) { return; }
 	if (!UToolsetRegistry::IsToolsetClassRegistered(UPerfSentinelAgentToolset::StaticClass()))
 	{
 		UToolsetRegistry::RegisterToolsetClass(UPerfSentinelAgentToolset::StaticClass());
@@ -105,7 +113,7 @@ UPerfSentinelInvestigationSkill::UPerfSentinelInvestigationSkill()
 
 void PerfSentinelAgentToolset::Register()
 {
-	if (UToolsetRegistry::IsAvailable()) { RegisterNow(); }
+	if (IsRegistryAvailable()) { RegisterNow(); }
 	else if (!DeferredRegistrationHandle.IsValid()) { DeferredRegistrationHandle = FCoreDelegates::GetOnPostEngineInit().AddStatic(&RegisterNow); }
 }
 
@@ -113,5 +121,5 @@ void PerfSentinelAgentToolset::Unregister()
 {
 	FCoreDelegates::GetOnPostEngineInit().Remove(DeferredRegistrationHandle);
 	DeferredRegistrationHandle.Reset();
-	if (UToolsetRegistry::IsAvailable()) { UToolsetRegistry::UnregisterToolsetClass(UPerfSentinelAgentToolset::StaticClass()); }
+	if (IsRegistryAvailable()) { UToolsetRegistry::UnregisterToolsetClass(UPerfSentinelAgentToolset::StaticClass()); }
 }

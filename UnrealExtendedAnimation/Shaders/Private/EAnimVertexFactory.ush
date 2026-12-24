@@ -1,0 +1,226 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "/Engine/Private/VertexFactoryCommon.ush"
+#include "/Engine/Private/LocalVertexFactoryCommon.ush"
+#include "/Plugin/UnrealExtendedAnimation/Private/EAnimMath.ush"
+
+StructuredBuffer<float4> EAnimBind;
+Texture2D<float4> EAnimPlayback;
+// A single SRV, named by the consuming pass to make cooked shader bindings auditable.
+#if SHADOW_DEPTH_SHADER
+	#if ONEPASS_POINTLIGHT_SHADOW
+		#define EAnimCurrent EAnimPointShadow
+	#elif VIRTUAL_SM_ENABLED
+		#define EAnimCurrent EAnimVirtualShadow
+	#else
+		#define EAnimCurrent EAnimShadow
+	#endif
+#elif EANIM_RASTER_PASS == 1
+	#define EAnimCurrent EAnimBasePass
+#elif EANIM_RASTER_PASS == 2
+	#define EAnimCurrent EAnimDepth
+#elif EANIM_RASTER_PASS == 3
+	#define EAnimCurrent EAnimVelocity
+#endif
+StructuredBuffer<float4> EAnimCurrent;
+StructuredBuffer<float4> EAnimPrevious;
+StructuredBuffer<float4> EAnimActors;
+StructuredBuffer<float4> EAnimPreviousActors;
+
+struct FVertexFactoryInput
+{
+	float4 BindPosition : ATTRIBUTE0;
+	float4 TangentSign : ATTRIBUTE1;
+	float4 NormalU : ATTRIBUTE2;
+	float4 DeltaV : ATTRIBUTE3;
+	float4 NormalDelta : ATTRIBUTE4;
+	float4 TangentDelta : ATTRIBUTE5;
+	float4 Joints : ATTRIBUTE6;
+	float4 Weights : ATTRIBUTE7;
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	VF_GPUSCENE_DECLARE_INPUT_BLOCK(13)
+#else
+	uint InstanceId : SV_InstanceID;
+#endif
+	uint VertexId : SV_VertexID;
+	VF_MOBILE_MULTI_VIEW_DECLARE_INPUT_BLOCK()
+};
+
+struct FVertexFactoryIntermediates
+{
+	FSceneDataIntermediates SceneData;
+	float3 Position;
+	float3x3 LocalBasis;
+	float3x3 WorldBasis;
+	float Sign;
+};
+
+uint EAnimActorRow(FVertexFactoryInput V)
+{
+#if VF_USE_PRIMITIVE_SCENE_DATA
+	// RelativeId remains the original slot after UE's GPU instance compaction.
+	FSceneDataIntermediates Data = VF_GPUSCENE_GET_INTERMEDIATES(V);
+	return 4u * Data.InstanceData.RelativeId;
+#elif INSTANCED_STEREO
+	return 4u * (IsInstancedStereo() ? V.InstanceId >> 1u : V.InstanceId);
+#else
+	return 4u * V.InstanceId;
+#endif
+}
+
+float4 EAnimReadPose(uint Row, bool Previous)
+{
+	return Previous ? EAnimPrevious[Row] : EAnimCurrent[Row];
+}
+
+float4 EAnimReadActor(uint Row, bool Previous)
+{
+	return Previous ? EAnimPreviousActors[Row] : EAnimActors[Row];
+}
+
+#include "/Plugin/UnrealExtendedAnimation/Private/EAnimSkinning.ush"
+
+float3 EAnimSkin(FVertexFactoryInput V, bool Previous, out float3x3 Basis, out float Sign)
+{
+	// An actor carries either zero for direct skinning or a one-based vertex
+	// address. Each view's previous sample can have made a different choice.
+	uint Actor = EAnimActorRow(V);
+	float4 Range = EAnimReadActor(Actor + 3u, Previous);
+	[branch] if (Range.w < 0)
+	{
+		uint X = V.VertexId * 3;
+		int3 A = int3(X, (uint)Range.x, 0);
+		int3 B = int3(X, (uint)Range.y, 0);
+		float4 P = lerp(EAnimPlayback.Load(A), EAnimPlayback.Load(B), Range.z);
+		float3 Tangent = lerp(EAnimPlayback.Load(A + int3(1,0,0)), EAnimPlayback.Load(B + int3(1,0,0)), Range.z).xyz;
+		float3 Normal = lerp(EAnimPlayback.Load(A + int3(2,0,0)), EAnimPlayback.Load(B + int3(2,0,0)), Range.z).xyz;
+		float4 Q = EAnimReadActor(Actor, Previous);
+		float3 Scale = EAnimReadActor(Actor + 2, Previous).xyz;
+		float3 N = normalize(EAnimRotate(Q, Normal / Scale));
+		float3 T = EAnimRotate(Q, Tangent * Scale);
+		T = normalize(T - N * dot(T,N));
+		Sign = P.w < 0 ? -1 : 1;
+		Basis = float3x3(T, cross(N,T) * Sign, N);
+		return EAnimReadActor(Actor + 1, Previous).xyz + EAnimRotate(Q, Scale * P.xyz);
+	}
+	uint First = (uint)Range.w;
+	[branch] if (First != 0u)
+	{
+		uint Row = 3u * (First - 1u + V.VertexId);
+		float4 Position = EAnimReadPose(Row, Previous);
+		float3 T = EAnimReadPose(Row + 1u, Previous).xyz;
+		float3 N = EAnimReadPose(Row + 2u, Previous).xyz;
+		Sign = Position.w;
+		Basis = float3x3(T, cross(N,T) * Sign, N);
+		return EAnimRelativeSurface(Range) ? EAnimReadActor(Actor + 1u, Previous).xyz + Position.xyz : Position.xyz;
+	}
+	return EAnimSkinDirect(V, Previous, false, Basis, Sign);
+}
+
+FVertexFactoryIntermediates GetVertexFactoryIntermediates(FVertexFactoryInput Input)
+{
+	FVertexFactoryIntermediates R;
+	R.SceneData = VF_GPUSCENE_GET_INTERMEDIATES(Input);
+	R.Position = EAnimSkin(Input, false, R.LocalBasis, R.Sign);
+	float3x3 M = DFToFloat3x3(R.SceneData.InstanceData.LocalToWorld);
+	float3 T = normalize(mul(R.LocalBasis[0], M));
+	float3 N = normalize(mul(R.LocalBasis[2] * R.SceneData.InstanceData.InvNonUniformScale.xyz *
+		R.SceneData.InstanceData.InvNonUniformScale.xyz, M));
+	R.Sign *= R.SceneData.InstanceData.DeterminantSign;
+	R.WorldBasis = float3x3(T, cross(N, T) * R.Sign, N);
+	return R;
+}
+
+float3 VertexFactoryGetInstanceSpacePosition(FVertexFactoryInput V, FVertexFactoryIntermediates I)
+{
+	return I.Position;
+}
+
+float3 VertexFactoryGetPreviousInstanceSpacePosition(FVertexFactoryInput V, FVertexFactoryIntermediates I)
+{
+	float3x3 Basis;
+	float Sign;
+	return EAnimSkin(V, true, Basis, Sign);
+}
+
+float4 VertexFactoryGetWorldPosition(FVertexFactoryInput V, FVertexFactoryIntermediates I)
+{
+	return TransformLocalToTranslatedWorld(I.Position, I.SceneData.InstanceData.LocalToWorld);
+}
+
+float4 VertexFactoryGetPreviousWorldPosition(FVertexFactoryInput V, FVertexFactoryIntermediates I)
+{
+	return TransformPreviousLocalPositionToTranslatedWorld(VertexFactoryGetPreviousInstanceSpacePosition(V, I),
+		I.SceneData.InstanceData.PrevLocalToWorld);
+}
+
+float4 VertexFactoryGetRasterizedWorldPosition(FVertexFactoryInput V, FVertexFactoryIntermediates I, float4 P) { return P; }
+float3 VertexFactoryGetPositionForVertexLighting(FVertexFactoryInput V, FVertexFactoryIntermediates I, float3 P) { return P; }
+float3 VertexFactoryGetWorldNormal(FVertexFactoryInput V, FVertexFactoryIntermediates I) { return I.WorldBasis[2]; }
+half3x3 VertexFactoryGetTangentToLocal(FVertexFactoryInput V, FVertexFactoryIntermediates I) { return (half3x3)I.LocalBasis; }
+
+FMaterialVertexParameters GetMaterialVertexParameters(FVertexFactoryInput V, FVertexFactoryIntermediates I,
+	float3 WorldPosition, half3x3 TangentToLocal, bool bIsPreviousFrame = false)
+{
+	FMaterialVertexParameters R = MakeInitializedMaterialVertexParameters();
+	R.SceneData = I.SceneData;
+	R.WorldPosition = WorldPosition;
+	R.PositionInstanceSpace = bIsPreviousFrame ? VertexFactoryGetPreviousInstanceSpacePosition(V, I) : I.Position;
+	R.PositionPrimitiveSpace = R.PositionInstanceSpace;
+	R.TangentToWorld = I.WorldBasis;
+	R.PreSkinnedNormal = V.NormalU.xyz;
+	R.PreSkinnedPosition = V.BindPosition.xyz;
+	R.VertexColor = 1;
+#if USES_WORLD_POSITION_OFFSET
+	R.bEvaluateWorldPositionOffset = true;
+#endif
+#if NUM_MATERIAL_TEXCOORDS_VERTEX
+	[unroll] for (int k = 0; k < NUM_MATERIAL_TEXCOORDS_VERTEX; ++k) R.TexCoords[k] = float2(V.NormalU.w, V.DeltaV.w);
+#endif
+	R.LWCData = MakeMaterialLWCData(R);
+	return R;
+}
+
+FVertexFactoryInterpolantsVSToPS VertexFactoryGetInterpolantsVSToPS(FVertexFactoryInput V,
+	FVertexFactoryIntermediates I, FMaterialVertexParameters Parameters)
+{
+	FVertexFactoryInterpolantsVSToPS R = (FVertexFactoryInterpolantsVSToPS)0;
+	SetPrimitiveId(R, I.SceneData.PrimitiveId);
+	SetTangents(R, I.WorldBasis[0], I.WorldBasis[2], I.Sign);
+	SetColor(R, Parameters.VertexColor);
+#if NUM_TEX_COORD_INTERPOLATORS
+	float2 UV[NUM_TEX_COORD_INTERPOLATORS];
+	GetMaterialCustomizedUVs(Parameters, UV);
+	GetCustomInterpolators(Parameters, UV);
+	[unroll] for (int k = 0; k < NUM_TEX_COORD_INTERPOLATORS; ++k) SetUV(R, k, UV[k]);
+#endif
+	return R;
+}
+
+FMaterialPixelParameters GetMaterialPixelParameters(FVertexFactoryInterpolantsVSToPS I, float4 SvPosition)
+{
+	FMaterialPixelParameters R = MakeInitializedMaterialPixelParameters();
+	R.PrimitiveId = GetPrimitiveId(I);
+	R.TangentToWorld = AssembleTangentToWorld(GetTangentToWorld0(I).xyz, GetTangentToWorld2(I));
+	R.UnMirrored = GetTangentToWorld2(I).w;
+	R.VertexColor = GetColor(I);
+	R.Particle.Color = 1;
+	R.TwoSidedSign = 1;
+#if USE_WORLDVERTEXNORMAL_CENTER_INTERPOLATION
+	R.WorldVertexNormal_Center = I.TangentToWorld2_Center.xyz;
+#endif
+#if NUM_TEX_COORD_INTERPOLATORS
+	[unroll] for (int k = 0; k < NUM_TEX_COORD_INTERPOLATORS; ++k) R.TexCoords[k] = GetUV(I, k);
+#endif
+	return R;
+}
+
+uint VertexFactoryGetPrimitiveId(FVertexFactoryInterpolantsVSToPS I) { return GetPrimitiveId(I); }
+
+float4 VertexFactoryGetTranslatedPrimitiveVolumeBounds(FVertexFactoryInterpolantsVSToPS I)
+{
+	FPrimitiveSceneData P = GetPrimitiveData(GetPrimitiveId(I));
+	return float4(DFFastToTranslatedWorld(P.ObjectWorldPosition, ResolvedView.PreViewTranslation), P.ObjectRadius);
+}
+
+#include "/Engine/Private/VertexFactoryDefaultInterface.ush"

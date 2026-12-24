@@ -4,10 +4,23 @@
 
 #include "Editor/UnrealEdEngine.h"
 #include "Misc/CoreDelegates.h"
+#include "Misc/EngineVersionComparison.h"
 #include "Placement/EGPlacementComponentVisualizers.h"
 #include "UnrealEdGlobals.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Spatial/EGPlacementAnchorComponent.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Spatial/EGPlacementRegionComponent.h"
+
+namespace
+{
+	FSimpleMulticastDelegate& GetPostEngineInitDelegate()
+	{
+#if UE_VERSION_NEWER_THAN_OR_EQUAL(5, 8, 0)
+		return FCoreDelegates::GetOnPostEngineInit();
+#else
+		return FCoreDelegates::OnPostEngineInit;
+#endif
+	}
+}
 
 void FUnrealExtendedGameplayEditorModule::StartupModule()
 {
@@ -17,13 +30,13 @@ void FUnrealExtendedGameplayEditorModule::StartupModule()
 	}
 	else
 	{
-		PostEngineInitHandle = FCoreDelegates::OnPostEngineInit.AddRaw(this, &FUnrealExtendedGameplayEditorModule::RegisterVisualizers);
+		PostEngineInitHandle = GetPostEngineInitDelegate().AddRaw(this, &FUnrealExtendedGameplayEditorModule::RegisterVisualizers);
 	}
 }
 
 void FUnrealExtendedGameplayEditorModule::ShutdownModule()
 {
-	FCoreDelegates::OnPostEngineInit.Remove(PostEngineInitHandle);
+	GetPostEngineInitDelegate().Remove(PostEngineInitHandle);
 	if (GUnrealEd)
 	{
 		for (const FName& Name : RegisteredVisualizers)

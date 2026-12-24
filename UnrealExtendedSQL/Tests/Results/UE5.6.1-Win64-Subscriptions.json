@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-23",
+  "engine": "5.6.1-44394996+++UE5+Release-5.6",
+  "platform": "Win64",
+  "host": "ESQLProbe in a disposable project with synthetic data",
+  "editor": {
+    "target": "Development, NullRHI",
+    "passed": 50,
+    "failed": 0,
+    "warnings": 0,
+    "skipped": 0,
+    "feature_tests": [
+      {
+        "fullTestPath": "UnrealExtendedSQL.Assets.Resolve",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.BlueprintFeatures",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Editor.CookPackages",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Execution.HistoryGroup",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.ChangeHistory",
+        "state": "Success"
+      },
+      {
+        "fullTestPath": "UnrealExtendedSQL.Session.Subscriptions",
+        "state": "Success"
+      }
+    ]
+  },
+  "shipping": {
+    "passed": true,
+    "shipping_build": true,
+    "sql_only_class_reference": true,
+    "sql_only_class_resolved": true,
+    "purchase_passed": true,
+    "resume_passed": true,
+    "restored": true,
+    "live": {
+      "passed": true,
+      "compared_reads": 25,
+      "commands": 24,
+      "table_calls": 17,
+      "row_calls": 13,
+      "list_calls": 9,
+      "revision": 21
+    }
+  },
+  "scope": [
+    "The cooker registered BP_Receipt from a SQL class column. The packaged probe requested it through PreloadColumn after closing the session and checked the resolved class and scope cache.",
+    "The Blueprint graph test compiles the nodes in a transient graph. Separate runtime tests exercise the subscriptions, cancellation and history.",
+    "Single-machine verification. No rendered UI, other platforms, or overnight qualification."
+  ]
+}

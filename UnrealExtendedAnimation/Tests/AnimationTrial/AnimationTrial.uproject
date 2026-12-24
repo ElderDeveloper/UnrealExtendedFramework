@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Modules": [
+		{ "Name": "AnimationTrial", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "TrialAuthor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "UnrealExtendedFoundation", "Enabled": true },
+		{ "Name": "UnrealExtendedAnimation", "Enabled": true }
+	]
+}

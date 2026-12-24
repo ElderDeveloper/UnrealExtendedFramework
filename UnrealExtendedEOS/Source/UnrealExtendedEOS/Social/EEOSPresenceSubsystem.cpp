@@ -25,6 +25,8 @@ void UEEOSPresenceSubsystem::Deinitialize()
 	const auto Retired = MoveTemp(PendingWrites); PendingWrites.Empty();
 	for (const auto& Request : Retired) RetireQueuedPresence(Request, TEXT("Shutdown retired queued presence intent."));
 	bPresenceInFlight = false; ActivePresenceRequest = 0; ActivePresenceInterface = nullptr; PresenceLease.Reset();
+	ObservedPresenceContext = FEEOSRequestContext{};
+	ActivePresenceContext = FEEOSRequestContext{};
 	CachedLocalPresence = FEEOSPresenceInfo(); CachedStatusText.Empty(); CachedRichText.Empty(); CachedPresenceProperties.Empty();
 	Super::Deinitialize();
 }

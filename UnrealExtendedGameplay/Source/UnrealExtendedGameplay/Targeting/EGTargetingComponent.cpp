@@ -96,7 +96,7 @@ void UEGTargetingComponent::EnableDisableTargeting()
 		if (UEFTraceLibrary::ExtendedSphereTraceMulti(GetWorld(),TargetActorSearchSphere))
 		{
 			TArray<AActor*> HitActorArray;
-			for (const auto hit : TargetActorSearchSphere.HitResults)
+			for (const auto& hit : TargetActorSearchSphere.HitResults)
 			{
 				GEngine->AddOnScreenDebugMessage(-1,2.f,FColor::Green,hit.GetActor()->GetName());
 				HitActorArray.Add(hit.GetActor());

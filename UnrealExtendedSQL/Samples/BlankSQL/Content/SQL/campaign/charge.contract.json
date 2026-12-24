@@ -1,0 +1,2 @@
+{"version":1,"mode":"write","id":"charge","expect_rows":[1],"refused_as":["insufficient_credits"],
+ "parameters":[{"id":"price","name":"amount","type":"int64"}]}

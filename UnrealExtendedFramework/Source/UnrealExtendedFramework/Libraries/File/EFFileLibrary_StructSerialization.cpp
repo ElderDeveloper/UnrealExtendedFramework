@@ -59,7 +59,7 @@ TSharedRef<FJsonValue> UEFFileLibrary::JsonValueToAnyStruct(FProperty* Property,
 			UE_LOG(LogTemp, Warning,
 			       TEXT(
 				       "JsonValueToAnyStruct: error while converting JsonValue to array, type %i is invalid with array property, returning empty array"
-			       ), Value->Type);
+			       ), static_cast<int32>(Value->Type));
 		}
 		return MakeShareable(new FJsonValueArray(OutArray));
 	}
@@ -80,7 +80,7 @@ TSharedRef<FJsonValue> UEFFileLibrary::JsonValueToAnyStruct(FProperty* Property,
 			UE_LOG(LogTemp, Warning,
 			       TEXT(
 				       "JsonValueToAnyStruct: error while converting JsonValue to set, type %i is invalid with set property, returning empty set"
-			       ), Value->Type);
+			       ), static_cast<int32>(Value->Type));
 		}
 		return MakeShareable(new FJsonValueArray(OutSet));
 	}
@@ -104,7 +104,7 @@ TSharedRef<FJsonValue> UEFFileLibrary::JsonValueToAnyStruct(FProperty* Property,
 			UE_LOG(LogTemp, Warning,
 			       TEXT(
 				       "JsonValueToAnyStruct: error while converting JsonValue to map, type %i is invalid with map property, returning empty object"
-			       ), Value->Type);
+			       ), static_cast<int32>(Value->Type));
 		}
 		return MakeShareable(new FJsonValueObject(OutMap));
 	}
@@ -140,7 +140,7 @@ TSharedRef<FJsonValue> UEFFileLibrary::JsonValueToAnyStruct(FProperty* Property,
 			UE_LOG(LogTemp, Warning,
 			       TEXT(
 				       "JsonValueToAnyStruct: error while converting JsonValue to struct, type %i is invalid with struct property, returning empty object"
-			       ), Value->Type);
+			       ), static_cast<int32>(Value->Type));
 		}
 		return MakeShareable(new FJsonValueObject(OutObject));
 	}
@@ -181,7 +181,7 @@ TSharedRef<FJsonValue> UEFFileLibrary::JsonValueToAnyStruct(FProperty* Property,
 			UE_LOG(LogTemp, Warning,
 			       TEXT(
 				       "JsonValueToAnyStruct: error while converting JsonValue to object, type %i is invalid with object property, returning empty object"
-			       ), Value->Type);
+			       ), static_cast<int32>(Value->Type));
 		}
 		return MakeShareable(new FJsonValueNull());
 	}
@@ -592,7 +592,7 @@ FString UEFFileLibrary::AnyStructToXmlValue(FProperty* Property, TSharedPtr<FJso
 			else
 			{
 				UE_LOG(LogTemp, Warning, TEXT("AnyStructToXmlString : Error property %s type %i error"),
-				       *objectProperty->GetAuthoredName(), Value->Type);
+				       *objectProperty->GetAuthoredName(), static_cast<int32>(Value->Type));
 			}
 		}
 		else if (Value->Type == EJson::Object)

@@ -96,6 +96,47 @@ bool FEFJsonParseReadTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Unreal frees nested JSON recursively. Without a limit a text from a save or another player parses and then ends the process.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFJsonNestingTest, "ExtendedFoundation.Json.Nesting",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFJsonNestingTest::RunTest(const FString& Parameters)
+{
+	auto Nested = [](const int32 Levels, const bool bObjects)
+	{
+		FString Text;
+		for (int32 Level = 0; Level < Levels; ++Level) Text += bObjects ? TEXT("{\"a\":") : TEXT("[");
+		Text += TEXT("1");
+		for (int32 Level = 0; Level < Levels; ++Level) Text += bObjects ? TEXT("}") : TEXT("]");
+		return Text;
+	};
+
+	FEFJsonValue Value;
+	for (const bool bObjects : { false, true })
+	{
+		const TCHAR* Kind = bObjects ? TEXT("objects") : TEXT("arrays");
+		TestTrue(FString::Printf(TEXT("128 nested %s parse"), Kind), UEFJsonLibrary::ParseJsonValue(Nested(128, bObjects), Value) && Value.IsValid());
+		TestFalse(FString::Printf(TEXT("129 nested %s are refused"), Kind), UEFJsonLibrary::ParseJsonValue(Nested(129, bObjects), Value));
+		TestFalse(FString::Printf(TEXT("Refused %s leave an empty handle"), Kind), Value.IsValid());
+	}
+	FEFJsonObject Object;
+	TestTrue(TEXT("An object of 128 levels parses"), UEFJsonLibrary::ParseJsonObject(Nested(128, true), Object) && Object.IsValid());
+	TestFalse(TEXT("An object of 129 levels is refused"), UEFJsonLibrary::ParseJsonObject(Nested(129, true), Object));
+	TestFalse(TEXT("A refused object leaves an empty handle"), Object.IsValid());
+
+	// Width is not depth, and brackets inside a string are text.
+	FString Wide = TEXT("[[]");
+	for (int32 Index = 0; Index < 1000; ++Index) Wide += TEXT(",[{}]");
+	TestTrue(TEXT("A thousand neighbours parse"), UEFJsonLibrary::ParseJsonValue(Wide + TEXT("]"), Value));
+	const FString Brackets = FString::ChrN(500, TEXT('[')) + FString::ChrN(500, TEXT('{'));
+	TestTrue(TEXT("Brackets inside a string do not count"), UEFJsonLibrary::ParseJsonObject(TEXT("{\"a\":\"") + Brackets + TEXT("\"}"), Object));
+	TestTrue(TEXT("Brackets inside a key do not count"), UEFJsonLibrary::ParseJsonObject(TEXT("{\"") + Brackets + TEXT("\":1}"), Object));
+	TestTrue(TEXT("An escaped quote does not end the string"), UEFJsonLibrary::ParseJsonObject(TEXT("{\"a\":\"\\\"") + Brackets + TEXT("\"}"), Object));
+	TestFalse(TEXT("An escaped backslash does not hide the brackets behind its string"),
+		UEFJsonLibrary::ParseJsonObject(TEXT("{\"a\":\"\\\\\",\"b\":") + Nested(128, false) + TEXT("}"), Object));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFJsonWriteTest, "ExtendedFoundation.Json.WriteAndRoundTrip",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

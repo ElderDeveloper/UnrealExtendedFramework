@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Description": "Independent Extended SQL acceptance host",
+	"Modules": [
+		{ "Name": "ESQLProbe", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "ESQLProbeEditor", "Type": "Editor", "LoadingPhase": "Default" },
+		{ "Name": "ESQLExampleExtensions", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+	],
+	"Plugins": [
+		{ "Name": "Iris", "Enabled": true },
+		{ "Name": "UnrealExtendedSQL", "Enabled": true }
+	]
+}

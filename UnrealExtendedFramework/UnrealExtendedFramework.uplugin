@@ -54,7 +54,10 @@
 		{
 			"Name": "FSR",
 			"Enabled": true,
-			"Optional": true
+			"Optional": true,
+			"PlatformAllowList": [
+				"Win64"
+			]
 		},
 		{
 			"Name": "EnhancedInput",
@@ -62,6 +65,11 @@
 		},
 		{
 			"Name": "VoiceChat",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "Cascade",
 			"Enabled": true,
 			"Optional": true
 		}

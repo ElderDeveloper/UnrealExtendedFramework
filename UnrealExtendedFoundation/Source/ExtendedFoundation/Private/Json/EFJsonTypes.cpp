@@ -156,7 +156,7 @@ TSharedPtr<FJsonObject> EFJson::DeepCopyObject(const TSharedPtr<FJsonObject>& Ob
 	}
 
 	TSharedPtr<FJsonObject> Copy = MakeShared<FJsonObject>();
-	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Object->Values)
+	for (const auto& Pair : Object->Values)
 	{
 		Copy->SetField(Pair.Key, Pair.Value.IsValid() ? DeepCopyValue(Pair.Value) : TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>()));
 	}
@@ -240,9 +240,56 @@ bool EFJson::ResolvePath(const TSharedPtr<FJsonObject>& Root, const FString& Pat
 	return true;
 }
 
+bool EFJson::IsShallow(FStringView Text)
+{
+	// Every level takes at least one character.
+	if (Text.Len() <= MaxNesting)
+	{
+		return true;
+	}
+
+	const TCHAR* const Data = Text.GetData();
+	const int32 Length = Text.Len();
+	int32 Depth = 0;
+	bool bQuoted = false;
+	for (int32 Index = 0; Index < Length; ++Index)
+	{
+		switch (Data[Index])
+		{
+		case TEXT('"'):
+			bQuoted = !bQuoted;
+			break;
+		case TEXT('\\'):
+			// An escaped quote does not end its string.
+			Index += bQuoted ? 1 : 0;
+			break;
+		case TEXT('['):
+		case TEXT('{'):
+		case TEXT('('):
+			if (!bQuoted && ++Depth > MaxNesting)
+			{
+				return false;
+			}
+			break;
+		case TEXT(']'):
+		case TEXT('}'):
+		case TEXT(')'):
+			Depth -= bQuoted ? 0 : 1;
+			break;
+		default:
+			break;
+		}
+	}
+	return true;
+}
+
 bool EFJson::ParseObject(const FString& JsonText, TSharedPtr<FJsonObject>& OutObject)
 {
 	OutObject.Reset();
+	if (!IsShallow(JsonText))
+	{
+		return false;
+	}
 
 	TSharedPtr<FJsonObject> Parsed;
 	const TSharedRef<TJsonReader<TCHAR>> Reader = TJsonReaderFactory<TCHAR>::Create(JsonText);
@@ -273,6 +320,10 @@ bool EFJson::ParseValue(const FString& JsonText, TSharedPtr<FJsonValue>& OutValu
 
 	if (Trimmed.StartsWith(TEXT("[")))
 	{
+		if (!IsShallow(Trimmed))
+		{
+			return false;
+		}
 		TArray<TSharedPtr<FJsonValue>> Array;
 		const TSharedRef<TJsonReader<TCHAR>> Reader = TJsonReaderFactory<TCHAR>::Create(Trimmed);
 		if (!FJsonSerializer::Deserialize(Reader, Array))

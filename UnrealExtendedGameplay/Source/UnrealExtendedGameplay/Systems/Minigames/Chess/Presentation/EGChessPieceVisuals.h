@@ -316,7 +316,13 @@ private:
 	 * are only read for their grip offsets; bWithClearance off plans over an empty board.
 	 */
 	void BuildHandPlan(FHandPlan& Out, const TArray<FHandTrip>& Trips, int32 CaptureTrips, const FEGChessMoveTiming& Timing, bool bWithClearance,
-		const FHandStart& From = FHandStart()) const;
+		const FHandStart& From) const;
+	// An overload, not a default argument: clang refuses FHandStart() as a default argument inside the class
+	// that nests it, because its member initializers are not parsed until the class is complete.
+	void BuildHandPlan(FHandPlan& Out, const TArray<FHandTrip>& Trips, int32 CaptureTrips, const FEGChessMoveTiming& Timing, bool bWithClearance) const
+	{
+		BuildHandPlan(Out, Trips, CaptureTrips, Timing, bWithClearance, FHandStart());
+	}
 	void TickHand(double Now);
 	/** The planned grip point at Time, with the reach and grip weights. */
 	void EvaluateHandPath(const FHandPlan& Plan, float Time, FVector& OutLocation, float& OutReach, float& OutGrip) const;

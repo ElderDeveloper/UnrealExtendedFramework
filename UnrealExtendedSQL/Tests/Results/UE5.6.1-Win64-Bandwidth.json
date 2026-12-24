@@ -1,0 +1,711 @@
+{
+  "date": "2026-12-22",
+  "target": "Win64, UE 5.6.1, Development Editor, non-unity, Entry, D3D12 offscreen for templates",
+  "protocol": 2,
+  "workload": "One in-process guest on medium and large. After joining, increment stock amounts for zone 0 slots 0 through 199 in each of ten transactions. Check every key, mask and value on every delivery, then reopen the host database. Small uses an in-memory world with replication off.",
+  "accounting": {
+    "budget": "Each delta must use less than 8000 bytes including all replies, charged at one batch per second even on longer intervals.",
+    "includes": "SQL fragments with their 29-byte headers, one 21-byte receipt per fragment and one 21-byte applied confirmation per transaction.",
+    "excludes": "Initial join counted separately. No RPC framing, packet headers, resends, commands or other game traffic.",
+    "timing": "Wait at least one second after each confirmation. Average uses elapsed time from baseline confirmation through the last update. Peak uses the largest complete update in a one-second window.",
+    "prior_single_update": {
+      "source": "UE5.6.1-Win64-M07-Templates.json",
+      "protocol": 1,
+      "guest_bytes": 10978,
+      "ack_bytes": 147,
+      "two_way_bytes": 11125,
+      "baseline_two_way_bytes": 14825
+    },
+    "reduction_percent": 79.45
+  },
+  "generator_sqlite": "3.49.1",
+  "samples_per_series": 100,
+  "render_request": "1280x720 offscreen",
+  "templates": {
+    "small": {
+      "rows_per_table": 1000,
+      "catalog_bytes": 266240,
+      "world_initial_bytes": 45056,
+      "longest_json_chars": 3106,
+      "size": "small",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": true,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2318950400,
+      "guests_measured": 0,
+      "process_peak_bytes": 2360451072,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 1753.3,
+          "p95": 3269.8,
+          "p99": 4004.3
+        },
+        "cold": {
+          "p50": 305.1,
+          "p95": 10315.7,
+          "p99": 20778.4
+        },
+        "warm": {
+          "p50": 189.7,
+          "p95": 10623.2,
+          "p99": 19613.7
+        },
+        "indexed": {
+          "p50": 127.6,
+          "p95": 17013.3,
+          "p99": 36070.7
+        },
+        "scan": {
+          "p50": 173.3,
+          "p95": 8454.4,
+          "p99": 20588.1
+        },
+        "single": {
+          "p50": 151.9,
+          "p95": 6149.9,
+          "p99": 31386.4
+        },
+        "batch_16": {
+          "p50": 220,
+          "p95": 9312.5,
+          "p99": 21031.4
+        },
+        "game_thread": {
+          "p50": 34.999,
+          "p95": 59.497,
+          "p99": 72.8
+        },
+        "frame_interval": {
+          "p50": 21856.8,
+          "p95": 306975.1,
+          "p99": 553097.9
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 40,
+        "scan": 3021,
+        "single": 25,
+        "batch_16": 400
+      }
+    },
+    "medium": {
+      "rows_per_table": 100000,
+      "catalog_bytes": 25673728,
+      "world_initial_bytes": 2842624,
+      "longest_json_chars": 3108,
+      "size": "medium",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2292158464,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2674872320,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 47678.4,
+          "p95": 62193.6,
+          "p99": 64583.6
+        },
+        "cold": {
+          "p50": 186.4,
+          "p95": 2411.1,
+          "p99": 4413.8
+        },
+        "warm": {
+          "p50": 54.9,
+          "p95": 754.9,
+          "p99": 2639.3
+        },
+        "indexed": {
+          "p50": 79.4,
+          "p95": 632.8,
+          "p99": 796.6
+        },
+        "scan": {
+          "p50": 5039.4,
+          "p95": 13000,
+          "p99": 23477.1
+        },
+        "single": {
+          "p50": 6332.7,
+          "p95": 14120.5,
+          "p99": 20505.3
+        },
+        "batch_16": {
+          "p50": 429.1,
+          "p95": 2879.2,
+          "p99": 3217.9
+        },
+        "game_thread": {
+          "p50": 29.199,
+          "p95": 49.2,
+          "p99": 66.4
+        },
+        "frame_interval": {
+          "p50": 12239.4,
+          "p95": 42059.701,
+          "p99": 53651.702
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 3010,
+        "scan": 301011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.211465,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2238.66,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.0265833996236324,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.0092141032218933,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.0275584980845451,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.0390598997473717,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.0307589992880821,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.011742502450943,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0195834003388882,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.0163639970123768,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0165654011070728,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.0140345022082329,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    },
+    "large": {
+      "rows_per_table": 1000000,
+      "catalog_bytes": 256655360,
+      "world_initial_bytes": 30621696,
+      "longest_json_chars": 3109,
+      "size": "large",
+      "engine": "5.6.1-44394996+++UE5+Release-5.6",
+      "platform": "WindowsEditor",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11900K @ 3.50GHz",
+      "gpu": "NVIDIA GeForce RTX 3080 Laptop GPU",
+      "editor_build": true,
+      "shipping_build": false,
+      "null_rhi": false,
+      "memory_world": false,
+      "ram_bytes": 137299812352,
+      "process_before_bytes": 2173714432,
+      "guests_measured": 1,
+      "baseline_guest_bytes": 3159,
+      "baseline_ack_bytes": 63,
+      "baseline_fragments": 2,
+      "changes_200_guest_bytes": 2223,
+      "changes_200_ack_bytes": 63,
+      "changes_200_fragments": 2,
+      "process_peak_bytes": 2500538368,
+      "completed_frame_reads": 110,
+      "microseconds": {
+        "open": {
+          "p50": 435871,
+          "p95": 506137.7,
+          "p99": 537597.6
+        },
+        "cold": {
+          "p50": 161,
+          "p95": 3425.7,
+          "p99": 6456.5
+        },
+        "warm": {
+          "p50": 54.9,
+          "p95": 2850.4,
+          "p99": 5987.8
+        },
+        "indexed": {
+          "p50": 439.2,
+          "p95": 1057.7,
+          "p99": 5083.9
+        },
+        "scan": {
+          "p50": 47715.4,
+          "p95": 111239.6,
+          "p99": 990299.2
+        },
+        "single": {
+          "p50": 6508.6,
+          "p95": 19022.9,
+          "p99": 44551.8
+        },
+        "batch_16": {
+          "p50": 361.6,
+          "p95": 2268.5,
+          "p99": 2995.1
+        },
+        "game_thread": {
+          "p50": 25.801,
+          "p95": 41.701,
+          "p99": 48.198
+        },
+        "frame_interval": {
+          "p50": 6276.201,
+          "p95": 16797.602,
+          "p99": 23477.8
+        }
+      },
+      "max_steps": {
+        "cold": 23,
+        "warm": 23,
+        "indexed": 30010,
+        "scan": 3010011,
+        "single": 25,
+        "batch_16": 400
+      },
+      "bandwidth": {
+        "budget_bytes_per_second": 8000,
+        "rows_per_update": 200,
+        "baseline_two_way_bytes": 3222,
+        "updates": 10,
+        "elapsed_seconds": 10.230183,
+        "guest_bytes": 22230,
+        "ack_bytes": 630,
+        "two_way_bytes": 22860,
+        "average_bytes_per_second": 2234.564,
+        "peak_bytes_per_second": 2286,
+        "samples": [
+          {
+            "update": 1,
+            "interval_seconds": 1.0134732015430927,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 2,
+            "interval_seconds": 1.0109502971172333,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 3,
+            "interval_seconds": 1.0116978026926517,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 4,
+            "interval_seconds": 1.012475997209549,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 5,
+            "interval_seconds": 1.0389025025069714,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 6,
+            "interval_seconds": 1.0115342997014523,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 7,
+            "interval_seconds": 1.0416393987834454,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 8,
+            "interval_seconds": 1.011938702315092,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 9,
+            "interval_seconds": 1.0579886995255947,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          },
+          {
+            "update": 10,
+            "interval_seconds": 1.019582498818636,
+            "guest_bytes": 2223,
+            "ack_bytes": 63,
+            "fragments": 2,
+            "two_way_bytes": 2286
+          }
+        ]
+      }
+    }
+  },
+  "probe_sources_sha256": {
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLStream.cpp": "552a3e06a2f10e5ce87db1d23881ef85cfe766c07b93a7cc38ea4e4269a5065d",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/ESQLChannel.cpp": "451b7014b34f8c068182e7b5da47af8614897b4b67e5f4fb58a601ad291e5463",
+    "UnrealExtendedSQLNet/Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp": "3c42a7b5ff8a5cb4e549a3171fd7b4cbc7a6731222ad97c2816fb217ff523de9",
+    "UnrealExtendedSQL/Tests/Host/Source/ESQLProbe/Private/ESQLBenchmark.cpp": "942baab1079735dcdf00a00fe16cdc4502e82efb85780d288110dade636fd7bd",
+    "UnrealExtendedSQL/Tests/TemplateProbe.py": "67058abb789d2bd6cad6964645a36b30d22685dd90599b71849f684e4ffe887d",
+    "UnrealExtendedSQL/Tests/test_template_probe.py": "a651cf32cda1cd0cc358012c7339f190a8464b3660466b208f5ac3cac99b619b",
+    "UnrealExtendedSQL/Tests/NetworkProbe.py": "fc5f07c48624f71034fcb8c9b8aecfd90b843041b17b0818c911dd82ff772f2c"
+  },
+  "verification": {
+    "native": {
+      "suite": "UnrealExtendedSQL",
+      "exit_code": 0,
+      "passed": 34,
+      "failed": 0,
+      "with_warnings": 0,
+      "not_run": 0,
+      "network_tests": [
+        "UnrealExtendedSQL.Network.Authority",
+        "UnrealExtendedSQL.Network.CompactRows",
+        "UnrealExtendedSQL.Network.MalformedRows",
+        "UnrealExtendedSQL.Network.Replica",
+        "UnrealExtendedSQL.Network.Resume",
+        "UnrealExtendedSQL.Network.Stream"
+      ],
+      "startup": "Two known Condition failed messages before automation discovery. The exported suite and exit status both passed."
+    },
+    "template_verifier": [
+      {
+        "python": "3.13.3",
+        "sqlite": "3.49.1",
+        "passed": 7,
+        "failed": 0
+      },
+      {
+        "python": "3.11.8",
+        "sqlite": "3.43.1",
+        "passed": 7,
+        "failed": 0
+      }
+    ],
+    "loopback_scope": "Separate two-client scenarios under 5% packet loss and 60 ms delay. Server bytes are SQL fragments across both guests including headers. These counters exclude replies, Unreal framing and retransmissions. Lag excludes map travel.",
+    "loopback": {
+      "passed": true,
+      "cases": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "port": 50086,
+          "passed": true,
+          "seconds": 37.82,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 449.36250150203705,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "listen",
+          "iris": true,
+          "port": 57682,
+          "passed": true,
+          "seconds": 33.209,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "listen",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 323.904599994421,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": false,
+          "port": 55077,
+          "passed": true,
+          "seconds": 51.923,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": false,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 297.91679978370667,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": false,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "port": 59774,
+          "passed": true,
+          "seconds": 71.784,
+          "server": {
+            "passed": true,
+            "error": "",
+            "role": "dedicated",
+            "iris": true,
+            "bytes": 25312,
+            "channels": 4,
+            "peak_bytes": 12385,
+            "peak_messages": 7,
+            "lag_ms": 819.5919990539551,
+            "hidden_bytes": 0,
+            "join_write": true,
+            "loss_percent": 5,
+            "delay_ms": 60
+          },
+          "clients": [
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12677,
+              "channels": 2,
+              "player": "ada",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 2,
+              "overlapping_reads": 2
+            },
+            {
+              "passed": true,
+              "error": "",
+              "role": "client",
+              "iris": true,
+              "bytes": 12635,
+              "channels": 2,
+              "player": "bo",
+              "batches": 6,
+              "stage": 4,
+              "buy_replies": 0,
+              "overlapping_reads": 2
+            }
+          ]
+        }
+      ]
+    },
+    "server_scale": {
+      "passed": true,
+      "step": "complete",
+      "dedicated_server": true,
+      "simulated_guests": 64,
+      "guest_commands": 64,
+      "wrong_world_refused": true,
+      "parallel_world_writes": 2,
+      "worlds_reopened": 3,
+      "replica_rows_checked": 8192,
+      "payload_bytes": 139904
+    }
+  }
+}

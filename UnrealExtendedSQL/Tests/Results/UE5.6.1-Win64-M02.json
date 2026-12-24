@@ -1,0 +1,276 @@
+{
+  "milestone": "02 · First game and source control",
+  "version": "0.2.0",
+  "engine": "UE 5.6.1-44394996",
+  "platform": "Win64",
+  "scope": "Independent ESQLProbe test host with generated data, Editor Development and Shipping, NullRHI",
+  "native_report_time": "2026.12.22-12.08.57",
+  "sources_checked_per_project": 70,
+  "automation": [
+    {
+      "fullTestPath": "UnrealExtendedSQL.Contracts.CheckedSnapshot",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Contracts.TypedRead",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Editor.ExternalHandoff",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Editor.GridAndExchange",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Execution.Contracts",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.PIE.Isolation",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Session.ProfileAndLifecycle",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Session.Snapshots",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Storage.Connection",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Storage.Ownership",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    },
+    {
+      "fullTestPath": "UnrealExtendedSQL.Storage.Recovery",
+      "state": "Success",
+      "errors": 0,
+      "warnings": 0
+    }
+  ],
+  "authoring_suites": [
+    {
+      "python": "3.11.8",
+      "passed": true,
+      "count": 12,
+      "sqlite": "3.43.1"
+    },
+    {
+      "python": "3.13.3",
+      "passed": true,
+      "count": 12,
+      "sqlite": "3.49.1"
+    }
+  ],
+  "authoring_cases": [
+    "test_ambiguous_key_rename_blocks_publication",
+    "test_busy_wal_and_verified_candidate",
+    "test_composite_key_typed_exchange",
+    "test_draft_conflict_and_missing_base",
+    "test_draft_handoff_external_edit_checkout_revalidation",
+    "test_exit_after_every_replacement",
+    "test_field_conflicts_delete_insert_and_incompatible_schema",
+    "test_hot_journal_private_rollback",
+    "test_invalid_manifests_scripts_query_contracts_and_index",
+    "test_mid_publication_mutation_blocks_base_and_retains_recovery",
+    "test_rebuild_is_deterministic_and_never_exports_world_rows",
+    "test_unknown_hash_and_missing_stage_stop_every_replacement"
+  ],
+  "source_revision": "26e98ae010dca596b493b383e9f2213fc1aa29b505d01c556d50e7f54bf02f7f",
+  "editor_buy": {
+    "passed": true,
+    "failure": "",
+    "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+    "restored": false,
+    "compared_reads": 2,
+    "credits": 25,
+    "accepted": 1,
+    "refused": 1,
+    "missions": [
+      {
+        "mission_id": "beacon",
+        "title": "Light the beacon",
+        "credits_int64": "120"
+      },
+      {
+        "mission_id": "relay",
+        "title": "Repair the relay",
+        "credits_int64": "80"
+      }
+    ]
+  },
+  "editor_resume": {
+    "passed": true,
+    "failure": "",
+    "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+    "restored": true,
+    "compared_reads": 2,
+    "credits": 25,
+    "accepted": 0,
+    "refused": 0,
+    "missions": [
+      {
+        "mission_id": "beacon",
+        "title": "Light the beacon",
+        "credits_int64": "120"
+      },
+      {
+        "mission_id": "relay",
+        "title": "Repair the relay",
+        "credits_int64": "80"
+      }
+    ]
+  },
+  "shipping": [
+    {
+      "host": "Host",
+      "blueprint_compiled": true,
+      "uat_success": true,
+      "shipping_exe_sha256": "b4e563ab0e90980096f38ff249a7257a8952e2f1ff78218b96e2072b01aaa79e",
+      "pak_sha256": "8d0c2eb5911202443e5e9622b2cff0b2500346ae91d638f19e5b9a1cb1e2af88",
+      "buy": {
+        "passed": true,
+        "failure": "",
+        "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+        "restored": false,
+        "compared_reads": 2,
+        "credits": 25,
+        "accepted": 1,
+        "refused": 1,
+        "missions": [
+          {
+            "mission_id": "beacon",
+            "title": "Light the beacon",
+            "credits_int64": "120"
+          },
+          {
+            "mission_id": "relay",
+            "title": "Repair the relay",
+            "credits_int64": "80"
+          }
+        ]
+      },
+      "resume": {
+        "passed": true,
+        "failure": "",
+        "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+        "restored": true,
+        "compared_reads": 2,
+        "credits": 25,
+        "accepted": 0,
+        "refused": 0,
+        "missions": [
+          {
+            "mission_id": "beacon",
+            "title": "Light the beacon",
+            "credits_int64": "120"
+          },
+          {
+            "mission_id": "relay",
+            "title": "Repair the relay",
+            "credits_int64": "80"
+          }
+        ]
+      }
+    },
+    {
+      "host": "Second",
+      "blueprint_compiled": true,
+      "uat_success": true,
+      "shipping_exe_sha256": "3a8b36f2b8f64f5caf1fa0fd1fea5cb4dba1c690c01bd31cb92924f48a3392f4",
+      "pak_sha256": "9fd00fb049373f11278587b79fdf2fd823df47291dd8698d9971905fc6f746cf",
+      "buy": {
+        "passed": true,
+        "failure": "",
+        "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+        "restored": false,
+        "compared_reads": 2,
+        "credits": 25,
+        "accepted": 1,
+        "refused": 1,
+        "missions": [
+          {
+            "mission_id": "beacon",
+            "title": "Light the beacon",
+            "credits_int64": "120"
+          },
+          {
+            "mission_id": "relay",
+            "title": "Repair the relay",
+            "credits_int64": "80"
+          }
+        ]
+      },
+      "resume": {
+        "passed": true,
+        "failure": "",
+        "blueprint": "/Game/Probe/BP_Expedition.BP_Expedition_C",
+        "restored": true,
+        "compared_reads": 2,
+        "credits": 25,
+        "accepted": 0,
+        "refused": 0,
+        "missions": [
+          {
+            "mission_id": "beacon",
+            "title": "Light the beacon",
+            "credits_int64": "120"
+          },
+          {
+            "mission_id": "relay",
+            "title": "Repair the relay",
+            "credits_int64": "80"
+          }
+        ]
+      }
+    }
+  ],
+  "checkout": {
+    "passed": true,
+    "tree": "4b3084ad5703337f001b43edf1036a504be1afe5",
+    "tracked_files": 170,
+    "typed_rows": 2,
+    "digest": "49bf64ae5e49067f1d32f8c5aada427aa28ee8f0ac85cbada1cc6f0002e5514f",
+    "source_diff_bytes": 0,
+    "exports": 2,
+    "clean_repeat": true,
+    "missing_stage_refused": true,
+    "verified_snapshots": 2,
+    "catalog_sha256": "b3ae53b711ddc6af0a2ce80e44ac8f3e09cd03662663500b149a502c37a59748"
+  },
+  "method": {
+    "host": "The commandlet created and compiled BP_Expedition in each checkout. The generated graph calls the async Read Named Query node with a bound minimum. C++ compared the Blueprint output against its own typed read at zero and at INT64_MAX.",
+    "snapshot": "Each new process pair submitted two buy_perk commands without waiting for the first callback. One succeeded, one was refused. The second process restored a private memory world from the snapshot. Independent SQLite verified integrity, a balance of 25 and one owned Pathfinder perk in each Shipping snapshot.",
+    "checkout": "Git checkout-index extracted an independent copy of the prepared host sources. The second directory began without Content, Saved or generated binaries. The catalog, manifest and world SQL matched byte for byte. The comparison covers 70 input files per host, excluding documentation and DefaultEngine.ini, which Unreal modifies on startup.",
+    "export": "The second checkout exported reward 121, then 120, then repeated sync. The last sync proposed no SQL. Both git diff --exit-code and the untracked-file check passed for Database/Expedition. A separate index with stages 1 and 3 blocked preview.",
+    "interruption": "In each Python suite a test child exited after each of five replacements in turn, covering two row files, work.db, the draft and the retained base. All five roll-forward trials passed. Missing stages, mismatched hashes and mid-publication changes stopped recovery.",
+    "editor": "The editor tests opened a real Slate grid, exchanged a UDataTable, checked CSV and JSON, refused busy and read-only files, then verified recovery of an external WAL on a copy and preservation of both edits. Two startup Condition failed messages outside automation also occurred in the prior milestone's empty-project control.",
+    "limitations": "No live Perforce server, desktop dialog interaction, external GUI launch, rendered gameplay, controller input, power-loss testing, other platforms or game-project migration."
+  }
+}
