@@ -354,10 +354,78 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: no provider can serve %s now; queued %s."), EFPlatform::FeatureToString(Feature), *Description);
 	FQueuedWrite& Queued = QueuedWrites.AddDefaulted_GetRef();
 	Queued.Feature = Feature;
+	// Tag with the active non-fallback store user if one is signed in; never tag pre-sign-in writes with the Local OS user.
+	for (const UEFPlatformProviderSubsystem* Candidate : GetProviders())
+	{
+		if (Candidate && !Candidate->IsFallbackProvider())
+		{
+			const FEFPlatformUser StoreUser = Candidate->GetLocalUser();
+			if (StoreUser.bSignedIn && !StoreUser.UserId.IsEmpty())
+			{
+				Queued.UserId = StoreUser.UserId;
+				break;
+			}
+		}
+	}
 	Queued.Description = Description;
 	Queued.Send = MoveTemp(Write);
 	Queued.OnDone = MoveTemp(OnDone);
 	EnsureQueueTicker();
+}
+
+int32 UEFPlatformSubsystem::DiscardQueuedWritesForUser(const FString& UserId)
+{
+	if (QueuedWrites.Num() == 0)
+	{
+		return 0;
+	}
+
+	TArray<FQueuedWrite> Discarded;
+	TArray<FQueuedWrite> Remaining;
+	for (FQueuedWrite& Write : QueuedWrites)
+	{
+		if (Write.UserId == UserId)
+		{
+			Discarded.Add(MoveTemp(Write));
+		}
+		else
+		{
+			Remaining.Add(MoveTemp(Write));
+		}
+	}
+	QueuedWrites = MoveTemp(Remaining);
+
+	for (FQueuedWrite& Write : Discarded)
+	{
+		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
+	}
+	if (QueuedWrites.Num() == 0 && QueueTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
+		QueueTickerHandle.Reset();
+	}
+	return Discarded.Num();
+}
+
+int32 UEFPlatformSubsystem::DiscardAllQueuedWrites()
+{
+	if (QueuedWrites.Num() == 0)
+	{
+		return 0;
+	}
+
+	TArray<FQueuedWrite> Discarded = MoveTemp(QueuedWrites);
+	QueuedWrites.Reset();
+	if (QueueTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
+		QueueTickerHandle.Reset();
+	}
+	for (FQueuedWrite& Write : Discarded)
+	{
+		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
+	}
+	return Discarded.Num();
 }
 
 void UEFPlatformSubsystem::FlushQueuedWrites()
@@ -381,6 +449,14 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		if (!Provider)
 		{
 			QueuedWrites.Add(MoveTemp(Write));
+			continue;
+		}
+		// Never flush a write tagged for an earlier signed-in user into a different user's account (Foundation 1.4).
+		const FEFPlatformUser CurrentUser = Provider->GetLocalUser();
+		if (!Write.UserId.IsEmpty() && CurrentUser.bSignedIn && !CurrentUser.UserId.IsEmpty() && CurrentUser.UserId != Write.UserId)
+		{
+			UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: discarding queued %s because the active user changed."), *Write.Description);
+			AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
 			continue;
 		}
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: sending queued %s to %s."), *Write.Description, *Provider->GetProviderName().ToString());

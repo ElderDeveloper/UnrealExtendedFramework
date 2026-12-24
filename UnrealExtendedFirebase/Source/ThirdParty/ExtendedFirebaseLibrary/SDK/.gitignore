@@ -1,0 +1,4 @@
+# Never commit the Firebase C++ SDK binaries or headers.
+*
+!README.md
+!.gitignore

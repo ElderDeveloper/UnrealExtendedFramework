@@ -22,6 +22,14 @@ FEFHttpMockTransport& FEFHttpMockTransport::AddResponse(EEFHttpVerb Verb, const 
 	return *this;
 }
 
+FEFHttpMockTransport& FEFHttpMockTransport::AddStreamResponse(EEFHttpVerb Verb, const FString& UrlContains, int32 Status,
+	const TArray<FString>& Chunks, const TMap<FString, FString>& Headers, bool bOnce)
+{
+	AddResponse(Verb, UrlContains, Status, FString(), Headers, bOnce);
+	Rules.Last().StreamChunks = Chunks;
+	return *this;
+}
+
 FEFHttpMockTransport& FEFHttpMockTransport::AddBinaryResponse(EEFHttpVerb Verb, const FString& UrlContains, int32 Status,
 	const TArray<uint8>& BodyBytes, const FString& ContentType, bool bOnce)
 {
@@ -97,6 +105,85 @@ void FEFHttpMockTransport::Send(const FEFHttpRequest& Request, const FString& Fi
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Response, OnResponse](float)
 	{
 		OnResponse(Response);
+		return false;
+	}));
+}
+
+void FEFHttpMockTransport::SendStreaming(
+	const FEFHttpRequest& Request,
+	const FString& FinalUrl,
+	TFunction<bool(const uint8* Data, int32 NumBytes)> OnChunk,
+	TFunction<void(const FEFHttpResponse&)> OnResponse)
+{
+	FEFHttpMockRecordedRequest& Recorded = Requests.AddDefaulted_GetRef();
+	Recorded.Verb = Request.Verb;
+	Recorded.VerbString = EFHttp::GetVerbString(Request);
+	Recorded.Url = FinalUrl;
+	Recorded.Headers = Request.Headers;
+	Recorded.Body = Request.Body;
+	Recorded.BodyBytes = Request.BodyBytes;
+
+	FEFHttpResponse Response;
+	Response.Result = EEFHttpResult::HttpError;
+	Response.StatusCode = 404;
+	Response.Body = TEXT("no mock rule");
+	TArray<FString> Chunks;
+
+	for (int32 Index = 0; Index < Rules.Num(); ++Index)
+	{
+		const FRule& Rule = Rules[Index];
+		if (Rule.Verb == Request.Verb && FinalUrl.Contains(Rule.UrlContains))
+		{
+			Response = Rule.Response;
+			Chunks = Rule.StreamChunks;
+			if (Rule.bOnce)
+			{
+				Rules.RemoveAt(Index);
+			}
+			break;
+		}
+	}
+
+	if (Chunks.Num() == 0 && !Response.Body.IsEmpty())
+	{
+		Chunks.Add(Response.Body);
+	}
+
+	struct FStreamPlayback
+	{
+		TArray<FString> Chunks;
+		int32 NextIndex = 0;
+		FEFHttpResponse Response;
+		TFunction<bool(const uint8*, int32)> OnChunk;
+		TFunction<void(const FEFHttpResponse&)> OnResponse;
+	};
+
+	TSharedRef<FStreamPlayback> Playback = MakeShared<FStreamPlayback>();
+	Playback->Chunks = MoveTemp(Chunks);
+	Playback->Response = MoveTemp(Response);
+	Playback->OnChunk = MoveTemp(OnChunk);
+	Playback->OnResponse = MoveTemp(OnResponse);
+
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Playback](float)
+	{
+		if (Playback->NextIndex < Playback->Chunks.Num())
+		{
+			const FTCHARToUTF8 Utf8(*Playback->Chunks[Playback->NextIndex++]);
+			if (Playback->OnChunk && !Playback->OnChunk(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length()))
+			{
+				Playback->Response.Result = EEFHttpResult::Cancelled;
+				if (Playback->OnResponse)
+				{
+					Playback->OnResponse(Playback->Response);
+				}
+				return false;
+			}
+			return true;
+		}
+		if (Playback->OnResponse)
+		{
+			Playback->OnResponse(Playback->Response);
+		}
 		return false;
 	}));
 }

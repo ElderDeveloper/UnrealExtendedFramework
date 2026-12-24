@@ -183,6 +183,7 @@ void UEFAnalyticsSubsystem::StartSession()
 {
 	bSessionActive = true;
 	SessionStartSeconds = FPlatformTime::Seconds();
+	SessionStartUtc = FDateTime::UtcNow();
 	if (UEFAnalyticsSettings::Get()->bRecordSessionEvents)
 	{
 		RecordEvent(TEXT("session_start"), TMap<FString, FString>());

@@ -14,7 +14,7 @@
  * FEFHttpOperation offline. Retries, timeouts of the retry schedule, cancellation and logging still
  * go through FEFHttpOperation; the transport only answers single attempts.
  */
-class IEFHttpTransport
+class EXTENDEDFOUNDATION_API IEFHttpTransport
 {
 public:
 	virtual ~IEFHttpTransport() = default;
@@ -26,6 +26,16 @@ public:
 	 * is converted to the forms the request's ResponseBodyMode keeps, as for a real response.
 	 */
 	virtual void Send(const FEFHttpRequest& Request, const FString& FinalUrl, TFunction<void(const FEFHttpResponse&)> OnResponse) = 0;
+
+	/**
+	 * Optional streaming send for requests that consume response chunks incrementally (e.g. SSE).
+	 * Default implementation delegates to Send() and forwards the completed body as one chunk.
+	 */
+	virtual void SendStreaming(
+		const FEFHttpRequest& Request,
+		const FString& FinalUrl,
+		TFunction<bool(const uint8* Data, int32 NumBytes)> OnChunk,
+		TFunction<void(const FEFHttpResponse&)> OnResponse);
 };
 
 /**
@@ -49,9 +59,26 @@ class EXTENDEDFOUNDATION_API FEFHttpOperation : public TSharedFromThis<FEFHttpOp
 {
 public:
 	using FOnComplete = TFunction<void(const FEFHttpResponse&)>;
+	/** Called on the game thread for each received chunk when streaming. Return false to cancel. */
+	using FOnStreamChunk = TFunction<bool(const uint8* Data, int32 NumBytes)>;
+	/** Called on the game thread with upload/download progress. TotalResponseBytes is -1 when unknown. */
+	using FOnProgress = TFunction<void(uint64 BytesSent, uint64 BytesReceived, int64 TotalResponseBytes)>;
+	/** Optional predicate allowing callers to veto a retry (e.g. capping quota-bearing 429s at 1 retry). */
+	using FShouldRetry = TFunction<bool(const FEFHttpResponse& FailedResponse, int32 AttemptNumber)>;
+
+	struct FCallbacks
+	{
+		FOnComplete OnComplete;
+		FOnStreamChunk OnStreamChunk;
+		FOnProgress OnProgress;
+		FShouldRetry ShouldRetry;
+	};
 
 	/** Validates and sends the request. */
 	static TSharedRef<FEFHttpOperation> Start(const FEFHttpRequest& Request, FOnComplete OnComplete);
+
+	/** Validates and sends the request with optional streaming and/or progress callbacks (Foundation 1.4). */
+	static TSharedRef<FEFHttpOperation> Start(const FEFHttpRequest& Request, FCallbacks Callbacks);
 
 	/**
 	 * Stops the request and any pending retry. With bNotify the callback runs now with a Cancelled
@@ -68,10 +95,11 @@ public:
 	const FEFHttpRequest& GetRequest() const { return Request; }
 
 	/** Use Start(). Public only so MakeShared can construct the operation. */
-	FEFHttpOperation(const FEFHttpRequest& InRequest, FOnComplete InOnComplete);
+	FEFHttpOperation(const FEFHttpRequest& InRequest, FCallbacks InCallbacks);
 	~FEFHttpOperation();
 
 private:
+	FString GetLogUrl() const;
 	void BeginAttempt();
 	void HandleAttemptComplete(int32 AttemptNumber, FHttpRequestPtr CompletedRequest, FHttpResponsePtr HttpResponse, bool bConnectedSuccessfully);
 	void HandleTransportResponse(int32 AttemptNumber, FEFHttpResponse Response);
@@ -84,10 +112,16 @@ private:
 	FEFHttpRequest Request;
 	FString FinalUrl;
 	FOnComplete OnComplete;
+	FOnStreamChunk OnStreamChunk;
+	FOnProgress OnProgress;
+	FShouldRetry ShouldRetry;
 	FHttpRequestPtr HttpRequest;
 	FTSTicker::FDelegateHandle PendingTickerHandle;
 	double StartTimeSeconds = 0.0;
 	int32 AttemptCount = 0;
+	TAtomic<int64> StreamedBytesReceived{ 0 };
+	TAtomic<bool> bExceededMaxResponseBytes{ false };
+	TAtomic<bool> bStreamAbortedByCaller{ false };
 	bool bFinished = false;
 	/** True while Start() runs; completions in that window are deferred to the next tick. */
 	bool bStarting = false;
@@ -116,6 +150,9 @@ namespace EFHttp
 	EXTENDEDFOUNDATION_API bool IsIdempotent(EEFHttpVerb Verb);
 
 	EXTENDEDFOUNDATION_API bool IsSuccessStatus(int32 StatusCode);
+
+	/** True for 2xx or any code explicitly listed in Request.AcceptedStatusCodes (Foundation 1.4). */
+	EXTENDEDFOUNDATION_API bool IsAcceptedStatus(const FEFHttpRequest& Request, int32 StatusCode);
 
 	/** 408 Request Timeout, 429 Too Many Requests and every 5xx. */
 	EXTENDEDFOUNDATION_API bool IsRetryableStatus(int32 StatusCode);

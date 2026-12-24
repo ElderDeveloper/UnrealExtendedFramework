@@ -3,6 +3,7 @@
 #include "Settings/EFDeveloperSettings.h"
 
 #include "ExtendedFoundationModule.h"
+#include "UObject/TextProperty.h"
 #include "UObject/UnrealType.h"
 
 #if WITH_EDITOR

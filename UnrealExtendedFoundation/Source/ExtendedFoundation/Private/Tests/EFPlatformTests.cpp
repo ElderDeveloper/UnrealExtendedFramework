@@ -271,4 +271,43 @@ bool FEFPlatformQueueTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformDiscardQueueTest, "ExtendedFoundation.Platform.DiscardQueuedWritesAndProviderOrder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformDiscardQueueTest::RunTest(const FString& Parameters)
+{
+	// Verify default ProviderOrder includes Firebase before Local (Foundation 1.4).
+	const UEFPlatformSettings* DefaultSettings = GetDefault<UEFPlatformSettings>();
+	const int32 FirebaseIdx = DefaultSettings->ProviderOrder.IndexOfByKey(FName(TEXT("Firebase")));
+	const int32 LocalIdx = DefaultSettings->ProviderOrder.IndexOfByKey(FName(TEXT("Local")));
+	TestTrue(TEXT("Firebase is in default ProviderOrder"), FirebaseIdx != INDEX_NONE);
+	TestTrue(TEXT("Firebase precedes Local in ProviderOrder"), FirebaseIdx < LocalIdx);
+
+	struct FState
+	{
+		TSharedPtr<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+		TOptional<FEFResult> DiscardedResult;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+
+	UEFPlatformSubsystem* Platform = State->Game->GetSubsystem<UEFPlatformSubsystem>();
+	// Unregister all providers so the write queues.
+	for (UEFPlatformProviderSubsystem* P : Platform->GetProviders())
+	{
+		Platform->UnregisterProvider(P);
+	}
+	Platform->UnlockAchievement(TEXT("QueuedAch"), [State](const FEFResult& Result) { State->DiscardedResult = Result; });
+	TestEqual(TEXT("1 write queued"), Platform->GetQueuedWriteCount(), 1);
+	TestEqual(TEXT("discarded 1 write"), Platform->DiscardAllQueuedWrites(), 1);
+	TestEqual(TEXT("queue empty after discard"), Platform->GetQueuedWriteCount(), 0);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("discarded callback"), [State]() { return State->DiscardedResult.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("discarded write answered Cancelled"), State->DiscardedResult->IsCancelled());
+		State->Game.Reset();
+	}));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

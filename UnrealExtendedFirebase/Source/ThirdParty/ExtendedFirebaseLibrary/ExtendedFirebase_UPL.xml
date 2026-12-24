@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Kemal Erdem YILMAZ. All Rights Reserved. -->
+<!-- Unreal Plugin Language (UPL) rules for Android Gradle/manifest/ProGuard and iOS Info.plist (§5.7, §5.8). -->
+<root xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+	<init>
+		<log text="UnrealExtendedFirebase UPL init"/>
+		<setBoolFromProperty result="bAndroidCrashlytics" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidCrashlytics" default="false"/>
+		<setStringFromProperty result="AndroidServices" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations"/>
+		<setBoolFromPropertyContains result="bHasAuth" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Auth"/>
+		<setBoolFromPropertyContains result="bHasFirestore" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Firestore"/>
+		<setBoolFromPropertyContains result="bHasDatabase" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Database"/>
+		<setBoolFromPropertyContains result="bHasStorage" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Storage"/>
+		<setBoolFromPropertyContains result="bHasFunctions" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Functions"/>
+		<setBoolFromPropertyContains result="bHasRemoteConfig" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="RemoteConfig"/>
+		<setBoolFromPropertyContains result="bHasAppCheck" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="AppCheck"/>
+		<setBoolFromPropertyContains result="bHasAnalytics" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Analytics"/>
+		<setBoolFromPropertyContains result="bHasMessaging" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Messaging"/>
+		<setBoolFromPropertyContains result="bHasInstallations" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="AndroidServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Installations"/>
+		<setBoolFromPropertyContains result="bIosHasMessaging" ini="Engine" section="/Script/ExtendedFirebaseShared.EFBBuildSettings" property="IOSServices" default="Auth,Firestore,Database,Storage,Functions,RemoteConfig,AppCheck,Analytics,Messaging,Installations" contains="Messaging"/>
+
+		<setBoolFromProperty result="bRequireAnalyticsConsent" ini="Game" section="/Script/ExtendedFoundation.EFAnalyticsSettings" property="bRequireConsent" default="false"/>
+		<setBoolFromProperty result="bEnableAdId" ini="Game" section="/Script/ExtendedFirebaseShared.EFBSettings" property="bEnableAdvertisingIdCollection" default="false"/>
+		<setBoolFromProperty result="bEnableIdfv" ini="Game" section="/Script/ExtendedFirebaseShared.EFBSettings" property="bEnableIdfvCollection" default="true"/>
+		<setStringFromProperty result="NotificationIcon" ini="Game" section="/Script/ExtendedFirebaseShared.EFBSettings" property="AndroidDefaultNotificationIcon" default=""/>
+		<setStringFromProperty result="NotificationColor" ini="Game" section="/Script/ExtendedFirebaseShared.EFBSettings" property="AndroidDefaultNotificationColor" default=""/>
+		<setStringFromProperty result="NotificationChannelId" ini="Game" section="/Script/ExtendedFirebaseShared.EFBSettings" property="AndroidDefaultNotificationChannelId" default=""/>
+		<setBoolIsEqual result="bNoNotifIcon" arg1="$S(NotificationIcon)" arg2=""/>
+		<setBoolIsEqual result="bNoNotifColor" arg1="$S(NotificationColor)" arg2=""/>
+		<setBoolIsEqual result="bNoNotifChannel" arg1="$S(NotificationChannelId)" arg2=""/>
+	</init>
+
+	<registerBuildSettings>
+		<insertValue value="/Script/ExtendedFirebaseShared.EFBBuildSettings[AndroidCrashlytics,AndroidServices,IOSServices]"/>
+		<insertNewline/>
+		<insertValue value="/Script/ExtendedFirebaseShared.EFBSettings[bEnableAdvertisingIdCollection,bEnableIdfvCollection,AndroidDefaultNotificationIcon,AndroidDefaultNotificationColor,AndroidDefaultNotificationChannelId]"/>
+		<insertNewline/>
+		<insertValue value="/Script/ExtendedFoundation.EFAnalyticsSettings[bRequireConsent]"/>
+		<insertNewline/>
+	</registerBuildSettings>
+
+	<androidManifestUpdates>
+		<if condition="bRequireAnalyticsConsent">
+			<true>
+				<addElements tag="application">
+					<meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+				</addElements>
+			</true>
+		</if>
+		<addElements tag="application">
+			<meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false"/>
+		</addElements>
+		<if condition="bHasMessaging">
+			<true>
+				<addElements tag="application">
+					<meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true"/>
+				</addElements>
+				<if condition="bNoNotifIcon">
+					<false>
+						<setElement result="NotifIconMeta" value="meta-data"/>
+						<addAttribute tag="$NotifIconMeta" name="android:name" value="com.google.firebase.messaging.default_notification_icon"/>
+						<addAttribute tag="$NotifIconMeta" name="android:resource" value="$S(NotificationIcon)"/>
+						<addElement tag="application" name="NotifIconMeta"/>
+					</false>
+				</if>
+				<if condition="bNoNotifColor">
+					<false>
+						<setElement result="NotifColorMeta" value="meta-data"/>
+						<addAttribute tag="$NotifColorMeta" name="android:name" value="com.google.firebase.messaging.default_notification_color"/>
+						<addAttribute tag="$NotifColorMeta" name="android:resource" value="$S(NotificationColor)"/>
+						<addElement tag="application" name="NotifColorMeta"/>
+					</false>
+				</if>
+				<if condition="bNoNotifChannel">
+					<false>
+						<setElement result="NotifChannelMeta" value="meta-data"/>
+						<addAttribute tag="$NotifChannelMeta" name="android:name" value="com.google.firebase.messaging.default_notification_channel_id"/>
+						<addAttribute tag="$NotifChannelMeta" name="android:value" value="$S(NotificationChannelId)"/>
+						<addElement tag="application" name="NotifChannelMeta"/>
+					</false>
+				</if>
+			</true>
+		</if>
+		<if condition="bEnableAdId">
+			<false>
+				<addElements tag="application">
+					<meta-data android:name="google_analytics_adid_collection_enabled" android:value="false"/>
+				</addElements>
+				<addElements tag="manifest">
+					<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
+				</addElements>
+			</false>
+		</if>
+	</androidManifestUpdates>
+
+	<gradleCopies>
+		<!-- Copy default google-services.json first, then per-configuration file so config-specific wins (§5.7). -->
+		<copyFile src="$S(BuildDir)/google-services.json" dst="$S(BuildDir)/gradle/app/google-services.json" force="false"/>
+		<copyFile src="$S(BuildDir)/google-services-$S(Configuration).json" dst="$S(BuildDir)/gradle/app/google-services.json" force="false"/>
+		<!-- Stage Firebase C++ SDK Messaging AAR when drop-in SDK is present. -->
+		<if condition="bHasMessaging">
+			<true>
+				<copyFile src="$S(PluginDir)/SDK/libs/android/firebase_messaging_cpp.aar" dst="$S(BuildDir)/gradle/app/libs/firebase_messaging_cpp.aar" force="false"/>
+			</true>
+		</if>
+	</gradleCopies>
+
+	<buildscriptGradleAdditions>
+		<insert>
+			dependencies {
+				classpath 'com.google.gms:google-services:4.4.2'
+			}
+		</insert>
+		<if condition="bAndroidCrashlytics">
+			<true>
+				<insert>
+					dependencies {
+						classpath 'com.google.firebase:firebase-crashlytics-gradle:3.0.3'
+					}
+				</insert>
+			</true>
+		</if>
+	</buildscriptGradleAdditions>
+
+	<buildGradleAdditions>
+		<insert>
+			def efbSdkRootCandidates = [
+				new File("$S(PluginDir)/SDK"),
+				new File("$S(PluginDir)/SDK/firebase_cpp_sdk")
+			]
+			def efbEnvSdkDir = System.getenv("FIREBASE_CPP_SDK_DIR")
+			if (efbEnvSdkDir != null &amp;&amp; !efbEnvSdkDir.trim().isEmpty()) {
+				efbSdkRootCandidates.add(new File(efbEnvSdkDir.trim()))
+				efbSdkRootCandidates.add(new File(efbEnvSdkDir.trim(), "firebase_cpp_sdk"))
+			}
+			def efbSdkRoot = efbSdkRootCandidates.find { new File(it, "Android/firebase_dependencies.gradle").exists() }
+			if (efbSdkRoot != null) {
+				apply from: new File(efbSdkRoot, "Android/firebase_dependencies.gradle")
+				firebaseCpp.dependencies {
+		</insert>
+		<if condition="bHasAnalytics"><true><insert>					analytics()
+</insert></true></if>
+		<if condition="bHasAppCheck"><true><insert>					app_check()
+</insert></true></if>
+		<if condition="bHasAuth"><true><insert>					auth()
+</insert></true></if>
+		<if condition="bHasDatabase"><true><insert>					database()
+</insert></true></if>
+		<if condition="bHasFirestore"><true><insert>					firestore()
+</insert></true></if>
+		<if condition="bHasFunctions"><true><insert>					functions()
+</insert></true></if>
+		<if condition="bHasInstallations"><true><insert>					installations()
+</insert></true></if>
+		<if condition="bHasMessaging"><true><insert>					messaging()
+</insert></true></if>
+		<if condition="bHasRemoteConfig"><true><insert>					remote_config()
+</insert></true></if>
+		<if condition="bHasStorage"><true><insert>					storage()
+</insert></true></if>
+		<insert>
+				}
+				def efbProguardDir = new File(efbSdkRoot, "libs/android")
+				if (efbProguardDir.exists()) {
+					def efbProFiles = fileTree(dir: efbProguardDir, include: ['*.pro']).files
+					if (!efbProFiles.isEmpty()) {
+						android {
+							buildTypes {
+								release {
+									proguardFiles(efbProFiles as Object[])
+								}
+							}
+						}
+					}
+				}
+			}
+		</insert>
+		<if condition="bHasMessaging">
+			<true>
+				<insert>
+					dependencies {
+						if (file("libs/firebase_messaging_cpp.aar").exists()) {
+							implementation files("libs/firebase_messaging_cpp.aar")
+						} else if (efbSdkRoot != null &amp;&amp; new File(efbSdkRoot, "libs/android/firebase_messaging_cpp.aar").exists()) {
+							implementation files(new File(efbSdkRoot, "libs/android/firebase_messaging_cpp.aar"))
+						}
+					}
+				</insert>
+			</true>
+		</if>
+		<if condition="bAndroidCrashlytics">
+			<true>
+				<insert>
+					dependencies {
+						implementation platform('com.google.firebase:firebase-bom:35.2.0')
+						implementation 'com.google.firebase:firebase-crashlytics-ndk'
+					}
+					apply plugin: 'com.google.firebase.crashlytics'
+					android {
+						buildTypes {
+							release {
+								firebaseCrashlytics {
+									nativeSymbolUploadEnabled true
+								}
+							}
+						}
+					}
+				</insert>
+			</true>
+		</if>
+		<insert>
+			apply plugin: 'com.google.gms.google-services'
+		</insert>
+	</buildGradleAdditions>
+
+	<gameActivityOnNewIntentAdditions>
+		<if condition="bHasMessaging">
+			<true>
+				<insert>
+					if (newIntent != null &amp;&amp; newIntent.getExtras() != null &amp;&amp; newIntent.getExtras().containsKey("google.message_id")) {
+						try {
+							Class&lt;?&gt; fwdClass = Class.forName("com.google.firebase.messaging.MessageForwardingService");
+							android.content.Intent fwd = new android.content.Intent(this, fwdClass);
+							fwd.setAction("com.google.android.c2dm.intent.RECEIVE");
+							fwd.putExtras(newIntent.getExtras());
+							fwd.setData(newIntent.getData());
+							java.lang.reflect.Method enqueue = fwdClass.getMethod("enqueueWork", android.content.Context.class, android.content.Intent.class);
+							enqueue.invoke(null, this, fwd);
+						} catch (Throwable ignored) {
+						}
+					}
+				</insert>
+			</true>
+		</if>
+	</gameActivityOnNewIntentAdditions>
+
+	<proguardAdditions>
+		<insert>
+			-keep class com.google.firebase.** { *; }
+			-keep class com.google.android.gms.** { *; }
+		</insert>
+	</proguardAdditions>
+
+	<iosPListUpdates>
+		<addElements tag="dict" once="true">
+			<key>FirebaseAutomaticScreenReportingEnabled</key>
+			<false/>
+		</addElements>
+		<if condition="bIosHasMessaging">
+			<true>
+				<addElements tag="dict" once="true">
+					<key>FirebaseMessagingInstallationIdEnabled</key>
+					<true/>
+				</addElements>
+			</true>
+		</if>
+		<if condition="bRequireAnalyticsConsent">
+			<true>
+				<addElements tag="dict" once="true">
+					<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
+					<false/>
+				</addElements>
+			</true>
+		</if>
+		<if condition="bEnableIdfv">
+			<true>
+				<addElements tag="dict" once="true">
+					<key>GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED</key>
+					<true/>
+				</addElements>
+			</true>
+			<false>
+				<addElements tag="dict" once="true">
+					<key>GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED</key>
+					<false/>
+				</addElements>
+			</false>
+		</if>
+	</iosPListUpdates>
+</root>

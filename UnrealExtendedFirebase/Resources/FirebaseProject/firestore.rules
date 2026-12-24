@@ -1,0 +1,99 @@
+rules_version = '2';
+
+// Shipped Security Rules for UnrealExtendedFirebase (§14 item 2).
+// Copy into your game repository, customize board names/limits, test on emulators, and deploy.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isDirectBoard(boardId) {
+      return boardId in ['high_scores', 'best_time_ms'];
+    }
+
+    function isAscendingBoard(boardId) {
+      return boardId in ['best_time_ms'];
+    }
+
+    // Platform Layer: Stats (stats/{uid})
+    match /stats/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.size() <= 100;
+      allow delete: if isOwner(uid);
+    }
+
+    // Platform Layer: Achievements (achievements/{uid}/items/{achievementId})
+    // Progress is monotonic (0..1), unlocks are permanent, and unlockedAt is server-stamped (§10.1, §14).
+    match /achievements/{uid}/items/{achievementId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['progress', 'unlocked', 'unlockedAt'])
+        && request.resource.data.progress is number
+        && request.resource.data.progress >= 0
+        && request.resource.data.progress <= 1
+        && request.resource.data.unlocked is bool
+        && (!request.resource.data.unlocked
+            ? !('unlockedAt' in request.resource.data)
+            : (request.resource.data.progress == 1
+               && request.resource.data.unlockedAt == request.time));
+      allow update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['progress', 'unlocked', 'unlockedAt'])
+        && request.resource.data.progress is number
+        && request.resource.data.progress >= resource.data.progress
+        && request.resource.data.progress <= 1
+        && request.resource.data.unlocked is bool
+        && (!resource.data.unlocked || request.resource.data.unlocked == true)
+        && (!request.resource.data.unlocked
+            ? !('unlockedAt' in request.resource.data)
+            : (request.resource.data.progress == 1
+               && (!resource.data.unlocked
+                   ? request.resource.data.unlockedAt == request.time
+                   : (!('unlockedAt' in resource.data) || request.resource.data.unlockedAt == resource.data.unlockedAt))));
+      allow delete: if isOwner(uid);
+    }
+
+    // Platform Layer: Leaderboards (leaderboards/{boardId}/entries/{uid})
+    // Readable by any signed-in player; only explicitly allowlisted casual boards accept direct
+    // client writes (D11), all others are Callable-only. Client delete is denied to prevent
+    // KeepBest delete-and-recreate bypasses (use deleteUserAndData Cloud Function for erasure).
+    match /leaderboards/{boardId}/entries/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid)
+        && isDirectBoard(boardId)
+        && request.resource.data.keys().hasOnly(['uid', 'score', 'displayName', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.score is int
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 64
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && isDirectBoard(boardId)
+        && request.resource.data.keys().hasOnly(['uid', 'score', 'displayName', 'updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.score is int
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 64
+        && request.resource.data.updatedAt == request.time
+        && (isAscendingBoard(boardId)
+            ? request.resource.data.score < resource.data.score
+            : request.resource.data.score > resource.data.score);
+      allow delete: if false;
+    }
+
+    // Per-user profile/save documents (players/{uid})
+    match /players/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
