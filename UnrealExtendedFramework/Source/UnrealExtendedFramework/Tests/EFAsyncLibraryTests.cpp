@@ -32,6 +32,19 @@ namespace EFAsyncLibraryTests
 			World->GetTimerManager().Tick(FrameSeconds);
 		}
 	}
+
+	/**
+	 * These tests wait over several frames with a whole game instance alive, so a project that logs its player in at start
+	 * has that login fail meanwhile on a PC without the platform's client. Only LogOnline is left out: any other logged
+	 * error still fails the test.
+	 */
+	class FTest : public FAutomationTestBase
+	{
+	public:
+		using FAutomationTestBase::FAutomationTestBase;
+
+		virtual bool ShouldCaptureLogCategory(const FName& Category) const override { return Category != TEXT("LogOnline"); }
+	};
 }
 
 
@@ -39,7 +52,7 @@ namespace EFAsyncLibraryTests
 // Delay: Finished fires once, after the delay
 // ═══════════════════════════════════════════════════════════════════════════════
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAsyncDelayCompletesOnceTest, "UnrealExtendedFramework.AsyncLibrary.Delay.CompletesOnce",
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEFAsyncDelayCompletesOnceTest, EFAsyncLibraryTests::FTest, "UnrealExtendedFramework.AsyncLibrary.Delay.CompletesOnce",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEFAsyncDelayCompletesOnceTest::RunTest(const FString& Parameters)
@@ -100,7 +113,7 @@ bool FEFAsyncDelayCompletesOnceTest::RunTest(const FString& Parameters)
 // Loop Delay: cancelling through the Async Task pin stops the loop
 // ═══════════════════════════════════════════════════════════════════════════════
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAsyncLoopDelayCancelTest, "UnrealExtendedFramework.AsyncLibrary.LoopDelay.CancelStopsLoop",
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEFAsyncLoopDelayCancelTest, EFAsyncLibraryTests::FTest, "UnrealExtendedFramework.AsyncLibrary.LoopDelay.CancelStopsLoop",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEFAsyncLoopDelayCancelTest::RunTest(const FString& Parameters)
@@ -164,7 +177,7 @@ bool FEFAsyncLoopDelayCancelTest::RunTest(const FString& Parameters)
 // Float Timeline: plays the curve to its end, then fires Completed once
 // ═══════════════════════════════════════════════════════════════════════════════
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAsyncFloatTimelineEndTest, "UnrealExtendedFramework.AsyncLibrary.FloatTimeline.ReachesEnd",
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEFAsyncFloatTimelineEndTest, EFAsyncLibraryTests::FTest, "UnrealExtendedFramework.AsyncLibrary.FloatTimeline.ReachesEnd",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEFAsyncFloatTimelineEndTest::RunTest(const FString& Parameters)
@@ -240,7 +253,7 @@ bool FEFAsyncFloatTimelineEndTest::RunTest(const FString& Parameters)
 // For Loop With Delay: runs FirstIndex up to LastIndex, then fires Completed
 // ═══════════════════════════════════════════════════════════════════════════════
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAsyncForLoopDelayRangeTest, "UnrealExtendedFramework.AsyncLibrary.ForLoopDelay.RunsRangeThenCompletes",
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FEFAsyncForLoopDelayRangeTest, EFAsyncLibraryTests::FTest, "UnrealExtendedFramework.AsyncLibrary.ForLoopDelay.RunsRangeThenCompletes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
 bool FEFAsyncForLoopDelayRangeTest::RunTest(const FString& Parameters)
