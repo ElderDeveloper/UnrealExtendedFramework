@@ -92,10 +92,22 @@ namespace EFJson
 	 */
 	EXTENDEDFOUNDATION_API bool ResolvePath(const TSharedPtr<FJsonObject>& Root, const FString& Path, TSharedPtr<FJsonValue>& OutValue);
 
-	/** Parses a JSON object. Fails when the text is not valid JSON or its root is not an object. */
+	/** How many arrays and objects may lie inside each other in a text that ParseObject and ParseValue accept. */
+	inline constexpr int32 MaxNesting = 128;
+
+	/**
+	 * True when Text nests at most MaxNesting levels. ParseObject and ParseValue check this themselves. Check it before
+	 * another Unreal parser reads JSON or a text macro (NSLOCTEXT, LOCTABLE) from a save, a file or another machine.
+	 *
+	 * Unreal frees, copies and compares nested JSON recursively, so a text that is too deep parses and then ends the
+	 * process with a stack overflow. Brackets inside quoted strings do not count.
+	 */
+	EXTENDEDFOUNDATION_API bool IsShallow(FStringView Text);
+
+	/** Parses a JSON object. Fails when the text is not valid JSON, nests deeper than MaxNesting or its root is not an object. */
 	EXTENDEDFOUNDATION_API bool ParseObject(const FString& JsonText, TSharedPtr<FJsonObject>& OutObject);
 
-	/** Parses any JSON value with an object or array at its root. */
+	/** Parses any JSON value with an object or array at its root. Fails like ParseObject. */
 	EXTENDEDFOUNDATION_API bool ParseValue(const FString& JsonText, TSharedPtr<FJsonValue>& OutValue);
 
 	/** Serializes an object. A null object serializes to an empty string. */
