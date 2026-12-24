@@ -103,6 +103,17 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFModularSettingHardwareRule
 	UPROPERTY(BlueprintReadOnly, Category = "Device Rules")
 	int32 SystemMemoryAtLeastGB = 0;
 
+	/**
+	 * Native size of the display the game is on, in millions of pixels, at least or below this. 0 = no condition.
+	 * 1920x1080 has 2.1, 2560x1440 3.7, 3440x1440 5.0 and 3840x2160 8.3. A first launch fills that display, so the same
+	 * graphics card is asked for four times the pixels on the last as on the first.
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "Device Rules")
+	float DisplayMegapixelsAtLeast = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Device Rules")
+	float DisplayMegapixelsBelow = 0.f;
+
 	/** Regular expression matched against the graphics adapter name (case-insensitive). Empty = any. */
 	UPROPERTY(BlueprintReadOnly, Category = "Device Rules")
 	FString GPUName;
@@ -118,6 +129,11 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFDeviceHardwareInfo
 	FString GPUName;
 	int64 VideoMemoryMB = 0;
 	int32 SystemMemoryGB = 0;
+	/** Native size of the display the game is on; zero when there is none to ask. */
+	FIntPoint DisplaySize = FIntPoint::ZeroValue;
+
+	/** DisplaySize in millions of pixels. */
+	float GetDisplayMegapixels() const { return static_cast<float>(static_cast<double>(DisplaySize.X) * DisplaySize.Y / 1.0e6); }
 
 	/** Reads the current machine. Video memory is 0 until the RHI has been initialised. */
 	static FEFDeviceHardwareInfo Gather();
@@ -180,6 +196,9 @@ namespace EFDeviceRules
 	 * parent's hardware rules by having a section of its own without any.
 	 */
 	UNREALEXTENDEDFRAMEWORK_API FEFResolvedDeviceRules Resolve();
+
+	/** The same for the given hardware instead of this machine's: what the rules make of a graphics card you do not have. */
+	UNREALEXTENDEDFRAMEWORK_API FEFResolvedDeviceRules Resolve(const FEFDeviceHardwareInfo& Hardware);
 
 	/** The active device profile's name, or the platform's when the manager has none yet. */
 	UNREALEXTENDEDFRAMEWORK_API FString GetActiveProfileName();

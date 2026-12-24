@@ -2,10 +2,16 @@
 
 #include "EFAudioDeviceSubsystem.h"
 
+#include "EFAudioOutputRoute.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "AudioDevice.h"
+#include "AudioDeviceManager.h"
+#include "AudioDeviceNotificationSubsystem.h"
 #include "AudioMixerBlueprintLibrary.h"
+#include "AudioMixerDevice.h"
+#include "AudioThread.h"
 #include "Async/Async.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "TimerManager.h"
@@ -15,10 +21,13 @@
 #include "Interfaces/VoiceCapture.h"
 #if PLATFORM_WINDOWS && WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Testing/EFTestHelpers.h"
 #endif
 
 #if PLATFORM_WINDOWS
 #include "Windows/AllowWindowsPlatformTypes.h"
+#include <audioclient.h>
+#include <audiopolicy.h>
 #include <endpointvolume.h>
 #include <mmdeviceapi.h>
 #include <propsys.h>
@@ -32,6 +41,16 @@
 #endif
 
 #if PLATFORM_WINDOWS
+/** What the audio mixer plays on. Read on the audio thread, which is where the engine changes it. */
+struct FEFMixerOutput
+{
+	bool bExists = false;
+	/** No device opened: the mixer runs on and throws its buffers away. */
+	bool bSilent = false;
+	FString DeviceID;
+	FString DeviceName;
+};
+
 /** The meter interfaces stay in the same game-thread apartment until invalidation/deinitialization. */
 struct FEFAudioWindowsMeterCache
 {
@@ -78,6 +97,8 @@ struct FEFAudioWindowsMeterCache
 namespace
 {
 	constexpr float DeviceMonitorIntervalSeconds = 2.0f;
+	/** Requests a connected, chosen device may leave unanswered before the system's default stands in for it. */
+	constexpr int32 OutputMovesBeforeRefusal = 2;
 	constexpr float InputLevelCaptureRetryIntervalSeconds = 0.35f;
 	constexpr int32 InputLevelCaptureMaxRetryAttempts = 12;
 	const FString DefaultDeviceId = TEXT("Default");
@@ -115,9 +136,28 @@ namespace
 	}
 
 #if PLATFORM_WINDOWS
+	/** The mixer keeps to itself whether it fell back to its silent device; a member named through a derived class is legal. */
+	struct FMixerPlatformPeek : Audio::IAudioMixerPlatformInterface
+	{
+		static bool IsSilent(const Audio::IAudioMixerPlatformInterface& Platform)
+		{
+			return Platform.*(&FMixerPlatformPeek::bIsUsingNullDevice);
+		}
+	};
+
+	/** The mixer's platform side, for the audio thread only: an audio device is never torn down under a running command. */
+	Audio::IAudioMixerPlatformInterface* FindMixerPlatform(const Audio::FDeviceId AudioDeviceId)
+	{
+		FAudioDeviceManager* Manager = FAudioDeviceManager::Get();
+		FAudioDevice* Device = Manager ? Manager->GetAudioDeviceRaw(AudioDeviceId) : nullptr;
+		return Device ? static_cast<Audio::FMixerDevice*>(Device)->GetAudioMixerPlatform() : nullptr;
+	}
+
 	struct FWindowsAudioDeviceSnapshot
 	{
 		TArray<FEFAudioDeviceInfo> Devices;
+		/** The endpoint asked about, when the system's volume mixer silences this process there. */
+		FString MutedOutputDeviceID;
 		bool bOutputComplete = false;
 		bool bInputComplete = false;
 
@@ -223,8 +263,94 @@ namespace
 		return ResolvedDeviceID;
 	}
 
-	/** Every COM interface and its apartment stay on the calling thread. No UObject is accessed here. */
-	FWindowsAudioDeviceSnapshot ReadWindowsAudioDevices()
+	/** This process's own volume on an endpoint, as the system's volume mixer shows it. XAudio2 plays in the default session. */
+	TComPtr<ISimpleAudioVolume> OpenProcessVolume(IMMDeviceEnumerator* DeviceEnumerator, const FString& EndpointID)
+	{
+		TComPtr<IMMDevice> Device;
+		TComPtr<IAudioSessionManager> Sessions;
+		TComPtr<ISimpleAudioVolume> Volume;
+		if (!EndpointID.IsEmpty() && SUCCEEDED(DeviceEnumerator->GetDevice(*EndpointID, &Device)) && Device.IsValid()
+			&& SUCCEEDED(Device->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&Sessions)))
+			&& Sessions.IsValid())
+		{
+			Sessions->GetSimpleAudioVolume(nullptr, 0, &Volume);
+		}
+		return Volume;
+	}
+
+	constexpr float InaudibleProcessVolume = 0.005f;
+
+	bool IsProcessMuted(ISimpleAudioVolume* Volume)
+	{
+		BOOL bMuted = 0;
+		float Level = 1.0f;
+		return Volume && ((SUCCEEDED(Volume->GetMute(&bMuted)) && bMuted)
+			|| (SUCCEEDED(Volume->GetMasterVolume(&Level)) && Level < InaudibleProcessVolume));
+	}
+
+	/** Mutes this process on an endpoint, or lifts the mute; lifting it also raises a volume of zero. */
+	void SetProcessMuted(const FString& EndpointID, const bool bMuted)
+	{
+		const HRESULT CoInitializeResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		if (FAILED(CoInitializeResult) && CoInitializeResult != RPC_E_CHANGED_MODE)
+		{
+			return;
+		}
+		{
+			TComPtr<IMMDeviceEnumerator> DeviceEnumerator;
+			if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&DeviceEnumerator))) && DeviceEnumerator.IsValid())
+			{
+				if (const TComPtr<ISimpleAudioVolume> Volume = OpenProcessVolume(DeviceEnumerator.Get(), EndpointID); Volume.IsValid())
+				{
+					float Level = 1.0f;
+					Volume->SetMute(bMuted, nullptr);
+					if (!bMuted && SUCCEEDED(Volume->GetMasterVolume(&Level)) && Level < InaudibleProcessVolume)
+					{
+						Volume->SetMasterVolume(1.0f, nullptr);
+					}
+				}
+			}
+		}
+		if (SUCCEEDED(CoInitializeResult))
+		{
+			CoUninitialize();
+		}
+	}
+
+	/** The name of an endpoint the system knows, connected or not. Empty for an id it does not. */
+	FString ReadWindowsEndpointName(const FString& EndpointID, const EEFAudioDeviceType DeviceType)
+	{
+		FString DeviceName;
+		const HRESULT CoInitializeResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		if (FAILED(CoInitializeResult) && CoInitializeResult != RPC_E_CHANGED_MODE)
+		{
+			return DeviceName;
+		}
+		{
+			TComPtr<IMMDeviceEnumerator> DeviceEnumerator;
+			TComPtr<IMMDevice> Device;
+			TComPtr<IMMEndpoint> Endpoint;
+			EDataFlow DataFlow = eAll;
+			if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&DeviceEnumerator))) && DeviceEnumerator.IsValid()
+				&& SUCCEEDED(DeviceEnumerator->GetDevice(*EndpointID, &Device)) && Device.IsValid()
+				&& SUCCEEDED(Device->QueryInterface(IID_PPV_ARGS(&Endpoint))) && SUCCEEDED(Endpoint->GetDataFlow(&DataFlow))
+				&& DataFlow == (DeviceType == EEFAudioDeviceType::Input ? eCapture : eRender))
+			{
+				DeviceName = GetWindowsDeviceName(Device.Get(), FString());
+			}
+		}
+		if (SUCCEEDED(CoInitializeResult))
+		{
+			CoUninitialize();
+		}
+		return DeviceName;
+	}
+
+	/**
+	 * Every COM interface and its apartment stay on the calling thread. No UObject is accessed here.
+	 * PlayingDeviceID is the endpoint to look up this process's mute on; empty to leave that out.
+	 */
+	FWindowsAudioDeviceSnapshot ReadWindowsAudioDevices(const FString& PlayingDeviceID = FString())
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(EFAudioDevices_WindowsEnumeration);
 		FWindowsAudioDeviceSnapshot Snapshot;
@@ -297,6 +423,10 @@ namespace
 
 			Snapshot.bOutputComplete = EnumerateEndpoints(eRender, EEFAudioDeviceType::Output);
 			Snapshot.bInputComplete = EnumerateEndpoints(eCapture, EEFAudioDeviceType::Input);
+			if (IsProcessMuted(OpenProcessVolume(DeviceEnumerator, PlayingDeviceID).Get()))
+			{
+				Snapshot.MutedOutputDeviceID = PlayingDeviceID;
+			}
 			DeviceEnumerator->Release();
 		}
 
@@ -362,11 +492,14 @@ void UEFAudioDeviceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LastError.Reset();
 	ActiveOutputDeviceID = DefaultDeviceId;
 	ActiveInputDeviceID = DefaultDeviceId;
+	ChosenOutputDeviceID = DefaultDeviceId;
+	OutputStatus = FEFAudioOutputStatus();
 
 	AcquireVoiceChatUser();
 	RefreshDeviceCache(false);
 	RestartInputLevelCapture();
 	ScheduleInputLevelCaptureRetry();
+	BindDeviceEvents();
 	StartDeviceMonitoring();
 }
 
@@ -376,7 +509,20 @@ void UEFAudioDeviceSubsystem::Deinitialize()
 #if PLATFORM_WINDOWS
 	++WindowsDeviceSnapshotGeneration;
 	WindowsMeterCache.Reset();
+	if (PinnedAudioDeviceId != INDEX_NONE)
+	{
+		// The audio device can outlive this game instance (the editor's does): give it back following the system.
+		FAudioThread::RunCommandOnAudioThread([AudioDeviceId = static_cast<Audio::FDeviceId>(PinnedAudioDeviceId)]()
+		{
+			if (Audio::IAudioMixerPlatformInterface* Platform = FindMixerPlatform(AudioDeviceId))
+			{
+				Platform->SetIsListeningForDeviceEvents(true);
+			}
+		});
+		PinnedAudioDeviceId = INDEX_NONE;
+	}
 #endif
+	UnbindDeviceEvents();
 	StopDeviceMonitoring();
 	StopInputLevelCaptureRetry();
 	StopOutputAnalysis();
@@ -385,8 +531,11 @@ void UEFAudioDeviceSubsystem::Deinitialize()
 	OutputDevices.Empty();
 	InputDevices.Empty();
 	PreferredDeviceIdAliases.Empty();
+	KnownDeviceNames.Empty();
 	ActiveOutputDeviceID = DefaultDeviceId;
 	ActiveInputDeviceID = DefaultDeviceId;
+	ChosenOutputDeviceID = DefaultDeviceId;
+	OutputStatus = FEFAudioOutputStatus();
 	LastError.Reset();
 
 	Super::Deinitialize();
@@ -430,6 +579,7 @@ void UEFAudioDeviceSubsystem::RefreshDeviceList()
 {
 	RefreshDeviceCache(true);
 	StartDeviceMonitoring();
+	VerifyOutput();
 }
 
 TArray<FEFAudioDeviceInfo> UEFAudioDeviceSubsystem::GetAllDevices() const
@@ -485,6 +635,47 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectOutputDevice(const 
 EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectInputDevice(const FString& DeviceID)
 {
 	return SelectDevice(DeviceID, EEFAudioDeviceType::Input);
+}
+
+FString UEFAudioDeviceSubsystem::GetChosenDeviceID(const EEFAudioDeviceType DeviceType) const
+{
+	return DeviceType == EEFAudioDeviceType::Input ? ActiveInputDeviceID : ChosenOutputDeviceID;
+}
+
+bool UEFAudioDeviceSubsystem::FindKnownDevice(const EEFAudioDeviceType DeviceType, const FString& DeviceID, FEFAudioDeviceInfo& OutDevice) const
+{
+	const FString NormalizedDeviceID = NormalizeDeviceId(DeviceID);
+	if (const FEFAudioDeviceInfo* Connected = FindDevice(NormalizedDeviceID, DeviceType))
+	{
+		OutDevice = *Connected;
+		return true;
+	}
+
+	FString DeviceName = KnownDeviceNames.FindRef(MakeDeviceAliasKey(DeviceType, NormalizedDeviceID));
+#if PLATFORM_WINDOWS
+	if (DeviceName.IsEmpty())
+	{
+		DeviceName = ReadWindowsEndpointName(NormalizedDeviceID, DeviceType);
+	}
+#endif
+	if (DeviceName.IsEmpty())
+	{
+		return false;
+	}
+
+	OutDevice = FEFAudioDeviceInfo();
+	OutDevice.DeviceID = NormalizedDeviceID;
+	OutDevice.DeviceName = DeviceName;
+	OutDevice.DeviceType = DeviceType;
+	OutDevice.bIsInputDevice = DeviceType == EEFAudioDeviceType::Input;
+	OutDevice.bCanBeSelected = true;
+#if PLATFORM_WINDOWS
+	OutDevice.Backend = EEFAudioDeviceBackend::WindowsCoreAudio;
+#else
+	OutDevice.Backend = EEFAudioDeviceBackend::UnrealVoiceChat;
+#endif
+	OutDevice.BackendName = GetBackendName(OutDevice.Backend);
+	return true;
 }
 
 FEFAudioDeviceCapabilities UEFAudioDeviceSubsystem::GetCapabilities() const
@@ -716,6 +907,7 @@ void UEFAudioDeviceSubsystem::RefreshDeviceCache(bool bBroadcastChanges)
 	EnumerateVoiceChatDevices();
 	EnumeratePlatformDevices();
 	AddPlatformDefaultFallbacks();
+	RememberDeviceNames();
 
 	const TArray<FEFAudioDeviceInfo> CurrentDevices = BuildAllDevices();
 	if (bBroadcastChanges)
@@ -727,39 +919,70 @@ void UEFAudioDeviceSubsystem::RefreshDeviceCache(bool bBroadcastChanges)
 
 void UEFAudioDeviceSubsystem::StartDeviceMonitoring()
 {
-	if (UWorld* World = ResolveWorld())
+	if (bIsInitialized && !DeviceMonitorHandle.IsValid())
 	{
-		FTimerManager& TimerManager = World->GetTimerManager();
-		if (!TimerManager.IsTimerActive(DeviceMonitorTimerHandle))
-		{
-			TimerManager.SetTimer(
-				DeviceMonitorTimerHandle,
-				this,
-				&UEFAudioDeviceSubsystem::CheckDeviceConnectivity,
-				DeviceMonitorIntervalSeconds,
-				true);
-		}
+		DeviceMonitorHandle = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &UEFAudioDeviceSubsystem::TickDeviceMonitor), DeviceMonitorIntervalSeconds);
 	}
 }
 
 void UEFAudioDeviceSubsystem::StopDeviceMonitoring()
 {
-	if (UWorld* World = ResolveWorld())
+	if (DeviceMonitorHandle.IsValid())
 	{
-		World->GetTimerManager().ClearTimer(DeviceMonitorTimerHandle);
+		FTSTicker::GetCoreTicker().RemoveTicker(DeviceMonitorHandle);
+		DeviceMonitorHandle.Reset();
+	}
+}
+
+bool UEFAudioDeviceSubsystem::TickDeviceMonitor(float)
+{
+	CheckDeviceConnectivity();
+	return true;
+}
+
+void UEFAudioDeviceSubsystem::BindDeviceEvents()
+{
+	// The engine passes Windows' announcements on to the game thread. The poll stands behind them: an announcement can
+	// come during a swap or not at all, as when an application lets go of a device it held for itself.
+	if (UAudioDeviceNotificationSubsystem* Events = GEngine ? GEngine->GetEngineSubsystem<UAudioDeviceNotificationSubsystem>() : nullptr)
+	{
+		Events->DefaultRenderDeviceChangedNative.AddWeakLambda(this, [this](EAudioDeviceChangedRole, FString) { CheckDeviceConnectivity(); });
+		Events->DeviceStateChangedNative.AddWeakLambda(this, [this](FString, EAudioDeviceChangedState) { CheckDeviceConnectivity(); });
+		Events->DeviceAddedNative.AddWeakLambda(this, [this](FString) { CheckDeviceConnectivity(); });
+		Events->DeviceRemovedNative.AddWeakLambda(this, [this](FString) { CheckDeviceConnectivity(); });
+		Events->DeviceSwitchedNative.AddWeakLambda(this, [this](FString) { VerifyOutput(); });
+	}
+}
+
+void UEFAudioDeviceSubsystem::UnbindDeviceEvents()
+{
+	if (UAudioDeviceNotificationSubsystem* Events = GEngine ? GEngine->GetEngineSubsystem<UAudioDeviceNotificationSubsystem>() : nullptr)
+	{
+		Events->DefaultRenderDeviceChangedNative.RemoveAll(this);
+		Events->DeviceStateChangedNative.RemoveAll(this);
+		Events->DeviceAddedNative.RemoveAll(this);
+		Events->DeviceRemovedNative.RemoveAll(this);
+		Events->DeviceSwitchedNative.RemoveAll(this);
 	}
 }
 
 void UEFAudioDeviceSubsystem::CheckDeviceConnectivity()
 {
 #if PLATFORM_WINDOWS
-	if (!bIsInitialized || bWindowsDeviceSnapshotInFlight) return;
+	if (!bIsInitialized) return;
+	if (bWindowsDeviceSnapshotInFlight)
+	{
+		// The reading under way may have passed the device this call is about.
+		bReadDevicesAgain = true;
+		return;
+	}
 	bWindowsDeviceSnapshotInFlight = true;
 	const uint64 Generation = WindowsDeviceSnapshotGeneration;
 	const TWeakObjectPtr<UEFAudioDeviceSubsystem> WeakThis(this);
-	Async(EAsyncExecution::ThreadPool, [WeakThis, Generation]()
+	Async(EAsyncExecution::ThreadPool, [WeakThis, Generation, PlayingDeviceID = OutputStatus.DeviceID]()
 	{
-		FWindowsAudioDeviceSnapshot Snapshot = ReadWindowsAudioDevices();
+		FWindowsAudioDeviceSnapshot Snapshot = ReadWindowsAudioDevices(PlayingDeviceID);
 		AsyncTask(ENamedThreads::GameThread, [WeakThis, Generation, Snapshot = MoveTemp(Snapshot)]() mutable
 		{
 			if (UEFAudioDeviceSubsystem* Self = WeakThis.Get())
@@ -771,7 +994,13 @@ void UEFAudioDeviceSubsystem::CheckDeviceConnectivity()
 					{
 						Snapshot.RetainIncompleteFlows(Self->BuildAllDevices());
 					}
+					Self->MutedOutputDeviceID = Snapshot.MutedOutputDeviceID;
 					Self->ApplyMonitoredDeviceSnapshot(Snapshot.Devices);
+				}
+				if (Self->bReadDevicesAgain)
+				{
+					Self->bReadDevicesAgain = false;
+					Self->CheckDeviceConnectivity();
 				}
 			}
 		});
@@ -785,6 +1014,7 @@ void UEFAudioDeviceSubsystem::ApplyMonitoredDeviceSnapshot(const TArray<FEFAudio
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(EFAudioDevices_ApplyMonitoredSnapshot);
 	const TArray<FEFAudioDeviceInfo> PreviousDevices = BuildAllDevices();
+	const bool bHadChosenInput = FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input) != nullptr;
 
 	OutputDevices.Empty();
 	InputDevices.Empty();
@@ -803,9 +1033,201 @@ void UEFAudioDeviceSubsystem::ApplyMonitoredDeviceSnapshot(const TArray<FEFAudio
 #if PLATFORM_WINDOWS
 		WindowsMeterCache.Reset();
 #endif
+		RememberDeviceNames();
 		BroadcastDisconnectedDevices(PreviousDevices, CurrentDevices);
 		OnAudioDevicesChanged.Broadcast(CurrentDevices);
 	}
+
+	if (bHadChosenInput != (FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input) != nullptr))
+	{
+		RestartInputLevelCapture();
+		ScheduleInputLevelCaptureRetry();
+	}
+	VerifyOutput();
+}
+
+void UEFAudioDeviceSubsystem::RememberDeviceNames()
+{
+	for (const TArray<FEFAudioDeviceInfo>* Devices : { &OutputDevices, &InputDevices })
+	{
+		for (const FEFAudioDeviceInfo& Device : *Devices)
+		{
+			KnownDeviceNames.Add(MakeDeviceAliasKey(Device.DeviceType, Device.DeviceID), Device.DeviceName);
+		}
+	}
+}
+
+void UEFAudioDeviceSubsystem::VerifyOutput()
+{
+#if PLATFORM_WINDOWS
+	check(IsInGameThread());
+	if (!bIsInitialized)
+	{
+		return;
+	}
+	if (bOutputCheckInFlight)
+	{
+		bVerifyOutputAgain = true;
+		return;
+	}
+
+	const UWorld* World = ResolveWorld();
+	const FAudioDevice* AudioDevice = World ? World->GetAudioDeviceRaw() : nullptr;
+	if (!AudioDevice)
+	{
+		// -nosound, a commandlet or a dedicated server: there is no output to keep.
+		return;
+	}
+
+	// A device that would not open gets another chance once it has been unplugged.
+	if (!RefusedOutputDeviceID.IsEmpty() && !FindDevice(RefusedOutputDeviceID, EEFAudioDeviceType::Output))
+	{
+		RefusedOutputDeviceID.Reset();
+	}
+
+	FEFAudioOutputRoute Route = FEFAudioOutputRoute::Resolve(ChosenOutputDeviceID, RefusedOutputDeviceID, OutputDevices);
+	const bool bRequestDue = FPlatformTime::Seconds() >= NextOutputMoveTime;
+	if (!Route.bFollowsDefault && Route.DeviceID == OutputRouteDeviceID && bRequestDue && OutputMoves >= OutputMovesBeforeRefusal)
+	{
+		UE_LOG(LogExtendedFramework, Warning, TEXT("Audio output: '%s' is connected but does not open; the system's default device plays in its place."),
+			*KnownDeviceNames.FindRef(MakeDeviceAliasKey(EEFAudioDeviceType::Output, Route.DeviceID)));
+		RefusedOutputDeviceID = Route.DeviceID;
+		OutputRouteDeviceID.Reset();
+		Route = FEFAudioOutputRoute::Resolve(ChosenOutputDeviceID, RefusedOutputDeviceID, OutputDevices);
+	}
+	const bool bNewRoute = Route.DeviceID != OutputRouteDeviceID;
+	if (bNewRoute)
+	{
+		OutputRouteDeviceID = Route.DeviceID;
+		OutputMoves = 0;
+		NextOutputMoveTime = 0.0;
+	}
+
+	const Audio::FDeviceId AudioDeviceId = AudioDevice->DeviceID;
+	PinnedAudioDeviceId = Route.bFollowsDefault ? static_cast<int64>(INDEX_NONE) : static_cast<int64>(AudioDeviceId);
+	bOutputCheckInFlight = true;
+	const TWeakObjectPtr<UEFAudioDeviceSubsystem> WeakThis(this);
+	FAudioThread::RunCommandOnAudioThread([WeakThis, AudioDeviceId, Route, bMayMove = bNewRoute || bRequestDue]()
+	{
+		FEFMixerOutput Mixer;
+		bool bAskedToMove = false;
+		if (Audio::IAudioMixerPlatformInterface* Platform = FindMixerPlatform(AudioDeviceId))
+		{
+			const Audio::FAudioPlatformDeviceInfo Playing = Platform->GetPlatformDeviceInfo();
+			Mixer.bExists = true;
+			Mixer.bSilent = FMixerPlatformPeek::IsSilent(*Platform);
+			Mixer.DeviceID = Playing.DeviceId;
+			Mixer.DeviceName = Playing.Name;
+
+			// The engine follows the system's default only while that is what plays. Left on, it carries the sound off a
+			// chosen device whenever the default changes.
+			Platform->SetIsListeningForDeviceEvents(Route.bFollowsDefault);
+			if (bMayMove && !Route.DeviceID.IsEmpty() && !Route.IsServedBy(Mixer.DeviceID, Mixer.bSilent))
+			{
+				bAskedToMove = Platform->RequestDeviceSwap(Route.DeviceID, /*bInForce*/ true, TEXT("UEFAudioDeviceSubsystem::VerifyOutput"));
+			}
+		}
+		FAudioThread::RunCommandOnGameThread([WeakThis, Route, Mixer, bAskedToMove]()
+		{
+			if (UEFAudioDeviceSubsystem* Self = WeakThis.Get())
+			{
+				Self->HandleOutputChecked(Route, Mixer, bAskedToMove);
+			}
+		});
+	});
+#endif
+}
+
+#if PLATFORM_WINDOWS
+void UEFAudioDeviceSubsystem::HandleOutputChecked(const FEFAudioOutputRoute& Route, const FEFMixerOutput& Mixer, const bool bAskedToMove)
+{
+	bOutputCheckInFlight = false;
+	if (!bIsInitialized || !Mixer.bExists)
+	{
+		bVerifyOutputAgain = false;
+		return;
+	}
+
+	const bool bServed = Route.IsServedBy(Mixer.DeviceID, Mixer.bSilent);
+	FEFAudioOutputStatus Status = OutputStatus;
+	// A selection made while the audio thread was asked has a route of its own, and a check waiting for it below.
+	if (Route.DeviceID == OutputRouteDeviceID)
+	{
+		if (bServed)
+		{
+			OutputMoves = 0;
+			NextOutputMoveTime = 0.0;
+		}
+		else if (bAskedToMove)
+		{
+			++OutputMoves;
+			NextOutputMoveTime = FPlatformTime::Seconds() + FEFAudioOutputRoute::RetryDelay(OutputMoves);
+			UE_LOG(LogExtendedFramework, Log, TEXT("Audio output: %s; moving to '%s' (request %d)."),
+				Mixer.bSilent ? TEXT("no device is open") : *FString::Printf(TEXT("the mixer plays on '%s'"), *Mixer.DeviceName),
+				*KnownDeviceNames.FindRef(MakeDeviceAliasKey(EEFAudioDeviceType::Output, Route.DeviceID)), OutputMoves);
+		}
+
+		const FString NowActive = Route.bFollowsDefault ? DefaultDeviceId : Route.DeviceID;
+		if (ActiveOutputDeviceID != NowActive)
+		{
+			ActiveOutputDeviceID = NowActive;
+			WindowsMeterCache.Reset();
+			OnActiveAudioDeviceChanged.Broadcast(EEFAudioDeviceType::Output, FindActiveDevice(EEFAudioDeviceType::Output));
+		}
+
+		if (const TOptional<EEFAudioOutputState> State = Route.Describe(Mixer.DeviceID, Mixer.bSilent))
+		{
+			Status = FEFAudioOutputStatus();
+			Status.State = *State;
+			if (!Mixer.bSilent)
+			{
+				Status.DeviceID = Mixer.DeviceID;
+				Status.DeviceName = Mixer.DeviceName;
+				Status.bMutedBySystem = !MutedOutputDeviceID.IsEmpty() && MutedOutputDeviceID == Mixer.DeviceID;
+			}
+		}
+		Status.bChosenDeviceRefused = !RefusedOutputDeviceID.IsEmpty();
+	}
+	if (!(Status == OutputStatus))
+	{
+		if (Status.State != OutputStatus.State || Status.DeviceID != OutputStatus.DeviceID)
+		{
+			UE_LOG(LogExtendedFramework, Log, TEXT("Audio output: %s."), Status.State == EEFAudioOutputState::Silent
+				? (Route.DeviceID.IsEmpty() ? TEXT("silent, no output device is connected") : TEXT("silent, the output device did not open"))
+				: *FString::Printf(TEXT("playing on '%s'%s"), *Status.DeviceName, Status.State == EEFAudioOutputState::PlayingOnDefault ? TEXT(" in place of the chosen device") : TEXT("")));
+		}
+		OutputStatus = Status;
+		OnOutputStatusChanged.Broadcast(OutputStatus);
+	}
+
+	if (bVerifyOutputAgain)
+	{
+		bVerifyOutputAgain = false;
+		VerifyOutput();
+	}
+}
+#endif
+
+void UEFAudioDeviceSubsystem::UnmuteInSystemMixer()
+{
+#if PLATFORM_WINDOWS
+	if (!bIsInitialized || OutputStatus.DeviceID.IsEmpty())
+	{
+		return;
+	}
+	const TWeakObjectPtr<UEFAudioDeviceSubsystem> WeakThis(this);
+	Async(EAsyncExecution::ThreadPool, [WeakThis, DeviceID = OutputStatus.DeviceID]()
+	{
+		SetProcessMuted(DeviceID, false);
+		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
+		{
+			if (UEFAudioDeviceSubsystem* Self = WeakThis.Get())
+			{
+				Self->CheckDeviceConnectivity();
+			}
+		});
+	});
+#endif
 }
 
 void UEFAudioDeviceSubsystem::AcquireVoiceChatUser()
@@ -1061,19 +1483,17 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 {
 	LastError.Reset();
 	const FString NormalizedDeviceID = ResolvePreferredDeviceID(DeviceType, DeviceID);
-	const FEFAudioDeviceInfo* DeviceInfo = FindDevice(NormalizedDeviceID, DeviceType);
 
-	if (!DeviceInfo)
+	// A device that is not connected can be selected all the same: it is taken up when it comes back.
+	FEFAudioDeviceInfo KnownDevice;
+	if (!FindKnownDevice(DeviceType, NormalizedDeviceID, KnownDevice))
 	{
 		SetLastError(FString::Printf(TEXT("Audio device '%s' was not found on %s."), *NormalizedDeviceID, *GetPlatformName()));
 		return EEFAudioDeviceSelectionResult::InvalidDevice;
 	}
+	const FEFAudioDeviceInfo* DeviceInfo = &KnownDevice;
 
 #if PLATFORM_WINDOWS
-	// The mixer opens on the system default. Reapplying that selection during startup would restart its live stream.
-	if (DeviceType == EEFAudioDeviceType::Output && IsDefaultDeviceId(NormalizedDeviceID) && IsDefaultDeviceId(ActiveOutputDeviceID))
-		return EEFAudioDeviceSelectionResult::Success;
-
 	WindowsMeterCache.Reset();
 	if (DeviceType == EEFAudioDeviceType::Input
 		&& (DeviceInfo->Backend == EEFAudioDeviceBackend::WindowsCoreAudio || DeviceInfo->Backend == EEFAudioDeviceBackend::PlatformDefault))
@@ -1089,21 +1509,19 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 	if (DeviceType == EEFAudioDeviceType::Output
 		&& (DeviceInfo->Backend == EEFAudioDeviceBackend::WindowsCoreAudio || DeviceInfo->Backend == EEFAudioDeviceBackend::PlatformDefault))
 	{
-		UWorld* World = ResolveWorld();
-		if (!World)
+		// The mixer opens on the system's default, so applying that choice at startup is no news to anyone. It is checked
+		// all the same: selecting the default again is what a player does who hears nothing.
+		const bool bAnnounce = !IsDefaultDeviceId(NormalizedDeviceID) || !IsDefaultDeviceId(ChosenOutputDeviceID);
+		ChosenOutputDeviceID = NormalizedDeviceID;
+		ActiveOutputDeviceID = DeviceInfo->bIsConnected ? NormalizedDeviceID : DefaultDeviceId;
+		RefusedOutputDeviceID.Reset();
+		OutputRouteDeviceID.Reset();
+		if (bAnnounce)
 		{
-			SetLastError(TEXT("No valid world was available to swap the active audio output device."));
-			return EEFAudioDeviceSelectionResult::BackendUnavailable;
+			OnActiveAudioDeviceChanged.Broadcast(DeviceType, *DeviceInfo);
 		}
-
-		FOnCompletedDeviceSwap OnCompletedDeviceSwap;
-		OnCompletedDeviceSwap.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(UEFAudioDeviceSubsystem, HandleCompletedOutputDeviceSwap));
-		const FString MixerDeviceID = IsDefaultDeviceId(NormalizedDeviceID) ? FString() : NormalizedDeviceID;
-		UAudioMixerBlueprintLibrary::SwapAudioOutputDevice(World, MixerDeviceID, OnCompletedDeviceSwap);
-
-		ActiveOutputDeviceID = NormalizedDeviceID;
-		OnActiveAudioDeviceChanged.Broadcast(DeviceType, *DeviceInfo);
 		StartDeviceMonitoring();
+		VerifyOutput();
 		return EEFAudioDeviceSelectionResult::Success;
 	}
 #endif
@@ -1180,25 +1598,6 @@ bool UEFAudioDeviceSubsystem::TrySelectVoiceChatDevice(const FString& DeviceID, 
 	return true;
 }
 
-void UEFAudioDeviceSubsystem::HandleCompletedOutputDeviceSwap(const FSwapAudioOutputResult& SwapResult)
-{
-	if (SwapResult.Result == ESwapAudioOutputDeviceResultState::Success)
-	{
-#if PLATFORM_WINDOWS
-		WindowsMeterCache.Reset();
-#endif
-		ActiveOutputDeviceID = SwapResult.RequestedDeviceId.IsEmpty() ? DefaultDeviceId : NormalizeDeviceId(SwapResult.RequestedDeviceId);
-		if (const FEFAudioDeviceInfo* DeviceInfo = FindDevice(ActiveOutputDeviceID, EEFAudioDeviceType::Output))
-		{
-			OnActiveAudioDeviceChanged.Broadcast(EEFAudioDeviceType::Output, *DeviceInfo);
-		}
-		return;
-	}
-
-	ActiveOutputDeviceID = SwapResult.CurrentDeviceId.IsEmpty() ? DefaultDeviceId : NormalizeDeviceId(SwapResult.CurrentDeviceId);
-	SetLastError(FString::Printf(TEXT("Failed to swap the active audio output device to '%s'."), *SwapResult.RequestedDeviceId));
-}
-
 void UEFAudioDeviceSubsystem::AddOrUpdateDevice(const FEFAudioDeviceInfo& DeviceInfo)
 {
 	TArray<FEFAudioDeviceInfo>& Devices = DeviceInfo.DeviceType == EEFAudioDeviceType::Input ? InputDevices : OutputDevices;
@@ -1220,9 +1619,11 @@ void UEFAudioDeviceSubsystem::AddOrUpdateDevice(const FEFAudioDeviceInfo& Device
 			return;
 		}
 
+		// The name joins a voice backend's device to the system's endpoint. Two endpoints are two devices whatever they are
+		// called: a pair of identical monitors or headsets shares a name, and joining those left only the last one to select.
 		if (ExistingDevice.DeviceType == DeviceInfo.DeviceType
-			&& AreLikelySameEndpointName(ExistingDevice.DeviceName, DeviceInfo.DeviceName)
-			&& (ExistingDevice.Backend == EEFAudioDeviceBackend::WindowsCoreAudio || DeviceInfo.Backend == EEFAudioDeviceBackend::WindowsCoreAudio))
+			&& (ExistingDevice.Backend == EEFAudioDeviceBackend::WindowsCoreAudio) != (DeviceInfo.Backend == EEFAudioDeviceBackend::WindowsCoreAudio)
+			&& AreLikelySameEndpointName(ExistingDevice.DeviceName, DeviceInfo.DeviceName))
 		{
 			if (DeviceInfo.Backend == EEFAudioDeviceBackend::WindowsCoreAudio)
 			{
@@ -1484,5 +1885,49 @@ bool FEFAudioPartialSnapshotTest::RunTest(const FString&)
 	TestEqual(TEXT("Fresh input survives"), Snapshot.Devices[0].DeviceID, NewMicrophone.DeviceID);
 	TestEqual(TEXT("Previous output survives"), Snapshot.Devices[1].DeviceID, Speaker.DeviceID);
 	return !HasAnyErrors();
+}
+
+/** Mutes this process in the system's own volume mixer, which nothing in the engine sees, and has the subsystem lift it. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAudioSystemMuteTest, "UnrealExtendedFramework.AudioDevices.SystemMute",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFAudioSystemMuteTest::RunTest(const FString&)
+{
+	const TSharedRef<EFTest::FScopedGameInstance> Game = MakeShared<EFTest::FScopedGameInstance>();
+	UEFAudioDeviceSubsystem* Devices = Game->GetSubsystem<UEFAudioDeviceSubsystem>();
+	const UWorld* World = Game->GetWorld();
+	const bool bHasEndpoint = Devices && Devices->GetOutputDevices().ContainsByPredicate([](const FEFAudioDeviceInfo& Device)
+	{
+		return Device.Backend == EEFAudioDeviceBackend::WindowsCoreAudio;
+	});
+	if (!World || !World->GetAudioDeviceRaw() || !bHasEndpoint)
+	{
+		AddInfo(TEXT("No audio here (-nosound, or a machine without an output device): there is nothing to mute."));
+		return true;
+	}
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the sound to be found playing"), [Game, Devices]
+	{
+		return Devices->GetOutputStatus().State == EEFAudioOutputState::Playing;
+	}, 15.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Game, Devices]
+	{
+		SetProcessMuted(Devices->GetOutputStatus().DeviceID, true);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the mute to be noticed"), [Game, Devices]
+	{
+		return Devices->GetOutputStatus().bMutedBySystem;
+	}, 15.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Game, Devices]
+	{
+		Devices->UnmuteInSystemMixer();
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the mute to be gone"), [Game, Devices]
+	{
+		return !Devices->GetOutputStatus().bMutedBySystem;
+	}, 15.f));
+	return true;
 }
 #endif
