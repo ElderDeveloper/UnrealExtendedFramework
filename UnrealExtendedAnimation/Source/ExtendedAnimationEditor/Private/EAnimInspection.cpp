@@ -100,7 +100,8 @@ FString FEAnimPreview::Ownership(const FEAnimPlayback* Runtime) const
 			*Clip->Id.ToString(),At,(Bits & FEAnimTake::Translation) ? TEXT("T") : TEXT("-"),
 			(Bits & FEAnimTake::Rotation) ? TEXT("R") : TEXT("-"),(Bits & FEAnimTake::Scale) ? TEXT("S") : TEXT("-"),
 			Layer ? *Layer->Id.ToString() : TEXT("Base"),Bits ? Weight : 0.f,
-			Layer && Layer->bAdditive ? (Clip->AdditiveBase.IsEmpty() ? TEXT("Additive from rest") : TEXT("Additive from authored pose")) : TEXT("Override"));
+			Layer && Layer->Mode == EEAnimLayerMode::Additive ? (Clip->AdditiveBase.IsEmpty() ? TEXT("Additive from rest") : TEXT("Additive from authored pose")) :
+				*StaticEnum<EEAnimLayerMode>()->GetNameStringByValue(int64(Layer ? Layer->Mode : EEAnimLayerMode::Base)));
 	};
 	if (Runtime && Runtime->GetProgram() && Runtime->GetProgram()->Bank)
 	{

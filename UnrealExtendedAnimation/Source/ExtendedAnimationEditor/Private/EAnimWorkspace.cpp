@@ -133,6 +133,26 @@ namespace EAnimEditor
 		TSharedPtr<FSelection> Selection;
 	};
 
+	TSharedRef<SWidget> SelectionDetails(UObject* Asset, FName List, FName Id)
+	{
+		auto Selection = MakeShared<FSelection>();
+		Selection->Lists = Lists(Asset);
+		Selection->List = List;
+		Selection->Id = Id;
+		Selection->Index = List.IsNone() ? INDEX_NONE : Ids(Asset,List).IndexOfByKey(Id);
+		FDetailsViewArgs Args;
+		Args.bAllowSearch = false;
+		Args.bHideSelectionTip = true;
+		Args.bShowOptions = false;
+		Args.NameAreaSettings = FDetailsViewArgs::HideNameArea;
+		Args.ColumnWidth = .58f;
+		auto Details = FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").CreateDetailView(Args);
+		Details->RegisterInstancedCustomPropertyLayout(Asset->GetClass(), FOnGetDetailCustomizationInstance::CreateLambda(
+			[Selection]() { return MakeShared<FSelectionDetails>(Selection); }));
+		Details->SetObject(Asset);
+		return Details;
+	}
+
 	static FString Caption(FName List, bool bProgram)
 	{
 		if (List == "States") return TEXT("State graph");
@@ -711,7 +731,7 @@ namespace EAnimEditor
 			if (Edit == EChange::Remove || Edit == EChange::Rename)
 			{
 				References = Links(Asset,Selected->List,Selected->Id);
-				if (!References.Blocker.IsEmpty()) { Preview->Status = References.Blocker; return; }
+				if (!References.Blocker.IsEmpty() && (Edit == EChange::Remove || !References.bRemovalOnly)) { Preview->Status = References.Blocker; return; }
 				if (Edit == EChange::Remove)
 				{
 					Target = Replacement;
@@ -724,7 +744,7 @@ namespace EAnimEditor
 					FString Question = FString::Printf(TEXT("Remove %s?"), *Selected->Id.ToString());
 					if (!References.Descriptions.IsEmpty())
 					{
-						Question += Target.IsNone() ? TEXT("\nIncident rules and cues will be removed. Entry links will be reset.") :
+						Question += Target.IsNone() ? TEXT("\nIncident rules and cues will be removed. Entry and optional links will be reset.") :
 							TEXT("\nReassign links to ") + Target.ToString();
 						Question += TEXT("\n\n") + FString::Join(References.Descriptions,TEXT("\n"));
 					}

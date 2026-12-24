@@ -127,6 +127,8 @@ bool FEAnimWorkspaceConstruction::RunTest(const FString& Parameters)
 		Screen->SlatePrepass(1.f);
 		TestTrue(TEXT("Native workspace measures"), Screen->GetDesiredSize().X > 0);
 	}
+	Program->Rules[0].BlendSeconds = .07;
+	Program->Rules[0].Curve = EEAnimBlend::Linear;
 	FEAnimGraphView View;
 	View.Create(*Program,[Program](FName From,FName To){ EAnimEditor::Connect(*Program,From,To); },
 		[](FName,FName){});
@@ -140,6 +142,7 @@ bool FEAnimWorkspaceConstruction::RunTest(const FString& Parameters)
 	const auto& Added = Program->Rules.Last();
 	TestEqual(TEXT("Preserve source"),Added.From,Program->States[0].Id);
 	TestEqual(TEXT("Preserve destination"),Added.To,Program->States[1].Id);
+	TestTrue(TEXT("A new rule blends like its neighbour into the same state"),Added.BlendSeconds == .07 && Added.Curve == EEAnimBlend::Linear);
 	TestTrue(TEXT("Parallel trigger remains independent"),Added.Trigger != Program->Rules[0].Trigger);
 	View.Rebuild(*Program);
 	if (!TestEqual(TEXT("Table projects back to graph"),Nodes.Num(),5)) return false;
@@ -295,6 +298,21 @@ bool FEAnimRolePreviewTest::RunTest(const FString& Parameters)
 		Surface->SubmitFrame(Frames[1],Error));
 	TestTrue(TEXT("Owner packet packs"),Surface->Configure(Preview.Bank.Get(),{Part.Get()},Error) &&
 		Surface->SubmitFrame(Frames[0],Error));
+	Preview.bCancelScene = true;
+	Preview.Scrub(.8);
+	TestTrue(TEXT("A cancellation on the beat keeps the first owner"),Preview.SceneOwner == "giver" && Preview.Participants.Num() == 2 &&
+		Preview.Report.Contains(TEXT("Cancelled")));
+	Preview.CancelAt = .6;
+	Preview.Scrub(.55);
+	TestTrue(TEXT("Nothing is cancelled before its time"),Preview.SceneOwner == "receiver" && !Preview.Report.Contains(TEXT("Cancelled")));
+	Preview.Scrub(.6);
+	const auto Stopped = Preview.AttachmentSockets.FindRef("receiver");
+	Preview.Scrub(.9);
+	TestTrue(TEXT("A later cancellation keeps the transfer and holds the pose"),Preview.SceneOwner == "receiver" &&
+		Stopped.Equals(Preview.AttachmentSockets.FindRef("receiver"),1.e-6));
+	Preview.bCancelScene = false;
+	Preview.Scrub(.9);
+	TestFalse(TEXT("A continued scene moves on"),Stopped.Equals(Preview.AttachmentSockets.FindRef("receiver"),1.e-3));
 	Program->Roles[1].Anchor.AddToTranslation(FVector(8,0,0));
 	TestTrue(TEXT("Reject impossible transfer without partial publication"),Preview.Compile(Program.Get(),NAME_None) &&
 		Preview.Participants.IsEmpty() && Preview.SceneOwner.IsNone() && Preview.Report.Contains(TEXT("Impossible contact")));

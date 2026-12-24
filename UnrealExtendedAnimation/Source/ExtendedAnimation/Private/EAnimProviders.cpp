@@ -191,9 +191,16 @@ bool FEAnimFabric::Transfer(const FEAnimGarment& G, const UEAnimRigBinding& Rig,
 bool FEAnimFabric::Simulate(const FEAnimGarment& G, const UEAnimRigBinding& Rig, TConstArrayView<FTransform> Pose,
 	double Seconds, TConstArrayView<FSphere> Colliders, bool bTeleport)
 {
+	return SimulateWithAcceleration(G,Rig,Pose,Seconds,Colliders,FVector::ZeroVector,bTeleport);
+}
+
+bool FEAnimFabric::SimulateWithAcceleration(const FEAnimGarment& G, const UEAnimRigBinding& Rig,
+	TConstArrayView<FTransform> Pose, double Seconds, TConstArrayView<FSphere> Colliders,
+	const FVector& Acceleration, bool bTeleport)
+{
 	Failure = TEXT("InvalidStep");
 	bTransported = false;
-	if (!FMath::IsFinite(Seconds) || Seconds < 0 || G.Rest.IsEmpty() || Pose.Num() != Rig.Joints.Num() ||
+	if (Acceleration.ContainsNaN() || !FMath::IsFinite(Seconds) || Seconds < 0 || G.Rest.IsEmpty() || Pose.Num() != Rig.Joints.Num() ||
 		!(G.Stiffness >= 0 && G.Stiffness <= 1)) return false;
 	Failure = TEXT("InvalidDriver");
 	const int32 Driver = Rig.FindJoint(G.Driver);
@@ -291,7 +298,7 @@ bool FEAnimFabric::Simulate(const FEAnimGarment& G, const UEAnimRigBinding& Rig,
 	for (int32 Step = 0; Step < Steps && (Dt > UE_SMALL_NUMBER || bReset); ++Step)
 	{
 		Before = Current;
-		for (int32 I = 0; I < Current.Num(); ++I) Current[I] += (Velocity[I] + FVector(0,0,-980 * Dt)) * Dt;
+		for (int32 I = 0; I < Current.Num(); ++I) Current[I] += (Velocity[I] + (Acceleration + FVector(0,0,-980)) * Dt) * Dt;
 		for (const auto& Pin : G.Pins)
 			if (Pin.Weight==1) Current[Pin.Vertex]=Goal[Pin.Vertex];
 		for (int32 Iteration = 0; Iteration < 12; ++Iteration)

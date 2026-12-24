@@ -52,7 +52,8 @@ FEFResult FEAnimContacts::Validate(const UEAnimRigBinding& Rig, TConstArrayView<
 }
 
 static bool EAnimSolveOrdered(const UEAnimRigBinding& Rig,TConstArrayView<const FEAnimConstraint*> Sorted,
-	TArray<FTransform>& Pose, TMap<FName,double>* Errors, const TMap<FName,FVector>* Targets, FEAnimContactReport* Report)
+	TArray<FTransform>& Pose, TMap<FName,double>* Errors, const TMap<FName,FVector>* Targets, FEAnimContactReport* Report,
+	const TBitArray<>* Fence)
 {
 	if (Pose.Num() != Rig.Joints.Num()) return false;
 	TRACE_CPUPROFILER_EVENT_SCOPE(ExtendedAnimation_Contacts);
@@ -63,6 +64,7 @@ static bool EAnimSolveOrdered(const UEAnimRigBinding& Rig,TConstArrayView<const 
 		return Value ? *Value : C.Target;
 	};
 	TSet<int32> Protected;
+	if (Fence) for (TConstSetBitIterator<> It(*Fence); It; ++It) Protected.Add(It.GetIndex());
 	for (const auto* Item : Sorted)
 	{
 		const auto& C = *Item;
@@ -173,13 +175,13 @@ static bool EAnimSolveOrdered(const UEAnimRigBinding& Rig,TConstArrayView<const 
 }
 
 bool FEAnimContacts::Solve(const UEAnimRigBinding& Rig, TConstArrayView<FEAnimConstraint> Constraints,
-	TArray<FTransform>& Pose, TMap<FName,double>* Errors)
+	TArray<FTransform>& Pose, TMap<FName,double>* Errors, const TBitArray<>* Fence)
 {
 	if (Errors) Errors->Reset();
 	if (Pose.Num()!=Rig.Joints.Num()) return false;
 	if (!Constraints.Num()) return true;
 	TArray<const FEAnimConstraint*> Sorted;
-	return EAnimContactGraph::Order(Rig,Constraints,Sorted) && EAnimSolveOrdered(Rig,Sorted,Pose,Errors,nullptr,nullptr);
+	return EAnimContactGraph::Order(Rig,Constraints,Sorted) && EAnimSolveOrdered(Rig,Sorted,Pose,Errors,nullptr,nullptr,Fence);
 }
 
 bool FEAnimContactPlan::Compile(const UEAnimRigBinding& Rig,TConstArrayView<FEAnimConstraint> Rules)
@@ -202,7 +204,7 @@ bool FEAnimContactPlan::Compile(const UEAnimRigBinding& Rig,TConstArrayView<FEAn
 }
 
 bool FEAnimContactPlan::Solve(const UEAnimRigBinding& Rig,TArray<FTransform>& Pose,
-	const TMap<FName,FVector>& Targets,FEAnimContactReport& Report) const
+	const TMap<FName,FVector>& Targets,FEAnimContactReport& Report,const TBitArray<>* Fence) const
 {
 	Report = {};
 	if (Required.Num()!=Rig.Joints.Num() || !Required.Num() || Rig.Signature()!=Signature) return false;
@@ -210,7 +212,7 @@ bool FEAnimContactPlan::Solve(const UEAnimRigBinding& Rig,TArray<FTransform>& Po
 		if (Pair.Value.ContainsNaN() || !Ordered.ContainsByPredicate([&](const auto& C){return Pair.Key==C.Id;})) return false;
 	TArray<const FEAnimConstraint*,TInlineAllocator<8>> Sorted;
 	for (const auto& C : Ordered) Sorted.Add(&C);
-	return EAnimSolveOrdered(Rig,Sorted,Pose,&Report.ResidualCm,&Targets,&Report);
+	return EAnimSolveOrdered(Rig,Sorted,Pose,&Report.ResidualCm,&Targets,&Report,Fence);
 }
 
 bool FEAnimWarp::Follow(const UEAnimRigBinding& Rig,const FEAnimTake& Take,const FEAnimConstraint& Contact,

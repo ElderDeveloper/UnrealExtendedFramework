@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 
 class UEAnimMotionProgram;
+struct FEAnimRule;
 class UEAnimRigBinding;
 class UEAnimMotionBank;
 class UEAnimPart;
@@ -16,15 +17,22 @@ namespace EAnimEditor
 	struct FLinks
 	{
 		TArray<UEAnimMotionProgram*> Programs;
+		// Banks whose takes require a rig role by name.
+		TArray<UEAnimMotionBank*> Banks;
 		TArray<FString> Descriptions;
 		FString Blocker;
+		// The blocker protects the record itself. Its ID can still change.
+		bool bRemovalOnly = false;
 		bool bNeedsReplacement = false;
 	};
 
 	TArray<FName> Lists(UObject* Asset);
 	TArray<FName> Ids(UObject* Asset, FName List);
-	FLinks Links(UObject* Asset, FName List, FName Id);
+	// Pass the open program so an unsaved document follows edits to its bank and rig.
+	FLinks Links(UObject* Asset, FName List, FName Id, UEAnimMotionProgram* Open = nullptr);
 	FName Change(UObject* Asset, FName List, FName Id, EChange Edit, FName NewName = NAME_None, const FLinks* References = nullptr);
+	// Blend a new rule like the others into its target, or like the program's first rule.
+	void SeedBlend(const UEAnimMotionProgram& Program, FEAnimRule& Rule);
 	FName Connect(UEAnimMotionProgram& Program, FName From, FName To);
 	FName TriggerAt(UEAnimMotionProgram& Program, FName RuleId, double Seconds);
 	bool Paint(UEAnimMotionProgram& Program, FName Mask, int32 Joint, float Weight, bool bFeather, bool bMirror);

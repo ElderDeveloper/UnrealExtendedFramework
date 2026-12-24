@@ -155,7 +155,7 @@ namespace EAnimEditor
 		{
 			if (auto* P = Cast<UEAnimMotionProgram>(Draft.Get()))
 			{
-				for (const auto& C : P->Cues) Row(C.Id,C.Time,C.bWindow ? C.End : -1.,C.Claim.IsNone() ? 0 : 1);
+				for (const auto& C : P->Cues) if (C.bEnabled) Row(C.Id,C.Time,C.bWindow ? C.End : -1.,C.Claim.IsNone() ? 0 : 1);
 				for (const auto& C : P->Constraints) Row(C.Id,C.WarpStart,C.WarpEnd,3);
 				for (const auto& Role : P->Roles) Row(Role.Id,Role.Beat,-1,3);
 			}

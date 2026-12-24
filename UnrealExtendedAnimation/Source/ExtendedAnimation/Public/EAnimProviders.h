@@ -18,8 +18,9 @@ struct EXTENDEDANIMATION_API FEAnimContactPlan
 {
 	bool Compile(const UEAnimRigBinding& Rig, TConstArrayView<FEAnimConstraint> Rules);
 	const TBitArray<>& RequiredCPUJoints() const { return Required; }
+	/** The solver never rotates the joints in Fence. They still follow their parents. */
 	bool Solve(const UEAnimRigBinding& Rig, TArray<FTransform>& Pose, const TMap<FName,FVector>& Targets,
-		FEAnimContactReport& Report) const;
+		FEAnimContactReport& Report, const TBitArray<>* Fence = nullptr) const;
 private:
 	TArray<FEAnimConstraint> Ordered;
 	TBitArray<> Required;
@@ -30,7 +31,7 @@ struct EXTENDEDANIMATION_API FEAnimContacts
 {
 	static FEFResult Validate(const UEAnimRigBinding& Rig, TConstArrayView<FEAnimConstraint> Constraints);
 	static bool Solve(const UEAnimRigBinding& Rig, TConstArrayView<FEAnimConstraint> Constraints,
-		TArray<FTransform>& Pose, TMap<FName,double>* Errors = nullptr);
+		TArray<FTransform>& Pose, TMap<FName,double>* Errors = nullptr, const TBitArray<>* Fence = nullptr);
 };
 
 /** Stateful support anchors. Resolve once per new simulation time, then solve in component space. */
@@ -102,6 +103,12 @@ enum class EEAnimDelivery : uint8 { Accepted, Stale, NeedBaseline, Invalid };
 class EXTENDEDANIMATION_API FEAnimScene
 {
 public:
+	#if WITH_EDITOR
+	// A null endpoint denotes an authority update. Receivers report the delivery
+	// decision, including rejected updates. Only observed on the game thread.
+	DECLARE_MULTICAST_DELEGATE_FourParams(FObserved, const FEAnimSnapshot&, const void*, bool, EEAnimDelivery);
+	static FObserved& OnObserved();
+#endif
 	FEAnimSnapshot Snapshot;
 	FEFResult Begin(const UEAnimMotionProgram& Program, const TMap<FName, FGuid>& Members,
 		FGuid Entity, int64 Life, int64 Serial, FName From, FName To, double Transfer = 0.45);
@@ -121,7 +128,8 @@ public:
 	FEFResult Admit(const UEAnimMotionProgram& Program, const TMap<FName, FGuid>& Members,
 		const TMap<FName,FName>& Variants, FGuid Entity, int64 Life, int64 Serial, FName From, FName To, double Beat);
 	bool AdvanceTo(FGuid Entity, double Time, bool bTerminate, FEAnimSnapshot& Out);
-	bool RemoveMember(FGuid Member, FEAnimSnapshot& Out);
+	/** Time is when the host lost the member. The cancellation wins over a transfer at that same time. */
+	bool RemoveMember(FGuid Member, FEAnimSnapshot& Out, double Time = -1);
 private:
 	TMap<FGuid,FEAnimScene> Playing;
 	TMap<FName,FGuid> Claims;
@@ -182,6 +190,10 @@ struct EXTENDEDANIMATION_API FEAnimFabric
 	void Reset();
 	bool Simulate(const FEAnimGarment& Garment, const UEAnimRigBinding& Rig, TConstArrayView<FTransform> Pose,
 		double Seconds, TConstArrayView<FSphere> Colliders, bool bTeleport = false);
+	/** Additional acceleration in component space (cm/s²), integrated before constraints and pins. */
+	bool SimulateWithAcceleration(const FEAnimGarment& Garment, const UEAnimRigBinding& Rig,
+		TConstArrayView<FTransform> Pose, double Seconds, TConstArrayView<FSphere> Colliders,
+		const FVector& Acceleration, bool bTeleport = false);
 	static FVector Rebase(FVector Position, FVector Origin, double Scale, FVector ReferenceOrigin);
 private:
 	FName Topology;

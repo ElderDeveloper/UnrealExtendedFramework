@@ -9,9 +9,9 @@ public class ExtendedAnimationEditor : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "ExtendedAnimation" });
 		PrivateDependencyModuleNames.AddRange(new[] {
-			"ExtendedFoundation", "AssetDefinition", "AssetRegistry", "AssetTools", "UnrealEd",
+			"PhysicsCore", "ExtendedFoundation", "ExtendedAnimationShaders", "AssetDefinition", "AssetRegistry", "AssetTools", "UnrealEd",
 			"Slate", "SlateCore", "InputCore", "PropertyEditor", "Settings", "Json", "JsonUtilities",
-			"ToolMenus", "Projects", "GraphEditor", "BlueprintGraph", "RenderCore", "RHI", "Sockets"
+			"ContentBrowser", "WorkspaceMenuStructure", "ToolMenus", "Projects", "GraphEditor", "BlueprintGraph", "GeometryCore", "GeometryFramework", "RenderCore", "RHI", "Sockets"
 		});
 	}
 }

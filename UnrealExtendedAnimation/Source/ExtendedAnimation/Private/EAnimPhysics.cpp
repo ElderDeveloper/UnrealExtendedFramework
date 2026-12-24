@@ -3,9 +3,42 @@
 #include "EAnimPhysics.h"
 #include "EAnimProviders.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
+
+namespace EAnimBodyShape
+{
+	/** Turns a component's own frame into the authored body frame's local axes. */
+	static FTransform Stand(const FEAnimBody& B)
+	{
+		if (B.Shape != EEAnimShape::Capsule) return FTransform::Identity;
+		FVector Axis = FVector::ZeroVector;
+		Axis[B.LongAxis()] = 1;
+		return FTransform(FQuat::FindBetweenNormals(FVector::UpVector,Axis));
+	}
+
+	static UShapeComponent* Make(const FEAnimBody& B,AActor* Owner)
+	{
+		if (B.Shape == EEAnimShape::Sphere)
+		{
+			auto* Sphere = NewObject<USphereComponent>(Owner);
+			Sphere->InitSphereRadius(B.Radius());
+			return Sphere;
+		}
+		if (B.Shape == EEAnimShape::Capsule)
+		{
+			auto* Capsule = NewObject<UCapsuleComponent>(Owner);
+			Capsule->InitCapsuleSize(B.Radius(),B.Extent[B.LongAxis()]);
+			return Capsule;
+		}
+		auto* Box = NewObject<UBoxComponent>(Owner);
+		Box->InitBoxExtent(B.Extent);
+		return Box;
+	}
+}
 
 bool FEAnimBodyHistory::Record(const UEAnimRigBinding& Rig, double Seconds, const FTransform& MeshWorld,
 	TConstArrayView<FTransform> Components, bool bDiscontinuity)
@@ -38,18 +71,31 @@ FEFResult UEAnimPhysics::StartFromHistory(UEAnimMotionProgram* Program, const FE
 	return TakeOver(Program,History.Prior,History.Current,History.PriorWorld,History.World,History.Delta,bSimulateRoot);
 }
 
+bool UEAnimPhysics::Frames(TMap<FName,FTransform>& Out) const
+{
+	Out.Reset();
+	if (!Active || !Active->Bank || !Active->Bank->Rig || Active->Bodies.Num() != Bodies.Num()) return false;
+	for (const auto& Binding : Active->Bodies)
+	{
+		const auto* Body = Bodies.FindRef(Binding.Id).Get();
+		if (!IsValid(Body)) return false;
+		Out.Add(Binding.Id,EAnimBodyShape::Stand(Binding).Inverse() * Body->GetComponentTransform());
+	}
+	return true;
+}
+
 bool UEAnimPhysics::Capture(FEAnimFallState& State) const
 {
-	if (!Active || !Active->Bank || !Active->Bank->Rig || Active->Bodies.Num() != Bodies.Num()) return false;
+	TMap<FName,FTransform> World;
+	if (!Frames(World)) return false;
 	FEAnimFallState Next;
 	Next.Signature = Active->Bank->Rig->Signature();
 	Next.LastImpact = LastImpact;
 	Next.bSimulateRoot = bRootDynamic;
 	for (const auto& Pair : Bodies)
 	{
-		if (!IsValid(Pair.Value)) return false;
 		auto* Body = Pair.Value.Get();
-		Next.Bodies.Add(Pair.Key,FEAnimFallState::FBody{Body->GetComponentTransform(),Body->GetPhysicsLinearVelocity(),
+		Next.Bodies.Add(Pair.Key,FEAnimFallState::FBody{World.FindChecked(Pair.Key),Body->GetPhysicsLinearVelocity(),
 			Body->GetPhysicsAngularVelocityInRadians()});
 	}
 	State = MoveTemp(Next);
@@ -100,18 +146,17 @@ FEFResult UEAnimPhysics::TakeOver(UEAnimMotionProgram* Program, const TArray<FTr
 	{
 		const int32 J = Rig.FindJoint(B.Joint);
 		const FTransform Current = B.Offset * Pose[J] * MeshWorld;
-		auto* Box = NewObject<UBoxComponent>(GetOwner());
-		Bodies.Add(B.Id, Box);
-		Box->SetMobility(EComponentMobility::Movable);
-		Box->InitBoxExtent(B.Extent);
-		Box->SetHiddenInGame(true);
-		Box->SetCollisionProfileName(B.CollisionProfile);
-		Box->SetWorldTransform(Current);
-		Box->RegisterComponent();
-		Box->SetMassOverrideInKg(NAME_None, B.Mass, true);
+		auto* Shape = EAnimBodyShape::Make(B,GetOwner());
+		Bodies.Add(B.Id, Shape);
+		Shape->SetMobility(EComponentMobility::Movable);
+		Shape->SetHiddenInGame(true);
+		Shape->SetCollisionProfileName(B.CollisionProfile);
+		Shape->SetWorldTransform(EAnimBodyShape::Stand(B) * Current);
+		Shape->RegisterComponent();
+		Shape->SetMassOverrideInKg(NAME_None, B.Mass, true);
 		const bool bDynamic = !B.bRoot || bSimulateRoot;
-		Box->SetSimulatePhysics(bDynamic);
-		if (bDynamic && !Box->IsSimulatingPhysics())
+		Shape->SetSimulatePhysics(bDynamic);
+		if (bDynamic && !Shape->IsSimulatingPhysics())
 		{
 			ClearBodies();
 			return FEFResult::Failure(TEXT("Animation"),TEXT("Physics"),TEXT("Body creation failed: ") + B.Id.ToString());
@@ -122,8 +167,8 @@ FEFResult UEAnimPhysics::TakeOver(UEAnimMotionProgram* Program, const TArray<FTr
 		Angular.Add(B.Id,Omega);
 		if (bDynamic)
 		{
-			Box->SetPhysicsLinearVelocity(Linear);
-			Box->SetPhysicsAngularVelocityInRadians(Omega);
+			Shape->SetPhysicsLinearVelocity(Linear);
+			Shape->SetPhysicsAngularVelocityInRadians(Omega);
 		}
 		if (B.bRoot) continue;
 		auto* Link = NewObject<UPhysicsConstraintComponent>(GetOwner());
@@ -134,7 +179,7 @@ FEFResult UEAnimPhysics::TakeOver(UEAnimMotionProgram* Program, const TArray<FTr
 		Link->SetAngularSwing2Limit(ACM_Limited,B.LimitDegrees);
 		Link->SetAngularTwistLimit(ACM_Limited,B.LimitDegrees);
 		Link->RegisterComponent();
-		Link->SetConstrainedComponents(Bodies.FindChecked(B.Parent),NAME_None,Box,NAME_None);
+		Link->SetConstrainedComponents(Bodies.FindChecked(B.Parent),NAME_None,Shape,NAME_None);
 		Link->SetAngularVelocityTarget(FEAnimDynamics::DriveRevolutions(Current.GetRotation(),Angular.FindChecked(B.Parent),Omega));
 	}
 	return Result;
@@ -142,23 +187,17 @@ FEFResult UEAnimPhysics::TakeOver(UEAnimMotionProgram* Program, const TArray<FTr
 
 bool UEAnimPhysics::Impact(int64 Serial, FName Body, FVector Impulse, FVector WorldPoint)
 {
-	auto* Box = Bodies.FindRef(Body).Get();
-	if (!Box || !Box->IsSimulatingPhysics() || Serial <= LastImpact || Impulse.ContainsNaN() || WorldPoint.ContainsNaN()) return false;
+	auto* Shape = Bodies.FindRef(Body).Get();
+	if (!Shape || !Shape->IsSimulatingPhysics() || Serial <= LastImpact || Impulse.ContainsNaN() || WorldPoint.ContainsNaN()) return false;
 	LastImpact = Serial;
-	Box->AddImpulseAtLocation(Impulse,WorldPoint);
+	Shape->AddImpulseAtLocation(Impulse,WorldPoint);
 	return true;
 }
 
 bool UEAnimPhysics::ReadPose(FTransform MeshWorld, TArray<FTransform>& Locals) const
 {
-	if (!Active || !Active->Bank || !Active->Bank->Rig) return false;
 	TMap<FName,FTransform> Simulated;
-	for (const auto& Pair : Bodies)
-	{
-		if (!IsValid(Pair.Value)) return false;
-		Simulated.Add(Pair.Key, Pair.Value->GetComponentTransform());
-	}
-	return FEAnimDynamics::Recover(*Active->Bank->Rig,Active->Bodies,Simulated,MeshWorld,Locals);
+	return Frames(Simulated) && FEAnimDynamics::Recover(*Active->Bank->Rig,Active->Bodies,Simulated,MeshWorld,Locals);
 }
 
 bool UEAnimPhysics::TryRecover(FTransform MeshWorld, FVector CapsuleCenter, float Radius, float HalfHeight, TArray<FTransform>& Locals)

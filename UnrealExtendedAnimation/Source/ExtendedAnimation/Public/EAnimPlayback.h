@@ -22,7 +22,16 @@ struct EXTENDEDANIMATION_API FEAnimTrack
 	FName State;
 	double Seconds = 0;
 	bool bFinished = false;
+	/** Plays once over its group's own track, then leaves. Overlay tracks always follow the group tracks. */
+	bool bOverlay = false;
+	/** World seconds since the state began. */
+	double Age = 0;
+	/** The rule that started an overlay. */
+	FName Rule;
 };
+
+/** Why a rule can or cannot apply to the tracks as they stand. */
+enum class EEAnimGate : uint8 { Open, Inactive, Guard, Hold, Early, Late };
 
 // Scope the cache to one immutable batch. Only the sample before masking,
 // actor-specific corrections and constraints can be shared.
@@ -92,6 +101,12 @@ public:
 	int32 ActiveResiduals() const { return Outgoing.Num(); }
 	bool Start(FName StateId);
 	bool Trigger(FName Name);
+	EEAnimGate Check(const FEAnimRule& Rule) const;
+	/** A queued rule may still open when these reasons pass. */
+	static bool Waits(const FEAnimRule& Rule, EEAnimGate Gate)
+	{
+		return Rule.Policy == EEAnimInterrupt::Queue && (Gate == EEAnimGate::Hold || Gate == EEAnimGate::Early);
+	}
 	bool Submit(const TMap<FName,float>& Values);
 	bool SubmitFace(FName Head, int64 Serial, double PresentationSeconds, const TMap<FName,float>& Values, float Confidence = 1.f);
 	const FEAnimFace* GetFace() const { return Face.Get(); }
@@ -109,6 +124,8 @@ public:
 	const FEAnimState* State(FName Id) const;
 	const FEAnimLayer* Layer(FName Id) const;
 	TArray<float> Weights(FName Mask) const;
+	/** Joints that an active Protect layer owns. Empty when there are none. */
+	TBitArray<> Fenced() const;
 	TArray<FString> Trace;
 	TMap<FName,float> Inputs;
 	FString Explanation;
@@ -140,6 +157,7 @@ private:
 		int32 Joint;
 		FVector Position, Rotation, Scale, Velocity, Angular;
 		double Start, Duration;
+		EEAnimBlend Curve;
 	};
 	TArray<FResidual> Outgoing;
 	TArray<FTransform> Previous, Latest;
@@ -152,6 +170,9 @@ private:
 	void Record(FString Message);
 	TBitArray<> Affected(const FEAnimState* Source, const FEAnimState* Target) const;
 	bool Change(const FEAnimRule& Rule);
+	/** Swap tracks and carry the old pose of the changed joints into the new one. */
+	void Carry(const TBitArray<>& Changed, double Seconds, EEAnimBlend Curve, TFunctionRef<void()> Swap);
+	const FEAnimRule* Rule(FName Id) const;
 	void RebuildWindows();
 	void Emit(FEAnimEvent Event);
 	bool Locals(TArray<FTransform>& Out, FEAnimPoseCache* Cache) const;

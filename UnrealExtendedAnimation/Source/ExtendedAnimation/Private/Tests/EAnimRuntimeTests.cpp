@@ -37,6 +37,33 @@ namespace EAnimTests
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimCueSwitchTest, "UnrealExtendedAnimation.Runtime.CueSwitch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
+bool FEAnimCueSwitchTest::RunTest(const FString& Parameters)
+{
+	TStrongObjectPtr<UEAnimMotionProgram> Program(EAnimTests::MakeProgram());
+	if (!Program) return false;
+	auto& Cue = Program->Cues.AddDefaulted_GetRef();
+	Cue.Id = "command";
+	Cue.Trigger = "hit";
+	Cue.Time = .2;
+	Cue.State = Program->Entry;
+	Cue.bEnabled = false;
+	FEAnimPlayback Player;
+	if (!TestTrue(TEXT("Bind with trigger disabled"),Player.Bind(Program.Get()).bSuccess && Player.Start(NAME_None))) return false;
+	TestTrue(TEXT("Disabled cue does not schedule a wake"),FMath::IsNearlyEqual(Player.NextWake(),.5,1.e-8));
+	Player.Advance(.1);
+	Cue.bEnabled = true;
+	TestTrue(TEXT("Enabled cue schedules its pending crossing"),FMath::IsNearlyEqual(Player.NextWake(),.1,1.e-8));
+	Player.Advance(.12);
+	TestEqual(TEXT("Re-enabling after bind restores the trigger"),Player.CurrentState(),FName("reach"));
+	if (!TestTrue(TEXT("Restart"),Player.Start(NAME_None))) return false;
+	Cue.bEnabled = false;
+	Player.Advance(.3);
+	TestEqual(TEXT("Disabling while bound suppresses the trigger"),Player.CurrentState(),Program->Entry);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEAnimLifetimeTest, "UnrealExtendedAnimation.Runtime.Lifetime",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::EngineFilter)
 bool FEAnimLifetimeTest::RunTest(const FString& Parameters)
@@ -252,12 +279,12 @@ bool FEAnimPolicyTest::RunTest(const FString& Parameters)
 {
 	TStrongObjectPtr<UEAnimMotionProgram> P(EAnimTests::MakeProgram());
 	if (!P) return false;
-	for (auto& S : P->States) S.BlendSeconds = .2;
 	auto& Return = P->Rules.AddDefaulted_GetRef();
 	Return.Id = Return.Trigger = TEXT("return");
 	Return.From = TEXT("reach");
 	Return.To = P->Entry;
 	Return.Policy = EEAnimInterrupt::Queue;
+	for (auto& R : P->Rules) R.BlendSeconds = .2;
 	FEAnimPlayback Player;
 	if (!Player.Bind(P.Get()).bSuccess || !Player.Start(TEXT("reach"))) return false;
 	Player.Advance(.42);
@@ -410,7 +437,7 @@ bool FEAnimPeerTrace::RunTest(const FString& Parameters)
 		const FQuat Expected = FQuat::Slerp(A[4].GetRotation(),C[4].GetRotation(),Trust/(1.+Trust));
 		TestTrue(TEXT("Only permitted peers contribute"),Expected.Equals(Pose[4].GetRelativeTransform(Pose[1]).GetRotation(),1.e-6));
 	}
-	P->Layers[1].bAdditive = true;
+	P->Layers[1].Mode = EEAnimLayerMode::Additive;
 	TestFalse(TEXT("Additives are not peers"),P->Validate().bSuccess);
 	return true;
 }
@@ -466,7 +493,7 @@ bool FEAnimSwitchTest::RunTest(const FString& Parameters)
 	Abort.From = TEXT("reach");
 	Abort.To = P->Entry;
 	Abort.Policy = EEAnimInterrupt::ForceStop;
-	P->States[0].BlendSeconds = P->States[1].BlendSeconds = .15;
+	for (auto& R : P->Rules) R.BlendSeconds = .15;
 	FEAnimPlayback Reference, Adaptive;
 	for (auto* B : {&Reference,&Adaptive})
 		if (!B->Bind(P.Get()).bSuccess || !B->Start(NAME_None)) return false;

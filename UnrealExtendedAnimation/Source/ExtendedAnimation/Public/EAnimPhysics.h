@@ -7,7 +7,7 @@
 #include "EAnimProgram.h"
 #include "EAnimPhysics.generated.h"
 
-class UBoxComponent;
+class UShapeComponent;
 class UPhysicsConstraintComponent;
 
 /** Authoritative samples live outside view-dependent pose history. */
@@ -63,8 +63,10 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
 	UPROPERTY(Transient) TObjectPtr<UEAnimMotionProgram> Active;
-	UPROPERTY(Transient) TMap<FName,TObjectPtr<UBoxComponent>> Bodies;
+	UPROPERTY(Transient) TMap<FName,TObjectPtr<UShapeComponent>> Bodies;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPhysicsConstraintComponent>> Constraints;
+	/** World frames of the bodies as authored. A capsule component stands on its own Z, whatever axis its body uses. */
+	bool Frames(TMap<FName,FTransform>& Out) const;
 	int64 LastImpact = 0;
 	bool bRootDynamic = false;
 	TMap<int32,FTransform> Recovery;

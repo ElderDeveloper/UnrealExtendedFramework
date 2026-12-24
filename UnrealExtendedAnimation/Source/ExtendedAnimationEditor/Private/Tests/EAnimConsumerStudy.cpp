@@ -613,12 +613,12 @@ namespace EAnimConsumerStudy
 
 		auto Interrupt = Look.Program->States[0];
 		Interrupt.Id = TEXT("replace");
-		Interrupt.BlendSeconds = .12;
 		Look.Program->States.Add(Interrupt);
 		auto& Rule = Look.Program->Rules.AddDefaulted_GetRef();
 		Rule.Id = Rule.Trigger = TEXT("interrupt");
 		Rule.From = Look.Program->Entry;
 		Rule.To = Interrupt.Id;
+		Rule.BlendSeconds = .12;
 		FEAnimPlayback Player;
 		const FEFResult Bound = Player.Bind(Look.Program.Get());
 		if (!Bound.bSuccess || !Player.Start(NAME_None)) { Test.AddError(Bound.ToString()); return false; }

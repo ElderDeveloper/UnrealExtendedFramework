@@ -1,0 +1,135 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "/Engine/Public/Platform.ush"
+#include "/Engine/Private/Common.ush"
+
+Texture2D StageColor;
+Texture2D StageDepth;
+Texture2D StageNormals;
+Texture2D StageSurface;
+Texture2D StageAlbedo;
+uint StageStylized;
+uint StageNumLights;
+float4 StageLights[8];
+float4 StageRect;
+float4 StageOffsets;
+float4x4 StageClipToWorld;
+float3 StageEye;
+uint StageShowFloor;
+uint StageNumContacts;
+float4 StageContacts[8];
+
+// Interleave the three low bits of each coordinate for an ordered 8x8
+// threshold matrix. A stable dither avoids gradient bands during playback.
+float StageDither(uint2 At)
+{
+	uint Index=((At.y&1)<<5) | ((At.x&1)<<4) | ((At.y&2)<<2) |
+		((At.x&2)<<1) | ((At.y&4)>>1) | ((At.x&4)>>2);
+	return (Index+.5)/64.-.5;
+}
+
+float3 StageBackground(float2 Position, float2 UV)
+{
+	// The studio palette is defined in display space. Keep the backdrop
+	// independent of scene exposure and the lighting used by mesh materials.
+	float2 Size=StageRect.zw;
+	float Radius=length(Position-Size*float2(.48,.35))/(Size.y*.83+Size.x*.18);
+	float3 Sky=lerp(float3(73,85,100),float3(37,45,56),saturate(Radius/.68));
+	Sky=lerp(Sky,float3(23,29,38),saturate((Radius-.68)/.32));
+	float Dither=StageDither(uint2(Position));
+	// Compensate for the small positive bias of 8-bit radial ramp
+	// interpolation before the independent floor blend.
+	Sky=round(Sky+Dither-1.5/64.);
+	if (!StageShowFloor) return Sky;
+
+	float FloorT=saturate((UV.y-.39)/.61);
+	float4 Tint=lerp(float4(30,38,48,0),float4(49,60,73,.6),saturate(FloorT/.55));
+	Tint=lerp(Tint,float4(27,33,43,.8),saturate((FloorT-.55)/.45));
+	float3 Color=round(lerp(Sky,Tint.rgb,Tint.a)+Dither);
+
+	// Intersect the actual camera rays with the world floor. Integrate thin
+	// lines over a pixel and fade towards the horizon to avoid shimmering.
+	float4 NearPoint=mul(float4(UV.x*2-1,1-UV.y*2,.001,1),StageClipToWorld);
+	float3 Ray=NearPoint.xyz-StageEye*NearPoint.w;
+	float T=-StageEye.z/(abs(Ray.z)>.000001 ? Ray.z : .000001);
+	float2 At=StageEye.xy+Ray.xy*T;
+	float2 Cell=At/25.;
+	// Thin strokes distribute their opacity across the two nearest
+	// pixels along the minor axis. Summing derivatives (fwidth) makes
+	// diagonal lines visibly brighter than the same stroke head-on.
+	float2 Pixel=max(max(abs(ddx(Cell)),abs(ddy(Cell))),.0001);
+	float2 Line=abs(frac(Cell+.5)-.5)/Pixel;
+	float2 Major=abs(round(Cell)-4*round(Cell/4))<.1;
+	float2 Coverage=saturate(1.-Line)*lerp(.55,.75,Major);
+	float2 Strength=Coverage*lerp(36.,66.,Major)/255.;
+	float Fade=saturate((UV.y-.49)/.25);
+	if (T>0 && max(abs(At.x),abs(At.y))<=450)
+		Color=lerp(Color,float3(172,189,208),1-(1-Fade*Strength.x)*(1-Fade*Strength.y));
+	[loop] for (uint I=0; I<StageNumContacts; ++I)
+	{
+		float4 Contact=StageContacts[I];
+		float Shadow=saturate(1-length((Position-Contact.xy)/max(Contact.zw,1.)));
+		Color=lerp(Color,float3(3,9,18),Shadow*(Contact.w>18 ? .77 : .95));
+	}
+	return round(Color);
+}
+
+// The studio key, fill and rim rotate with the camera. The real mesh,
+// normals, surface roughness and material colours still come from the
+// deferred renderer. This pass only runs for compatible preview materials.
+float3 StageLight(int2 Pixel, float3 Scene)
+{
+	float3 Normal = StageNormals.Load(int3(Pixel,0)).rgb*2.-1.;
+	float4 Surface = StageSurface.Load(int3(Pixel,0));
+	if (dot(Normal,Normal)<.5 || Surface.a<.001) return Scene;
+	Normal = normalize(Normal);
+	float3 N=float3(dot(Normal,View.ViewRight),dot(Normal,View.ViewUp),-dot(Normal,View.ViewForward));
+	float3 Albedo=saturate(StageAlbedo.Load(int3(Pixel,0)).rgb);
+	float3 Color=round(255.*lerp(Albedo*12.92,1.055*pow(Albedo,1./2.4)-.055,step(.0031308,Albedo)));
+	// Retain the bright emissive cores in the lit armor palette.
+	if (Albedo.g>.7 && Albedo.b>.65 && Albedo.r<.2 && Scene.g>.82) return Color/255.;
+	float Key=saturate(dot(N,normalize(float3(-.53,.75,.57))));
+	float Edge=saturate(dot(N,float3(.84,.36,-.1)));
+	float Gloss=1.-saturate(Surface.b);
+	float Spec=pow(saturate(dot(N,normalize(float3(-.37,.43,1.)))),exp2(2.+4.17*Gloss))*76.*Gloss;
+	float3 Lit=Color*(.48+.64*Key+.21*N.y+.36*Edge)+Spec+Edge*float3(24,42,63);
+	return saturate(round(Lit)/255.);
+}
+
+float3 StageGlow(float3 Color, float2 Position)
+{
+	[loop] for (uint I=0; I<StageNumLights; ++I)
+	{
+		float4 E=StageLights[I];
+		float Weight=saturate(1.-length(Position-E.xy)/E.z);
+		if (Weight<=0) continue;
+		int2 At=int2(View.ViewRectMinAndSize.xy+(E.xy/StageRect.zw)*View.ViewRectMinAndSize.zw);
+		float Depth=StageDepth.Load(int3(At,0)).r;
+		if (Depth<=0 || abs(ConvertFromDeviceZ(Depth)-E.w)>2.6) continue;
+		float3 Base=StageAlbedo.Load(int3(At,0)).rgb;
+		if (Base.g<.4 || Base.b<.4 || Base.r>.22) continue;
+		Color=lerp(Color,lerp(float3(28,245,255),float3(90,255,248),Weight)/255.,Weight*.667);
+	}
+	return Color;
+}
+
+void MainPS(noperspective float4 UVAndScreenPos : TEXCOORD0, out float4 Output : SV_Target0)
+{
+	uint Width, Height;
+	StageColor.GetDimensions(Width, Height);
+	float2 InputPosition=UVAndScreenPos.xy*float2(Width,Height);
+	float2 UV=(InputPosition-StageOffsets.xy)/StageOffsets.zw;
+	float2 Position=UV*StageRect.zw;
+	int2 Pixel=int2(InputPosition);
+	// Reversed Z clears to zero.
+	uint4 Rect=View.ViewRectMinAndSize;
+	int2 DepthPixel=int2(Rect.xy+UV*Rect.zw);
+	float Depth=StageDepth.Load(int3(DepthPixel,0)).r;
+	float3 Backdrop=StageBackground(Position,UV);
+	Output=Depth>0 ? StageColor.Load(int3(Pixel,0)) : float4(Backdrop/255.,1.);
+	if (StageStylized)
+	{
+		if (Depth>0) Output.rgb=StageLight(DepthPixel,Output.rgb);
+		Output.rgb=StageGlow(Output.rgb,Position);
+	}
+}

@@ -25,7 +25,7 @@ foreach ($plugin in 'UnrealExtendedFoundation','UnrealExtendedAnimation') {
     $out = "$dest/Plugins/$plugin"
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     Copy-Item -LiteralPath "$family/$plugin/$plugin.uplugin" -Destination $out -Force
-    foreach ($folder in 'Source','Shaders','Config','Content') {
+    foreach ($folder in 'Source','Shaders','Config','Content','Resources') {
         $source = "$family/$plugin/$folder"
         if (Test-Path -LiteralPath $source -PathType Container) {
             Copy-TrialSourceTree $source "$out/$folder"

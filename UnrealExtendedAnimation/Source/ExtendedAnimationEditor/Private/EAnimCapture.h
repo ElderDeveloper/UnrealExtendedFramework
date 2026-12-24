@@ -28,6 +28,13 @@ struct FEAnimCapture : TSharedFromThis<FEAnimCapture>
 		FEAnimSurfaceStats Surface;
 		FEAnimPageStats Pages;
 		TArray<FEAnimPassTrace> Passes;
+
+		// Populated only by Replay, alongside the exported fixture.
+		FString Difference;
+		double DirectMs = 0, SharedMs = 0, AdaptiveMs = 0;
+		FName DirectState, AdaptiveState, Decision;
+		int32 DirectEvents = 0, AdaptiveEvents = 0, DirectJoints = 0, AdaptiveJoints = 0;
+		bool bShared = false, bFeasible = false;
 	};
 	TWeakObjectPtr<UEAnimSubsystem> World;
 	FEAnimToken Token;
@@ -36,6 +43,8 @@ struct FEAnimCapture : TSharedFromThis<FEAnimCapture>
 	TMap<FName,float> InitialInputs;
 	TArray<FSample> Samples;
 	bool bEnded = false;
+	int32 FirstMismatch = INDEX_NONE;
+	bool bCompared = false;
 	int64 PoseBytes = 0;
 
 	bool Begin(UEAnimSubsystem* Subsystem,FEAnimHandle Handle, UEAnimPlaybackComponent* Component = nullptr);

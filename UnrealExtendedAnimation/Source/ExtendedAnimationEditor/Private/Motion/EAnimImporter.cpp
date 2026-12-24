@@ -311,6 +311,10 @@ bool FEAnimImporter::Reimport(UEAnimRigBinding& Rig, FString& Error)
 		Socket.Joint = Source->BoneName;
 		Socket.Offset = FTransform(Source->RelativeRotation, Source->RelativeLocation, Source->RelativeScale);
 	}
+	// Sockets authored on the binding are not in the mesh. Keep the ones whose joint survived.
+	for (const auto& Socket : Rig.Sockets)
+		if (Candidate->FindJoint(Socket.Joint) != INDEX_NONE &&
+			!Candidate->Sockets.ContainsByPredicate([&Socket](const auto& Row){ return Row.Id == Socket.Id; })) Candidate->Sockets.Add(Socket);
 	if (!Candidate->Validate(Error)) return false;
 	Rig.Modify();
 	Rig.Joints = MoveTemp(Candidate->Joints);
@@ -337,7 +341,10 @@ bool FEAnimImporter::Reimport(UEAnimMotionBank& Bank, FString& Error)
 	Candidate->Parts = Bank.Parts;
 	Candidate->Takes = Bank.Takes;
 	for (FEAnimTake& Take : Candidate->Takes)
+	{
 		if (!EAnimImport::ReadClip(*Mesh, *Bank.Rig, Take, Error)) return false;
+		Take.BakedSource = Take.Source.ToString();
+	}
 	if (!Candidate->Validate(*Bank.Rig, Error)) return false;
 	Bank.Modify();
 	Bank.Takes = MoveTemp(Candidate->Takes);

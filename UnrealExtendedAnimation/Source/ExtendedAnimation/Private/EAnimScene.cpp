@@ -2,6 +2,14 @@
 
 #include "EAnimProviders.h"
 
+#if WITH_EDITOR
+FEAnimScene::FObserved& FEAnimScene::OnObserved()
+{
+	static FObserved Event;
+	return Event;
+}
+#endif
+
 FEFResult FEAnimScene::Begin(const UEAnimMotionProgram& Program, const TMap<FName,FGuid>& Members,
 	FGuid Entity, int64 Life, int64 Serial, FName From, FName To, double Transfer)
 {
@@ -46,6 +54,9 @@ FEFResult FEAnimScene::Begin(const UEAnimMotionProgram& Program, const TMap<FNam
 	Snapshot.Giver = From;
 	Snapshot.Recipient = To;
 	bAuthority = true;
+#if WITH_EDITOR
+	if (IsInGameThread()) OnObserved().Broadcast(Snapshot, nullptr, true, EEAnimDelivery::Accepted);
+#endif
 	return FEFResult::Success(TEXT("Animation"));
 }
 
@@ -63,6 +74,9 @@ bool FEAnimScene::AdvanceTo(double Seconds, bool bCancel)
 	Snapshot.Time = Seconds;
 	if (bCancel) Snapshot.Windows.Reset();
 	++Snapshot.Revision;
+#if WITH_EDITOR
+	if (IsInGameThread()) OnObserved().Broadcast(Snapshot, nullptr, false, EEAnimDelivery::Accepted);
+#endif
 	return bCrossed;
 }
 
@@ -154,11 +168,11 @@ bool FEAnimStage::AdvanceTo(FGuid Entity, double Time, bool bTerminate, FEAnimSn
 	return true;
 }
 
-bool FEAnimStage::RemoveMember(FGuid Member, FEAnimSnapshot& Out)
+bool FEAnimStage::RemoveMember(FGuid Member, FEAnimSnapshot& Out, double Time)
 {
 	const FGuid Entity = Occupants.FindRef(Member);
 	const FEAnimScene* Scene = Playing.Find(Entity);
-	return Scene && AdvanceTo(Entity,Scene->Snapshot.Time,true,Out);
+	return Scene && AdvanceTo(Entity,FMath::Max(Time,Scene->Snapshot.Time),true,Out);
 }
 
 bool FEAnimReplica::Predict(int64 Input, const FTransform& AlreadyAccepted)
@@ -175,8 +189,10 @@ EEAnimDelivery FEAnimReplica::Receive(const FEAnimSnapshot& Update, bool bBaseli
 	TFunctionRef<void(const FTransform&)> Correct)
 {
 	const bool bNew = Update.Life != Get().Life || Update.Serial != Get().Serial;
-	if (!bNew && PredictedInput && !Update.Travel) return EEAnimDelivery::Invalid;
-	const auto Result = Scene.Apply(Update,bBaseline);
+	const auto Result = !bNew && PredictedInput && !Update.Travel ? EEAnimDelivery::Invalid : Scene.Apply(Update,bBaseline);
+#if WITH_EDITOR
+	if (IsInGameThread()) FEAnimScene::OnObserved().Broadcast(Update, this, bBaseline, Result);
+#endif
 	if (Result != EEAnimDelivery::Accepted) return Result;
 	if (!bNew && !Update.bTerminal && PredictedInput > Update.AcknowledgedInput) return Result;
 

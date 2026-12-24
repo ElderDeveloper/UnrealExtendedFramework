@@ -141,6 +141,7 @@ FString FEAnimCapture::Status() const
 void FEAnimCapture::Replay(bool bExport,FString* Fixture)
 {
 	if (!Snapshot || Samples.IsEmpty()) return;
+	bCompared = false;
 	if (!bEnded) ObserveSurface();
 	bEnded = true;
 	FEAnimPlayback Direct, Shared, Adaptive;
@@ -172,7 +173,7 @@ void FEAnimCapture::Replay(bool bExport,FString* Fixture)
 	};
 	for (int32 Frame=0; Frame<Samples.Num(); ++Frame)
 	{
-		const auto& Sample = Samples[Frame];
+		auto& Sample = Samples[Frame];
 		const auto& Input = Sample.Step;
 		PoseMs += Sample.EvaluateMs;
 		for (const auto& Pair : Sample.Contacts) MaxContact = FMath::Max(MaxContact,Pair.Value);
@@ -252,7 +253,21 @@ void FEAnimCapture::Replay(bool bExport,FString* Fixture)
 		Trial.Shared.bAccurate = bEqual;
 		const auto Plan = Scheduler.Select(Trial,Trial.Revision,Trial.Population,Limits);
 		TArray<FTransform> Selected;
-		if (!bAdaptive || !Adaptive.Evaluate(Selected,Plan.bShared ? &Cache : nullptr) || Selected.Num() != Sample.Pose.Num())
+		const double AdaptiveStart = FPlatformTime::Seconds();
+		const bool bEvaluated = bAdaptive && Adaptive.Evaluate(Selected,Plan.bShared ? &Cache : nullptr);
+		Sample.AdaptiveMs = 1000.*(FPlatformTime::Seconds()-AdaptiveStart);
+		Sample.DirectMs = Trial.Direct.Cost.Game;
+		Sample.SharedMs = Trial.Shared.Cost.Game;
+		Sample.DirectState = Direct.CurrentState();
+		Sample.AdaptiveState = Adaptive.CurrentState();
+		Sample.DirectEvents = Direct.Events.Num();
+		Sample.AdaptiveEvents = Adaptive.Events.Num();
+		Sample.DirectJoints = A.Num();
+		Sample.AdaptiveJoints = Selected.Num();
+		Sample.Decision = Plan.Reason;
+		Sample.bShared = Plan.bShared;
+		Sample.bFeasible = Plan.bFeasible;
+		if (!bEvaluated || Selected.Num() != Sample.Pose.Num())
 			Fail(TEXT("Adaptive pose unavailable"));
 		else for (int32 i=0; i<Selected.Num(); ++i)
 		{
@@ -260,6 +275,7 @@ void FEAnimCapture::Replay(bool bExport,FString* Fixture)
 			Fail(FString::Printf(TEXT("Adaptive joint %s"),*Snapshot->Rig->Joints[i].Id.ToString()));
 			break;
 		}
+		Sample.Difference = Difference;
 		if (!Difference.IsEmpty() && Divergence == INDEX_NONE) { Divergence = Frame; FirstDifference = Difference; }
 		AdaptiveShared += int32(Plan.bShared);
 		Deficits += int32(!Plan.bFeasible);
@@ -365,6 +381,8 @@ void FEAnimCapture::Replay(bool bExport,FString* Fixture)
 			Stream.Add(MakeShared<FJsonValueObject>(Item));
 		}
 	}
+	bCompared = true;
+	FirstMismatch = Divergence;
 	Snapshot->Report = Divergence < 0 ? TEXT("Direct and shared CPU replay match the captured commands, poses and events.") :
 		FString::Printf(TEXT("First PIE divergence at sample %d    %s"),Divergence,*FirstDifference);
 	Snapshot->Report += FString::Printf(TEXT("\nEditor CPU scheduler    two synchronized copies\n"
