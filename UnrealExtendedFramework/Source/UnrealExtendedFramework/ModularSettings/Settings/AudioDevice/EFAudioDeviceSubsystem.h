@@ -2,14 +2,16 @@
 
 #pragma once
 
-#include "AudioMixerBlueprintLibrary.h"
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "EFAudioDeviceSubsystem.generated.h"
 
 class IVoiceChatUser;
+struct FEFAudioOutputRoute;
 #if PLATFORM_WINDOWS
 struct FEFAudioWindowsMeterCache;
+struct FEFMixerOutput;
 #endif
 
 UENUM(BlueprintType)
@@ -100,10 +102,65 @@ struct FEFAudioDeviceCapabilities
 	FString Notes;
 };
 
+UENUM(BlueprintType)
+enum class EEFAudioOutputState : uint8
+{
+	/** Not checked yet, or a platform whose output the system routes by itself. */
+	Unknown,
+	/** Playing on the chosen device, or on the system's default while that is the choice. */
+	Playing,
+	/** The chosen device is not connected or would not open, so the system's default plays in its place. */
+	PlayingOnDefault,
+	/** Nothing is heard: no output device is connected, or none would open. The subsystem keeps trying. */
+	Silent
+};
+
+/** Where the game's sound goes, as of the last check. */
+USTRUCT(BlueprintType)
+struct FEFAudioOutputStatus
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Audio")
+	EEFAudioOutputState State = EEFAudioOutputState::Unknown;
+
+	/** The device that plays; empty while none does. */
+	UPROPERTY(BlueprintReadOnly, Category = "Audio")
+	FString DeviceID;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Audio")
+	FString DeviceName;
+
+	/** The chosen device is connected, and would not open. */
+	UPROPERTY(BlueprintReadOnly, Category = "Audio")
+	bool bChosenDeviceRefused = false;
+
+	/** The system itself silences this game on that device: muted, or at zero, in Windows' volume mixer. */
+	UPROPERTY(BlueprintReadOnly, Category = "Audio")
+	bool bMutedBySystem = false;
+
+	bool operator==(const FEFAudioOutputStatus& Other) const
+	{
+		return State == Other.State && DeviceID == Other.DeviceID && DeviceName == Other.DeviceName
+			&& bChosenDeviceRefused == Other.bChosenDeviceRefused && bMutedBySystem == Other.bMutedBySystem;
+	}
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAudioDevicesChanged, const TArray<FEFAudioDeviceInfo>&, AudioDevices);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAudioOutputStatusChanged, const FEFAudioOutputStatus&, Status);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeviceDisconnected, const FEFAudioDeviceInfo&, DisconnectedDevice);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnActiveAudioDeviceChanged, EEFAudioDeviceType, DeviceType, const FEFAudioDeviceInfo&, DeviceInfo);
 
+/**
+ * The machine's audio devices, and the one the game plays through.
+ *
+ * On Windows the subsystem keeps the audio mixer on the chosen device rather than asking for it once. The engine drops a
+ * request made during another swap, reports one it ignored as a success, moves off the chosen device whenever the system's
+ * default changes, and after a device fails to open runs on silently until Windows happens to announce another change. So
+ * the choice is remembered, and on every device event and every poll the mixer is compared with it and moved if it is
+ * elsewhere (VerifyOutput). A chosen device that is unplugged gives way to the system's default and is taken up again when
+ * it comes back.
+ */
 UCLASS(BlueprintType, Blueprintable)
 class UNREALEXTENDEDFRAMEWORK_API UEFAudioDeviceSubsystem : public UGameInstanceSubsystem
 {
@@ -155,6 +212,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
 	EEFAudioDeviceSelectionResult SelectInputDevice(const FString& DeviceID);
 
+	/** The device last selected, connected or not. "Default" follows the system's default device. */
+	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
+	FString GetChosenDeviceID(EEFAudioDeviceType DeviceType) const;
+
+	/**
+	 * A device by its id, whether or not it is connected (bIsConnected). One that is not is named from this session, else
+	 * by the system, which remembers the endpoints it has had. False for an id neither knows.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	bool FindKnownDevice(EEFAudioDeviceType DeviceType, const FString& DeviceID, FEFAudioDeviceInfo& OutDevice) const;
+
+	/** Where the game's sound goes, as of the last check. */
+	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
+	FEFAudioOutputStatus GetOutputStatus() const { return OutputStatus; }
+
+	/** Checks now that the game plays on the chosen device, and moves it there if not. Nothing is interrupted when it does. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	void VerifyOutput();
+
+	/**
+	 * Takes the game's own mute off in the system's volume mixer, and raises a volume of zero there. Only for something the
+	 * player did to hear the game: the mute may be their doing.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	void UnmuteInSystemMixer();
+
 	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
 	FEFAudioDeviceCapabilities GetCapabilities() const;
 
@@ -197,12 +280,21 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Audio|Devices|Events")
 	FOnActiveAudioDeviceChanged OnActiveAudioDeviceChanged;
 
+	/** GetOutputStatus changed: the sound moved to another device, was lost or came back, or the system muted it. */
+	UPROPERTY(BlueprintAssignable, Category = "Audio|Devices|Events")
+	FOnAudioOutputStatusChanged OnOutputStatusChanged;
+
 private:
 	UWorld* ResolveWorld() const;
 	void RefreshDeviceCache(bool bBroadcastChanges);
 	void StartDeviceMonitoring();
 	void StopDeviceMonitoring();
+	bool TickDeviceMonitor(float DeltaTime);
+	void BindDeviceEvents();
+	void UnbindDeviceEvents();
+	/** Reads the devices again. A call made while a reading is under way is answered by one more after it. */
 	void CheckDeviceConnectivity();
+	void RememberDeviceNames();
 	void ApplyMonitoredDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices);
 
 	void AcquireVoiceChatUser();
@@ -214,9 +306,6 @@ private:
 	void EnumerateVoiceChatDevices();
 	void EnumeratePlatformDevices();
 	void AddPlatformDefaultFallbacks();
-
-	UFUNCTION()
-	void HandleCompletedOutputDeviceSwap(const FSwapAudioOutputResult& SwapResult);
 
 	EEFAudioDeviceSelectionResult SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
 	bool TrySelectVoiceChatDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
@@ -246,16 +335,25 @@ private:
 
 #if PLATFORM_WINDOWS
 	void EnumerateWindowsCoreAudioDevices();
+	void HandleOutputChecked(const FEFAudioOutputRoute& Route, const FEFMixerOutput& Mixer, bool bAskedToMove);
 #endif
 
 	TArray<FEFAudioDeviceInfo> OutputDevices;
 	TArray<FEFAudioDeviceInfo> InputDevices;
 	TMap<FString, FString> PreferredDeviceIdAliases;
+	/** Every device seen this session by its alias key, so one that is unplugged keeps its name. */
+	TMap<FString, FString> KnownDeviceNames;
+	/** The output in use: "Default" while the system's default plays, chosen or standing in for a missing device. */
 	FString ActiveOutputDeviceID = TEXT("Default");
+	/** The input selected, whether or not it is connected. */
 	FString ActiveInputDeviceID = TEXT("Default");
+	/** The output selected, whether or not it is connected. */
+	FString ChosenOutputDeviceID = TEXT("Default");
+	FEFAudioOutputStatus OutputStatus;
 	FString LastError;
 
-	FTimerHandle DeviceMonitorTimerHandle;
+	/** Real time, not the world's: a device unplugged in a paused game or behind a loading screen is noticed all the same. */
+	FTSTicker::FDelegateHandle DeviceMonitorHandle;
 	FTimerHandle InputLevelCaptureRetryTimerHandle;
 	IVoiceChatUser* VoiceChatUser = nullptr;
 	bool bOwnsVoiceChatUser = false;
@@ -268,7 +366,22 @@ private:
 #if PLATFORM_WINDOWS
 	/** One value-only CoreAudio snapshot may be in flight. Manual refreshes invalidate its generation. */
 	bool bWindowsDeviceSnapshotInFlight = false;
+	bool bReadDevicesAgain = false;
 	uint64 WindowsDeviceSnapshotGeneration = 0;
+
+	/** One reading of the mixer may be in flight on the audio thread. */
+	bool bOutputCheckInFlight = false;
+	bool bVerifyOutputAgain = false;
+	/** The endpoint the mixer was last sent to, the requests made for it so far, and when the next one is due. */
+	FString OutputRouteDeviceID;
+	int32 OutputMoves = 0;
+	double NextOutputMoveTime = 0.0;
+	/** A chosen device that is connected but would not open. It is tried again when selected or plugged in anew. */
+	FString RefusedOutputDeviceID;
+	/** The endpoint on which the system's volume mixer silences this game, as last read; empty for none. */
+	FString MutedOutputDeviceID;
+	/** The audio device whose own following of the system's default is switched off, INDEX_NONE for none. */
+	int64 PinnedAudioDeviceId = INDEX_NONE;
 	/** Game-thread COM interfaces only; peak values are read afresh on every query. */
 	TSharedPtr<FEFAudioWindowsMeterCache> WindowsMeterCache;
 #endif

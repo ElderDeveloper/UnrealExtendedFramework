@@ -69,6 +69,7 @@
 "Settings.ControllerSensitivity","Controller Sensitivity","EFInputSettings.h"
 "Settings.ControllerVibration","Controller Vibration","EFInputSettings.h"
 "Settings.ControllerVibrationStrength","Vibration Strength","EFInputSettings.h"
+"Settings.AudioDeviceNotConnected","{0} (not connected)","EFAudioSettings.h"
 "Settings.DefaultAudioDevice","System Default Device","EFAudioSettings.h"
 "Settings.DefaultInputDevice","System Default Input","EFAudioSettings.h"
 "Settings.DefaultOutputDevice","System Default Output","EFAudioSettings.h"

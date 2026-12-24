@@ -13,6 +13,7 @@
 #include "Misc/StringOutputDevice.h"
 #endif
 #include "RHIGlobals.h"
+#include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
 #if UE_VERSION_OLDER_THAN(5, 8, 0)
 #include "DynamicRHI.h"
 #include "RHIStats.h"
@@ -103,7 +104,7 @@ namespace EFDeviceRulesPrivate
 
 FString FEFDeviceHardwareInfo::ToString() const
 {
-	return FString::Printf(TEXT("GPU '%s', %lld MB video memory, %d GB system memory"), *GPUName, VideoMemoryMB, SystemMemoryGB);
+	return FString::Printf(TEXT("GPU '%s', %lld MB video memory, %d GB system memory, %dx%d display"), *GPUName, VideoMemoryMB, SystemMemoryGB, DisplaySize.X, DisplaySize.Y);
 }
 
 FEFDeviceHardwareInfo FEFDeviceHardwareInfo::Gather()
@@ -126,6 +127,7 @@ FEFDeviceHardwareInfo FEFDeviceHardwareInfo::Gather()
 	}
 #endif
 	Info.SystemMemoryGB = static_cast<int32>(FPlatformMemory::GetConstants().TotalPhysicalGB);
+	UEFMonitorLibrary::GetCurrentMonitorResolution(Info.DisplaySize.X, Info.DisplaySize.Y);
 	return Info;
 }
 
@@ -213,6 +215,23 @@ bool EFDeviceRules::Matches(const FEFModularSettingHardwareRule& Rule, const FEF
 			return false;
 		}
 	}
+	if (Rule.DisplayMegapixelsAtLeast > 0.f)
+	{
+		bHasCondition = true;
+		if (Hardware.GetDisplayMegapixels() < Rule.DisplayMegapixelsAtLeast)
+		{
+			return false;
+		}
+	}
+	if (Rule.DisplayMegapixelsBelow > 0.f)
+	{
+		bHasCondition = true;
+		// An unknown display is not a small one, as with video memory.
+		if (Hardware.GetDisplayMegapixels() <= 0.f || Hardware.GetDisplayMegapixels() >= Rule.DisplayMegapixelsBelow)
+		{
+			return false;
+		}
+	}
 	if (!Rule.GPUName.IsEmpty())
 	{
 		bHasCondition = true;
@@ -227,11 +246,16 @@ bool EFDeviceRules::Matches(const FEFModularSettingHardwareRule& Rule, const FEF
 
 FEFResolvedDeviceRules EFDeviceRules::Resolve()
 {
+	return Resolve(FEFDeviceHardwareInfo::Gather());
+}
+
+FEFResolvedDeviceRules EFDeviceRules::Resolve(const FEFDeviceHardwareInfo& Hardware)
+{
 	using namespace EFDeviceRulesPrivate;
 
 	FEFResolvedDeviceRules Out;
 	Out.DeviceFamily = DefaultFamily;
-	Out.Hardware = FEFDeviceHardwareInfo::Gather();
+	Out.Hardware = Hardware;
 
 	if (!GConfig)
 	{

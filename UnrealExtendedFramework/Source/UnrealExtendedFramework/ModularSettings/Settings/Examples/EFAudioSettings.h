@@ -66,13 +66,15 @@ public:
 			DisplayNames.Add(FText::FromString(DeviceInfo.DeviceName));
 		}
 
-		// Nothing saved yet (fresh install) -> the system default. A saved device keeps its place; one
-		// that is no longer connected also falls back to the system default rather than to whichever
-		// device happens to be listed first.
+		// Nothing saved yet (fresh install) -> the system default. A saved device keeps its place while it is
+		// unplugged: it stays selected and listed as not connected, the subsystem plays on the system default
+		// meanwhile and goes back to the device when it returns. A device the system no longer knows falls back
+		// to the system default rather than to whichever device happens to be listed first.
 		FString DesiredValue = PreviouslySelectedValue.IsEmpty() ? DefaultValue : PreviouslySelectedValue;
 		if (!IsDefaultDeviceValue(DesiredValue))
 		{
 			DesiredValue = AudioDeviceSubsystem->ResolvePreferredDeviceID(GetDeviceType(), DesiredValue);
+			ListKnownDevice(*AudioDeviceSubsystem, DesiredValue);
 		}
 
 		const int32 DesiredIndex = Values.Find(DesiredValue);
@@ -87,8 +89,21 @@ public:
 		const FString ResolvedValue = AudioDeviceSubsystem && !IsDefaultDeviceValue(Value)
 			? AudioDeviceSubsystem->ResolvePreferredDeviceID(GetDeviceType(), Value)
 			: Value;
+		if (AudioDeviceSubsystem && !IsDefaultDeviceValue(ResolvedValue))
+		{
+			ListKnownDevice(*AudioDeviceSubsystem, ResolvedValue);
+		}
 
 		Super::SetValueFromString(ResolvedValue);
+	}
+
+	/** A saved device is taken while it is unplugged too, as long as the system still knows it (RefreshValues). */
+	virtual bool CanTakeValueOnThisDevice(const FString& InValue) const override
+	{
+		FEFAudioDeviceInfo KnownDevice;
+		const UEFAudioDeviceSubsystem* AudioDeviceSubsystem = UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(this);
+		return Super::CanTakeValueOnThisDevice(InValue)
+			|| (AudioDeviceSubsystem && AudioDeviceSubsystem->FindKnownDevice(GetDeviceType(), InValue, KnownDevice));
 	}
 
 	virtual void Apply_Implementation() override
@@ -129,6 +144,19 @@ protected:
 	virtual FText GetDefaultDeviceDisplayName() const
 	{
 		return LOCTABLE("ExtendedFramework", "Settings.DefaultAudioDevice");
+	}
+
+	/** Lists a device that is not connected, so the selection can rest on it. One already listed stays as it is. */
+	void ListKnownDevice(const UEFAudioDeviceSubsystem& AudioDeviceSubsystem, const FString& DeviceID)
+	{
+		FEFAudioDeviceInfo KnownDevice;
+		if (!Values.Contains(DeviceID) && AudioDeviceSubsystem.FindKnownDevice(GetDeviceType(), DeviceID, KnownDevice))
+		{
+			Values.Add(DeviceID);
+			DisplayNames.Add(KnownDevice.bIsConnected
+				? FText::FromString(KnownDevice.DeviceName)
+				: FText::Format(LOCTABLE("ExtendedFramework", "Settings.AudioDeviceNotConnected"), FText::FromString(KnownDevice.DeviceName)));
+		}
 	}
 
 	/** True for the "follow the OS default device" value (empty counts too, as the subsystem treats it). */
