@@ -11,6 +11,12 @@ Experimental animation runtime and native asset editors for Unreal Engine 5.6.1.
 
 All screens use native Slate and Unreal assets. The HTML prototype is an [offline reference for visual checks](Tests/Studio/README.md). Local tools include Chaos impact and recovery, CPU command recording, role transfer checks and pose comparisons. Live game data requires a Play In Editor (PIE) session with the relevant handles, surfaces or scene traffic. See [Capture and diagnostics](Editor.md#capture-and-diagnostics) for how to record measurements and interpret missing data.
 
+## Native skeletal mesh playback
+
+For a mesh that Unreal draws, include `Motion/EAnimSequenceProgram.h`. Build an `FEAnimSequenceProgram` on the animation worker with the current `FPoseContext`, a group byte per compact bone, the caller's absolute clock and a translation scale for root travel. The caller keeps its compressed sequences resident, and each source must share the required bones' skeleton. The program only borrows these inputs for this evaluation.
+
+Call `Base` before `Layer`. Each `FEAnimSequencePlay` describes a cropped sequence, start, playback rate, looping and optional locked root travel. An optional normalized phase drives a stride independently of elapsed time. `Protect` preserves the selected groups across subsequent layers. A layer may modify its scratch pose before the mask is applied, for example to mirror a sign. Use the secondary mask and weight for a partial contribution to unclaimed bones. A missing base resets to reference pose and a rejected layer leaves the accumulated transforms alone. This path uses the engine's existing animation compression, retargeting and mesh renderer.
+
 ## Playback and ownership
 
 Include `EAnimSubsystem.h`. Bind one driver per handle. A component advances itself. For program control, acquire a handle from the world's `UEAnimSubsystem`, call `Play` or `PlayWithReply`, then use `Submit` for a step with input or `Advance` for elapsed seconds. Pause, seek and stop take a play token. Release the handle when done. Reacquiring a slot changes its generation. The component exposes binding failures and `SurfaceError`. Query an authoritative socket after the accepted step. Movement, collision decisions, hit registration and durable ownership stay with the caller.
