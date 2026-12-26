@@ -246,6 +246,7 @@ struct FEAnimSurfaceCache
 
 		// Sum the maximum length of each link through parent scales. Additive translation can
 		// cover the difference of two poses in addition to the current local translation.
+		// A rig-space turn preserves every link length, so the same bound covers rotated descendants.
 		for (int32 J = 0; J < Joints; ++J)
 		{
 			const int32 P = Rig.Joints[J].Parent;
@@ -465,6 +466,14 @@ struct FEAnimSurfaceCache
 				return false;
 			}
 			const FVector S = Input.Placement.GetScale3D();
+			const bool bRotate = Input.RotationJoint != INDEX_NONE;
+			if (bRotate && (Input.RotationJoint < 0 || Input.RotationJoint >= Joints ||
+				Input.RotationDelta.ContainsNaN() || !Input.RotationDelta.IsNormalized() ||
+				Input.ContactWeight > 0 || !Input.ComponentPose.IsEmpty()))
+			{
+				Error = FString::Printf(TEXT("Instance %d needs a valid joint and unit rotation without contact or a private pose."), Input.InstanceId);
+				return false;
+			}
 			bool bDuplicate = false;
 			if (!bStableIds) Seen.Add(Input.InstanceId, &bDuplicate);
 			if (bDuplicate || !Input.Placement.IsValid() || S.GetMin() <= 0 ||
@@ -521,7 +530,7 @@ struct FEAnimSurfaceCache
 			{
 				int32 A, B;
 				float Alpha;
-				if (Input.Base != TextureTake || !Input.Overlay.IsNone() || Input.Morph > 0 || Input.ContactWeight > 0 ||
+				if (Input.Base != TextureTake || !Input.Overlay.IsNone() || Input.Morph > 0 || Input.ContactWeight > 0 || bRotate ||
 					Count || !Input.ComponentPose.IsEmpty() || !Tracks.FindChecked(TextureTake).Clock.Keys(Input.BaseSeconds, A, B, Alpha))
 				{
 					Error = TEXT("Texture playback accepts only its baked take, source time and instance placement.");
@@ -571,8 +580,14 @@ struct FEAnimSurfaceCache
 				return false;
 			}
 			if (Input.Overlay.IsNone()) Pose[1] = FVector4f(0,0,0,0);
-			Pose[2] = FVector4f(FVector3f(Input.ContactTarget), Input.ContactWeight);
-			Pose[3] = FVector4f(Input.ContactJoint, Input.bAdditive ? Basis : -1, 0, 0);
+			// Share the goal row. -1 disables it, nonnegative indices translate, -2 - joint rotates.
+			if (bRotate)
+			{
+				const FQuat& Q = Input.RotationDelta;
+				Pose[2] = FVector4f(Q.X, Q.Y, Q.Z, Q.W);
+			}
+			else Pose[2] = FVector4f(FVector3f(Input.ContactTarget), Input.ContactWeight);
+			Pose[3] = FVector4f(bRotate ? -2 - Input.RotationJoint : Input.ContactJoint, Input.bAdditive ? Basis : -1, 0, 0);
 			// Consecutive unmasked instances use identical mask rows.
 			const bool bWriteMask = !Input.Mask.IsEmpty() || !bDefaultMask;
 			bDefaultMask = Input.Mask.IsEmpty();

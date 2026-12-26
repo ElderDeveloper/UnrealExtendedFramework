@@ -80,6 +80,19 @@ bool FEAnimSurfaceBatchTest::RunTest(const FString&)
 	TestFalse(TEXT("Incomplete component pose rejected"), Surface->SubmitFrame(Frame, Error));
 	Frame.ComponentPose.Init(FTransform::Identity, Rig->Joints.Num());
 	TestTrue(TEXT("Private component pose bypasses missing take"), Surface->SubmitFrame(Frame, Error));
+	Frame.RotationJoint = 0;
+	TestFalse(TEXT("A private pose cannot use a joint turn"), Surface->SubmitFrame(Frame, Error));
+	Frame.ComponentPose.Reset();
+	Frame.Overlay = NAME_None;
+	Frame.RotationJoint = Rig->Joints.Num();
+	TestFalse(TEXT("Out-of-rig rotation rejected"), Surface->SubmitFrame(Frame, Error));
+	Frame.RotationJoint = -2;
+	TestFalse(TEXT("Negative rotation index rejected"), Surface->SubmitFrame(Frame, Error));
+	Frame.RotationJoint = 0;
+	Frame.RotationDelta = FQuat(0, 0, 0, 0);
+	TestFalse(TEXT("Invalid quaternion rejected"), Surface->SubmitFrame(Frame, Error));
+	Frame.RotationDelta = FQuat(FVector::UpVector, 0.2);
+	TestTrue(TEXT("Root joint can turn"), Surface->SubmitFrame(Frame, Error));
 	return true;
 }
 
@@ -209,6 +222,17 @@ bool FEAnimRebindTest::RunTest(const FString&)
 	B.ContactTarget = FVector(30, 0, 100);
 	TestTrue(TEXT("Private accent accepted"), Surface->SubmitBatch({A, B}, true, Error));
 	TestEqual(TEXT("Private goal splits the group"), Surface->ReadSurfaceStats().Poses, 2);
+	B.RotationJoint = Rig->FindJoint(TEXT("spine"));
+	B.RotationDelta = FQuat(FVector::RightVector, 0.35);
+	TestFalse(TEXT("Position and rotation cannot claim the same goal"), Surface->SubmitBatch({A, B}, true, Error));
+	B.ContactWeight = 0;
+	TestTrue(TEXT("A disabled contact leaves the turn available"), Surface->SubmitBatch({A, B}, true, Error));
+	TestEqual(TEXT("Distinct turn splits the group"), Surface->ReadSurfaceStats().Poses, 2);
+	A.RotationJoint = B.RotationJoint;
+	A.RotationDelta = B.RotationDelta;
+	TestTrue(TEXT("Matching turns accepted"), Surface->SubmitBatch({A, B}, true, Error));
+	TestEqual(TEXT("Matching turns share a palette"), Surface->ReadSurfaceStats().Poses, 1);
+	TestEqual(TEXT("Turn needs no extra rows"), Surface->ReadSurfaceStats().UploadBytes, Before.UploadBytes);
 	FMaterialInterfacePSOPrecacheParamsList Requests;
 	Surface->CollectPSOPrecacheData(FPSOPrecacheParams(), Requests);
 	if (TestEqual(TEXT("Mirrored winding gets an independent pipeline request"), Requests.Num(), 2))
@@ -257,6 +281,9 @@ bool FEAnimTexturePlaybackTest::RunTest(const FString&)
 	TestTrue(TEXT("Static actors reuse upload"), Surface->SubmitBatch(Actors, false, Error) && Surface->ReadSurfaceStats().bReused);
 	Actors[3].Overlay = TEXT("reach");
 	TestFalse(TEXT("No false claim of layered support"), Surface->SubmitBatch(Actors, true, Error));
+	Actors[3].Overlay = NAME_None;
+	Actors[3].RotationJoint = 1;
+	TestFalse(TEXT("Texture playback cannot turn a joint"), Surface->SubmitBatch(Actors, true, Error));
 	TestEqual(TEXT("Rejected batch preserves packet"), Surface->ReadSurfaceStats().Revision, S.Revision);
 	return true;
 }
@@ -544,6 +571,8 @@ namespace EAnimSurfaceTest
 			Sample.Overlay = TEXT("reach");
 			Sample.OverlaySeconds = 31.5 / 60.;
 			Sample.Weight = 0.7f;
+			Sample.RotationJoint = 1; // The spine's parent is the identity in this fixture.
+			Sample.RotationDelta = FQuat(FVector::RightVector, 0.25);
 			TArray<FTransform> Local, Overlay;
 			if (!FEAnimMotion::MakeFixture(*Rig, *Bank, true, Error) ||
 				!FEAnimMotion::MakeFixturePart(*Rig, *Part, Error) ||
@@ -552,10 +581,16 @@ namespace EAnimSurfaceTest
 				!Pack(*Bank, Part, Inputs, true, Mesh, Template, Error) ||
 				!Bank->Takes[0].Sample(*Rig, Sample.BaseSeconds, Local) ||
 				!Bank->Takes[1].Sample(*Rig, Sample.OverlaySeconds, Overlay) ||
-				!FEAnimMotion::Compose(*Rig, Bank->Takes[1], Overlay, {}, Sample.Weight, false, Local) ||
-				!FEAnimMotion::BuildComponentPose(*Rig, Local, Expected))
+				!FEAnimMotion::Compose(*Rig, Bank->Takes[1], Overlay, {}, Sample.Weight, false, Local))
 			{
 				Test.AddError(FString::Printf(TEXT("Page fixture setup failed. %s"), *Error));
+				return false;
+			}
+			FTransform& Spine = Local[Sample.RotationJoint];
+			Spine.SetRotation(Sample.RotationDelta * Spine.GetRotation());
+			if (!FEAnimMotion::BuildComponentPose(*Rig, Local, Expected))
+			{
+				Test.AddError(TEXT("Cannot construct the rotated page reference pose."));
 				return false;
 			}
 			Mesh.Keys.Reset();
@@ -671,7 +706,19 @@ bool FEAnimSurfaceParityTest::RunTest(const FString&)
 					return false;
 			}
 			if (!FEAnimMotion::BuildComponentPose(*Rig, Base, Components)) return false;
-			if (bCharacter)
+			if (bCharacter && I % 5 == 0 && I % 9 != 0)
+			{
+				// Rotate an animated arm in rig space. Its hand orbits the shoulder while the other arm stays put.
+				Input.RotationJoint = Rig->FindJoint(TEXT("upper_arm_r"));
+				Input.RotationDelta = FQuat(FVector::RightVector, 0.4);
+				FTransform& Arm = Components[Input.RotationJoint];
+				FTransform& Hand = Components[Input.ContactJoint];
+				const FVector Pivot = Arm.GetTranslation();
+				Arm.SetRotation(Input.RotationDelta * Arm.GetRotation());
+				Hand.SetRotation(Input.RotationDelta * Hand.GetRotation());
+				Hand.SetTranslation(Pivot + Input.RotationDelta.RotateVector(Hand.GetTranslation() - Pivot));
+			}
+			else if (bCharacter)
 			{
 				FTransform& Hand = Components[Input.ContactJoint];
 				Hand.SetTranslation(FMath::Lerp(Hand.GetTranslation(), Input.ContactTarget, double(Input.ContactWeight)));

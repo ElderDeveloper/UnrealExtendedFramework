@@ -110,6 +110,8 @@ void MainCS(uint3 Id : SV_DispatchThreadID)
 			S *= ParentScale;
 		}
 		if ((int)Joint == Policy.x) T = lerp(T, Goal.xyz, Goal.w);
+		// Rotate in rig space around the animated pivot before children read this transform.
+		if (-2 - (int)Joint == Policy.x) Q = normalize(EAnimMul(Goal, Q));
 		EAnimOut[Staging + Row] = Q;
 		EAnimOut[Staging + Row + 1] = float4(T, EAnimEpoch);
 		EAnimOut[Staging + Row + 2] = float4(S, EAnimRevision);

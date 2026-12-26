@@ -153,12 +153,14 @@ namespace
 		if (Layer && (!Layer->Sample(*Bank.Rig, Input.OverlaySeconds, Overlay) ||
 			!FEAnimMotion::Compose(*Bank.Rig, *Layer, Overlay, Input.Mask, Input.Weight, Input.bAdditive, Local))) return false;
 		if (!FEAnimMotion::BuildComponentPose(*Bank.Rig, Local, Components)) return false;
-		if (Input.ContactWeight > 0)
+		const bool bRotate = Input.RotationJoint != INDEX_NONE;
+		if (bRotate || Input.ContactWeight > 0)
 		{
-			const int32 Contact = Input.ContactJoint;
-			Components[Contact].SetTranslation(FMath::Lerp(Components[Contact].GetTranslation(),
-				Input.ContactTarget, double(Input.ContactWeight)));
-			for (int32 I = Contact + 1; I < Local.Num(); ++I)
+			const int32 Joint = bRotate ? Input.RotationJoint : Input.ContactJoint;
+			FTransform& Goal = Components[Joint];
+			if (bRotate) Goal.SetRotation((Input.RotationDelta * Goal.GetRotation()).GetNormalized());
+			else Goal.SetTranslation(FMath::Lerp(Goal.GetTranslation(), Input.ContactTarget, double(Input.ContactWeight)));
+			for (int32 I = Joint + 1; I < Local.Num(); ++I)
 			{
 				const int32 Parent = Bank.Rig->Joints[I].Parent;
 				if (Parent >= 0) Components[I] = Local[I] * Components[Parent];

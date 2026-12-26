@@ -58,7 +58,7 @@ struct EXTENDEDANIMATION_API FEAnimPageStats
 	uint64 TicketConflicts = 0, PrematureReads = 0;
 };
 
-/** Clocks are absolute source seconds. The optional contact is in rig space, before placement. */
+/** Clocks are absolute source seconds. The optional joint correction is in rig space, before placement. */
 USTRUCT(BlueprintType)
 struct EXTENDEDANIMATION_API FEAnimSurfaceFrame
 {
@@ -74,6 +74,10 @@ struct EXTENDEDANIMATION_API FEAnimSurfaceFrame
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") int32 ContactJoint = INDEX_NONE;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") FVector ContactTarget = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") float ContactWeight = 0;
+	/** Rotate this joint and its descendants about the joint pivot. Exclusive with active contact and ComponentPose. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") int32 RotationJoint = INDEX_NONE;
+	/** Unit quaternion premultiplied onto the animated rig-space orientation, after both tracks. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") FQuat RotationDelta = FQuat::Identity;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") float Morph = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") FName MorphId;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Animation") bool bResetHistory = false;
