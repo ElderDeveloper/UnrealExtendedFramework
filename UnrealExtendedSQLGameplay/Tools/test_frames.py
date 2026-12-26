@@ -26,9 +26,37 @@ class FrameStatements(unittest.TestCase):
         with self.assertRaises(ValueError):
             quest_sweep(report)
 
+    def test_shipping_budget_distinguishes_smoke_from_timing(self):
+        from verify_automation import shipping_report
+        row = dict(sql_callbacks=2, projected=True, worker_us=4999.9, callbacks_and_submit_us=300,
+                   latency_ms=6, publish_us=0, projection_us=10, read_steps=1, write_steps=1,
+                   bound_bytes=1, game_thread_over=False)
+        frames = [dict(row, frame=i, worker_over=False) for i in range(9)]
+        waves = [dict(row, worker_us=50000, idle_owners=i, expired=60, age_ms=300) for i in (0, 300)]
+        b = dict(correct=True, met_budget=True, attribute_worker_limit_us_exclusive=5000,
+                 game_thread_limit_us=300, attribute_batches=frames, effect_waves=waves,
+                 attribute_worker_over=0, attribute_game_thread_over=0, effect_game_thread_over=0)
+        report = dict(stage="complete", shipping=True, passed=True, module_selection_verified=True, budget=b)
+        self.assertTrue(shipping_report(report, require_budget=True)["within_budget"])
+        frames[0].update(worker_us=5000, worker_over=True)
+        waves[1].update(callbacks_and_submit_us=300.1, game_thread_over=True)
+        with self.assertRaisesRegex(ValueError, "summary"):
+            shipping_report(report)
+        b.update(attribute_worker_over=1, effect_game_thread_over=1, met_budget=False)
+        self.assertEqual(shipping_report(report)["over"]["effect_game_thread_over"], [1])
+        with self.assertRaisesRegex(ValueError, "budget exceeded"):
+            shipping_report(report, require_budget=True)
+        for key, value in (("expired", 59), ("idle_owners", 299), ("worker_us", float("nan")),
+                           ("game_thread_over", False), ("projected", False)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                shipping_report(dict(report, budget=dict(b, effect_waves=[waves[0], dict(waves[1], **{key: value})])))
+        frames.pop()
+        with self.assertRaisesRegex(ValueError, "nine attribute"):
+            shipping_report(report)
+
     def test_frame_measurements(self):
         from verify_automation import frame_report
-        def sample(index, worker=5000, caller=300):
+        def sample(index, worker=4999.9, caller=300):
             text = (f"Frame300 frame={index} read=1 write=2 bytes=3 worker_us={worker} "
                     f"callbacks_and_submit_us={caller} publish_us=5 latency_ms=6 read_us=1 projection_us=2 write_us=4")
             return dict(event=dict(message=text))
@@ -37,7 +65,7 @@ class FrameStatements(unittest.TestCase):
         report = dict(tests=[dict(fullTestPath="UnrealExtendedSQLGameplay.Attributes.Frame300",
                                   state="Success", entries=rows)])
         self.assertTrue(frame_report(report, require_budget=True)["within_budget"])
-        rows[8] = sample(8, worker=5000.1)
+        rows[8] = sample(8, worker=5000)
         rows[1] = sample(1, caller=300.1)
         self.assertEqual(frame_report(report)["over"], dict(worker_us=[8], callbacks_and_submit_us=[1]))
         with self.assertRaisesRegex(ValueError, "budget exceeded"):
@@ -52,7 +80,7 @@ class FrameStatements(unittest.TestCase):
 
     def setUp(self):
         header, = embedded("ExtendedSQLRules/Private/ESGFrame.inl")
-        projection, self.values, self.owners = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
+        projection, self.owners, self.common, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
         self.query = header + projection + " ORDER BY 1"
         db = self.db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -79,6 +107,27 @@ class FrameStatements(unittest.TestCase):
         self.params = dict(scope="arena", issuer="ada", request="batch",
                            plan=json.dumps(dict(do="attribute_settle", steps=inputs)),
                            deltas=json.dumps(patches), owners=json.dumps(owners))
+
+    def test_uniform_changes_match_distinct_updates(self):
+        p = dict(self.params, f="health", n=99, low=-50, span=150, rev=2, prior=100)
+        plan = " ".join(row[-1] for row in self.db.execute("EXPLAIN QUERY PLAN " + self.common, p))
+        self.assertIn("SEARCH v USING PRIMARY KEY (scope=? AND owner=? AND field=?)", plan)
+
+        def run(update):
+            self.db.execute("SAVEPOINT verify")
+            try:
+                counts = [self.db.execute(q, p).rowcount for q in (update, self.owners)]
+                return counts, list(self.db.execute("SELECT * FROM attribute_value ORDER BY scope,owner,field"))
+            finally:
+                self.db.execute("ROLLBACK TO verify")
+                self.db.execute("RELEASE verify")
+
+        self.assertEqual(run(self.common), run(self.values))
+        self.db.execute("UPDATE attribute_owner SET generation=999 WHERE scope='arena' AND owner='wolf_3'")
+        self.db.execute("UPDATE attribute_value SET units=97 WHERE scope='arena' AND owner='wolf_6'")
+        self.db.execute("UPDATE attribute_value SET changes=9 WHERE scope='arena' AND owner='wolf_9'")
+        self.assertEqual(run(self.common), run(self.values))
+        self.assertEqual(run(self.common)[0], [98, 99])
 
     def test_indexed_owners_and_eligibility(self):
         db, params = self.db, self.params

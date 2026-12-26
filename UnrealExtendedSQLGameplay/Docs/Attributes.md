@@ -96,9 +96,15 @@ Run this example as Alice. Each scope defines its own relation once. By default 
 
 ## Verification and limits
 
-### Follow-up measurements
+### Shipping measurements
 
-With 512 retained events, the read for 100 hits now uses 27,896 SQLite steps, down from 36,569. The write still uses up to 18,475 steps. The median worker time across 45 batches was 3.794 ms. 5 batches exceeded 5 ms. All met the 0.3 ms game-thread limit. The slowest batch took 17.013 ms on the worker, including 15.687 ms in the write phase. Three standalone runs contributed 27 of the 45 samples. See `followUp.attributeRuns` in the [test record](../Tests/Results.json). Every batch still commits its edits, events and receipt together with full synchronization. A later field can reuse the first field’s eligibility check only when their stored metadata is byte-identical in that read. Each step must pass its own owner, revision and balance checks.
+For a batch with identical field, old and new amounts, limits and field revision, the writer binds those values once. It still matches the prior units and field revision, checks each owner generation and revision, and requires the exact row count in both updates. Mixed changes use the individual deltas. [The SQL comparison](../Tools/test_frames.py) checks both forms with stale balances, revisions and generations.
+
+The five Win64 Shipping launches in `runtimeRecovery.shipping_budget.uniform` in the [test record](../Tests/Results.json) include all 45 batches. The maximum write count fell from 18,475 to 15,674 steps. Median worker time was 3.513 ms, p95 was 4.819 ms and the maximum was 5.455 ms. The first batch exceeded the 5 ms limit. Submission and callbacks stayed at or below 0.263 ms. Each build had one worker miss in 45 samples. Keep the worker target open. The full synchronous commit includes disk time.
+
+### Earlier follow-up measurements
+
+With 512 retained events, the read for 100 hits now uses 27,896 SQLite steps, down from 36,569. The write used up to 18,475 steps. The median worker time across 45 batches was 3.794 ms. 5 batches exceeded 5 ms. All met the 0.3 ms game-thread limit. The slowest batch took 17.013 ms on the worker, including 15.687 ms in the write phase. Three standalone runs contributed 27 of the 45 samples. See `followUp.attributeRuns` in the [test record](../Tests/Results.json). Every batch still commits its edits, events and receipt together with full synchronization. A later field can reuse the first field’s eligibility check only when their stored metadata is byte-identical in that read. Each step must pass its own owner, revision and balance checks.
 
 ### Version 0.5 checkpoint
 

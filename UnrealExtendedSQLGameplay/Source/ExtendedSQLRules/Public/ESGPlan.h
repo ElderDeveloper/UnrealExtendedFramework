@@ -20,6 +20,8 @@ struct EXTENDEDSQLRULES_API FESGRequest
 	TFunction<TSharedPtr<FJsonObject>(const FJsonObject&, const FJsonObject&)> Resolve;
 	/** Optional final authorization filter, also called when replaying. */
 	TFunction<bool()> Disclose;
+	/** Exact receipt lookup only. Missing evidence returns outcome_unknown without planning or writing. */
+	bool bReceiptOnly = false;
 };
 
 struct EXTENDEDSQLRULES_API FESGCost

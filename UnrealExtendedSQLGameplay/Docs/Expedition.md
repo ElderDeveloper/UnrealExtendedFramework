@@ -21,3 +21,13 @@ The same request key preserves the original terminal answer, including a refusal
 The automation test and the [isolated game probe](../Tests/ESGCheck.cpp) share [the same plans and checks](../Source/ExtendedSQLRules/Private/ESGExpeditionSurvey.h). With all thirteen providers enabled, `-ESGCheck` runs the survey through the staged catalog in a managed world, including the two reopens. A successful report includes `"expedition":true` and `"expedition_reopens":2`. A failure records the stage and the first failed check. Smaller module selections run the purchase and upgrade tests only.
 
 The survey has one participant and no rendering. The [network driver](../Tests/Network.md) checks multiplayer intents and chest access separately. Multiplayer Expedition, independent machines and a prolonged soak still need their own runs.
+
+## Two seats in a packaged game
+
+Prepare the default full host and package a Development build with the Entry map. Run this from the plugin directory. Use the inner game executable in `Windows/ESQLProbe/Binaries/Win64` and a fresh result path.
+
+```powershell
+python -B Tests/ESGNetProbe.py $Game $Project "$Results/Coop" --expedition --mode listen --iris 0 --packaged
+```
+
+The remote guest signals readiness for the guide seat. The authority binds the two test identities, confirms the roster and runs the shared survey. Both participants must extract. Only the crew count, delivered sample count and discovery flag cross back to the guide. Its acknowledgement ends the run. A separate SQLite reader checks both owners, consent at roster revision 3, roster revision 5 after extraction, the full-pack refusal, the single payout and the permanent discovery. This controller uses loopback test identities. Project authentication and a multi-machine soak need separate evidence.

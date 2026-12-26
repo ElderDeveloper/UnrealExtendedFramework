@@ -13,6 +13,20 @@ To move a managed version 1, 2 or 3 save to version 4, follow these steps.
 
 The [migration test](../Source/ExtendedSQLRules/Private/ESGStorageTests.cpp) creates a real managed version 1 file, injects a failed final check, prepares another slot and compares the source bytes. It also upgrades a populated version 2 file and verifies both attachment tables start empty. It checks a second open, old receipt recovery, conflict on changed input, type preservation and refusal of a downgrade. The schema migration transfers stored values. Projects own changes to the meaning of their authored identifiers and any new default values.
 
+## Recovery qualification
+
+Run `UnrealExtendedSQLGameplay.Rules.UpgradeRecovery` to check every supported source layout. The test runs a ten-tick job in the current scheduler, pauses after four ticks and writes the module document to a real managed v1 database. It stages independent v2, v3 and v4 images through the release history. It retries a refused candidate from each source, compares its original bytes, checks world identity, and rejects each attempted downgrade. The v4 source exercises current-version preparation. This tests historical storage layouts with a current job payload. Keep additional fixtures for any project-specific changes to old job definitions.
+
+After a large clock jump, the test resumes each candidate independently. It closes and reopens before the due boundary, checks the fifth and sixth ticks, reopens again, retries the same wake and then submits a fresh wake. SQL must contain exactly one completion and the seven-unit payment.
+
+For an interruption between releases, prepare a disposable test host and pass a new output directory.
+
+```powershell
+python -B Tests/ESGQuestCut.py $EditorCmd $ProbeProject $NewOutput --upgrade
+```
+
+The [driver](../Tests/ESGQuestCut.py) requires a marked ESQLProbe project. It stops its own writer once the v1 source and the v2 candidate are both closed, before either v3 or v4 is prepared. A second process runs the recovery matrix from those files. The driver checks the report and both original file hashes and records the result in `Results.json`. The cut exercises a staged upgrade boundary. It does not interrupt a SQLite statement inside the private in-memory preparation phase.
+
 ## Records and authority reads
 
 All rows are private to the authority. Use `ESG::Submit` for mutations. Every writer must advance the scope revision through that API. A single SQL read returns either the prior receipt or one consistent scope. After evaluation, the worker compares the revision and stores only changed keys in batches of up to 96 rows per statement. The receipt belongs to the same transaction.

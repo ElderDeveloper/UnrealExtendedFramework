@@ -187,8 +187,16 @@ namespace ESG
 			if (!Db) return Stop(TEXT("closed"));
 			FESQLStatement Q;
 			Q.Parameters = Keys(R);
-			Q.Sql = Storage::SnapshotSql(true);
-			Notes.Include(Q);
+			if (R.bReceiptOnly)
+			{
+				// Keep the receipt layout used by Prepare, without loading scope state.
+				Q.Sql = TEXT("SELECT 0 AS kind,input,0 AS family,0 AS entity,outcome FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request");
+			}
+			else
+			{
+				Q.Sql = Storage::SnapshotSql(true);
+				Notes.Include(Q);
+			}
 			Db->Read(MoveTemp(Q), [Self=AsShared()](FESQLResult Res) { Self->Prepare(MoveTemp(Res)); });
 		}
 		void Prepare(FESQLResult Res)
@@ -219,6 +227,7 @@ namespace ESG
 				Result.Revision = Int(*Data, TEXT("revision"));
 				return Finish(MoveTemp(Result));
 			}
+			if (R.bReceiptOnly) return Stop(TEXT("outcome_unknown"));
 			if (!Notes.Capture(Res)) return Stop(TEXT("incompatible_state"));
 			Storage::FImage Image;
 			if (!Image.DecodeRows(Res,R.Resolve ? nullptr : Input.Get())) return Stop(TEXT("incompatible_state"));
@@ -402,7 +411,7 @@ namespace ESG
 			R.Request.Len() != FCString::Strlen(*R.Request) || R.Now < 0 || R.Now > 9007199254740991LL ||
 			R.ExpectedRevision < -1 || R.Input.Len() > 131072)
 			return Op->Stop(TEXT("invalid_request"));
-		if (Op->TryFrame(Session) || Op->TryAdvance(Session)) return;
+		if (!R.bReceiptOnly && (Op->TryFrame(Session) || Op->TryAdvance(Session))) return;
 		Op->Begin();
 	}
 }

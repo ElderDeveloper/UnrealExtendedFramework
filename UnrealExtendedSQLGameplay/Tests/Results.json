@@ -4,7 +4,7 @@
   "date": "2026-12-26",
   "host": "Isolated ESQLProbe on Win64, NullRHI",
   "qualification": "Local runtime checks",
-  "evidenceScope": "Incremental 0.5.0 builds on one Win64 machine. The original focused and Shipping runs use the checkpoint sources. The followUp section records subsequent tests. The final module selections used the same runtime sources. The optional interaction provider build stages the actual native interaction and montage sources. Its test selection differs from the default runtime. Each report identifies a distinct run. The final survey used the shared test script in Development and Shipping. The ten-minute chest result remains in the 0.2 archive.",
+  "evidenceScope": "Incremental 0.5.0 builds on one Win64 machine. The original focused and Shipping runs use the checkpoint sources. The followUp section records subsequent tests. The final module selections used the same runtime sources. The optional interaction provider build stages the actual native interaction and montage sources. Its test selection differs from the default runtime. Each report identifies a distinct run. The final survey used the shared test script in Development and Shipping. The ten-minute chest result remains in the 0.2 archive. The runtimeRecovery section records the later guest recovery, private comparisons, linked tests and packaged timing runs. Earlier results remain historical.",
   "engine": "5.6.1-44394996+++UE5+Release-5.6",
   "previous": "Results-0.4.0.json",
   "runtime": {
@@ -3827,13 +3827,6 @@
   "warnings": [
     "Iris reported BroadcastLoadedModulesUpdated at startup in local editor game processes. No mismatch was observed in the checked fields. Validate module startup in packaged multiplayer builds."
   ],
-  "pending": [
-    "Independent machines and packaged dedicated servers",
-    "Eight-hour soak and project performance budgets, including attribute settlement",
-    "Per-domain normalized schemas and bounded world-scale performance",
-    "Project-specific migrations and adapter qualification",
-    "Remaining Edition 8 scenarios and production approval"
-  ],
   "followUp": {
     "baseline": "1e97b20",
     "scope": "Subsequent Win64 runtime tests. Other top-level results describe the 0.5.0 checkpoint, including its earlier per-frame timings. The standalone samples below are included in the aggregate. Each named run is separate.",
@@ -5891,5 +5884,2134 @@
       "nativeFilenames": 15,
       "editorModuleFilenames": []
     }
-  }
+  },
+  "checkpointPending": [
+    "Independent machines and packaged dedicated servers",
+    "Eight-hour soak and project performance budgets, including attribute settlement",
+    "Per-domain normalized schemas and bounded world-scale performance",
+    "Project-specific migrations and adapter qualification",
+    "Remaining Edition 8 scenarios and production approval"
+  ],
+  "runtimeRecovery": {
+    "baseline": "6e67102a82c05bbcc580e4eb3ce06ace85993167",
+    "engine": "5.6.1-44394996+++UE5+Release-5.6",
+    "scope": "One Win64 machine with disposable Unreal hosts, private comparison inputs and simulated network faults. Only summaries and test labels retained. No live game saves or platform accounts.",
+    "automation": {
+      "succeeded": 390,
+      "gameplay_executed": 367,
+      "external_skipped": [],
+      "failed": 0,
+      "succeededWithWarnings": 0,
+      "notRun": 0,
+      "inProcess": 0,
+      "groups": {
+        "Attributes": 23,
+        "Dialogue": 24,
+        "Director": 14,
+        "DynamicActions": 30,
+        "Effects": 57,
+        "Expedition": 1,
+        "Interactions": 15,
+        "Items": 50,
+        "Loot": 30,
+        "Progression": 11,
+        "Quests": 33,
+        "Rules": 40,
+        "Scenarios": 15,
+        "Simulation": 23,
+        "Traits": 1
+      },
+      "quest_sweep": {
+        "histories": 1000,
+        "runs": 3000,
+        "session_reopens": 64,
+        "preview_rollbacks": 1000,
+        "receipt_replays": 2000
+      },
+      "frame_report": {
+        "samples": [
+          {
+            "frame": 0,
+            "read": 22763,
+            "write": 15143,
+            "bytes": 25740,
+            "worker_us": 5463.3,
+            "callbacks_and_submit_us": 165.9,
+            "publish_us": 6.4,
+            "latency_ms": 5.584,
+            "read_us": 1084.6,
+            "projection_us": 806.4,
+            "write_us": 3572.3
+          },
+          {
+            "frame": 1,
+            "read": 23776,
+            "write": 15160,
+            "bytes": 25856,
+            "worker_us": 3514.3,
+            "callbacks_and_submit_us": 98.3,
+            "publish_us": 6.2,
+            "latency_ms": 3.586,
+            "read_us": 663.5,
+            "projection_us": 886.3,
+            "write_us": 1964.5
+          },
+          {
+            "frame": 2,
+            "read": 24776,
+            "write": 15160,
+            "bytes": 25856,
+            "worker_us": 3427.5,
+            "callbacks_and_submit_us": 87.6,
+            "publish_us": 4.2,
+            "latency_ms": 3.494,
+            "read_us": 646.6,
+            "projection_us": 712.1,
+            "write_us": 2068.8
+          },
+          {
+            "frame": 3,
+            "read": 25776,
+            "write": 15160,
+            "bytes": 25746,
+            "worker_us": 3128.2,
+            "callbacks_and_submit_us": 74.6,
+            "publish_us": 3.5,
+            "latency_ms": 3.18,
+            "read_us": 642.5,
+            "projection_us": 688.5,
+            "write_us": 1797.2
+          },
+          {
+            "frame": 4,
+            "read": 26776,
+            "write": 15160,
+            "bytes": 25754,
+            "worker_us": 3324.5,
+            "callbacks_and_submit_us": 105.7,
+            "publish_us": 8.7,
+            "latency_ms": 3.39,
+            "read_us": 618.9,
+            "projection_us": 708.0,
+            "write_us": 1997.6
+          },
+          {
+            "frame": 5,
+            "read": 27776,
+            "write": 15614,
+            "bytes": 25773,
+            "worker_us": 3488.7,
+            "callbacks_and_submit_us": 113.4,
+            "publish_us": 7.6,
+            "latency_ms": 3.599,
+            "read_us": 696.3,
+            "projection_us": 705.6,
+            "write_us": 2086.8
+          },
+          {
+            "frame": 6,
+            "read": 27896,
+            "write": 15674,
+            "bytes": 25767,
+            "worker_us": 3420.0,
+            "callbacks_and_submit_us": 81.1,
+            "publish_us": 4.0,
+            "latency_ms": 3.48,
+            "read_us": 674.7,
+            "projection_us": 720.5,
+            "write_us": 2024.8
+          },
+          {
+            "frame": 7,
+            "read": 27896,
+            "write": 15674,
+            "bytes": 25775,
+            "worker_us": 4377.7,
+            "callbacks_and_submit_us": 154.3,
+            "publish_us": 8.2,
+            "latency_ms": 4.488,
+            "read_us": 854.3,
+            "projection_us": 728.8,
+            "write_us": 2794.6
+          },
+          {
+            "frame": 8,
+            "read": 27896,
+            "write": 15674,
+            "bytes": 25775,
+            "worker_us": 3785.9,
+            "callbacks_and_submit_us": 94.2,
+            "publish_us": 7.0,
+            "latency_ms": 3.855,
+            "read_us": 734.3,
+            "projection_us": 725.2,
+            "write_us": 2326.4
+          }
+        ],
+        "limits": {
+          "worker_us": 5000,
+          "callbacks_and_submit_us": 300
+        },
+        "over": {
+          "worker_us": [
+            0
+          ],
+          "callbacks_and_submit_us": []
+        },
+        "within_budget": false
+      }
+    },
+    "tools": {
+      "python_unit_tests": 57,
+      "sql_stress_calculation_tests": 2,
+      "journey_negative_controls": 12
+    },
+    "content_only": {
+      "rules": 4,
+      "workflow": 3,
+      "trade": 3
+    },
+    "blueprint_scope": "Precompiled plugins in a content-only project. Automation invokes Blueprint functions. No hand-authored graph or independent author.",
+    "limits": {
+      "named_commands": 160,
+      "preview_statements": 128,
+      "changed_rows": 384,
+      "refused_statements": 129,
+      "clock_us": 123456789
+    },
+    "comparisons": {
+      "private_inputs": 8,
+      "edition4": {
+        "generated_twice": true,
+        "original_stream_available": false,
+        "sha256": "3d066285a08553f1623f7954448712d95d64580bc952f5d6a4e462fe1eceb77f",
+        "sqlite": "3.47.1",
+        "histories": 160,
+        "steps": 32000,
+        "statements": 782529,
+        "savepoints": 32739,
+        "rollbacks": 17283,
+        "reopens": 629,
+        "queries": 384629,
+        "rows": 1095483
+      },
+      "action_builds": {
+        "total": 726,
+        "eligible": 424,
+        "matched": 418,
+        "changed": 408,
+        "other_slot": 4,
+        "missing_kind": 2,
+        "unchanged_value": 10,
+        "callback_probes": 33
+      },
+      "quest_routes": {
+        "quests": 12,
+        "cards": 13,
+        "layouts": 4,
+        "draws": 256,
+        "board_entries": 2,
+        "quiet_steps": 3
+      },
+      "world": {
+        "games": 16,
+        "house": 4,
+        "decisions": 238,
+        "reopens": 97,
+        "first_heat_payouts": 367,
+        "town_events": 13,
+        "town_fps": [
+          0,
+          15,
+          30,
+          60,
+          120
+        ],
+        "source": "a12fff820805faca7cc1da6fdfac4caf02da561e3ff72fea24d9d1c4e44999e0"
+      }
+    },
+    "recovery": {
+      "furnace": {
+        "passed": true,
+        "interrupted_after_commit": true,
+        "heated": 1,
+        "fuel": 1,
+        "ingots": 1,
+        "blocked_replay": true
+      },
+      "migration": {
+        "passed": true,
+        "interrupted_after_commit": true,
+        "interrupted_between_releases": true,
+        "source_version": 1,
+        "staged_version": 2,
+        "recovered_versions": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "resumed_once_per_version": true,
+        "source_preserved": true,
+        "sha256": {
+          "world.db": "0cec8b31e25fd77ac633128a4c6066c9e51626fe25bb3bf91f3a4663198e901c",
+          "mid.db": "895b92d56903314d458d7f528dba1b9a623d2ab44b90cc0a63d7ccb80444f710"
+        }
+      },
+      "scope": "Four storage releases with a suspended job in the current scheduler format. Catalog-specific upgrades remain separate."
+    },
+    "loopback": {
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "grant_reconnect": {
+        "mode": "listen",
+        "iris": false,
+        "calls": 2,
+        "connections": 2,
+        "disconnected": true,
+        "balance": 1
+      },
+      "inventory": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "private": false,
+          "rounds": 6,
+          "lost_replies": 6,
+          "verified_guest_views": 48,
+          "leases": 0,
+          "key_payments": 3,
+          "broken": 3
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "private": true,
+          "rounds": 6,
+          "lost_replies": 6,
+          "verified_guest_views": 48,
+          "leases": 0,
+          "key_payments": 3,
+          "broken": 3
+        }
+      ],
+      "service": [
+        {
+          "mode": "listen",
+          "iris": true,
+          "fare": 5,
+          "revision": 11,
+          "receipts": 11,
+          "gold": 14,
+          "phase": "closed",
+          "dispatches": 1,
+          "quest": "done",
+          "events": 13
+        },
+        {
+          "mode": "dedicated",
+          "iris": false,
+          "fare": 5,
+          "revision": 11,
+          "receipts": 11,
+          "gold": 14,
+          "phase": "closed",
+          "dispatches": 1,
+          "quest": "done",
+          "events": 13
+        }
+      ],
+      "actions": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "revision": 4,
+          "receipts": 4,
+          "ore": 6,
+          "gems": 1,
+          "energy": 2,
+          "swings": 2,
+          "activations": 1,
+          "input_revision": 3,
+          "current_revision": 4,
+          "domains": {
+            "revision": 48,
+            "activations": 9,
+            "charges": 9,
+            "calls": 9,
+            "host_replays": 39,
+            "guest_replays": 9,
+            "signals": {
+              "fish": 4,
+              "harvest": 5,
+              "bonus": 1,
+              "cast": 4,
+              "manufacture": 4
+            },
+            "deferred": 12,
+            "heat": 12
+          }
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "revision": 4,
+          "receipts": 4,
+          "ore": 6,
+          "gems": 1,
+          "energy": 2,
+          "swings": 2,
+          "activations": 1,
+          "input_revision": 3,
+          "current_revision": 4,
+          "domains": {
+            "revision": 48,
+            "activations": 9,
+            "charges": 9,
+            "calls": 9,
+            "host_replays": 39,
+            "guest_replays": 9,
+            "signals": {
+              "fish": 4,
+              "harvest": 5,
+              "bonus": 1,
+              "cast": 4,
+              "manufacture": 4
+            },
+            "deferred": 12,
+            "heat": 12
+          }
+        }
+      ],
+      "ordered_guest": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "busy": 4,
+          "committed": 16,
+          "saturation_attempts": 120,
+          "epoch": 2,
+          "clock_us": 123456789,
+          "facts": {
+            "energy": 4
+          },
+          "receipts": 32
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "busy": 3,
+          "committed": 16,
+          "saturation_attempts": 120,
+          "epoch": 2,
+          "clock_us": 123456789,
+          "facts": {
+            "energy": 4
+          },
+          "receipts": 32
+        }
+      ],
+      "world": [
+        {
+          "mode": "listen",
+          "iris": false,
+          "fps_cap": 15,
+          "offline_ms": 188,
+          "transfer": {
+            "checkpoint": 2,
+            "wallet": 20,
+            "stake": 5,
+            "refund": 5,
+            "home_receipts": 7,
+            "host_receipts": 9,
+            "withheld": "insufficient",
+            "released_at": 4
+          },
+          "delivered": 4,
+          "retained": 11,
+          "access_revision": 3,
+          "withdrawals": 1,
+          "x": [
+            1,
+            146,
+            152
+          ]
+        },
+        {
+          "mode": "dedicated",
+          "iris": true,
+          "fps_cap": 120,
+          "offline_ms": 409,
+          "transfer": {
+            "checkpoint": 2,
+            "wallet": 20,
+            "stake": 5,
+            "refund": 5,
+            "home_receipts": 7,
+            "host_receipts": 9,
+            "withheld": "insufficient",
+            "released_at": 4
+          },
+          "delivered": 4,
+          "retained": 11,
+          "access_revision": 3,
+          "withdrawals": 1,
+          "x": [
+            0,
+            121,
+            123
+          ]
+        }
+      ],
+      "packaged_expedition": {
+        "mode": "listen",
+        "iris": false,
+        "packaged": true,
+        "crew": 2,
+        "receipts": 12,
+        "events": 32
+      }
+    },
+    "packages": {
+      "development": {
+        "editor_binaries": 0,
+        "loose_fixture_files": 0,
+        "executable_sha256": "c0f6a24f25cd46106611722519ba8bc067909430125e88577096eb86e1d231dd",
+        "pak_sha256": "42c20ef4ed821bc14f97ececb9bf1debcad40550b57357c7e725e7012573ccec"
+      },
+      "shipping": {
+        "editor_binaries": 0,
+        "loose_fixture_files": 0,
+        "executable_sha256": "a035aed81f97ee7ceabee55914f78809f03661fa6f11431bf48978a41ddab578",
+        "pak_sha256": "b4d0f6f8aa7072bbb824fb5619b2be0df7fc123f7de6efee6d4d06298387a005"
+      },
+      "smoke": {
+        "attribute_rows_reopened": true,
+        "compasses": 1,
+        "expedition": true,
+        "expedition_reopens": 2,
+        "features": {
+          "attributes": true,
+          "dialogue": true,
+          "director": true,
+          "dynamic_actions": true,
+          "effects": true,
+          "interactions": true,
+          "items": true,
+          "loot": true,
+          "progression": true,
+          "quests": true,
+          "rules": true,
+          "scenarios": true,
+          "simulation": true
+        },
+        "gold": 0,
+        "module_selection_verified": true,
+        "older_refused": true,
+        "passed": true,
+        "profile": "survey",
+        "replayed": true,
+        "revision": 4,
+        "shipping": true,
+        "stage": "complete",
+        "upgraded": true,
+        "world_release": 4
+      }
+    },
+    "shipping_budget": {
+      "scope": "Each launch rotates nine batches of 100 hits among 300 owners. Two waves each expire 60 of 500 effects at 300 ms past the deadline with 0 and 300 idle owners. Full synchronization enabled.",
+      "limits": "Attribute worker under 5000 us. Attribute and effect game-thread submission plus callbacks at most 300 us. Effect worker is measured separately.",
+      "order": "Summaries give minimum, median, nearest-rank p95 and maximum. Sample arrays retain launch order and use microseconds unless marked ms. All time fields rounded to 0.001 after testing limits.",
+      "before_uniform": {
+        "attribute_batches": 45,
+        "effect_waves": 10,
+        "attribute_game_thread_misses": 0,
+        "attribute_worker_misses": [
+          {
+            "launch": 1,
+            "bound_bytes": 27465,
+            "callbacks_and_submit_us": 181.199,
+            "frame": 7,
+            "game_thread_over": false,
+            "latency_ms": 5.481,
+            "projected": true,
+            "projection_us": 799.596,
+            "publish_us": 5.7,
+            "read_steps": 27896,
+            "read_us": 984.203,
+            "sql_callbacks": 2,
+            "worker_over": true,
+            "worker_us": 5385.201,
+            "write_steps": 18475,
+            "write_us": 3601.402
+          }
+        ],
+        "effect_game_thread_misses": 0,
+        "attribute_summary": {
+          "worker_us": [
+            2990.898,
+            3760.099,
+            4761.7,
+            5385.201
+          ],
+          "callbacks_and_submit_us": [
+            46.699,
+            85.001,
+            164.601,
+            181.199
+          ],
+          "publish_us": [
+            0.499,
+            3.003,
+            5.7,
+            7.1
+          ],
+          "latency_ms": [
+            3.029,
+            3.802,
+            4.832,
+            5.481
+          ],
+          "read_steps": [
+            22763,
+            26776,
+            27896,
+            27896
+          ],
+          "write_steps": [
+            17944,
+            17961,
+            18475,
+            18475
+          ],
+          "bound_bytes": [
+            27436,
+            27465,
+            27646,
+            27646
+          ],
+          "projection_us": [
+            596.3,
+            660.9,
+            1028.899,
+            1607.098
+          ],
+          "read_us": [
+            547.7,
+            698.198,
+            1085.199,
+            1696.002
+          ],
+          "write_us": [
+            1768.697,
+            2299.0,
+            2970.699,
+            3601.402
+          ]
+        },
+        "effect_summary": {
+          "worker_us": [
+            43106.496,
+            47062.6,
+            54839.604,
+            54839.604
+          ],
+          "callbacks_and_submit_us": [
+            53.505,
+            58.55,
+            85.7,
+            85.7
+          ],
+          "publish_us": [
+            2.6,
+            4.351,
+            6.404,
+            6.404
+          ],
+          "latency_ms": [
+            43.181,
+            47.15,
+            54.936,
+            54.936
+          ],
+          "read_steps": [
+            56225,
+            64883.0,
+            73541,
+            73541
+          ],
+          "write_steps": [
+            27317,
+            27461.0,
+            27605,
+            27605
+          ],
+          "bound_bytes": [
+            51200,
+            51386.0,
+            51572,
+            51572
+          ],
+          "projection_us": [
+            28108.798,
+            32111.749,
+            36691.401,
+            36691.401
+          ]
+        },
+        "samples": [
+          {
+            "launch": 1,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                4751.6,
+                3964.502,
+                3850.9,
+                4151.3,
+                4213.803,
+                4018.698,
+                4059.199,
+                5385.201,
+                4419.405
+              ],
+              "callbacks_and_submit_us": [
+                113.602,
+                112.7,
+                97.598,
+                106.001,
+                111.6,
+                102.498,
+                93.2,
+                181.199,
+                164.601
+              ],
+              "publish_us": [
+                5.398,
+                3.8,
+                3.297,
+                2.898,
+                5.402,
+                3.003,
+                2.503,
+                5.7,
+                3.599
+              ],
+              "latency_ms": [
+                4.817,
+                4.042,
+                3.902,
+                4.208,
+                4.273,
+                4.077,
+                4.11,
+                5.481,
+                4.508
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                54839.604,
+                51702.302
+              ],
+              "callbacks_and_submit_us": [
+                75.404,
+                57.794
+              ],
+              "publish_us": [
+                6.404,
+                4.802
+              ],
+              "latency_ms": [
+                54.936,
+                51.791
+              ]
+            }
+          },
+          {
+            "launch": 2,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3971.096,
+                4009.999,
+                4122.097,
+                3488.0,
+                3322.002,
+                3538.702,
+                3585.998,
+                3948.104,
+                4679.4
+              ],
+              "callbacks_and_submit_us": [
+                86.399,
+                120.803,
+                97.2,
+                72.603,
+                100.896,
+                100.8,
+                76.2,
+                109.497,
+                139.603
+              ],
+              "publish_us": [
+                4.098,
+                7.1,
+                3.599,
+                3.494,
+                5.1,
+                3.997,
+                1.702,
+                4.601,
+                4.902
+              ],
+              "latency_ms": [
+                4.025,
+                4.077,
+                4.202,
+                3.531,
+                3.387,
+                3.603,
+                3.635,
+                4.014,
+                4.738
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                46947.2,
+                47178.0
+              ],
+              "callbacks_and_submit_us": [
+                53.505,
+                58.899
+              ],
+              "publish_us": [
+                4.303,
+                3.9
+              ],
+              "latency_ms": [
+                47.029,
+                47.271
+              ]
+            }
+          },
+          {
+            "launch": 3,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                4030.798,
+                3548.0,
+                4200.701,
+                3472.898,
+                4404.202,
+                3600.4,
+                3978.096,
+                4098.9,
+                4761.7
+              ],
+              "callbacks_and_submit_us": [
+                61.9,
+                77.302,
+                77.4,
+                90.199,
+                165.9,
+                100.601,
+                73.698,
+                111.597,
+                115.796
+              ],
+              "publish_us": [
+                1.9,
+                3.003,
+                3.699,
+                4.299,
+                6.303,
+                2.705,
+                2.895,
+                4.802,
+                3.401
+              ],
+              "latency_ms": [
+                4.092,
+                3.593,
+                4.25,
+                3.526,
+                4.461,
+                3.676,
+                4.024,
+                4.159,
+                4.832
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                43106.496,
+                44706.4
+              ],
+              "callbacks_and_submit_us": [
+                61.5,
+                57.3
+              ],
+              "publish_us": [
+                3.8,
+                5.197
+              ],
+              "latency_ms": [
+                43.181,
+                44.776
+              ]
+            }
+          },
+          {
+            "launch": 4,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3664.799,
+                3184.4,
+                3119.599,
+                2995.8,
+                3182.203,
+                4844.9,
+                3330.7,
+                3520.101,
+                3373.902
+              ],
+              "callbacks_and_submit_us": [
+                70.297,
+                63.9,
+                48.7,
+                58.103,
+                63.503,
+                78.204,
+                55.998,
+                74.702,
+                85.001
+              ],
+              "publish_us": [
+                2.701,
+                0.902,
+                0.801,
+                1.598,
+                1.2,
+                2.898,
+                0.7,
+                3.301,
+                1.803
+              ],
+              "latency_ms": [
+                3.729,
+                3.223,
+                3.152,
+                3.036,
+                3.216,
+                4.895,
+                3.368,
+                3.565,
+                3.414
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                44352.498,
+                54539.599
+              ],
+              "callbacks_and_submit_us": [
+                85.7,
+                67.902
+              ],
+              "publish_us": [
+                2.6,
+                4.798
+              ],
+              "latency_ms": [
+                44.447,
+                54.643
+              ]
+            }
+          },
+          {
+            "launch": 5,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3760.099,
+                3689.099,
+                3264.9,
+                3706.001,
+                2990.898,
+                3345.706,
+                3017.902,
+                4701.201,
+                3500.1
+              ],
+              "callbacks_and_submit_us": [
+                73.398,
+                76.601,
+                62.7,
+                66.197,
+                57.0,
+                48.098,
+                46.699,
+                126.598,
+                70.4
+              ],
+              "publish_us": [
+                2.503,
+                3.502,
+                1.401,
+                3.301,
+                0.998,
+                0.499,
+                0.6,
+                2.399,
+                2.801
+              ],
+              "latency_ms": [
+                3.802,
+                3.731,
+                3.305,
+                3.744,
+                3.029,
+                3.375,
+                3.047,
+                4.806,
+                3.537
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                45242.496,
+                48661.303
+              ],
+              "callbacks_and_submit_us": [
+                58.2,
+                57.997
+              ],
+              "publish_us": [
+                2.6,
+                4.4
+              ],
+              "latency_ms": [
+                45.332,
+                48.749
+              ]
+            }
+          }
+        ]
+      },
+      "uniform": {
+        "attribute_batches": 45,
+        "effect_waves": 10,
+        "attribute_game_thread_misses": 0,
+        "attribute_worker_misses": [
+          {
+            "launch": 1,
+            "bound_bytes": 25740,
+            "callbacks_and_submit_us": 150.102,
+            "frame": 0,
+            "game_thread_over": false,
+            "latency_ms": 5.562,
+            "projected": true,
+            "projection_us": 1473.3,
+            "publish_us": 4.601,
+            "read_steps": 22763,
+            "read_us": 1110.099,
+            "sql_callbacks": 2,
+            "worker_over": true,
+            "worker_us": 5454.898,
+            "write_steps": 15143,
+            "write_us": 2871.498
+          }
+        ],
+        "effect_game_thread_misses": 0,
+        "attribute_summary": {
+          "worker_us": [
+            2797.201,
+            3512.8,
+            4819.397,
+            5454.898
+          ],
+          "callbacks_and_submit_us": [
+            49.298,
+            84.198,
+            177.497,
+            262.504
+          ],
+          "publish_us": [
+            0.998,
+            2.902,
+            6.504,
+            9.902
+          ],
+          "latency_ms": [
+            2.843,
+            3.56,
+            4.884,
+            5.562
+          ],
+          "read_steps": [
+            22763,
+            26776,
+            27896,
+            27896
+          ],
+          "write_steps": [
+            15143,
+            15160,
+            15674,
+            15674
+          ],
+          "bound_bytes": [
+            25740,
+            25773,
+            25856,
+            25856
+          ],
+          "projection_us": [
+            590.302,
+            655.301,
+            887.2,
+            1688.1
+          ],
+          "read_us": [
+            528.399,
+            624.098,
+            1110.099,
+            1466.498
+          ],
+          "write_us": [
+            1660.302,
+            2175.201,
+            2838.504,
+            3430.601
+          ]
+        },
+        "effect_summary": {
+          "worker_us": [
+            41429.896,
+            48659.95,
+            85212.197,
+            85212.197
+          ],
+          "callbacks_and_submit_us": [
+            50.899,
+            71.801,
+            147.701,
+            147.701
+          ],
+          "publish_us": [
+            2.6,
+            4.647,
+            7.804,
+            7.804
+          ],
+          "latency_ms": [
+            41.518,
+            48.766,
+            85.518,
+            85.518
+          ],
+          "read_steps": [
+            56225,
+            64883.0,
+            73541,
+            73541
+          ],
+          "write_steps": [
+            27317,
+            27461.0,
+            27605,
+            27605
+          ],
+          "bound_bytes": [
+            51200,
+            51386.0,
+            51572,
+            51572
+          ],
+          "projection_us": [
+            27642.302,
+            29539.751,
+            60356.699,
+            60356.699
+          ]
+        },
+        "samples": [
+          {
+            "launch": 1,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                5454.898,
+                3400.996,
+                3552.198,
+                3191.501,
+                3194.5,
+                3056.098,
+                3432.997,
+                3720.6,
+                3370.099
+              ],
+              "callbacks_and_submit_us": [
+                150.102,
+                81.004,
+                84.198,
+                84.802,
+                85.401,
+                67.502,
+                83.001,
+                97.201,
+                82.999
+              ],
+              "publish_us": [
+                4.601,
+                3.401,
+                3.401,
+                2.902,
+                2.299,
+                1.203,
+                3.301,
+                3.2,
+                3.498
+              ],
+              "latency_ms": [
+                5.562,
+                3.449,
+                3.611,
+                3.241,
+                3.237,
+                3.095,
+                3.48,
+                3.777,
+                3.414
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                41429.896,
+                51485.602
+              ],
+              "callbacks_and_submit_us": [
+                57.702,
+                59.5
+              ],
+              "publish_us": [
+                4.698,
+                4.303
+              ],
+              "latency_ms": [
+                41.518,
+                51.576
+              ]
+            }
+          },
+          {
+            "launch": 2,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3526.703,
+                2797.201,
+                4044.201,
+                3512.8,
+                2880.897,
+                3092.505,
+                2945.2,
+                4869.599,
+                3536.198
+              ],
+              "callbacks_and_submit_us": [
+                65.397,
+                69.5,
+                177.497,
+                62.701,
+                56.403,
+                57.498,
+                49.298,
+                117.702,
+                86.098
+              ],
+              "publish_us": [
+                2.6,
+                1.002,
+                9.902,
+                1.501,
+                2.5,
+                1.203,
+                0.998,
+                3.301,
+                3.2
+              ],
+              "latency_ms": [
+                3.598,
+                2.843,
+                4.096,
+                3.56,
+                2.915,
+                3.129,
+                2.975,
+                4.951,
+                3.578
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                81148.699,
+                85212.197
+              ],
+              "callbacks_and_submit_us": [
+                80.2,
+                147.701
+              ],
+              "publish_us": [
+                4.701,
+                7.804
+              ],
+              "latency_ms": [
+                81.246,
+                85.518
+              ]
+            }
+          },
+          {
+            "launch": 3,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3796.6,
+                3473.699,
+                3450.003,
+                3856.402,
+                3372.103,
+                3559.496,
+                3605.798,
+                4052.099,
+                3433.499
+              ],
+              "callbacks_and_submit_us": [
+                75.902,
+                70.3,
+                86.996,
+                71.002,
+                57.301,
+                67.098,
+                77.304,
+                96.398,
+                66.202
+              ],
+              "publish_us": [
+                2.097,
+                2.399,
+                2.5,
+                1.2,
+                1.3,
+                2.801,
+                1.799,
+                2.701,
+                1.002
+              ],
+              "latency_ms": [
+                3.85,
+                3.514,
+                3.495,
+                3.896,
+                3.407,
+                3.595,
+                3.648,
+                4.113,
+                3.47
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                44995.401,
+                57238.799
+              ],
+              "callbacks_and_submit_us": [
+                54.4,
+                70.201
+              ],
+              "publish_us": [
+                3.8,
+                4.597
+              ],
+              "latency_ms": [
+                45.059,
+                57.322
+              ]
+            }
+          },
+          {
+            "launch": 4,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3839.701,
+                3079.701,
+                3331.501,
+                3266.599,
+                4819.397,
+                3300.797,
+                3660.597,
+                3889.803,
+                4655.797
+              ],
+              "callbacks_and_submit_us": [
+                71.899,
+                105.204,
+                100.603,
+                85.898,
+                91.905,
+                117.899,
+                92.196,
+                226.901,
+                117.103
+              ],
+              "publish_us": [
+                2.202,
+                3.397,
+                4.001,
+                3.599,
+                3.699,
+                6.102,
+                3.498,
+                6.504,
+                2.403
+              ],
+              "latency_ms": [
+                3.886,
+                3.126,
+                3.394,
+                3.32,
+                4.884,
+                3.376,
+                3.715,
+                3.963,
+                4.758
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                43994.3,
+                47506.098
+              ],
+              "callbacks_and_submit_us": [
+                73.401,
+                75.4
+              ],
+              "publish_us": [
+                3.796,
+                4.902
+              ],
+              "latency_ms": [
+                44.079,
+                47.616
+              ]
+            }
+          },
+          {
+            "launch": 5,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3806.9,
+                3138.9,
+                3417.701,
+                3395.3,
+                3286.5,
+                3717.404,
+                4087.001,
+                3916.1,
+                3665.6
+              ],
+              "callbacks_and_submit_us": [
+                77.203,
+                79.3,
+                83.996,
+                82.201,
+                101.205,
+                262.504,
+                123.103,
+                105.099,
+                103.902
+              ],
+              "publish_us": [
+                2.801,
+                3.602,
+                2.798,
+                3.9,
+                3.498,
+                7.302,
+                3.103,
+                3.897,
+                2.898
+              ],
+              "latency_ms": [
+                3.881,
+                3.181,
+                3.469,
+                3.438,
+                3.334,
+                3.786,
+                4.18,
+                3.995,
+                3.715
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                44421.602,
+                49813.803
+              ],
+              "callbacks_and_submit_us": [
+                50.899,
+                75.602
+              ],
+              "publish_us": [
+                2.6,
+                5.003
+              ],
+              "latency_ms": [
+                44.502,
+                49.916
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "journeys": {
+      "format": 1,
+      "component_checks": "verified",
+      "release_ready": false,
+      "markers": {
+        "routes": 2660,
+        "action_builds": 726,
+        "changed": 408,
+        "no_target": 6,
+        "unchanged_value": 10,
+        "loot_replays": 5600,
+        "dialogue_blocked_routes": 4,
+        "host_bound_objectives": 84,
+        "quest_sweep": {
+          "histories": 1000,
+          "runs": 3000,
+          "session_reopens": 64,
+          "preview_rollbacks": 1000,
+          "receipt_replays": 2000
+        }
+      },
+      "evidence": {
+        "private_survey": {
+          "decisions": 17,
+          "events": [
+            "scenario_started",
+            "phase_entered",
+            "fact_changed",
+            "fact_changed",
+            "checkpoint_resumed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "phase_resolved",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "participant_resolved",
+            "participant_resolved",
+            "participant_resolved",
+            "scenario_settled"
+          ],
+          "seed": 772,
+          "versions": [
+            1,
+            2
+          ],
+          "sites": 13,
+          "credits": [
+            13,
+            13,
+            12
+          ],
+          "logical_ms": [
+            0
+          ],
+          "blocked": [
+            "no_assignment",
+            "stale_attempt"
+          ]
+        },
+        "town": {
+          "events": [
+            "fact_changed",
+            "activity_changed",
+            "activity_changed",
+            "activity_changed",
+            "activity_changed",
+            "activity_changed",
+            "fact_changed",
+            "simulation_boundary",
+            "activity_changed",
+            "simulation_boundary",
+            "activity_changed",
+            "simulation_boundary",
+            "interval_settled"
+          ],
+          "logical_ms": [
+            0,
+            100,
+            200,
+            300
+          ],
+          "paid": 15,
+          "debt": 7,
+          "remaining": 0
+        },
+        "survey": {
+          "epoch": 1,
+          "record_version": 2,
+          "committed": [
+            "camp",
+            "crew",
+            "confirm",
+            "depart",
+            "drill",
+            "advance",
+            "eat",
+            "award",
+            "finish"
+          ],
+          "denied": [
+            [
+              "already_paid",
+              "claim_unavailable"
+            ],
+            [
+              "early",
+              "hold_incomplete"
+            ],
+            [
+              "full",
+              "no_room"
+            ]
+          ],
+          "events": [
+            "item_container_changed",
+            "item_given",
+            "fact_changed",
+            "quest_started",
+            "dialogue_started",
+            "scenario_started",
+            "effect_applied",
+            "dialogue_ended",
+            "dialogue_completed",
+            "claim_released",
+            "dynamic_started",
+            "fact_changed",
+            "production_changed",
+            "dynamic_pulse_settled",
+            "dynamic_completed",
+            "object_used",
+            "state_changed",
+            "quest_step_done",
+            "quest_done",
+            "item_taken",
+            "fact_changed",
+            "item_given",
+            "loot_paid",
+            "quest_rewarded",
+            "quest_reward_paid",
+            "effect_expired",
+            "effect_ended",
+            "participant_resolved",
+            "participant_resolved",
+            "production_changed",
+            "discovery_added",
+            "scenario_settled"
+          ],
+          "logical_ms": [
+            0,
+            100,
+            200,
+            201,
+            203,
+            204,
+            2100
+          ],
+          "stream_version": 1,
+          "seed": 42,
+          "draws": 0,
+          "crew_extracted": 2,
+          "gold": 5,
+          "energy": 0
+        },
+        "mining": {
+          "epoch": 1,
+          "record_version": 2,
+          "committed": [
+            "setup",
+            "guest",
+            "remove",
+            "settle"
+          ],
+          "denied": [],
+          "events": [
+            "fact_changed",
+            "dynamic_started",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "fact_changed",
+            "dynamic_pulse_settled",
+            "dynamic_completed"
+          ],
+          "logical_ms": [
+            0
+          ],
+          "source_revisions": [
+            3,
+            4
+          ],
+          "swings": 2,
+          "ore": 6,
+          "gems": 1,
+          "energy": 2,
+          "other_activations": 9
+        },
+        "service": {
+          "epoch": 1,
+          "record_version": 2,
+          "committed": [
+            "setup",
+            "offer",
+            "guest",
+            "dispatch",
+            "rejoin",
+            "settle",
+            "observer",
+            "paid",
+            "guest",
+            "advance",
+            "credit"
+          ],
+          "denied": [],
+          "events": [
+            "fact_changed",
+            "quest_started",
+            "dialogue_started",
+            "dialogue_started",
+            "dialogue_option_selected",
+            "fact_changed",
+            "dialogue_ended",
+            "dialogue_ended",
+            "dialogue_completed",
+            "quest_step_done",
+            "quest_step_skipped",
+            "quest_step_skipped",
+            "quest_done"
+          ],
+          "logical_ms": [
+            0
+          ],
+          "dispatches": 1,
+          "balance_before": 19,
+          "balance_after": 14,
+          "quest": "done"
+        },
+        "transfer": {
+          "origin": {
+            "epoch": 1,
+            "record_version": 2,
+            "committed": [
+              "seed",
+              "depart",
+              "space",
+              "return",
+              "balance"
+            ],
+            "denied": [
+              [
+                "blocked",
+                "insufficient"
+              ],
+              [
+                "old",
+                "stale_checkpoint"
+              ]
+            ],
+            "events": [
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "transfer_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "transfer_changed"
+            ],
+            "logical_ms": [
+              0
+            ]
+          },
+          "destination": {
+            "epoch": 1,
+            "record_version": 2,
+            "committed": [
+              "occupy",
+              "local",
+              "admit",
+              "pay",
+              "void",
+              "export"
+            ],
+            "denied": [
+              [
+                "collision",
+                "invalid_projection"
+              ],
+              [
+                "duplicate",
+                "duplicate_login"
+              ],
+              [
+                "stale",
+                "stale_writer"
+              ]
+            ],
+            "events": [
+              "fact_changed",
+              "fact_changed",
+              "scenario_started",
+              "fact_changed",
+              "fact_changed",
+              "transfer_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "transfer_changed",
+              "round_settled",
+              "fact_changed",
+              "fact_changed",
+              "transfer_changed"
+            ],
+            "logical_ms": [
+              468,
+              12857
+            ]
+          },
+          "wallet": 20,
+          "checkpoint": 2,
+          "refunded": 5
+        },
+        "depot": {
+          "epoch": 1,
+          "record_version": 2,
+          "committed": [
+            "start",
+            "withdraw",
+            "demote",
+            "close"
+          ],
+          "denied": [],
+          "events": [
+            "activity_changed",
+            "production_changed",
+            "production_changed",
+            "production_changed",
+            "production_changed"
+          ],
+          "logical_ms": [
+            0,
+            468,
+            15868
+          ],
+          "delivered": 4,
+          "retained": 11,
+          "withdrawn_once": true,
+          "offline_motion_checked": true
+        },
+        "custody": {
+          "disconnect": {
+            "epoch": 1,
+            "record_version": 2,
+            "committed": [
+              "register",
+              "hold",
+              "lost",
+              "replace",
+              "next",
+              "cancel"
+            ],
+            "denied": [
+              [
+                "agent",
+                "resource_busy"
+              ],
+              [
+                "check",
+                "resource_busy"
+              ],
+              [
+                "late",
+                "closed_input"
+              ],
+              [
+                "opposite",
+                "resource_busy"
+              ]
+            ],
+            "events": [
+              "claim_released",
+              "claim_released"
+            ],
+            "logical_ms": [
+              0
+            ]
+          },
+          "winners": [
+            "unlock",
+            "unlock",
+            "break",
+            "break",
+            "unlock",
+            "break"
+          ],
+          "events": {
+            "unlock": [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_given",
+              "item_given",
+              "item_opened",
+              "item_given",
+              "item_closed",
+              "claim_released",
+              "item_taken",
+              "item_opened",
+              "object_used",
+              "state_changed",
+              "claim_released",
+              "item_moved",
+              "item_closed",
+              "object_used",
+              "state_changed",
+              "claim_released",
+              "item_opened",
+              "item_moved",
+              "item_closed",
+              "object_used",
+              "state_changed"
+            ],
+            "break": [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_given",
+              "item_given",
+              "item_opened",
+              "item_given",
+              "item_closed",
+              "claim_released",
+              "item_opened",
+              "item_taken",
+              "object_used",
+              "state_changed",
+              "claim_released",
+              "item_moved",
+              "item_closed",
+              "object_used",
+              "state_changed",
+              "claim_released",
+              "item_opened",
+              "item_moved",
+              "item_closed",
+              "object_used",
+              "state_changed"
+            ]
+          },
+          "committed": [
+            "setup",
+            "open",
+            "stock",
+            "take",
+            "refill",
+            "sweep"
+          ],
+          "receipts_per_round": 12,
+          "replayed": 6,
+          "authorized_views": 48,
+          "live_leases": 0,
+          "logical_ms": [
+            0
+          ]
+        }
+      },
+      "journeys": {
+        "research": {
+          "tests": [
+            "Progression.ImportedRoutes",
+            "DynamicActions.PrivateMatrix",
+            "DynamicActions.HeldSweep",
+            "DynamicActions.CheckpointSQL",
+            "DynamicActions.MiningReceipt",
+            "DynamicActions.TriggerPointSQL",
+            "DynamicActions.ReactionFramesSQL",
+            "Expedition.Survey"
+          ],
+          "evidence": [
+            "mining",
+            "survey"
+          ],
+          "gaps": [
+            "No single purchased build links the private route, weapon, hit list and pending checkpoint.",
+            "The survey pays a drill award. It does not apply the research route to several sites."
+          ]
+        },
+        "workshop": {
+          "tests": [
+            "Items.PaidTargetsSQL",
+            "Items.NestedAttemptSQL",
+            "Items.AttemptRaceSQL",
+            "Items.AttemptRefundSQL",
+            "Rules.PortableVisit",
+            "Rules.TwoFileTransfer",
+            "Scenarios.TravelBarrier",
+            "Interactions.ItemCustodySQL"
+          ],
+          "evidence": [
+            "transfer",
+            "custody"
+          ],
+          "gaps": [
+            "The visit returns a stake in a separate ledger. It does not carry a paid upgrade and its protection.",
+            "No private bench or public certification attempt spans both files."
+          ]
+        },
+        "extraction": {
+          "tests": [
+            "Loot.PrivateReplay",
+            "Loot.WeightedPitySQL",
+            "Loot.SharedSourceSQL",
+            "Loot.StreamVersionsSQL",
+            "Scenarios.ProjectWorld",
+            "Scenarios.PrivateAbandonment",
+            "Scenarios.VoyageSettlement",
+            "Director.HandoffSQL",
+            "Director.SessionLossSQL",
+            "Expedition.Survey"
+          ],
+          "evidence": [
+            "private_survey",
+            "survey"
+          ],
+          "gaps": [
+            "The save-copy, shared counters and survivor handoff run separately.",
+            "Neither network trace links one participant's extraction to the spawner and both inventory copies."
+          ]
+        },
+        "settlement": {
+          "tests": [
+            "Dialogue.CatalogReplay",
+            "Dialogue.ControllerRebind",
+            "Dialogue.LostSettlement",
+            "Dialogue.UncertainHandoff",
+            "Quests.CatalogReplay",
+            "Quests.DepotEvidence",
+            "Quests.HistoricalRecount",
+            "Quests.PriorClaims",
+            "Quests.ThousandHistories",
+            "Simulation.ProjectTown",
+            "Simulation.ShiftReplaySQL",
+            "Simulation.FreightJourney"
+          ],
+          "evidence": [
+            "service",
+            "town",
+            "depot"
+          ],
+          "gaps": [
+            "The interrupted ticket, payroll, controller transfer and prior claim use separate fixtures.",
+            "No crafted sale crosses controller transfer, calendar close, recount and repeat redemption."
+          ]
+        },
+        "relocation": {
+          "tests": [
+            "Interactions.SupportRecovery",
+            "Interactions.Support",
+            "Simulation.ProjectTown",
+            "Simulation.ProductionRecovery",
+            "Simulation.RestoredDepotSQL",
+            "Simulation.StockRace",
+            "Simulation.ProductionHolds",
+            "Items.ProductionSQL"
+          ],
+          "evidence": [
+            "town",
+            "depot",
+            "custody"
+          ],
+          "gaps": [
+            "The route and withdrawal run together. Support removal and a failed flush are separate tests.",
+            "No shared relocation record proves custody across changed geometry. Editor checks remain outside this runtime run."
+          ]
+        }
+      },
+      "common_gaps": [
+        "No paired complete event histories with interruption and uninterrupted controls.",
+        "No full-journey late observer or unavailable provider comparison.",
+        "No gameplay project playback or remote platform verification."
+      ]
+    }
+  },
+  "pending": [
+    "One of 45 final Shipping attribute batches exceeded the worker budget. See runtimeRecovery.shipping_budget.uniform.",
+    "Second-device reconnect, two-PC eight-hour soak, independent networks and first-time authoring",
+    "Remaining targets including a packaged dedicated server, real platform identity and sustained signed hardware budgets",
+    "Five private and public release journeys with shared identities and uninterrupted and interrupted controls. See runtimeRecovery.journeys.",
+    "Project adapters, project catalog migrations, domain storage at production scale and release sign-off. Editor work is outside this runtime pass.",
+    "The historical Edition 4 comparison uses regenerated streams. No separately recorded source stream was supplied."
+  ]
 }

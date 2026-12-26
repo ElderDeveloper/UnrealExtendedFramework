@@ -63,12 +63,45 @@ bool FESGRuleWatchTest::RunTest(const FString&)
 	TestTrue(TEXT("Cancel during notification"), Calls == 2 && Live->IsFinished());
 	Write(TEXT("mine"), TEXT("again"));
 	TestEqual(TEXT("No further delivery"), Calls, 2);
+	// Ben spends the shared resource between Ada receiving and accepting an offer.
+	// The pass must be withdrawn on publication, before the asynchronous reread.
+	auto* Offer = UESGWatch::WatchOffer(Game.Get(), Profile.Id, TEXT("mine"), TEXT("ada"), Condition);
+	int32 Updates=0;
+	Offer->OnNativeAnswer.AddLambda([this,&Updates](bool Known,bool Pass,int64 Revision)
+	{
+		++Updates;
+		if (Updates==1) TestTrue(TEXT("Initial offer"),Known && Pass && Revision==2);
+		else if (Updates==2) TestTrue(TEXT("Withdraw the exact offer"),!Known && !Pass && Revision==2);
+		else TestTrue(TEXT("Fresh denial"),Known && !Pass && Revision==3);
+	});
+	Offer->Activate();
+	Drain();
+	FESGRequest Spend;
+	Spend.Scope=TEXT("mine");
+	Spend.Issuer=TEXT("ben");
+	Spend.Request=TEXT("consume");
+	Spend.Input=TEXT(R"({"do":"rule_change","owner":"ada","key":"keys","amount":-2})");
+	ESG::Submit(Db.ToSharedRef(),Spend,[this,&Updates](FESGResult R)
+	{
+		TestTrue(TEXT("Offer withdrawn by commit callback"),R.bAccepted && Updates>=2);
+	});
+	Drain();
+	TestEqual(TEXT("Invalidation then fresh snapshot"),Updates,3);
+	Offer->Cancel();
+	Spend.Issuer=TEXT("ada");
+	Spend.Request=TEXT("stale");
+	Spend.ExpectedRevision=2;
+	ESG::Submit(Db.ToSharedRef(),Spend,[this](FESGResult R)
+	{
+		TestTrue(TEXT("Refuse stale offer before debit"),!R.bAccepted && R.bTerminal && R.Reason==TEXT("stale_revision"));
+	});
+	Drain();
 	const int64 Previous = Db->GetRevision();
 	auto* Once = UESGWatch::AskRule(Game.Get(), Profile.Id, TEXT("mine"), TEXT("ada"), Condition);
 	int32 Answers = 0;
 	Once->OnNativeAnswer.AddLambda([&Answers](bool Known, bool Pass, int64 Revision)
 	{
-		if (Known && Pass && Revision == 2) ++Answers;
+		if (Known && !Pass && Revision == 3) ++Answers;
 	});
 	Once->Activate();
 	Drain();

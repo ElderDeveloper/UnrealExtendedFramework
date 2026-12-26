@@ -80,9 +80,21 @@ Call **Send Gameplay Intent** on the owning controller and listen to **On Gamepl
 
 Listen to **On Gameplay Binding** or `OnNativeBinding` for local changes of authorization. The component updates its binding and clears the old pending set before notifying listeners. A separate controller RPC may arrive before that component update under Iris. On revocation, clear offers and disable sends immediately.
 
-For a lost reply, retain the exact intent, original offered revision and GUID across process restarts. Authenticate and bind the new controller to the same scope and issuer. Retry that exact intent to recover the receipt without running the plan again. A changed request under the same GUID conflicts. The [loopback test](../Tests/Network.md) interrupts an actual connection between the commit and delivery.
+For a lost reply, call **Pin Gameplay Intent** on a newly bound player's decision before persisting it. Keep the resulting world ID and epoch with its exact inputs, original offered revision and GUID across process restarts. Pinning never rewrites an existing ticket. An unpinned immediate send binds to the current world at send time. Never reconstruct a saved request from those defaults. Both peers need the same version of the binding and intent RPCs.
+
+**Queue Gameplay Intent** accepts up to 16 dependent decisions per binding. It submits the head, backs off for 125, 250, 500 and then 1,000 ms on repeated busy answers and advances only on a terminal receipt. Listeners receive intermediate busy answers too. A terminal refusal also advances the queue. Queue dependent follow-up work from the accepted callback if it requires success. **Send Gameplay Intent** is independent of this ordering. The queue is transient and cleared on rebind. Persist unresolved decisions separately and restore them only for the same authenticated profile, scope and issuer.
+
+The host can replay a prior epoch ticket in the same world only when its exact canonical input still has a durable receipt. The lookup bypasses plan resolution, projected execution and writes. A missing receipt gives a nonterminal `outcome_unknown`. This and other non-busy transient errors stop the lane until rebind. A different world or future epoch fails local pinning. Reconcile the business key and any external provider first. A new binding alone cannot establish whether an old debit committed.
+
+Authenticate and bind the new controller to the same scope and issuer. Retry that exact intent to recover the receipt without running the plan again. A changed request under the same GUID conflicts. The [loopback test](../Tests/Network.md) interrupts an actual connection between the commit and delivery.
 
 **Gameplay Public Action** and the native `NativePublicAction` delegate let the host approve a zero-based action index on a terminal denial. Map the private reason and one-based internal step against the viewer’s currently authorized offer and its version. A combined command maps to its first visible source action. Return `-1` to withhold the index, which is the default. A guest reads `FailedStep` only when `HasFailedStep` is true. Index zero is valid. The component rejects indices outside 0–255 and reevaluates disclosure on every replay. Granting an index leaves the reason and output private unless a public reason is separately approved.
+
+## Withdraw stale offers
+
+Use **Watch Gameplay Offer** on the host when a passing answer enables an action. A new publication in that scope immediately sends `Known=false` with the obsolete scope revision. Disable the control until a fresh known answer passes. Submit with its exact revision to prevent a stale price or permission from being used. A stale revision is rejected before the resolver runs. Host-side invalidation happens in the SQL publication update. Frame delivery to a remote player also depends on transport and rendering.
+
+This pin is private to the host. **Watch Gameplay Rule For Viewer** still hides unrelated edits, including their timing. Never forward raw scope invalidations to a guest. A terminal gameplay receipt carries the host clock sample in `WorldTimeUs`. Use it as an anchor, separate from the original decision time on replay.
 
 ## Settlement and delivery
 

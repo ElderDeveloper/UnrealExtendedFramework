@@ -726,7 +726,8 @@ struct FResolver
 				const FString Op = Str(*Step->AsObject(),TEXT("do"));
 				const bool External = Op == TEXT("loot_external");
 				if (External != Id(Str(Args,TEXT("provider")))) return C.Fail(TEXT("mixed_delivery"));
-				if (!External && ESG::OwnerOf(Op).IsEmpty()) return C.Fail(TEXT("missing_provider"));
+				if (!External && ESG::OwnerOf(Op).IsEmpty() && !ESG::HasDefinedAction(C,*Step->AsObject()))
+					return C.Fail(TEXT("missing_provider"));
 			}
 			bool Pass;
 			if (!Condition(C,E,Pass)) return false;

@@ -7,7 +7,7 @@ namespace ESG::Tests
 {
 /** One script for the automation database and the separately packaged ESQLProbe game. */
 template<class FSubmitPlan, class FReopenSlot, class FRecordCheck>
-bool RunSurvey(FSubmitPlan SubmitPlan, FReopenSlot Reopen, FRecordCheck Record)
+bool RunSurvey(FSubmitPlan SubmitPlan, FReopenSlot Reopen, FRecordCheck Record, bool bGuestReady=false)
 {
 	bool bValid = true;
 	auto Verify = [&](const FString& Label, bool Passed)
@@ -15,10 +15,10 @@ bool RunSurvey(FSubmitPlan SubmitPlan, FReopenSlot Reopen, FRecordCheck Record)
 		Record(Label, Passed);
 		bValid &= Passed;
 	};
-	auto Run = [&](int64 Time, const TCHAR* Key, const TCHAR* Body, const TCHAR* Expected = TEXT(""))
+	auto Run = [&](int64 Time, const TCHAR* Key, const TCHAR* Body, const TCHAR* Expected = TEXT(""), const TCHAR* Issuer = TEXT("ada"))
 	{
 		FESGRequest R;
-		R.Issuer = TEXT("ada");
+		R.Issuer = Issuer;
 		R.Scope = TEXT("expedition");
 		R.Request = Key;
 		R.Input = Body;
@@ -29,9 +29,9 @@ bool RunSurvey(FSubmitPlan SubmitPlan, FReopenSlot Reopen, FRecordCheck Record)
 		return Reply;
 	};
 
-	// One seat, one inventory slot, one use of the drill and a two-second temporary bonus.
-	if (!Run(0, TEXT("camp"), TEXT(R"({"do":[
-		{"do":"scenario_create","run":"survey","seats":1},
+	// Packaged co-op reserves a second seat for the authenticated guest's ready RPC.
+	const FString Camp=FString::Printf(TEXT(R"({"do":[
+		{"do":"scenario_create","run":"survey","seats":%d},
 		{"do":"scenario_join","run":"survey","participant":"scout","roster":1},
 		{"do":"scenario_ready","run":"survey","participant":"scout","roster":2},
 		{"do":"item_define","item":"ration","max_stack":1},
@@ -57,13 +57,23 @@ bool RunSurvey(FSubmitPlan SubmitPlan, FReopenSlot Reopen, FRecordCheck Record)
 			"start":{"type":"start","next":"guide"},
 			"guide":{"type":"line","text":"ready","next":"depart"},
 			"depart":{"type":"step","next":"exit","actions":[
-				{"do":"scenario_start","run":"survey","roster":2},
+				{"do":"scenario_start","run":"survey","roster":%d},
 				{"do":"effect_apply","effect":"insight","owner":"ada","seconds":2,
 					"while_active":[{"attribute":"focus","op":"multiply","amount":2}]}
 			]},
 			"exit":{"type":"end","complete":true}
 		}}
-	]})")).bAccepted) return false;
+	]})"),bGuestReady ? 2 : 1,bGuestReady ? 3 : 2);
+	if (!Run(0,TEXT("camp"),*Camp).bAccepted) return false;
+	if (bGuestReady)
+	{
+		if (!Run(1,TEXT("crew"),TEXT(R"({"do":[
+			{"do":"scenario_join","run":"survey","participant":"guide","roster":2},
+			{"do":"scenario_ready","run":"survey","participant":"guide","roster":3}
+		]})"),TEXT(""),TEXT("bob")).bAccepted) return false;
+		if (!Run(2,TEXT("confirm"),TEXT(R"({"do":"scenario_ready","run":"survey","participant":"scout","roster":3})")).bAccepted)
+			return false;
+	}
 
 	if (!Run(100, TEXT("depart"), TEXT(R"({"do":[
 		{"do":"dialogue_continue","session":"briefing","membership":"pilot","step":2,"offer":1},

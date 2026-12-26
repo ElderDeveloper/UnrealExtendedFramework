@@ -144,6 +144,21 @@ Build the prepared host and run `UnrealExtendedSQLGameplay.Interactions`. The ex
 
 The switch copies the sibling UnrealExtendedGameplay module's unmodified `InteractionSystem` folder, its native tests, `Animation/EGAnimationTags` and `Animation/Montage` into a temporary host module. Ordinary preparation clears that module. The shipping SQL plugin has no dependency on UnrealExtendedGameplay. Private project catalog validation, custom project traces, controller mappings and live network input remain separate integration checks.
 
+### Two guests and a delegated worker
+
+Run the [controller probe](../Tests/ESGInventoryProbe.py) against a disposable host with `items` and `interactions` enabled. Use a new directory for each run. The second command reads a private authored SQL directory. Keep its output outside the plugin.
+
+```powershell
+python -B Tests/ESGInventoryProbe.py $Editor $Project "$Scratch/Public" --mode listen --iris 0
+python -B Tests/ESGInventoryProbe.py $Editor $Project "$Scratch/Private" --mode dedicated --iris 1 --private $SqlDatabase
+```
+
+The [host adapter](../Tests/ESGInventoryProbe.inl) binds each guest to one outstanding choice. The fixture terminates a client holding one leaf of a paired door, replaces the actor and checks that a delayed release cannot disturb the next holder. A new guest process rejoins. During each of six inventory races, the host submits the two authorized inputs and a worker's premature restock in a different order. The winner gets one current grant. The winning response is deliberately withheld until transfer, relock and restock finish, then the host retrieves the original receipt with the resolver disabled. A second use of the old transfer offer must fail.
+
+After terminating the host, the driver reopens the actual database read-only, checks integrity and compares receipts, participant events, payment, stock, claims and all 48 client snapshots against the persisted winners. In the 26 December 2026 loopback runs with 5% simulated packet loss and 60 ms lag, both configurations recovered all six withheld replies, charged three keys, damaged three lots and left zero live leases.
+
+The private comparison imports a chest definition, its consumed material, a single-use key, weights, stack caps and a door press verb from authored SQL. Both runs use the same controlled role, cost, damage and restock rules. The harness supplies reach, seat identity and delegation. Game-specific traces, authentication and input bindings remain integration responsibilities.
+
 ## Groups and supports
 
 For `interaction_contribute`, choose one completion rule per group. The first contribution fixes the pattern and window. Pass `"order":["red","blue"]` for an ordered sequence of endpoints. Only the most recent pattern-length contributions within the inclusive window count. For simultaneous roles, use verbs that open sessions and pass `"roles":{"one":"left","two":"right"}` plus the current `role`. Each role needs a distinct holder. Every contribution rechecks all session fences, expiry times, bindings and supports. An expired role loses its place even on the last tick of the group window. The group pattern supports up to 64 slots.

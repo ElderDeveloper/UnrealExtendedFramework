@@ -118,3 +118,20 @@ Use new folders for the other replication combinations. The [fixture](ESGEffectP
 * The host publishes one **effect_left** projection, freezes the member, then resumes it. The guest rejects old anchors and samples 12 frames per phase. **Cancel Effect Action** stops the original occurrence and replays its receipt. The host withdraws the controller binding and publishes a removal. The guest waits for both notifications, rejects the last anchor and verifies that another action is refused locally.
 * The [driver](ESGNetProbe.py) compares the 36 guest readings with independent host timestamps using Windows' shared monotonic performance counter. Every moving reading must be within 100 ms of the authority. Frozen readings must match exactly. This comparison happens after the guest records its readings. `Results.json` includes the traces, maximum error, best clock round trip and action, denial, cancellation and replay latencies in milliseconds.
 * After stopping the host, the driver opens its private database read-only and verifies five revisions, six receipts, one charge, one cancellation, eight stamina, the unchanged private attribute and the retained 30-second cooldown. The stored activation, pause and resume timestamps must reproduce all three timer anchors. This measures the application payloads and loopback clock profile. It does not measure raw UDP traffic or clock asymmetry between machines.
+
+## Ordered mining, service interruption and return
+
+Use the default full probe, a fresh output directory per invocation and the prepared editor command and project paths. Both replication drivers and listen or dedicated hosting are selectable.
+
+```powershell
+python -B Tests/ESGNetProbe.py $EditorCmd $Project "$Results/Ordered" --mode dedicated --iris 1 --lane
+python -B Tests/ESGNetProbe.py $EditorCmd $Project "$Results/Sources" --mode listen --iris 0 --actions
+python -B Tests/ESGNarrativeProbe.py $EditorCmd $Project "$Results/Ticket" --mode listen --iris 1
+python -B Tests/ESGInventoryProbe.py $EditorCmd $Project "$Results/Locks" --mode dedicated --iris 0
+python -B Tests/ESGWorldProbe.py $EditorCmd $Project "$Results/Return" --mode listen --iris 0 --fps 60 --travel
+python -B Tests/ESGQuestCut.py $EditorCmd $Project "$Results/Furnace" --furnace
+```
+
+The ordered run submits 120 competing requests with 16 ordered decisions. A request that encounters busy must keep its identity. Eight starts cost one energy each. Cancelling before a pulse leaves the ore untouched. The host restores a closed world to a second file and rebinds the player. Both files must agree on all 32 receipts and 123,456,789 microseconds. An accepted prior request replays, a missing one blocks the next charge. The independent reader checks storage after both processes stop.
+
+The [action matrix](../Docs/ActionCompatibility.md) covers the extra domains. The [dialogue](../Docs/Dialogue.md), [interaction](../Docs/Interactions.md) and [transfer](../Docs/Transfer.md) cases use separate application adapters. Use [Expedition](../Docs/Expedition.md) for packaged co-op. The furnace interruption is a separate two-process recovery check with no network dependency.

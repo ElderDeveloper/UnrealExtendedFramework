@@ -23,7 +23,19 @@ The [migration checks](../Source/ExtendedSQLItems/Private/ESGItemMigration.inl) 
 
 [CatalogReleaseSQL, CommandBudgetSQL and ArchiveCasesSQL](../Source/ExtendedSQLItems/Private/ESGItemReleaseTests.cpp) cover a populated original-format world, guarded catalog changes, restart, rollback with one statement too few, host clock and revision fences, and the seven historical failure examples with corrected expectations. The budget test measures the expanded command count for a combined payment and transfer, including its receipt. The [lot interval cases](../Source/ExtendedSQLItems/Private/ESGItemAllocationTests.cpp) cover indivisible cost remainders.
 
-[ModelHistories](../Source/ExtendedSQLItems/Private/ESGItemHistoryTests.cpp) runs 160 deterministic sequences of 200 operations against an independent two-container model. It compares quantities, lots' aggregate cost, weight, identities, revisions, locks, holds, acceptance, refusal codes and event names. It reloads JSON state every 25 operations. This is a new workload. The original Edition 4 generator uses a different catalog, command shapes and outcomes. Its 28,341 recorded outcomes have no one-to-one comparison here. SQL durability and larger grids are exercised separately.
+[ModelHistories](../Source/ExtendedSQLItems/Private/ESGItemHistoryTests.cpp) runs 160 deterministic sequences of 200 operations against an independent two-container model. It compares quantities, lots' aggregate cost, weight, identities, revisions, locks, holds, acceptance, refusal codes and event names. It reloads JSON state every 25 operations. This workload uses the current command contracts. SQL durability and larger grids are exercised separately.
+
+### Replaying the historical SQL
+
+In the plugin directory, run the [archive converter](../Tools/convert_item_archive.py) with Python 3.13, SQLite 3.49.1 and assertions enabled. Select the planning HTML, then supply a new file in an existing private scratch directory. The converter checks the embedded source fingerprint before importing it. It runs all 160 original seeds at 200 steps each, including the Python model assertions and refusal rollback checks.
+
+```powershell
+python -B Tools/convert_item_archive.py $PlanHtml "$Scratch/Edition4.bin"
+```
+
+In the prepared test host, pass `-ESGItemArchive=<absolute path to Edition4.bin>` and run `UnrealExtendedSQLGameplay.Items.Edition4Replay`. Without the argument the historical test skips. Require an `ESGItemArchive` result line before counting this qualification. The [native replay](../Tests/ESGItemArchiveTests.cpp) admits only the pinned 97,239,568-byte stream. It executes 782,529 statements, verifies changed row counts and compares 1,095,483 query rows, including stack data, ownership, pins, grants and events. The 32,739 savepoints include setup and maintenance. There are 17,283 refusal rollbacks and 629 connection replacements, each preserving the catalog and world in memory. Delete the fixture with the disposable host.
+
+This reconstructs the histories from the archived generator. There was no original binary recording to compare. The compatibility test executes the historical SQL on UE's SQLiteCore with the original clock inputs. It neither loads those SQL definitions into the live plugin nor requires newer inventory semantics to reproduce old bugs. Check the current runtime separately with `ModelHistories`, `CatalogReleaseSQL`, `CommandBudgetSQL` and `ArchiveCasesSQL`.
 
 ## Blueprint and C++ entry points
 

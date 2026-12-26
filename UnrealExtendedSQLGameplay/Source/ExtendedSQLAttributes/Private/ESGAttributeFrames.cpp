@@ -54,6 +54,15 @@ namespace ESGAttributes::Frames
 		TSet<FStringView> Seen;
 		Seen.Reserve(Steps.Num());
 		FString Rows, Owners;
+		// For identical pool changes bind the values once. The owner map still
+		// carries every individual generation and revision for the second guard.
+		struct FPoolChange
+		{
+			FStringView Field;
+			int64 Before, After, Low, Span, Revision;
+			bool operator==(const FPoolChange&) const = default;
+		};
+		TOptional<FPoolChange> Common;
 		Rows.Reserve(Steps.Num()*64);
 		Owners.Reserve(Steps.Num()*32);
 		Rows+=TEXT("{");
@@ -90,6 +99,9 @@ namespace ESGAttributes::Frames
 			const int64 After=Before+Delta;
 			// Hitting a bound can produce extra events and must use the full ordered settlement.
 			if (After<=Low || After>=High) return false;
+			const FPoolChange Change{FStringView(Field),Before,After,Low,High-Low,Changed};
+			if (I==0) Common=Change;
+			else if (Common.IsSet() && !(Common.GetValue()==Change)) Common.Reset();
 			auto Event=MakeShared<FJsonObject>();
 			Event->Values.Reserve(9);
 			Event->SetStringField(TEXT("owner"),Owner);
@@ -168,21 +180,39 @@ namespace ESGAttributes::Frames
 		Rows+=TEXT("}");
 		Owners+=TEXT("}");
 		CanonicalPlan+=TEXT("]}");
-		Write.Parameters.Add(TEXT("deltas"),FESQLValue::Text(MoveTemp(Rows)));
 		OwnerWrite.Parameters.Add(TEXT("owners"),FESQLValue::Text(MoveTemp(Owners)));
 		// LIMIT prevents flattening. Unary + removes the affinity of json_each.key
 		// without converting its value, allowing both joins to seek the full PK.
-		Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
-			SET amount=d.n,rounded=d.n,units=d.n,changes=v.changes+1,share=1.0*(d.n-d.low)/d.span
-			FROM (SELECT +key AS who,json_extract(value,'$[0]') AS f,json_extract(value,'$[1]') AS prior,
-				json_extract(value,'$[2]') AS n,json_extract(value,'$[3]') AS low,
-				json_extract(value,'$[4]') AS span,json_extract(value,'$[5]') AS rev
-				FROM json_each(:deltas) LIMIT 129 OFFSET 0) AS d
-			WHERE v.scope=:scope AND v.owner=d.who AND v.field=d.f AND v.changes=d.rev AND v.units=d.prior)SQL");
 		OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=a.changes+1
 			FROM (SELECT +key AS who,json_extract(value,'$[0]') AS gen,json_extract(value,'$[1]') AS rev
 				FROM json_each(:owners) LIMIT 129 OFFSET 0) AS d
 			WHERE a.scope=:scope AND a.owner=d.who AND a.generation=d.gen AND a.changes=d.rev)SQL");
+		if (Common.IsSet() && Steps.Num()>1)
+		{
+			const FPoolChange& D=Common.GetValue();
+			Write.Parameters.Add(TEXT("owners"),OwnerWrite.Parameters.FindChecked(TEXT("owners")));
+			Write.Parameters.Add(TEXT("f"),FESQLValue::Text(FString(D.Field)));
+			Write.Parameters.Add(TEXT("n"),FESQLValue::Integer(D.After));
+			Write.Parameters.Add(TEXT("low"),FESQLValue::Integer(D.Low));
+			Write.Parameters.Add(TEXT("span"),FESQLValue::Integer(D.Span));
+			Write.Parameters.Add(TEXT("rev"),FESQLValue::Integer(D.Revision));
+			Write.Parameters.Add(TEXT("prior"),FESQLValue::Integer(D.Before));
+			Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
+				SET amount=:n,rounded=:n,units=:n,changes=changes+1,share=1.0*(:n-:low)/:span
+				WHERE scope=:scope AND owner IN (SELECT +key FROM json_each(:owners))
+					AND field=:f AND changes=:rev AND units=:prior)SQL");
+		}
+		else
+		{
+			Write.Parameters.Add(TEXT("deltas"),FESQLValue::Text(MoveTemp(Rows)));
+			Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
+				SET amount=d.n,rounded=d.n,units=d.n,changes=v.changes+1,share=1.0*(d.n-d.low)/d.span
+				FROM (SELECT +key AS who,json_extract(value,'$[0]') AS f,json_extract(value,'$[1]') AS prior,
+					json_extract(value,'$[2]') AS n,json_extract(value,'$[3]') AS low,
+					json_extract(value,'$[4]') AS span,json_extract(value,'$[5]') AS rev
+					FROM json_each(:deltas) LIMIT 129 OFFSET 0) AS d
+				WHERE v.scope=:scope AND v.owner=d.who AND v.field=d.f AND v.changes=d.rev AND v.units=d.prior)SQL");
+		}
 		return true;
 	}
 }

@@ -8,7 +8,8 @@ namespace ESG::Quests
 	{
 		for (const TCHAR* Field : {TEXT("event"), TEXT("subject"), TEXT("counts"), TEXT("count_key"), TEXT("sequence"),
 			TEXT("per_actor"), TEXT("if_wrong"), TEXT("actor_role"), TEXT("subject_role"), TEXT("filter"), TEXT("also"),
-			TEXT("contributors"), TEXT("attempt_key"), TEXT("run_key"), TEXT("measure"), TEXT("hand_in"), TEXT("duration"), TEXT("since_admission")})
+			TEXT("contributors"), TEXT("attempt_key"), TEXT("run_key"), TEXT("participants_key"), TEXT("eligible_key"),
+			TEXT("measure"), TEXT("hand_in"), TEXT("duration"), TEXT("since_admission")})
 		{
 			const auto L = Previous.TryGetField(Field), R = Next.TryGetField(Field);
 			if ((L.IsValid() != R.IsValid()) || (L && !FJsonValue::CompareEqual(*L, *R))) return false;

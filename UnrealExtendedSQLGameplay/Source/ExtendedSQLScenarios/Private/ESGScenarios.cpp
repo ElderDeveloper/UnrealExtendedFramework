@@ -564,7 +564,12 @@ static bool Checkpoint(FContext& C, const FRow& A)
 					Restored->SetObjectField(Pair.Key, Clone(ForkState));
 					break;
 				}
-				Ensure(Ensure(*Restored, Pair.Key), TEXT("branches")).SetObjectField(Branch.Key, Clone(Decision));
+				auto& SavedFork=Ensure(*Restored,Pair.Key);
+				Ensure(SavedFork,TEXT("branches")).SetObjectField(Branch.Key,Clone(Decision));
+				// A retained outcome cannot lie beyond the next input seal. Keep
+				// its cause even when a later, unfinished attempt is rewound.
+				SavedFork.SetNumberField(TEXT("last_cause"),FMath::Max(Int(SavedFork,TEXT("last_cause"),Int(SavedFork,TEXT("start"))),
+					Int(Decision,TEXT("cause"))));
 			}
 		}
 		if (A.HasField(TEXT("rename")) || A.HasField(TEXT("to_version")))

@@ -129,6 +129,9 @@ bool FESGScenariosCheckpointRecovery::RunTest(const FString&)
 	if (!SQL.Reopen()) return false;
 	TestTrue(TEXT("Do not restart twice on lost answer"), SQL.Send(TEXT("resume"), Resume).bReplay);
 	SQL.Send(TEXT("again"), TEXT(R"({"do":"scenario_checkpoint","run":"voyage","epoch":2,"number":1,"resume":true,"providers":{"quest":4}})"));
+	SQL.Send(TEXT("before_credit"), TEXT(R"({"do":"scenario_evidence","run":"voyage","epoch":3,"fork":"survey","seal":true,"cause":1})"),
+		0,TEXT("stale_boundary"));
+	SQL.Send(TEXT("through_credit"), TEXT(R"({"do":"scenario_evidence","run":"voyage","epoch":3,"fork":"survey","seal":true,"cause":4})"));
 	SQL.Send(TEXT("stale"), TEXT(R"({"do":"scenario_evidence","run":"voyage","epoch":2,"fork":"survey","branch":"cove","attempt":1,"success":true,"cause":4})"), 0, TEXT("stale_phase"));
 	SQL.Send(TEXT("old_name"), TEXT(R"({"do":"scenario_evidence","run":"voyage","epoch":3,"fork":"survey","branch":"bay","attempt":1,"success":true,"cause":4})"), 0, TEXT("ineligible_evidence"));
 	const auto Resolved = SQL.Send(TEXT("resolved"), TEXT(R"({"do":"scenario_evidence","run":"voyage","epoch":3,"fork":"survey","branch":"cove","attempt":1,"success":true,"cause":4})"));

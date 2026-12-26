@@ -29,12 +29,14 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 	auto& Release = Plan.Releases.AddDefaulted_GetRef();
 	Release.Version = 1;
 	Release.Schema = ESG::Schema();
+	const FString Original = Profile.Path;
 	FESQLUpgradeReport Report;
 	TSharedPtr<FESQLSession> Db;
 	ON_SCOPE_EXIT
 	{
 		if (Db) Db->Close();
-		for (const auto End : {TEXT(""),TEXT("-shm"),TEXT("-wal")}) IFileManager::Get().Delete(*(Profile.Path+End));
+		for (const auto& Path : {Original,FString(Profile.Path)})
+			for (const auto End : {TEXT(""),TEXT("-shm"),TEXT("-wal")}) IFileManager::Get().Delete(*(Path+End));
 	};
 	const auto Prepared = FESQLWorld::Prepare(Plan,{},Profile.Path,Report);
 	if (!TestTrue(TEXT("managed gameplay schema ")+Prepared.Message,Prepared.IsSuccess()) ||
@@ -71,7 +73,8 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 	{
 		++Invoked;
 		if (Actor!=TEXT("ada") || Scope!=TEXT("camp") || Offer.Target!=TEXT("badge") || Offer.Verb!=TEXT("claim")) return {};
-		return TEXT(R"({"do":"rule_change","key":"badges","amount":1})");
+		return TEXT(R"({"when":{"ask":"rule_read","key":"badges","is":0},"do":[
+			{"do":"rule_change","key":"badges","amount":1},{"do":"rule_change","key":"visits","amount":1}]})");
 	});
 	Request.RequestId = FGuid::NewGuid();
 	TestTrue(TEXT("authenticated"),Channel->SendGameplayIntent(Request));
@@ -128,6 +131,7 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 		return TEXT(R"({"do":"rule_change","key":"badges","amount":-1})");
 	});
 	Channel->OnNativeReceipt.Clear();
+	TestTrue(TEXT("persist the original request"),Channel->PinGameplayIntent(Request));
 	TestTrue(TEXT("spend with lost acknowledgement"),Channel->SendGameplayIntent(Request));
 	Drain();
 	Channel->BindGameplayPlayer(Profile.Id,TEXT("camp"),{});
@@ -149,7 +153,16 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 	Prune(TEXT("ada"),Rejected.RequestId,true);
 	Db.Reset();
 	FString Error;
-	if (!TestTrue(TEXT("close authority"),Owner->CloseProfile(Profile.Id,Error)) ||
+	if (!TestTrue(TEXT("close authority"),Owner->CloseProfile(Profile.Id,Error))) return false;
+	// Publish an additive v2 module into a fresh candidate. Keep v1 and the same
+	// managed identity while recovering the pruned payment after the upgrade.
+	auto& Next=Plan.Releases.AddDefaulted_GetRef();
+	Next.Version=2;
+	Next.Schema=ESG::Schema()+TEXT("CREATE TABLE badge_label(id TEXT PRIMARY KEY, label TEXT NOT NULL) STRICT, WITHOUT ROWID;");
+	Profile.Path=Original+TEXT(".v2.db");
+	const auto Migrated=FESQLWorld::Prepare(Plan,Original,Profile.Path,Report);
+	if (!TestTrue(TEXT("upgrade the sample from v1 to v2 ")+Migrated.Message,Migrated.IsSuccess() &&
+		Report.SourceVersion==1 && Report.Version==2 && IFileManager::Get().FileExists(*Original)) ||
 		!TestTrue(TEXT("reopen retained outcomes"),Owner->OpenSession(Profile,Db).IsSuccess())) return false;
 	TestFalse(TEXT("unbound after restart"),Channel->SendGameplayIntent(Request));
 	if (!TestTrue(TEXT("reauthenticate"),Channel->BindGameplayPlayer(Profile.Id,TEXT("camp"),TEXT("ada")))) return false;
@@ -178,11 +191,11 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 	Drain();
 	TestTrue(TEXT("input remains fenced"),Replies.Num()==Prior+3 && !Replies.Last().Accepted && !Replies.Last().Replay);
 	FESQLStatement Count;
-	Count.Sql=TEXT("SELECT amount FROM rule_fact WHERE scope='camp' AND owner='ada' AND fact='badges'");
+	Count.Sql=TEXT("SELECT amount FROM rule_fact WHERE scope='camp' AND owner='ada' AND fact IN ('badges','visits') ORDER BY fact");
 	auto Remaining=MakeShared<FESQLResult>();
 	Db->Read(MoveTemp(Count),[Remaining](FESQLResult Answer){ *Remaining=MoveTemp(Answer); });
 	Drain();
-	TestTrue(TEXT("one debit and one grant"),Remaining->Rows.Num()==1 && Remaining->Rows[0][0].IntegerValue==0);
+	TestTrue(TEXT("one debit and one grant"),Remaining->Rows.Num()==2 && Remaining->Rows[0][0].IntegerValue==0 && Remaining->Rows[1][0].IntegerValue==1);
 	return true;
 }
 #endif

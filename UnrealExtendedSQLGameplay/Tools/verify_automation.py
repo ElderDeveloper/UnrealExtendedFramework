@@ -11,6 +11,7 @@ from gameplay import ROOT, encode, require
 def inventory(*, interaction_provider=False):
     # Unreal's hierarchical test tree can hide a leaf behind another test group.
     sources = list((ROOT / "Source").rglob("*.cpp"))
+    sources.append(ROOT / "Tests" / "ESGItemArchiveTests.cpp")
     if interaction_provider:
         sources.append(ROOT / "Tests" / "ESGGameplayProviderTests.cpp")
     cases = [key for path in sources
@@ -67,10 +68,53 @@ def frame_report(report, *, require_budget=False):
         samples.append(sample)
     require(len(samples) == 9, "Expected 9 Frame300 samples")
     limits = dict(worker_us=5000, callbacks_and_submit_us=300)
-    over = {k: [s["frame"] for s in samples if s[k] > limit] for k, limit in limits.items()}
+    over = {k: [s["frame"] for s in samples if s[k] > limit or (k == "worker_us" and s[k] == limit)]
+            for k, limit in limits.items()}
     within = not any(over.values())
     require(not require_budget or within, f"Frame300 budget exceeded at zero-based frames {over}")
     return dict(samples=samples, limits=limits, over=over, within_budget=within)
+
+
+def shipping_report(report, *, require_budget=False):
+    """Cross-check -ESGCheck -ESGBudget independently of its smoke-test exit code."""
+    require(isinstance(report, dict) and report.get("stage") == "complete"
+            and all(report.get(k) is True for k in ("shipping", "passed", "module_selection_verified")),
+            "Expected a complete Shipping probe")
+    budget = report.get("budget")
+    require(isinstance(budget, dict) and budget.get("correct") is True
+            and budget.get("attribute_worker_limit_us_exclusive") == 5000
+            and budget.get("game_thread_limit_us") == 300, "Missing or invalid packaged budget")
+    frames, waves = budget["attribute_batches"], budget["effect_waves"]
+    require(isinstance(frames, list) and len(frames) == 9 and isinstance(waves, list) and len(waves) == 2,
+            "Expected nine attribute batches and two effect waves")
+    over = dict(attribute_worker_over=[], attribute_game_thread_over=[], effect_game_thread_over=[])
+    for group, rows in (("attribute", frames), ("effect", waves)):
+        for i, row in enumerate(rows):
+            require(isinstance(row, dict) and row.get("projected") is True and row.get("sql_callbacks") == 2,
+                    "Missing worker projection or callback")
+            for k in ("worker_us", "callbacks_and_submit_us", "latency_ms", "publish_us", "projection_us",
+                      "read_steps", "write_steps", "bound_bytes"):
+                v = row[k]
+                require(type(v) in (int, float) and math.isfinite(v) and v >= 0 and (k == "publish_us" or v > 0),
+                        f"Invalid packaged measurement {k}")
+            slow = row["callbacks_and_submit_us"] > 300
+            require(row["game_thread_over"] is slow, "Incorrect game-thread result")
+            if slow:
+                over[group + "_game_thread_over"].append(i)
+            if group == "attribute":
+                late = row["worker_us"] >= 5000
+                require(row["frame"] == i and row["worker_over"] is late, "Incorrect batch order or worker result")
+                if late:
+                    over["attribute_worker_over"].append(i)
+            else:
+                require(row["idle_owners"] == i * 300 and row["expired"] == 60 and row["age_ms"] == 300,
+                        "Incorrect packaged expiry wave")
+    within = not any(over.values())
+    require(all(budget[k] == len(v) for k, v in over.items()) and budget["met_budget"] is within,
+            "Packaged timing summary disagrees with samples")
+    require(not require_budget or within, f"Shipping budget exceeded at zero-based samples {over}")
+    return dict(over=over, within_budget=within, max_attribute_worker_us=max(r["worker_us"] for r in frames),
+                max_game_thread_us=max(r["callbacks_and_submit_us"] for r in frames + waves))
 
 
 def quest_sweep(report):
@@ -99,7 +143,13 @@ if __name__ == "__main__":
     parser.add_argument("--frame-report", action="store_true", help="Include all measured 100-hit frames and overruns")
     parser.add_argument("--require-frame-budget", action="store_true",
                         help="Also fail on any worker or game-thread submission overrun")
+    parser.add_argument("--shipping", type=Path, action="append", metavar="ESGCheck.json",
+                        help="Verify a packaged -ESGBudget report. Repeat for multiple launches")
+    parser.add_argument("--require-shipping-budget", action="store_true",
+                        help="Reject any worker or game-thread miss in the supplied Shipping reports")
     args = parser.parse_args()
+    if args.require_shipping_budget and not args.shipping:
+        parser.error("--require-shipping-budget needs at least one --shipping report")
     try:
         report = json.loads(args.index.read_text(encoding="utf-8-sig"))
         result = verify(report, require_fixtures=args.require_fixtures, interaction_provider=args.interaction_provider)
@@ -107,6 +157,11 @@ if __name__ == "__main__":
             result["quest_sweep"] = quest_sweep(report)
         if args.frame_report or args.require_frame_budget:
             result["frame_report"] = frame_report(report, require_budget=args.require_frame_budget)
+        if args.shipping:
+            require(len({path.resolve() for path in args.shipping}) == len(args.shipping), "Repeated Shipping report path")
+            result["shipping"] = [shipping_report(json.loads(path.read_text(encoding="utf-8-sig")),
+                                                  require_budget=args.require_shipping_budget)
+                                  for path in args.shipping]
         print(encode(result), end="")
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
         parser.error(str(error))

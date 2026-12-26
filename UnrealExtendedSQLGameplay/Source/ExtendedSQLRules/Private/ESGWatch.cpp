@@ -18,6 +18,25 @@ UESGWatch* UESGWatch::WatchRule(UObject* WorldContextObject, const FString& Prof
 	return Node;
 }
 
+UESGWatch* UESGWatch::WatchOffer(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
+	const FString& Issuer, const FString& Condition)
+{
+	auto* Node = WatchRule(WorldContextObject, Profile, Scope, Issuer, Condition);
+	Node->bOffer = true;
+	return Node;
+}
+
+void UESGWatch::ScopeChanged()
+{
+	// A host offer is only valid for its exact published revision. Do not leak
+	// unrelated private commits to WatchForViewer or interrupt ordinary watches.
+	if (!bOffer || bProjected || LastAnswer != TEXT("true") || !IsActive()) return;
+	LastAnswer.Reset();
+	const int64 Withdrawn = DeliveredRevision;
+	OnNativeAnswer.Broadcast(false, false, Withdrawn);
+	if (IsActive()) OnAnswer.Broadcast(false, false, Withdrawn, FEFResult::Success(GetResultSource()));
+}
+
 UESGWatch* UESGWatch::AskRule(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
 	const FString& Issuer, const FString& Condition)
 {
@@ -94,7 +113,8 @@ void UESGScopeWatch::StartScopeWatch()
 			MakeWeakCallback<int64, TConstArrayView<FESQLDelta>>([this](int64 Revision, TConstArrayView<FESQLDelta>)
 			{
 				RequiredRevision = Revision;
-				Refresh();
+				ScopeChanged();
+				if (IsActive()) Refresh();
 			}));
 		if (!WatchId)
 		{

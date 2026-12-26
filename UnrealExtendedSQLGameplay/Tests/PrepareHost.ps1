@@ -94,16 +94,21 @@ $attributes = ('attributes' -in $Features -or 'effects' -in $Features)
 $effects = 'effects' -in $Features
 $scenarios = 'scenarios' -in $Features
 $actions = 'dynamic_actions' -in $Features
+$narrative = 'dialogue' -in $Features -and 'quests' -in $Features
 $runtime = '"ExtendedSQLNet", "ExtendedSQLRules"'
 if ($attributes) { $runtime += ', "ExtendedSQLAttributes", "ExtendedFoundation"' }
 if ($effects) { $runtime += ', "ExtendedSQLEffects"' }
 if ($scenarios) { $runtime += ', "ExtendedSQLScenarios"' }
+if ($narrative) { $runtime += ', "ExtendedSQLDialogue"' }
 if ($actions) { $runtime += ', "ExtendedSQLDynamicActions"' }
 if ($InteractionProvider) {
     $runtime += ', "ExtendedSQLInteractions", "UnrealExtendedGameplay", "GameplayTags", "GameplayTasks", "EnhancedInput"'
     Copy-Changed (Join-Path $PSScriptRoot 'ESGGameplayProviderTests.cpp') (Join-Path $probe 'Private/ESGGameplayProviderTests.cpp')
 }
 $rules = $rules.Replace('"ExtendedSQLNet"', $runtime)
+$rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tif (Target.Type == TargetType.Editor) PrivateDependencyModuleNames.Add(`"SQLiteCore`");")
+Copy-Changed (Join-Path $PSScriptRoot 'ESGItemArchiveTests.cpp') (Join-Path $probe 'Private/ESGItemArchiveTests.cpp')
+$rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_NARRATIVE=$([int]$narrative)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_SCENARIOS=$([int]$scenarios)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_ACTIONS=$([int]$actions)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_ATTRIBUTES=$([int]$attributes)`");")
@@ -112,7 +117,7 @@ $rules | Set-Content -LiteralPath $build -Encoding utf8
 $source | Set-Content -LiteralPath $main -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ESGCheck.cpp') -Destination (Join-Path $probe 'Private/ESGCheck.cpp') -Force
 Copy-Item -LiteralPath (Join-Path $root 'Source/ExtendedSQLRules/Private/ESGExpeditionSurvey.h') -Destination (Join-Path $probe 'Private') -Force
-foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
+foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGInventoryProbe.inl', 'ESGNarrativeProbe.inl', 'ESGWorldProbe.inl', 'ESGWorldTransfer.inl', 'ESGLaneProbe.inl', 'ESGExpeditionProbe.inl', 'ESGBudgetProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $probe 'Private') -Force
 }
 $expected = ($Features | Where-Object { $_ -ne 'rules' } | ForEach-Object { 'TEXT("' + $_ + '"),' }) -join "`n"

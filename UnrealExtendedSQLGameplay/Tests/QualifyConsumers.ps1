@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$Engine,
     [Parameter(Mandatory)][string]$PreparedHost,
-    [Parameter(Mandatory)][string]$Results
+    [Parameter(Mandatory)][string]$Results,
+    [switch]$ContentOnly
 )
 $ErrorActionPreference = 'Stop'
 $editor = Join-Path $Engine 'Binaries/Win64/UnrealEditor-Cmd.exe'
@@ -19,6 +20,7 @@ if (Test-Path -LiteralPath $Results) { throw 'Use a new results directory.' }
 New-Item -ItemType Directory -Path $Results | Out-Null
 foreach ($name in 'TradingBlank','EffectsNative') {
     $native = $name -eq 'EffectsNative'
+    if ($native -and $ContentOnly) { continue }
     $base = "$Results/$name"
     $project = "$base/$name.uproject"
     New-Item -ItemType Directory -Path "$base/Config","$base/Content" | Out-Null
@@ -87,6 +89,13 @@ IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, EffectsNative, "EffectsNat
         if ($LASTEXITCODE) { throw 'Could not build the independent C++ project.' }
     }
     $sets = [ordered]@{rules=@('rules')}
+    if (!$native) {
+        # Only the JSON guide input accompanies the precompiled DLLs.
+        $recipe = 'Plugins/UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/Tests/Beacon.json'
+        New-Item -ItemType Directory -Path (Split-Path "$base/$recipe" -Parent) -Force | Out-Null
+        Copy-Item -LiteralPath "$PreparedHost/$recipe" -Destination "$base/$recipe"
+        $sets.workflow = @('dialogue','quests','loot','items')
+    }
     if ($native) { $sets.effects = @('effects') } else { $sets.trade = @('items','loot') }
     foreach ($item in $sets.GetEnumerator()) {
         $case = $item.Key
@@ -96,7 +105,12 @@ IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, EffectsNative, "EffectsNat
         $lines | Set-Content -LiteralPath "$base/Config/DefaultGame.ini" -Encoding utf8
         $expected = 'rules'
         $tests = @('Rules.InstalledModules')
-        if ($case -eq 'effects') {
+        if ($case -eq 'workflow') {
+            $expected = 'rules+dialogue+quests+loot+items'
+            $tests += 'Rules.ExtensionWorkflow','Rules.Watch'
+        } elseif ($case -eq 'rules') {
+            $tests += 'Rules.ControllerIntent','Rules.UpgradeDocuments','Rules.IntentWindow'
+        } elseif ($case -eq 'effects') {
             $expected = 'rules+attributes+effects'
             $tests += 'Attributes.MixedStepsSQL','Effects.NamedRolesSQL'
         } elseif ($case -eq 'trade') {

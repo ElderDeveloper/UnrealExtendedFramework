@@ -122,7 +122,7 @@ namespace ESG::Quests
 		return true;
 	}
 
-	static bool Complete(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FString& Actor);
+	static bool Complete(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FString& Actor, const FRow* Event = nullptr);
 
 	// Opening and skipping can release descendants, never evidence from this same event.
 	static bool Settle(FESGContext& C, FRow& S, const FString& Actor)
@@ -192,7 +192,7 @@ namespace ESG::Quests
 		return true;
 	}
 
-	static bool Complete(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FString& Actor)
+	static bool Complete(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FString& Actor, const FRow* Event)
 	{
 		P.SetStringField(TEXT("status"), TEXT("done"));
 		P.SetStringField(TEXT("actor"), Actor);
@@ -203,7 +203,7 @@ namespace ESG::Quests
 			auto& Other = Ensure(Ensure(S, TEXT("progress")), Closed->AsString());
 			Skip(C, S, Closed->AsString(), Other);
 		}
-		return Earn(C, S, Step, Actor);
+		return Earn(C, S, Step, Actor, Event);
 	}
 
 	// Resolve only times strictly before the next record, so a last-second delivery still counts.
@@ -301,6 +301,22 @@ namespace ESG::Quests
 		return true;
 	}
 
+	static bool HasAudience(const FRow& Step, const FRow& Event)
+	{
+		const FString Group = Str(Step, TEXT("participants_key"));
+		const auto& People = Arr(Event, Group);
+		if (People.IsEmpty() || People.Num() > 64 || !IdList(Event, Group)) return false;
+		if (!Step.HasField(TEXT("eligible_key"))) return true;
+		const FString Offers = Str(Step, TEXT("eligible_key"));
+		if (!Event.HasTypedField<EJson::Array>(Offers) || Arr(Event, Offers).Num() > People.Num() ||
+			!IdList(Event, Offers)) return false;
+		TSet<FString> Members;
+		for (const auto& Person : People) Members.Add(Person->AsString());
+		for (const auto& Candidate : Arr(Event, Offers))
+			if (!Members.Contains(Candidate->AsString())) return false;
+		return true;
+	}
+
 	static bool Apply(FESGContext& C, FRow& S, const FRow& E, bool bRecount = false)
 	{
 		auto& Progress = Ensure(S, TEXT("progress"));
@@ -321,6 +337,7 @@ namespace ESG::Quests
 			if (Str(Step, TEXT("contributors")) == TEXT("members_at_event") && !Bool(E, TEXT("member"))) continue;
 			if (!Filter(Step, E) && !Arr(Step, TEXT("also")).ContainsByPredicate(
 				[&](const FValue& Alt){ return AsRow(Alt) && Filter(*AsRow(Alt), E); })) continue;
+			if (Step.HasField(TEXT("participants_key")) && !HasAudience(Step, E)) continue;
 			const FString Mode = Str(Step, TEXT("counts"), TEXT("events"));
 			const FString Key = Str(Step, TEXT("count_key"), TEXT("subject"));
 			const auto& Pattern = Arr(Step, TEXT("sequence"));
@@ -392,7 +409,7 @@ namespace ESG::Quests
 			if (Count > Previous) P.SetStringField(TEXT("last_actor"), Actor);
 			if (Count < Target) continue;
 			if (bRecount) return C.Fail(TEXT("evidence_conflict"));
-			if (!Complete(C, S, Step, P, Actor)) return false;
+			if (!Complete(C, S, Step, P, Actor, &E)) return false;
 		}
 		return bRecount || Settle(C, S, Actor);
 	}
@@ -494,7 +511,7 @@ namespace ESG::Quests
 		{
 			const auto* D = AsRow(V);
 			if (!D) return C.Fail(TEXT("invalid_step"));
-			if (!CheckTerms(C, *D, RewardIds)) return false;
+			if (!CheckTerms(C, *D, RewardIds, true)) return false;
 			const FString Name = Str(*D, TEXT("quest_step_id"));
 			Priority.Add(Name, Int(*D, TEXT("priority"), Priority.Num() + 1));
 			const FString Mode = Str(*D, TEXT("counts"), TEXT("events"));

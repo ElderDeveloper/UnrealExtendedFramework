@@ -15,6 +15,9 @@ struct EXTENDEDSQLRULES_API FESGIntent
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int32 Selection = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 OfferedRevision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FGuid RequestId;
+	/** Preserve both fields with a saved intent. The host still selects the session, scope and issuer. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Gameplay") FGuid WorldId;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Gameplay") int64 Epoch = 0;
 	bool IsValid() const;
 };
 
@@ -46,6 +49,14 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay")
 	bool BindGameplayPlayer(const FString& Profile, const FString& Scope, const FString& Player);
 
+	/** Pin a new decision before saving it. An existing ticket is never rewritten on reconnect. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL|Gameplay")
+	bool PinGameplayIntent(UPARAM(ref) FESGIntent& Intent) const;
+
+	/** Queue up to 16 decisions. Busy retries retain the original head. An uncertain outcome blocks successors until rebind. */
+	UFUNCTION(BlueprintCallable, Category="Extended SQL|Gameplay")
+	bool QueueGameplayIntent(const FESGIntent& Intent);
+
 	/** Retry with the same ID, inputs and offered revision. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Gameplay")
 	bool SendGameplayIntent(const FESGIntent& Intent);
@@ -65,10 +76,18 @@ public:
 	int32 GameplayPublicAction(const FESGIntent& Intent, const FString& PrivateReason, int32 PrivateStep) const;
 private:
 	UFUNCTION(Server, Reliable) void ServerIntent(FGuid Binding, const FESGIntent& Intent);
-	UFUNCTION(Client, Reliable) void ClientBound(FGuid Binding);
+	UFUNCTION(Client, Reliable) void ClientBound(FGuid Binding, FGuid WorldId, int64 Epoch);
 	UFUNCTION(Client, Reliable) void ClientAnswer(FGuid Binding, FGuid RequestId, const FESGReceipt& Result);
 	FString ProfileId, StateScope, Issuer;
-	FGuid Current;
+	void ClearLane();
+	void PumpLane();
+	bool Dispatch(const FESGIntent& Intent);
+	FGuid Current, BoundWorld;
+	int64 BoundEpoch = 0;
+	TArray<FESGIntent> Lane;
+	FTimerHandle Backoff;
+	int32 BusyCount = 0;
+	bool bBlocked = false;
 	TSet<FGuid> Pending;
 	TWeakPtr<class FESQLSession> BoundSession;
 };
