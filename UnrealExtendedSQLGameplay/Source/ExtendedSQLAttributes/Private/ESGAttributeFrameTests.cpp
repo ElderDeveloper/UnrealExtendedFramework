@@ -121,6 +121,30 @@ bool FESGTypedFrameParity::RunTest(const FString&)
 		{"do":"attribute_change","owner":"plain","attribute":"hp","amount":-1},
 		{"do":"attribute_change","owner":"peer","attribute":"hp","amount":-1}]})");
 	if (!Same(true,2)) return false;
+	// Input order and numeric spelling cannot change the stored receipt. Check
+	// the streaming reader against the same JSON through the full evaluator.
+	const FString Shared=R.Input;
+	R.Request=TEXT("steps_first");
+	R.Input=TEXT(R"({"steps":[
+		{"attribute":"hp","amount":-1.0,"owner":"plain","do":"attribute_change","source":"trap"},
+		{"owner":"peer","do":"attribute_change","amount":-1,"attribute":"hp","op":"add"}],"do":"attribute_settle"})");
+	if (!Same(true,2)) return false;
+	R.Input=Json(*Parse(R.Input));
+	const auto Again=T.Run(R);
+	if (!TestTrue(TEXT("Reordered canonical request matches the projection"),Again.bAccepted && Again.bReplay && Again.Events.IsEmpty())) return false;
+	// The worker must never silently drop a flag or coerce field names.
+	R.Request=TEXT("detailed");
+	R.Input=Shared.LeftChop(1)+TEXT(",\"report\":true}");
+	if (!Same(false,2)) return false;
+	R.Request=TEXT("duplicate_amount");
+	R.Input=Shared.Replace(TEXT("\"amount\":-1"),TEXT("\"amount\":1,\"amount\":-1"));
+	if (!Same(false,2)) return false;
+	R.Request=TEXT("mixed_revisions");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"plain","attribute":"hp","amount":1}]})");
+	if (!Same(true,1)) return false;
+	R.Request=TEXT("distinct_updates");
+	R.Input=Shared;
+	if (!Same(true,2)) return false;
 	R.Request=TEXT("readers");
 	R.Input.ReplaceInline(TEXT("peer"),TEXT("reader"));
 	if (!Same(false,2)) return false;

@@ -17,6 +17,18 @@ Use `--iris 1` and another output directory to request Iris replication. The dri
 3. The client requests a plan that adds one badge and then spends three at the new revision. The second action fails and rolls the first back. The guest sees the public reason `refused`. The private balance, step number and output remain on the host.
 4. The host verifies two policy calls, an accepted receipt, a private `insufficient` refusal and one remaining badge. The guest must see three matching replies.
 
+## Packaged clients with an editor server
+
+Run these commands from the plugin root. Use the executable inside the prepared Development archive’s `Windows/ESQLProbe/Binaries/Win64` directory. These commands run separate processes in fresh output folders. Each host and guest checks the actual replication mode and applies the same packet settings.
+
+```powershell
+python -B Tests/ESGNetProbe.py $Game $Project "$Scratch/Coop" --mode listen --iris 0 --expedition --packaged
+python -B Tests/ESGNetProbe.py $Editor $Project "$Scratch/Dedicated" --mode dedicated --iris 1 --expedition --packaged-client $Game
+python -B Tests/ESGNetProbe.py $Editor $Project "$Scratch/Views" --mode dedicated --iris 1 --attributes --packaged-client $Game
+```
+
+`--packaged-client` changes every guest launch including a replacement connection. The host continues to use the editor’s `-server` mode. The result distinguishes `packaged_clients` from `packaged`, which requires a packaged host as well. The test validates the two-seat survey, and the separate attribute run verifies filtered health views against the server ledger across disconnect, revocation and replacement. A packaged dedicated server target needs its own release check.
+
 ## Interrupted connection
 
 Add `--reconnect` to either mode with either replication driver. The driver creates one request ID and launches a first guest in `lost/`. The guest first completes a reliable round trip under the normal loss settings. It then disables outgoing loss before submitting the claim and switches to 100% incoming loss immediately after sending it. It cannot receive the answer or retransmission requests. The host keeps its 5% packet loss and 60 ms lag.

@@ -4,7 +4,7 @@
   "date": "2026-12-26",
   "host": "Isolated ESQLProbe on Win64, NullRHI",
   "qualification": "Local runtime checks",
-  "evidenceScope": "Incremental 0.5.0 builds on one Win64 machine. The original focused and Shipping runs use the checkpoint sources. The followUp section records subsequent tests. The final module selections used the same runtime sources. The optional interaction provider build stages the actual native interaction and montage sources. Its test selection differs from the default runtime. Each report identifies a distinct run. The final survey used the shared test script in Development and Shipping. The ten-minute chest result remains in the 0.2 archive. The runtimeRecovery section records the later guest recovery, private comparisons, linked tests and packaged timing runs. Earlier results remain historical.",
+  "evidenceScope": "Incremental 0.5.0 builds on one Win64 machine. The original focused and Shipping runs use the checkpoint sources. The followUp section records subsequent tests. The final module selections used the same runtime sources. The optional interaction provider build stages the actual native interaction and montage sources. Its test selection differs from the default runtime. Each report identifies a distinct run. The final survey used the shared test script in Development and Shipping. The ten-minute chest result remains in the 0.2 archive. The runtimeRecovery section records the later guest recovery, private comparisons, linked tests and packaged timing runs. Earlier results remain historical. The runtimePairs section supersedes the previous local frame result, journey status and packaged guest coverage. The previousRecoveryPending list is historical.",
   "engine": "5.6.1-44394996+++UE5+Release-5.6",
   "previous": "Results-0.4.0.json",
   "runtime": {
@@ -8006,12 +8006,2213 @@
       ]
     }
   },
-  "pending": [
+  "previousRecoveryPending": [
     "One of 45 final Shipping attribute batches exceeded the worker budget. See runtimeRecovery.shipping_budget.uniform.",
     "Second-device reconnect, two-PC eight-hour soak, independent networks and first-time authoring",
     "Remaining targets including a packaged dedicated server, real platform identity and sustained signed hardware budgets",
     "Five private and public release journeys with shared identities and uninterrupted and interrupted controls. See runtimeRecovery.journeys.",
     "Project adapters, project catalog migrations, domain storage at production scale and release sign-off. Editor work is outside this runtime pass.",
     "The historical Edition 4 comparison uses regenerated streams. No separately recorded source stream was supplied."
+  ],
+  "runtimePairs": {
+    "baseline": "fe41b34d1b5e33f8327fc4d0b5eb62488f1351fa",
+    "scope": "One Win64 UE 5.6.1 machine. Catalog adapters and independent public examples. Development editor automation, packaged Development clients, Shipping smoke and timed settlement. No live project saves or external platform services.",
+    "automation": {
+      "succeeded": 395,
+      "gameplay_executed": 372,
+      "external_skipped": [],
+      "failed": 0,
+      "succeededWithWarnings": 0,
+      "notRun": 0,
+      "inProcess": 0,
+      "groups": {
+        "Attributes": 23,
+        "Dialogue": 24,
+        "Director": 14,
+        "DynamicActions": 30,
+        "Effects": 57,
+        "Expedition": 1,
+        "Interactions": 15,
+        "Items": 50,
+        "Journeys": 2,
+        "Loot": 30,
+        "Progression": 11,
+        "Quests": 33,
+        "Rules": 41,
+        "Scenarios": 16,
+        "Simulation": 24,
+        "Traits": 1
+      },
+      "quest_sweep": {
+        "histories": 1000,
+        "runs": 3000,
+        "session_reopens": 64,
+        "preview_rollbacks": 1000,
+        "receipt_replays": 2000
+      },
+      "private_inputs": 10,
+      "regenerated_item_histories": 160
+    },
+    "tools": {
+      "python_tests": 66,
+      "regenerated_inputs_identical": 7
+    },
+    "paired": {
+      "cases": 5,
+      "variants": 10,
+      "histories_per_run": 20,
+      "receipts_per_run": 616,
+      "events_per_run": 492,
+      "runs": 3,
+      "identical_files_per_run": 5,
+      "evidence": "JourneyEvidence.json",
+      "evidence_sha256": "08b5d6f414a87f2cca713af307347872c91b4d344a1f77e59030df469154aae2",
+      "verified": true,
+      "checks": [
+        "receipt replay",
+        "session reopen",
+        "late observer",
+        "missing provider",
+        "ordered results",
+        "final facts"
+      ]
+    },
+    "builds": {
+      "development": {
+        "editor_binaries": 0,
+        "loose_fixture_files": 0,
+        "executable_sha256": "1df1fb0c20e455760567defa8b4b9f7b162153b1c5d95c84c22e4dd4bbc7b26c",
+        "pak_sha256": "f562f4e9df398cc2741d84922bf3581d0e7b54f2e48e17f7f90f1d232dc0ad56"
+      },
+      "shipping": {
+        "editor_binaries": 0,
+        "loose_fixture_files": 0,
+        "executable_sha256": "579e694ed2da2fe8c5aa019add032c394bcead3e7cbb0bd44a49c94b0905a232",
+        "pak_sha256": "4e4bf71db676f3e716d3eea2d1943b7b0cf32557995fc593035dbd7f1b14d6d2"
+      },
+      "shipping_smoke": {
+        "passed": true,
+        "engine": "5.6.1-44394996+++UE5+Release-5.6",
+        "features": {
+          "attributes": true,
+          "dialogue": true,
+          "director": true,
+          "dynamic_actions": true,
+          "effects": true,
+          "interactions": true,
+          "items": true,
+          "loot": true,
+          "progression": true,
+          "quests": true,
+          "rules": true,
+          "scenarios": true,
+          "simulation": true
+        },
+        "replayed": true,
+        "module_selection_verified": true,
+        "upgraded": true,
+        "world_release": 4,
+        "older_refused": true,
+        "expedition": true,
+        "expedition_reopens": 2
+      }
+    },
+    "loopback": {
+      "host_modes": "Listen is packaged Development. Dedicated uses UnrealEditor-Cmd -server. Both use packaged Development guests.",
+      "timing_order": "Minimum, median, nearest-rank p95, maximum. View and acknowledgement include 30 fps scheduling and simulated network delay.",
+      "packaged_listen": {
+        "mode": "listen",
+        "iris": false,
+        "packaged": true,
+        "packaged_clients": true,
+        "packet_loss_percent": 5,
+        "packet_lag_ms": 60,
+        "crew": 2,
+        "receipts": 12,
+        "events": 32
+      },
+      "dedicated_iris": {
+        "mode": "dedicated",
+        "iris": true,
+        "packaged": false,
+        "packaged_clients": true,
+        "packet_loss_percent": 5,
+        "packet_lag_ms": 60,
+        "crew": 2,
+        "receipts": 12,
+        "events": 32
+      },
+      "authorized_views": {
+        "mode": "dedicated",
+        "iris": true,
+        "packaged": false,
+        "packaged_clients": true,
+        "packet_loss_percent": 5,
+        "packet_lag_ms": 60,
+        "owners": 300,
+        "revision": 18,
+        "receipts": 26,
+        "hits": 903,
+        "visible_health": 29003,
+        "retained_events": 512,
+        "verified_updates": 3009,
+        "connections": 3,
+        "summary": {
+          "commit_ms": [
+            65.927,
+            66.541,
+            68.176,
+            68.176
+          ],
+          "view_ms": [
+            100.11,
+            101.315,
+            103.021,
+            103.021
+          ],
+          "ack_ms": [
+            265.478,
+            267.977,
+            466.341,
+            466.341
+          ],
+          "watch_worker_us": [
+            1229.402,
+            1996.603,
+            2159.901,
+            2159.901
+          ],
+          "watch_callback_us": [
+            434.499,
+            777.2,
+            989.4,
+            989.4
+          ],
+          "scope_publish_us": [
+            231.199,
+            380.598,
+            465.3,
+            465.3
+          ]
+        }
+      },
+      "warning": "Packaged clients reported an Iris module load while replication was active. The history checks passed. Hosts that load polymorphic serializers after startup still need validation."
+    },
+    "budget": {
+      "limits": "100 hits among 300 owners per batch. Worker below 5000 us, submission and callbacks at most 300 us. Durable database with fully synchronous commit.",
+      "order": "Summaries list minimum, median, nearest-rank p95 and maximum. Times in us unless marked ms. Indices start at zero in each launch.",
+      "load": "A separate Unreal task was compiling shaders. Sampled CPU use reached 100 percent with 13 shader workers during the Shipping runs.",
+      "loaded_editor_focus": {
+        "samples": [
+          {
+            "frame": 0,
+            "read": 20539,
+            "write": 14742,
+            "bytes": 24948,
+            "worker_us": 14168.2,
+            "callbacks_and_submit_us": 320.2,
+            "publish_us": 14.7,
+            "latency_ms": 15.18,
+            "read_us": 1996.8,
+            "projection_us": 1430.4,
+            "write_us": 10741.0
+          },
+          {
+            "frame": 1,
+            "read": 21552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 6172.6,
+            "callbacks_and_submit_us": 203.8,
+            "publish_us": 9.1,
+            "latency_ms": 7.448,
+            "read_us": 1412.9,
+            "projection_us": 1364.0,
+            "write_us": 3395.7
+          },
+          {
+            "frame": 2,
+            "read": 22552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 5847.8,
+            "callbacks_and_submit_us": 175.7,
+            "publish_us": 9.1,
+            "latency_ms": 6.082,
+            "read_us": 1382.5,
+            "projection_us": 1369.6,
+            "write_us": 3095.7
+          },
+          {
+            "frame": 3,
+            "read": 23552,
+            "write": 14759,
+            "bytes": 24954,
+            "worker_us": 5862.7,
+            "callbacks_and_submit_us": 193.1,
+            "publish_us": 9.6,
+            "latency_ms": 6.058,
+            "read_us": 1378.5,
+            "projection_us": 1408.3,
+            "write_us": 3075.9
+          },
+          {
+            "frame": 4,
+            "read": 24552,
+            "write": 14759,
+            "bytes": 24962,
+            "worker_us": 5789.0,
+            "callbacks_and_submit_us": 181.4,
+            "publish_us": 8.1,
+            "latency_ms": 6.316,
+            "read_us": 1358.9,
+            "projection_us": 1439.8,
+            "write_us": 2990.3
+          },
+          {
+            "frame": 5,
+            "read": 25552,
+            "write": 15213,
+            "bytes": 24981,
+            "worker_us": 6299.2,
+            "callbacks_and_submit_us": 179.8,
+            "publish_us": 9.8,
+            "latency_ms": 6.457,
+            "read_us": 1431.4,
+            "projection_us": 1458.6,
+            "write_us": 3409.2
+          },
+          {
+            "frame": 6,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24975,
+            "worker_us": 5960.2,
+            "callbacks_and_submit_us": 180.3,
+            "publish_us": 9.5,
+            "latency_ms": 6.086,
+            "read_us": 1366.8,
+            "projection_us": 1467.1,
+            "write_us": 3126.3
+          },
+          {
+            "frame": 7,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 11327.1,
+            "callbacks_and_submit_us": 216.6,
+            "publish_us": 12.0,
+            "latency_ms": 13.478,
+            "read_us": 1541.3,
+            "projection_us": 1468.0,
+            "write_us": 8317.8
+          },
+          {
+            "frame": 8,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 6104.6,
+            "callbacks_and_submit_us": 180.4,
+            "publish_us": 8.4,
+            "latency_ms": 6.917,
+            "read_us": 1401.7,
+            "projection_us": 1493.7,
+            "write_us": 3209.2
+          }
+        ],
+        "limits": {
+          "worker_us": 5000,
+          "callbacks_and_submit_us": 300
+        },
+        "over": {
+          "worker_us": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "callbacks_and_submit_us": [
+            0
+          ]
+        },
+        "within_budget": false
+      },
+      "loaded_editor_suite": {
+        "samples": [
+          {
+            "frame": 0,
+            "read": 20539,
+            "write": 14742,
+            "bytes": 24948,
+            "worker_us": 7175.6,
+            "callbacks_and_submit_us": 305.2,
+            "publish_us": 8.8,
+            "latency_ms": 7.393,
+            "read_us": 1987.2,
+            "projection_us": 1445.2,
+            "write_us": 3743.2
+          },
+          {
+            "frame": 1,
+            "read": 21552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 6516.8,
+            "callbacks_and_submit_us": 171.7,
+            "publish_us": 13.2,
+            "latency_ms": 6.869,
+            "read_us": 1404.0,
+            "projection_us": 1449.9,
+            "write_us": 3662.9
+          },
+          {
+            "frame": 2,
+            "read": 22552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 5916.0,
+            "callbacks_and_submit_us": 191.7,
+            "publish_us": 18.0,
+            "latency_ms": 7.782,
+            "read_us": 1314.5,
+            "projection_us": 1198.5,
+            "write_us": 3403.0
+          },
+          {
+            "frame": 3,
+            "read": 23552,
+            "write": 14759,
+            "bytes": 24954,
+            "worker_us": 6379.0,
+            "callbacks_and_submit_us": 206.9,
+            "publish_us": 16.3,
+            "latency_ms": 7.023,
+            "read_us": 1483.0,
+            "projection_us": 1485.4,
+            "write_us": 3410.6
+          },
+          {
+            "frame": 4,
+            "read": 24552,
+            "write": 14759,
+            "bytes": 24962,
+            "worker_us": 5881.6,
+            "callbacks_and_submit_us": 190.8,
+            "publish_us": 16.0,
+            "latency_ms": 7.008,
+            "read_us": 1363.8,
+            "projection_us": 1301.7,
+            "write_us": 3216.1
+          },
+          {
+            "frame": 5,
+            "read": 25552,
+            "write": 15213,
+            "bytes": 24981,
+            "worker_us": 6499.3,
+            "callbacks_and_submit_us": 201.2,
+            "publish_us": 15.8,
+            "latency_ms": 8.287,
+            "read_us": 1411.7,
+            "projection_us": 1390.3,
+            "write_us": 3697.3
+          },
+          {
+            "frame": 6,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24975,
+            "worker_us": 6576.8,
+            "callbacks_and_submit_us": 185.7,
+            "publish_us": 11.5,
+            "latency_ms": 7.248,
+            "read_us": 1335.2,
+            "projection_us": 1432.2,
+            "write_us": 3809.4
+          },
+          {
+            "frame": 7,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 6883.0,
+            "callbacks_and_submit_us": 294.6,
+            "publish_us": 13.4,
+            "latency_ms": 7.717,
+            "read_us": 1579.5,
+            "projection_us": 1428.7,
+            "write_us": 3874.8
+          },
+          {
+            "frame": 8,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 6140.7,
+            "callbacks_and_submit_us": 191.8,
+            "publish_us": 11.5,
+            "latency_ms": 6.996,
+            "read_us": 1481.2,
+            "projection_us": 1410.6,
+            "write_us": 3248.9
+          }
+        ],
+        "limits": {
+          "worker_us": 5000,
+          "callbacks_and_submit_us": 300
+        },
+        "over": {
+          "worker_us": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "callbacks_and_submit_us": [
+            0
+          ]
+        },
+        "within_budget": false
+      },
+      "loaded_shipping": {
+        "attribute_batches": 45,
+        "effect_waves": 10,
+        "attribute_game_thread_misses": 1,
+        "effect_game_thread_misses": 0,
+        "attribute_summary": {
+          "worker_us": [
+            5316.697,
+            5972.099,
+            11228.9,
+            16121.902
+          ],
+          "callbacks_and_submit_us": [
+            137.0,
+            176.801,
+            258.801,
+            303.398
+          ],
+          "publish_us": [
+            4.5,
+            6.199,
+            10.598,
+            13.5
+          ],
+          "latency_ms": [
+            5.403,
+            6.687,
+            11.723,
+            17.74
+          ],
+          "read_steps": [
+            20539,
+            24552,
+            25672,
+            25672
+          ],
+          "write_steps": [
+            14742,
+            14759,
+            15273,
+            15273
+          ],
+          "bound_bytes": [
+            24948,
+            24981,
+            25064,
+            25064
+          ],
+          "projection_us": [
+            1010.701,
+            1222.402,
+            1610.901,
+            2399.299
+          ],
+          "read_us": [
+            989.597,
+            1244.601,
+            2155.799,
+            5911.0
+          ],
+          "write_us": [
+            2984.9,
+            3487.799,
+            8306.198,
+            8540.202
+          ]
+        },
+        "effect_summary": {
+          "worker_us": [
+            84795.9,
+            94483.349,
+            565239.5,
+            565239.5
+          ],
+          "callbacks_and_submit_us": [
+            98.401,
+            108.8,
+            290.2,
+            290.2
+          ],
+          "publish_us": [
+            4.899,
+            6.551,
+            7.004,
+            7.004
+          ],
+          "latency_ms": [
+            85.058,
+            95.027,
+            565.376,
+            565.376
+          ],
+          "read_steps": [
+            56225,
+            64883.0,
+            73541,
+            73541
+          ],
+          "write_steps": [
+            27317,
+            27461.0,
+            27605,
+            27605
+          ],
+          "bound_bytes": [
+            51200,
+            51386.0,
+            51572,
+            51572
+          ],
+          "projection_us": [
+            60532.197,
+            64620.4,
+            75223.8,
+            75223.8
+          ]
+        },
+        "samples": [
+          {
+            "launch": 1,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                6514.397,
+                5796.0,
+                5701.497,
+                5878.903,
+                5604.502,
+                5895.499,
+                5879.406,
+                6420.102,
+                5972.099
+              ],
+              "callbacks_and_submit_us": [
+                167.699,
+                163.9,
+                168.197,
+                158.699,
+                194.695,
+                147.401,
+                227.699,
+                189.902,
+                191.997
+              ],
+              "publish_us": [
+                5.599,
+                4.802,
+                6.199,
+                5.104,
+                7.201,
+                5.499,
+                6.001,
+                7.197,
+                6.501
+              ],
+              "latency_ms": [
+                6.955,
+                6.474,
+                6.338,
+                6.663,
+                7.039,
+                7.579,
+                7.078,
+                6.859,
+                7.252
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                84795.9,
+                102798.998
+              ],
+              "callbacks_and_submit_us": [
+                101.997,
+                112.801
+              ],
+              "publish_us": [
+                7.0,
+                5.297
+              ],
+              "latency_ms": [
+                85.058,
+                103.067
+              ]
+            }
+          },
+          {
+            "launch": 2,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                6623.898,
+                6398.201,
+                6460.998,
+                6766.599,
+                6027.501,
+                5417.999,
+                5739.599,
+                6250.903,
+                5580.6
+              ],
+              "callbacks_and_submit_us": [
+                163.505,
+                176.801,
+                180.497,
+                200.497,
+                155.703,
+                178.202,
+                175.701,
+                200.497,
+                185.604
+              ],
+              "publish_us": [
+                7.797,
+                11.105,
+                6.799,
+                10.598,
+                6.698,
+                6.601,
+                6.299,
+                7.402,
+                7.797
+              ],
+              "latency_ms": [
+                7.563,
+                7.163,
+                6.947,
+                7.224,
+                7.737,
+                5.992,
+                6.004,
+                7.172,
+                7.002
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                85698.802,
+                94996.799
+              ],
+              "callbacks_and_submit_us": [
+                122.9,
+                133.101
+              ],
+              "publish_us": [
+                6.802,
+                7.004
+              ],
+              "latency_ms": [
+                85.921,
+                95.424
+              ]
+            }
+          },
+          {
+            "launch": 3,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                6659.899,
+                5418.699,
+                5444.802,
+                5316.697,
+                5854.599,
+                5488.5,
+                6152.898,
+                5643.8,
+                6305.899
+              ],
+              "callbacks_and_submit_us": [
+                161.699,
+                163.402,
+                160.401,
+                154.802,
+                183.403,
+                148.9,
+                159.798,
+                167.602,
+                190.099
+              ],
+              "publish_us": [
+                7.499,
+                5.003,
+                4.504,
+                6.299,
+                5.301,
+                4.906,
+                6.199,
+                5.402,
+                6.199
+              ],
+              "latency_ms": [
+                8.488,
+                6.701,
+                5.603,
+                5.403,
+                6.687,
+                5.573,
+                6.597,
+                5.827,
+                6.794
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                91464.303,
+                96176.9
+              ],
+              "callbacks_and_submit_us": [
+                104.799,
+                98.401
+              ],
+              "publish_us": [
+                4.899,
+                5.998
+              ],
+              "latency_ms": [
+                91.585,
+                96.295
+              ]
+            }
+          },
+          {
+            "launch": 4,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                6290.302,
+                5420.7,
+                5788.401,
+                5687.598,
+                5579.002,
+                5925.901,
+                5797.796,
+                6456.397,
+                6059.803
+              ],
+              "callbacks_and_submit_us": [
+                188.401,
+                137.0,
+                167.6,
+                158.301,
+                199.3,
+                173.394,
+                153.502,
+                194.003,
+                165.601
+              ],
+              "publish_us": [
+                4.899,
+                5.204,
+                6.299,
+                6.199,
+                4.5,
+                5.696,
+                5.301,
+                6.299,
+                5.104
+              ],
+              "latency_ms": [
+                6.522,
+                5.514,
+                5.934,
+                5.787,
+                5.728,
+                6.051,
+                5.9,
+                6.636,
+                6.141
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                87687.898,
+                565239.5
+              ],
+              "callbacks_and_submit_us": [
+                98.497,
+                104.298
+              ],
+              "publish_us": [
+                6.597,
+                5.7
+              ],
+              "latency_ms": [
+                87.805,
+                565.376
+              ]
+            }
+          },
+          {
+            "launch": 5,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                6061.9,
+                5851.5,
+                6578.2,
+                6310.001,
+                11963.3,
+                7574.096,
+                16121.902,
+                11228.9,
+                6795.801
+              ],
+              "callbacks_and_submit_us": [
+                209.402,
+                202.301,
+                186.898,
+                237.6,
+                259.901,
+                303.398,
+                258.801,
+                189.401,
+                171.998
+              ],
+              "publish_us": [
+                5.502,
+                5.502,
+                5.197,
+                13.5,
+                4.999,
+                6.203,
+                6.199,
+                5.502,
+                6.501
+              ],
+              "latency_ms": [
+                6.307,
+                6.494,
+                7.664,
+                6.637,
+                14.418,
+                9.79,
+                17.74,
+                11.723,
+                7.666
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                93969.9,
+                99160.597
+              ],
+              "callbacks_and_submit_us": [
+                290.2,
+                114.701
+              ],
+              "publish_us": [
+                6.899,
+                6.504
+              ],
+              "latency_ms": [
+                94.631,
+                100.503
+              ]
+            }
+          }
+        ],
+        "worker_misses": 45,
+        "worker_misses_by_launch": [
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ]
+        ]
+      },
+      "same_binary_after_compilation": {
+        "attribute_batches": 45,
+        "effect_waves": 10,
+        "attribute_game_thread_misses": 0,
+        "effect_game_thread_misses": 0,
+        "attribute_summary": {
+          "worker_us": [
+            2572.298,
+            3120.597,
+            3810.998,
+            5009.398
+          ],
+          "callbacks_and_submit_us": [
+            46.7,
+            74.102,
+            98.5,
+            114.001
+          ],
+          "publish_us": [
+            0.499,
+            2.202,
+            4.102,
+            5.998
+          ],
+          "latency_ms": [
+            2.602,
+            3.172,
+            3.895,
+            5.072
+          ],
+          "read_steps": [
+            20539,
+            24552,
+            25672,
+            25672
+          ],
+          "write_steps": [
+            14742,
+            14759,
+            15273,
+            15273
+          ],
+          "bound_bytes": [
+            24948,
+            24981,
+            25064,
+            25064
+          ],
+          "projection_us": [
+            509.501,
+            556.301,
+            797.1,
+            934.601
+          ],
+          "read_us": [
+            509.899,
+            592.802,
+            981.7,
+            1474.798
+          ],
+          "write_us": [
+            1528.598,
+            1958.501,
+            2293.702,
+            2934.899
+          ]
+        },
+        "effect_summary": {
+          "worker_us": [
+            42498.197,
+            49484.599,
+            63551.698,
+            63551.698
+          ],
+          "callbacks_and_submit_us": [
+            53.199,
+            62.401,
+            126.504,
+            126.504
+          ],
+          "publish_us": [
+            2.697,
+            3.796,
+            7.499,
+            7.499
+          ],
+          "latency_ms": [
+            42.559,
+            49.565,
+            63.633,
+            63.633
+          ],
+          "read_steps": [
+            56225,
+            64883.0,
+            73541,
+            73541
+          ],
+          "write_steps": [
+            27317,
+            27461.0,
+            27605,
+            27605
+          ],
+          "bound_bytes": [
+            51200,
+            51386.0,
+            51572,
+            51572
+          ],
+          "projection_us": [
+            27311.701,
+            31481.4,
+            37890.501,
+            37890.501
+          ]
+        },
+        "samples": [
+          {
+            "launch": 1,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3506.001,
+                2794.098,
+                3409.304,
+                3279.302,
+                2952.799,
+                3032.602,
+                3265.798,
+                3462.102,
+                3130.201
+              ],
+              "callbacks_and_submit_us": [
+                77.498,
+                67.498,
+                93.799,
+                91.503,
+                78.9,
+                71.5,
+                91.6,
+                98.5,
+                80.201
+              ],
+              "publish_us": [
+                2.399,
+                2.0,
+                5.499,
+                3.003,
+                1.9,
+                2.097,
+                5.998,
+                3.2,
+                2.299
+              ],
+              "latency_ms": [
+                3.584,
+                2.836,
+                3.462,
+                3.335,
+                2.995,
+                3.073,
+                3.311,
+                3.52,
+                3.174
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                49749.102,
+                49355.399
+              ],
+              "callbacks_and_submit_us": [
+                67.9,
+                61.303
+              ],
+              "publish_us": [
+                3.796,
+                3.796
+              ],
+              "latency_ms": [
+                49.847,
+                49.428
+              ]
+            }
+          },
+          {
+            "launch": 2,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3511.798,
+                2788.402,
+                2650.0,
+                2591.196,
+                2572.298,
+                2991.199,
+                3192.902,
+                3226.504,
+                2946.202
+              ],
+              "callbacks_and_submit_us": [
+                76.399,
+                56.599,
+                47.301,
+                46.801,
+                46.7,
+                56.203,
+                60.903,
+                72.595,
+                53.999
+              ],
+              "publish_us": [
+                2.6,
+                0.902,
+                0.801,
+                0.499,
+                0.7,
+                1.2,
+                1.896,
+                2.202,
+                0.801
+              ],
+              "latency_ms": [
+                3.595,
+                2.825,
+                2.68,
+                2.62,
+                2.602,
+                3.021,
+                3.23,
+                3.291,
+                2.98
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                44022.698,
+                49613.8
+              ],
+              "callbacks_and_submit_us": [
+                126.504,
+                56.801
+              ],
+              "publish_us": [
+                3.498,
+                4.005
+              ],
+              "latency_ms": [
+                44.158,
+                49.702
+              ]
+            }
+          },
+          {
+            "launch": 3,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3642.6,
+                3057.1,
+                3052.998,
+                3074.799,
+                3045.898,
+                4087.698,
+                3179.498,
+                3417.6,
+                3341.701
+              ],
+              "callbacks_and_submit_us": [
+                91.1,
+                86.199,
+                80.901,
+                81.899,
+                74.102,
+                78.8,
+                75.499,
+                109.898,
+                94.299
+              ],
+              "publish_us": [
+                3.502,
+                2.697,
+                2.801,
+                2.403,
+                2.299,
+                3.498,
+                2.399,
+                4.102,
+                2.697
+              ],
+              "latency_ms": [
+                3.701,
+                3.115,
+                3.097,
+                3.145,
+                3.086,
+                4.133,
+                3.225,
+                3.497,
+                3.401
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                44321.302,
+                58788.899
+              ],
+              "callbacks_and_submit_us": [
+                63.5,
+                60.799
+              ],
+              "publish_us": [
+                5.7,
+                7.499
+              ],
+              "latency_ms": [
+                44.417,
+                58.872
+              ]
+            }
+          },
+          {
+            "launch": 4,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3810.998,
+                3331.099,
+                3120.597,
+                2939.701,
+                3059.298,
+                2991.606,
+                3772.598,
+                3435.202,
+                3114.298
+              ],
+              "callbacks_and_submit_us": [
+                114.001,
+                81.201,
+                65.498,
+                59.599,
+                64.498,
+                57.999,
+                90.501,
+                82.0,
+                65.399
+              ],
+              "publish_us": [
+                3.204,
+                2.0,
+                1.799,
+                1.3,
+                1.3,
+                0.998,
+                2.701,
+                2.097,
+                1.3
+              ],
+              "latency_ms": [
+                3.895,
+                3.384,
+                3.161,
+                2.976,
+                3.095,
+                3.027,
+                3.833,
+                3.481,
+                3.152
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                42498.197,
+                50344.702
+              ],
+              "callbacks_and_submit_us": [
+                57.204,
+                53.199
+              ],
+              "publish_us": [
+                2.705,
+                3.401
+              ],
+              "latency_ms": [
+                42.559,
+                50.429
+              ]
+            }
+          },
+          {
+            "launch": 5,
+            "met_budget": false,
+            "attributes": {
+              "worker_us": [
+                5009.398,
+                2944.7,
+                2868.395,
+                3235.802,
+                3148.399,
+                2953.0,
+                3203.101,
+                3106.602,
+                2909.597
+              ],
+              "callbacks_and_submit_us": [
+                78.399,
+                55.197,
+                66.604,
+                77.102,
+                67.199,
+                58.398,
+                60.702,
+                67.699,
+                63.4
+              ],
+              "publish_us": [
+                2.299,
+                1.3,
+                2.6,
+                2.6,
+                1.099,
+                1.002,
+                1.2,
+                2.6,
+                1.695
+              ],
+              "latency_ms": [
+                5.072,
+                2.982,
+                2.903,
+                3.284,
+                3.186,
+                2.987,
+                3.239,
+                3.172,
+                2.948
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                43395.702,
+                63551.698
+              ],
+              "callbacks_and_submit_us": [
+                63.5,
+                73.0
+              ],
+              "publish_us": [
+                2.697,
+                3.8
+              ],
+              "latency_ms": [
+                43.47,
+                63.633
+              ]
+            }
+          }
+        ],
+        "worker_misses": 1,
+        "worker_misses_by_launch": [
+          [],
+          [],
+          [],
+          [],
+          [
+            0
+          ]
+        ]
+      },
+      "streaming_focused_editor": {
+        "samples": [
+          {
+            "frame": 0,
+            "read": 20539,
+            "write": 14742,
+            "bytes": 24948,
+            "worker_us": 3494.6,
+            "callbacks_and_submit_us": 139.1,
+            "publish_us": 9.3,
+            "latency_ms": 3.628,
+            "read_us": 1013.1,
+            "projection_us": 489.2,
+            "write_us": 1992.3
+          },
+          {
+            "frame": 1,
+            "read": 21552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 3268.1,
+            "callbacks_and_submit_us": 75.1,
+            "publish_us": 5.5,
+            "latency_ms": 3.356,
+            "read_us": 913.8,
+            "projection_us": 461.6,
+            "write_us": 1892.7
+          },
+          {
+            "frame": 2,
+            "read": 22552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 4146.3,
+            "callbacks_and_submit_us": 68.2,
+            "publish_us": 8.5,
+            "latency_ms": 4.227,
+            "read_us": 573.6,
+            "projection_us": 759.2,
+            "write_us": 2813.5
+          },
+          {
+            "frame": 3,
+            "read": 23552,
+            "write": 14759,
+            "bytes": 24954,
+            "worker_us": 2971.1,
+            "callbacks_and_submit_us": 59.8,
+            "publish_us": 5.7,
+            "latency_ms": 3.04,
+            "read_us": 653.5,
+            "projection_us": 471.1,
+            "write_us": 1846.5
+          },
+          {
+            "frame": 4,
+            "read": 24552,
+            "write": 14759,
+            "bytes": 24962,
+            "worker_us": 3134.7,
+            "callbacks_and_submit_us": 52.0,
+            "publish_us": 5.0,
+            "latency_ms": 3.194,
+            "read_us": 633.1,
+            "projection_us": 461.4,
+            "write_us": 2040.2
+          },
+          {
+            "frame": 5,
+            "read": 25552,
+            "write": 15213,
+            "bytes": 24981,
+            "worker_us": 2873.7,
+            "callbacks_and_submit_us": 44.8,
+            "publish_us": 4.2,
+            "latency_ms": 2.927,
+            "read_us": 639.9,
+            "projection_us": 456.3,
+            "write_us": 1777.5
+          },
+          {
+            "frame": 6,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24975,
+            "worker_us": 3840.6,
+            "callbacks_and_submit_us": 48.1,
+            "publish_us": 6.3,
+            "latency_ms": 3.901,
+            "read_us": 772.8,
+            "projection_us": 497.1,
+            "write_us": 2570.7
+          },
+          {
+            "frame": 7,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 3679.7,
+            "callbacks_and_submit_us": 110.3,
+            "publish_us": 5.9,
+            "latency_ms": 3.759,
+            "read_us": 804.6,
+            "projection_us": 680.9,
+            "write_us": 2194.2
+          },
+          {
+            "frame": 8,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 2956.8,
+            "callbacks_and_submit_us": 45.5,
+            "publish_us": 3.0,
+            "latency_ms": 3.01,
+            "read_us": 626.2,
+            "projection_us": 462.6,
+            "write_us": 1868.0
+          }
+        ],
+        "limits": {
+          "worker_us": 5000,
+          "callbacks_and_submit_us": 300
+        },
+        "over": {
+          "worker_us": [],
+          "callbacks_and_submit_us": []
+        },
+        "within_budget": true
+      },
+      "streaming_full_suite": {
+        "samples": [
+          {
+            "frame": 0,
+            "read": 20539,
+            "write": 14742,
+            "bytes": 24948,
+            "worker_us": 3320.3,
+            "callbacks_and_submit_us": 46.3,
+            "publish_us": 3.3,
+            "latency_ms": 3.4,
+            "read_us": 881.7,
+            "projection_us": 486.5,
+            "write_us": 1952.1
+          },
+          {
+            "frame": 1,
+            "read": 21552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 2773.9,
+            "callbacks_and_submit_us": 31.7,
+            "publish_us": 2.0,
+            "latency_ms": 2.814,
+            "read_us": 551.8,
+            "projection_us": 433.8,
+            "write_us": 1788.3
+          },
+          {
+            "frame": 2,
+            "read": 22552,
+            "write": 14759,
+            "bytes": 25064,
+            "worker_us": 2691.2,
+            "callbacks_and_submit_us": 30.3,
+            "publish_us": 1.0,
+            "latency_ms": 2.73,
+            "read_us": 548.4,
+            "projection_us": 435.1,
+            "write_us": 1707.7
+          },
+          {
+            "frame": 3,
+            "read": 23552,
+            "write": 14759,
+            "bytes": 24954,
+            "worker_us": 2737.8,
+            "callbacks_and_submit_us": 36.8,
+            "publish_us": 2.9,
+            "latency_ms": 2.783,
+            "read_us": 557.6,
+            "projection_us": 456.2,
+            "write_us": 1724.0
+          },
+          {
+            "frame": 4,
+            "read": 24552,
+            "write": 14759,
+            "bytes": 24962,
+            "worker_us": 2670.0,
+            "callbacks_and_submit_us": 34.9,
+            "publish_us": 1.5,
+            "latency_ms": 2.713,
+            "read_us": 563.5,
+            "projection_us": 435.0,
+            "write_us": 1671.5
+          },
+          {
+            "frame": 5,
+            "read": 25552,
+            "write": 15213,
+            "bytes": 24981,
+            "worker_us": 2736.5,
+            "callbacks_and_submit_us": 29.2,
+            "publish_us": 1.1,
+            "latency_ms": 2.774,
+            "read_us": 573.0,
+            "projection_us": 432.7,
+            "write_us": 1730.8
+          },
+          {
+            "frame": 6,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24975,
+            "worker_us": 2823.0,
+            "callbacks_and_submit_us": 29.0,
+            "publish_us": 1.3,
+            "latency_ms": 2.86,
+            "read_us": 588.9,
+            "projection_us": 436.4,
+            "write_us": 1797.7
+          },
+          {
+            "frame": 7,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 3010.8,
+            "callbacks_and_submit_us": 38.7,
+            "publish_us": 3.0,
+            "latency_ms": 3.084,
+            "read_us": 581.8,
+            "projection_us": 466.1,
+            "write_us": 1962.9
+          },
+          {
+            "frame": 8,
+            "read": 25672,
+            "write": 15273,
+            "bytes": 24983,
+            "worker_us": 2920.0,
+            "callbacks_and_submit_us": 40.8,
+            "publish_us": 5.2,
+            "latency_ms": 2.971,
+            "read_us": 573.0,
+            "projection_us": 509.7,
+            "write_us": 1837.3
+          }
+        ],
+        "limits": {
+          "worker_us": 5000,
+          "callbacks_and_submit_us": 300
+        },
+        "over": {
+          "worker_us": [],
+          "callbacks_and_submit_us": []
+        },
+        "within_budget": true
+      },
+      "streaming_shipping": {
+        "attribute_batches": 45,
+        "effect_waves": 10,
+        "attribute_game_thread_misses": 0,
+        "effect_game_thread_misses": 0,
+        "attribute_summary": {
+          "worker_us": [
+            2450.798,
+            2871.804,
+            3631.1,
+            4132.695
+          ],
+          "callbacks_and_submit_us": [
+            22.1,
+            30.899,
+            57.498,
+            106.798
+          ],
+          "publish_us": [
+            0.399,
+            1.799,
+            4.198,
+            6.597
+          ],
+          "latency_ms": [
+            2.481,
+            2.905,
+            3.749,
+            4.178
+          ],
+          "read_steps": [
+            20539,
+            24552,
+            25672,
+            25672
+          ],
+          "write_steps": [
+            14742,
+            14759,
+            15273,
+            15273
+          ],
+          "bound_bytes": [
+            24948,
+            24981,
+            25064,
+            25064
+          ],
+          "projection_us": [
+            376.601,
+            401.501,
+            436.5,
+            675.499
+          ],
+          "read_us": [
+            515.502,
+            564.702,
+            903.502,
+            1070.701
+          ],
+          "write_us": [
+            1518.499,
+            1930.2,
+            2473.101,
+            3069.498
+          ]
+        },
+        "effect_summary": {
+          "worker_us": [
+            41998.8,
+            44445.15,
+            51009.201,
+            51009.201
+          ],
+          "callbacks_and_submit_us": [
+            51.801,
+            67.6,
+            85.298,
+            85.298
+          ],
+          "publish_us": [
+            2.705,
+            4.053,
+            5.197,
+            5.197
+          ],
+          "latency_ms": [
+            42.082,
+            44.548,
+            51.091,
+            51.091
+          ],
+          "read_steps": [
+            56225,
+            64883.0,
+            73541,
+            73541
+          ],
+          "write_steps": [
+            27317,
+            27461.0,
+            27605,
+            27605
+          ],
+          "bound_bytes": [
+            51200,
+            51386.0,
+            51572,
+            51572
+          ],
+          "projection_us": [
+            26081.502,
+            28465.249,
+            32946.099,
+            32946.099
+          ]
+        },
+        "samples": [
+          {
+            "launch": 1,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3310.8,
+                2502.4,
+                2851.401,
+                2450.798,
+                2536.301,
+                3768.399,
+                2928.201,
+                3076.401,
+                2755.601
+              ],
+              "callbacks_and_submit_us": [
+                62.301,
+                26.5,
+                24.0,
+                24.5,
+                24.596,
+                32.602,
+                40.502,
+                34.7,
+                24.702
+              ],
+              "publish_us": [
+                1.896,
+                0.902,
+                0.902,
+                0.697,
+                1.203,
+                2.898,
+                1.401,
+                2.0,
+                0.898
+              ],
+              "latency_ms": [
+                3.374,
+                2.535,
+                2.882,
+                2.481,
+                2.567,
+                3.808,
+                3.001,
+                3.141,
+                2.787
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                42389.799,
+                50473.601
+              ],
+              "callbacks_and_submit_us": [
+                73.697,
+                61.102
+              ],
+              "publish_us": [
+                2.902,
+                4.4
+              ],
+              "latency_ms": [
+                42.475,
+                50.567
+              ]
+            }
+          },
+          {
+            "launch": 2,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3557.999,
+                2834.205,
+                3289.998,
+                3045.7,
+                2984.401,
+                4132.695,
+                3015.6,
+                3202.699,
+                2941.601
+              ],
+              "callbacks_and_submit_us": [
+                53.899,
+                36.695,
+                38.305,
+                57.498,
+                33.402,
+                37.004,
+                33.799,
+                39.501,
+                36.697
+              ],
+              "publish_us": [
+                3.397,
+                2.101,
+                6.597,
+                3.599,
+                2.198,
+                1.896,
+                2.299,
+                4.198,
+                1.2
+              ],
+              "latency_ms": [
+                3.641,
+                2.879,
+                3.338,
+                3.111,
+                3.025,
+                4.178,
+                3.057,
+                3.275,
+                2.987
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                41998.8,
+                42541.701
+              ],
+              "callbacks_and_submit_us": [
+                51.801,
+                53.0
+              ],
+              "publish_us": [
+                4.597,
+                2.798
+              ],
+              "latency_ms": [
+                42.082,
+                42.625
+              ]
+            }
+          },
+          {
+            "launch": 3,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3306.005,
+                2939.399,
+                2823.301,
+                2811.499,
+                2768.502,
+                2959.598,
+                2958.201,
+                3280.599,
+                3158.897
+              ],
+              "callbacks_and_submit_us": [
+                49.899,
+                30.894,
+                24.6,
+                27.799,
+                30.002,
+                26.801,
+                29.298,
+                46.001,
+                31.401
+              ],
+              "publish_us": [
+                3.804,
+                1.002,
+                1.598,
+                1.103,
+                2.0,
+                1.799,
+                1.103,
+                2.503,
+                2.299
+              ],
+              "latency_ms": [
+                3.366,
+                2.976,
+                2.855,
+                2.846,
+                2.805,
+                2.995,
+                2.993,
+                3.34,
+                3.198
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                43421.201,
+                45994.196
+              ],
+              "callbacks_and_submit_us": [
+                57.502,
+                64.797
+              ],
+              "publish_us": [
+                4.102,
+                4.601
+              ],
+              "latency_ms": [
+                43.506,
+                46.096
+              ]
+            }
+          },
+          {
+            "launch": 4,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3338.002,
+                2749.003,
+                2758.898,
+                2608.497,
+                2466.198,
+                2671.096,
+                2742.6,
+                3631.1,
+                2797.898
+              ],
+              "callbacks_and_submit_us": [
+                48.299,
+                34.801,
+                29.598,
+                30.003,
+                27.901,
+                29.697,
+                35.204,
+                106.798,
+                34.401
+              ],
+              "publish_us": [
+                3.2,
+                1.602,
+                1.799,
+                1.501,
+                1.695,
+                5.003,
+                1.9,
+                4.001,
+                1.2
+              ],
+              "latency_ms": [
+                3.412,
+                2.79,
+                2.797,
+                2.645,
+                2.5,
+                2.71,
+                2.785,
+                3.749,
+                2.838
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                45469.098,
+                47155.898
+              ],
+              "callbacks_and_submit_us": [
+                85.298,
+                73.801
+              ],
+              "publish_us": [
+                5.197,
+                3.602
+              ],
+              "latency_ms": [
+                45.591,
+                47.242
+              ]
+            }
+          },
+          {
+            "launch": 5,
+            "met_budget": true,
+            "attributes": {
+              "worker_us": [
+                3412.802,
+                2669.301,
+                2871.804,
+                2632.7,
+                2608.001,
+                2657.298,
+                2692.904,
+                3015.999,
+                2732.199
+              ],
+              "callbacks_and_submit_us": [
+                47.198,
+                29.596,
+                24.802,
+                28.899,
+                23.2,
+                22.902,
+                22.1,
+                30.899,
+                25.401
+              ],
+              "publish_us": [
+                2.198,
+                0.7,
+                1.799,
+                0.902,
+                0.399,
+                0.499,
+                0.402,
+                1.702,
+                0.6
+              ],
+              "latency_ms": [
+                3.478,
+                2.708,
+                2.905,
+                2.692,
+                2.638,
+                2.686,
+                2.721,
+                3.055,
+                2.764
+              ]
+            },
+            "effects": {
+              "worker_us": [
+                42868.599,
+                51009.201
+              ],
+              "callbacks_and_submit_us": [
+                76.903,
+                70.404
+              ],
+              "publish_us": [
+                2.705,
+                4.005
+              ],
+              "latency_ms": [
+                42.959,
+                51.091
+              ]
+            }
+          }
+        ],
+        "worker_misses": 0,
+        "worker_misses_by_launch": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      },
+      "regime": "The first binary was run under competing shader compilation and again with 9 percent CPU use sampled before launch. The streaming build eliminates plan DOM allocation from projected hits. The test driver, database durability and budgets are unchanged. CPU usage was sampled before the streaming series. Sustained saturation on the streaming build remains unqualified.",
+      "streaming_launch_cpu_percent": 5
+    }
+  },
+  "pending": [
+    "Reconnect from a second device and run the eight-hour soak on two PCs with guest departures and returns.",
+    "Have a new author publish the linked sample and run it on independent networks.",
+    "Verify the remaining platforms, real platform identity and a separately packaged dedicated server. The local dedicated host used UnrealEditor-Cmd -server.",
+    "Obtain signed targets and measure sustained timing, traffic, memory, stability and catch-up on the declared hardware. Prior shader compilation saturated this machine during an earlier build.",
+    "Have an independent developer implement a provider, publish in both editors and diagnose a failure. Editor implementation is outside this runtime pass.",
+    "Complete live project adapter and map validation, project catalog migrations, production-scale storage checks and accountable release sign-off.",
+    "The Edition 4 comparison uses regenerated inputs. No separately captured original command stream was supplied."
   ]
 }

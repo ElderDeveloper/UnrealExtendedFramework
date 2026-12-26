@@ -1,8 +1,48 @@
 # Five release journeys
 
-The [journey verifier](../Tools/verify_journeys.py) checks the runtime evidence for five private and public comparisons. All five have useful component tests. None has a complete pair of uninterrupted and interrupted playthroughs. The result separates successful component checks from `release_ready`, which remains false while the listed gaps are open.
+The [native evidence](../Tests/JourneyEvidence.json) records five end-to-end comparisons. Each uses a public example and an adapter built from private catalog rows. Both versions run uninterrupted and with recovery. Every paired history has matching ordered events, receipts and final state. Late observers and missing providers are exercised in the host. The [network tests](../Tests/Network.md) separately exercise process boundaries.
 
-## Reproduce the comparison
+| Case | Receipts in each history | Events in public / private | Invariant |
+| --- | ---: | ---: | --- |
+| [Research and Lodestar](Journeys12.md) | 27 | 14 / 18 | One route payment and one round, three valid targets, no hit on a reused generation |
+| [Workshop and Rune Bench](Journeys12.md) | 24 | 41 / 41 | Original materials, gold and one bound protection after a full return tray. Moving the target forfeits the attempt before the roll |
+| [Extraction and stampede](Journeys35.md) | 37 | 22 / 22 | Six units live, two in the abandoned copy, one survivor handoff |
+| [Shop and dispatch](Journeys4.md) | 35 | 35 / 35 | One qualifying sale, debt of seven after payroll, three vouchers, the next claim still open |
+| [Machine relocation](Journeys35.md) | 31 | 9 / 9 | A single four-unit shipment and eleven retained on the same machine after support replacement |
+
+## Reproduce the native comparisons
+
+Use a full-feature [prepared host](../README.md) and fresh private paths outside the checkout. From this plugin directory, point `$SqlDatabase` at a trusted source catalog, `$PlanHtml` at the planning document and `$Scratch` at an empty absolute directory. The converters evaluate the source scripts in isolated databases. They require no game save. Use Python 3.13.
+
+```powershell
+python -B Tools/verify_journeys.py $Scratch --catalog $SqlDatabase --prepare $PlanHtml
+```
+
+Set `$Editor` to UnrealEditor-Cmd.exe and `$Project` to the prepared ESQLProbe.uproject. Use a different prefix for every run. The trace writer refuses to replace an existing file.
+
+```powershell
+$cases = 'UnrealExtendedSQLGameplay.Journeys+UnrealExtendedSQLGameplay.Rules.JourneySettlement+UnrealExtendedSQLGameplay.Scenarios.JourneyExtraction+UnrealExtendedSQLGameplay.Simulation.JourneyMachine'
+$arguments = @(
+    $Project, '-unattended', '-nop4', '-nosound', '-nullrhi', '-NoSteam',
+    "-ExecCmds=Automation RunTests $cases;Quit", '-TestExit=Automation Test Queue Empty',
+    "-ReportExportPath=$Scratch/Report", "-ESGJourneyTrace=$Scratch/Journey",
+    "-ESGProgressionFixture=$Scratch/Atlas.json", "-ESGActionFixture=$Scratch/Actions.json",
+    "-ESGWorkshopFixture=$Scratch/Workshop.json", "-ESGNarrativeFixture=$Scratch/Narrative.json",
+    "-ESGLootFixture=$Scratch/Loot.json", "-ESGWorldFixture=$Scratch/World.json",
+    "-ESGInventoryFixture=$Scratch/Inventory.json"
+)
+& $Editor @arguments
+if ($LASTEXITCODE) { throw "Journey automation failed" }
+python -B Tools/verify_journeys.py $Scratch --report Report/index.json --paired Journey --reference Tests/JourneyEvidence.json
+```
+
+The [verifier](../Tools/verify_journeys.py) checks each named Unreal test and the CRC of its trace. It rejects duplicate JSON keys, skipped variants, differing histories, missing input or observation evidence, mismatched receipt-to-event counts and violated business invariants. When comparing a deliberate catalog change, omit `--reference` to inspect the new results before accepting a new baseline. The reference binds the complete control and recovered records by separate SHA-256 digests. The ordered timeline contains one row per receipt, with logical milliseconds, zero-based ledger and issuer ordinals, revision, acceptance and ordered event names. Ordinals are local to one history. A save branch or a different authority can have its own revision sequence. Raw request bodies, identities, outputs and private catalog rows stay outside the repository.
+
+Runtime acceptance here covers the named sequences in native hosts. The project inputs are selected definitions with controlled host policies. The cases do not launch live game maps, establish remote platform identity, perform editor geometry checks or qualify independent devices. The `release_ready` field remains false until the separate release requirements are met.
+
+## Earlier component evidence
+
+The steps below reproduce the earlier component-only comparison. They can still diagnose failures in individual providers or a guest process. The original network evidence, by itself, leaves the continuity gaps described below. The native pairs above exercise the connected histories.
 
 Use a private scratch root outside the checkout. Preserve the original reports, traces, host databases and guest directories together. Run commands from the plugin directory with Python 3.13. Use a trusted SQL catalog. The verifier evaluates authored SQL in memory and opens the existing gameplay databases read-only.
 
@@ -28,7 +68,7 @@ The checker rejects missing or duplicate test paths, skipped required cases, fai
 
 Only known event labels, operation names, public test paths, logical clocks, aggregate outcomes and explicit limits enter the summary. Keep the original inputs private. In particular, traces, controller IDs, database payloads and imported catalogs do not belong in a distributed sample.
 
-## Evidence by case
+## Limits of the earlier component evidence
 
 ### 1. Talent build and multi-site research
 
@@ -64,4 +104,4 @@ No common machine identity links the support, production ledger, failed flush an
 
 A replay may return the original revision after newer commits. A refusal must preserve the authoritative state. Guest views may omit an unauthorized destination, and late participants earn credit only after joining. Different inventory submission orders produce either a key payment or break damage, with the same order producing the same outcome in both catalogs. Clocks on separate authorities have independent origins. The verifier checks ordering within a ledger and the source and destination checkpoints without merging clocks.
 
-Release qualification still needs matched uninterrupted and interrupted runs for every private and public sequence, including restore, delayed observation and an unavailable optional provider. Record the exact initial state, adapter versions, random streams, ordered intents, event identities and receipts for those runs. Loopback processes and imported records establish neither live project playback nor independent-machine behavior.
+The native pairs add matched uninterrupted and interrupted histories to these component runs. Shipping project qualification still requires live project play and independent platform tests. Record the exact initial state, adapter versions, random streams, ordered intents, event identities and receipts for those runs. Loopback processes and imported records establish neither live project playback nor independent-machine behavior.

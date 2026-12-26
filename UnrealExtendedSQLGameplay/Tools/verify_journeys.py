@@ -3,10 +3,13 @@ import argparse
 from collections import Counter
 from contextlib import closing
 from copy import deepcopy
+from hashlib import sha256
+import zlib
 import json
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import sys
 
 import convert_actions
@@ -74,11 +77,15 @@ def require(ok, why):
 
 
 def read(path):
+    return decode(path.read_bytes())
+
+
+def decode(raw):
     def distinct(pairs):
         data = dict(pairs)
         require(len(data) == len(pairs), "duplicate JSON key")
         return data
-    return json.loads(path.read_bytes(), object_pairs_hook=distinct)
+    return json.loads(raw, object_pairs_hook=distinct)
 
 
 def automation(report, catalog, trace):
@@ -320,22 +327,211 @@ def verify(paths, catalog):
                              "No gameplay project playback or remote platform verification."])
 
 
+# Ordering here is the published case number in the runtime plan.
+PAIRED_TESTS = {
+    "research": "Journeys.ResearchSQL",
+    "workshop": "Journeys.WorkshopSQL",
+    "extraction": "Scenarios.JourneyExtraction",
+    "settlement": "Rules.JourneySettlement",
+    "relocation": "Simulation.JourneyMachine",
+}
+
+
+def paired_outcome(case, variant, facts):
+    """Check business invariants independently of the two histories agreeing."""
+    if case == "research":
+        rounds = variant["initial"]["ammo"]
+        require(facts["rank"]["purchased"] == 1 and facts["ammo"]["units"] == rounds - 1
+                and facts["ammo"]["generation"] == 2 and facts["status"]["settled"] == 1
+                and facts["status"]["phase"] == "released" and facts["signal_pooled"] == 0
+                and all(facts["signal_" + k] > 0 for k in ("alpha", "beta", "gamma"))
+                and facts["gold_alice"] == 20 and facts["energy_alice"] == 0, "purchase or targeting mismatch")
+        return dict(targets=3, recycled_hits=facts["signal_pooled"], rounds_used=rounds - facts["ammo"]["units"])
+    if case == "workshop":
+        price = variant["upgrade"]
+        bars = price["bars"]
+        require(facts["blade"]["container"] == "bag" and facts["ward"]["container"] == "tray"
+                and facts["ward"]["cost"] == 4 and facts["ward"]["count"] == 1
+                and facts["lot"]["count"] == 5 - bars and facts["blade"]["quality"] == price["level"]
+                and facts["stack_1"]["count"] == bars and facts["stack_1"]["cost"] == 17 * bars // 5
+                and facts["lot"]["cost"] + facts["stack_1"]["cost"] == 17
+                and facts["gold"] == price["gold"] and facts["claim"]["status"] == "refunded"
+                and facts["moved"]["status"] == "forfeited" and facts["moved"]["reason"] == "target_changed"
+                and "draw" not in facts["moved"], "portable custody or fee mismatch")
+        return dict(gold_returned=facts["gold"], fee_units_returned=facts["stack_1"]["count"], protection_cost=facts["ward"]["cost"],
+                    moved_target_rolled="draw" in facts["moved"])
+    if case == "extraction":
+        live, copy = facts["live"], facts["copy"]
+        require(live["inventory"] == 6 and copy["inventory"] == 2 and live["day"] == 1 and copy["day"] == 0
+                and live["owner"] != copy["owner"] and live["cargo"] == "claimable"
+                and copy["cargo"] == "forfeited", "save-copy custody or handoff mismatch")
+        return dict(live=live["inventory"], save_copy=copy["inventory"], handoff=live["owner"] != copy["owner"])
+    if case == "settlement":
+        commission = variant["initial"]["commission"]
+        require(facts["sales"] == 1 and facts["debt"] == 7 and facts["paid"] == 15 + commission
+                and facts["income"] == 90 - commission and facts["vouchers"] == 3
+                and facts["repeat_pending"] is True and facts["buyer_funds"] == 0
+                and facts["delivered"] == 1 and facts["prior_claim"] == "voucher" and facts["receipt"] == "sale_once",
+                "payroll, recount or repeat mismatch")
+        return {k: facts[k] for k in ("sales", "debt", "paid", "income", "vouchers", "repeat_pending")}
+    require(case == "relocation", "unknown journey")
+    end = facts["production"]
+    require(facts["shipments"] == 1 and facts["inventory"] == 4 and end["balance"] == 11
+            and end["applied"] == end["admitted"] == 2 and end["credited"] == 4
+            and not end.get("pending") and not end.get("closed"), "relocated machine custody mismatch")
+    return dict(shipments=facts["shipments"], delivered=facts["inventory"], retained=end["balance"])
+
+
+def canonical(value):
+    # Python considers True and 1 equal. Compare JSON types as well as values.
+    return json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":")).encode()
+
+
+def ordered_trace(control):
+    # Archive only protocol labels and relative ordinals. Never publish payloads,
+    # issuer identities, inputs, world IDs, private reasons or imported rows.
+    issuers, branches = {}, {}
+    cursor, timeline = 0, []
+    for row in control["receipts"]:
+        issuer = issuers.setdefault(row["issuer"], len(issuers))
+        branch = row.get("branch", row.get("scope"))
+        ledger = branches.setdefault(branch, len(branches))
+        end = cursor + row["events"]
+        names = [e["event"] for e in control["events"][cursor:end]]
+        require(all(re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name) for name in names), "invalid event name")
+        timeline.append([row["at"], ledger, issuer, row["revision"], row["accepted"], names])
+        cursor = end
+    return timeline
+
+
+def paired_variant(case, variant):
+    control, interrupted = variant["control"], variant["interrupted"]
+    checks = variant["checks"]
+    require(all(checks.get(k) is True for k in ("retry", "reopen", "late_observer", "missing_provider"))
+            and all(v is True for v in checks.values()), case + " missing interruption evidence")
+    require(canonical(control) == canonical(interrupted), case + " ordered histories differ")
+    require(all(variant.get(k, control.get(k)) for k in ("version", "initial", "random")),
+            case + " missing replay metadata")
+    events, receipts, facts = (control[k] for k in ("events", "receipts", "facts"))
+    require(isinstance(events, list) and events and isinstance(receipts, list) and receipts
+            and isinstance(facts, dict) and facts, case + " empty comparison")
+    require(all(isinstance(row, dict) and row.get("request") and type(row.get("at")) is int and row["at"] >= 0
+                and type(row.get("revision")) is int and row["revision"] >= 0 and type(row.get("accepted")) is bool
+                and row["accepted"] == (row.get("reason") == "") and "output" in row for row in receipts),
+            case + " invalid receipt")
+    require(all(isinstance(row, dict) and row.get("event") and type(row.get("at")) is int and row["at"] >= 0
+                and type(row.get("seq")) is int and row["seq"] > 0 for row in events), case + " invalid event")
+    # Scopes and save branches have independent revisions. Never impose a global sequence on them.
+    cursor = 0
+    requests = set()
+    for receipt in receipts:
+        count = receipt["events"]
+        require(type(count) is int and 0 <= count <= len(events) - cursor and (receipt["accepted"] or not count),
+                case + " inconsistent event count")
+        key = (receipt.get("branch"), receipt.get("scope"), receipt["issuer"], receipt["request"])
+        require(key not in requests and receipt["input"], case + " duplicate or missing intent")
+        requests.add(key)
+        for event in events[cursor:cursor + count]:
+            require(event["at"] == receipt["at"] and event.get("journey_request", key[-1]) == key[-1]
+                    and event.get("journey_branch", key[0]) == key[0], case + " event attributed to wrong receipt")
+        cursor += count
+    require(cursor == len(events), case + " missing receipt")
+    if case == "settlement":
+        require([e["seq"] for e in events] == list(range(1, len(events) + 1)), "sale event order")
+    return dict(events=len(events), receipts=len(receipts), refusals=sum(not r["accepted"] for r in receipts),
+                timeline=ordered_trace(control), control_sha256=sha256(canonical(control)).hexdigest(),
+                interrupted_sha256=sha256(canonical(interrupted)).hexdigest(),
+                outcome=paired_outcome(case, variant, facts))
+
+
+def paired(report, prefix):
+    rows = report["tests"]
+    require(report["succeeded"] == len(rows) == len({row["fullTestPath"] for row in rows})
+            and all(report[k] == 0 for k in ("failed", "succeededWithWarnings", "notRun", "inProcess"))
+            and all(row["state"] == "Success" and not row["errors"] and not row["warnings"] for row in rows),
+            "incomplete or duplicate automation result")
+    by_path = {row["fullTestPath"]: row for row in rows}
+    result = {}
+    for number, (case, path) in enumerate(PAIRED_TESTS.items(), 1):
+        test = by_path.get(PREFIX + path)
+        require(test is not None, case + " test missing")
+        raw = Path(f"{prefix}.{number}.json").read_bytes()
+        messages = [e["event"]["message"] for e in test["entries"]]
+        marker = f"ESGJourney{number} public=1 private=1 crc32={zlib.crc32(raw):08x}"
+        require([s for s in messages if s.startswith("ESGJourney")] == [marker]
+                and not any(re.search(r"(?i)skipped |requires |supply -esg|fixture unavailable", m) for m in messages),
+                case + " unmatched report or skipped input")
+        data = decode(raw)
+        require(set(data) == {"public", "private"} and data["public"] != data["private"],
+                case + " expected two distinct inputs")
+        result[case] = {key: paired_variant(case, data[key]) for key in ("public", "private")}
+    return dict(format=2, runtime_pairs="verified", cases=len(result), variants=2 * len(result),
+                timeline_columns=["at_ms", "ledger", "issuer", "revision", "accepted", "ordered_events"],
+                histories=4 * len(result), journeys=result, release_ready=False,
+                scope="One-machine Unreal runtime. Private catalog adapters and public examples. "
+                      "Platform networking, live project maps, editor geometry and production approval remain separate.")
+
+
+def prepare(root, catalog, plan):
+    """Use the owning converters. No extraction path is part of a distributed test."""
+    tools = Path(__file__).resolve().parent
+    root = root.resolve()
+    source = catalog.resolve(strict=True)
+    document = plan.resolve(strict=True)
+    require(source.is_dir() and document.is_file() and not root.is_relative_to(tools.parent)
+            and not root.is_relative_to(source), "use a private scratch directory outside plugin and catalog")
+    root.mkdir(parents=True, exist_ok=True)
+    require(not any(root.iterdir()), "use an empty directory for journey inputs")
+    for tool, output in (("convert_progression", "Atlas"), ("convert_actions", "Actions"),
+                         ("convert_workshop", "Workshop"), ("narrative_fixture", "Narrative"),
+                         ("convert_loot", "Loot"), ("world_fixture", "World")):
+        args = [sys.executable, "-B", str(tools / (tool + ".py")), str(source)]
+        if tool == "convert_loot":
+            args.append(str(document))
+        status = subprocess.run([*args, str(root / (output + ".json"))],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        require(status.returncode == 0, "could not prepare " + output + ". Run " + tool + ".py privately for details")
+    with (root / "Inventory.json").open("x", encoding="utf-8") as stream:
+        json.dump(inventory.fixture(source), stream, allow_nan=False, separators=(",", ":"))
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path, help="Disposable acceptance directory")
-    cli.add_argument("--catalog", type=Path, required=True, help="Trusted SQL/Database directory")
+    cli.add_argument("--catalog", type=Path, help="Trusted SQL/Database directory for the component checks")
+    cli.add_argument("--prepare", type=Path, metavar="PLAN.html", help="Extract the seven private inputs into an empty root")
+    cli.add_argument("--paired", type=Path, metavar="PREFIX", help="Check all five native pairs from an ESGJourneyTrace prefix")
+    cli.add_argument("--reference", type=Path, help="Compare all paired outcomes and trace digests with a saved reference")
     cli.add_argument("--out", type=Path, help="Create a new sanitized JSON file outside source control")
     for name, default in DEFAULTS.items():
         cli.add_argument("--" + name.replace("_", "-"), type=Path, default=Path(default), help=f"Default {default}")
     args = cli.parse_args()
     try:
+        if args.prepare:
+            if not args.catalog or args.paired or args.out or args.reference:
+                cli.error("--prepare needs --catalog and cannot verify an existing run")
+            prepare(args.root, args.catalog, args.prepare)
+            print("Prepared seven private journey inputs.")
+            return
         paths = {name: args.root / getattr(args, name) for name in DEFAULTS}
-        result = verify(paths, args.catalog)
+        if args.paired:
+            result = paired(read(paths["report"]), args.root / args.paired)
+            if args.reference:
+                require(canonical(result) == canonical(read(args.reference)), "paired reference differs")
+        else:
+            if args.reference:
+                cli.error("--reference requires --paired")
+            if not args.catalog:
+                cli.error("component checks require --catalog")
+            result = verify(paths, args.catalog)
         body = json.dumps(result, indent=2, allow_nan=False) + "\n"
         if args.out:
             with args.out.open("x", encoding="utf-8") as output:
                 output.write(body)
-            print("Verified the evidence for five partial journeys. See the remaining gaps in the output.")
+            if args.paired:
+                print("Verified all five paired runtime journeys across ten variants and twenty histories.")
+            else:
+                print("Verified the evidence for five partial journeys. See the remaining gaps in the output.")
         else:
             print(body, end="")
     except EvidenceError as error:

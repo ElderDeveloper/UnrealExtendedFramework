@@ -48,6 +48,9 @@ struct EXTENDEDSQLRULES_API FESGResult
 
 namespace ESG
 {
+	/** One validated whole-pool change. Rules assigns sequence numbers in submission order. */
+	using FPoolEvent = TFunctionRef<void(const FString& Owner, const FString& Field, const FString& Source,
+		int64 BeforeUnits, int64 AfterUnits)>;
 	/** Provider-specific batch projection. Both functions are native and pure. A false
 	 * preparation selects the normal evaluator, including its durable refusal semantics.
 	 * The projection may only prepare changes to its own records. Rules fences the scope,
@@ -55,8 +58,8 @@ namespace ESG
 	struct FFrameProjection
 	{
 		const TCHAR* (*Select)() = nullptr;
-		bool (*Prepare)(const FJsonObject& Plan, const FESQLResult& Read, FESGContext& Context,
-			FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan) = nullptr;
+		bool (*Prepare)(const FString& Input, const FESQLResult& Read, FESGContext& Context,
+			FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan, FPoolEvent Emit) = nullptr;
 	};
 	EXTENDEDSQLRULES_API void SetAttributeFrameProjection(FFrameProjection Projection);
 	/** Inspect all headers and programs before decoding fields. Name every owner the worker

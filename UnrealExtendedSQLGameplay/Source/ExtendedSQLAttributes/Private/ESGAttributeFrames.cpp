@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
+#include "Serialization/JsonReader.h"
 
 namespace ESGAttributes::Frames
 {
@@ -42,80 +43,112 @@ namespace ESGAttributes::Frames
 		        AND json_extract(v.body,'$.maximum')=json_extract(v.body,'$.limit'))))SQL");
 	}
 
-	static bool Prepare(const FJsonObject& Plan, const FESQLResult& Read, FESGContext& C,
-		FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan)
+	// Consume the bounded plan with the same engine reader as Decode. A projected
+	// hit needs no mutable step object. Any unrecognised shape, type, duplicate,
+	// or incomplete token stream falls back to the full evaluator.
+	struct FHit
 	{
-		const auto& Steps=Arr(Plan,TEXT("steps"));
-		if (Plan.Values.Num()!=2 || !Str(Plan,TEXT("do")).Equals(TEXT("attribute_settle"),ESearchCase::CaseSensitive) ||
-			Steps.Num()+1!=Read.Rows.Num() || Steps.IsEmpty() || Steps.Num()>128) return false;
-		CanonicalPlan.Reset(Steps.Num()*106);
+		int64 Delta=0;
+		FString Source;
+		bool HasGeneration=false, HasRevision=false, HasOp=false, HasSource=false;
+
+		bool Read(TJsonReader<>& Reader,const FString& Owner,const FString& Field,int64 Generation,int64 Revision)
+		{
+			EJsonNotation Token;
+			if (!Reader.ReadNext(Token) || Token!=EJsonNotation::ObjectStart) return false;
+			bool HasAction=false, HasOwner=false, HasField=false, HasAmount=false;
+			while (Reader.ReadNext(Token))
+			{
+				if (Token==EJsonNotation::ObjectEnd) return HasAction && HasOwner && HasField && HasAmount;
+				const FStringView Key(Reader.GetIdentifier());
+				if (Token==EJsonNotation::String)
+				{
+					const FStringView Value(Reader.GetValueAsString());
+					if (Key.Equals(TEXT("do"),ESearchCase::CaseSensitive) && !HasAction && Value.Equals(TEXT("attribute_change"),ESearchCase::CaseSensitive)) HasAction=true;
+					else if (Key.Equals(TEXT("owner"),ESearchCase::CaseSensitive) && !HasOwner && Value.Equals(FStringView(Owner),ESearchCase::CaseSensitive)) HasOwner=true;
+					else if (Key.Equals(TEXT("attribute"),ESearchCase::CaseSensitive) && !HasField && Value.Equals(FStringView(Field),ESearchCase::CaseSensitive)) HasField=true;
+					else if (Key.Equals(TEXT("op"),ESearchCase::CaseSensitive) && !HasOp && Value.Equals(TEXT("add"),ESearchCase::CaseSensitive)) HasOp=true;
+					else if (Key.Equals(TEXT("source"),ESearchCase::CaseSensitive) && !HasSource && !Value.IsEmpty())
+					{
+						Source=Reader.GetValueAsString();
+						HasSource=true;
+					}
+					else return false;
+				}
+				else if (Token==EJsonNotation::Number)
+				{
+					const double Value=Reader.GetValueAsNumber();
+					if (Key.Equals(TEXT("generation"),ESearchCase::CaseSensitive) && !HasGeneration && Value==double(Generation)) HasGeneration=true;
+					else if (Key.Equals(TEXT("owner_revision"),ESearchCase::CaseSensitive) && !HasRevision && Value==double(Revision)) HasRevision=true;
+					else if (Key.Equals(TEXT("amount"),ESearchCase::CaseSensitive) && !HasAmount && Value>=MIN_int32 && Value<=MAX_int32 &&
+						Value!=0 && Value==double(int64(Value)))
+					{
+						Delta=int64(Value);
+						HasAmount=true;
+					}
+					else return false;
+				}
+				else return false;
+			}
+			return false;
+		}
+	};
+
+	static bool Prepare(const FString& Input, const FESQLResult& Read, FESGContext& C,
+		FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan, FPoolEvent Emit)
+	{
+		const int32 Count=Read.Rows.Num()-1;
+		if (Count<1 || Count>128) return false;
+		auto Reader=TJsonReaderFactory<>::Create(Input);
+		EJsonNotation Token;
+		auto Action=[&]()
+		{
+			return Token==EJsonNotation::String && FStringView(Reader->GetIdentifier()).Equals(TEXT("do"),ESearchCase::CaseSensitive) &&
+				FStringView(Reader->GetValueAsString()).Equals(TEXT("attribute_settle"),ESearchCase::CaseSensitive);
+		};
+		if (!Reader->ReadNext(Token) || Token!=EJsonNotation::ObjectStart || !Reader->ReadNext(Token)) return false;
+		const bool StepsFirst=Token==EJsonNotation::ArrayStart;
+		if (!StepsFirst && (!Action() || !Reader->ReadNext(Token))) return false;
+		if (Token!=EJsonNotation::ArrayStart || !FStringView(Reader->GetIdentifier()).Equals(TEXT("steps"),ESearchCase::CaseSensitive)) return false;
+		CanonicalPlan.Reset(Count*106);
 		CanonicalPlan+=TEXT(R"({"do":"attribute_settle","steps":[)");
 		// The immutable SQL rows outlive this temporary set.
 		TSet<FStringView> Seen;
-		Seen.Reserve(Steps.Num());
-		FString Rows, Owners;
-		// For identical pool changes bind the values once. The owner map still
-		// carries every individual generation and revision for the second guard.
-		struct FPoolChange
-		{
-			FStringView Field;
-			int64 Before, After, Low, Span, Revision;
-			bool operator==(const FPoolChange&) const = default;
-		};
-		TOptional<FPoolChange> Common;
-		Rows.Reserve(Steps.Num()*64);
-		Owners.Reserve(Steps.Num()*32);
-		Rows+=TEXT("{");
-		Owners+=TEXT("{");
-		C.Events.Reserve(Steps.Num());
-		for (int32 I=0; I<Steps.Num(); ++I)
+		Seen.Reserve(Count);
+		// SQL rows live until the worker returns. Keep only the new units until we
+		// know whether we need individual deltas or a shared set of parameters.
+		TArray<int64,TInlineAllocator<128>> NewUnits;
+		const auto& First=Read.Rows[1];
+		bool bSamePool=Count>1;
+		bool bSameRevision=Count>1;
+		for (int32 I=0; I<Count; ++I)
 		{
 			const auto& Row=Read.Rows[I+1];
 			if (Row.Num()!=12 || Row[0].Type!=EESQLType::Integer || Row[0].IntegerValue!=I ||
-				Row[1].Type!=EESQLType::Text || Row[2].Type!=EESQLType::Text ||
-				!Steps[I] || Steps[I]->Type!=EJson::Object) return false;
-			const auto& Step=*Steps[I]->AsObject();
-			if (!Str(Step,TEXT("do")).Equals(TEXT("attribute_change"),ESearchCase::CaseSensitive) ||
-				(Step.HasField(TEXT("op")) && !Str(Step,TEXT("op")).Equals(TEXT("add"),ESearchCase::CaseSensitive))) return false;
-			const bool HasGeneration=Step.HasField(TEXT("generation")), HasRevision=Step.HasField(TEXT("owner_revision"));
-			const bool HasOp=Step.HasField(TEXT("op")), HasSource=Step.HasField(TEXT("source"));
-			if (Step.Values.Num()!=4+HasGeneration+HasRevision+HasSource+HasOp) return false;
+				Row[1].Type!=EESQLType::Text || Row[2].Type!=EESQLType::Text) return false;
 			const FString& Owner=Row[1].TextValue;
 			const FString& Field=Row[2].TextValue;
-			const FString Source=Str(Step,TEXT("source"));
-			if (!Id(Owner) || !Id(Field) || Owner!=Str(Step,TEXT("owner")) ||
-				Field!=Str(Step,TEXT("attribute")) || (HasSource && !Id(Source))) return false;
 			bool Duplicate=false;
 			Seen.Add(FStringView(Owner),&Duplicate);
 			if (Duplicate) return false;
 			for (int32 J=3; J<=8; ++J) if (Row[J].Type!=EESQLType::Integer) return false;
 			const int64 Generation=Row[3].IntegerValue, Revision=Row[4].IntegerValue, Changed=Row[5].IntegerValue;
 			const int64 Before=Row[6].IntegerValue, Low=Row[7].IntegerValue, High=Row[8].IntegerValue;
-			const int64 Delta=Int(Step,TEXT("amount"));
+			FHit Hit;
 			if (Generation<1 || Generation>9007199254740991LL || Revision<1 || Changed<1 || Revision>=9007199254740991LL || Changed>=9007199254740991LL ||
-				Low<MIN_int32 || High>MAX_int32 || Before<Low || Before>High || Delta==0 || Delta<MIN_int32 || Delta>MAX_int32 ||
-				(HasGeneration && Int(Step,TEXT("generation"),-1)!=Generation) ||
-				(HasRevision && Int(Step,TEXT("owner_revision"),-1)!=Revision)) return false;
+				Low<MIN_int32 || High>MAX_int32 || Before<Low || Before>High || !Hit.Read(*Reader,Owner,Field,Generation,Revision)) return false;
+			const int64 Delta=Hit.Delta;
+			const auto& Source=Hit.Source;
 			const int64 After=Before+Delta;
 			// Hitting a bound can produce extra events and must use the full ordered settlement.
 			if (After<=Low || After>=High) return false;
-			const FPoolChange Change{FStringView(Field),Before,After,Low,High-Low,Changed};
-			if (I==0) Common=Change;
-			else if (Common.IsSet() && !(Common.GetValue()==Change)) Common.Reset();
-			auto Event=MakeShared<FJsonObject>();
-			Event->Values.Reserve(9);
-			Event->SetStringField(TEXT("owner"),Owner);
-			Event->SetStringField(TEXT("attribute"),Field);
-			Event->SetStringField(TEXT("source"),Source);
-			Event->SetNumberField(TEXT("before"),Before);
-			Event->SetNumberField(TEXT("after"),After);
-			C.EmitOwned(TEXT("attribute_changed"),MoveTemp(Event));
-			if (I)
-			{
-				Rows+=TEXT(",");
-				Owners+=TEXT(",");
-				CanonicalPlan+=TEXT(",");
-			}
+			NewUnits.Add(After);
+			bSameRevision &= Revision==First[4].IntegerValue;
+			bSamePool = bSamePool && Field==First[2].TextValue && Before==First[6].IntegerValue &&
+				After==NewUnits[0] && Low==First[7].IntegerValue && High==First[8].IntegerValue && Changed==First[5].IntegerValue;
+			Emit(Owner,Field,Source,Before,After);
+			if (!C.Error.IsEmpty()) return false;
+			if (I) CanonicalPlan+=TEXT(",");
 			// Match Json(Plan) exactly, including the distinction between implicit
 			// and explicit defaults. Every string here has passed the flat id check.
 			CanonicalPlan+=TEXT("{\"amount\":");
@@ -123,48 +156,28 @@ namespace ESGAttributes::Frames
 			CanonicalPlan+=TEXT(",\"attribute\":\"");
 			CanonicalPlan+=Field;
 			CanonicalPlan+=TEXT("\",\"do\":\"attribute_change\"");
-			if (HasGeneration)
+			if (Hit.HasGeneration)
 			{
 				CanonicalPlan+=TEXT(",\"generation\":");
 				AppendInteger(CanonicalPlan,Generation);
 			}
-			if (HasOp) CanonicalPlan+=TEXT(R"(,"op":"add")");
+			if (Hit.HasOp) CanonicalPlan+=TEXT(R"(,"op":"add")");
 			CanonicalPlan+=TEXT(",\"owner\":\"");
 			CanonicalPlan+=Owner;
 			CanonicalPlan.AppendChar(TEXT('"'));
-			if (HasRevision)
+			if (Hit.HasRevision)
 			{
 				CanonicalPlan+=TEXT(",\"owner_revision\":");
 				AppendInteger(CanonicalPlan,Revision);
 			}
-			if (HasSource)
+			if (Hit.HasSource)
 			{
 				CanonicalPlan+=TEXT(",\"source\":\"");
 				CanonicalPlan+=Source;
 				CanonicalPlan.AppendChar(TEXT('"'));
 			}
 			CanonicalPlan.AppendChar(TEXT('}'));
-			// One operation per owner. Each update also checks the exact revision
-			// read here. A mismatch in either statement aborts the entire batch.
-			Rows.AppendChar(TEXT('"'));
-			Rows+=Owner;
-			Rows+=TEXT("\":[\"");
-			Rows+=Field;
-			Rows.AppendChar(TEXT('"'));
-			for (const int64 N : {Before,After,Low,High-Low,Changed})
-			{
-				Rows.AppendChar(TEXT(','));
-				AppendInteger(Rows,N);
-			}
-			Rows.AppendChar(TEXT(']'));
-			Owners.AppendChar(TEXT('"'));
-			Owners+=Owner;
-			Owners+=TEXT("\":[");
-			AppendInteger(Owners,Generation);
-			Owners.AppendChar(TEXT(','));
-			AppendInteger(Owners,Revision);
-			Owners.AppendChar(TEXT(']'));
-			if (I+1==Steps.Num())
+			if (I+1==Count)
 			{
 				TSharedPtr<FJsonObject> D;
 				if (!Decode(Row[9].TextValue,D)) return false;
@@ -177,26 +190,73 @@ namespace ESGAttributes::Frames
 				C.Output=D.ToSharedRef();
 			}
 		}
-		Rows+=TEXT("}");
-		Owners+=TEXT("}");
+		if (!Reader->ReadNext(Token) || Token!=EJsonNotation::ArrayEnd ||
+			(StepsFirst && (!Reader->ReadNext(Token) || !Action())) ||
+			!Reader->ReadNext(Token) || Token!=EJsonNotation::ObjectEnd ||
+			Reader->ReadNext(Token) || !Reader->GetErrorMessage().IsEmpty()) return false;
 		CanonicalPlan+=TEXT("]}");
+		FString Rows,Owners;
+		Owners.Reserve(Count*32);
+		if (!bSamePool) Rows.Reserve(Count*64);
+		// A scalar generation is sufficient for equal owner revisions. Avoid
+		// building and decoding a JSON array for each owner in that case.
+		for (int32 I=0; I<Count; ++I)
+		{
+			const auto& Row=Read.Rows[I+1];
+			const FString& Owner=Row[1].TextValue;
+			Owners+=I ? TEXT(",\"") : TEXT("{\"");
+			Owners+=Owner;
+			Owners+=bSameRevision ? TEXT("\":") : TEXT("\":[");
+			AppendInteger(Owners,Row[3].IntegerValue);
+			if (!bSameRevision)
+			{
+				Owners.AppendChar(TEXT(','));
+				AppendInteger(Owners,Row[4].IntegerValue);
+				Owners.AppendChar(TEXT(']'));
+			}
+			if (!bSamePool)
+			{
+				Rows+=I ? TEXT(",\"") : TEXT("{\"");
+				Rows+=Owner;
+				Rows+=TEXT("\":[\"");
+				Rows+=Row[2].TextValue;
+				Rows.AppendChar(TEXT('"'));
+				for (const int64 N : {Row[6].IntegerValue,NewUnits[I],Row[7].IntegerValue,
+					Row[8].IntegerValue-Row[7].IntegerValue,Row[5].IntegerValue})
+				{
+					Rows.AppendChar(TEXT(','));
+					AppendInteger(Rows,N);
+				}
+				Rows.AppendChar(TEXT(']'));
+			}
+		}
+		Owners.AppendChar(TEXT('}'));
 		OwnerWrite.Parameters.Add(TEXT("owners"),FESQLValue::Text(MoveTemp(Owners)));
 		// LIMIT prevents flattening. Unary + removes the affinity of json_each.key
 		// without converting its value, allowing both joins to seek the full PK.
-		OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=a.changes+1
-			FROM (SELECT +key AS who,json_extract(value,'$[0]') AS gen,json_extract(value,'$[1]') AS rev
-				FROM json_each(:owners) LIMIT 129 OFFSET 0) AS d
-			WHERE a.scope=:scope AND a.owner=d.who AND a.generation=d.gen AND a.changes=d.rev)SQL");
-		if (Common.IsSet() && Steps.Num()>1)
+		if (bSameRevision)
 		{
-			const FPoolChange& D=Common.GetValue();
+			OwnerWrite.Parameters.Add(TEXT("owner_rev"),FESQLValue::Integer(First[4].IntegerValue));
+			OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=a.changes+1
+				FROM (SELECT +key AS who,value AS gen FROM json_each(:owners) LIMIT 129 OFFSET 0) AS d
+				WHERE a.scope=:scope AND a.owner=d.who AND a.generation=d.gen AND a.changes=:owner_rev)SQL");
+		}
+		else
+		{
+			OwnerWrite.Sql=TEXT(R"SQL(UPDATE attribute_owner AS a SET changes=a.changes+1
+				FROM (SELECT +key AS who,json_extract(value,'$[0]') AS gen,json_extract(value,'$[1]') AS rev
+					FROM json_each(:owners) LIMIT 129 OFFSET 0) AS d
+				WHERE a.scope=:scope AND a.owner=d.who AND a.generation=d.gen AND a.changes=d.rev)SQL");
+		}
+		if (bSamePool)
+		{
 			Write.Parameters.Add(TEXT("owners"),OwnerWrite.Parameters.FindChecked(TEXT("owners")));
-			Write.Parameters.Add(TEXT("f"),FESQLValue::Text(FString(D.Field)));
-			Write.Parameters.Add(TEXT("n"),FESQLValue::Integer(D.After));
-			Write.Parameters.Add(TEXT("low"),FESQLValue::Integer(D.Low));
-			Write.Parameters.Add(TEXT("span"),FESQLValue::Integer(D.Span));
-			Write.Parameters.Add(TEXT("rev"),FESQLValue::Integer(D.Revision));
-			Write.Parameters.Add(TEXT("prior"),FESQLValue::Integer(D.Before));
+			Write.Parameters.Add(TEXT("f"),First[2]);
+			Write.Parameters.Add(TEXT("n"),FESQLValue::Integer(NewUnits[0]));
+			Write.Parameters.Add(TEXT("low"),First[7]);
+			Write.Parameters.Add(TEXT("span"),FESQLValue::Integer(First[8].IntegerValue-First[7].IntegerValue));
+			Write.Parameters.Add(TEXT("rev"),First[5]);
+			Write.Parameters.Add(TEXT("prior"),First[6]);
 			Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
 				SET amount=:n,rounded=:n,units=:n,changes=changes+1,share=1.0*(:n-:low)/:span
 				WHERE scope=:scope AND owner IN (SELECT +key FROM json_each(:owners))
@@ -204,6 +264,7 @@ namespace ESGAttributes::Frames
 		}
 		else
 		{
+			Rows.AppendChar(TEXT('}'));
 			Write.Parameters.Add(TEXT("deltas"),FESQLValue::Text(MoveTemp(Rows)));
 			Write.Sql=TEXT(R"SQL(UPDATE attribute_value AS v
 				SET amount=d.n,rounded=d.n,units=d.n,changes=v.changes+1,share=1.0*(d.n-d.low)/d.span

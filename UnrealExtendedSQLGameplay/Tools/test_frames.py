@@ -80,8 +80,8 @@ class FrameStatements(unittest.TestCase):
 
     def setUp(self):
         header, = embedded("ExtendedSQLRules/Private/ESGFrame.inl")
-        projection, self.owners, self.common, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
-        self.query = header + projection + " ORDER BY 1"
+        projection, self.shared_revision, self.owners, self.common, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
+        self.query = header + projection
         db = self.db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.executescript("".join(gameplay.schema().values()))
@@ -128,6 +128,31 @@ class FrameStatements(unittest.TestCase):
         self.db.execute("UPDATE attribute_value SET changes=9 WHERE scope='arena' AND owner='wolf_9'")
         self.assertEqual(run(self.common), run(self.values))
         self.assertEqual(run(self.common)[0], [98, 99])
+
+    def test_shared_owner_revision_preserves_the_generation_fence(self):
+        owners = json.loads(self.params["owners"])
+        compact = dict(self.params, owner_rev=3, owners=json.dumps({k: v[0] for k, v in owners.items()}))
+        db = self.db
+        plan = " ".join(r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + self.shared_revision, compact))
+        self.assertIn("SEARCH a USING PRIMARY KEY (scope=? AND owner=?)", plan)
+
+        def run(sql, args):
+            db.execute("SAVEPOINT compare")
+            try:
+                count = db.execute(sql, args).rowcount
+                return count, db.execute("SELECT * FROM attribute_owner ORDER BY scope,owner").fetchall()
+            finally:
+                db.execute("ROLLBACK TO compare")
+                db.execute("RELEASE compare")
+
+        for n in (100, 99, 98):
+            if n == 99:
+                db.execute("UPDATE attribute_owner SET generation=998 WHERE scope='arena' AND owner='wolf_0'")
+            if n == 98:
+                db.execute("UPDATE attribute_owner SET changes=4 WHERE scope='arena' AND owner='wolf_3'")
+            result = run(self.shared_revision, compact)
+            self.assertEqual(result[0], n)
+            self.assertEqual(result, run(self.owners, self.params))
 
     def test_indexed_owners_and_eligibility(self):
         db, params = self.db, self.params

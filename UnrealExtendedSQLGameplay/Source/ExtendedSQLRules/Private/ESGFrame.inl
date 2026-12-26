@@ -112,7 +112,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 	FESQLStatement Q;
 	Q.Parameters = Keys(R);
 	Q.Parameters.Add(TEXT("plan"),FESQLValue::Text(R.Input));
-	Q.Sql = TEXT(R"SQL(WITH active AS (
+	Q.Sql = TEXT(R"SQL(WITH active AS MATERIALIZED (
  SELECT s.revision,s.clock_ms FROM rule_scope s
  WHERE s.scope=:scope AND NOT EXISTS(
  SELECT 1 FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request)
@@ -136,7 +136,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  FROM active CROSS JOIN budget LEFT JOIN rule_state r ON r.scope=:scope AND r.module='rules'
  UNION ALL )SQL");
 	Q.Sql += Projection.Select();
-	Q.Sql += TEXT(" ORDER BY 1");
+	// Consume the natural json_each order without a temporary sort. Preparation
+	// checks the header and every index. Any different order uses the full plan.
 	auto Draft = MakeShared<FFrameDraft>();
 	auto Prepare = [Self=AsShared(), Draft, Limits, Projection, Epoch=ProjectionGeneration](const FESQLResult& Data)
 	{
@@ -164,18 +165,53 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		if (Trimmed < 0 || Seq < Trimmed || Seq > 9007199254740991LL-Count || Seq-Trimmed > 512 ||
 			Seq-Trimmed!=Head[7].IntegerValue ||
 			(Seq>Trimmed && (Head[8].IntegerValue!=Trimmed+1 || Head[9].IntegerValue!=Seq))) return;
-		if (!Decode(Request.Input,Self->Input))
-		{
-			Self->Input.Reset();
-			return;
-		}
 		FESGContext C;
 		C.Scope=Request.Scope;
 		C.Issuer=Request.Issuer;
 		C.Now=Request.Now;
 		FESQLStatement Write, OwnerWrite;
 		FString Plan;
-		if (!Projection.Prepare(*Self->Input,Data,C,Write,OwnerWrite,Plan) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		// Keep the host event and its canonical SQL payload in lockstep. Re-reading
+		// nine JSON fields for each hit would copy their keys and string values.
+		C.Events.Reserve(Count);
+		FString Events;
+		Events.Reserve(Count*180);
+		Events+=TEXT("[");
+		FString Prefix = TEXT("{\"actor\":\"") + Request.Issuer + TEXT("\",\"after\":");
+		FString StampField = TEXT(",\"at\":");
+		AppendInteger(StampField,Request.Now);
+		StampField += TEXT(",\"attribute\":\"");
+		auto Emit=[&](const FString& Owner,const FString& Field,const FString& Source,int64 BeforeUnits,int64 AfterUnits)
+		{
+			// Only flat SQL names may be appended without escaping.
+			if (!Id(Owner) || !Id(Field) || (!Source.IsEmpty() && !Id(Source))) { C.Fail(TEXT("invalid_event")); return; }
+			const int64 NextSeq=Seq+C.Events.Num()+1;
+			auto Event=MakeShared<FJsonObject>();
+			Event->Values.Reserve(9);
+			Event->SetStringField(TEXT("owner"),Owner);
+			Event->SetStringField(TEXT("attribute"),Field);
+			Event->SetStringField(TEXT("source"),Source);
+			Event->SetNumberField(TEXT("before"),BeforeUnits);
+			Event->SetNumberField(TEXT("after"),AfterUnits);
+			Event->SetNumberField(TEXT("seq"),NextSeq);
+			if (!C.Events.IsEmpty()) Events.AppendChar(TEXT(','));
+			C.EmitOwned(TEXT("attribute_changed"),MoveTemp(Event));
+			Events += Prefix;
+			AppendInteger(Events,AfterUnits);
+			Events += StampField;
+			Events += Field;
+			Events += TEXT("\",\"before\":");
+			AppendInteger(Events,BeforeUnits);
+			Events += TEXT(",\"event\":\"attribute_changed\",\"owner\":\"");
+			Events += Owner;
+			Events += TEXT("\",\"seq\":");
+			AppendInteger(Events,NextSeq);
+			Events += TEXT(",\"source\":\"");
+			Events += Source;
+			Events += TEXT("\"}");
+		};
+		if (!Projection.Prepare(Request.Input,Data,C,Write,OwnerWrite,Plan,Emit) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		Events.AppendChar(TEXT(']'));
 		auto& Result=Draft->Settlement;
 		Result.bAccepted=true;
 		Result.Output=Json(*C.Output);
@@ -186,39 +222,6 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Rules->SetNumberField(TEXT("seq"),Seq+Count);
 		Rules->SetNumberField(TEXT("trimmed"),Through);
 		const FString Header=Json(*Rules);
-		FString Events;
-		Events.Reserve(Count*180);
-		Events+=TEXT("[");
-		FString Prefix = TEXT("{\"actor\":\"") + Request.Issuer + TEXT("\",\"after\":");
-		FString StampField = TEXT(",\"at\":");
-		AppendInteger(StampField,Request.Now);
-		StampField += TEXT(",\"attribute\":\"");
-		for (int32 I=0; I<Count; ++I)
-		{
-			if (I) Events+=TEXT(",");
-			auto& Event=*Result.Events[I]->AsObject();
-			Event.SetNumberField(TEXT("seq"),Seq+I+1);
-			// The projection admits only bounded integral changes and flat SQL ids.
-			// Use the canonical field order for the same bytes as Json(Event).
-			const FString Source=Str(Event,TEXT("source"));
-			const FString Attribute=Str(Event,TEXT("attribute")), Owner=Str(Event,TEXT("owner"));
-			if ((!Source.IsEmpty() && !Id(Source)) || !Id(Owner) || !Id(Attribute) ||
-				Str(Event,TEXT("event"))!=TEXT("attribute_changed")) return;
-			Events += Prefix;
-			AppendInteger(Events,Int(Event,TEXT("after")));
-			Events += StampField;
-			Events += Attribute;
-			Events += TEXT("\",\"before\":");
-			AppendInteger(Events,Int(Event,TEXT("before")));
-			Events += TEXT(",\"event\":\"attribute_changed\",\"owner\":\"");
-			Events += Owner;
-			Events += TEXT("\",\"seq\":");
-			AppendInteger(Events,Seq+I+1);
-			Events += TEXT(",\"source\":\"");
-			Events += Source;
-			Events += TEXT("\"}");
-		}
-		Events+=TEXT("]");
 		if (FTCHARToUTF8(*Events).Length()>Limits.MaxValueBytes ||
 			FTCHARToUTF8(*Header).Length()>Limits.MaxValueBytes) return;
 		Self->Canonical=LexToString(Request.ExpectedRevision)+TEXT("/")+Plan;
