@@ -308,4 +308,80 @@ bool FESQLPolicyDependencyTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLParentAudienceTest, "UnrealExtendedSQL.Stress.ParentAudience",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLParentAudienceTest::RunTest(const FString&)
+{
+	const FString Schema = TEXT("CREATE TABLE bag(id TEXT PRIMARY KEY, owner TEXT) STRICT;")
+		TEXT("CREATE INDEX by_owner ON bag(owner); CREATE TABLE item(id TEXT PRIMARY KEY, bag_id TEXT, viewer TEXT, data TEXT) STRICT;")
+		TEXT("CREATE INDEX by_bag ON item(bag_id);");
+	const FString Bag = TEXT(R"({"table":"bag","version":1,"key":["id"],"columns":["id"],
+		"audience":{"kind":"owner","owner_column":"owner"},"column_audiences":{},"json_columns":[],"fields":[],"branch_limits":[]})");
+	const FString Item = TEXT(R"({"table":"item","version":2,"key":["id"],"columns":["id","viewer","data"],
+		"audience":{"kind":"same_as","table":"bag","column":"bag_id","rule":{"id":"assigned","version":2,"inputs":["viewer","id"]}},
+		"column_audiences":{"viewer":"server_only","data":"everyone"},"json_columns":["data"],"fields":[
+			{"column":"data","path":["title"],"type":"string","audience":"everyone"},
+			{"column":"data","path":["note"],"type":"string","audience":"server_only"}],"branch_limits":[]})");
+	int32 Calls = 0;
+	FESQLAudienceRule Assigned;
+	Assigned.Id = TEXT("assigned");
+	Assigned.Version = 2;
+	Assigned.Inputs = {TEXT("viewer"), TEXT("id")};
+	Assigned.Allows = [&Calls](const FESQLViewer& Who, TConstArrayView<FESQLValue> Values)
+	{
+		++Calls;
+		return Values.Num() == 2 && Values[0] == FESQLValue::Text(Who.Player) && Values[1] == FESQLValue::Text(TEXT("tool"));
+	};
+	FESQLPolicy Policy;
+	const auto Setup = Policy.Compile(Schema, {Item, Bag}, {Assigned});
+	if (!TestTrue(TEXT("Compile parent and predicate. ") + Setup.Message, Setup.IsSuccess())) return false;
+	TestTrue(TEXT("Private inputs stay off the guest"), !Policy.GuestSchema.Contains(TEXT("viewer")) &&
+		!Policy.GuestSchema.Contains(TEXT("bag_id")) && Policy.Columns.FindChecked(TEXT("item")).Num() == 2);
+	FESQLTableImage Bags, Items;
+	Bags.Table = TEXT("bag");
+	Bags.Columns = {TEXT("id"), TEXT("owner")};
+	Bags.Rows.Add({FESQLValue::Text(TEXT("pack")), FESQLValue::Text(TEXT("ada"))});
+	Items.Table = TEXT("item");
+	Items.Columns = {TEXT("id"), TEXT("bag_id"), TEXT("viewer"), TEXT("data")};
+	Items.Rows.Add({FESQLValue::Text(TEXT("tool")), FESQLValue::Text(TEXT("pack")), FESQLValue::Text(TEXT("ada")),
+		FESQLValue::Text(TEXT(R"({"title":"hammer","note":"private"})"))});
+	FESQLViewer Viewer;
+	Viewer.Player = TEXT("ada");
+	FESQLProjection Result;
+	const auto Project = [&](int32 Rows, int32 Predicates)
+	{
+		Calls = 0;
+		return Policy.Project({Bags, Items}, Viewer, Result).IsSuccess() && Result.Num() == Rows && Calls == Predicates;
+	};
+	TestTrue(TEXT("Both grants expose only the approved fields"), Project(2, 1) && Result[1].Shown == 3 &&
+		Result[1].Values[1] == FESQLValue::Text(TEXT(R"({"title":"hammer"})")));
+	Items.Rows[0][2] = FESQLValue::Text(TEXT("bo"));
+	TestTrue(TEXT("A visible parent cannot override a denied predicate"), Project(1, 1));
+	Viewer.Player = TEXT("bo");
+	TestTrue(TEXT("A hidden parent short circuits the predicate"), Project(0, 0));
+	Bags.Rows[0][1] = FESQLValue::Text(TEXT("bo"));
+	TestTrue(TEXT("Reassigned parent and child become visible together"), Project(2, 1));
+	Items.Rows[0][1] = FESQLValue::Null();
+	TestTrue(TEXT("A null parent never reaches the predicate"), Project(1, 0));
+	Items.Rows[0][1] = FESQLValue::Text(TEXT("missing"));
+	TestTrue(TEXT("An absent parent never reaches the predicate"), Project(1, 0));
+	FESQLPolicyIssue Issue;
+	TestTrue(TEXT("No fallback if a callback is missing"), !Policy.Compile(Schema, {Item, Bag}, {}, &Issue).IsSuccess() &&
+		Issue.Field == TEXT("audience.rule") && Policy.GuestSchema.IsEmpty());
+	TestFalse(TEXT("Duplicate registration"), Policy.Compile(Schema, {Item, Bag}, {Assigned, Assigned}).IsSuccess());
+	TestFalse(TEXT("Private parent"), Policy.Compile(Schema, {Item,
+		Bag.Replace(TEXT("\"kind\":\"owner\""), TEXT("\"kind\":\"server_only\""))}, {Assigned}).IsSuccess());
+	const auto Refuse = [&](const TCHAR* From, const TCHAR* To)
+	{
+		return !Policy.Compile(Schema, {Item.Replace(From, To), Bag}, {Assigned}).IsSuccess();
+	};
+	TestTrue(TEXT("Unknown restriction"), Refuse(TEXT("\"rule\":"), TEXT("\"extra\":true,\"rule\":")));
+	TestTrue(TEXT("Unknown predicate input"), Refuse(TEXT("\"inputs\":"), TEXT("\"extra\":true,\"inputs\":")));
+	TestTrue(TEXT("Stale version"), Refuse(TEXT("\"version\":2,\"inputs\""), TEXT("\"version\":1,\"inputs\"")));
+	TestTrue(TEXT("Reordered inputs"), Refuse(TEXT("[\"viewer\",\"id\"]"), TEXT("[\"id\",\"viewer\"]")));
+	TestTrue(TEXT("Parent owner grants are never inherited"), Refuse(TEXT("\"data\":\"everyone\""), TEXT("\"data\":\"owner\"")));
+	return true;
+}
+
 #endif

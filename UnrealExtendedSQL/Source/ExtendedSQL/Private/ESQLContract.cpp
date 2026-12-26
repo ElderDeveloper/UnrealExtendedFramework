@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "ESQLContract.h"
+#include "ESQLFunctionsInternal.h"
 #include "ESQLContractPins.h"
 
 #include "ESQLFormat.h"
@@ -155,6 +156,8 @@ FESQLResult FContract::Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthor
 		|| !Format::ReadLimit(Root, TEXT("version"), Version)
 		|| !StringField(Root, TEXT("mode"), Mode) || !(Mode.Equals(TEXT("read")) || Mode.Equals(TEXT("write"))))
 		return InvalidContract(TEXT("Expected a read or write contract with a positive version and a snake_case id."));
+	SchemaVersion = Version;
+	StringField(Root, TEXT("gameplay_source"), SourceRevision);
 	bWrite = Mode.Equals(TEXT("write"));
 	if (bWrite && !bAuthority)
 		return FESQLResult::Error(EESQLStatus::AccessDenied, TEXT("Commands require an authority session."));
@@ -170,6 +173,31 @@ FESQLResult FContract::Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthor
 		return InvalidContract(TEXT("Invalid parameter ids, names, types or defaults."));
 	FESQLResult Prepared = Execution::Describe(Db, Sql, bWrite, Limits, Statements);
 	if (!Prepared.IsSuccess()) return Prepared;
+	if (Statements.ContainsByPredicate([](const auto& L) { return L.bUsesCall; }))
+	{
+		TSet<FString> Declared;
+		if (Root.HasField(TEXT("calculations")))
+		{
+			const FValues* Names = nullptr;
+			if (!Root.TryGetArrayField(TEXT("calculations"), Names) || Names->Num() > 128)
+				return InvalidContract(TEXT("Expected a bounded calculation list."));
+			for (const auto& Value : *Names)
+			{
+				FString Key;
+				if (!Value || !Value->TryGetString(Key) || !Format::ValidName(Key) || Declared.Contains(Key))
+					return InvalidContract(TEXT("Expected unique calculation IDs."));
+				Declared.Add(Key);
+			}
+		}
+		auto Allowed = MakeShared<TSet<FString>>(Declared);
+		for (const auto& Layout : Statements)
+		{
+			if (!Layout.bUsesCall) continue;
+			const auto Check = Functions::Validate(Layout.Sql, Declared, *Allowed);
+			if (!Check.IsSuccess()) return Check;
+		}
+		Calculations = Allowed;
+	}
 	TSet<FString> Used;
 	for (const Execution::FLayout& Layout : Statements)
 	{
@@ -222,7 +250,11 @@ FESQLResult FContract::Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthor
 			const TSharedPtr<FJsonValue>& Check = (*Expected)[Index];
 			if (Index + 1 < Statements.Num() && !Statements[Index].Columns.IsEmpty())
 				return InvalidContract(TEXT("Only the final command statement may return rows."));
-			const double Number = Check->Type == EJson::Number ? Check->AsNumber() : -1;
+			const bool bMinimum = Check->Type == EJson::Object;
+			AtLeast.Add(bMinimum);
+			const auto Value = bMinimum && Check->AsObject()->Values.Num() == 1
+				? Check->AsObject()->TryGetField(TEXT("min")) : Check;
+			const double Number = Value && Value->Type == EJson::Number ? Value->AsNumber() : -1;
 			if (!(Number >= 0 && Number <= MAX_int32) || static_cast<int32>(Number) != Number)
 				return InvalidContract(TEXT("Expected a nonnegative affected-row count."));
 			ExpectedRows.Add(static_cast<int32>(Number));
@@ -295,10 +327,12 @@ FESQLResult FContract::Bind(TMap<FString, FESQLValue>& Inputs, FESQLCommand& Out
 		const Execution::FLayout& Layout = Statements[Index];
 		FESQLStatement& Statement = Out.Statements.AddDefaulted_GetRef();
 		Statement.Sql = Layout.Sql;
+		Statement.Calculations = Calculations;
 		for (const FString& Key : Layout.Parameters) Statement.Parameters.Add(Key, Inputs.FindChecked(Key));
 		if (bWrite)
 		{
 			Statement.ExpectedChanges = ExpectedRows[Index];
+			Statement.bAtLeast = AtLeast[Index];
 			if (!Refusals.IsEmpty()) Statement.RefusalReason = Refusals[Index];
 		}
 	}

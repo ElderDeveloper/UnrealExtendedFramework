@@ -78,7 +78,9 @@ namespace ESQL::Ledger
 						Writer << Field.Name << Field.PinId << Field.Type << Field.bNullable << Field.MaxBytes;
 				}
 			}
-			Writer << Statement.Sql << Statement.ExpectedChanges << Statement.RefusalReason;
+			// Preserve existing exact-count request fingerprints. Negative values below -1 were invalid.
+			int64 Encoded = Statement.bAtLeast ? (-2 - FMath::Clamp<int64>(Statement.ExpectedChanges, 0, MAX_int64 - 1)) : Statement.ExpectedChanges;
+			Writer << Statement.Sql << Encoded << Statement.RefusalReason;
 			TArray<FString> Keys;
 			Statement.Parameters.GetKeys(Keys);
 			Keys.Sort([](const FString& A, const FString& B){ return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
@@ -120,7 +122,7 @@ int64 FESQLLedger::Submit(FESQLRequestId Request, FString Name, int32 Version, F
 	check(IsInGameThread());
 	using namespace ESQL::Ledger;
 	if (!Valid(Request.World) || !Valid(Request.Player) || Request.Epoch <= 0 || Request.Number <= 0 ||
-		Request.Number == MAX_int64 || !ESQL::Format::ValidName(Name) || Version < 1 || Body.Ledger || Body.Statements.IsEmpty())
+		Request.Number == MAX_int64 || !ESQL::Format::ValidName(Name) || Version < 1 || Body.bPreview || Body.Ledger || Body.Statements.IsEmpty())
 		return Fail(Reply);
 	for (const auto& Step : Body.Statements)
 		if (Step.RefusalReason.Len() > 4096 || Step.RefusalReason.Len() != FCString::Strlen(*Step.RefusalReason))
@@ -260,7 +262,7 @@ namespace ESQL::Ledger
 			Delete.Parameters.Add(TEXT("slice"), FESQLValue::Integer(Slice));
 			Active->Write(MoveTemp(Command), [Self = AsShared()](FESQLResult Result)
 			{
-				if (Result.Status == EESQLStatus::Refused && Result.SQLiteCode == SQLITE_INTERRUPT && Self->Slice > 1)
+				if (Result.IsBudgetRefusal() && Self->Slice > 1)
 				{
 					Self->Slice /= 2;
 					Self->bGrow = false;
@@ -348,7 +350,7 @@ namespace ESQL::Ledger
 			if (Kind != EKind::Settle)
 			{
 				Command = Adjust(Move.Account, bCredit ? Move.Amount : -Move.Amount);
-				if (Command.Ledger || Command.Statements.Num() != 1 || Command.Statements[0].ExpectedChanges != 1)
+				if (Command.Ledger || Command.Statements.Num() != 1 || Command.Statements[0].bAtLeast || Command.Statements[0].ExpectedChanges != 1)
 					return Finish(FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Supply one checked balance adjustment.")));
 			}
 			auto Op = MakeShared<FLedgerOp>(Kind);

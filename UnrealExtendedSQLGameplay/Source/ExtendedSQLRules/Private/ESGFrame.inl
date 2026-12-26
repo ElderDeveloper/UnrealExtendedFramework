@@ -1,0 +1,238 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+// Included by ESGPlan.cpp in namespace ESG. An optional projection is a read
+// optimization only. Unsupported shapes go through the complete plan evaluator.
+
+// Shutdown waits for already executing module code. Jobs which have not
+// entered the projection yet fall back when a provider is replaced or unloaded.
+static FRWLock ProjectionLock;
+static uint64 ProjectionGeneration = 0;
+static FFrameProjection PoolProjection;
+static bool (*AdvanceProjection)(const FJsonObject&) = nullptr;
+
+void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&))
+{
+	check(IsInGameThread());
+	FWriteScopeLock Lock(ProjectionLock);
+	++ProjectionGeneration;
+	AdvanceProjection = CanAdvance;
+}
+
+void SetAttributeFrameProjection(FFrameProjection Projection)
+{
+	check(IsInGameThread());
+	FWriteScopeLock Lock(ProjectionLock);
+	++ProjectionGeneration;
+	PoolProjection = Projection;
+}
+
+struct FFrameDraft
+{
+	FESQLCommand Batch;
+	FESGResult Settlement;
+	bool bPrepared = false;
+};
+
+
+void FOperation::ReadProjection(TSharedRef<FESQLSession> Session, FESQLStatement Query,
+	TSharedRef<FFrameDraft> Draft, TFunction<void(const FESQLResult&)> Prepare)
+{
+	Session->ReadProjected(MoveTemp(Query), MoveTemp(Prepare), [Self=AsShared(),Draft](FESQLResult Data)
+	{
+		++Self->Cost.Reads;
+		Self->Cost.ReadSteps+=Data.Steps;
+		if (!Data.IsSuccess() || !Draft->bPrepared) return Self->Begin();
+		Self->Cost.bProjected=true;
+		Self->Commit(MoveTemp(Draft->Batch),MoveTemp(Draft->Settlement));
+	});
+}
+
+bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
+{
+	if (!AdvanceProjection || R.Resolve || R.bPreview || R.Input.Len()>256 ||
+		!R.Input.Contains(TEXT("effect_advance"),ESearchCase::CaseSensitive)) return false;
+	TSharedPtr<FJsonObject> Plan;
+	if (!Decode(R.Input,Plan) || !Str(*Plan,TEXT("do")).Equals(TEXT("effect_advance"),ESearchCase::CaseSensitive) ||
+		Plan->Values.Num()!=1+int32(Plan->HasField(TEXT("limit"))) ||
+		(Plan->HasField(TEXT("limit")) && (Int(*Plan,TEXT("limit"))<1 || Int(*Plan,TEXT("limit"))>64))) return false;
+	FWorkerDispatch Dispatch;
+	if (!Dispatch.Capture(TEXT("rule_plan"),TEXT("rules")) ||
+		!Dispatch.Capture(TEXT("effect_advance"),TEXT("effects")) ||
+		!Dispatch.Capture(TEXT("attribute_modify"),TEXT("attributes"))) return false;
+	Input = Plan;
+	Canonical = LexToString(R.ExpectedRevision) + TEXT("/") + Json(*Plan);
+	FESQLStatement Query;
+	Query.Sql = Storage::SnapshotSql(true);
+	Query.Parameters = Keys(R);
+	auto Draft = MakeShared<FFrameDraft>();
+	auto Prepare = [Self=AsShared(), Draft, Limits=Session->GetLimits(), Epoch=ProjectionGeneration,
+		Dispatch=MoveTemp(Dispatch)](const FESQLResult& Data) mutable
+	{
+		FReadScopeLock Lock(ProjectionLock);
+		if (Epoch!=ProjectionGeneration || !AdvanceProjection || !PoolProjection.Prepare) return;
+		const double Start = Self->R.bTrace ? FPlatformTime::Seconds() : 0.;
+		Storage::FImage Image;
+		if (!Image.DecodeRows(Data) || Self->R.Now<Image.Clock ||
+			(Self->R.ExpectedRevision>=0 && Self->R.ExpectedRevision!=Image.Revision) ||
+			!AdvanceProjection(*Image.Root)) return;
+		// Only the plan wrapper appends and trims history. Neither of the
+		// permitted handlers can edit an earlier event.
+		if (const auto* Rules=Obj(*Image.Root,TEXT("rules"))) Image.OriginalSequence=Int(*Rules,TEXT("seq"));
+		// No authority handle, custom actions, guest resolver or project readers.
+		// The detached image and the normal receipt writer stay on this worker.
+		FESQLCommand Extra;
+		Draft->Settlement = EvaluateFor(Self->R,*Self->Input,Image.Root,{},&Extra,nullptr,&Dispatch);
+		if (Dispatch.bUnsupported || !Draft->Settlement.bAccepted || !Extra.Statements.IsEmpty() ||
+			!Self->WriteImage(Image,Draft->Settlement,Draft->Batch,Extra,Limits).IsEmpty()) return;
+		if (Self->R.bTrace)
+		{
+			Self->Measure(Draft->Batch);
+			Self->Cost.ProjectionUs=(FPlatformTime::Seconds()-Start)*1e6;
+		}
+		Draft->bPrepared=true;
+	};
+	ReadProjection(Session,MoveTemp(Query),Draft,MoveTemp(Prepare));
+	return true;
+}
+
+bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
+{
+	const auto Projection = PoolProjection;
+	if (!Projection.Select || !Projection.Prepare || R.Resolve || R.bPreview ||
+		!R.Input.Contains(TEXT("attribute_settle"),ESearchCase::CaseSensitive) ||
+		OwnerOf(TEXT("attribute_settle")) != TEXT("attributes") || !SafeDepth(R.Input)) return false;
+	const auto Limits = Session->GetLimits();
+	if (Limits.MaxStatements < 7 || R.Input.Len() > Limits.MaxValueBytes / 3) return false;
+	// The first row fences both occupancy and revision. Count all omitted bytes,
+	// not just participating owners. Account for compound record identities
+	// at their actual byte length. Pinned readers require full retention.
+	FESQLStatement Q;
+	Q.Parameters = Keys(R);
+	Q.Parameters.Add(TEXT("plan"),FESQLValue::Text(R.Input));
+	Q.Sql = TEXT(R"SQL(WITH active AS (
+ SELECT s.revision,s.clock_ms FROM rule_scope s
+ WHERE s.scope=:scope AND NOT EXISTS(
+ SELECT 1 FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request)
+ AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='readers')
+ AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='attributes' AND family='owners')
+ AND EXISTS(SELECT 1 FROM rule_state WHERE scope=:scope AND module='attributes' AND version=2 AND json_type(body,'$.owners')='object')
+), sizes AS (
+ SELECT count(*) AS n,sum(octet_length(body)+octet_length(module)+octet_length(family)+octet_length(entity))+count(*)*27 AS b,max(octet_length(body)) AS largest,
+  0 AS events,0 AS first_seq,0 AS last_seq FROM rule_record WHERE scope=:scope
+ UNION ALL SELECT count(*),sum(octet_length(owner)+octet_length(body))+count(*)*38,max(octet_length(body)),0,0,0 FROM attribute_owner WHERE scope=:scope
+ UNION ALL SELECT count(*),sum(octet_length(owner)+octet_length(field)+octet_length(body))+count(*)*58,max(octet_length(body)),0,0,0 FROM attribute_value WHERE scope=:scope
+ UNION ALL SELECT count(*),sum(octet_length(owner)+octet_length(provider)+octet_length(source)+octet_length(body))+count(*)*38,max(octet_length(body)),0,0,0 FROM attribute_source WHERE scope=:scope
+ UNION ALL SELECT count(*),sum(octet_length(body))+count(*)*93,max(octet_length(body)),0,0,0 FROM rule_state WHERE scope=:scope
+ UNION ALL SELECT count(*),count(*)*161,0,0,0,0 FROM rule_fact WHERE scope=:scope
+ UNION ALL SELECT count(*),sum(octet_length(payload))+count(*)*112,max(octet_length(payload)),count(*),min(seq),max(seq)
+ FROM rule_event WHERE scope=:scope
+), budget AS (SELECT sum(n) AS row_count,sum(b) AS bytes,max(largest) AS largest,
+ sum(events) AS kept,max(first_seq) AS oldest,max(last_seq) AS latest FROM sizes)
+ SELECT -1,revision,clock_ms,coalesce(r.body,'{}'),row_count,bytes,largest,kept,oldest,latest,coalesce(r.version,2),0
+ FROM active CROSS JOIN budget LEFT JOIN rule_state r ON r.scope=:scope AND r.module='rules'
+ UNION ALL )SQL");
+	Q.Sql += Projection.Select();
+	Q.Sql += TEXT(" ORDER BY 1");
+	auto Draft = MakeShared<FFrameDraft>();
+	auto Prepare = [Self=AsShared(), Draft, Limits, Projection, Epoch=ProjectionGeneration](const FESQLResult& Data)
+	{
+		FReadScopeLock Lock(ProjectionLock);
+		if (Epoch!=ProjectionGeneration) return;
+		const double StartedAt=Self->R.bTrace ? FPlatformTime::Seconds() : 0;
+		if (Data.Rows.Num() < 2 || Data.Rows.Num() > 129) return;
+		const auto& Head = Data.Rows[0];
+		if (Head.Num()!=12 || Head[0].IntegerValue!=-1 || Head[10].IntegerValue!=2) return;
+		const auto& Request = Self->R;
+		const int64 Before=Head[1].IntegerValue, Stamp=Head[2].IntegerValue;
+		if (Before < 1 || Before >= 9007199254740991LL || Stamp < 0 || Stamp > Request.Now ||
+			(Request.ExpectedRevision>=0 && Request.ExpectedRevision!=Before)) return;
+		const int64 Count = Data.Rows.Num()-1;
+		// Reserve space for one extra header, all new events and six changed
+		// numeric fields per owner. Fall back for a close capacity decision.
+		if (Head[4].IntegerValue+Count+2 > Limits.MaxRows ||
+			Head[6].IntegerValue+256 > Limits.MaxValueBytes ||
+			Head[5].IntegerValue+Count*1280+512 > Limits.MaxResultBytes) return;
+		TSharedPtr<FJsonObject> Rules;
+		if (!Decode(Head[3].TextValue,Rules) || Rules->HasField(TEXT("readers")) ||
+			(Rules->HasField(TEXT("history")) && !Obj(*Rules,TEXT("history")))) return;
+		const int64 Seq=Int(*Rules,TEXT("seq"),Rules->HasField(TEXT("seq"))?-1:0);
+		const int64 Trimmed=Int(*Rules,TEXT("trimmed"),Rules->HasField(TEXT("trimmed"))?-1:FMath::Max<int64>(0,Seq-512));
+		if (Trimmed < 0 || Seq < Trimmed || Seq > 9007199254740991LL-Count || Seq-Trimmed > 512 ||
+			Seq-Trimmed!=Head[7].IntegerValue ||
+			(Seq>Trimmed && (Head[8].IntegerValue!=Trimmed+1 || Head[9].IntegerValue!=Seq))) return;
+		if (!Decode(Request.Input,Self->Input))
+		{
+			Self->Input.Reset();
+			return;
+		}
+		FESGContext C;
+		C.Scope=Request.Scope;
+		C.Issuer=Request.Issuer;
+		C.Now=Request.Now;
+		FESQLStatement Write, OwnerWrite;
+		FString Plan;
+		if (!Projection.Prepare(*Self->Input,Data,C,Write,OwnerWrite,Plan) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		auto& Result=Draft->Settlement;
+		Result.bAccepted=true;
+		Result.Output=Json(*C.Output);
+		Result.Revision=Before+1;
+		Result.Events=MoveTemp(C.Events);
+		const int64 Through=FMath::Max<int64>(Trimmed,Seq+Count-512);
+		Ensure(*Rules,TEXT("history"));
+		Rules->SetNumberField(TEXT("seq"),Seq+Count);
+		Rules->SetNumberField(TEXT("trimmed"),Through);
+		const FString Header=Json(*Rules);
+		FString Events;
+		Events.Reserve(Count*180);
+		Events+=TEXT("[");
+		for (int32 I=0; I<Count; ++I)
+		{
+			if (I) Events+=TEXT(",");
+			auto& Event=*Result.Events[I]->AsObject();
+			Event.SetNumberField(TEXT("seq"),Seq+I+1);
+			// The projection admits only bounded integral changes and flat SQL ids.
+			// Use the canonical field order for the same bytes as Json(Event).
+			const FString Source=Str(Event,TEXT("source"));
+			const FString Attribute=Str(Event,TEXT("attribute")), Owner=Str(Event,TEXT("owner"));
+			if ((!Source.IsEmpty() && !Id(Source)) || !Id(Owner) || !Id(Attribute) ||
+				Str(Event,TEXT("event"))!=TEXT("attribute_changed")) return;
+			Events.Appendf(TEXT("{\"actor\":\"%s\",\"after\":%lld,\"at\":%lld,\"attribute\":\"%s\",\"before\":%lld,")
+				TEXT("\"event\":\"attribute_changed\",\"owner\":\"%s\",\"seq\":%lld,\"source\":\"%s\"}"),
+				*Request.Issuer,Int(Event,TEXT("after")),Request.Now,*Attribute,Int(Event,TEXT("before")),
+				*Owner,Seq+I+1,*Source);
+		}
+		Events+=TEXT("]");
+		if (FTCHARToUTF8(*Events).Length()>Limits.MaxValueBytes ||
+			FTCHARToUTF8(*Header).Length()>Limits.MaxValueBytes) return;
+		Self->Canonical=LexToString(Request.ExpectedRevision)+TEXT("/")+Plan;
+		auto& Batch=Draft->Batch;
+		Batch.DebugName=TEXT("gameplay_frame");
+		Batch.bFullSync=true;
+		Self->Fence(Batch, Result, Limits, Before, Stamp);
+		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',2,:body) ")
+			TEXT("ON CONFLICT(scope,module) DO UPDATE SET body=excluded.body"),
+			{{TEXT("body"),FESQLValue::Text(Header)}});
+		for (auto* Update : {&Write,&OwnerWrite})
+		{
+			Update->ExpectedChanges=Count;
+			Update->RefusalReason=TEXT("revision_conflict");
+			Update->Parameters.Add(TEXT("scope"),FESQLValue::Text(Request.Scope));
+			Batch.Statements.Add(MoveTemp(*Update));
+		}
+		if (Through>Trimmed)
+			Self->AddOne(Batch,TEXT("DELETE FROM rule_event WHERE scope=:scope AND seq<=:through"),
+				{{TEXT("through"),FESQLValue::Integer(Through)}},Through-Trimmed);
+		Self->AddOne(Batch,TEXT("INSERT INTO rule_event(scope,seq,event,clock_ms,payload) ")
+			TEXT("SELECT :scope,:start+key,'attribute_changed',:at,value FROM json_each(:events)"),
+			{{TEXT("start"),FESQLValue::Integer(Seq+1)}, {TEXT("at"),FESQLValue::Integer(Request.Now)},
+				{TEXT("events"),FESQLValue::Text(MoveTemp(Events))}},Count);
+		if (!Self->Receipt(Batch, Result, Limits)) return;
+		if (Request.bTrace)
+		{
+			Self->Measure(Batch);
+			Self->Cost.ProjectionUs=(FPlatformTime::Seconds()-StartedAt)*1e6;
+		}
+		Draft->bPrepared=true;
+	};
+	ReadProjection(Session,MoveTemp(Q),Draft,MoveTemp(Prepare));
+	return true;
+}

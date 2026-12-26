@@ -2,6 +2,7 @@
 import os
 import subprocess
 import time
+from threading import local
 
 from esql_memory import Memory, remembered
 import esql_source
@@ -10,8 +11,15 @@ from esql_source import digest, encoded
 SETTLED = 2 * 10**9  # Two writes within one tick of a file system's clock can leave the same time. An older file cannot hide one.
 
 
+class Connections(local):
+    """Keep both use and disposal of a live draft on its SQLite connection's thread."""
+    def __init__(self, size):
+        memory = Memory(size)
+        self.recall, self.keep, self.drop = memory.recall, memory.keep, memory.drop
+
+
 TREES, INDEXES, HELD, BASES, LOCALS = Memory(4), Memory(4), Memory(8), Memory(2), Memory(1)
-DRAFTS, LIVES, SOURCES, BODIES, CHANGED = Memory(8), Memory(2), Memory(1), Memory(1), Memory(2)
+DRAFTS, LIVES, SOURCES, BODIES, CHANGED = Memory(8), Connections(2), Memory(1), Memory(1), Memory(2)
 
 
 def signature(path):

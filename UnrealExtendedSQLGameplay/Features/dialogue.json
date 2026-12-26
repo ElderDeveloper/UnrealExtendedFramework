@@ -1,0 +1,64 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "dialogue",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "dialogue_heard",
+    "dialogue_rolled"
+  ],
+  "module": "ExtendedSQLDialogue",
+  "number": 4,
+  "operations": [
+    "dialogue_choose",
+    "dialogue_confirm",
+    "dialogue_continue",
+    "dialogue_deliver",
+    "dialogue_dispatch",
+    "dialogue_join",
+    "dialogue_leave",
+    "dialogue_reconcile",
+    "dialogue_refresh",
+    "dialogue_replay",
+    "dialogue_restore",
+    "dialogue_resume",
+    "dialogue_revoke",
+    "dialogue_say_line",
+    "dialogue_start",
+    "dialogue_sync",
+    "dialogue_timeout",
+    "dialogue_times",
+    "dialogue_transfer",
+    "dialogue_view",
+    "dialogue_visited"
+  ],
+  "questions": [
+    "dialogue_replay",
+    "dialogue_times",
+    "dialogue_view",
+    "dialogue_visited"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "dialogue",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLDialogue"
+  },
+  "version": 3
+}

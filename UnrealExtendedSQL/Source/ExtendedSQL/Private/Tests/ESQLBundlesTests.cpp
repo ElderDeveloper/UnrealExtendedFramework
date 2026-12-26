@@ -99,6 +99,13 @@ bool FESQLBundlesTest::RunTest(const FString&)
 	if (!Put(TEXT("profile.json"), TEXT(R"({"format":1,"id":"counter","databases":{"world":{"storage":"durable"}}})"))) return false;
 	TestFalse(TEXT("Storage mismatch"), Open({}).IsSuccess());
 	TestTrue(TEXT("Create managed slot"), Check(TEXT("a"), true, 12));
+	const auto Denied = Owner->OpenBundle(Id,TEXT("a"),false,Content,Saved,false,[](FESQLSession& Candidate)
+	{
+		return FESQLResult::Error(EESQLStatus::InvalidProfile, Candidate.IsManagedAuthority() ?
+			TEXT("incompatible_catalog") : TEXT("invalid_session"));
+	});
+	TestTrue(TEXT("Reject before publishing the session"), Denied.Status == EESQLStatus::InvalidProfile &&
+		Denied.Message == TEXT("incompatible_catalog") && !Owner->FindSession(Id));
 	TestTrue(TEXT("Reopen preserves cursor and data tables, seed never reapplied"), Check(TEXT("a"), false, 12));
 	TestTrue(TEXT("Independent slots"), Check(TEXT("b"), false, 5));
 	{

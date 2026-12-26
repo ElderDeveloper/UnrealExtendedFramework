@@ -1,0 +1,67 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "dynamic_actions",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "dynamic_trigger_queued"
+  ],
+  "module": "ExtendedSQLDynamicActions",
+  "number": 10,
+  "operations": [
+    "dynamic_build_info",
+    "dynamic_cancel",
+    "dynamic_checkpoint_bind",
+    "dynamic_checkpoint_read",
+    "dynamic_checkpoint_write",
+    "dynamic_define",
+    "dynamic_dispatch",
+    "dynamic_growth",
+    "dynamic_held",
+    "dynamic_migrate_wait",
+    "dynamic_preview",
+    "dynamic_reject_pulse",
+    "dynamic_release",
+    "dynamic_reset",
+    "dynamic_resume",
+    "dynamic_scope_bind",
+    "dynamic_scope_info",
+    "dynamic_set_source",
+    "dynamic_settle_pulse",
+    "dynamic_start",
+    "dynamic_status",
+    "dynamic_transfer_scope",
+    "dynamic_update_targets"
+  ],
+  "questions": [
+    "dynamic_build_info",
+    "dynamic_growth",
+    "dynamic_scope_info",
+    "dynamic_status"
+  ],
+  "runtime": true,
+  "state": {
+    "activation_family": "activations",
+    "clock": "world_ms",
+    "deferred_queue": "outbox",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "dynamic_actions",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLDynamicActions"
+  },
+  "version": 3
+}

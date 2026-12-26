@@ -1,0 +1,63 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "progression",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [],
+  "module": "ExtendedSQLProgression",
+  "number": 9,
+  "operations": [
+    "progression_add",
+    "progression_buy",
+    "progression_cancel",
+    "progression_claim",
+    "progression_complete",
+    "progression_discover",
+    "progression_grant",
+    "progression_knowledge",
+    "progression_migrate",
+    "progression_open",
+    "progression_prestige",
+    "progression_preview_grant",
+    "progression_preview_reset",
+    "progression_quote",
+    "progression_rank",
+    "progression_refund",
+    "progression_reprice",
+    "progression_research",
+    "progression_reset",
+    "progression_retry_grant",
+    "progression_revoke",
+    "progression_rollover",
+    "progression_season"
+  ],
+  "questions": [
+    "progression_knowledge",
+    "progression_preview_grant",
+    "progression_rank",
+    "progression_season"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "progression",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLProgression"
+  },
+  "version": 3
+}

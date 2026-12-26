@@ -47,6 +47,25 @@ For Ada's pilot row, Ada can see credits. Members of the same crew can see the t
 - A row condition currently supports an integer flag such as `"rows":"open = 1"` or `"rows":"open = 0"`. An audience such as `{"kind":"same_as","table":"bag","column":"bag_id"}` follows a visible parent with one type-matched key through an indexed column. Cycles fail compilation.
 - For a custom audience, pass the project’s registered `FESQLAudienceRule` entries to `Compile`. The rule ID, version and ordered input columns must match. Keep the predicate deterministic and worker-safe. It sees only the selected values and trusted viewer context. The host keeps a decision until the row, the viewer or its parent changes.
 
+## Combine parent visibility and a child rule
+
+An item can require both a visible bag and an assignment to the viewer. Give the item this audience in its policy file.
+
+```json
+{
+  "kind":"same_as", "table":"bag", "column":"bag_id",
+  "rule":{"id":"assigned","version":2,"inputs":["viewer","id"]}
+}
+```
+
+Register `assigned` version 2 with `FESQLAudienceRule::Inputs` in that order. A null, missing or hidden bag rejects the item before the callback. With a visible bag, the callback must also approve the item. Omitting `rule` keeps ordinary parent visibility. Changes to assignments belong on the resident child or in the trusted viewer so a projection can invalidate earlier decisions.
+
+- The item inherits only the parent’s row visibility. Each non-key column, JSON leaf and branch limit on a `same_as` item can use `everyone` or `server_only`. Here `everyone` means viewers who passed **both** checks. Parent owner and group grants stay with the parent.
+- Omit private inputs such as `viewer` from `columns`, or explicitly grant them `server_only`. The callback can read them even though the guest schema excludes them. Keys are visible on every admitted row. A table with a `server_only` row audience cannot serve as a parent.
+- The standalone builder and live draft reject unknown audience members, malformed rule declarations, unsupported grants and missing, private or cyclic parents. Native compilation also requires exactly one registered callback matching the ID, version and ordered inputs. A failed compile invalidates the old policy. Stop publishing until it succeeds.
+
+Run `UnrealExtendedSQL.Stress.ParentAudience` for the native regression and `python -B -m unittest test_esql_stress_policy` from `Tools` for the builder and draft checks.
+
 ## Edit rules
 
 **Tools → Extended SQL → Replication** edits `policies/<table>.policy.json` of a project folder. The preview compiles the draft's rules with this same class and projects the draft's rows, so it shows what a guest receives. A change that does not compile stays in the window with the reason beside its field, and is saved as one undo step when it is complete. A table without a file has no rule and stays on the server.

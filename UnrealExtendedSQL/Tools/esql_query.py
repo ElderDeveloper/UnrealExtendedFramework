@@ -5,7 +5,7 @@ import sqlite3
 from time import perf_counter
 
 from esql_later import Later
-from esql_source import (apply_script, cell, decode, digest, encoded, file_id, guard, name, parse,
+from esql_source import (apply_script, cell, configure_functions, decode, digest, encoded, file_id, guard, name, parse,
                          positive_limit, quote, require, snapshot, statements)
 
 
@@ -134,11 +134,12 @@ def bindings(spec, params):
     return values
 
 
-def measure(db, profile, spec, parts, params, limit=0):
+def measure(db, profile, spec, parts, params, limit=0, *, clock_us=0):
     """Count VM instructions via the standard SQLite progress callback at interval one.
     Plans, setup, copying, diffing and cleanup run outside the measured section."""
     bounds = budget(spec, profile)
     values = bindings(spec, params)
+    configure_functions(db, profile, spec, parts, executing=True, clock_us=clock_us)
     write = spec["mode"] == "write"
     identity = spec["id"]
     steps = count = size = 0
@@ -191,7 +192,8 @@ def measure(db, profile, spec, parts, params, limit=0):
                 db.set_authorizer(None)
             if write:
                 changes = db.execute("SELECT changes()").fetchone()[0]
-                if changes != spec["expect_rows"][i]:
+                expected = spec["expect_rows"][i]
+                if (changes < expected["min"] if isinstance(expected, dict) else changes != expected):
                     reason = spec["refused_as"][i] if "refused_as" in spec else "affected row check failed"
                     raise ValueError(f"{identity} statement {i + 1}: {reason}")
                 affected.append(changes)
@@ -291,7 +293,8 @@ def workspace(action, req, state, files, image, ddl, revision, later=None):
     require(type(limit) is int and 1 <= limit <= 200, "Preview limit must be 1 to 200")
     with private(image, ddl, files, profile, later, req.get("benchmark")) as db:
         spec = item["contract"]
-        result = measure(db, profile, spec, list(statements(item["sql"])), req.get("params", {}), limit)
+        result = measure(db, profile, spec, list(statements(item["sql"])), req.get("params", {}), limit,
+                         clock_us=req.get("clock_us", 0))
         return dict(result, revision=revision, sql=item["sql"])
 
 

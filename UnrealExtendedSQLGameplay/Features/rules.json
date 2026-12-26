@@ -1,0 +1,175 @@
+{
+  "authority": "server",
+  "catalog_tables": [
+    "rule_feature"
+  ],
+  "catalog_version": 3,
+  "depends_on": [],
+  "id": "rules",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "day_started",
+    "fact_changed",
+    "income_settled",
+    "job_cancelled",
+    "job_finished",
+    "job_ready",
+    "membership_changed",
+    "quote_settled",
+    "rule_noted",
+    "setting_changed",
+    "transfer_changed"
+  ],
+  "module": "ExtendedSQLRules",
+  "number": 7,
+  "operations": [
+    "rule_ambiguous",
+    "rule_branch",
+    "rule_calendar",
+    "rule_cancel",
+    "rule_change",
+    "rule_check",
+    "rule_collect",
+    "rule_command",
+    "rule_consent",
+    "rule_count",
+    "rule_define",
+    "rule_delivery",
+    "rule_dispatch",
+    "rule_emit",
+    "rule_enqueue",
+    "rule_evaluate",
+    "rule_expire_quote",
+    "rule_fact",
+    "rule_group",
+    "rule_hurry",
+    "rule_later",
+    "rule_line",
+    "rule_note",
+    "rule_now",
+    "rule_obligation",
+    "rule_page",
+    "rule_pause",
+    "rule_permission",
+    "rule_plan",
+    "rule_quote",
+    "rule_quote_settlement",
+    "rule_read",
+    "rule_reconcile",
+    "rule_register_event",
+    "rule_require",
+    "rule_resume",
+    "rule_scalar",
+    "rule_schedule",
+    "rule_setting",
+    "rule_setting_read",
+    "rule_settle",
+    "rule_total",
+    "rule_trait_read",
+    "rule_trait_register",
+    "rule_trait_resolve",
+    "rule_trait_set",
+    "rule_trait_template",
+    "rule_transfer",
+    "rule_wake",
+    "rule_world"
+  ],
+  "queries": [
+    "attribute_owner_read",
+    "attribute_source_read",
+    "attribute_value_read",
+    "rule_entity_read",
+    "rule_events_after",
+    "rule_fact_value",
+    "rule_history_range",
+    "rule_receipt_read",
+    "rule_scope_read"
+  ],
+  "questions": [
+    "rule_count",
+    "rule_fact",
+    "rule_group",
+    "rule_line",
+    "rule_now",
+    "rule_read",
+    "rule_scalar",
+    "rule_setting_read",
+    "rule_total",
+    "rule_trait_read",
+    "rule_world"
+  ],
+  "runtime": true,
+  "state": {
+    "additional_relations": {
+      "attribute_owner": [
+        "scope",
+        "owner"
+      ],
+      "attribute_source": [
+        "scope",
+        "owner",
+        "provider",
+        "source"
+      ],
+      "attribute_value": [
+        "scope",
+        "owner",
+        "field"
+      ],
+      "rule_event": [
+        "scope",
+        "seq"
+      ],
+      "rule_fact": [
+        "scope",
+        "owner",
+        "fact"
+      ],
+      "rule_receipt": [
+        "scope",
+        "issuer",
+        "request"
+      ],
+      "rule_scope": [
+        "scope"
+      ],
+      "sql_attachment_data": [
+        "attachment_key"
+      ],
+      "sql_attachment_index": [
+        "attachment_key"
+      ]
+    },
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "rules",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLRules"
+  },
+  "version": 3,
+  "world_release": 4,
+  "world_tables": [
+    "attribute_owner",
+    "attribute_source",
+    "attribute_value",
+    "rule_event",
+    "rule_fact",
+    "rule_receipt",
+    "rule_record",
+    "rule_scope",
+    "rule_state",
+    "sql_attachment_data",
+    "sql_attachment_index"
+  ]
+}

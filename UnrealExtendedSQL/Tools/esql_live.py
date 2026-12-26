@@ -4,7 +4,7 @@ A publication uses it too if the generated files hold exactly the lines that the
 from contextlib import closing, suppress
 import sqlite3
 
-from esql_checks import check_policy
+from esql_checks import check_policies
 from esql_json import validate_rows
 from esql_relationships import validate as validate_relationships
 import esql_rows as rows
@@ -129,9 +129,8 @@ class Live:
         if state["schema"] != self.state["schema"] or not all(map(fits, edits)):
             return None
         check_migrations(texts)
-        for path in edits:
-            if path in texts and path_table(path):
-                check_policy(path, texts[path], state)
+        if any(map(path_table, edits)):
+            check_policies(texts, state)
         usage = self.check_queries(queries, texts, state)
         changed = {}
         for table, info in state["tables"].items():

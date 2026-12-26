@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 from esql_setup import setup_project
 from esql_source import cell, encoded, manifest, read_tree
@@ -96,9 +95,15 @@ class Paths(unittest.TestCase):
         source = project(self.root / "source", TABLE, ROW)
         subprocess.run(["git", "init", "--quiet", str(self.root)], check=True, capture_output=True)
         read_tree(source)
-        with self.subTest(case="no git"), patch.dict(os.environ, PATH=str(self.root)):
-            with self.assertRaisesRegex(ValueError, "Git is not on PATH"):
+        # Restoring all of os.environ with patch.dict deletes empty Git config values
+        # on Windows. Change only PATH so the damaged-index check still reaches Git.
+        previous = os.environ["PATH"]
+        try:
+            os.environ["PATH"] = str(self.root)
+            with self.subTest(case="no git"), self.assertRaisesRegex(ValueError, "Git is not on PATH"):
                 read_tree(source)
+        finally:
+            os.environ["PATH"] = previous
         (self.root / ".git/index").write_bytes(b"damaged")
         with self.subTest(case="damaged index"), self.assertRaisesRegex(ValueError, "Could not verify Git index.*index file"):
             read_tree(source)

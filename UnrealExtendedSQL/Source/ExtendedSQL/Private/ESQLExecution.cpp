@@ -2,6 +2,7 @@
 
 #include "ESQLExecution.h"
 #include "ESQLContract.h"
+#include "ESQLFunctionsInternal.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ESQLFeed.h"
 #include "ESQLHistoryInternal.h"
@@ -53,6 +54,11 @@ bool FESQLLimits::IsValid() const
 		&& MaxSqlBytes > 0 && MaxSqlBytes <= 1024 * 1024
 		&& MaxReadSteps > 0 && MaxCommandSteps > 0 && ReadTimeoutMs > 0
 		&& MaxStatements > 0 && MaxStatements <= 256 && MaxGroupSize > 0 && MaxGroupSize <= 256;
+}
+
+bool FESQLResult::IsBudgetRefusal() const
+{
+	return Status == EESQLStatus::Refused && !bReceiptStored && !bReceiptReplay && SQLiteCode == SQLITE_INTERRUPT;
 }
 
 FESQLResult FESQLResult::Error(EESQLStatus InStatus, FString InMessage, int32 InSQLiteCode)
@@ -166,6 +172,7 @@ namespace
 bool PermittedFunction(const char* Name, bool bWrite)
 {
 	static constexpr const char* Common[] = {
+		"esql_now", "esql_now_us", "esql_call",
 		"abs", "avg", "ceil", "ceiling", "char", "coalesce", "concat", "concat_ws", "count", "floor",
 		"format", "glob", "group_concat", "hex", "ifnull", "iif", "instr", "length", "like", "likely",
 		"likelihood", "lower", "ltrim", "max", "min", "nullif", "octet_length", "pow", "power", "printf",
@@ -204,6 +211,7 @@ struct FExecutionGuard
 	EESQLStatus Stop = EESQLStatus::Completed;
 	bool bUsesJson = false;
 	FLayout* Sources = nullptr;
+	bool bUsesCall = false;
 	static constexpr int ProgressInterval = 100;
 
 	bool IsWrite() const { return Cancelled == nullptr; }
@@ -230,6 +238,9 @@ struct FExecutionGuard
 			}
 			return SQLITE_OK;
 		case SQLITE_FUNCTION:
+			if (Argument && !sqlite3_stricmp(Argument, "esql_call")) Guard.bUsesCall = true;
+			if (Guard.Sources && Argument && (!sqlite3_stricmp(Argument, "esql_now") || !sqlite3_stricmp(Argument, "esql_now_us")))
+				Guard.Sources->bUsesClock = true;
 			if (Argument && !sqlite3_stricmp(Argument, "esql_feed_touch"))
 				return bWrite && Source && !sqlite3_strnicmp(Source, "esql_feed_", 10) ? SQLITE_OK : SQLITE_DENY;
 			if (Argument && (sqlite3_strnicmp(Argument, "json", 4) == 0 || sqlite3_strnicmp(Argument, "->", 2) == 0))
@@ -499,10 +510,13 @@ FESQLResult RunStatement(sqlite3* Db, const FESQLStatement& Statement, const FES
 {
 	const double Grace = Limits.ReadTimeoutMs / 10000.0;
 	FExecutionGuard Guard{ Cancelled, StepBudget, FPlatformTime::Seconds() + 9 * Grace, Grace };
+	if (Statement.Calculations) Functions::SetCalculations(Db, Statement.Calculations.Get());
+	ON_SCOPE_EXIT { if (Statement.Calculations) Functions::SetCalculations(Db, nullptr); };
 	if (Guard.Stopped(false)) return Guard.Failure();
 	if (Statement.Sql.Len() > Limits.MaxSqlBytes)
 		return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("Statement exceeds its SQL length limit."));
 	if (Statement.Sql.Len() != FCString::Strlen(*Statement.Sql) || Statement.ExpectedChanges < -1
+		|| (Statement.bAtLeast && Statement.ExpectedChanges < 0)
 		|| (!Guard.IsWrite() && Statement.ExpectedChanges != -1))
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid SQL text or affected-row check."));
 	const FTCHARToUTF8 Sql(*Statement.Sql);
@@ -608,7 +622,8 @@ FESQLResult RunStatement(sqlite3* Db, const FESQLStatement& Statement, const FES
 	if (Guard.IsWrite())
 	{
 		Result.Changes = sqlite3_changes64(Db);
-		if (Statement.ExpectedChanges >= 0 && Statement.ExpectedChanges != Result.Changes)
+		if (Statement.ExpectedChanges >= 0 && (Statement.bAtLeast
+			? Result.Changes < Statement.ExpectedChanges : Result.Changes != Statement.ExpectedChanges))
 			return FESQLResult::Error(EESQLStatus::Refused, Statement.RefusalReason.IsEmpty()
 				? FString(TEXT("Affected-row check failed.")) : Statement.RefusalReason);
 	}
@@ -626,6 +641,7 @@ FESQLResult RunCommand(sqlite3* Db, const FESQLCommand& Command, const FESQLLimi
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Invalid command length or step limit."));
 	const int64 MaxSteps = Command.MaxSteps > 0 ? FMath::Min(Command.MaxSteps, Limits.MaxCommandSteps) : Limits.MaxCommandSteps;
 	int64 StepLimit = MaxSteps;
+	ESQL::Functions::SetClock(Db, Command.ClockUs);
 	FESQLResult Result;
 	int32 Remaining = MaxStatements;
 	for (int32 I = 0; I < Command.Statements.Num(); ++I)
@@ -646,7 +662,7 @@ FESQLResult RunCommand(sqlite3* Db, const FESQLCommand& Command, const FESQLLimi
 			StepLimit = FMath::Min(MaxSteps, Result.Steps + Statement.BeginCommandBudget);
 		if (Result.Steps >= StepLimit)
 		{
-			FESQLResult Failure = FESQLResult::Error(EESQLStatus::Refused, TEXT("Command step budget exhausted."));
+			FESQLResult Failure = FESQLResult::Error(EESQLStatus::Refused, TEXT("Command step budget exhausted."), SQLITE_INTERRUPT);
 			Failure.Steps = Result.Steps;
 			return Failure;
 		}
@@ -714,6 +730,7 @@ FESQLResult Describe(sqlite3* Db, const FString& Sql, bool bWrite, const FESQLLi
 	{
 		const char* Start = Cursor;
 		Guard.bUsesJson = false;
+		Guard.bUsesCall = false;
 		FLayout Sources;
 		Guard.Sources = bWrite ? nullptr : &Sources;
 		sqlite3_stmt* Statement = nullptr;
@@ -742,6 +759,7 @@ FESQLResult Describe(sqlite3* Db, const FString& Sql, bool bWrite, const FESQLLi
 		Layout.bUsesJson = Guard.bUsesJson;
 		const FUTF8ToTCHAR Text(Start, static_cast<int32>(Cursor - Start));
 		Layout.Sql = FString(Text.Length(), Text.Get());
+		Layout.bUsesCall = Guard.bUsesCall;
 		for (int Index = 1; Index <= sqlite3_bind_parameter_count(Statement); ++Index)
 		{
 			const char* Name = sqlite3_bind_parameter_name(Statement, Index);
@@ -859,7 +877,11 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 				}
 				return RunCommand(Db, Commands[Index], Limits, Replica, Pool);
 			};
-			Result = Commands[Index].Ledger ? Ledger::Run(Db, *Commands[Index].Ledger, bDurable, Apply) : Apply();
+			if (Commands[Index].bPreview && (Commands[Index].Ledger || !Replica.IsEmpty()))
+				Result = FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Preview requires an ordinary command."));
+			else
+				Result = Commands[Index].Ledger ? Ledger::Run(Db, *Commands[Index].Ledger, bDurable, Apply) : Apply();
+			Result.bPreview = Commands[Index].bPreview;
 			if (Result.AdvancesRevision() && Feed)
 			{
 				// Read the net effects while this command can still be rolled back.
@@ -878,7 +900,7 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 				Required = Index + 1;
 				break;
 			}
-			if (!Result.IsSuccess() && !Result.bReceiptStored)
+			if (Result.bPreview || (!Result.IsSuccess() && !Result.bReceiptStored))
 			{
 				Code = Control("ROLLBACK TO esql_command");
 				if (Code != SQLITE_OK) return FailAll(SqlError(Code));
@@ -891,7 +913,13 @@ TArray<FESQLResult> WriteGroup(sqlite3* Db, TConstArrayView<FESQLCommand> Comman
 	Results.SetNum(Count);
 	if (bManagedWorld && Results.ContainsByPredicate([](const FESQLResult& R){ return R.AdvancesRevision(); }))
 	{
-		const int Code = Control("UPDATE main.esql_meta SET revision=revision+1 WHERE id=1 AND revision<9223372036854775807");
+		// A preview, a replay or a rejected trailing command cannot advance the saved clock.
+		int64 Stamp = 0;
+		for (int32 I = 0; I < Count; ++I)
+			if (Results[I].AdvancesRevision()) Stamp = FMath::Max(Stamp, Commands[I].ClockUs);
+		const int Code = Stamp == 0
+			? Control("UPDATE main.esql_meta SET revision=revision+1 WHERE id=1 AND revision<9223372036854775807")
+			: Control(TCHAR_TO_UTF8(*FString::Printf(TEXT("UPDATE main.esql_meta SET revision=revision+1,clock=max(clock,%lld) WHERE id=1 AND revision<9223372036854775807"), Stamp)));
 		if (Code != SQLITE_OK) return FailAll(SqlError(Code));
 		if (sqlite3_changes(Db) != 1)
 			return FailAll(FESQLResult::Error(EESQLStatus::Damaged, TEXT("Missing or exhausted world revision.")));

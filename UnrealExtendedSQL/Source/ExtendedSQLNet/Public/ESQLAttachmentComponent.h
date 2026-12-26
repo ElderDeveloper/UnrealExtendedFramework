@@ -135,6 +135,10 @@ public:
 
 	/** Optional policy used by the default native AuthorizeAttachment implementation. */
 	TFunction<bool(APlayerController*, const FString&, bool, int64, int32)> NativePolicy;
+	/** Optional mandatory guard on the exact SQL session serving this request.
+	 * Checked before AuthorizeAttachment at admission and before each download part.
+	 * Existing controller policies, including Blueprint overrides, can still veto. */
+	TFunction<bool(const FESQLSession&, APlayerController*, const FString&, bool, int64, int32)> NativeSessionPolicy;
 	FESQLAttachmentNativeFinished OnAttachmentFinishedNative;
 
 	TFunction<FString(APlayerController*)> NativeGuestPolicy;
@@ -257,6 +261,7 @@ private:
 	int64 LastHostRequest = 0;
 	TWeakPtr<FESQLSession> NativeSession;
 	bool bUseNativeSession = false;
+	bool bSessionApproved = false;
 	TWeakPtr<FESQLSession> ActiveSession;
 	bool bWaitingOnSql = false;
 	// The host's own work for a transfer can outlive it. Admit nothing new until the writer and the packer let go.

@@ -323,6 +323,7 @@ class Concurrent(unittest.TestCase):
         except ValueError as exc:
             errors.append(exc)
         thread.join()
+        self.assertTrue(waits.is_set(), "Second worker must finish or report a publication conflict")
         for work in works:
             self.assertFalse(execute("status", self.source, work, {})["pending"], f"A workspace is stuck. {errors}")
             execute("sync", self.source, work, {})

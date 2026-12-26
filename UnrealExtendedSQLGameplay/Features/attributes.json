@@ -1,0 +1,68 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "attributes",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "attribute_changed",
+    "attribute_empty",
+    "attribute_full",
+    "attribute_relation_changed",
+    "attribute_tier_changed",
+    "shop_fame_changed"
+  ],
+  "module": "ExtendedSQLAttributes",
+  "number": 2,
+  "operations": [
+    "attribute_add",
+    "attribute_amount",
+    "attribute_change",
+    "attribute_explain",
+    "attribute_fame_migrate",
+    "attribute_modify",
+    "attribute_reach",
+    "attribute_reach_why",
+    "attribute_rebind",
+    "attribute_relation",
+    "attribute_relation_advance",
+    "attribute_relation_change",
+    "attribute_relation_define",
+    "attribute_remove",
+    "attribute_settle",
+    "attribute_spend",
+    "attribute_sync"
+  ],
+  "questions": [
+    "attribute_amount",
+    "attribute_reach",
+    "attribute_reach_why",
+    "attribute_relation"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": [
+      "scope",
+      "owner"
+    ],
+    "migration": "attribute_rows_v4",
+    "other_records": "rule_record",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "attribute_owner",
+    "visibility": "host",
+    "writer": "ExtendedSQLAttributes"
+  },
+  "version": 3
+}

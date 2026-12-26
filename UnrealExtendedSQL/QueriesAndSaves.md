@@ -2,6 +2,37 @@
 
 Use these APIs with an open profile in the current game instance. Native sessions outside the subsystem must keep calling `FESQLSession::Update()` on the game thread.
 
+## Check and preview writes
+
+For each SQL statement use one entry in the contract's `expect_rows` list. For example, `[1, {"min": 2}]` requires exactly one direct change followed by at least two. Counts are nonnegative signed 32-bit integers. A mismatch rolls back the batch and uses the corresponding `refused_as` entry if supplied. Use `{"min": 0}` only when zero changes are a valid outcome. Profiles default to 32 statements. Set `budgets.max_statements` up to 256 to raise the limit. A packaged profile supports 1,024 combined query and command contracts.
+
+For a native rehearsal call `Session->BindBatch`, check success, set `bPreview` on the resulting `FESQLCommand` and submit it with `Session->Write`. The SQL worker returns the checked result and rolls back before publication. Preview cannot contain a ledger request or replica input. Do not deliver external effects from a preview. A real submission checks the current data again.
+
+## Use world time and pure calculations
+
+Set `Session->SetWorldTimeUs(Microseconds)` on the game thread before submitting work. The writable session rejects a backwards sample. The clock starts at zero or the last saved value from `Session->GetWorldTimeUs()`. The host advances it explicitly. A managed commit saves the latest successful command's time. A preview, replay or rollback leaves the saved value alone. A clock update alone performs no disk write.
+
+`esql_now_us()` returns the captured integer tick and `esql_now()` returns seconds as a real. Each request keeps its time while queued. Named queries that use either function bypass result caching. A clock tick by itself emits no table changes. A guest needs an authorized clock projection from its host. These functions and `esql_call` are for direct SQL statements. Triggers and views cannot invoke them.
+
+Declare the IDs of native calculations in the source profile's `calculations` array. Register matched implementations before loading contracts. Names must be unique, and a literal name absent from the native registry fails contract loading. A dynamic first argument additionally needs a `calculations` list on its contract. A list on a contract restricts every call in that contract. Each of the remaining two inputs is text up to 1 MiB. A calculation may return SQL null, integer, finite real or text.
+
+```cpp
+#include "ESQLFunctions.h"
+
+const bool Registered = ESQLFunctions::Register(TEXT("price_band"),
+    [](const FString& Known, const FString& Given)
+    {
+        return FESQLValue::Integer(Known == TEXT("member") && Given == TEXT("sale") ? 8 : 10);
+    });
+```
+
+```sql
+UPDATE offer SET cost = esql_call('price_band', membership, :season), changed_us = esql_now_us()
+WHERE id = :offer;
+```
+
+Use immutable, bounded calculations with no engine access, external side effects or waits. A prepared statement may call them repeatedly. Close sessions before unregistering providers. For executable Python fixtures, call `esql_source.register_calculation("price_band", callback)` before compiling and `unregister_calculation` on teardown. Compilation can check names without executing a fixture. Rehearsal requires the matching Python implementation. Set `clock_us` for a rehearsal to reproduce the host tick.
+
 ## Discover read dependencies
 
 Enable **Automatic Dependencies** on **Make ESQL Query Cache Options** with **Until Changed**, or on **Watch Named SQL Query**. **Get SQL Query Dependencies** returns separate lists of world and catalog sources, the tracked subset and **Any Commit**. The plugin records tables SQLite reads while preparing each registered query, including the tables behind views and joins.
@@ -66,6 +97,8 @@ Pages->Activate();
 The native handler receives records, progress and an `FEFResult`, including any terminal failure. For compound keys, use the same order and direction in the continuation predicate, **Keys** and `ORDER BY`. Use binary ordering for text. Each page is a separate bounded read. A page that finds the queue full, a suspend or a replica update in progress is asked for again after the next update. The reader rejects nulls, duplicates, out-of-order keys and revision changes. It holds no long-lived read transaction.
 
 ## Limit callback work
+
+For a native transformation of a large read, use `Session->ReadProjected(Statement, Project, Callback)`. The projector runs on the session worker for a successful read and receives a const view of the detached rows. Copy or reduce them into request-owned storage. Never keep a row reference, call back into the session or access a UObject there. The game-thread callback receives status and costs with the rows removed. Use the prepared data only if this final result succeeds. A cancellation or close can still intervene. The session charges the original response size until delivery. Long projections also delay later work on that session. The [projection tests](Source/ExtendedSQL/Private/Tests/ESQLProjectionTests.cpp) cover the queue and cancellation boundaries.
 
 Call **Set SQL Delivery Budget** or `Session->SetDeliveryBudget(4, 1.5)` for up to four ready groups and a soft 1.5 ms per update. The session checks elapsed time between whole groups so a large transaction and its watchers can exceed that target. With a time limit each group is published on its own, so a watcher can run once per delivered group. A group limit alone publishes its groups together and calls a watcher once. Requests queued during a callback wait until a later update. Set either limit to zero to disable it. Both default to zero. The limits apply to normal updates. Suspend and close still drain outstanding work.
 

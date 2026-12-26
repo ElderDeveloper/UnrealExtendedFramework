@@ -175,6 +175,7 @@ FESQLResult FESQLProfile::FromJson(const FString& Json, const FString& Database,
 			|| !ReadLimit(**Budgets, TEXT("max_rows"), P.Limits.MaxRows)
 			|| !ReadLimit(**Budgets, TEXT("max_result_bytes"), P.Limits.MaxResultBytes)
 			|| !ReadLimit(**Budgets, TEXT("read_steps"), P.Limits.MaxReadSteps)
+			|| !ReadLimit(**Budgets, TEXT("max_statements"), P.Limits.MaxStatements)
 			|| !ReadLimit(**Budgets, TEXT("command_steps"), P.Limits.MaxCommandSteps)
 			|| !ReadLimit(**Budgets, TEXT("read_timeout_ms"), P.Limits.ReadTimeoutMs))
 			return Invalid(TEXT("Storage and execution budgets must be positive integers."));

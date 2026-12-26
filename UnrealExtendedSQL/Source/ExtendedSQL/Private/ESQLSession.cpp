@@ -18,6 +18,7 @@
 #include "ESQLFeed.h"
 #include "ESQLHistoryInternal.h"
 #include "ESQLFileLayer.h"
+#include "ESQLFunctionsInternal.h"
 #include "ESQLFault.h"
 #include "IncludeSQLite.h"
 #include "Misc/CoreDelegates.h"
@@ -48,6 +49,7 @@ namespace
 		EKind Kind;
 		int64 Id = 0;
 		FESQLStatement Query;
+		TFunction<void(const FESQLResult&)> Project;
 		TSharedPtr<const ESQL::FContract> Contract;
 		FESQLCommand Command;
 		FString Destination;
@@ -159,6 +161,7 @@ struct FESQLSession::FImpl
 	FString OwnerKey;
 	FString WorldId;
 	int64 WorldEpoch = 0;
+	int64 ClockUs = 0;
 	FOnCollect Collect;
 	FSimpleMulticastDelegate Updated, Closed;
 	ESQL::FHistory History;
@@ -231,7 +234,7 @@ struct FESQLSession::FImpl
 		if (Contract->bWrite && Contract->Columns.Num()) Bound.Statements.Last().Returning = Contract;
 		if (Kind == EKind::Read) Job->Query = MoveTemp(Bound.Statements[0]);
 		else Job->Command = MoveTemp(Bound);
-		if (Options.Policy != EESQLCachePolicy::None && !bCloseAfterUpdate && !ReplicaLoad &&
+		if (Options.Policy != EESQLCachePolicy::None && !Contract->Statements[0].bUsesClock && !bCloseAfterUpdate && !ReplicaLoad &&
 			!bCollecting && !bSuspending && (!Pending.IsEmpty() || !bFault))
 		{
 			TArray<FESQLValue> Arguments;
@@ -275,6 +278,7 @@ struct FESQLSession::FImpl
 		if (Job->Kind == EKind::Read) Job->ReadSubmitted = FPlatformTime::Seconds();
 #endif
 		const int64 Ticket = Calls.Add(MoveTemp(Callback));
+		Job->Command.ClockUs = ClockUs;
 		Job->Id = Ticket;
 		Job->HistoryEpoch = History.Epoch;
 		Job->HistoryCapacity = History.Capacity;
@@ -398,6 +402,7 @@ struct FESQLSession::FImpl
 #if WITH_EDITOR
 					const double Start = FPlatformTime::Seconds();
 #endif
+					ESQL::Functions::SetClock(Connection.Get(), Job->Command.ClockUs);
 					Job->Result = ESQL::Execution::Read(Connection.Get(), Job->Query, Budget, Job->Cancelled, &Statements);
 #if WITH_EDITOR
 					Job->ReadFinished = FPlatformTime::Seconds();
@@ -416,6 +421,12 @@ struct FESQLSession::FImpl
 					for (const auto& Row : Job->Result.Rows) Job->Bytes += ESQLResidentCost(Row, 0, 0);
 					for (const auto& Label : Job->Result.Columns) Job->Bytes += Label.GetAllocatedSize() + sizeof(FString);
 					for (const auto& Pin : Job->Result.PinIds) Job->Bytes += Pin.GetAllocatedSize() + sizeof(FString);
+					// Charge the original read even if the worker only hands over a compact projection.
+					if (Job->Project && Job->Result.IsSuccess() && !Job->Cancelled.Load())
+					{
+						Job->Project(Job->Result);
+						Job->Result.Rows.Empty();
+					}
 				}
 				else if (Job->Kind == EKind::Copy || Job->Kind == EKind::Snapshot || Job->Kind == EKind::Flush || Job->Report)
 				{
@@ -680,6 +691,9 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 	{
 		FESQLUpgradeReport Meta;
 		Result = FESQLWorld::ReadMeta(Session->Impl->Connection.Get(), Meta);
+		if (Result.IsSuccess() && Profile.RequiredWorldVersion > 0 && Meta.Version != Profile.RequiredWorldVersion)
+			Result = FESQLResult::Error(Meta.Version < Profile.RequiredWorldVersion ? EESQLStatus::TooOld : EESQLStatus::TooNew,
+				TEXT("The selected world needs another release. Upgrade a copy before opening it."));
 		if (Result.IsSuccess() && (!Meta.ProfileId.Equals(Profile.Id) || Meta.WorldId.IsEmpty()))
 			Result = FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("World identity does not match profile."));
 		if (Result.IsSuccess())
@@ -687,6 +701,7 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 			Session->Impl->Revision = Session->Impl->WorkerRevision = Meta.Revision;
 			Session->Impl->WorldId = Meta.WorldId;
 			Session->Impl->WorldEpoch = Meta.Epoch;
+			Session->Impl->ClockUs = Meta.ClockUs;
 		}
 	}
 	if (Result.IsSuccess() && (!Profile.Resident.IsEmpty() || !Profile.Tracked.IsEmpty()))
@@ -724,8 +739,14 @@ FESQLResult FESQLSession::Open(const FESQLProfile& Profile, TSharedPtr<FESQLSess
 
 int64 FESQLSession::Read(FESQLStatement Statement, FCallback Callback)
 {
+	return ReadProjected(MoveTemp(Statement), {}, MoveTemp(Callback));
+}
+
+int64 FESQLSession::ReadProjected(FESQLStatement Statement, TFunction<void(const FESQLResult&)> Project, FCallback Callback)
+{
 	FJob Job = MakeShared<FRequest>(EKind::Read);
 	Job->Query = MoveTemp(Statement);
+	Job->Project = MoveTemp(Project);
 	return Impl->Submit(MoveTemp(Job), MoveTemp(Callback));
 }
 
@@ -846,6 +867,50 @@ int64 FESQLSession::WriteNamed(const FString& Name, TMap<FString, FESQLValue> In
 	return Impl->SubmitNamed(EKind::Write, Name, Inputs, MoveTemp(Callback));
 }
 
+bool FESQLSession::DescribeContract(const FString& Name, FESQLContractInfo& Out) const
+{
+	check(IsInGameThread());
+	Out = {};
+	const auto Contract = Impl->Contracts.FindRef(Name);
+	if (!Impl->bOpen || !Contract || !Contract->Id.Equals(Name)) return false;
+	Out.Version = Contract->SchemaVersion;
+	Out.SourceRevision = Contract->SourceRevision;
+	Out.bWrite = Contract->bWrite;
+	Out.MaxSteps = Contract->MaxSteps;
+	Out.bScalar = !Out.bWrite && Contract->MinRows == 1 && Contract->MaxRows == 1 && Contract->Columns.Num() == 1;
+	for (const auto& Field : Contract->Parameters)
+	{
+		Out.bOptional |= Field.bNullable || Field.Default.IsSet();
+		Out.Parameters.Add(Field.Name,Field.Type);
+	}
+	for (const auto& Field : Contract->Columns)
+	{
+		Out.bOptional |= Field.bNullable;
+		Out.Columns.Add(Field.Name,Field.Type);
+	}
+	return true;
+}
+
+FESQLResult FESQLSession::BindPrecondition(FESQLPrecondition Rule, FESQLStatement& Statement) const
+{
+	check(IsInGameThread());
+	Statement = {};
+	if (!Impl->bOpen) return FESQLResult::Error(EESQLStatus::Closed, TEXT("Session is closed."));
+	if (!Impl->bWritable) return FESQLResult::Error(EESQLStatus::AccessDenied, TEXT("A precondition requires a writer."));
+	const auto Read = Impl->Contracts.FindRef(Rule.Query);
+	if (!Read || !Read->Id.Equals(Rule.Query) || Read->bWrite || Rule.Requirement > EESQLRequirement::ScalarEquals ||
+		(Rule.Requirement == EESQLRequirement::ScalarEquals && Read->Columns.Num() != 1))
+		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a named read for the SQL precondition."));
+	FESQLCommand Query;
+	auto Checked = Read->Bind(Rule.Inputs, Query);
+	if (!Checked.IsSuccess()) return Checked;
+	Statement = MoveTemp(Query.Statements[0]);
+	Statement.Guard = MakeShared<ESQL::FBoundGuard>(ESQL::FBoundGuard{Read, Rule.Requirement, MoveTemp(Rule.Expected)});
+	Statement.RefusalReason = MoveTemp(Rule.Refusal);
+	Statement.BeginCommandBudget = Read->MaxSteps;
+	return {};
+}
+
 FESQLResult FESQLSession::BindBatch(TArray<FESQLNamedCommand> Calls, FESQLCommand& Out) const
 {
 	check(IsInGameThread());
@@ -867,17 +932,8 @@ FESQLResult FESQLSession::BindBatch(TArray<FESQLNamedCommand> Calls, FESQLComman
 			return FESQLResult::Error(EESQLStatus::TooLarge, TEXT("Too many SQL preconditions."));
 		for (auto& Rule : Call.Preconditions)
 		{
-			const auto Read = Impl->Contracts.FindRef(Rule.Query);
-			if (!Read || !Read->Id.Equals(Rule.Query) || Read->bWrite || Rule.Requirement > EESQLRequirement::ScalarEquals ||
-				(Rule.Requirement == EESQLRequirement::ScalarEquals && Read->Columns.Num() != 1))
-				return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a named read for the SQL precondition."));
-			FESQLCommand Query;
-			auto Checked = Read->Bind(Rule.Inputs, Query);
+			auto Checked = BindPrecondition(MoveTemp(Rule), Batch.Statements.AddDefaulted_GetRef());
 			if (!Checked.IsSuccess()) return Checked;
-			auto& Statement = Batch.Statements.Add_GetRef(MoveTemp(Query.Statements[0]));
-			Statement.Guard = MakeShared<ESQL::FBoundGuard>(ESQL::FBoundGuard{Read, Rule.Requirement, MoveTemp(Rule.Expected)});
-			Statement.RefusalReason = MoveTemp(Rule.Refusal);
-			Statement.BeginCommandBudget = Read->MaxSteps;
 		}
 		FESQLCommand Bound;
 		auto Result = Contract->Bind(Call.Inputs, Bound);
@@ -991,6 +1047,7 @@ FESQLResult FESQLSession::RunFrameQuery(const FString& Name, TMap<FString, FESQL
 #if WITH_EDITOR
 	const double Start = FPlatformTime::Seconds();
 #endif
+	ESQL::Functions::SetClock(Impl->Connection.Get(), Impl->ClockUs);
 	Result = ESQL::Execution::Read(Impl->Connection.Get(), Bound.Statements[0], Budget, Cancelled, &Impl->Statements);
 #if WITH_EDITOR
 	if (Impl->Play) Impl->Play->Record(Name, (FPlatformTime::Seconds() - Start) * 1000., Result);
@@ -1209,6 +1266,20 @@ bool FESQLSession::ApplyReplica(const FESQLCommand& Command, TConstArrayView<ESQ
 
 int64 FESQLSession::ResidentBytes() const { return Impl->Store.Bytes; }
 int64 FESQLSession::GetRevision() const { return Impl->Revision; }
+FESQLLimits FESQLSession::GetLimits() const { return Impl->Limits; }
+bool FESQLSession::SetWorldTimeUs(int64 Microseconds)
+{
+	check(IsInGameThread());
+	if (!Impl->bOpen || !Impl->bWritable || Impl->bSuspending || Impl->bCollecting || Microseconds < Impl->ClockUs) return false;
+	Impl->ClockUs = Microseconds;
+	return true;
+}
+
+int64 FESQLSession::GetWorldTimeUs() const
+{
+	check(IsInGameThread());
+	return Impl->ClockUs;
+}
 
 const TArray<FESQLValue>* FESQLSession::FindRow(const FString& Table, const FESQLKey& Key) const
 {

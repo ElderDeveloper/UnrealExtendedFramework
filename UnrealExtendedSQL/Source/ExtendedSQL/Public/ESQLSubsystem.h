@@ -26,6 +26,11 @@ public:
 	FESQLResult OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out);
 	/** Trusted UFS files only. Install all bundled contracts before announcing session readiness. */
 	FESQLResult OpenMemoryProfile(const FString& ProfileId);
+	/** Synchronously inspect resident data and configure the candidate before Ready.
+	 * Do not submit work, retain the session or call back into the subsystem here. */
+	using FBundleCheck = FESQLResult (*)(FESQLSession&);
+	FESQLResult OpenCheckedBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
+		FBundleCheck CheckBundle, TConstArrayView<FESQLRelease> History = {});
 	/** Open the selected managed world. Only initialize with world.sql and seed.sql when the slot is absent. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL", meta=(DisplayName="Open SQL Durable Profile"))
 	bool OpenDurableProfile(const FString& ProfileId, const FString& SlotId, FString& Error, bool bCreateIfMissing = true);
@@ -61,9 +66,11 @@ private:
 	friend class FESQLWorldRowsTest;
 	struct FContractSource { FString Sql, Json; };
 	FESQLResult OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
-		const FString& ContentRoot, const FString& SaveRoot, bool bSwitch = false);
+		const FString& ContentRoot, const FString& SaveRoot, bool bSwitch = false, FBundleCheck CheckBundle = nullptr,
+		TConstArrayView<FESQLRelease> History = {});
 	FESQLResult OpenConfigured(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out,
-		TConstArrayView<FContractSource> Sources, const FESQLRelease* InitialRelease = nullptr, bool bSwitch = false);
+		TConstArrayView<FContractSource> Sources, TConstArrayView<FESQLRelease> Initial = {}, bool bSwitch = false,
+		FBundleCheck CheckBundle = nullptr);
 	void OnWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
 	void UpdateSessions();
 	void Detach();

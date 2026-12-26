@@ -30,6 +30,8 @@ namespace ESQL
 	struct FContract
 	{
 		FString Id;
+		int32 SchemaVersion = 0;
+		FString SourceRevision;
 		bool bWrite = false;
 		bool bFrame = false;
 		bool bBackground = false;
@@ -40,7 +42,9 @@ namespace ESQL
 		TArray<FContractField> Columns;
 		TArray<Execution::FLayout> Statements;
 		TArray<int32> ExpectedRows;
+		TArray<bool> AtLeast;
 		TArray<FString> Refusals;
+		TSharedPtr<const TSet<FString>> Calculations;
 
 		FESQLResult Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthority,
 			const FString& Sql, const FString& ContractJson);

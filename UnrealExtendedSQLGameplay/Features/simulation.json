@@ -1,0 +1,71 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "simulation",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "activity_changed",
+    "interval_settled",
+    "production_changed",
+    "scene_resolved",
+    "simulation_boundary",
+    "simulation_job_resolved"
+  ],
+  "module": "ExtendedSQLSimulation",
+  "number": 14,
+  "operations": [
+    "simulation_advance",
+    "simulation_arrive",
+    "simulation_assign_duty",
+    "simulation_assign_job",
+    "simulation_capacity",
+    "simulation_census",
+    "simulation_dispatch",
+    "simulation_interval",
+    "simulation_lease",
+    "simulation_next_duty",
+    "simulation_offer",
+    "simulation_production",
+    "simulation_publish",
+    "simulation_read",
+    "simulation_register",
+    "simulation_resource",
+    "simulation_scene",
+    "simulation_schedule",
+    "simulation_signal",
+    "simulation_ticket",
+    "simulation_travel",
+    "simulation_upgrade",
+    "simulation_work",
+    "simulation_work_state"
+  ],
+  "questions": [
+    "simulation_capacity",
+    "simulation_next_duty",
+    "simulation_read",
+    "simulation_work_state"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "simulation",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLSimulation"
+  },
+  "version": 3
+}

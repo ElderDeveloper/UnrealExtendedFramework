@@ -2,12 +2,16 @@
 
 A Blueprint-only project can open a game-instance authority session with named queries and commands. Place trusted files under `Content/SQL/<profile_id>` and stage the directory as UFS in Packaging settings. Profile IDs, slot IDs and contract basenames must be lower snake case, start with a letter and fit in 64 characters.
 
+Native modules can call `UESQLSubsystem::OpenCheckedBundle` with a synchronous function to inspect the candidate's resident data and configure its cache after loading contracts. Returning a failure closes the candidate before it is announced. The check cannot undo initialization of a new slot on disk. It must never submit work, close the session or call back into the subsystem. A plain durable open retains the existing behavior.
+
+For a versioned native bundle, pass its immutable release history to `OpenCheckedBundle` as the final argument. The staged schema and world seed must match its last release. The opener uses that release when initializing a new world and requires its exact version on reopen. Upgrade an older save into a fresh slot with `FESQLWorld::Prepare` before opening it. A caller without a history retains the single-release behavior described below.
+
 ## Build a bundle
 
 - `world.sql` contains the schema. Use DDL only for durable profiles. Use `seed.sql` for optional initial inserts. Memory bundles also support inserts in `world.sql`.
 - Keep managed seeds idempotent. The world preparation path reruns seeds after upgrades and profile imports. Begin each statement with `INSERT INTO` and end it with an `ON CONFLICT` clause, which never changes an existing row, as in the [campaign seed](Samples/BlankSQL/Content/SQL/campaign/seed.sql).
 - Optional `profile.json` declares a format-1 profile. The ID must equal the directory name. Choose `memory` or `durable` for the `world` database and declare any resident or tracked tables and budgets. If omitted, the open node selects the storage mode.
-- `contracts.txt` lists all contract basenames, one per line. Blank lines and lines beginning with `#` are ignored. Each entry loads `<name>.sql` and `<name>.contract.json`. Use up to 256 unique names. A comment-only file allows profiles with no named queries or commands. Without the list, the original `query` pair and optional `command` pair load as before.
+- `contracts.txt` lists all contract basenames, one per line. Blank lines and lines beginning with `#` are ignored. Each entry loads `<name>.sql` and `<name>.contract.json`. Use up to 1,024 unique names across queries and commands. A comment-only file allows profiles with no named queries or commands. Without the list, the original `query` pair and optional `command` pair load as before.
 - The contract JSON's `id` is the name callers use. Every contract must pass validation before the session becomes available. Missing pairs, duplicate IDs or a failed SQL preparation prevent startup.
 
 For example, this profile keeps config values resident and lets subscribers watch balance changes.
@@ -51,7 +55,7 @@ A missing slot initializes a managed version-1 world with ledger tables. Disable
 
 Close the profile at a loading barrier. When one of its own callbacks closes it, the other callbacks still run first. Until the last one has returned, listeners of the session's `OnClosed` included, opening the next world of that profile answers Busy. `Extended.SQL.Closed` follows the last callback. A listener of that message can open the next world at once. A close from inside `OnCollect` is refused and leaves the profile open.
 
-Existing slots reopen in place, preserving player changes and ledger cursors. The opener never replaces an existing database or reruns its seed. A world that changed after its last normal close is refused as [damaged](README.md#durable-worlds). Any other file opens as it is, so two cases need **Prepare SQL World** or **Preview SQL Upgrade** first. A save from a newer build is refused there and not by the opener, which knows no release number. A save from another computer keeps its own triggers and views when it is opened in place. A prepared world is built from your release and takes only the rows. Project schema upgrades use the [managed world release flow](Tests/Host/Worlds.md) separately. Keep the original release's schema and seed when preparing migrations.
+With the default unversioned opener, existing slots reopen in place, preserving player changes and ledger cursors. The opener never replaces an existing database or reruns its seed. A world that changed after its last normal close is refused as [damaged](README.md#durable-worlds). Any other file opens as it is, so two cases need **Prepare SQL World** or **Preview SQL Upgrade** first. A save from a newer build is refused there and not by the opener, which knows no release number. A save from another computer keeps its own triggers and views when it is opened in place. A prepared world is built from your release and takes only the rows. Project schema upgrades use the [managed world release flow](Tests/Host/Worlds.md) separately. Keep the original release's schema and seed when preparing migrations.
 
 ## Move a player between bundled worlds
 

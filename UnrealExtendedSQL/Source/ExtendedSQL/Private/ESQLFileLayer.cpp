@@ -2,6 +2,7 @@
 
 #include "ESQLFileLayer.h"
 #include "ESQLFault.h"
+#include "ESQLFunctionsInternal.h"
 
 #include "IncludeSQLite.h"
 #include "Containers/StringConv.h"
@@ -420,6 +421,31 @@ namespace ESQL::FileLayer
 			sqlite3_result_text(Context, Data, Size, sqlite3_free);
 		}
 
+		enum class EMathOp { Power, Root, Ceiling, Truncate };
+
+		template<EMathOp Op>
+		void MathValue(sqlite3_context* Context, int Count, sqlite3_value** Args)
+		{
+			for (int I = 0; I < Count; ++I)
+			{
+				const int Type = sqlite3_value_numeric_type(Args[I]);
+				if (Type != SQLITE_INTEGER && Type != SQLITE_FLOAT) return;
+			}
+			if constexpr (Op == EMathOp::Ceiling || Op == EMathOp::Truncate)
+			{
+				if (sqlite3_value_type(Args[0]) == SQLITE_INTEGER)
+				{
+					sqlite3_result_value(Context, Args[0]);
+					return;
+				}
+			}
+			const double Value = sqlite3_value_double(Args[0]);
+			if constexpr (Op == EMathOp::Power) sqlite3_result_double(Context, FMath::Pow(Value, sqlite3_value_double(Args[1])));
+			if constexpr (Op == EMathOp::Root) { if (Value >= 0) sqlite3_result_double(Context, FMath::Sqrt(Value)); }
+			if constexpr (Op == EMathOp::Ceiling) sqlite3_result_double(Context, FMath::CeilToDouble(Value));
+			if constexpr (Op == EMathOp::Truncate) sqlite3_result_double(Context, FMath::TruncToDouble(Value));
+		}
+
 		void FloorValue(sqlite3_context* Context, int, sqlite3_value** Args)
 		{
 			const int Type = sqlite3_value_numeric_type(Args[0]);
@@ -592,10 +618,16 @@ namespace ESQL::FileLayer
 			return sqlite3_create_function_v2(Db, Function, Arity, SQLITE_UTF8 | SQLITE_INNOCUOUS | Flags,
 				nullptr, Scalar, nullptr, nullptr, nullptr) == SQLITE_OK;
 		};
-		return Db && Add("random", 0, 0, RandomNumber) && Add("randomblob", 1, 0, RandomBlob)
+		return Db && ESQL::Functions::Install(Db) && Add("random", 0, 0, RandomNumber) && Add("randomblob", 1, 0, RandomBlob)
 			&& Add("lower", 1, SQLITE_DETERMINISTIC, AsciiCase<false>)
 			&& Add("upper", 1, SQLITE_DETERMINISTIC, AsciiCase<true>)
 			&& Add("floor", 1, SQLITE_DETERMINISTIC, FloorValue)
+			&& Add("power", 2, SQLITE_DETERMINISTIC, MathValue<EMathOp::Power>)
+			&& Add("pow", 2, SQLITE_DETERMINISTIC, MathValue<EMathOp::Power>)
+			&& Add("sqrt", 1, SQLITE_DETERMINISTIC, MathValue<EMathOp::Root>)
+			&& Add("ceil", 1, SQLITE_DETERMINISTIC, MathValue<EMathOp::Ceiling>)
+			&& Add("ceiling", 1, SQLITE_DETERMINISTIC, MathValue<EMathOp::Ceiling>)
+			&& Add("trunc", 1, SQLITE_DETERMINISTIC, MathValue<EMathOp::Truncate>)
 			&& sqlite3_exec(Db, "PRAGMA case_sensitive_like=OFF", nullptr, nullptr, nullptr) == SQLITE_OK;
 #else
 		return false;

@@ -12,6 +12,15 @@ struct FESQLTraceSample;
 class UESQLFrameWriter;
 class USaveGame;
 
+/** Description of a loaded contract, without exposing its SQL or connection. */
+struct EXTENDEDSQL_API FESQLContractInfo
+{
+	int32 Version = 0, MaxSteps = 0;
+	FString SourceRevision;
+	bool bWrite = false, bScalar = false, bOptional = false;
+	TMap<FString,FString> Parameters, Columns;
+};
+
 enum class EESQLRole : uint8 { Authority, Catalog, Inspector, Replica };
 enum class EESQLStorage : uint8 { Memory, Image, Durable };
 enum class EESQLOpenMode : uint8 { ReadOnly, OpenExisting, Create };
@@ -194,6 +203,8 @@ struct EXTENDEDSQL_API FESQLProfile
 	FString SnapshotPath;
 	/** Require a managed identity and persist the group revision in the same transaction. */
 	bool bManagedWorld = false;
+	/** Zero leaves the version decision to the caller. A positive value requires an exact managed release. */
+	int32 RequiredWorldVersion = 0;
 	/** Trusted project DDL. Only for a newly created database. */
 	FString InitialSchema;
 	FESQLLimits Limits;
@@ -220,9 +231,16 @@ public:
 
 	/** A zero ticket means immediate refusal. Other callbacks run at Update or Close. */
 	int64 Read(FESQLStatement Statement, FCallback Callback);
+	/** Inspect successful rows on the session worker before delivery. The projector runs on
+	 * detached data only, without a connection or game objects. The final callback receives
+	 * status and costs on the game thread. Consume the projection only on final success. */
+	int64 ReadProjected(FESQLStatement Statement, TFunction<void(const FESQLResult&)> Project, FCallback Callback);
 	int64 Write(FESQLCommand Command, FCallback Callback);
 	/** Register trusted SQL and its contract during loading while the queue is empty. */
 	FESQLResult LoadContract(const FString& Sql, const FString& ContractJson);
+	bool DescribeContract(const FString& Name, FESQLContractInfo& Out) const;
+	/** Bind a registered query as a checked execution inside a caller-owned command. */
+	FESQLResult BindPrecondition(FESQLPrecondition Rule, FESQLStatement& Out) const;
 	int64 ReadNamed(const FString& Name, TMap<FString, FESQLValue> Inputs, FCallback Callback);
 	/** Hits may answer inline (ticket zero). Other tickets, including negative ones, are cancellable. */
 	int64 ReadCached(const FString& Name, TMap<FString, FESQLValue> Inputs, FESQLQueryCacheOptions Options, FCallback Callback);
@@ -253,6 +271,10 @@ public:
 	TSharedPtr<const FESQLResidentCut> PinResidents(const TArray<FString>& Tables) const;
 	bool ListKeys(const FString& Table, const FString& Column, const FESQLValue& Value, TArray<FESQLKey>& Out) const;
 	int64 GetRevision() const;
+	/** The host advances a nondecreasing world clock in microseconds on the game thread.
+	 * Each queued statement sees the time at submission. Managed commits persist it. */
+	bool SetWorldTimeUs(int64 Microseconds);
+	int64 GetWorldTimeUs() const;
 	int64 ResidentBytes() const;
 
 	/** One net change per key and one call per update. A time budget can split an update into several publications,
@@ -303,6 +325,8 @@ public:
 	int32 NumPending() const;
 	/** The queue depth of the profile. A request that finds this many pending is refused as busy. */
 	int32 MaxPending() const;
+	/** Immutable session limits for producers that must read back their own committed state. */
+	FESQLLimits GetLimits() const;
 	const FString& GetId() const;
 
 #if ESQL_PROBE

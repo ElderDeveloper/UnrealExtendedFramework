@@ -1,0 +1,69 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "interactions",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "claim_released",
+    "interaction_access_changed",
+    "interaction_admitted",
+    "interaction_group_completed",
+    "object_used",
+    "state_changed"
+  ],
+  "module": "ExtendedSQLInteractions",
+  "number": 12,
+  "operations": [
+    "interaction_access",
+    "interaction_admit",
+    "interaction_attach",
+    "interaction_begin",
+    "interaction_bind",
+    "interaction_cancel",
+    "interaction_commit",
+    "interaction_contribute",
+    "interaction_delegate",
+    "interaction_disconnect",
+    "interaction_expire",
+    "interaction_input",
+    "interaction_offers",
+    "interaction_outcome",
+    "interaction_read",
+    "interaction_rebind",
+    "interaction_recover",
+    "interaction_register",
+    "interaction_renew",
+    "interaction_resource",
+    "interaction_resume",
+    "interaction_retire",
+    "interaction_session"
+  ],
+  "questions": [
+    "interaction_offers",
+    "interaction_outcome",
+    "interaction_read"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "interactions",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLInteractions"
+  },
+  "version": 3
+}

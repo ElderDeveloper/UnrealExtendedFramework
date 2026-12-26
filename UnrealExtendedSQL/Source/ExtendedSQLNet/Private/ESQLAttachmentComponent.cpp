@@ -38,7 +38,7 @@ void UESQLAttachmentComponent::SetAttachmentSession(TSharedRef<FESQLSession> Ses
 bool UESQLAttachmentComponent::AuthorizeAttachment_Implementation(APlayerController* Requester, const FString& Key,
 	bool bUpload, int64 Revision, int32 ByteCount) const
 {
-	return NativePolicy && NativePolicy(Requester, Key, bUpload, Revision, ByteCount);
+	return NativePolicy ? NativePolicy(Requester, Key, bUpload, Revision, ByteCount) : bSessionApproved;
 }
 
 bool UESQLAttachmentComponent::ValidateAttachmentUpload_Implementation(APlayerController*, const FString&, const TArray<uint8>&) const
@@ -100,7 +100,16 @@ bool UESQLAttachmentComponent::Authorized()
 	const int64 Id = Host.Id;
 	if (!Id || bEnding || !Controller || !Controller->HasAuthority() || !Session || !Session->IsOpen()) return false;
 	if (!Host.bCheckpoint)
-		return AuthorizeAttachment(Controller, Host.Key, Host.bUpload, Host.Revision, Host.Total) && Host.Id == Id && !bEnding;
+	{
+		// Copy before invoking project code. Revocation can replace a policy or
+		// disconnect this transfer from inside the callback.
+		const auto Guard = NativeSessionPolicy;
+		if (Guard && (!Guard(*Session,Controller,Host.Key,Host.bUpload,Host.Revision,Host.Total) ||
+			Host.Id!=Id || bEnding || !Session->IsOpen() || ActiveSession.Pin()!=Session)) return false;
+		TGuardValue<bool> Approval(bSessionApproved,bool(Guard));
+		return AuthorizeAttachment(Controller, Host.Key, Host.bUpload, Host.Revision, Host.Total) &&
+			Host.Id==Id && !bEnding && Session->IsOpen() && ActiveSession.Pin()==Session;
+	}
 	if (!bCheckpointsEnabled || !Session->IsManagedAuthority() ||
 		!Session->GetId().Equals(Checkpoints.Plan.ProfileId, ESearchCase::CaseSensitive)) return false;
 	const FString Player = IdentifyCheckpointGuest(Controller);

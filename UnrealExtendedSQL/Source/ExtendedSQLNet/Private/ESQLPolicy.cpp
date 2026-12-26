@@ -426,10 +426,10 @@ namespace ESQL::Visibility
 			if (!ReadString(Obj, TEXT("kind"), Kind)) return Fail(TEXT("audience.kind"), TEXT("Choose who receives the rows."));
 			if (Kind.Equals(TEXT("same_as")))
 			{
-				if (!Known(Obj, {TEXT("kind"), TEXT("table"), TEXT("column")})) return Fail(TEXT("audience"), TEXT("\"same_as\" takes only a table and a column."));
+				if (!Known(Obj, {TEXT("kind"), TEXT("table"), TEXT("column"), TEXT("rule")})) return Fail(TEXT("audience"), TEXT("\"same_as\" takes a table, a column and an optional C++ rule."));
 				if (!ReadString(Obj, TEXT("table"), Parent) || !Format::ValidName(Parent)) return Fail(TEXT("audience.table"), TEXT("Choose the table to follow."));
 				if (!ReadString(Obj, TEXT("column"), ForeignKey)) return Fail(TEXT("audience.column"), TEXT("Choose the column with the key of ") + Parent + TEXT("."));
-				return Lookup(TEXT("audience.column"), ForeignKey, false);
+				return Lookup(TEXT("audience.column"), ForeignKey, false) && (!Obj.HasField(TEXT("rule")) || ReadRule(Obj, Rules));
 			}
 			if (!Known(Obj, {TEXT("kind"), TEXT("owner_column"), TEXT("group_columns"), TEXT("rule")})) return Fail(TEXT("audience"), TEXT("The audience has an unknown member."));
 			if (Obj.HasField(TEXT("owner_column")) && !Obj.HasTypedField<EJson::Null>(TEXT("owner_column")))
@@ -460,9 +460,14 @@ namespace ESQL::Visibility
 			}
 			if (!Kind.Equals(TEXT("custom")))
 			{
-				if (Obj.HasField(TEXT("rule"))) return Fail(TEXT("audience.rule"), TEXT("Only a custom audience has a rule."));
+				if (Obj.HasField(TEXT("rule"))) return Fail(TEXT("audience.rule"), TEXT("Only custom and same_as audiences can have a rule."));
 				return ValidGrant(Kind) || Fail(TEXT("audience.kind"), UnknownGrant(Kind));
 			}
+			return ReadRule(Obj, Rules);
+		}
+
+		bool ReadRule(const FJsonObject& Obj, const TArray<FESQLAudienceRule>& Rules)
+		{
 			const TSharedPtr<FJsonObject>* Spec = nullptr;
 			FString Id;
 			int32 Version = 0;
@@ -619,7 +624,9 @@ namespace ESQL::Visibility
 		if (!Rel.Parent.IsEmpty())
 		{
 			const auto& Id = Get(Rel.ForeignKey);
-			return Id.Type != EESQLType::Null && Visible.FindChecked(Rel.Parent).Contains(FESQLKey(TArray<FESQLValue>{Id}));
+			// The child predicate may narrow a visible parent. Never call it for a hidden parent.
+			if (Id.Type == EESQLType::Null || !Visible.FindChecked(Rel.Parent).Contains(FESQLKey(TArray<FESQLValue>{Id}))) return false;
+			if (!Rel.Custom.Allows) return true;
 		}
 		if (Rel.Custom.Allows)
 		{

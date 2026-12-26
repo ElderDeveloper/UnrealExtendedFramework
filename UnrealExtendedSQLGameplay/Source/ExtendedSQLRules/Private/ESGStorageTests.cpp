@@ -1,0 +1,280 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+#include "ESGSQLFixture.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "ESGStorage.h"
+#include "Misc/FileHelper.h"
+
+namespace ESG::Tests
+{
+	static FESQLResult Inspect(FSQLFixture& Fixture, const FString& Sql)
+	{
+		FESQLStatement Read;
+		Read.Sql = Sql;
+		auto Data = MakeShared<FESQLResult>();
+		Fixture.Db->Read(MoveTemp(Read),[Data](FESQLResult Result){ *Data=MoveTemp(Result); });
+		Fixture.Drain();
+		return *Data;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGUpgradeTest,"UnrealExtendedSQLGameplay.Rules.UpgradeDocuments",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGUpgradeTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture Old(*this), Destination(*this), Failure(*this), Split(*this), Next(*this);
+	FESQLWorldPlan Plan;
+	Plan.ProfileId = Old.Profile.Id;
+	const auto History = Releases();
+	Plan.Releases = {History[0]};
+	FESQLUpgradeReport Report;
+	const auto Created = FESQLWorld::Prepare(Plan,{},Old.Profile.Path,Report);
+	if (!TestTrue(TEXT("create a v1 world ") + Created.Message,Created.IsSuccess())) return false;
+	for (auto* Config : {&Old.Profile,&Destination.Profile})
+	{
+		Config->InitialSchema.Reset();
+		Config->bManagedWorld = true;
+		Config->OpenMode = EESQLOpenMode::OpenExisting;
+	}
+	if (!Old.Open()) return false;
+	FESQLCommand Seed;
+	auto Add = [&](const FString& Sql)
+	{
+		auto& Write = Seed.Statements.AddDefaulted_GetRef();
+		Write.Sql = Sql;
+		Write.ExpectedChanges=1;
+	};
+	Add(TEXT("INSERT INTO rule_scope VALUES('port',5,100)"));
+	Add(TEXT(R"SQL(INSERT INTO rule_state VALUES('port','rules',1,'{"facts":{"ada":{"coins":7}},"history":{"1":{"seq":1,"event":"old","at":100}},"seq":1,"trimmed":0,"groups":{"crew":{"ada":true}},"legacy":{"off":false,"zero":0,"nothing":null,"label":"null","choices":[1,"two"]}}'))SQL"));
+	Add(TEXT(R"SQL(INSERT INTO rule_receipt VALUES('port','ada','won','-1/{"amount":7,"do":"rule_change","key":"coins"}','{"accepted":true,"revision":5,"step":0,"reason":"","output":"{}"}'))SQL"));
+	auto Seeded = MakeShared<FESQLResult>();
+	Old.Db->Write(MoveTemp(Seed), [Seeded](FESQLResult R){ *Seeded=MoveTemp(R); });
+	Old.Drain();
+	if (!TestTrue(TEXT("seed legacy ") + Seeded->Message,Seeded->IsSuccess())) return false;
+	const auto Identity = Old.Db->GetWorldId();
+	Old.Db->Close();
+	Old.Db.Reset();
+	TArray<uint8> Original;
+	if (!TestTrue(TEXT("source"),FFileHelper::LoadFileToArray(Original,*Old.Profile.Path))) return false;
+	Plan.Releases = History;
+	Plan.Releases.Last().CheckSql = TEXT("SELECT 1");
+	auto Unexpected = FESQLWorld::Prepare(Plan,Old.Profile.Path,Failure.Profile.Path,Report);
+	TestTrue(TEXT("failed final validation never publishes"),!Unexpected.IsSuccess() && !FPaths::FileExists(Failure.Profile.Path));
+	Plan.Releases.Last() = History.Last();
+	const auto Migrated = FESQLWorld::Prepare(Plan,Old.Profile.Path,Destination.Profile.Path,Report);
+	if (!TestTrue(TEXT("migrate ") + Migrated.Message,Migrated.IsSuccess() && Report.Version==4 && Report.SourceVersion==1)) return false;
+	TArray<uint8> After;
+	TestTrue(TEXT("source preserved byte-for-byte"), FFileHelper::LoadFileToArray(After,*Old.Profile.Path) && Original==After);
+	Plan.Releases.SetNum(2);
+	const auto V2 = FESQLWorld::Prepare(Plan,Old.Profile.Path,Split.Profile.Path,Report);
+	if (!TestTrue(TEXT("produce populated intermediate release ") + V2.Message,V2.IsSuccess() && Report.Version==2)) return false;
+	TArray<uint8> Intermediate;
+	if (!TestTrue(TEXT("intermediate image"),FFileHelper::LoadFileToArray(Intermediate,*Split.Profile.Path))) return false;
+	Plan.Releases = History;
+	const auto Upgrade = FESQLWorld::Prepare(Plan,Split.Profile.Path,Next.Profile.Path,Report);
+	if (!TestTrue(TEXT("upgrade intermediate ") + Upgrade.Message,Upgrade.IsSuccess() && Report.Version==4 && Report.SourceVersion==2)) return false;
+	TestTrue(TEXT("v2 preserved byte-for-byte"),FFileHelper::LoadFileToArray(After,*Split.Profile.Path) && Intermediate==After);
+	Plan.Releases.Pop();
+	TestTrue(TEXT("no downgrade"),FESQLWorld::Prepare(Plan,Destination.Profile.Path,Failure.Profile.Path,Report).Status==EESQLStatus::TooNew);
+	Old.Profile.RequiredWorldVersion=4;
+	TestTrue(TEXT("requires explicit upgrade"),FESQLSession::Open(Old.Profile,Old.Db).Status==EESQLStatus::TooOld && !Old.Db);
+	Destination.Profile.RequiredWorldVersion=4;
+	Next.Profile.InitialSchema.Reset();
+	Next.Profile.bManagedWorld = true;
+	Next.Profile.OpenMode = EESQLOpenMode::OpenExisting;
+	Next.Profile.RequiredWorldVersion=4;
+	if (!Destination.Open() || !Next.Open()) return false;
+	const auto Check = Tests::Inspect(Next,TEXT("SELECT amount,(SELECT count(*) FROM sql_attachment_index),(SELECT count(*) FROM sql_attachment_data) FROM rule_fact WHERE scope='port' AND owner='ada' AND fact='coins'"));
+	TestTrue(TEXT("v2 balance retained and attachment tables empty"),Check.IsSuccess() && Check.Rows.Num()==1 &&
+		Check.Rows[0][0].IntegerValue==7 && !Check.Rows[0][1].IntegerValue && !Check.Rows[0][2].IntegerValue);
+	TestEqual(TEXT("same world identity"),Destination.Db->GetWorldId(),Identity);
+	const auto Rows = Tests::Inspect(Destination,TEXT("SELECT amount,(SELECT count(*) FROM rule_event),(SELECT count(*) FROM rule_record) FROM rule_fact WHERE scope='port' AND owner='ada' AND fact='coins'"));
+	if (!TestTrue(TEXT("typed and keyed records "), Rows.IsSuccess() && Rows.Rows.Num()==1 && Rows.Rows[0][0].IntegerValue==7 &&
+		Rows.Rows[0][1].IntegerValue==1 && Rows.Rows[0][2].IntegerValue==6)) return false;
+	FESGRequest Pay;
+	Pay.Issuer=TEXT("ada");
+	Pay.Scope=TEXT("port");
+	Pay.Now=100;
+	Pay.Input=TEXT(R"({"do":"rule_change","key":"coins","amount":7})");
+	Pay.Request=TEXT("won");
+	bool bResolved=false;
+	Pay.Resolve=[&bResolved](const FJsonObject&, const FJsonObject&)->TSharedPtr<FJsonObject>{ bResolved=true; return nullptr; };
+	const auto Replay = Destination.Run(Pay);
+	TestTrue(TEXT("receipt survives v2 upgrade"),Next.Run(Pay).bReplay && !bResolved);
+	TestTrue(TEXT("same receipt, no second payout ") + Replay.Reason,Replay.bAccepted && Replay.bReplay && !bResolved && Replay.Revision==5);
+	Pay.Input=TEXT(R"({"do":"rule_change","key":"coins","amount":8})");
+	TestEqual(TEXT("reusing a migrated ID with different inputs"),Destination.Run(Pay).Reason,FString(TEXT("request_conflict")));
+	TestFalse(TEXT("mismatch rejected before rebuilding"),bResolved);
+	Pay.Request=TEXT("spend");
+	Pay.Input=TEXT(R"({"do":"rule_change","key":"coins","amount":-2})");
+	Pay.Resolve=[this](const FJsonObject& Input,const FJsonObject& Root)->TSharedPtr<FJsonObject>
+	{
+		const auto* Rules=ESG::Obj(Root,TEXT("rules"));
+		const auto* Data=Rules ? ESG::Obj(*Rules,TEXT("legacy")) : nullptr;
+		TestTrue(TEXT("typed migration"),Data && Data->HasTypedField<EJson::Boolean>(TEXT("off")) &&
+			!ESG::Bool(*Data,TEXT("off"),true) && ESG::Int(*Data,TEXT("zero"),-1)==0 &&
+			Data->HasTypedField<EJson::Null>(TEXT("nothing")) && ESG::Str(*Data,TEXT("label"))==TEXT("null") &&
+			ESG::Arr(*Data,TEXT("choices")).Num()==2);
+		return ESG::Clone(Input);
+	};
+	const auto Spent = Destination.Run(Pay);
+	TestTrue(TEXT("can use prior award ") + Spent.Reason,Spent.bAccepted && Spent.Revision==6);
+	if (!Destination.Reopen()) return false;
+	const auto Balance = Tests::Inspect(Destination,TEXT("SELECT amount FROM rule_fact WHERE scope='port' AND fact='coins'"));
+	TestTrue(TEXT("persisted delta"),Balance.Rows.Num()==1 && Balance.Rows[0][0].IntegerValue==5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGAttributeRowUpgrade,"UnrealExtendedSQLGameplay.Rules.AttributeRowUpgrade",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FESGAttributeRowUpgrade::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture Old(*this), Next(*this), Failure(*this);
+	FESQLWorldPlan Plan;
+	Plan.ProfileId = Old.Profile.Id;
+	Plan.Releases = Releases();
+	if (!TestEqual(TEXT("Four releases"), Plan.Releases.Num(), 4)) return false;
+	Plan.Releases.Pop();
+	FESQLUpgradeReport Report;
+	const auto Created = FESQLWorld::Prepare(Plan, {}, Old.Profile.Path, Report);
+	if (!TestTrue(TEXT("Create v3 ") + Created.Message, Created.IsSuccess() && Report.Version == 3)) return false;
+	for (auto* Profile : {&Old.Profile, &Next.Profile})
+	{
+		Profile->InitialSchema.Reset();
+		Profile->bManagedWorld = true;
+		Profile->OpenMode = EESQLOpenMode::OpenExisting;
+	}
+	Old.Profile.RequiredWorldVersion = 3;
+	Next.Profile.RequiredWorldVersion = 4;
+	if (!Old.Open()) return false;
+	auto Seed = [&](std::initializer_list<const TCHAR*> Statements)
+	{
+		FESQLCommand Writes;
+		for (const TCHAR* Sql : Statements)
+		{
+			auto& Step = Writes.Statements.AddDefaulted_GetRef();
+			Step.Sql = Sql;
+			Step.ExpectedChanges = 1;
+		}
+		auto Seeded = MakeShared<FESQLResult>();
+		Old.Db->Write(MoveTemp(Writes), [Seeded](FESQLResult Result){ *Seeded = MoveTemp(Result); });
+		Old.Drain();
+		Old.Db->Close();
+		Old.Db.Reset();
+		return TestTrue(TEXT("Write v3 ") + Seeded->Message, Seeded->IsSuccess());
+	};
+	const auto Identity = Old.Db->GetWorldId();
+	if (!Seed({
+		TEXT("INSERT INTO rule_scope VALUES('test_world',7,50)"),
+		TEXT(R"SQL(INSERT INTO rule_state VALUES('test_world','rules',2,'{"history":{},"seq":1,"trimmed":0}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_event VALUES('test_world',1,'visited',50,'{"event":"visited","at":50,"seq":1}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_receipt VALUES('test_world','alice','paid','-1/{"do":"rule_read","key":"coins"}','{"accepted":true,"revision":7,"step":0,"reason":"","output":"{}"}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_state VALUES('test_world','attributes',2,'{"serial":2,"owners":{},"relations":{}}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_record VALUES('test_world','attributes','relations','other','{"v":{"keep":true}}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_record VALUES('test_world','attributes','owners','alice','{"v":{
+			"generation":1,"changes":6,"sequence":3,"attributes":{
+			"hp":{"changes":5,"amount":12.25,"rounded":12.25,"units":1225,"share":0.6125,"kind":"pool","scale":100,"maximum":20,"limit":20,"writer":"resource","available":true},
+			"power":{"changes":4,"amount":5,"rounded":5,"base":3,"writer":"open","available":true}},
+			"sources":{"rules/ring":{"sequence":3,"parts":[{"attribute":"power","op":"add","amount":2,"key":"silver"}]}}
+		}}'))SQL"),
+		TEXT(R"SQL(INSERT INTO rule_record VALUES('test_world','attributes','owners','guest','{"v":{
+			"generation":2,"changes":9,"set_id":"cargo","pending_version":4,"attributes":{},
+			"quarantine":{"hp":{"changes":7,"amount":14,"rounded":14,"metadata":[false,null,0]}}
+		}}'))SQL"),
+		TEXT("INSERT INTO sql_attachment_index VALUES('seal',2,'stamp',3)"),
+		TEXT("INSERT INTO sql_attachment_data VALUES('seal',X'ABCDEF')")
+	})) return false;
+	TArray<uint8> Before, After;
+	if (!FFileHelper::LoadFileToArray(Before, *Old.Profile.Path)) return false;
+	Plan.Releases = Releases();
+	const auto Moved = FESQLWorld::Prepare(Plan, Old.Profile.Path, Next.Profile.Path, Report);
+	if (!TestTrue(TEXT("Upgrade v3 ") + Moved.Message,
+		Moved.IsSuccess() && Report.SourceVersion == 3 && Report.Version == 4)) return false;
+	TestTrue(TEXT("Old bytes unchanged"), FFileHelper::LoadFileToArray(After, *Old.Profile.Path) && Before == After);
+	if (!Next.Open()) return false;
+	TestEqual(TEXT("World identity"), Next.Db->GetWorldId(), Identity);
+	const auto Rows = Tests::Inspect(Next, TEXT("SELECT (SELECT count(*) FROM attribute_owner),")
+		TEXT("(SELECT count(*) FROM attribute_value),(SELECT count(*) FROM attribute_source),")
+		TEXT("(SELECT count(*) FROM rule_record),(SELECT count(*) FROM esql_migration),")
+		TEXT("(SELECT count(*) FROM rule_event),(SELECT hex(payload) FROM sql_attachment_data WHERE attachment_key='seal')"));
+	if (!TestTrue(TEXT("Split only owners and retain history and attachments ") + Rows.Message,
+		Rows.IsSuccess() && Rows.Rows.Num()==1 && Rows.Rows[0].Num()==7 && Rows.Rows[0][0].IntegerValue==2 &&
+		Rows.Rows[0][1].IntegerValue==2 && Rows.Rows[0][2].IntegerValue==1 && Rows.Rows[0][3].IntegerValue==1 &&
+		Rows.Rows[0][4].IntegerValue==4 && Rows.Rows[0][5].IntegerValue==1 && Rows.Rows[0][6].TextValue==TEXT("ABCDEF"))) return false;
+	TestTrue(TEXT("Receipt still usable"),Next.Send(TEXT("paid"), TEXT(R"({"do":"rule_read","key":"coins"})"), 50).bReplay);
+	FESGRequest Probe;
+	Probe.Scope=TEXT("test_world");
+	Probe.Issuer=TEXT("alice");
+	Probe.Now=50;
+	Probe.Request=TEXT("inspect");
+	Probe.Input=TEXT(R"({"do":"rule_read","key":"coins"})");
+	Probe.Resolve = [this](const FJsonObject& Input, const FJsonObject& Root)->TSharedPtr<FJsonObject>
+	{
+		const auto* Module = Obj(Root, TEXT("attributes"));
+		const auto* Owners = Module ? Obj(*Module, TEXT("owners")) : nullptr;
+		const auto* Active = Owners ? Obj(*Owners, TEXT("alice")) : nullptr;
+		const auto* Held = Owners ? Obj(*Owners, TEXT("guest")) : nullptr;
+		const auto* Fields = Active ? Obj(*Active, TEXT("attributes")) : nullptr;
+		const auto* Sources = Active ? Obj(*Active, TEXT("sources")) : nullptr;
+		const auto* Ring = Sources ? Obj(*Sources, TEXT("rules/ring")) : nullptr;
+		const auto* Pool = Fields ? Obj(*Fields, TEXT("hp")) : nullptr;
+		const auto* Power = Fields ? Obj(*Fields, TEXT("power")) : nullptr;
+		TestTrue(TEXT("Owner, values and modifier sequence reassembled"), Pool && Ring && Power &&
+			Int(*Active,TEXT("generation"))==1 && Int(*Active,TEXT("changes"))==6 && Int(*Pool,TEXT("changes"))==5 &&
+			Num(*Pool,TEXT("amount"))==12.25 && Int(*Pool,TEXT("units"))==1225 && FMath::IsNearlyEqual(Num(*Pool,TEXT("share")),0.6125) &&
+			!Power->HasField(TEXT("share")) && !Power->HasField(TEXT("units")) &&
+			Int(*Ring,TEXT("sequence"))==3 && Arr(*Ring,TEXT("parts")).Num()==1);
+		TestTrue(TEXT("Quarantine remains private and missing sources stay absent"), Held && Obj(*Held,TEXT("attributes")) &&
+			Obj(*Held,TEXT("attributes"))->Values.IsEmpty() && !Held->HasField(TEXT("sources")) &&
+			Obj(*Held,TEXT("quarantine")) && Obj(*Obj(*Held,TEXT("quarantine")),TEXT("hp")));
+		return Clone(Input);
+	};
+	const auto Verified = Next.Run(Probe);
+	if (!TestTrue(TEXT("Read migrated records ") + Verified.Reason, Verified.bAccepted && Verified.Revision==8)) return false;
+	if (!Next.Reopen()) return false;
+	if (IsFeatureLoaded(TEXT("attributes")))
+	{
+		const auto Stat = Next.Send(TEXT("power"), TEXT(R"({"do":"attribute_amount","owner":"alice","attribute":"power"})"), 50);
+		TestEqual(TEXT("Migrated attribute readable"), Num(*Parse(Stat.Output),TEXT("amount")), 5.);
+		Next.Send(TEXT("held"), TEXT(R"({"do":"attribute_amount","owner":"guest","attribute":"hp"})"), 50, TEXT("missing_set"));
+	}
+	if (!Old.Open() || !Seed({TEXT("UPDATE rule_record SET body=json_set(body,'$.v.attributes.hp.units',NULL) ")
+		TEXT("WHERE module='attributes' AND family='owners' AND entity='alice'")})) return false;
+	const auto Broken = FESQLWorld::Prepare(Plan, Old.Profile.Path, Failure.Profile.Path, Report);
+	TestTrue(TEXT("Explicit null cannot become a missing unit"), !Broken.IsSuccess() && !FPaths::FileExists(Failure.Profile.Path));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGStorageBudget,"UnrealExtendedSQLGameplay.Rules.RecordCapacity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGStorageBudget::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture F(*this);
+	F.Profile.Limits.MaxStatements=5;
+	F.Profile.Limits.MaxCommandSteps=150000;
+	if (!F.Open()) return false;
+	FESGRequest R;
+	R.Scope=TEXT("test"); R.Issuer=TEXT("ada");
+	auto Run = [&](int32 Count)
+	{
+		TArray<FString> Items;
+		for (int32 Index=0; Index<Count; ++Index)
+			Items.Add(FString::Printf(TEXT(R"({"do":"rule_change","key":"s%d","amount":1})"),Index));
+		R.Input=TEXT("{\"do\":[") + FString::Join(Items,TEXT(",")) + TEXT("]}");
+		R.Request=TEXT("batch_") + LexToString(Count);
+		return F.Run(R);
+	};
+	const auto First=Run(96);
+	if (!TestTrue(TEXT("one scope, header, 96 facts, 96 events, receipt ") + First.Reason,First.bAccepted)) return false;
+	const auto Beyond=Run(97);
+	TestTrue(TEXT("next write needs two additional statements"), !Beyond.bAccepted && !Beyond.bTerminal && Beyond.Reason==TEXT("plan_too_large"));
+	if (!F.Reopen()) return false;
+	const auto Totals=Tests::Inspect(F,TEXT("SELECT count(*),sum(amount),(SELECT count(*) FROM rule_event),(SELECT count(*) FROM rule_receipt) FROM rule_fact"));
+	TestTrue(TEXT("no debit, extra event or receipt"),Totals.Rows.Num()==1 && Totals.Rows[0][0].IntegerValue==96 &&
+		Totals.Rows[0][1].IntegerValue==96 && Totals.Rows[0][2].IntegerValue==96 && Totals.Rows[0][3].IntegerValue==1);
+	return true;
+}
+#endif

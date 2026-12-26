@@ -146,15 +146,18 @@ FESQLResult UESQLSubsystem::OpenMemoryProfile(const FString& ProfileId)
 
 bool UESQLSubsystem::OpenDurableProfile(const FString& ProfileId, const FString& SlotId, FString& Error, bool bCreateIfMissing)
 {
-	if (SlotId.IsEmpty())
-	{
-		Error = TEXT("A durable profile requires a slot ID.");
-		return false;
-	}
-	const auto Result = OpenBundle(ProfileId, SlotId, bCreateIfMissing, ESQL::Bundles::ContentRoot(ProfileId),
-		ESQL::Bundles::SaveRoot());
+	const auto Result = OpenCheckedBundle(ProfileId, SlotId, bCreateIfMissing, nullptr);
 	Error = Result.Message;
 	return Result.IsSuccess();
+}
+
+FESQLResult UESQLSubsystem::OpenCheckedBundle(const FString& ProfileId, const FString& SlotId,
+	bool bCreateIfMissing, FBundleCheck CheckBundle, TConstArrayView<FESQLRelease> History)
+{
+	if (SlotId.IsEmpty())
+		return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("A durable profile requires a slot ID."));
+	return OpenBundle(ProfileId, SlotId, bCreateIfMissing, ESQL::Bundles::ContentRoot(ProfileId),
+		ESQL::Bundles::SaveRoot(), false, CheckBundle, History);
 }
 
 FString UESQLSubsystem::GetDurableProfilePath(const FString& ProfileId, const FString& SlotId) const
@@ -194,7 +197,7 @@ bool UESQLSubsystem::SwitchSQLSave(const FString& ProfileId, const FString& Slot
 }
 
 FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
-	const FString& ContentRoot, const FString& SaveRoot, bool bSwitch)
+	const FString& ContentRoot, const FString& SaveRoot, bool bSwitch, FBundleCheck CheckBundle, TConstArrayView<FESQLRelease> History)
 {
 	const bool bDurable = !SlotId.IsEmpty();
 	const auto Invalid = [](FString Why) { return FESQLResult::Error(EESQLStatus::InvalidProfile, MoveTemp(Why)); };
@@ -252,8 +255,8 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 		{
 			Line.TrimStartAndEndInline();
 			if (Line.IsEmpty() || Line.StartsWith(TEXT("#"))) continue;
-			if (!ESQL::Format::ValidName(Line) || Names.Contains(Line) || Names.Num() >= 256)
-				return Invalid(TEXT("Expected up to 256 unique contract basenames in contracts.txt."));
+			if (!ESQL::Format::ValidName(Line) || Names.Contains(Line) || Names.Num() >= 1024)
+				return Invalid(TEXT("Expected up to 1024 unique contract basenames in contracts.txt."));
 			Names.Add(MoveTemp(Line));
 		}
 	}
@@ -273,11 +276,22 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 			return Invalid(TEXT("Incomplete SQL and contract pair for ") + Name);
 	}
 	TSharedPtr<FESQLSession> Session;
-	return OpenConfigured(Profile, Session, Sources, bDurable && bCreateIfMissing ? &Release : nullptr, bSwitch);
+	if (!History.IsEmpty())
+	{
+		const auto& Latest = History.Last();
+		if (!bDurable || Latest.Version != History.Num() ||
+			!Latest.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Release.Schema.Replace(TEXT("\r\n"),TEXT("\n"))) ||
+			!Latest.WorldSeed.Equals(Release.WorldSeed))
+			return Invalid(TEXT("Staged world schema or seed differs from the declared release."));
+		Profile.RequiredWorldVersion = Latest.Version;
+	}
+	else History = MakeArrayView(&Release,1);
+	if (!bDurable || !bCreateIfMissing) History = {};
+	return OpenConfigured(Profile, Session, Sources, History, bSwitch, CheckBundle);
 }
 
 FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out,
-	TConstArrayView<FContractSource> Sources, const FESQLRelease* InitialRelease, bool bSwitch)
+	TConstArrayView<FContractSource> Sources, TConstArrayView<FESQLRelease> Initial, bool bSwitch, FBundleCheck CheckBundle)
 {
 	check(IsInGameThread());
 	// Listeners open worlds too, even this one. Decide only after they have run.
@@ -308,7 +322,7 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 	if (Profile.Storage == EESQLStorage::Durable && !ESQL::Bundles::UseInstancePath(*GetGameInstance(), Local.Path))
 		return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("PIE instance unavailable."));
 	// Resolve the authority and PIE path before deciding whether this is a new slot.
-	if (InitialRelease && !IFileManager::Get().FileExists(*Local.Path))
+	if (!Initial.IsEmpty() && !IFileManager::Get().FileExists(*Local.Path))
 	{
 		if (!IFileManager::Get().MakeDirectory(*FPaths::GetPath(Local.Path), true))
 			return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Cannot create the bundled profile directory."));
@@ -316,7 +330,7 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 		Plan.ProfileId = Local.Id;
 		Plan.MaxImageMB = Local.MaxImageMB;
 		Plan.CatalogPath = Local.CatalogPath;
-		Plan.Releases.Add(*InitialRelease);
+		Plan.Releases.Append(Initial.GetData(),Initial.Num());
 		FESQLUpgradeReport Meta;
 		auto Created = FESQLWorld::Prepare(Plan, {}, Local.Path, Meta);
 		if (!Created.IsSuccess()) return Created;
@@ -326,6 +340,16 @@ FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedP
 	for (const auto& Source : Sources)
 	{
 		Result = Out->LoadContract(Source.Sql, Source.Json);
+		if (!Result.IsSuccess())
+		{
+			Out->Close();
+			Out.Reset();
+			return Result;
+		}
+	}
+	if (CheckBundle)
+	{
+		Result = CheckBundle(*Out);
 		if (!Result.IsSuccess())
 		{
 			Out->Close();

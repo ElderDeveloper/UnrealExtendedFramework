@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 
 #include "ESQLWorld.h"
+#include "ESQLFunctions.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
@@ -96,6 +97,57 @@ namespace ESQL::LedgerTests
 				Result.Rows[0][0].Type == EESQLType::Integer ? Result.Rows[0][0].IntegerValue : -1;
 		}
 	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLGameplayTimeTest, "UnrealExtendedSQL.Stress.GameplayTime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLGameplayTimeTest::RunTest(const FString&)
+{
+	using namespace ESQL::LedgerTests;
+	const FString Root = FPaths::Combine(FPlatformProcess::UserTempDir(), TEXT("ESQL-Clock-") + FGuid::NewGuid().ToString());
+	if (IFileManager::Get().DirectoryExists(*Root) || !IFileManager::Get().MakeDirectory(*Root)) return false;
+	FFixture Fixture;
+	const auto Double = [](const FString& Known, const FString& Given)
+	{
+		return FESQLValue::Integer(Known == TEXT("four") && Given == TEXT("two") ? 8 : -1);
+	};
+	const FString Key = TEXT("test_clock_double");
+	const bool Registered = ESQLFunctions::Register(Key, Double);
+	ON_SCOPE_EXIT
+	{
+		if (Fixture.World) Fixture.World->Close();
+		if (Registered) ESQLFunctions::Unregister(Key);
+		IFileManager::Get().DeleteDirectory(*Root, false, true);
+	};
+	if (!TestTrue(TEXT("Unique callback"), Registered && !ESQLFunctions::Register(Key, Double))) return false;
+	const FString Path = Root / TEXT("profile.db");
+	if (!TestTrue(TEXT("Create a managed clock"), Fixture.Open(Path))) return false;
+	const FString Contract = TEXT(R"({"id":"stamp","version":1,"mode":"write","parameters":[],"expect_rows":[1]})");
+	const FString Sql = TEXT("UPDATE wallet SET credits=esql_now_us()+esql_call(/* name */'test_clock_double','four','two')");
+	TestFalse(TEXT("A missing callback prevents contract admission"),
+		Fixture.World->LoadContract(Sql.Replace(*Key, TEXT("test_no_callback")), Contract).IsSuccess());
+	TestFalse(TEXT("A computed callback needs a whitelist"),
+		Fixture.World->LoadContract(TEXT("UPDATE wallet SET credits=esql_call(id,'','')"), Contract).IsSuccess());
+	if (!TestTrue(TEXT("Registered callback resolves"), Fixture.World->LoadContract(Sql, Contract).IsSuccess())) return false;
+	TestTrue(TEXT("Advance host microseconds"), Fixture.World->SetWorldTimeUs(1729871));
+	TestFalse(TEXT("Clock cannot go backwards"), Fixture.World->SetWorldTimeUs(17));
+	TestEqual(TEXT("Seconds preserve the last digit"), Fixture.Number(TEXT("SELECT esql_now()=1.729871")), int64(1));
+	auto Saved = Fixture.Wait([&](FCallback Done)
+	{
+		Fixture.World->WriteNamed(TEXT("stamp"), {}, MoveTemp(Done));
+		Fixture.World->SetWorldTimeUs(2000000);
+	});
+	if (!TestTrue(TEXT("Clock and calculation commit"), Saved.IsSuccess())) return false;
+	TestEqual(TEXT("Snapshot at submission"), Fixture.Number(TEXT("SELECT credits FROM wallet")), int64(1729879));
+	auto Preview = Change(TEXT("UPDATE wallet SET credits=esql_now_us()"));
+	Preview.bPreview = true;
+	TestTrue(TEXT("Preview succeeds"), Fixture.Execute(MoveTemp(Preview)).IsSuccess());
+	TestFalse(TEXT("Failed command rolls back"), Fixture.Execute(Change(TEXT("UPDATE wallet SET credits=esql_now_us()"), 2)).IsSuccess());
+	if (!TestTrue(TEXT("Reopen a managed world"), Fixture.Open(Path))) return false;
+	TestEqual(TEXT("Only committed time persisted"), Fixture.World->GetWorldTimeUs(), int64(1729871));
+	TestEqual(TEXT("Clock available on first read"), Fixture.Number(TEXT("SELECT esql_now_us()")), int64(1729871));
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLLedgerTest, "UnrealExtendedSQL.Persistence.Ledger",

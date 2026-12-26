@@ -10,7 +10,7 @@ from esql_source import digest, encoded, manifest, parse, read_tree, require
 
 def _managed(filename):
     return filename in ("profile.json", "World.sql", "seed.sql", "Catalog.db", "contracts.txt") or (
-        re.fullmatch(r"binding_\d{3}\.(sql|contract\.json)", filename) is not None)
+        re.fullmatch(r"binding_(?:[0-9]{3}|10(?:[01][0-9]|2[0-3]))\.(sql|contract\.json)", filename) is not None)
 
 
 def _folder(target, generation):

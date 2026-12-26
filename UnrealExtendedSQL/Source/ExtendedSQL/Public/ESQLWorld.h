@@ -171,6 +171,8 @@ struct EXTENDEDSQL_API FESQLUpgradeReport
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|World")
 	int64 Epoch = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|World")
+	int64 ClockUs = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|World")
 	int64 Renamed = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Extended SQL|World")
 	int64 Merged = 0;

@@ -54,6 +54,8 @@ namespace ESQL::Execution
 		TArray<FString> Columns;
 		TArray<FString> WorldReads, CatalogReads;
 		bool bUsesJson = false;
+		bool bUsesClock = false;
+		bool bUsesCall = false;
 	};
 
 	/** Shared by ordinary reads and worker-side resident snapshots. */

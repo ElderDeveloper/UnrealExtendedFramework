@@ -305,6 +305,7 @@ def statements(script):
 # Keep the standalone builder usable without engine sources. The tooling tests
 # compare these names to PermittedFunction in ESQLExecution.cpp.
 COMMON_FUNCTIONS = frozenset("""
+esql_now esql_now_us esql_call
 abs avg ceil ceiling char coalesce concat concat_ws count floor
 format glob group_concat hex ifnull iif instr length like likely
 likelihood lower ltrim max min nullif octet_length pow power printf
@@ -331,6 +332,8 @@ def guard(db, phase, owner=None, json_usage=None, used=None):
                 return sqlite3.SQLITE_DENY
             if op == sqlite3.SQLITE_FUNCTION:
                 function = (second or "").lower()
+                if trigger and function in {"esql_now", "esql_now_us", "esql_call"}:
+                    return sqlite3.SQLITE_DENY
                 if function not in COMMON_FUNCTIONS and (phase != "query" or function not in READ_FUNCTIONS):
                     return sqlite3.SQLITE_DENY
         if json_usage is not None:
@@ -400,6 +403,62 @@ def positive_limit(obj, field, maximum=2**31 - 1):
 _NON_CODE = re.compile(r"""--[^\n]*|/\*.*?(?:\*/|$)|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]""", re.S)
 
 
+_CALL_TOKENS = re.compile(_NON_CODE.pattern + r"|\w+|[^\s]", re.S)
+_CALCULATIONS = {}
+
+
+def register_calculation(key, calculation):
+    """A trusted host may supply an equivalent pure implementation for native fixtures."""
+    require(callable(calculation) and name(key) not in _CALCULATIONS, f"Invalid or duplicate calculation {key}")
+    _CALCULATIONS[key] = calculation
+
+
+def unregister_calculation(key):
+    return _CALCULATIONS.pop(key, None) is not None
+
+
+def configure_functions(db, profile, spec, parts, *, executing=False, clock_us=0):
+    """Validate referenced providers before EXPLAIN and scope callbacks to this contract."""
+    require(type(clock_us) is int and 0 <= clock_us <= 2**63 - 1, "Invalid world clock")
+    keys = profile.get("calculations", [])
+    require(isinstance(keys, list) and len({name(k) for k in keys}) == len(keys), "Invalid profile calculations")
+    declared = spec.get("calculations", [])
+    require(isinstance(declared, list) and len({name(k) for k in declared}) == len(declared) <= 128,
+            "Invalid contract calculations")
+    allowed = set(declared)
+    for sql in parts:
+        if "esql_call" not in sql.lower():
+            continue
+        tokens = [t for t in _CALL_TOKENS.findall(sql) if not t.startswith(("--", "/*"))]
+        for i, token in enumerate(tokens[:-2]):
+            if token.lower().strip('"\x60[]') != "esql_call" or tokens[i + 1] != "(":
+                continue
+            first = tokens[i + 2]
+            if first.startswith("'") and tokens[i + 3:i + 4] == [","]:
+                key = name(first[1:-1])
+                require(not declared or key in declared, f"Unexpected calculation ID {key}")
+                allowed.add(key)
+            else:
+                require(declared, "Dynamic esql_call requires a calculations list")
+    for key in allowed:
+        require(key in keys, f"Unregistered calculation {key} in {spec['id']}")
+        if executing:
+            require(key in _CALCULATIONS, f"Missing fixture calculation {key}")
+
+    def invoke(key, known, given):
+        require(key in allowed and key in _CALCULATIONS, "Unknown calculation")
+        require(all(type(v) is str and "\0" not in v and len(v.encode()) <= 1024**2 for v in (known, given)),
+                "Invalid calculation arguments")
+        out = _CALCULATIONS[key](known, given)
+        require(out is None or type(out) is int or (type(out) is float and math.isfinite(out))
+                or (type(out) is str and "\0" not in out), "Invalid calculation result")
+        return out
+
+    db.create_function("esql_call", 3, invoke, deterministic=True)
+    db.create_function("esql_now", 0, lambda: float(clock_us) / 1000000.0)
+    db.create_function("esql_now_us", 0, lambda: clock_us)
+
+
 def contracts(db, files, folder, profile, checks, usage):
     from esql_query import budget, checked_default, measure
     write = folder == "commands"
@@ -437,11 +496,15 @@ def contracts(db, files, folder, profile, checks, usage):
         require(len(values) == len(params), f"Duplicate parameters in {path}")
         parts = list(statements(files[path]))
         require(parts, f"Missing SQL for {path}")
-        require(len(parts) <= 32 and len(files[path].encode()) <= 65536, f"Contract SQL too large for {path}")
+        require(len(parts) <= profile.get("budgets", {}).get("max_statements", 32) and len(files[path].encode()) <= 65536, f"Contract SQL too large for {path}")
         bounds = budget(spec, profile)
         if write:
             expected = spec["expect_rows"]
-            require(len(parts) == len(expected) and all(type(n) is int and 0 <= n < 2**31 for n in expected),
+            def valid_count(n):
+                if isinstance(n, dict) and set(n) == {"min"}:
+                    n = n["min"]
+                return type(n) is int and 0 <= n < 2**31
+            require(isinstance(expected, list) and len(parts) == len(expected) and all(map(valid_count, expected)),
                     f"Expected changes do not cover {path}")
             if "refused_as" in spec:
                 reasons = spec["refused_as"]
@@ -454,6 +517,7 @@ def contracts(db, files, folder, profile, checks, usage):
             require(spec.get("cardinality") in ("many", "one", "scalar", "optional"), f"Invalid cardinality for {path}")
             require(spec["cardinality"] != "scalar" or len(outputs) == 1, f"{path} is not a scalar")
         json_usage = set()
+        configure_functions(db, profile, spec, parts)
         guard(db, "command" if write else "query", json_usage=json_usage, used=usage.setdefault(path, set()))
         db.text_factory = lambda raw: raw.decode("utf-8", "replace")  # EXPLAIN shows a BLOB literal as raw bytes.
         try:
@@ -565,7 +629,7 @@ def build(files, checks=None):
     require(type(budgets) is dict, "Expected an object for budgets")
     for field, cap in (("queue_depth", 65536), ("image_mb", 1024), ("max_rows", 1000000),
                        ("max_result_bytes", 256 * 1024**2), ("read_steps", 2**31 - 1),
-                       ("command_steps", 2**31 - 1), ("read_timeout_ms", 2**31 - 1), ("resident_mb", 1024)):
+                       ("max_statements", 256), ("command_steps", 2**31 - 1), ("read_timeout_ms", 2**31 - 1), ("resident_mb", 1024)):
         positive_limit(budgets, field, cap)
     catalog = databases["catalog"]
     world = databases.get("world", {"storage": "memory", "tables": []})
@@ -591,6 +655,7 @@ def build(files, checks=None):
                 require(identity not in identities, f"Duplicate query ID {identity}")
                 identities.add(identity)
                 expected.add(path[:-4] + ".contract.json")
+    require(len(identities) <= 1024, "Runtime bundles support at most 1024 contracts")
     expected.update(f"rows/{t}.rows.sql" for t in catalog["tables"] if f"rows/{t}.rows.sql" in files)
     expected.update(f"seeds/{t}.rows.sql" for t in world["tables"] if f"seeds/{t}.rows.sql" in files)
     for table in names:

@@ -30,7 +30,6 @@ def stage_catalog(source, content, revision):
     outputs["profile.json"] = encoded(profile)
     # Keep command/query ids inside contracts. Stable, reserved basenames avoid collisions with world/seed.
     contracts = [path for path in sorted(files) if path.startswith(("queries/", "commands/")) and path.endswith(".sql")]
-    require(len(contracts) <= 256, "Runtime bundles support at most 256 contracts")
     listing = ["# Generated Extended SQL contracts"]
     for index, path in enumerate(contracts):
         base = f"binding_{index:03}"

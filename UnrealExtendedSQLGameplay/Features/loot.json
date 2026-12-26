@@ -1,0 +1,69 @@
+{
+  "authority": "server",
+  "catalog_version": 3,
+  "depends_on": [
+    "rules"
+  ],
+  "id": "loot",
+  "limits": {
+    "calls_per_plan": 256,
+    "depth": 16,
+    "events_per_plan": 256
+  },
+  "literal_events": [
+    "loot_counter_reset",
+    "loot_dispatch_cancelled",
+    "loot_dispatched",
+    "loot_opened",
+    "loot_rerolled",
+    "loot_source_changed",
+    "loot_upgraded"
+  ],
+  "module": "ExtendedSQLLoot",
+  "number": 6,
+  "operations": [
+    "loot_access",
+    "loot_choose",
+    "loot_compact",
+    "loot_define",
+    "loot_dispatch",
+    "loot_expire",
+    "loot_forecast",
+    "loot_open",
+    "loot_outbox",
+    "loot_pending",
+    "loot_receipt",
+    "loot_reconcile",
+    "loot_reroll",
+    "loot_reset",
+    "loot_restock",
+    "loot_roll",
+    "loot_source",
+    "loot_take",
+    "loot_times",
+    "loot_upgrade",
+    "loot_view"
+  ],
+  "questions": [
+    "loot_pending",
+    "loot_receipt",
+    "loot_times",
+    "loot_view"
+  ],
+  "runtime": true,
+  "state": {
+    "clock": "world_ms",
+    "downgrade": "refuse",
+    "durability": "transaction",
+    "export": "deny",
+    "header": "rule_state",
+    "key": "loot",
+    "migration": "split_records_v2",
+    "recovery": "reopen",
+    "schema": 2,
+    "table": "rule_record",
+    "visibility": "host",
+    "writer": "ExtendedSQLLoot"
+  },
+  "version": 3
+}

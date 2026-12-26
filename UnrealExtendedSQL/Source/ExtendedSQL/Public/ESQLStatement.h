@@ -131,6 +131,10 @@ struct EXTENDEDSQL_API FESQLStatement
 	int32 BeginCommandBudget = 0;
 	TSharedPtr<const ESQL::FBoundGuard> Guard;
 	TSharedPtr<const ESQL::FContract> Returning;
+	/** When set, ExpectedChanges is an inclusive lower bound. */
+	bool bAtLeast = false;
+	/** Non-null on a named statement that declares native calculations. */
+	TSharedPtr<const TSet<FString>> Calculations;
 };
 
 /** All statements share one savepoint. A refused statement undoes the entire command. */
@@ -144,6 +148,10 @@ struct EXTENDEDSQL_API FESQLCommand
 	TSharedPtr<const ESQL::FLedgerOp> Ledger;
 	/** Optional short, non-sensitive operation label for the local change inspector. */
 	FString DebugName;
+	/** Execute under the ordinary savepoint, returning results without publication or receipts. */
+	bool bPreview = false;
+	/** Captured at session submission. Never read from client bindings. */
+	int64 ClockUs = 0;
 };
 
 /** Connection and request budgets. Byte counts are measured in UTF-8 for text. */
@@ -211,11 +219,14 @@ struct EXTENDEDSQL_API FESQLResult
 	/** Committed world revision observed on the worker. Zero is the initial image. */
 	int64 Revision = 0;
 	/** Terminal refusals can commit a receipt after rolling back the project work. */
+	bool bPreview = false;
 	bool bReceiptStored = false;
 	bool bReceiptReplay = false;
 
 	bool IsSuccess() const { return Status == EESQLStatus::Completed; }
-	bool AdvancesRevision() const { return (IsSuccess() && !bReceiptReplay) || bReceiptStored; }
+	/** A write exhausted its execution budget. Never retry a recorded receipt or unknown outcome as a smaller request. */
+	bool IsBudgetRefusal() const;
+	bool AdvancesRevision() const { return !bPreview && ((IsSuccess() && !bReceiptReplay) || bReceiptStored); }
 	FEFResult ToEFResult() const;
 	static FESQLResult Error(EESQLStatus InStatus, FString InMessage, int32 InSQLiteCode = 0);
 };

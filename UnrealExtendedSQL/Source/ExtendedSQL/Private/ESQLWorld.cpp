@@ -305,15 +305,16 @@ FESQLResult FESQLWorld::ReadMeta(sqlite3* Db, FESQLUpgradeReport& Out)
 	if (Version <= 0 || Version > MAX_int32) return Failed(TEXT("Invalid world version."));
 	Out.Version = static_cast<int32>(Version);
 	bool bFound = false;
-	Run.Query(TEXT("SELECT profile,world_id,revision,epoch FROM main.esql_meta WHERE id=1"), [&](sqlite3_stmt* Row)
+	Run.Query(TEXT("SELECT profile,world_id,revision,epoch,clock FROM main.esql_meta WHERE id=1"), [&](sqlite3_stmt* Row)
 	{
 		Out.ProfileId = Field(Row, 0);
 		Out.WorldId = Field(Row, 1);
 		Out.Revision = sqlite3_column_int64(Row, 2);
 		Out.Epoch = sqlite3_column_int64(Row, 3);
+		Out.ClockUs = sqlite3_column_int64(Row, 4);
 		FGuid Id;
 		bFound = ESQL::Format::ValidName(Out.ProfileId) && FGuid::Parse(Out.WorldId, Id) && Id.IsValid() &&
-			Out.Revision >= 0 && Out.Epoch > 0;
+			Out.Revision >= 0 && Out.Epoch > 0 && Out.ClockUs >= 0;
 		return true;
 	});
 	return bFound ? Run.Status : Failed(TEXT("Missing or invalid world identity."));
