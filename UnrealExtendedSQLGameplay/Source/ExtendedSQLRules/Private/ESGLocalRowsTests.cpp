@@ -46,6 +46,61 @@ bool FESGLocalRows::RunTest(const FString&)
 		}
 		TestTrue(TEXT("omitted bytes accounted for"),Bytes>0);
 	}
+	// A deadline selects its owners after all generations are known and before
+	// fields are attached. A rejected projection must have no observable writes.
+	const FAdvanceOwners Pick = [](const FJsonObject& State,int64 Through,TSet<FString>& Owners)
+	{
+		const auto* Module = Obj(State,TEXT("attributes"));
+		const auto* All = Module ? Obj(*Module,TEXT("owners")) : nullptr;
+		if (!All || All->Values.Num()!=3 || Through!=42) return false;
+		for (const auto& Pair : All->Values)
+		{
+			const auto* Header = Obj(*All,Pair.Key);
+			const auto* Fields = Header ? Obj(*Header,TEXT("attributes")) : nullptr;
+			if (!Fields || !Fields->Values.IsEmpty() || Int(*Header,TEXT("generation"))!=1) return false;
+		}
+		Owners.Add(TEXT("two"));
+		return true;
+	};
+	Storage::FImage Rejected;
+	TestFalse(TEXT("Selector can request the full path"),Rejected.DecodeRows(Source,nullptr,Pick,41));
+	int32 Minimum = 0;
+	for (FAdvanceOwners Choose : TArray<FAdvanceOwners>{nullptr,Pick})
+	{
+		int32 Low=0, High=1024;
+		while (High-Low>1)
+		{
+			Storage::FImage Image;
+			if (!TestTrue(TEXT("Owner header selection"),Image.DecodeRows(Source,nullptr,Choose,42))) return false;
+			TestEqual(TEXT("All owner headers are present"),Image.RetainedOwners,0);
+			TestEqual(TEXT("Only idle fields skipped"),Image.RetainedRows,Choose?2:0);
+			const auto& All = Ensure(Ensure(*Image.Root,TEXT("attributes")),TEXT("owners"));
+			for (const auto& Pair : All.Values)
+			{
+				const auto* Fields = Obj(*Pair.Value->AsObject(),TEXT("attributes"));
+				TestTrue(TEXT("Exactly selected fields loaded"), Fields && Fields->HasField(TEXT("hp"))==(!Choose || Pair.Key==TEXT("two")));
+			}
+			FESQLLimits Limits;
+			Limits.MaxResultBytes = (High+Low)/2;
+			FESQLCommand Batch;
+			const auto Result=Image.AppendChanges(TEXT("room"),*Image.Root,Limits,Batch);
+			if (Result.IsEmpty()) High=Limits.MaxResultBytes;
+			else
+			{
+				TestEqual(TEXT("Byte budget refusal"),Result,FString(TEXT("scope_too_large")));
+				Low=Limits.MaxResultBytes;
+			}
+			TestTrue(TEXT("Idle fields issue no rewrite or removal"),Batch.Statements.IsEmpty());
+		}
+		if (!Choose) Minimum=High;
+		else TestTrue(TEXT("Same exact capacity at both boundaries"),High==Minimum && High<1024);
+	}
+	for (int64 Value : TArray<int64>{MIN_int32,MAX_int32,-9007199254740991LL,9007199254740991LL})
+	{
+		FString Encoded=TEXT("key:");
+		AppendInteger(Encoded,Value);
+		TestEqual(TEXT("Projection keeps full decimal range"),Encoded,TEXT("key:")+LexToString(Value));
+	}
 	Plan->SetObjectField(TEXT("when"),MakeShared<FJsonObject>());
 	Storage::FImage Guarded;
 	TestTrue(TEXT("conditional plans load all owners"),Guarded.DecodeRows(Source,&*Plan) && !Guarded.RetainedOwners);

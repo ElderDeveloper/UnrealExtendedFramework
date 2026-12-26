@@ -192,86 +192,101 @@ namespace ESG::Storage
 		return true;
 	}
 
-	bool FImage::DecodeRows(const FESQLResult& Read, const FJsonObject* Plan)
+	bool FImage::DecodeRows(const FESQLResult& Read, const FJsonObject* Plan,
+		FAdvanceOwners PickOwners, int64 Through)
 	{
 		TSet<FString> Owners;
+		if (PickOwners && Plan) return false;
 		const bool bLocal = LocalOwners(Plan,Owners);
 		// SQL does not guarantee UNION ALL branch order. Load headers before checking
 		// and attaching children, without charging a sort to the worker query.
 		bool bFound = false;
-		for (int32 Pass = 0; Pass < 3; ++Pass)
-		for (const auto& Row : Read.Rows)
+		auto DecodePass = [&](int32 Pass) -> bool
 		{
-			if (Row.Num() != 10 || Row[0].IntegerValue < 1 || Row[0].IntegerValue >= int64(EKind::Count)) return false;
-			const EKind Kind = EKind(Row[0].IntegerValue);
-			if (Kind==EKind::Evidence) return false;
-			if (Pass != (Kind==EKind::Header ? 0 : Kind==EKind::Value || Kind==EKind::Source ? 2 : 1)) continue;
-			const int64 Number = Row[5].IntegerValue;
-			if (Kind == EKind::Scope)
+			for (const auto& Row : Read.Rows)
 			{
-				if (bFound || Number < 0 || Number >= 9007199254740991LL || Row[6].IntegerValue < 0) return false;
-				Revision = Number;
-				Clock = Row[6].IntegerValue;
-				bFound = true;
-				continue;
-			}
-			const FKey Key{Kind,Row[1].TextValue,Row[2].TextValue,Row[3].TextValue};
-			if (!Id(Key.Module) || Records.Contains(Key)) return false;
-			const FString& Body = Row[4].TextValue;
-			FNumbers N;
-			if (Kind==EKind::Record && Key.Module==TEXT("attributes") && Key.Family==TEXT("owners")) return false;
-			if (Kind>=EKind::Owner)
-			{
-				if (!ReadNumbers(Key,Row,N)) return false;
-				if (bLocal && !Owners.Contains(Key.Family))
+				if (Row.Num() != 10 || Row[0].IntegerValue < 1 || Row[0].IntegerValue >= int64(EKind::Count)) return false;
+				const EKind Kind = EKind(Row[0].IntegerValue);
+				if (Kind==EKind::Evidence) return false;
+				if (Pass != (Kind==EKind::Header ? 0 : Kind==EKind::Value || Kind==EKind::Source ? 2 : 1)) continue;
+				const int64 Number = Row[5].IntegerValue;
+				if (Kind == EKind::Scope)
 				{
-					const auto* Module = Obj(*Root,Key.Module);
-					if (!Module || !Obj(*Module,TEXT("owners")) || !SafeDepth(Body)) return false;
-					// A skipped row never enters Records, so the diff cannot delete it.
-					if (Kind==EKind::Owner) ++RetainedOwners;
-					++RetainedRows;
-					RetainedBytes += ScalarBytes(Kind,N) + Key.Module.Len() + Key.Family.Len() +
-						FMath::Max(1,Key.Entity.Len()) + FTCHARToUTF8(*Body).Length();
+					if (bFound || Number < 0 || Number >= 9007199254740991LL || Row[6].IntegerValue < 0) return false;
+					Revision = Number;
+					Clock = Row[6].IntegerValue;
+					bFound = true;
 					continue;
 				}
-			}
-			TSharedPtr<FJsonObject> Value;
-			if (Kind != EKind::Fact && !Decode(Body, Value)) return false;
-			if (Kind == EKind::Header)
-			{
-				if (Number != 2) return false;
-				for (const auto& Field : Value->Values)
-					if (Field.Value->Type == EJson::Object && Field.Value->AsObject()->Values.Num()) return false;
-				Root->SetObjectField(Key.Module, Value);
-			}
-			else
-			{
-				if (!Root->HasTypedField<EJson::Object>(Key.Module)) return false;
-				auto& Module = Ensure(*Root,Key.Module);
+				const FKey Key{Kind,Row[1].TextValue,Row[2].TextValue,Row[3].TextValue};
+				if (!Id(Key.Module) || Records.Contains(Key)) return false;
+				const FString& Body = Row[4].TextValue;
+				FNumbers N;
+				if (Kind==EKind::Record && Key.Module==TEXT("attributes") && Key.Family==TEXT("owners")) return false;
 				if (Kind>=EKind::Owner)
 				{
-					if (!Attach(Module,Key,Value,Number,N)) return false;
+					if (!ReadNumbers(Key,Row,N)) return false;
+					if ((bLocal || (PickOwners && Kind > EKind::Owner)) && !Owners.Contains(Key.Family))
+					{
+						const auto* Module = Obj(*Root,Key.Module);
+						const auto* Table = Module ? Obj(*Module,TEXT("owners")) : nullptr;
+						if (!Table || !SafeDepth(Body)) return false;
+						if (PickOwners)
+						{
+							const auto* Owner = Obj(*Table,Key.Family);
+							if (!Owner || (Kind == EKind::Source && !Obj(*Owner,TEXT("sources"))) ||
+								(Kind == EKind::Value && Owner->HasField(TEXT("quarantine")))) return false;
+						}
+						// A skipped row never enters Records, so the diff cannot delete it.
+						if (Kind==EKind::Owner) ++RetainedOwners;
+						++RetainedRows;
+						RetainedBytes += ScalarBytes(Kind,N) + Key.Module.Len() + Key.Family.Len() +
+							FMath::Max(1,Key.Entity.Len()) + FTCHARToUTF8(*Body).Length();
+						continue;
+					}
 				}
-				else if (Kind == EKind::Fact)
+				TSharedPtr<FJsonObject> Value;
+				if (Kind != EKind::Fact && !Decode(Body, Value)) return false;
+				if (Kind == EKind::Header)
 				{
-					if (!Id(Key.Family) || !Id(Key.Entity) || Number < -9007199254740991LL || Number > 9007199254740991LL ||
-						!Obj(Module,TEXT("facts"))) return false;
-					Ensure(Ensure(Module,TEXT("facts")),Key.Family).SetNumberField(Key.Entity,Number);
-				}
-				else if (Kind == EKind::Event)
-				{
-					if (!ValidEvent(Key,*Value,Number) || !Obj(Module,TEXT("history"))) return false;
-					Ensure(Module,TEXT("history")).SetObjectField(Key.Entity,Value);
+					if (Number != 2) return false;
+					for (const auto& Field : Value->Values)
+						if (Field.Value->Type == EJson::Object && Field.Value->AsObject()->Values.Num()) return false;
+					Root->SetObjectField(Key.Module, Value);
 				}
 				else
 				{
-					if (!Obj(Module,Key.Family) || !Value->HasField(TEXT("v")) || Value->Values.Num()!=1 ||
-						(Key.Module == TEXT("rules") && (Key.Family == TEXT("facts") || Key.Family == TEXT("history")))) return false;
-					Ensure(Module,Key.Family).SetField(Key.Entity,Value->TryGetField(TEXT("v")));
+					if (!Root->HasTypedField<EJson::Object>(Key.Module)) return false;
+					auto& Module = Ensure(*Root,Key.Module);
+					if (Kind>=EKind::Owner)
+					{
+						if (!Attach(Module,Key,Value,Number,N)) return false;
+					}
+					else if (Kind == EKind::Fact)
+					{
+						if (!Id(Key.Family) || !Id(Key.Entity) || Number < -9007199254740991LL || Number > 9007199254740991LL ||
+							!Obj(Module,TEXT("facts"))) return false;
+						Ensure(Ensure(Module,TEXT("facts")),Key.Family).SetNumberField(Key.Entity,Number);
+					}
+					else if (Kind == EKind::Event)
+					{
+						if (!ValidEvent(Key,*Value,Number) || !Obj(Module,TEXT("history"))) return false;
+						Ensure(Module,TEXT("history")).SetObjectField(Key.Entity,Value);
+					}
+					else
+					{
+						if (!Obj(Module,Key.Family) || !Value->HasField(TEXT("v")) || Value->Values.Num()!=1 ||
+							(Key.Module == TEXT("rules") && (Key.Family == TEXT("facts") || Key.Family == TEXT("history")))) return false;
+						Ensure(Module,Key.Family).SetField(Key.Entity,Value->TryGetField(TEXT("v")));
+					}
 				}
+				Records.Add(Key,FValue{Body,Number,N});
 			}
-			Records.Add(Key,FValue{Body,Number,N});
-		}
+			return true;
+		};
+		if (!DecodePass(0) || !DecodePass(1)) return false;
+		if (PickOwners && !PickOwners(*Root,Through,Owners)) return false;
+		if (!DecodePass(2)) return false;
 		if (!Revision && Records.Num()) return false;
 		if (const auto* Rules = Obj(*Root,TEXT("rules")))
 		{

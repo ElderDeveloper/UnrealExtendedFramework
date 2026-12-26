@@ -190,8 +190,55 @@ bool FESGTypedFrameParity::RunTest(const FString&)
 	if (!Same(false,2) || !T.Reopen()) return false;
 	const auto Armour=TEXT(R"({"do":"attribute_amount","owner":"alpha","attribute":"armour"})");
 	const auto Bare=TEXT(R"({"do":"attribute_amount","owner":"alpha","attribute":"armour","exclude_sources":["charm"]})");
-	TestEqual(TEXT("Neighbouring field unchanged"),Int(*Parse(T.Send(TEXT("armour"),Armour).Output),TEXT("amount")),int64(13));
-	TestEqual(TEXT("Reversible source still present"),Int(*Parse(T.Send(TEXT("bare"),Bare).Output),TEXT("amount")),int64(10));
+	auto CheckValue=[&](const TCHAR* Key,const TCHAR* Query,int64 Amount)
+	{
+		R.Request=Key;
+		R.Input=Query;
+		const auto Result=T.Run(R), Full=Control();
+		return TestTrue(R.Request,Result.bAccepted && Full.bAccepted && Result.Output==Full.Output &&
+			Result.Revision==Full.Revision && Int(*Parse(Result.Output),TEXT("amount"))==Amount);
+	};
+	if (!CheckValue(TEXT("armour"),Armour,13) || !CheckValue(TEXT("bare"),Bare,10)) return false;
+
+	// The common metadata branch is only a shortcut for the field definition.
+	// Never inherit another owner's readership or a rejected first definition.
+	R.Request=TEXT("siblings");
+	R.Input=TEXT(R"({"do":[
+		{"do":"attribute_add","owner":"plain","attributes":{"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10}}},
+		{"do":"attribute_add","owner":"peer","attributes":{"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10}}},
+		{"do":"attribute_add","owner":"reader","attributes":{"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10},
+			"echo":{"formula":{"attribute":"hp"}}}},
+		{"do":"attribute_add","owner":"first_shield","attributes":{
+			"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10,"absorbed_by":"ward"},"ward":{"kind":"pool","whole":true,"amount":1}}},
+		{"do":"attribute_add","owner":"second_shield","attributes":{
+			"hp":{"kind":"pool","whole":true,"amount":8,"maximum":10,"absorbed_by":"ward"},"ward":{"kind":"pool","whole":true,"amount":1}}},
+		{"do":"attribute_add","owner":"wide","attributes":{
+			"hp":{"kind":"pool","whole":true,"amount":2147483647,"minimum":-2147483648,"maximum":2147483647}}}
+	]})");
+	if (!Same(false,0)) return false;
+	R.Request=TEXT("shared");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[
+		{"do":"attribute_change","owner":"plain","attribute":"hp","amount":-1},
+		{"do":"attribute_change","owner":"peer","attribute":"hp","amount":-1}]})");
+	if (!Same(true,2)) return false;
+	R.Request=TEXT("readers");
+	R.Input.ReplaceInline(TEXT("peer"),TEXT("reader"));
+	if (!Same(false,2)) return false;
+	if (!CheckValue(TEXT("echo"),TEXT(R"({"do":"attribute_amount","owner":"reader","attribute":"echo"})"),7)) return false;
+	R.Request=TEXT("two_shields");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[
+		{"do":"attribute_change","owner":"first_shield","attribute":"hp","amount":-1},
+		{"do":"attribute_change","owner":"second_shield","attribute":"hp","amount":-1}]})");
+	if (!Same(false,4)) return false;
+	R.Now=4294967297LL;
+	R.Request=TEXT("wide_span");
+	R.Input=TEXT(R"({"do":"attribute_settle","steps":[
+		{"do":"attribute_change","owner":"wide","attribute":"hp","amount":-2147483648,"op":"add","source":"impact"}]})");
+	if (!Same(true,1) || !T.Reopen()) return false;
+	const auto Last=T.Run(R);
+	TestTrue(TEXT("Signed minimum delta and unsigned span survive replay"),Last.bReplay && Last.bAccepted &&
+		Int(*Parse(Last.Output),TEXT("amount"))==-1 && FMath::IsNearlyEqual(Num(*Parse(Last.Output),TEXT("share")),
+			2147483647.0/4294967295.0,1.e-12));
 	return true;
 }
 #endif

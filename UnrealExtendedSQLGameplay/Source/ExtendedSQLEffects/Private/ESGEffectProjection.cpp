@@ -3,6 +3,33 @@
 
 namespace ESGEffects
 {
+	// Called on the detached headers before any attribute fields are attached.
+	// Only an isolated end may use this selection. CanAdvanceInWorker checks
+	// every program and target generation again before execution. An end
+	// withdraws its own contribution, so origin and other bindings need no
+	// attribute data unless they also have a due member of their own.
+	bool PickAdvanceOwners(const FJsonObject& State, int64 Now, TSet<FString>& Owners)
+	{
+		using namespace ESG;
+		const auto* Effects = Obj(State,TEXT("effects"));
+		const auto* Live = Effects ? Obj(*Effects,TEXT("live")) : nullptr;
+		if (!Live || Live->Values.IsEmpty() || Effects->HasField(TEXT("watches")) || Effects->HasField(TEXT("retry_head"))) return false;
+		int64 Earliest = MAX_int64;
+		for (const auto& Entry : Live->Values)
+		{
+			const auto* M = Obj(*Live,Entry.Key);
+			if (!M || M->HasField(TEXT("next")) || M->HasField(TEXT("paused_at")) || Bool(*M,TEXT("follows"),true)) return false;
+			const int64 Due = Int(*M,TEXT("end"),-1);
+			if (Due<0) return false;
+			Earliest = FMath::Min(Earliest,Due);
+			if (Due>Now) continue;
+			const auto Owner = Str(*M,TEXT("owner"));
+			if (!Id(Owner)) return false;
+			Owners.Add(Owner);
+		}
+		return Earliest==Int(*Effects,TEXT("wake_at"),-1);
+	}
+
 	// Rules checks the outer command and supplies exactly two frozen native
 	// handlers. Admit only isolated timer ends which can call attribute_modify.
 	// Read the detached snapshot only, never the provider or module registry.

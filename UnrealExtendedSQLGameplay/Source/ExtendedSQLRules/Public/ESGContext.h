@@ -60,6 +60,13 @@ namespace ESG
 	EXTENDEDSQLRULES_API FString Json(const FJsonObject& O);
 	EXTENDEDSQLRULES_API TSharedRef<FJsonObject> Clone(const FJsonObject& O);
 	EXTENDEDSQLRULES_API bool Id(const FString& Key);
+
+	/** Append a signed decimal to a reserved plan or event buffer without narrowing world clocks and revisions. */
+	inline void AppendInteger(FString& Out, int64 Value)
+	{
+		if (Value >= MIN_int32 && Value <= MAX_int32) Out.AppendInt(static_cast<int32>(Value));
+		else Out += LexToString(Value);
+	}
 }
 
 namespace ESG

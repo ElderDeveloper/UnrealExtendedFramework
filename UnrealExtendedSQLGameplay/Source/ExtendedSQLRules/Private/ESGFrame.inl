@@ -9,12 +9,15 @@ static uint64 ProjectionGeneration = 0;
 static FFrameProjection PoolProjection;
 static bool (*AdvanceProjection)(const FJsonObject&) = nullptr;
 
-void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&))
+static FAdvanceOwners AdvanceOwners = nullptr;
+
+void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&), FAdvanceOwners PickOwners)
 {
 	check(IsInGameThread());
 	FWriteScopeLock Lock(ProjectionLock);
 	++ProjectionGeneration;
 	AdvanceProjection = CanAdvance;
+	AdvanceOwners = CanAdvance ? PickOwners : nullptr;
 }
 
 void SetAttributeFrameProjection(FFrameProjection Projection)
@@ -71,7 +74,7 @@ bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 		if (Epoch!=ProjectionGeneration || !AdvanceProjection || !PoolProjection.Prepare) return;
 		const double Start = Self->R.bTrace ? FPlatformTime::Seconds() : 0.;
 		Storage::FImage Image;
-		if (!Image.DecodeRows(Data) || Self->R.Now<Image.Clock ||
+		if (!Image.DecodeRows(Data,nullptr,AdvanceOwners,Self->R.Now) || Self->R.Now<Image.Clock ||
 			(Self->R.ExpectedRevision>=0 && Self->R.ExpectedRevision!=Image.Revision) ||
 			!AdvanceProjection(*Image.Root)) return;
 		// Only the plan wrapper appends and trims history. Neither of the
@@ -105,6 +108,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 	// The first row fences both occupancy and revision. Count all omitted bytes,
 	// not just participating owners. Account for compound record identities
 	// at their actual byte length. Pinned readers require full retention.
+	// Separate min/max queries seek the two event keys once via the primary key.
 	FESQLStatement Q;
 	Q.Parameters = Keys(R);
 	Q.Parameters.Add(TEXT("plan"),FESQLValue::Text(R.Input));
@@ -123,7 +127,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  UNION ALL SELECT count(*),sum(octet_length(owner)+octet_length(provider)+octet_length(source)+octet_length(body))+count(*)*38,max(octet_length(body)),0,0,0 FROM attribute_source WHERE scope=:scope
  UNION ALL SELECT count(*),sum(octet_length(body))+count(*)*93,max(octet_length(body)),0,0,0 FROM rule_state WHERE scope=:scope
  UNION ALL SELECT count(*),count(*)*161,0,0,0,0 FROM rule_fact WHERE scope=:scope
- UNION ALL SELECT count(*),sum(octet_length(payload))+count(*)*112,max(octet_length(payload)),count(*),min(seq),max(seq)
+ UNION ALL SELECT count(*),sum(octet_length(payload))+count(*)*112,max(octet_length(payload)),count(*),
+  (SELECT min(seq) FROM rule_event WHERE scope=:scope),(SELECT max(seq) FROM rule_event WHERE scope=:scope)
  FROM rule_event WHERE scope=:scope
 ), budget AS (SELECT sum(n) AS row_count,sum(b) AS bytes,max(largest) AS largest,
  sum(events) AS kept,max(first_seq) AS oldest,max(last_seq) AS latest FROM sizes)
@@ -184,6 +189,10 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		FString Events;
 		Events.Reserve(Count*180);
 		Events+=TEXT("[");
+		FString Prefix = TEXT("{\"actor\":\"") + Request.Issuer + TEXT("\",\"after\":");
+		FString StampField = TEXT(",\"at\":");
+		AppendInteger(StampField,Request.Now);
+		StampField += TEXT(",\"attribute\":\"");
 		for (int32 I=0; I<Count; ++I)
 		{
 			if (I) Events+=TEXT(",");
@@ -195,10 +204,19 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 			const FString Attribute=Str(Event,TEXT("attribute")), Owner=Str(Event,TEXT("owner"));
 			if ((!Source.IsEmpty() && !Id(Source)) || !Id(Owner) || !Id(Attribute) ||
 				Str(Event,TEXT("event"))!=TEXT("attribute_changed")) return;
-			Events.Appendf(TEXT("{\"actor\":\"%s\",\"after\":%lld,\"at\":%lld,\"attribute\":\"%s\",\"before\":%lld,")
-				TEXT("\"event\":\"attribute_changed\",\"owner\":\"%s\",\"seq\":%lld,\"source\":\"%s\"}"),
-				*Request.Issuer,Int(Event,TEXT("after")),Request.Now,*Attribute,Int(Event,TEXT("before")),
-				*Owner,Seq+I+1,*Source);
+			Events += Prefix;
+			AppendInteger(Events,Int(Event,TEXT("after")));
+			Events += StampField;
+			Events += Attribute;
+			Events += TEXT("\",\"before\":");
+			AppendInteger(Events,Int(Event,TEXT("before")));
+			Events += TEXT(",\"event\":\"attribute_changed\",\"owner\":\"");
+			Events += Owner;
+			Events += TEXT("\",\"seq\":");
+			AppendInteger(Events,Seq+I+1);
+			Events += TEXT(",\"source\":\"");
+			Events += Source;
+			Events += TEXT("\"}");
 		}
 		Events+=TEXT("]");
 		if (FTCHARToUTF8(*Events).Length()>Limits.MaxValueBytes ||

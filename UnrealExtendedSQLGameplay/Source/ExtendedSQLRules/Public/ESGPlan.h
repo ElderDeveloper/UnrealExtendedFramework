@@ -57,8 +57,11 @@ namespace ESG
 			FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan) = nullptr;
 	};
 	EXTENDEDSQLRULES_API void SetAttributeFrameProjection(FFrameProjection Projection);
+	/** Inspect all headers and programs before decoding fields. Name every owner the worker
+	 * may access. False requests a full evaluation. No callback may reach the host. */
+	using FAdvanceOwners = bool (*)(const FJsonObject& State, int64 Now, TSet<FString>& Owners);
 	/** Effects opts in only for detached, self-contained deadlines. Unregister on shutdown. */
-	EXTENDEDSQLRULES_API void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject& State));
+	EXTENDEDSQLRULES_API void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject& State), FAdvanceOwners PickOwners = nullptr);
 	/** Append before creating the world. Reopening an existing profile requires the same schema. */
 	EXTENDEDSQLRULES_API FString Schema();
 	/** Immutable history for managed bundles, including the original module-document format. */

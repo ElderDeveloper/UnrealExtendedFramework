@@ -249,6 +249,8 @@ namespace ESG::Dynamic
 		const auto* Params = Obj(N, TEXT("params"));
 		const auto& Children = Arr(N, TEXT("children"));
 		const bool bChoice = Type == TEXT("cycle") || Type == TEXT("weighted") || Type == TEXT("branch") || Type == TEXT("periodic");
+		if (N.HasField(TEXT("point_from")) && (Type != TEXT("action") || !N.HasField(TEXT("event")) ||
+			!Id(Str(N,TEXT("point_from"))))) return false;
 		if (Type == TEXT("branch") && (!N.HasField(TEXT("when")) || Children.Num() != 2)) return false;
 		if (Type == TEXT("periodic") && (!Params || !Positive(*Params, TEXT("frequency"), 0, MAX_int32) || Children.Num() != 2)) return false;
 		if (Type == TEXT("action"))
@@ -466,6 +468,29 @@ namespace ESG::Dynamic
 		return true;
 	}
 
+	// Take an immutable sample in world centimeters. Opaque objects, extra
+	// payloads and nonfinite coordinates must never reach a delayed provider.
+	static bool ValidPoint(const FRow* Point)
+	{
+		if (!Point || Point->Values.Num()!=3) return false;
+		for (const auto* Axis : {TEXT("x"),TEXT("y"),TEXT("z")})
+			if (FMath::Abs(Num(*Point,Axis,1.e15)) > 1.e12) return false;
+		return true;
+	}
+
+	// Limit the typed reaction context to the originating evidence. In particular
+	// the frozen program and private stream state stay out of provider inputs.
+	static FNode CauseOf(const FRow& Job)
+	{
+		auto Context = MakeShared<FRow>();
+		for (const auto* Field : {TEXT("activation"),TEXT("issuer"),TEXT("signal"),TEXT("target"),TEXT("target_generation"),
+			TEXT("pulse"),TEXT("generation"),TEXT("rule_key"),TEXT("source"),TEXT("slot"),TEXT("occurrence"),
+			TEXT("coefficient"),TEXT("incoming"),TEXT("eligible"),TEXT("draw"),TEXT("draw_version"),TEXT("event_point"),
+			TEXT("event_id"),TEXT("origin_seq")})
+			if (Job.HasField(Field)) Context->SetField(Field,Job.TryGetField(Field));
+		return Context;
+	}
+
 	struct FSignal
 	{
 		FString Name, Source, Address, Target;
@@ -473,6 +498,7 @@ namespace ESG::Dynamic
 		double Coefficient;
 		FString Slot;
 		TSet<FString> Path;
+		TSharedPtr<FRow> Point = nullptr;
 	};
 
 	static bool MatchesSignal(const FRow& Build, const FRow& Rule, const FSignal& E)
@@ -594,6 +620,8 @@ namespace ESG::Dynamic
 		int32 Remaining = 192;
 		FRow* Activation = nullptr;
 		int64 Pulse = 0;
+		const FRow* Sample = nullptr;
+		const FRow* Trigger = nullptr;
 
 		FString Stream(const FString& Key)
 		{
@@ -613,6 +641,8 @@ namespace ESG::Dynamic
 				return Run(Child,BaseOf(Child,Parent,Address),Target,Index,Count,Generation,Coefficient,Path);
 			};
 			const auto* Params = Obj(N, TEXT("params"));
+			const auto* Point = Trigger ? Obj(*Trigger,TEXT("event_point")) : Sample;
+			TSharedPtr<FRow> Contact;
 			if (Type == TEXT("action"))
 			{
 				auto Call = Clone(*Params);
@@ -622,7 +652,13 @@ namespace ESG::Dynamic
 				{
 					if (Pair.Value->Type != EJson::String) continue;
 					const FString Token = Pair.Value->AsString();
-					if (Token.StartsWith(TEXT("$answer:"),ESearchCase::CaseSensitive))
+					if (Token == TEXT("$event_point") || Token == TEXT("$trigger"))
+					{
+						const auto* Evidence = Token == TEXT("$trigger") ? Trigger : Point;
+						if (!Evidence) return C.Fail(TEXT("missing_trigger_context"));
+						Pair.Value = MakeShared<FJsonValueObject>(Clone(*Evidence));
+					}
+					else if (Token.StartsWith(TEXT("$answer:"),ESearchCase::CaseSensitive))
 					{
 						if (!ValuesByName || !ValuesByName->HasField(Token.Mid(8))) return C.Fail(TEXT("missing_answer"));
 						Pair.Value=ValuesByName->TryGetField(Token.Mid(8));
@@ -638,6 +674,13 @@ namespace ESG::Dynamic
 				}
 				if (!C.Run(Str(*Call, TEXT("do")), *Call)) return false;
 				if (!CaptureOutputs(N, *C.Output, Values)) return C.Fail(TEXT("invalid_output"));
+				if (N.HasField(TEXT("point_from")))
+				{
+					const auto* Output = Obj(*C.Output,Str(N,TEXT("point_from")));
+					if (!ValidPoint(Output)) return C.Fail(TEXT("invalid_event_point"));
+					if (Trigger && Point && Json(*Output)!=Json(*Point)) return C.Fail(TEXT("event_point_changed"));
+					Contact = Clone(*Output);
+				}
 			}
 			if (Type == TEXT("periodic"))
 			{
@@ -717,7 +760,10 @@ namespace ESG::Dynamic
 						if (!RunChild(V)) return false;
 			}
 			if (N.HasField(TEXT("event")))
-				Signals.Add(FSignal{Str(N, TEXT("event")), Key, Address, Target, Generation, Coefficient,Edge(N),MoveTemp(Path)});
+			{
+				if (!Contact && Point) Contact = Clone(*Point);
+				Signals.Add(FSignal{Str(N, TEXT("event")), Key, Address, Target, Generation, Coefficient,Edge(N),MoveTemp(Path),MoveTemp(Contact)});
+			}
 			return true;
 		}
 
@@ -755,6 +801,8 @@ namespace ESG::Dynamic
 						Row->SetStringField(TEXT("rule"), Key);
 						Row->SetStringField(TEXT("event"), E.Name);
 						Row->SetStringField(TEXT("address"), E.Address);
+						Row->SetStringField(TEXT("source"), E.Source);
+						if (E.Point) Row->SetObjectField(TEXT("event_point"),E.Point.ToSharedRef());
 						Row->SetStringField(TEXT("target"), E.Target);
 						Row->SetNumberField(TEXT("target_generation"), Epoch);
 						Row->SetNumberField(TEXT("generation"), E.Generation);
@@ -772,6 +820,24 @@ namespace ESG::Dynamic
 					if (Roll < 0 || Roll >= Chance * 1000000.) continue;
 					Saved.SetNumberField(TEXT("next"), C.Now + Int(Rule, TEXT("cooldown")));
 					const double Factor = Num(Rule, TEXT("factor"), 1.);
+					FRow Cause;
+					Cause.SetStringField(TEXT("activation"),Activation ? Str(*Activation,TEXT("activation")) : FString());
+					Cause.SetStringField(TEXT("issuer"),C.Issuer);
+					Cause.SetStringField(TEXT("signal"),E.Name);
+					Cause.SetStringField(TEXT("source"),E.Source);
+					Cause.SetStringField(TEXT("slot"),E.Slot);
+					Cause.SetStringField(TEXT("target"),E.Target);
+					Cause.SetStringField(TEXT("rule_key"),Key);
+					Cause.SetStringField(TEXT("occurrence"),E.Address);
+					Cause.SetNumberField(TEXT("pulse"),Pulse);
+					Cause.SetNumberField(TEXT("generation"),E.Generation+1);
+					Cause.SetNumberField(TEXT("target_generation"),Epoch);
+					Cause.SetNumberField(TEXT("incoming"),E.Coefficient);
+					Cause.SetNumberField(TEXT("coefficient"),E.Coefficient*Factor);
+					Cause.SetNumberField(TEXT("eligible"),Count);
+					Cause.SetNumberField(TEXT("draw"),Roll);
+					Cause.SetNumberField(TEXT("draw_version"),Activation ? Int(*Activation,TEXT("draw_version"),1) : 1);
+					if (E.Point) Cause.SetObjectField(TEXT("event_point"),E.Point.ToSharedRef());
 					if (Bool(Rule,TEXT("defer")))
 					{
 						if (!Activation || --Remaining<0) return C.Fail(TEXT("action_budget"));
@@ -782,20 +848,11 @@ namespace ESG::Dynamic
 						const int64 Number=Int(S,TEXT("queued"))+1;
 						S.SetNumberField(TEXT("queued"),Number);
 						auto& Job=Ensure(Queue,LexToString(Number));
-						Job.SetStringField(TEXT("target"),E.Target);
-						Job.SetStringField(TEXT("rule_key"),Key);
-						Job.SetStringField(TEXT("occurrence"),E.Address);
-						Job.SetNumberField(TEXT("pulse"),Pulse);
-						Job.SetNumberField(TEXT("generation"),E.Generation+1);
-						Job.SetNumberField(TEXT("target_generation"),Epoch);
-						Job.SetNumberField(TEXT("coefficient"),E.Coefficient*Factor);
-						Job.SetNumberField(TEXT("draw"),Roll);
+						Job.Values=MoveTemp(Cause.Values);
 						Job.SetNumberField(TEXT("seq"),Int(C.State(TEXT("rules")),TEXT("seq"))+C.Events.Num()+1);
-						FRow Notice;
-						Notice.Values=Job.Values;
-						Notice.SetStringField(TEXT("activation"),Str(S,TEXT("activation")));
-						Notice.SetNumberField(TEXT("event_id"),Number);
-						C.Emit(TEXT("dynamic_trigger_queued"),Notice);
+						Job.SetNumberField(TEXT("origin_seq"),Int(Job,TEXT("seq")));
+						Job.SetNumberField(TEXT("event_id"),Number);
+						C.Emit(TEXT("dynamic_trigger_queued"),Job);
 						Job.SetObjectField(TEXT("rule"),Clone(Rule));
 						Job.SetStringField(TEXT("stream"),Stream(TEXT("deferred|")+Key+TEXT("|")+E.Address+TEXT("|")+E.Target+TEXT("|")+LexToString(Epoch)));
 						auto& Budget=Ensure(Ensure(S,TEXT("budgets")),LexToString(Pulse));
@@ -804,6 +861,7 @@ namespace ESG::Dynamic
 					}
 
 					Values.Values.Reset();
+					TGuardValue<const FRow*> Context(Trigger,&Cause);
 					if (!Run(*Obj(Rule, TEXT("node")), Key, E.Target, 0, 1, E.Generation + 1, E.Coefficient * Factor)) return false;
 				}
 			}
@@ -976,6 +1034,12 @@ namespace ESG::Dynamic
 		const auto* Build=Obj(S,TEXT("deferred_build"));
 		if (!Job || !Build || Str(S,TEXT("issuer"))!=C.Issuer || Number!=Int(S,TEXT("through"))+1 ||
 			Int(*Job,TEXT("seq"))!=Int(A,TEXT("seq"))) return C.Fail(TEXT("stale_reaction"));
+		if (A.HasField(TEXT("event_point"))) return C.Fail(TEXT("event_point_changed"));
+		auto Cause = CauseOf(*Job);
+		Cause->SetStringField(TEXT("issuer"),C.Issuer);
+		Cause->SetStringField(TEXT("activation"),ID);
+		Cause->SetNumberField(TEXT("event_id"),Number);
+		Cause->SetNumberField(TEXT("origin_seq"),Int(*Job,TEXT("seq")));
 		if (!OptionalFields(A,EJson::Boolean,{TEXT("discard")}) || (Bool(A,TEXT("discard")) && !Id(Str(A,TEXT("reason")))))
 			return C.Fail(TEXT("invalid_reaction"));
 		const auto Origin=LexToString(Int(*Job,TEXT("pulse")));
@@ -984,6 +1048,8 @@ namespace ESG::Dynamic
 		if (!Bool(A,TEXT("discard")))
 		{
 			if (!HandlersCurrent(*Build)) return C.Fail(TEXT("handler_changed"));
+			if (Job->HasField(TEXT("event_point")) && !ValidPoint(Obj(*Job,TEXT("event_point"))))
+				return C.Fail(TEXT("invalid_event_point"));
 			const auto& Target=Str(*Job,TEXT("target"));
 			FRow Locks;
 			if (Int(*Job,TEXT("target_generation")))
@@ -1011,20 +1077,20 @@ namespace ESG::Dynamic
 			Run.Pulse=Int(*Job,TEXT("pulse"));
 			Run.Remaining=int32(Remaining);
 			Run.bTrace=Bool(S,TEXT("trace"));
+			Run.Trigger=&Cause.Get();
 			if (!Run.Run(*Obj(Rule,TEXT("node")),Str(*Job,TEXT("rule_key")),Target,0,1,Int(*Job,TEXT("generation")),Num(*Job,TEXT("coefficient"))) ||
 				!Run.Drain(*Build)) return false;
 			if (Int(*Memory,TEXT("generation"))!=Int(S,TEXT("generation"))) return C.Fail(TEXT("scope_reset"));
 			Budget.SetNumberField(TEXT("remaining"),Run.Remaining);
 			Memory->SetNumberField(TEXT("revision"),Int(*Memory,TEXT("revision"))+1);
-			if (Run.bTrace) S.SetArrayField(TEXT("reactions"),Run.Trace);
+			if (Run.bTrace)
+			{
+				S.SetArrayField(TEXT("reactions"),Run.Trace);
+				S.SetBoolField(TEXT("truncated"),Run.bTruncated);
+			}
 		}
-		FRow Notice;
-		for (const auto* Field : {TEXT("seq"),TEXT("target"),TEXT("target_generation"),TEXT("generation"),TEXT("coefficient"),TEXT("pulse"),TEXT("rule_key"),TEXT("occurrence")})
-			Notice.SetField(Field,Job->TryGetField(Field));
-		Notice.SetStringField(TEXT("activation"),ID);
-		Notice.SetNumberField(TEXT("event_id"),Number);
-		if (Bool(A,TEXT("discard"))) Notice.SetStringField(TEXT("reason"),Str(A,TEXT("reason")));
-		C.Emit(Bool(A,TEXT("discard")) ? TEXT("dynamic_trigger_discarded") : TEXT("dynamic_trigger_settled"),Notice);
+		if (Bool(A,TEXT("discard"))) Cause->SetStringField(TEXT("reason"),Str(A,TEXT("reason")));
+		C.Emit(Bool(A,TEXT("discard")) ? TEXT("dynamic_trigger_discarded") : TEXT("dynamic_trigger_settled"),*Cause);
 		S.SetNumberField(TEXT("through"),Number);
 		const int64 Left=Int(Budget,TEXT("pending"))-1;
 		if (Left>0) Budget.SetNumberField(TEXT("pending"),Left);
@@ -1034,6 +1100,12 @@ namespace ESG::Dynamic
 		C.Output=MakeShared<FRow>();
 		C.Output->SetNumberField(TEXT("through"),Number);
 		C.Output->SetNumberField(TEXT("pending"),Queue.Values.Num());
+		if (Bool(S,TEXT("trace")) && !Bool(A,TEXT("discard")))
+		{
+			C.Output->SetObjectField(TEXT("trigger"),Cause);
+			C.Output->SetArrayField(TEXT("reactions"),Arr(S,TEXT("reactions")));
+			C.Output->SetBoolField(TEXT("truncated"),Bool(S,TEXT("truncated")));
+		}
 		return true;
 	}
 
@@ -1152,6 +1224,9 @@ namespace ESG::Dynamic
 		}
 		else Valid.Add(C.Issuer);
 		if (Int(Build,TEXT("work"))*Valid.Num()>192) return C.Fail(TEXT("action_budget"));
+		const auto& Sample = A.HasField(TEXT("event_point")) ? A : S;
+		const auto* Point = Obj(Sample,TEXT("event_point"));
+		if (Sample.HasField(TEXT("event_point")) && !ValidPoint(Point)) return C.Fail(TEXT("invalid_event_point"));
 		if (!Arr(Build,TEXT("rules")).IsEmpty())
 		{
 			FReactionBounds Bounds{Build,{}};
@@ -1178,6 +1253,7 @@ namespace ESG::Dynamic
 		Execution.bTrace = Bool(S, TEXT("trace"));
 		Execution.Activation=&S;
 		Execution.Pulse=Ordinal;
+		Execution.Sample=Point;
 		for (int32 I = 0; I < Valid.Num(); ++I)
 		{
 			Execution.Values.Values.Reset();
@@ -1219,7 +1295,7 @@ namespace ESG::Dynamic
 		const FString Action = Str(A, TEXT("action")), Key = Str(A, TEXT("activation"));
 		if ((C.IsProviderReentry() || C.CallingFeature==TEXT("dynamic_actions"))) return C.Fail(TEXT("recursive_action"));
 		if (C.bResolvedIntent && (bPreview || A.HasField(TEXT("definition")) || A.HasField(TEXT("seed")) ||
-			A.HasField(TEXT("candidates")) || A.HasField(TEXT("trace")) || Bool(A,TEXT("immediate"))))
+			A.HasField(TEXT("candidates")) || A.HasField(TEXT("event_point")) || A.HasField(TEXT("trace")) || Bool(A,TEXT("immediate"))))
 			return C.Fail(TEXT("access_denied"));
 		if (!Id(Action) || !OptionalFields(A, EJson::Boolean, {TEXT("trace"),TEXT("immediate")}) ||
 			!OptionalIntegers(A,{TEXT("seed")},MIN_int32,MAX_int32)) return C.Fail(TEXT("invalid_action"));
@@ -1270,6 +1346,12 @@ namespace ESG::Dynamic
 		}
 		S.SetStringField(TEXT("activation"), Key);
 		S.SetStringField(TEXT("action"), Action);
+		if (A.HasField(TEXT("event_point")))
+		{
+			const auto* Sample=Obj(A,TEXT("event_point"));
+			if (!ValidPoint(Sample)) return C.Fail(TEXT("invalid_event_point"));
+			S.SetObjectField(TEXT("event_point"),Clone(*Sample));
+		}
 		S.SetObjectField(TEXT("build"), Build);
 		for (const TCHAR* Field : { TEXT("input_revision"), TEXT("definition_revision"), TEXT("compiles") })
 			if (Build->HasField(Field)) S.SetField(Field, Build->Values[Field]);

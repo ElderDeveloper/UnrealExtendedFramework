@@ -2827,6 +2827,16 @@ static bool Dispatch(FESGContext& C, const FJsonObject& A)
 	return true;
 }
 
+static void AlarmResult(FESGContext& C, int64 Deadline, int32 Parked, int64 Waiting)
+{
+	C.Output = MakeShared<FJsonObject>();
+	C.Output->SetNumberField(TEXT("next"),Deadline == MAX_int64 ? -1 : Deadline);
+	C.Output->SetNumberField(TEXT("parked"),Parked);
+	C.Output->SetNumberField(TEXT("oldest_wait"),Waiting == MAX_int64 ? -1 : Waiting);
+	C.Output->SetNumberField(TEXT("lag_ms"),FMath::Max<int64>(0,C.Now-FMath::Min(Deadline,Waiting)));
+	C.Output->SetBoolField(TEXT("more"),Deadline <= C.Now);
+}
+
 static void DescribeAlarm(FEffects& E)
 {
 	TSet<FString> Parked;
@@ -2838,13 +2848,7 @@ static void DescribeAlarm(FEffects& E)
 		const auto& Member = *Obj(E.Live,Key);
 		if (!Member.HasField(TEXT("paused_at"))) Waiting = FMath::Min(Waiting,Int(Member,TEXT("blocked"),MAX_int64));
 	}
-	auto& Output = E.C.Output;
-	Output = MakeShared<FJsonObject>();
-	Output->SetNumberField(TEXT("next"),Deadline == MAX_int64 ? -1 : Deadline);
-	Output->SetNumberField(TEXT("parked"),Parked.Num());
-	Output->SetNumberField(TEXT("oldest_wait"),Waiting == MAX_int64 ? -1 : Waiting);
-	Output->SetNumberField(TEXT("lag_ms"),FMath::Max<int64>(0,E.C.Now-FMath::Min(Deadline,Waiting)));
-	Output->SetBoolField(TEXT("more"),Deadline <= E.C.Now);
+	AlarmResult(E.C,Deadline,Parked.Num(),Waiting);
 }
 
 static bool Alarm(FESGContext& C, const FJsonObject& A)
@@ -3189,11 +3193,61 @@ static bool Cues(FESGContext& C, const FJsonObject& A)
 	return true;
 }
 
+// The Rules worker admits this path only after CanAdvanceInWorker proves that
+// ending one member cannot schedule, suspend or otherwise change another.
+// Keep the normal withdrawal and event path, but order only the due subset.
+static bool AdvanceIsolated(FEffects& E, int32 Limit)
+{
+	struct FEnd
+	{
+		FString Handle;
+		int64 Due, Sequence;
+		bool bAfterTick;
+	};
+	TArray<FEnd> Ready;
+	int64 Next = MAX_int64;
+	for (const auto& Pair : E.Live.Values)
+	{
+		const auto& M = *Pair.Value->AsObject();
+		const int64 Due = Int(M,TEXT("end"));
+		if (Due>E.C.Now)
+		{
+			Next=FMath::Min(Next,Due);
+			continue;
+		}
+		const auto& D = *Obj(M,TEXT("program"));
+		Ready.Add(FEnd{Pair.Key,Due,Int(M,TEXT("sequence")),Str(D,TEXT("final_tick"))==TEXT("tick_first")});
+	}
+	Ready.Sort([](const FEnd& L,const FEnd& R)
+	{
+		if (L.Due!=R.Due) return L.Due<R.Due;
+		if (L.bAfterTick!=R.bAfterTick) return !L.bAfterTick;
+		return L.Sequence==R.Sequence ? L.Handle<R.Handle : L.Sequence<R.Sequence;
+	});
+	int64 At=-1;
+	for (const auto& Row : Ready)
+	{
+		if (Row.Due!=At)
+		{
+			// One logical instant is indivisible, even if it covers many owners.
+			if (!Limit) { Next=Row.Due; break; }
+			--Limit;
+			At=Row.Due;
+		}
+		TGuardValue<int64> LogicalTime(E.C.Now,At);
+		if (!E.End(Row.Handle,At,true)) return false;
+	}
+	E.State.SetNumberField(TEXT("wake_at"),Next==MAX_int64 ? -1 : Next);
+	AlarmResult(E.C,Next,0,MAX_int64);
+	return true;
+}
+
 static bool Advance(FESGContext& C, const FJsonObject& A)
 {
 	const int64 Limit = Int(A, TEXT("limit"), A.HasField(TEXT("limit")) ? 0 : 32);
 	if (Limit < 1 || Limit > 64) return C.Fail(TEXT("invalid_limit"));
 	FEffects E(C);
+	if (C.Worker) return AdvanceIsolated(E,int32(Limit));
 	if (Bool(A,TEXT("restore")))
 	{
 		if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("access_denied"));

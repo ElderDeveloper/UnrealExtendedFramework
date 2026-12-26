@@ -96,6 +96,12 @@ Run this example as Alice. Each scope defines its own relation once. By default 
 
 ## Verification and limits
 
+### Follow-up measurements
+
+With 512 retained events, the read for 100 hits now uses 27,896 SQLite steps, down from 36,569. The write still uses up to 18,475 steps. The median worker time across 45 batches was 3.794 ms. 5 batches exceeded 5 ms. All met the 0.3 ms game-thread limit. The slowest batch took 17.013 ms on the worker, including 15.687 ms in the write phase. Three standalone runs contributed 27 of the 45 samples. See `followUp.attributeRuns` in the [test record](../Tests/Results.json). Every batch still commits its edits, events and receipt together with full synchronization. A later field can reuse the first field’s eligibility check only when their stored metadata is byte-identical in that read. Each step must pass its own owner, revision and balance checks.
+
+### Version 0.5 checkpoint
+
 [Frame300](../Source/ExtendedSQLAttributes/Private/ESGAttributeFrameTests.cpp) records each batch in the [0.5 test record](../Tests/Results.json). The final Win64 Development Editor run rotated nine batches of 100 hits across 300 owners. After reopening, all 300 health values were 97 and every private value was 777. Batches used 28,373–36,569 read steps and 17,944–18,475 write steps. The SQL worker took 7.032–18.483 ms. Game-thread callbacks and submission took 0.1200–0.2307 ms. Scope publication took 3.4–8.7 µs. Completion latency was 7.134–18.820 ms. In this run, 9 of nine samples exceeded 5 ms of worker time and 0 exceeded 0.3 ms of game-thread time.
 
 Across 99 batches from suites with zero failures, 16 exceeded the worker target and 0 exceeded the game-thread target. In three standalone runs the worker took 3.443–5.261 ms. Of those 27 batches, 2 exceeded the worker target and 0 exceeded the game-thread target. These local timings include intermediate builds. Keep both targets under review on packaged hardware. The [0.4 record](../Tests/Results-0.4.0.json) measures the older owner layout.

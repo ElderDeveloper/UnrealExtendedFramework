@@ -8,6 +8,11 @@ namespace ESGAttributes::Frames
 	// Read only the requested pool in each entity. The last field's metadata is
 	// needed for the reply. Other rows need only the numbers for payment and
 	// events. A filtered, missing, duplicate or extra step rejects the fast path.
+	// Test the canonical empty index directly. All other owner headers use the
+	// full reader checks. Field metadata is often identical across a group.
+	// Step zero must pass every predicate. Subsequent rows may reuse that check
+	// only for the identical metadata bytes in this same SQLite read snapshot.
+	// Every row still checks its own owner, field, balances and revisions.
 	static const TCHAR* Select()
 	{
 		return TEXT(R"SQL(SELECT step.key,a.owner,v.field,a.generation,a.changes,v.changes,v.units,
@@ -18,19 +23,23 @@ namespace ESGAttributes::Frames
 		WHERE json_array_length(:plan,'$.steps') BETWEEN 1 AND 128 AND step.type='object'
 		  AND a.scope=:scope AND a.owner=json_extract(step.value,'$.owner')
 		  AND v.scope=:scope AND v.owner=a.owner AND v.field=json_extract(step.value,'$.attribute')
-		  AND json_type(a.body,'$.quarantine') IS NULL
-		  AND json_extract(a.body,'$.attributes','$.sources')='[{},{}]'
-		  AND json_type(a.body,'$.generation') IS NULL AND json_type(a.body,'$.changes') IS NULL
-		  AND json_type(a.body,'$.readers')='object' AND json_type(a.body,'$.readers.'||v.field) IS NULL
+		  AND (a.body='{"attributes":{},"readers":{},"sources":{}}' OR
+		       (json_type(a.body,'$.quarantine') IS NULL
+		        AND json_extract(a.body,'$.attributes','$.sources')='[{},{}]'
+		        AND json_type(a.body,'$.generation') IS NULL AND json_type(a.body,'$.changes') IS NULL
+		        AND json_type(a.body,'$.readers')='object' AND json_type(a.body,'$.readers.'||v.field) IS NULL))
 		  AND v.amount=v.units AND v.rounded=v.units AND v.share BETWEEN 0 AND 1
-		  AND json_type(v.body,'$.changes') IS NULL AND json_type(v.body,'$.amount') IS NULL
-		  AND json_type(v.body,'$.rounded') IS NULL AND json_type(v.body,'$.units') IS NULL
-		  AND json_type(v.body,'$.share') IS NULL
-		  AND json_extract(v.body,'$.kind')='pool' AND json_extract(v.body,'$.writer')='resource'
-		  AND json_type(v.body,'$.whole')='true' AND json_type(v.body,'$.available')='true'
-		  AND coalesce(json_extract(v.body,'$.scale'),1)=1 AND json_type(v.body,'$.cap_id') IS NULL
-		  AND json_type(v.body,'$.absorbed_by') IS NULL AND json_type(v.body,'$.formula') IS NULL
-		  AND json_extract(v.body,'$.maximum')=json_extract(v.body,'$.limit'))SQL");
+		  AND ((step.key>0 AND v.body=(SELECT sample.body FROM attribute_value sample
+		        WHERE sample.scope=:scope AND sample.owner=json_extract(:plan,'$.steps[0].owner')
+		          AND sample.field=json_extract(:plan,'$.steps[0].attribute')))
+		       OR (json_type(v.body,'$.changes') IS NULL AND json_type(v.body,'$.amount') IS NULL
+		        AND json_type(v.body,'$.rounded') IS NULL AND json_type(v.body,'$.units') IS NULL
+		        AND json_type(v.body,'$.share') IS NULL
+		        AND json_extract(v.body,'$.kind')='pool' AND json_extract(v.body,'$.writer')='resource'
+		        AND json_type(v.body,'$.whole')='true' AND json_type(v.body,'$.available')='true'
+		        AND coalesce(json_extract(v.body,'$.scale'),1)=1 AND json_type(v.body,'$.cap_id') IS NULL
+		        AND json_type(v.body,'$.absorbed_by') IS NULL AND json_type(v.body,'$.formula') IS NULL
+		        AND json_extract(v.body,'$.maximum')=json_extract(v.body,'$.limit'))))SQL");
 	}
 
 	static bool Prepare(const FJsonObject& Plan, const FESQLResult& Read, FESGContext& C,
@@ -39,9 +48,10 @@ namespace ESGAttributes::Frames
 		const auto& Steps=Arr(Plan,TEXT("steps"));
 		if (Plan.Values.Num()!=2 || !Str(Plan,TEXT("do")).Equals(TEXT("attribute_settle"),ESearchCase::CaseSensitive) ||
 			Steps.Num()+1!=Read.Rows.Num() || Steps.IsEmpty() || Steps.Num()>128) return false;
-		CanonicalPlan.Reserve(Steps.Num()*106);
-		CanonicalPlan=TEXT(R"({"do":"attribute_settle","steps":[)");
-		TSet<FString> Seen;
+		CanonicalPlan.Reset(Steps.Num()*106);
+		CanonicalPlan+=TEXT(R"({"do":"attribute_settle","steps":[)");
+		// The immutable SQL rows outlive this temporary set.
+		TSet<FStringView> Seen;
 		Seen.Reserve(Steps.Num());
 		FString Rows, Owners;
 		Rows.Reserve(Steps.Num()*64);
@@ -64,9 +74,11 @@ namespace ESGAttributes::Frames
 			const FString& Owner=Row[1].TextValue;
 			const FString& Field=Row[2].TextValue;
 			const FString Source=Str(Step,TEXT("source"));
-			if (!Id(Owner) || !Id(Field) || Seen.Contains(Owner) || Owner!=Str(Step,TEXT("owner")) ||
+			if (!Id(Owner) || !Id(Field) || Owner!=Str(Step,TEXT("owner")) ||
 				Field!=Str(Step,TEXT("attribute")) || (HasSource && !Id(Source))) return false;
-			Seen.Add(Owner);
+			bool Duplicate=false;
+			Seen.Add(FStringView(Owner),&Duplicate);
+			if (Duplicate) return false;
 			for (int32 J=3; J<=8; ++J) if (Row[J].Type!=EESQLType::Integer) return false;
 			const int64 Generation=Row[3].IntegerValue, Revision=Row[4].IntegerValue, Changed=Row[5].IntegerValue;
 			const int64 Before=Row[6].IntegerValue, Low=Row[7].IntegerValue, High=Row[8].IntegerValue;
@@ -94,18 +106,52 @@ namespace ESGAttributes::Frames
 			}
 			// Match Json(Plan) exactly, including the distinction between implicit
 			// and explicit defaults. Every string here has passed the flat id check.
-			CanonicalPlan.Appendf(TEXT(R"({"amount":%lld,"attribute":"%s","do":"attribute_change")"),Delta,*Field);
-			if (HasGeneration) CanonicalPlan.Appendf(TEXT(R"(,"generation":%lld)"),Generation);
+			CanonicalPlan+=TEXT("{\"amount\":");
+			AppendInteger(CanonicalPlan,Delta);
+			CanonicalPlan+=TEXT(",\"attribute\":\"");
+			CanonicalPlan+=Field;
+			CanonicalPlan+=TEXT("\",\"do\":\"attribute_change\"");
+			if (HasGeneration)
+			{
+				CanonicalPlan+=TEXT(",\"generation\":");
+				AppendInteger(CanonicalPlan,Generation);
+			}
 			if (HasOp) CanonicalPlan+=TEXT(R"(,"op":"add")");
-			CanonicalPlan.Appendf(TEXT(R"(,"owner":"%s")"),*Owner);
-			if (HasRevision) CanonicalPlan.Appendf(TEXT(R"(,"owner_revision":%lld)"),Revision);
-			if (HasSource) CanonicalPlan.Appendf(TEXT(R"(,"source":"%s")"),*Source);
-			CanonicalPlan+=TEXT("}");
+			CanonicalPlan+=TEXT(",\"owner\":\"");
+			CanonicalPlan+=Owner;
+			CanonicalPlan.AppendChar(TEXT('"'));
+			if (HasRevision)
+			{
+				CanonicalPlan+=TEXT(",\"owner_revision\":");
+				AppendInteger(CanonicalPlan,Revision);
+			}
+			if (HasSource)
+			{
+				CanonicalPlan+=TEXT(",\"source\":\"");
+				CanonicalPlan+=Source;
+				CanonicalPlan.AppendChar(TEXT('"'));
+			}
+			CanonicalPlan.AppendChar(TEXT('}'));
 			// One operation per owner. Each update also checks the exact revision
 			// read here. A mismatch in either statement aborts the entire batch.
-			Rows.Appendf(TEXT("\"%s\":[\"%s\",%lld,%lld,%lld,%lld,%lld]"),
-				*Owner,*Field,Before,After,Low,High-Low,Changed);
-			Owners.Appendf(TEXT("\"%s\":[%lld,%lld]"),*Owner,Generation,Revision);
+			Rows.AppendChar(TEXT('"'));
+			Rows+=Owner;
+			Rows+=TEXT("\":[\"");
+			Rows+=Field;
+			Rows.AppendChar(TEXT('"'));
+			for (const int64 N : {Before,After,Low,High-Low,Changed})
+			{
+				Rows.AppendChar(TEXT(','));
+				AppendInteger(Rows,N);
+			}
+			Rows.AppendChar(TEXT(']'));
+			Owners.AppendChar(TEXT('"'));
+			Owners+=Owner;
+			Owners+=TEXT("\":[");
+			AppendInteger(Owners,Generation);
+			Owners.AppendChar(TEXT(','));
+			AppendInteger(Owners,Revision);
+			Owners.AppendChar(TEXT(']'));
 			if (I+1==Steps.Num())
 			{
 				TSharedPtr<FJsonObject> D;

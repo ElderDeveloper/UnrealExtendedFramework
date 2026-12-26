@@ -136,6 +136,43 @@ class FrameStatements(unittest.TestCase):
             db.execute("ROLLBACK TO stale")
             db.execute("RELEASE stale")
 
+    def test_shared_metadata_requires_a_valid_first_row(self):
+        db, params = self.db, self.params
+        ordinary = db.execute(self.query, params).fetchall()
+        db.execute("""UPDATE attribute_owner SET body='{"attributes":{},"readers":{},"sources":{}}'
+                      WHERE scope='arena'""")
+        compact = db.execute(self.query, params).fetchall()
+        self.assertEqual(ordinary[1:], compact[1:])
+        self.assertEqual(len(compact), 101)
+
+        # All requested bodies can match and still be unusable. Step zero
+        # must qualify independently. Missing indices force the C++ fallback.
+        for update in [
+                "UPDATE attribute_value SET body=json_set(body,'$.cap_id','cap') WHERE field='health'",
+                "UPDATE attribute_value SET body=json_set(body,'$.available',json('false')) WHERE field='health'",
+                "UPDATE attribute_value SET share=NULL WHERE owner='wolf_0'",
+                "UPDATE attribute_owner SET body=json_set(body,'$.readers.health',json('{}')) WHERE owner='wolf_0'",
+                "DELETE FROM attribute_value WHERE owner='wolf_0' AND field='health'"]:
+            db.execute("SAVEPOINT bad_first")
+            db.execute(update)
+            result = db.execute(self.query, params).fetchall()
+            self.assertNotIn(0, [r[0] for r in result], update)
+            self.assertLess(len(result), len(compact))
+            db.execute("ROLLBACK TO bad_first")
+            db.execute("RELEASE bad_first")
+
+        # Private readers and other field metadata on a later owner cannot
+        # piggyback on the valid first row. Equal bodies never share numbers.
+        db.execute("""UPDATE attribute_owner SET body=json_set(body,'$.readers.health',json('{}'))
+                      WHERE owner='wolf_6'""")
+        db.execute("""UPDATE attribute_value SET body=json_set(body,'$.formula',json('{}'))
+                      WHERE owner='wolf_9' AND field='health'""")
+        db.execute("""UPDATE attribute_value SET units=81,amount=81,rounded=81,changes=7
+                      WHERE owner='wolf_12' AND field='health'""")
+        rows = db.execute(self.query, params).fetchall()
+        self.assertEqual([r[0] for r in rows], [-1, 0, 1, *range(4, 100)])
+        self.assertEqual(rows[3][5:7], (7, 81))
+
     def test_ineligible_rows_force_full_evaluation(self):
         db, params = self.db, self.params
         for table, assignment in [
