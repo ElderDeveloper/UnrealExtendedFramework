@@ -305,6 +305,7 @@ bool FESQLStressPickerBrokenTest::RunTest(const FString&)
 	return !HasAnyErrors();
 }
 
+#if ESQL_PROBE // Other tools of a game can search the whole project after every moved asset, which takes minutes. So it exists only in the test host.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressMovesTest, "UnrealExtendedSQL.Stress.Pickers.BulkAssetMove", ESQL::Stress::PickerFlags)
 
 bool FESQLStressMovesTest::RunTest(const FString&)
@@ -391,6 +392,7 @@ bool FESQLStressMovesTest::RunTest(const FString&)
 	});
 	return !HasAnyErrors();
 }
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressReferenceTest, "UnrealExtendedSQL.Stress.Pickers.ReferencesInComponents", ESQL::Stress::PickerFlags)
 

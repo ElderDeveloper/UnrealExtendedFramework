@@ -168,6 +168,7 @@ bool FESQLStressNativeTest::RunTest(const FString&)
 	return !HasAnyErrors();
 }
 
+#if ESQL_PROBE // It saves assets into the project, so it exists only in the test host.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressScopeTest, "UnrealExtendedSQL.Stress.Usage.OnlyUsersOfSQLAreLoaded", ESQL::Stress::UsageFlags)
 
 bool FESQLStressScopeTest::RunTest(const FString&)
@@ -243,4 +244,5 @@ bool FESQLStressScopeTest::RunTest(const FString&)
 	TestEqual(TEXT("Blueprints without SQL that the check loaded into memory"), Loaded, 0);
 	return !HasAnyErrors();
 }
+#endif
 #endif

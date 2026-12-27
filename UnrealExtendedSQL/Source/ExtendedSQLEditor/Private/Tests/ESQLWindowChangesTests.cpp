@@ -241,6 +241,7 @@ bool FESQLWindowValidateTest::RunTest(const FString&)
 	return !HasAnyErrors();
 }
 
+#if ESQL_PROBE // It changes the settings of the project, so it exists only in the test host.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLWindowBuildTest, "UnrealExtendedSQL.Window.Changes.Build", ESQL::Window::ChangesTests::WindowTest)
 
 bool FESQLWindowBuildTest::RunTest(const FString&)
@@ -293,6 +294,7 @@ bool FESQLWindowBuildTest::RunTest(const FString&)
 	TestTrue(TEXT("The built catalog can be exported. ") + D.Error(), D.Click(TEXT("export")) && D.Click(TEXT("exportDb:built")) && Saved == TEXT("window_build-catalog.db") && IFileManager::Get().FileSize(*Target) > 4096);
 	return !HasAnyErrors();
 }
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLWindowExchangeTest, "UnrealExtendedSQL.Window.Changes.Exchange", ESQL::Window::ChangesTests::WindowTest)
 

@@ -2,6 +2,7 @@
 
 A publication uses it too if the generated files hold exactly the lines that their rows give (Session.canonical)."""
 from contextlib import closing, suppress
+import re
 import sqlite3
 
 from esql_checks import check_policies
@@ -45,12 +46,41 @@ def world_schema(db, files, tables):
     return "".join(apply_script(db, files.get(f"schema/{t}.sql", files.get(f"schema/{t}.generated.sql")), "schema") for t in sorted(tables))
 
 
+def made_views(script):
+    """The views that a script makes."""
+    with closing(sqlite3.connect(":memory:")) as db:
+        for part in statements(script):
+            with suppress(sqlite3.OperationalError):  # An index or a trigger needs its table. Only views count here.
+                db.execute(part)
+        return [name for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='view'")]
+
+
 def possible(files, state):
     """Without these, a row of the result depends on nothing but its own line in its own file."""
-    if any(row[0] == "trigger" for row in state["schema"]) or "sizes" in parse(files["profile.json"]):
+    if "sizes" in parse(files["profile.json"]):
         return False
     return not any(p.startswith("scripts/") or p == "seeds/benchmark.sql" or p.endswith(".contract.json") and '"fixtures"' in text
                    for p, text in files.items())
+
+
+def words(sql):
+    return set(re.findall(r"[\w$\x80-\uffff]+", sql.lower()))
+
+
+def watched(state, scripted):
+    """The names that a trigger can meet while a build runs. Only a full build knows what a change of such a table does.
+    A build inserts rows and does nothing else, so a trigger of a table without rows never runs. scripted are the tables that
+    seeds/world.sql uses."""
+    found, views = set(), {}
+    for kind, title, table, sql in state["schema"]:
+        if kind == "view":
+            views[title.lower()] = words(sql)
+        elif kind == "trigger":
+            info = state["tables"].get(table)
+            found |= words(sql) if not info or info["rows"] or table in scripted else {table.lower()}
+    while more := {word for view, used in views.items() if view in found for word in used} - found:
+        found |= more
+    return found
 
 
 class Live:
@@ -80,13 +110,15 @@ class Live:
         these files, so only the names that each statement uses have to be found again."""
         profile = parse(files["profile.json"])
         tables = {t for t, info in state["tables"].items() if info.get("storage") == "world"}
-        world = [row for row in state["schema"] if row[2] in tables]
+        # The script of a world table can also make views. They stay with the world.
+        own = {view for t in tables for view in made_views(files.get(f"schema/{t}.sql", ""))}
+        world = [row for row in state["schema"] if row[2] in tables or row[1] in own]
         usage, views = {"seeds/world.sql": set()}, {}
         live = cls(files, state, world, usage, views, image)
         live.db.deserialize(image, name="main")
         for kind, name, table, _ in state["schema"]:
             if kind == "view":
-                live.db.execute(f"DROP VIEW main.{quote(name)}")
+                live.db.execute(f"DROP VIEW {'catalog' if name in own else 'main'}.{quote(name)}")
             elif kind == "table":
                 live.db.execute(f"DROP TABLE {'catalog' if table in tables else 'main'}.{quote(name)}")
         for path, text in files.items():
@@ -98,11 +130,7 @@ class Live:
                 finally:
                     live.db.set_authorizer(None)
             elif path.startswith("views/"):
-                with closing(sqlite3.connect(":memory:")) as db:
-                    for part in statements(text):
-                        with suppress(sqlite3.OperationalError):  # An index or a trigger needs its table. Only views count here.
-                            db.execute(part)
-                    views.update((name, path) for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='view'"))
+                views.update((name, path) for name in made_views(text))
         for view, path in views.items():
             guard(live.db, "read", used=usage.setdefault(path, set()))
             live.db.execute(f"SELECT * FROM {quote(view)} LIMIT 0").close()
@@ -140,8 +168,11 @@ class Live:
             if info.get("seeded") or old.get("seeded"):
                 return None
             changed[table] = old, info
-        if changed.keys() & self.usage.get("seeds/world.sql", set()):
+        scripted = self.usage.get("seeds/world.sql", set())
+        if changed.keys() & scripted:
             return None  # The script can read these rows.
+        if changed and {table.lower() for table in changed} & watched(state, scripted):
+            return None
         self.db.execute("SAVEPOINT edit")
         try:
             for table, (old, info) in changed.items():

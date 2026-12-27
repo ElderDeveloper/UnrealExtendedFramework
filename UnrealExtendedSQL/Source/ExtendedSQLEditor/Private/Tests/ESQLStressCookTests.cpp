@@ -2,7 +2,8 @@
 
 #include "ESQLCook.h"
 
-#if WITH_DEV_AUTOMATION_TESTS
+// It saves assets into the project, so it exists only in the test host.
+#if WITH_DEV_AUTOMATION_TESTS && ESQL_PROBE
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "ESQLReferenceFixture.h"

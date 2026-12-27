@@ -27,12 +27,18 @@ def forgetful():
 class Random(Project):
     def files(self):
         files = project_files()
-        files["schema/fan.sql"] = "CREATE TABLE fan(id TEXT PRIMARY KEY NOT NULL, region TEXT REFERENCES region(name), data TEXT) STRICT;\n"
+        files["schema/fan.sql"] = ("CREATE TABLE fan(id TEXT PRIMARY KEY NOT NULL, region TEXT REFERENCES region(name), data TEXT) STRICT;\n"
+                                   "CREATE TRIGGER fan_new BEFORE INSERT ON fan WHEN NEW.data = '{\"a\":[]}' AND EXISTS(SELECT 1 FROM region WHERE name = 'New')\n"
+                                   "BEGIN SELECT RAISE(ABORT, 'no such fan'); END;\n")
         files["rows/fan.rows.sql"] = "INSERT INTO \"fan\" (\"id\",\"region\",\"data\") VALUES ('f','Dusk','{}');\n"
         files["columns/fan.json"] = '{"table":"fan","columns":{"data":{"type":"json","shape":"object"}}}'
-        files["schema/note.sql"] = "CREATE TABLE note(id TEXT PRIMARY KEY NOT NULL) STRICT;\n"
+        files["schema/note.sql"] = ("CREATE TABLE note(id TEXT PRIMARY KEY NOT NULL) STRICT;\n"
+                                    "CREATE VIEW noted AS SELECT id, length(id) AS size FROM note;\n")
         files["seeds/world.sql"] = "INSERT INTO note SELECT id FROM catalog.region;\n"
-        files["profile.json"] = files["profile.json"].replace('"log"\n', '"log",\n        "note"\n', 1)
+        # It has no rows, so its trigger never runs in a build and holds nothing up.
+        files["schema/deal.sql"] = ("CREATE TABLE deal(id TEXT PRIMARY KEY NOT NULL) STRICT;\nCREATE TRIGGER deal_once BEFORE INSERT ON deal\n"
+                                    "WHEN EXISTS(SELECT 1 FROM crew c JOIN pilot p JOIN log l) BEGIN SELECT RAISE(ABORT, 'held'); END;\n")
+        files["profile.json"] = files["profile.json"].replace('"log"\n', '"log",\n        "note",\n        "deal"\n', 1)
         files["profile.json"] = files["profile.json"].replace('"mission"\n', '"mission",\n        "fan"\n', 1)
         files["checks/enough.sql"] = "SELECT id FROM mission WHERE reward = 13;\n"
         files["columns/log.json"] = '{"table":"log","columns":{},"relationships":[{"column":"pilot_id","target":"pilot","optional":true}]}'
@@ -326,12 +332,24 @@ class Random(Project):
         self.assertTrue(possible(files, state))
         for change in ({"scripts/a.sql": "UPDATE mission SET reward=1;"}, {"seeds/benchmark.sql": "INSERT INTO crew VALUES('b',1);"},
                        {"profile.json": files["profile.json"].replace('"tracked"', '"sizes":{"world.crew":{"expect":1}},"tracked"')},
-                       {"views/t.sql": "CREATE TRIGGER t AFTER INSERT ON region BEGIN DELETE FROM region WHERE id='x'; END;"},
                        {"queries/rewards.contract.json": files["queries/rewards.contract.json"].replace('"columns"', '"budget":{"class":"frame",'
                         '"fixtures":[{"least":{"type":"integer","value":"0"}}]},"columns"')}):
             with self.subTest(change=list(change)):
                 other = {**files, **change}
                 self.assertFalse(possible(other, build(other).state))
+        # A trigger only holds up the tables that it meets.
+        files["views/t.sql"] = ("CREATE VIEW rich AS SELECT id FROM mission WHERE reward > 1;\nCREATE TRIGGER t AFTER INSERT ON region "
+                                "WHEN EXISTS(SELECT 1 FROM rich) BEGIN DELETE FROM region WHERE id='x'; END;\n")
+        built = build(files)
+        self.assertTrue(possible(files, built.state))
+        live = Live.built(files, built, built.state)
+        for table, needed in dict(region=True, mission=True, crew=False, log=False).items():
+            with self.subTest(table=table):
+                after = fork(built.state)
+                after["tables"][table]["rows"] = after["tables"][table]["rows"][:-1]
+                with suppress(ValueError):  # Some other row still uses it.
+                    self.assertEqual(live.move(files, after) is None, needed)
+        del files["views/t.sql"]
         files["seeds/world.sql"] = "INSERT INTO crew SELECT id, 1 FROM catalog.region;"
         del files["seeds/crew.rows.sql"], files["seeds/pilot.rows.sql"], files["seeds/progress.rows.sql"], files["seeds/log.rows.sql"]
         built = build(files)

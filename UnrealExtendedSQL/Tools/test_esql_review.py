@@ -74,6 +74,40 @@ class Overview(Project):
         self.assertIn("'orion',6) ON CONFLICT DO NOTHING;", seeds[0])
 
 
+class WorldView(Project):
+    """A handwritten world table can bring a view and a trigger. They belong to its script and not to the views of the catalog."""
+
+    def files(self):
+        files = project_files()
+        files["schema/deal.sql"] = ("CREATE TABLE deal(id TEXT PRIMARY KEY NOT NULL, held TEXT);\n"
+                                    "CREATE VIEW deal_held AS SELECT id, held FROM deal WHERE held IS NOT NULL;\n" + self.trigger)
+        files["profile.json"] = files["profile.json"].replace('"log"\n', '"log",\n        "deal"\n', 1)
+        return files
+
+    # With a trigger the tool compiles every state anew. Without one it keeps the databases open.
+    trigger = ("CREATE TRIGGER deal_once BEFORE INSERT ON deal WHEN EXISTS(SELECT 1 FROM deal_held h WHERE h.held = NEW.held)\n"
+               "BEGIN SELECT RAISE(ABORT, 'held already'); END;\n")
+
+    def test_only_the_views_of_the_catalog(self):
+        reply = self.call("overview")
+        self.assertEqual((reply["problem"], [v["name"] for v in reply["views"]]), ("", ["board"]))
+        self.assertIn("deal", [t["name"] for t in reply["tables"]])
+        self.assertEqual(self.call("page", view="board")["columns"], ["id", "title", "region"])
+        self.refuse("Unknown view deal_held", "page", view="deal_held")
+        # The shipped catalog has only its own view, also when it comes from the databases that a publication left open.
+        for wins in (1, 2):
+            self.apply("update", "crew", "orion", wins=wins)
+            self.publish()
+            self.assertEqual(self.call("overview")["problem"], "")
+        stage_catalog(self.src, self.root / "Content", manifest(read_tree(self.src))["revision"])
+        with closing(sqlite3.connect(next((self.root / "Content").rglob("Catalog.db")))) as db:
+            self.assertEqual(db.execute("SELECT name FROM sqlite_schema WHERE type='view'").fetchall(), [("board",)])
+
+
+class WorldViewAlone(WorldView):
+    trigger = ""
+
+
 class Review(Project):
     def test_rows_with_json_and_their_revert(self):
         self.apply("update", "mission", "beacon", reward=130, goals='[{"count":2,"a b":null},true]')

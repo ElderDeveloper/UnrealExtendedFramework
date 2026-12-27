@@ -118,7 +118,9 @@ namespace ESQL::Generate
 
 void UESQLCodegen::RefreshSQLNodes()
 {
-	if (GIsEditor && !IsRunningCommandlet()) FBlueprintActionDatabase::Get().RefreshClassActions(UK2Node_ESQLContract::StaticClass());
+	// Without a list there is nothing to renew. Making it here would delay the start of the editor: from then on the list follows
+	// every asset that the first map loads, and one of them can wait until the project has been searched for assets.
+	if (FBlueprintActionDatabase* const Known = FBlueprintActionDatabase::TryGet()) Known->RefreshClassActions(UK2Node_ESQLContract::StaticClass());
 }
 
 bool UESQLCodegen::PreviewSQLHeader(const FString& ProfileId, const FString& HeaderName, FString& Source, FString& Error)

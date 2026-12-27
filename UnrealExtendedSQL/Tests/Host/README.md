@@ -28,6 +28,8 @@ Start-Process -FilePath $Game -ArgumentList "-ESQLProbe -unattended -nosound -nu
 
 The editor automation suite includes `UnrealExtendedSQL.PIE.Isolation`. It requests two standalone in-process PIE worlds, opens the same logical file in both and verifies that reopening returns each world's original row. Run it in an idle editor.
 
+Tests that write into the folders of the project they run in, such as its settings, source or assets, are compiled only into this host. A project that enables the plugin can run all the others. They keep to its `Saved` folder and the system's temporary one.
+
 Normal `-ESQLProbe` runs write `Saved/ESQLProbe/Results.json` under the selected user directory. Require a fresh report with `passed` set to true. Compare the Editor and Shipping reports. The 128 prepared join times include submission, worker execution, the bounded wait for completion and game-thread delivery. They exclude rendering and the regular frame interval. To qualify a read-only installation, run with write access to the staged installation denied and verify the catalog is present only inside the pak. Passing from a writable install alone cannot demonstrate that property.
 
 ## Play and verify Expedition

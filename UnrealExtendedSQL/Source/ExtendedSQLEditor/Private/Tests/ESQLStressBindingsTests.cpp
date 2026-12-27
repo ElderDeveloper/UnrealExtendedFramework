@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "BlueprintActionDatabase.h"
 #include "ESQLContractPins.h"
 #include "ESQLCook.h"
 #include "ESQLStressGraph.h"
@@ -140,6 +141,7 @@ bool FESQLStressDefaultsTest::RunTest(const FString&)
 	return TestEqual(TEXT("Defaults changed by the node"), Wrong, 0);
 }
 
+#if ESQL_PROBE // It writes a header into the source folder of the project, so it exists only in the test host.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressCheckoutTest, "UnrealExtendedSQL.Stress.Bindings.HeaderAfterCheckout", ESQL::Stress::Flags)
 
 bool FESQLStressCheckoutTest::RunTest(const FString&)
@@ -171,6 +173,7 @@ bool FESQLStressCheckoutTest::RunTest(const FString&)
 	if (!FFileHelper::SaveStringToFile(TEXT("// Written by hand\r\n") + Windows, *File)) return false;
 	return TestFalse(TEXT("A foreign header stays refused"), UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error, true));
 }
+#endif
 
 namespace ESQL::Stress
 {
@@ -302,6 +305,13 @@ bool FESQLStressSilentTest::RunTest(const FString&)
 	auto Broken = MakeContract(Random, TEXT("broken"), 1, 1, false);
 	Broken.Json.LeftChopInline(1);
 	if (!SaveProfile(Scratch, TEXT("silent_stress"), {MakeContract(Random, TEXT("healthy"), 1, 1, false), Broken})) return false;
+	// The editor refreshes when it starts. Making the whole menu then would hold up its first map.
+	if (!FBlueprintActionDatabase::TryGet())
+	{
+		UESQLCodegen::RefreshSQLNodes();
+		TestNull(TEXT("A refresh does not make the menu"), FBlueprintActionDatabase::TryGet());
+	}
+	FBlueprintActionDatabase::Get();
 	TGuardValue<TArray<FString>> Sources(GetMutableDefault<UESQLCookSettings>()->SourceDirectories, TArray<FString>{Scratch.Source});
 	ON_SCOPE_EXIT
 	{
