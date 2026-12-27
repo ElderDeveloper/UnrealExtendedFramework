@@ -1,7 +1,8 @@
 {
   "id": "editor",
+  "module": "ExtendedSQLGameplayEditor",
   "number": 8,
   "runtime": false,
-  "status": "excluded",
+  "status": "editor_only",
   "version": 1
 }

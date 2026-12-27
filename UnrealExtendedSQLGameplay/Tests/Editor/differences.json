@@ -1,0 +1,21 @@
+[
+ {
+  "text": "\\d+ rows? in [\\d.]+ ms",
+  "reason": "A measured time."
+ },
+ {
+  "text": "Saved to \\S+ at \\d\\d:\\d\\d",
+  "reason": "The minute of the save."
+ },
+ {
+  "id": "#draftState",
+  "what": [
+   "label"
+  ],
+  "reason": "It ends with the minute of the save. Its other words are compared as text."
+ },
+ {
+  "text": "SQLite \\d+\\.\\d+\\.\\d+",
+  "reason": "The browser and Unreal each bring their own SQLite."
+ }
+]

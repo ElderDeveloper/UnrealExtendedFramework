@@ -59,6 +59,9 @@ $target = Join-Path $Destination 'Plugins/UnrealExtendedSQLGameplay'
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 Copy-Part "$root/UnrealExtendedSQLGameplay.uplugin" $target
 Copy-Part "$root/Source" $target
+# The editor window reads its styles, fonts and the example from the plugin.
+Copy-Part "$root/Resources" $target
+Copy-Part "$root/Samples" $target
 python -B "$root/Tools/gameplay.py" stage (Join-Path $Destination 'Content') @Features --id survey
 if ($LASTEXITCODE -ne 0) { throw 'Could not stage the gameplay survey profile.' }
 $config = Join-Path $Destination 'Config/DefaultGame.ini'
