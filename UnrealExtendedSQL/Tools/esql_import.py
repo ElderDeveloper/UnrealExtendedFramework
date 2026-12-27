@@ -15,6 +15,8 @@ from esql_source import build, cell, encoded, file_id, inserts, key, key_order, 
 
 LABELS = ("title", "display_name", "name", "label")
 TOKENS = re.compile(r"""--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_$]*|[0-9][0-9.]*(?:[eE][+-]?[0-9]+)?|\s+|\|\||[<>=!]=|<>|.""", re.S)
+# An operand begins after these. An END there is a column with that name, not the end of a CASE.
+BEFORE_OPERAND = set("CASE WHEN THEN ELSE AND OR NOT IS IN LIKE GLOB MATCH REGEXP BETWEEN ESCAPE COLLATE DISTINCT FROM ( , . = == < > <= >= <> != + - * / % & | ~ ||".split())
 
 
 class Unsupported(ValueError):
@@ -30,15 +32,23 @@ def plain(token):
     return token.strip('"`[]').lower() if token[:1] in "\"`[" else token.lower()
 
 
+def outside(parts):
+    """The places and words outside of any brackets. CASE and END are a pair of brackets too."""
+    opened, before = [], ""
+    for place, token in enumerate(parts):
+        word = token.upper()
+        if opened and (word == ")" or word == "END" and opened[-1] == "CASE" and before not in BEFORE_OPERAND):
+            opened.pop()
+        elif word in ("(", "CASE"):
+            opened.append(word)
+        elif not opened:
+            yield place, word
+        before = word
+
+
 def outer(parts):
-    """The tokens outside of any brackets."""
-    depth, result = 0, []
-    for token in parts:
-        depth += token == "("
-        if depth == 0:
-            result.append(token.upper())
-        depth -= token == ")"
-    return result
+    """The words outside of any brackets."""
+    return [word for _, word in outside(parts)]
 
 
 def closing_at(parts, at):
@@ -66,14 +76,13 @@ def conditions(sql):
 
 def split(body):
     """The parts between the ANDs outside of any brackets. The AND of a BETWEEN and a condition with an OR stay together."""
-    result, start, depth, between = [], 0, 0, 0
-    for place, token in enumerate(body if "OR" not in outer(body) else ()):
-        depth += (token == "(") - (token == ")")
-        if depth == 0 and token.upper() == "BETWEEN":
+    result, start, between = [], 0, 0
+    for place, word in outside(body) if "OR" not in outer(body) else ():
+        if word == "BETWEEN":
             between += 1
-        elif depth == 0 and token.upper() == "AND" and between:
+        elif word == "AND" and between:
             between -= 1
-        elif depth == 0 and token.upper() == "AND":
+        elif word == "AND":
             result.append(body[start:place])
             start = place + 1
     return result + [body[start:]]

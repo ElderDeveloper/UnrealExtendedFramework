@@ -28,6 +28,11 @@ SCRIPTS = {
  INSERT INTO child(up,code) VALUES(NULL,'q'); INSERT INTO keeper VALUES('k','Keeper',12); INSERT INTO lost VALUES('l','nobody'),('m','k'); INSERT INTO "strange" VALUES('1',2); INSERT INTO twice(id) VALUES(5);""",
 "values": """CREATE TABLE v(id INTEGER PRIMARY KEY, r REAL, i INTEGER, t TEXT, b BLOB, data_json TEXT); CREATE TABLE seq(k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(k,n));
  INSERT INTO v VALUES(3,3,9223372036854775807,'line\r\nend',x'00',''),(1,0.1,-9223372036854775808,'',NULL,'null'),(2,-0.0,0,'\u20ac \U0001f600',x'ABCDEF','[1]'); INSERT INTO seq VALUES('b',10),('b',9),('\uffee',1),('\U0001f600',1),('a',-1);""",
+"cases": """CREATE TABLE shift(id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('duty','free')), start INTEGER, end INTEGER, weight INTEGER,
+  CHECK (CASE kind WHEN 'duty' THEN start < end ELSE weight IS NOT NULL AND start IS NULL END), CHECK (start >= 0 AND end <= 1440 AND end <> 13),
+  CHECK (case when weight then weight > 0 or start else end is not null and end end AND weight <= 9), CHECK (weight IS NULL OR CASE WHEN end THEN 1 OR 0 ELSE 1 AND weight END),
+  CHECK (weight BETWEEN CASE WHEN start THEN 0 AND 1 ELSE - 1 END AND 99 AND (CASE WHEN start THEN end AND 1 ELSE 1 END)));
+ INSERT INTO shift VALUES('early','duty',60,120,NULL),('late','free',NULL,NULL,3);""",
 }
 
 

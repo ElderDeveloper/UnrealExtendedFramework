@@ -164,6 +164,35 @@ CREATE TABLE save_fold (id TEXT COLLATE NOCASE PRIMARY KEY); INSERT INTO save_fo
         self.assertEqual(read("a BETWEEN 1 AND 2 AND (b OR c AND d) AND x <> 'AND'"), ["a BETWEEN 1 AND 2", "(b OR c AND d)", "x <> 'AND'"])
         self.assertEqual(read("upper(a) IN ('x', 'y') -- AND\n AND length(trim(a)) > 0"), ["upper(a) IN ('x', 'y')", "length(trim(a)) > 0"])
 
+    def test_a_case_is_one_condition(self):
+        """What stands between CASE and END belongs together. END is no keyword where an operand begins, so a column can have that name."""
+        read = lambda check: [text_of(part) for part in conditions(f"CREATE TABLE t(a, CHECK ({check}), b)")]
+        for whole in ("CASE a WHEN 'x' THEN b > 0 ELSE a IS NOT NULL AND b IS NOT NULL END", "case when a and b then 1 else c or d end OR b = 2",
+                      "CASE WHEN end THEN end AND a ELSE - end END", "a COLLATE end = CASE WHEN b THEN CASE WHEN c THEN 1 AND 2 END AND d END"):
+            self.assertEqual(read(whole), [whole])
+        self.assertEqual(read("CASE WHEN a THEN b OR c ELSE d AND b END AND a >= 0"), ["CASE WHEN a THEN b OR c ELSE d AND b END", "a >= 0"])
+        self.assertEqual(read("a BETWEEN CASE WHEN b THEN 1 AND 1 END AND 5 AND (CASE WHEN c THEN d AND a END) AND b"),
+                         ["a BETWEEN CASE WHEN b THEN 1 AND 1 END AND 5", "(CASE WHEN c THEN d AND a END)", "b"])
+        self.assertEqual(read("end > a AND a >= 0 AND (end < 9 OR b) AND end <> 4"), ["end > a", "a >= 0", "(end < 9 OR b)", "end <> 4"])
+
+    def test_a_table_with_a_case_is_managed(self):
+        with closing(sqlite3.connect(self.db, isolation_level=None)) as db:
+            db.executescript("""
+CREATE TABLE shift (id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, start INTEGER, end INTEGER, weight INTEGER,
+  CHECK (CASE kind WHEN 'duty' THEN start < end ELSE weight IS NOT NULL AND start IS NULL END), CHECK (start >= 0 AND end <= 1440));
+INSERT INTO shift VALUES('early', 'duty', 60, 120, NULL), ('free', 'idle', NULL, NULL, 3);""")
+        reply = self.run_import()
+        self.assertEqual([(t["managed"], t["reason"]) for t in reply["tables"] if t["name"] == "shift"], [(True, "")])
+        files = read_tree(self.out)
+        for line in ("CHECK (CASE kind WHEN 'duty' THEN start < end ELSE weight IS NOT NULL AND start IS NULL END)", 'CHECK ("start" >= 0)', 'CHECK ("end" <= 1440)'):
+            self.assertIn(line, files["schema/shift.generated.sql"])
+        rows = files["rows/shift.rows.sql"]
+        self.assertEqual([[decode(v) for v in row] for row in build(files).state["tables"]["shift"]["rows"]], [["early", "duty", 60, 120, None], ["free", "idle", None, None, 3]])
+        for good, bad in (("60,120", "60,20"), ("NULL,NULL,3", "NULL,NULL,NULL"), ("60,120", "60,1500")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(Exception, "CHECK constraint failed"):
+                self.assertIn(good, rows)
+                build({**files, "rows/shift.rows.sql": rows.replace(good, bad)})
+
 
 if __name__ == "__main__":
     unittest.main()
