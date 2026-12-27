@@ -319,6 +319,7 @@ bool FESQLStressJobsBacklog::RunTest(const FString&)
 			Count.Start();
 			Rig.Session->Update();
 			PerJob[Case] += Count.Stop();
+			Rig.Drain(); // Outside of the test host a busy computer can need longer than Settle waits.
 		}
 		PerJob[Case] /= Jobs;
 		TestEqual(TEXT("Jobs completed in order"), Queue->GetSQLJobs().Num(), Waiting[Case] - Jobs);

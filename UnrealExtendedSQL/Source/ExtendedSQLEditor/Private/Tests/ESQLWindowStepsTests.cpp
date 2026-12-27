@@ -36,7 +36,7 @@ bool FESQLWindowStepsTest::RunTest(const FString&)
 	SizeText.Split(TEXT("x"), &Width, &Height);
 	const FIntPoint Size(FMath::Clamp(FCString::Atoi(*Width), 320, 7680), FMath::Clamp(FCString::Atoi(*Height), 240, 4320));
 
-	// A workflow can set up a build. The host keeps neither its settings nor its catalog.
+	// A workflow can set up a build. The project keeps neither its settings nor its catalog.
 	TMap<FString, TArray<uint8>> Settings; // Empty for a file that was not there.
 	for (const TCHAR* Name : {TEXT("DefaultEditor.ini"), TEXT("DefaultGame.ini")})
 		FFileHelper::LoadFileToArray(Settings.Add(FPaths::ProjectConfigDir() / Name), *(FPaths::ProjectConfigDir() / Name), FILEREAD_Silent);
@@ -45,8 +45,13 @@ bool FESQLWindowStepsTest::RunTest(const FString&)
 	ON_SCOPE_EXIT
 	{
 		for (const auto& Item : Settings)
+		{
+			TArray<uint8> Now;
+			FFileHelper::LoadFileToArray(Now, *Item.Key, FILEREAD_Silent);
+			if (Now == Item.Value) continue;
 			if (Item.Value.IsEmpty()) IFileManager::Get().Delete(*Item.Key, false, true, true);
 			else FFileHelper::SaveArrayToFile(Item.Value, *Item.Key);
+		}
 		if (!bHadCatalogs) IFileManager::Get().DeleteDirectory(*Catalogs, false, true);
 	};
 

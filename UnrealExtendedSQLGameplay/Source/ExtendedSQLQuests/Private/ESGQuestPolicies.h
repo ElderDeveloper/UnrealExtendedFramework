@@ -9,7 +9,7 @@ namespace ESG::Quests
 	// One run per rule_record in newly created worlds. A legacy run called "runs"
 	// has a string 'run'. An entry of the new family called "run" is an object.
 	FRow& RunTable(FRow& Module, bool bCreate = false);
-	bool CheckTerms(FESGContext& C, const FRow& A, TSet<FString>& RewardIds);
+	bool CheckTerms(FESGContext& C, const FRow& A, TSet<FString>& RewardIds, bool bStep = false);
 	bool PinTerms(FESGContext& C, FRow& Run, const FRow& Definition);
 	bool Eligible(FESGContext& C, const FRow& Row, const FString& Field, bool& bAllowed);
 	bool AllowedViewer(const FRow& Run, const FString& Player);
@@ -18,7 +18,7 @@ namespace ESG::Quests
 	bool Recover(FESGContext& C, FRow& Run, const FRow& A);
 	bool Track(FESGContext& C, FRow& Run, const FRow& A);
 	bool Journal(FESGContext& C, const FRow& A);
-	bool Earn(FESGContext& C, FRow& Run, const FRow& Step, const FString& Actor);
+	bool Earn(FESGContext& C, FRow& Run, const FRow& Step, const FString& Actor, const FRow* Event = nullptr);
 	bool Collect(FESGContext& C, FRow& Run, const FRow& A);
 	bool ChooseReward(FESGContext& C, FRow& Run, const FRow& A);
 	bool QueueRewards(FESGContext& C, FRow& Run);

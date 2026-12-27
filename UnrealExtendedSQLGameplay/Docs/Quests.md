@@ -38,6 +38,8 @@ The host pins the run's scope, owner, issuer, source, opening sequence, definiti
 - To mix historical and new goals, set `"since_admission":true` on individual event steps. These ignore all evidence committed at or before the original admission watermark, including records after a retroactive trigger. A prerequisite or retry can move the start later. Recount uses the later boundary, so trimming an irrelevant historical prefix cannot prevent repair. The setting is part of the evidence definition. Changing it on upgrade requires an explicit attempt restart.
 - Start at revision 1. Read `quest_view` to obtain the revision for a later command. `quest_change` and `quest_recount` require it. Other run mutations enforce it when supplied. A successful mutation increments the revision. Receipt replay returns the original result.
 - Bind up to 64 stable IDs in `roles`. A step can filter events using `actor_role` or `subject_role`. A step's `run_key` and `attempt_key` name event fields that must equal this run ID and current attempt respectively. A missing field fails the test.
+- For a single event, use `participants_key` to name the event's nonempty array of up to 64 distinct IDs. An optional `eligible_key` names a separate array containing a subset of those IDs. It may be empty. Missing, duplicate, invalid or foreign entries invalidate that observation. An event step with these fields uses a target of one and cannot also complete through a timer, measurement, hand-in or state condition. An upgrade changing either field must restart the attempt.
+- Use step rewards with allocation `participants` for everyone present, including spectators, or `eligible` for the eligible subset. The trusted event producer must validate both lists when the event occurs. Only the pinned lists can earn those rewards, even after a later roster change or revival. Each claim pays once. The host decides whether to represent temporary offers using a transient action or a durable grant. Audience selection alone does not enforce expiry.
 - The owner can use `quest_change` to replace only those roles declared in `replaceable`. Catch up through all committed events first. A replacement affects later records and leaves earlier evidence attached to its previous identity. Up to 128 role changes can be retained per run. Set `allow_roster_change` to allow changes to `members` for future awards and visibility.
 
 ```json
@@ -174,6 +176,27 @@ The test separates three comparisons.
 - Durable source-derived probes cover admission slots, counted sales and a late calendar reader, different success and failure delays, prerequisite event order, missing tier, product provenance, distinct copies across different event types, and logical conversation credit after a competing response and lost reply. The sale probe attributes the final staff sale to the host and checks a synthetic award, worker refusal and receipt replay. Dialogue probes use a small adapter graph with the source completion identifiers. Leaving without completing earns no credit.
 
 No game cursor or save is migrated by this tool. Live replica travel, full reward conversion, scene execution and producer-side checks such as enforcing a recipe quota remain project integrations.
+
+## Seeded routes and travel
+
+The built-in `UnrealExtendedSQLGameplay.Quests.RiftRecovery` case uses the following trusted event shape.
+
+```json
+{"do":"rule_emit","event":"rift_quest_completed","subject":"trial","expedition":"expedition",
+ "attempt":2,"participant_ids":["alice","bob"],"standing_ids":["alice"]}
+```
+
+Bind `run_key` to `expedition`, `attempt_key` to `attempt`, `participants_key` to `participant_ids` and `eligible_key` to `standing_ids`. Supply the standing subset in the adapter at event production. The test restarts a timed attempt, rejects stale and malformed observations, reopens before advancing and checks the two recipient sets independently. With Scenarios enabled the second participant falls before the event and revives before consumption. Successful scenario settlement collects a reference to an earned claim in the same transaction. Reopening and replaying the settlement cannot grant it again.
+
+For an additional private comparison run the following in the plugin directory.
+
+```text
+python -B Tools/narrative_rift.py <catalog> <scratch>/Routes.json
+```
+
+Pass `-ESGQuestRouteFixture=<scratch>/Routes.json` to the isolated host. Keep this disposable JSON outside both the plugin and the game. The generator loads trusted SQL scripts in memory and computes a reference from the normal rank-zero challenge candidates. It checks the current one-slot, one-card, unit-weight assumptions. Each location has a synthetic well-spaced layout and a crowded layout forcing all eight attempts. The native test independently rebuilds 64 seeds per layout before and after a database reopen. Site assignments and stop progress are transient. The durable input to the quest is the completion event.
+
+The private tracker comparison projects two open objectives sharing a board destination and all authored quiet-until-done steps. It opens separate local and host databases, switches the same viewer and run name between them, and checks marker merging, privacy, old-generation refusal, a silent baseline and return to the personal tracker. [Live service recovery](Dialogue.md#live-service-recovery) tests the corresponding loopback switch with a synthetic tracker and an in-memory local slot. The comparisons exclude tutorial planning, actual level geometry, map loading, and the game's own save or replica implementation.
 
 ## Process interruption
 

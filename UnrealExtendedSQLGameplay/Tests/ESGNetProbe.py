@@ -12,7 +12,7 @@ import uuid
 
 def launch(editor, project, directory, flags, iris):
     (directory / "Saved/ESGNet").mkdir(parents=True)
-    command = [str(editor), str(project), *flags, "-ESGNetProbe", f"-UseIrisReplication={iris}",
+    command = [str(editor), *([str(project)] if project else []), *flags, "-ESGNetProbe", f"-UseIrisReplication={iris}",
                "-unattended", "-NoSplash", "-NoP4", "-NullRHI", "-NoSound", "-NoSteam",
                "-NoAnalytics", "-NoCrashDialog", "-ddc=InstalledNoZenLocalFallback",
                f"-UserDir={directory.as_posix()}", f"-abslog={directory.as_posix()}/Engine.log"]
@@ -310,16 +310,24 @@ def verify_action_storage(path, results):
             raise RuntimeError("Missing or duplicate mining events")
         results["durable"] = dict(revision=revision, receipts=len(receipts), ore=6, gems=1, energy=2,
                                   swings=2, activations=1, input_revision=3, current_revision=4)
+        from ESGActionDomains import verify
+        verify(db, results)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("editor", type=Path, help="UnrealEditor-Cmd.exe")
+    parser.add_argument("editor", type=Path, help="UnrealEditor-Cmd.exe or a packaged Development game with --packaged")
     parser.add_argument("project", type=Path, help="Prepared ESQLProbe.uproject")
     parser.add_argument("root", type=Path, help="A new, empty output path")
     parser.add_argument("--mode", choices=("listen", "dedicated"), default="listen")
     parser.add_argument("--iris", type=int, choices=(0, 1), default=0)
     case = parser.add_mutually_exclusive_group()
+    build = parser.add_mutually_exclusive_group()
+    build.add_argument("--packaged", action="store_true", help="Launch a prepared Development game executable")
+    build.add_argument("--packaged-client", type=Path, metavar="ESQLProbe.exe",
+                       help="Use packaged Win64 Development guests with an editor host")
+    case.add_argument("--expedition", action="store_true", help="Complete the two-person Expedition survey")
+    case.add_argument("--lane", action="store_true", help="Saturate ordered mining and restore online")
     case.add_argument("--reconnect", action="store_true", help="Lose the first answer and reconnect from a fresh process")
     case.add_argument("--scenarios", action="store_true", help="Revoke a survey view during transfer and before display")
     case.add_argument("--actions", action="store_true",
@@ -338,6 +346,18 @@ def main():
         parser.error("Use 1 to 86400 seconds for a chest race and a positive timeout")
     editor = args.editor.resolve(strict=True)
     project = args.project.resolve(strict=True)
+    if args.packaged:
+        if (args.mode != "listen" or project.name != "ESQLProbe.uproject" or
+                not (project.parent / ".esql-acceptance-host").is_file() or editor.name != "ESQLProbe.exe"):
+            parser.error("Use a prepared probe and its packaged Win64 Development listen executable")
+        project = None
+    client, client_project = editor, project
+    if args.packaged_client:
+        client = args.packaged_client.resolve(strict=True)
+        if (project.name != "ESQLProbe.uproject" or not (project.parent / ".esql-acceptance-host").is_file()
+                or not client.is_file() or client.name != "ESQLProbe.exe"):
+            parser.error("Use a prepared host and its packaged Win64 Development client executable")
+        client_project = None
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=False)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as endpoint:
@@ -348,6 +368,12 @@ def main():
     flags = [level + "?listen", "-game"] if args.mode == "listen" else [level, "-server"]
     flags.extend([f"-port={port}", "-MULTIHOME=127.0.0.1"])
     guest = [f"127.0.0.1:{port}", "-game"]
+    if args.expedition:
+        for options in (flags, guest):
+            options.extend(["-ESGExpedition", "-ExecCmds=t.MaxFPS 60"])
+    if args.lane:
+        for options in (flags, guest):
+            options.extend(["-ESGLane", "-ExecCmds=t.MaxFPS 60"])
     if args.scenarios:
         for options in (flags, guest):
             options.extend(["-ESGScenarios", "-ExecCmds=t.MaxFPS 60"])
@@ -370,6 +396,8 @@ def main():
     processes = {}
     results = dict(passed=False, mode=args.mode, iris=bool(args.iris), port=port,
                    packet_loss_percent=5, packet_lag_ms=60, reconnect=args.reconnect or bool(args.chest_seconds))
+    results["packaged"] = args.packaged
+    results["packaged_clients"] = client_project is None
     net = root / "host/Saved/ESGNet"
     if args.chest_seconds:
         results.update(chest_seconds=args.chest_seconds, guest_pids={})
@@ -381,7 +409,7 @@ def main():
         results.update(actions=True)
 
     def launch_seat(seat, name, *extra):
-        processes[name] = launch(editor, project, root / name, [*guest, f"-ESGSeat={seat}", *extra], args.iris)
+        processes[name] = launch(client, client_project, root / name, [*guest, f"-ESGSeat={seat}", *extra], args.iris)
         results["guest_pids"][name] = processes[name].pid
 
     try:
@@ -453,7 +481,7 @@ def main():
                     launch_seat(seat, f"guest{seat}")
                 deadline = time.monotonic() + args.timeout
             if args.reconnect and "lost" not in processes and "terminated_pid" not in results and (net / "Ready.txt").is_file():
-                processes["lost"] = launch(editor, project, root / "lost", [*guest, "-ESGLostGuest"], args.iris)
+                processes["lost"] = launch(client, client_project, root / "lost", [*guest, "-ESGLostGuest"], args.iris)
                 deadline = time.monotonic() + args.timeout
             armed = args.chest_seconds or (root / "lost/Saved/ESGNet/Waiting.txt").is_file()
             if "lost" in processes and armed and (net / "Committed.txt").is_file():
@@ -473,12 +501,63 @@ def main():
                     launch_seat(1, "guest1", "-ESGReturn")
                     deadline = time.monotonic() + args.timeout + args.chest_seconds
             elif "guest" not in processes and ready:
-                processes["guest"] = launch(editor, project, root / "guest", guest, args.iris)
+                processes["guest"] = launch(client, client_project, root / "guest", guest, args.iris)
                 results["guest_pid"] = processes["guest"].pid
                 deadline = time.monotonic() + args.timeout
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Missing readiness or receipt. Inspect Engine.log under {root}")
             time.sleep(.2)
+        if args.expedition:
+            processes["host"].terminate()
+            processes["host"].wait(timeout=30)
+            if any((r["calls"], r["balance"], r["public_reason"]) != (2, 3, "vein")
+                   for r in (results["host"], results["guest"])):
+                raise RuntimeError("Wrong Expedition acknowledgement")
+            path = net / "host.db"
+            with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+                run = json.loads(db.execute("SELECT body FROM rule_record WHERE module='scenarios' "
+                                            "AND scope='expedition' AND family='runs' AND entity='survey'").fetchone()[0])["v"]
+                members = {seat: row["player"] for seat, row in run["party"].items()}
+                events = [event for event, in db.execute("SELECT event FROM rule_event WHERE scope='expedition' ORDER BY seq")]
+                receipts = {key: (actor, json.loads(row)["accepted"]) for key, actor, row in db.execute(
+                    "SELECT request,issuer,outcome FROM rule_receipt WHERE scope='expedition'")}
+                if (members != {"scout": "ada", "guide": "bob"} or run["roster"] != 5
+                        or not run["success"] or run["state"] != "closed"
+                        or any(row["ready"] != 3 or row["state"] != "extracted" for row in run["party"].values())
+                        or receipts["crew"] != ("bob", True) or receipts["full"] != ("ada", False)
+                        or receipts["award"] != ("ada", True) or receipts["already_paid"] != ("ada", False)
+                        or any(events.count(k) != 1 for k in ("dynamic_completed", "scenario_settled", "discovery_added"))):
+                    raise RuntimeError(f"Expedition settlement mismatch {members} {events}")
+            results.update(expedition=True, passed=True, crew=len(members), receipts=len(receipts), events=events)
+            print("Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery.")
+            return
+        if args.lane:
+            processes["host"].terminate()
+            processes["host"].wait(timeout=30)
+            guest_result = results["guest"]
+            if (guest_result["busy"] < 1 or guest_result["saturation_attempts"] != 120
+                    or guest_result["committed"] != 16 or results["host"]["resolutions"] != 16):
+                raise RuntimeError("Missing saturation or ordered commit")
+            previous = None
+            for name, epoch in (("host.db", 1), ("restored.db", 2)):
+                path = net / name
+                with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+                    world, generation, clock = db.execute("SELECT world_id,epoch,clock FROM esql_meta").fetchone()
+                    facts = dict(db.execute("SELECT fact,amount FROM rule_fact WHERE scope='quarry' AND owner='miner'"))
+                    records = db.execute("SELECT request,input,outcome FROM rule_receipt ORDER BY request").fetchall()
+                    revisions = sorted(json.loads(body)["revision"] for _, _, body in records if json.loads(body)["accepted"])
+                    if (generation != epoch or clock != 123456789 or revisions != list(range(1, 18)) or len(records) != 32
+                            or facts != {"energy": 4} or db.execute(
+                                "SELECT count(*) FROM rule_record WHERE scope='quarry' AND family='activations' "
+                                "AND json_extract(body,'$.v.phase')='cancelled'").fetchone() != (8,) or any(
+                                key != "setup" and not key.startswith("guest_1_") for key, _, _ in records)):
+                        raise RuntimeError(f"Ordered settlement mismatch in {name}, {revisions}, {facts}, {len(records)}")
+                    if previous and previous != (world, records):
+                        raise RuntimeError("Restore changed world identity or receipt set")
+                    previous = world, records
+            results.update(lane=True, passed=True, durable=dict(epoch=2, clock_us=clock, facts=facts, receipts=len(records)))
+            print(f"Passed {args.mode}. {guest_result['busy']} busy retries, restored 8 paid starts and cancellations and blocked the missing receipt.")
+            return
         if args.scenarios:
             host, guest_result = results["host"], results["guest"]
             if (host["chunks"] != guest_result["chunks"] or host["chunks"] < 7

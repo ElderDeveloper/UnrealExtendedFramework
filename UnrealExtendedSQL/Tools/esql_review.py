@@ -125,8 +125,11 @@ def do_overview(s):
     try:
         paths = s.built().views
         with s.catalog() as db:
+            # A world view belongs to the script of its table, which shows it.
+            own = {view for view, in db.execute("SELECT name FROM catalog.sqlite_schema WHERE type='view'")}
+            views = [view for view in views if view["name"] in own]
             for view in views:
-                view.update(columns=[d[0] for d in db.execute(f"SELECT * FROM {quote(view['name'])} LIMIT 0").description],
+                view.update(columns=[d[0] for d in db.execute(f"SELECT * FROM catalog.{quote(view['name'])} LIMIT 0").description],
                             path=paths.get(view["name"], ""))
     except (ValueError, sqlite3.Error) as exc:
         problem = str(exc)
@@ -161,11 +164,11 @@ def built_revision(s):
 
 def view_rows(s, view):
     """The rows of a catalog view in the current draft, as a table without a key."""
-    require(any(row[0] == "view" and row[1] == view for row in s.state["schema"]), f"Unknown view {view}")
     with s.catalog() as db:
+        require(db.execute("SELECT 1 FROM catalog.sqlite_schema WHERE type='view' AND name=?", (view,)).fetchone(), f"Unknown view {view}")
         guard(db, "read")
         try:
-            with closing(db.execute(f"SELECT * FROM {quote(view)}")) as cursor:
+            with closing(db.execute(f"SELECT * FROM catalog.{quote(view)}")) as cursor:
                 found = cursor.fetchmany(100001)
                 columns = [d[0] for d in cursor.description]
         finally:

@@ -59,6 +59,9 @@ $target = Join-Path $Destination 'Plugins/UnrealExtendedSQLGameplay'
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 Copy-Part "$root/UnrealExtendedSQLGameplay.uplugin" $target
 Copy-Part "$root/Source" $target
+# The editor window reads its styles, fonts and the example from the plugin.
+Copy-Part "$root/Resources" $target
+Copy-Part "$root/Samples" $target
 python -B "$root/Tools/gameplay.py" stage (Join-Path $Destination 'Content') @Features --id survey
 if ($LASTEXITCODE -ne 0) { throw 'Could not stage the gameplay survey profile.' }
 $config = Join-Path $Destination 'Config/DefaultGame.ini'
@@ -94,16 +97,21 @@ $attributes = ('attributes' -in $Features -or 'effects' -in $Features)
 $effects = 'effects' -in $Features
 $scenarios = 'scenarios' -in $Features
 $actions = 'dynamic_actions' -in $Features
+$narrative = 'dialogue' -in $Features -and 'quests' -in $Features
 $runtime = '"ExtendedSQLNet", "ExtendedSQLRules"'
 if ($attributes) { $runtime += ', "ExtendedSQLAttributes", "ExtendedFoundation"' }
 if ($effects) { $runtime += ', "ExtendedSQLEffects"' }
 if ($scenarios) { $runtime += ', "ExtendedSQLScenarios"' }
+if ($narrative) { $runtime += ', "ExtendedSQLDialogue"' }
 if ($actions) { $runtime += ', "ExtendedSQLDynamicActions"' }
 if ($InteractionProvider) {
     $runtime += ', "ExtendedSQLInteractions", "UnrealExtendedGameplay", "GameplayTags", "GameplayTasks", "EnhancedInput"'
     Copy-Changed (Join-Path $PSScriptRoot 'ESGGameplayProviderTests.cpp') (Join-Path $probe 'Private/ESGGameplayProviderTests.cpp')
 }
 $rules = $rules.Replace('"ExtendedSQLNet"', $runtime)
+$rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tif (Target.Type == TargetType.Editor) PrivateDependencyModuleNames.Add(`"SQLiteCore`");")
+Copy-Changed (Join-Path $PSScriptRoot 'ESGItemArchiveTests.cpp') (Join-Path $probe 'Private/ESGItemArchiveTests.cpp')
+$rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_NARRATIVE=$([int]$narrative)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_SCENARIOS=$([int]$scenarios)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_ACTIONS=$([int]$actions)`");")
 $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`tPrivateDefinitions.Add(`"ESG_PROBE_ATTRIBUTES=$([int]$attributes)`");")
@@ -112,7 +120,7 @@ $rules | Set-Content -LiteralPath $build -Encoding utf8
 $source | Set-Content -LiteralPath $main -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ESGCheck.cpp') -Destination (Join-Path $probe 'Private/ESGCheck.cpp') -Force
 Copy-Item -LiteralPath (Join-Path $root 'Source/ExtendedSQLRules/Private/ESGExpeditionSurvey.h') -Destination (Join-Path $probe 'Private') -Force
-foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
+foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGInventoryProbe.inl', 'ESGNarrativeProbe.inl', 'ESGWorldProbe.inl', 'ESGWorldTransfer.inl', 'ESGLaneProbe.inl', 'ESGExpeditionProbe.inl', 'ESGBudgetProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $probe 'Private') -Force
 }
 $expected = ($Features | Where-Object { $_ -ne 'rules' } | ForEach-Object { 'TEXT("' + $_ + '"),' }) -join "`n"

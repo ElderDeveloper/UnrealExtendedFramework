@@ -3,6 +3,8 @@
 #include "ESGPlan.h"
 #include "ESQLSubsystem.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 
 namespace ESG::GuestRequests
 {
@@ -53,9 +55,9 @@ namespace ESG::GuestRequests
 	}
 }
 
-static FString GameplayGuestKey(const FESQLSession& Session, FGuid RequestId)
+static FString GameplayGuestKey(int64 Epoch, FGuid RequestId)
 {
-	return TEXT("guest_") + LexToString(Session.GetWorldEpoch()) + TEXT("_") + RequestId.ToString(EGuidFormats::Digits);
+	return TEXT("guest_") + LexToString(Epoch) + TEXT("_") + RequestId.ToString(EGuidFormats::Digits);
 }
 
 void ESG::PruneGuestReceipt(TSharedRef<FESQLSession> Session, const FString& Scope, const FString& Issuer,
@@ -74,7 +76,7 @@ void ESG::PruneGuestReceipt(TSharedRef<FESQLSession> Session, const FString& Sco
 		TEXT("WHERE scope=:scope AND issuer=:issuer AND request=:request AND json_type(outcome,'$.accepted') IN ('true','false')");
 	S.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
 	S.Parameters.Add(TEXT("issuer"),FESQLValue::Text(Issuer));
-	S.Parameters.Add(TEXT("request"),FESQLValue::Text(GameplayGuestKey(Session.Get(),RequestId)));
+	S.Parameters.Add(TEXT("request"),FESQLValue::Text(GameplayGuestKey(Session->GetWorldEpoch(),RequestId)));
 	S.ExpectedChanges=1;
 	S.RefusalReason=TEXT("missing_guest_receipt");
 	Session->Write(MoveTemp(Work),MoveTemp(Reply));
@@ -82,7 +84,7 @@ void ESG::PruneGuestReceipt(TSharedRef<FESQLSession> Session, const FString& Sco
 
 bool FESGIntent::IsValid() const
 {
-	return RequestId.IsValid() && ESG::Id(Verb) && ESG::Id(Target) && Version > 0 && Selection >= 0 &&
+	return (WorldId.IsValid() ? Epoch > 0 : Epoch == 0) && RequestId.IsValid() && ESG::Id(Verb) && ESG::Id(Target) && Version > 0 && Selection >= 0 &&
 		Selection <= 65535 && OfferedRevision >= 0 && OfferedRevision <= 9007199254740991LL;
 }
 
@@ -95,32 +97,85 @@ bool UESGIntentComponent::BindGameplayPlayer(const FString& Profile, const FStri
 {
 	if (!Cast<APlayerController>(GetOwner()) || !GetOwner()->HasAuthority()) return false;
 	Current.Invalidate();
-	Pending.Reset();
+	ClearLane();
 	BoundSession.Reset();
 	auto Db = UESQLSubsystem::FindOpenSession(this,Profile);
-	if (Db && Db->IsManagedAuthority() && ESG::Id(Scope) && ESG::Id(Player))
+	if (Db && Db->IsManagedAuthority() && ESG::Id(Scope) && ESG::Id(Player) &&
+		Db->GetWorldEpoch() > 0 && FGuid::Parse(Db->GetWorldId(),BoundWorld))
 	{
 		Current = FGuid::NewGuid();
+		BoundEpoch = Db->GetWorldEpoch();
 		ProfileId = Profile;
 		StateScope = Scope;
 		Issuer = Player;
 		BoundSession = Db;
 	}
-	ClientBound(Current);
+	ClientBound(Current,BoundWorld,BoundEpoch);
 	return Current.IsValid();
 }
 
-void UESGIntentComponent::ClientBound_Implementation(FGuid Binding)
+void UESGIntentComponent::ClientBound_Implementation(FGuid Binding, FGuid WorldId, int64 Epoch)
 {
+	ClearLane();
 	Current = Binding;
-	Pending.Reset();
+	BoundWorld = WorldId;
+	BoundEpoch = Epoch;
 	// Controller RPCs can arrive before this subobject update under Iris.
 	// Notify listeners from the component only after local invalidation.
 	OnNativeBinding.Broadcast(Binding.IsValid());
 	if (IsValid(this) && Binding == Current) OnGameplayBinding.Broadcast(Binding.IsValid());
 }
 
+void UESGIntentComponent::ClearLane()
+{
+	if (Backoff.IsValid() && GetWorld()) GetWorld()->GetTimerManager().ClearTimer(Backoff);
+	BoundWorld.Invalidate();
+	BoundEpoch = 0;
+	Pending.Reset();
+	Lane.Reset();
+	BusyCount = 0;
+	bBlocked = false;
+}
+
+bool UESGIntentComponent::PinGameplayIntent(FESGIntent& Intent) const
+{
+	if (!Current.IsValid() || !Intent.IsValid()) return false;
+	if (!Intent.WorldId.IsValid())
+	{
+		Intent.WorldId = BoundWorld;
+		Intent.Epoch = BoundEpoch;
+	}
+	return Intent.WorldId == BoundWorld && Intent.Epoch <= BoundEpoch;
+}
+
+bool UESGIntentComponent::QueueGameplayIntent(const FESGIntent& Intent)
+{
+	if (bBlocked || Lane.Num() >= ESG::GuestRequests::FWindow::MaxPending || Pending.Contains(Intent.RequestId) ||
+		Lane.ContainsByPredicate([&](const auto& Entry){ return Entry.RequestId == Intent.RequestId; })) return false;
+	FESGIntent Pinned = Intent;
+	if (!PinGameplayIntent(Pinned)) return false;
+	Lane.Add(MoveTemp(Pinned));
+	PumpLane();
+	return true;
+}
+
+void UESGIntentComponent::PumpLane()
+{
+	if (Lane.IsEmpty() || bBlocked || Pending.Contains(Lane[0].RequestId) || !GetWorld() ||
+		GetWorld()->GetTimerManager().IsTimerActive(Backoff)) return;
+	// A local listen player can receive an immediate busy reply during Dispatch.
+	const FESGIntent Head = Lane[0];
+	Dispatch(Head);
+}
+
 bool UESGIntentComponent::SendGameplayIntent(const FESGIntent& Intent)
+{
+	if (Lane.ContainsByPredicate([&](const auto& Entry){ return Entry.RequestId == Intent.RequestId; })) return false;
+	FESGIntent Pinned = Intent;
+	return PinGameplayIntent(Pinned) && Dispatch(Pinned);
+}
+
+bool UESGIntentComponent::Dispatch(const FESGIntent& Intent)
 {
 	if (!Current.IsValid() || !Intent.IsValid() || Pending.Contains(Intent.RequestId) || Pending.Num() >= ESG::GuestRequests::FWindow::MaxPending) return false;
 	Pending.Add(Intent.RequestId);
@@ -167,7 +222,16 @@ void UESGIntentComponent::ServerIntent_Implementation(FGuid Binding, const FESGI
 	FESGRequest R;
 	R.Scope = StateScope;
 	R.Issuer = Issuer;
-	R.Request = GameplayGuestKey(*Db,Intent.RequestId);
+	if (Intent.WorldId != BoundWorld || Intent.Epoch < 1 || Intent.Epoch > Db->GetWorldEpoch())
+	{
+		--Window->Pending;
+		FESGReceipt Unknown;
+		Unknown.Reason = TEXT("outcome_unknown");
+		ClientAnswer(Binding, Intent.RequestId, Unknown);
+		return;
+	}
+	R.Request = GameplayGuestKey(Intent.Epoch,Intent.RequestId);
+	R.bReceiptOnly = Intent.Epoch != Db->GetWorldEpoch();
 	R.ExpectedRevision = Intent.OfferedRevision;
 	R.Now = Db->GetWorldTimeUs() / 1000;
 	FJsonObject Input;
@@ -195,11 +259,14 @@ void UESGIntentComponent::ServerIntent_Implementation(FGuid Binding, const FESGI
 		if (!Channel || Channel->Current != Binding || !Channel->BoundSession.IsValid() ||
 			Channel->BoundSession.Pin() != UESQLSubsystem::FindOpenSession(Channel, Channel->ProfileId)) return;
 		FESGReceipt Public;
+		Public.WorldTimeUs = Channel->BoundSession.Pin()->GetWorldTimeUs();
 		Public.Accepted = Answer.bAccepted;
 		Public.Terminal = Answer.bTerminal;
 		Public.Replay = Answer.bReplay;
 		Public.Revision = Answer.Revision;
-		if (!Answer.bAccepted && Answer.Reason == TEXT("private")) Public.Reason = TEXT("refused");
+		if (!Answer.bTerminal && (Answer.Reason == TEXT("outcome_unknown") || Answer.Reason == TEXT("busy")))
+			Public.Reason = Answer.Reason;
+		else if (!Answer.bAccepted && Answer.Reason == TEXT("private")) Public.Reason = TEXT("refused");
 		else if (!Answer.bAccepted)
 		{
 			const FString Code = Channel->GameplayPublicReason(Intent,Answer.Reason);
@@ -222,8 +289,28 @@ void UESGIntentComponent::ServerIntent_Implementation(FGuid Binding, const FESGI
 void UESGIntentComponent::ClientAnswer_Implementation(FGuid Binding, FGuid RequestId, const FESGReceipt& Result)
 {
 	if (Binding != Current || !Pending.Remove(RequestId)) return;
+	if (!Lane.IsEmpty() && Lane[0].RequestId == RequestId)
+	{
+		if (Result.Terminal)
+		{
+			Lane.RemoveAt(0);
+			BusyCount = 0;
+		}
+		else if (Result.Reason == TEXT("busy") && GetWorld())
+		{
+			const float Delay = 0.125f * (1 << BusyCount);
+			BusyCount = FMath::Min(3,BusyCount + 1);
+			GetWorld()->GetTimerManager().SetTimer(Backoff, FTimerDelegate::CreateWeakLambda(this,[this]()
+			{
+				Backoff.Invalidate();
+				PumpLane();
+			}), Delay, false);
+		}
+		else bBlocked = true;
+	}
 	OnNativeReceipt.Broadcast(RequestId, Result);
 	if (IsValid(this) && Binding == Current) OnGameplayReceipt.Broadcast(RequestId, Result);
+	if (IsValid(this) && Binding == Current) PumpLane();
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

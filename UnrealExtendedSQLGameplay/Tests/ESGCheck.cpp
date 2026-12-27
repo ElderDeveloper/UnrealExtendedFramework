@@ -12,6 +12,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "Misc/CommandLine.h"
+#include "ESGBudgetProbe.inl"
 
 namespace ESQLProbe
 {
@@ -262,6 +264,13 @@ static bool GameplayCheck(FJsonObject& Report)
 		Report.SetBoolField(TEXT("attribute_rows_reopened"),true);
 	}
 	if (!Close()) return false;
+	if (FParse::Param(FCommandLine::Get(),TEXT("ESGBudget")))
+	{
+		Report.SetStringField(TEXT("stage"),TEXT("budget"));
+		auto Budget=MakeShared<FJsonObject>();
+		Report.SetObjectField(TEXT("budget"),Budget);
+		if (!RunBudgetProbe(*Budget)) return false;
+	}
 	Report.SetNumberField(TEXT("world_release"),ESG::Releases().Last().Version);
 	Report.SetNumberField(TEXT("revision"),Cargo.Revision);
 	Report.SetBoolField(TEXT("upgraded"),true);

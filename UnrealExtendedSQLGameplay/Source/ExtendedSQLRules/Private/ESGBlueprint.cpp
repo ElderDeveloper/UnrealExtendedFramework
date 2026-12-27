@@ -125,10 +125,11 @@ void UESGTransaction::Activate()
 	R.ExpectedRevision = Revision;
 	R.Input = Input;
 	R.bPreview = bPreview;
-	ESG::Submit(Session.ToSharedRef(), MoveTemp(R), [Weak=TWeakObjectPtr<UESGTransaction>(this)](FESGResult Answer)
+	ESG::Submit(Session.ToSharedRef(), MoveTemp(R), [Weak=TWeakObjectPtr<UESGTransaction>(this), Db=TWeakPtr<FESQLSession>(Session)](FESGResult Answer)
 	{
 		if (!Weak.IsValid()) return;
 		FESGReceipt Receipt;
+		if (auto Open = Db.Pin()) Receipt.WorldTimeUs = Open->GetWorldTimeUs();
 		Receipt.Accepted = Answer.bAccepted;
 		Receipt.Replay = Answer.bReplay;
 		Receipt.Terminal = Answer.bTerminal;

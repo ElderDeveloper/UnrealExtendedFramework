@@ -18,6 +18,8 @@ struct EXTENDEDSQLRULES_API FESGReceipt
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Accepted = false;
+	/** Sampled managed-world microseconds when the authority answers, including on replay. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 WorldTimeUs = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Replay = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Terminal = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Revision = 0;

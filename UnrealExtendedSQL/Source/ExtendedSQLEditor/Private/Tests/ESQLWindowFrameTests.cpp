@@ -300,7 +300,8 @@ bool FESQLWindowProjectsTest::RunTest(const FString&)
 		TestTrue(TEXT("Only what works is offered"), Other.Click(TEXT("menu:File")) && Other.IsDisabled(TEXT("newTable")) && !Other.IsDisabled(TEXT("newProject")));
 	}
 
-	// New project. It is written into the host's Database folder.
+#if ESQL_PROBE
+	// New project. It is written into the project's Database folder, so this part exists only in the test host.
 	const FString Name = TEXT("window_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(12).ToLower(), Imported = Name + TEXT("_db");
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Database") / Name);
 	ON_SCOPE_EXIT { Files.DeleteDirectory(*Folder, false, true); Files.DeleteDirectory(*(Folder + TEXT("_db")), false, true); };
@@ -317,6 +318,7 @@ bool FESQLWindowProjectsTest::RunTest(const FString&)
 	TestTrue(TEXT("Choose the file"), D.Click(TEXT("menu:File")) && D.Click(TEXT("newProject")) && D.Click(TEXT("fromDb")) && !D.Has(TEXT("#firstTable")) && D.Value(TEXT("#dbName")) == TEXT("legacy") && D.Words(TEXT("modal")).Contains(TEXT("rows of legacy.db go into")));
 	TestTrue(TEXT("Continue with it. ") + D.Error(), D.Type(TEXT("#dbName"), Imported) && D.Click(TEXT("#packaging")) && D.Click(TEXT("createProject")) && D.Click(TEXT("createProject:go")) && Note());
 	TestTrue(TEXT("Its rows are there"), W.Project.Table(TEXT("mission")) && W.Project.Table(TEXT("mission"))->Rows == 16);
+#endif
 	return !HasAnyErrors();
 }
 

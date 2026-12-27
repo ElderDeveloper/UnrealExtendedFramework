@@ -9,12 +9,15 @@ static uint64 ProjectionGeneration = 0;
 static FFrameProjection PoolProjection;
 static bool (*AdvanceProjection)(const FJsonObject&) = nullptr;
 
-void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&))
+static FAdvanceOwners AdvanceOwners = nullptr;
+
+void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&), FAdvanceOwners PickOwners)
 {
 	check(IsInGameThread());
 	FWriteScopeLock Lock(ProjectionLock);
 	++ProjectionGeneration;
 	AdvanceProjection = CanAdvance;
+	AdvanceOwners = CanAdvance ? PickOwners : nullptr;
 }
 
 void SetAttributeFrameProjection(FFrameProjection Projection)
@@ -71,7 +74,7 @@ bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 		if (Epoch!=ProjectionGeneration || !AdvanceProjection || !PoolProjection.Prepare) return;
 		const double Start = Self->R.bTrace ? FPlatformTime::Seconds() : 0.;
 		Storage::FImage Image;
-		if (!Image.DecodeRows(Data) || Self->R.Now<Image.Clock ||
+		if (!Image.DecodeRows(Data,nullptr,AdvanceOwners,Self->R.Now) || Self->R.Now<Image.Clock ||
 			(Self->R.ExpectedRevision>=0 && Self->R.ExpectedRevision!=Image.Revision) ||
 			!AdvanceProjection(*Image.Root)) return;
 		// Only the plan wrapper appends and trims history. Neither of the
@@ -105,10 +108,11 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 	// The first row fences both occupancy and revision. Count all omitted bytes,
 	// not just participating owners. Account for compound record identities
 	// at their actual byte length. Pinned readers require full retention.
+	// Separate min/max queries seek the two event keys once via the primary key.
 	FESQLStatement Q;
 	Q.Parameters = Keys(R);
 	Q.Parameters.Add(TEXT("plan"),FESQLValue::Text(R.Input));
-	Q.Sql = TEXT(R"SQL(WITH active AS (
+	Q.Sql = TEXT(R"SQL(WITH active AS MATERIALIZED (
  SELECT s.revision,s.clock_ms FROM rule_scope s
  WHERE s.scope=:scope AND NOT EXISTS(
  SELECT 1 FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request)
@@ -123,7 +127,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  UNION ALL SELECT count(*),sum(octet_length(owner)+octet_length(provider)+octet_length(source)+octet_length(body))+count(*)*38,max(octet_length(body)),0,0,0 FROM attribute_source WHERE scope=:scope
  UNION ALL SELECT count(*),sum(octet_length(body))+count(*)*93,max(octet_length(body)),0,0,0 FROM rule_state WHERE scope=:scope
  UNION ALL SELECT count(*),count(*)*161,0,0,0,0 FROM rule_fact WHERE scope=:scope
- UNION ALL SELECT count(*),sum(octet_length(payload))+count(*)*112,max(octet_length(payload)),count(*),min(seq),max(seq)
+ UNION ALL SELECT count(*),sum(octet_length(payload))+count(*)*112,max(octet_length(payload)),count(*),
+  (SELECT min(seq) FROM rule_event WHERE scope=:scope),(SELECT max(seq) FROM rule_event WHERE scope=:scope)
  FROM rule_event WHERE scope=:scope
 ), budget AS (SELECT sum(n) AS row_count,sum(b) AS bytes,max(largest) AS largest,
  sum(events) AS kept,max(first_seq) AS oldest,max(last_seq) AS latest FROM sizes)
@@ -131,7 +136,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  FROM active CROSS JOIN budget LEFT JOIN rule_state r ON r.scope=:scope AND r.module='rules'
  UNION ALL )SQL");
 	Q.Sql += Projection.Select();
-	Q.Sql += TEXT(" ORDER BY 1");
+	// Consume the natural json_each order without a temporary sort. Preparation
+	// checks the header and every index. Any different order uses the full plan.
 	auto Draft = MakeShared<FFrameDraft>();
 	auto Prepare = [Self=AsShared(), Draft, Limits, Projection, Epoch=ProjectionGeneration](const FESQLResult& Data)
 	{
@@ -159,18 +165,53 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		if (Trimmed < 0 || Seq < Trimmed || Seq > 9007199254740991LL-Count || Seq-Trimmed > 512 ||
 			Seq-Trimmed!=Head[7].IntegerValue ||
 			(Seq>Trimmed && (Head[8].IntegerValue!=Trimmed+1 || Head[9].IntegerValue!=Seq))) return;
-		if (!Decode(Request.Input,Self->Input))
-		{
-			Self->Input.Reset();
-			return;
-		}
 		FESGContext C;
 		C.Scope=Request.Scope;
 		C.Issuer=Request.Issuer;
 		C.Now=Request.Now;
 		FESQLStatement Write, OwnerWrite;
 		FString Plan;
-		if (!Projection.Prepare(*Self->Input,Data,C,Write,OwnerWrite,Plan) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		// Keep the host event and its canonical SQL payload in lockstep. Re-reading
+		// nine JSON fields for each hit would copy their keys and string values.
+		C.Events.Reserve(Count);
+		FString Events;
+		Events.Reserve(Count*180);
+		Events+=TEXT("[");
+		FString Prefix = TEXT("{\"actor\":\"") + Request.Issuer + TEXT("\",\"after\":");
+		FString StampField = TEXT(",\"at\":");
+		AppendInteger(StampField,Request.Now);
+		StampField += TEXT(",\"attribute\":\"");
+		auto Emit=[&](const FString& Owner,const FString& Field,const FString& Source,int64 BeforeUnits,int64 AfterUnits)
+		{
+			// Only flat SQL names may be appended without escaping.
+			if (!Id(Owner) || !Id(Field) || (!Source.IsEmpty() && !Id(Source))) { C.Fail(TEXT("invalid_event")); return; }
+			const int64 NextSeq=Seq+C.Events.Num()+1;
+			auto Event=MakeShared<FJsonObject>();
+			Event->Values.Reserve(9);
+			Event->SetStringField(TEXT("owner"),Owner);
+			Event->SetStringField(TEXT("attribute"),Field);
+			Event->SetStringField(TEXT("source"),Source);
+			Event->SetNumberField(TEXT("before"),BeforeUnits);
+			Event->SetNumberField(TEXT("after"),AfterUnits);
+			Event->SetNumberField(TEXT("seq"),NextSeq);
+			if (!C.Events.IsEmpty()) Events.AppendChar(TEXT(','));
+			C.EmitOwned(TEXT("attribute_changed"),MoveTemp(Event));
+			Events += Prefix;
+			AppendInteger(Events,AfterUnits);
+			Events += StampField;
+			Events += Field;
+			Events += TEXT("\",\"before\":");
+			AppendInteger(Events,BeforeUnits);
+			Events += TEXT(",\"event\":\"attribute_changed\",\"owner\":\"");
+			Events += Owner;
+			Events += TEXT("\",\"seq\":");
+			AppendInteger(Events,NextSeq);
+			Events += TEXT(",\"source\":\"");
+			Events += Source;
+			Events += TEXT("\"}");
+		};
+		if (!Projection.Prepare(Request.Input,Data,C,Write,OwnerWrite,Plan,Emit) || C.Events.Num()!=Count || !C.Error.IsEmpty()) return;
+		Events.AppendChar(TEXT(']'));
 		auto& Result=Draft->Settlement;
 		Result.bAccepted=true;
 		Result.Output=Json(*C.Output);
@@ -181,26 +222,6 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Rules->SetNumberField(TEXT("seq"),Seq+Count);
 		Rules->SetNumberField(TEXT("trimmed"),Through);
 		const FString Header=Json(*Rules);
-		FString Events;
-		Events.Reserve(Count*180);
-		Events+=TEXT("[");
-		for (int32 I=0; I<Count; ++I)
-		{
-			if (I) Events+=TEXT(",");
-			auto& Event=*Result.Events[I]->AsObject();
-			Event.SetNumberField(TEXT("seq"),Seq+I+1);
-			// The projection admits only bounded integral changes and flat SQL ids.
-			// Use the canonical field order for the same bytes as Json(Event).
-			const FString Source=Str(Event,TEXT("source"));
-			const FString Attribute=Str(Event,TEXT("attribute")), Owner=Str(Event,TEXT("owner"));
-			if ((!Source.IsEmpty() && !Id(Source)) || !Id(Owner) || !Id(Attribute) ||
-				Str(Event,TEXT("event"))!=TEXT("attribute_changed")) return;
-			Events.Appendf(TEXT("{\"actor\":\"%s\",\"after\":%lld,\"at\":%lld,\"attribute\":\"%s\",\"before\":%lld,")
-				TEXT("\"event\":\"attribute_changed\",\"owner\":\"%s\",\"seq\":%lld,\"source\":\"%s\"}"),
-				*Request.Issuer,Int(Event,TEXT("after")),Request.Now,*Attribute,Int(Event,TEXT("before")),
-				*Owner,Seq+I+1,*Source);
-		}
-		Events+=TEXT("]");
 		if (FTCHARToUTF8(*Events).Length()>Limits.MaxValueBytes ||
 			FTCHARToUTF8(*Header).Length()>Limits.MaxValueBytes) return;
 		Self->Canonical=LexToString(Request.ExpectedRevision)+TEXT("/")+Plan;

@@ -199,3 +199,24 @@ The compiler orders conditioned links before fallbacks, then uses the authored t
 Line libraries retain separate occurrence identities. Each bound line is scheduled, delivered and replayed. Every line group, including those under review, has a separate seeded shuffle test through its first refill. A successful shuffle grants no gameplay binding to an unused line.
 
 The projection uses sampled state, English source strings with sample placeholder values, and synthetic service acknowledgements. The audit preserves alternate source wording, speaker data, lock reasons and spoken responses. Coverage measures selected paths and the text groups. It excludes external payment, full project vocabulary execution and live client transport.
+
+## Live service recovery
+
+Build the disposable [probe host](../Tests/PrepareHost.ps1) with Dialogue and Quests enabled. In the plugin directory, set the three PowerShell path variables to the engine folder, prepared project folder and a scratch folder.
+
+```powershell
+python -B Tests/ESGNarrativeProbe.py "$Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$HostPath/ESQLProbe.uproject" "$Results/FerryListen" --mode listen --iris 1
+python -B Tests/ESGNarrativeProbe.py "$Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$HostPath/ESQLProbe.uproject" "$Results/FerryDedicated" --mode dedicated --iris 0
+```
+
+Each command needs a fresh result directory. The [driver](../Tests/ESGNarrativeProbe.py) uses loopback with 5% packet loss and 60 ms lag. A disposable host assigns the guest a test identity. The guest pins the world and epoch, sends an offered button selection and receives a public receipt. The host resolves the actual edge from its own dialogue handle and records a dispatch. A separate SQLite ticket office commits its receipt. The driver kills both Unreal processes before the office can acknowledge the ticket.
+
+On reopening, the guest retries its original selection. The host recovers the reply without resolving the old edge, looks up the original dispatch, applies one debit and deliberately repeats settlement. Only the original passenger sees the ticket. A live continuation completes the conversation. A separate quest advance reads the completion event, updates the tracker and permits one completion cue. The guest returns to its local tracker.
+
+Check `Results.json`. The pending world should have four commits, 19 gold and one reconciling dispatch. The recovered world should have eleven commits, 14 gold, a closed conversation and a completed quest. The driver verifies both databases with independent reads. This exercise uses one guest, synthetic identities, a host-side observer check and a disposable external adapter. A production integration must supply authentication and a durable dispatch sender with provider status lookup.
+
+## Compare a dialogue trace
+
+Pass a trusted starting snapshot and up to 256 ordered steps to [FESGDialogueTrace](../Source/ExtendedSQLDialogue/Public/ESGDialogueTrace.h). Supply the issuer and world milliseconds on each step. Include the speaker, roles, membership, arguments and seed in the ordinary start plan. A join or view step produces that participant’s projection. A refused action leaves the draft unchanged and records the failing step. Only the private draft changes. Neither a session nor a service dispatcher runs.
+
+Flag steps that depend on connected engine queries with `bNeedsEngine`. Offline playback stops before them with `engine_unavailable`. Named SQL reads require a live preview and stop in-memory replay with `sql_unavailable`. Use pure provider callbacks. Compare two runs with `FirstDifference` for the first changed acceptance, refusal, output or event. Keep the trace on the authority because one trace can include multiple private views.

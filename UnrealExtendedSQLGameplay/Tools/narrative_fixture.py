@@ -15,7 +15,7 @@ TABLES = ("dialogue", "dialogue_folder", "dialogue_section", "dialogue_node", "d
           "dialogue_edge", "dialogue_vocab", "loc_culture", "loc_text", "fame_milestone", "quest")
 
 
-def read_scripts(root):
+def read_scripts(root, tables=TABLES):
     db = sqlite3.connect(":memory:")
     # The compiler accepts schema and data statements only in the in-memory database.
     def authorize(op, first, second, schema, origin):
@@ -27,12 +27,12 @@ def read_scripts(root):
     try:
         db.set_authorizer(authorize)
         db.row_factory = sqlite3.Row
-        for name in TABLES:
+        for name in tables:
             data = (root / name / (name + ".sql")).read_bytes()
             digest.update(name.encode("ascii") + b"\0" + hashlib.sha256(data).digest())
             db.executescript(data.decode("utf-8-sig"))
         return {name: [dict(row) for row in db.execute(f'SELECT * FROM "{name}" ORDER BY 1')]
-                for name in TABLES}, digest.hexdigest()
+                for name in tables}, digest.hexdigest()
     finally:
         db.close()
 

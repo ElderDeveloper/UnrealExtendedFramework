@@ -96,6 +96,30 @@ Run this example as Alice. Each scope defines its own relation once. By default 
 
 ## Verification and limits
 
+### Streaming frame projection
+
+The [frame projection](../Source/ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp) reads each proposed step from Unreal’s JSON token stream. It checks field names and types, the effect of the change, unique owner identities, generations, revisions and the corresponding row position. A missing step or a different order uses the full evaluator. Detailed reporting, duplicate keys, extra fields, caps and dependent fields also use the normal path. A final token check prevents committing a valid prefix of a longer request.
+
+The owner update accepts scalar generations when all the observed owner revisions agree. Each generation still has to match its row. The second revision check is independent of the field revision. The worker only encodes individual deltas when the value update needs them. Rules emits each host event and its stored representation together and retains the full synchronous commit. In the [parity tests](../Source/ExtendedSQLAttributes/Private/ESGAttributeFrameTests.cpp) the two independent scopes must agree on the output, order, versions and original receipt after replay.
+
+Rebuild Rules and Attributes together. Native integrations providing their own `FFrameProjection::Prepare` callback must now accept the input string and the `FPoolEvent` emitter. Gameplay request JSON, Blueprint nodes and the storage layout are unchanged.
+
+In the final Win64 probe all 45 Shipping batches passed, including the first batch of all five launches. The worker took 2.451–4.133 ms with a median of 2.872 ms and nearest-rank p95 of 3.631 ms. Submission and callbacks took at most 0.107 ms. Publication took 0.4–6.6 microseconds. Both nine-batch editor runs also passed. The 5 ms worker limit is exclusive. The 0.3 ms game-thread limit is inclusive.
+
+The earlier build still decoded the request into a full JSON object tree. It missed 45 times under competing shader compilation and once in 45 attempts with the compilers idle. The final series started with 5% CPU use and no shader compilers. The timing record in `runtimePairs.budget` includes the intermediate runs. This test establishes performance for the measured workload. Signed sustained-load and target hardware qualification remain open.
+
+### Earlier Shipping measurements
+
+For a batch with identical field, old and new amounts, limits and field revision, the writer binds those values once. It still matches the prior units and field revision, checks each owner generation and revision, and requires the exact row count in both updates. Mixed changes use the individual deltas. [The SQL comparison](../Tools/test_frames.py) checks both forms with stale balances, revisions and generations.
+
+The five Win64 Shipping launches in `runtimeRecovery.shipping_budget.uniform` in the [test record](../Tests/Results.json) include all 45 batches. The maximum write count fell from 18,475 to 15,674 steps. Median worker time was 3.513 ms, p95 was 4.819 ms and the maximum was 5.455 ms. The first batch exceeded the 5 ms limit. Submission and callbacks stayed at or below 0.263 ms. Each build had one worker miss in 45 samples. That revision still missed the target. The full synchronous commit includes disk time.
+
+### Earlier follow-up measurements
+
+With 512 retained events, the read for 100 hits now uses 27,896 SQLite steps, down from 36,569. The write used up to 18,475 steps. The median worker time across 45 batches was 3.794 ms. 5 batches exceeded 5 ms. All met the 0.3 ms game-thread limit. The slowest batch took 17.013 ms on the worker, including 15.687 ms in the write phase. Three standalone runs contributed 27 of the 45 samples. See `followUp.attributeRuns` in the [test record](../Tests/Results.json). Every batch still commits its edits, events and receipt together with full synchronization. A later field can reuse the first field’s eligibility check only when their stored metadata is byte-identical in that read. Each step must pass its own owner, revision and balance checks.
+
+### Version 0.5 checkpoint
+
 [Frame300](../Source/ExtendedSQLAttributes/Private/ESGAttributeFrameTests.cpp) records each batch in the [0.5 test record](../Tests/Results.json). The final Win64 Development Editor run rotated nine batches of 100 hits across 300 owners. After reopening, all 300 health values were 97 and every private value was 777. Batches used 28,373–36,569 read steps and 17,944–18,475 write steps. The SQL worker took 7.032–18.483 ms. Game-thread callbacks and submission took 0.1200–0.2307 ms. Scope publication took 3.4–8.7 µs. Completion latency was 7.134–18.820 ms. In this run, 9 of nine samples exceeded 5 ms of worker time and 0 exceeded 0.3 ms of game-thread time.
 
 Across 99 batches from suites with zero failures, 16 exceeded the worker target and 0 exceeded the game-thread target. In three standalone runs the worker took 3.443–5.261 ms. Of those 27 batches, 2 exceeded the worker target and 0 exceeded the game-thread target. These local timings include intermediate builds. Keep both targets under review on packaged hardware. The [0.4 record](../Tests/Results-0.4.0.json) measures the older owner layout.

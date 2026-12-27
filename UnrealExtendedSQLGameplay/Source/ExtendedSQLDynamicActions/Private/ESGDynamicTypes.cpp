@@ -153,6 +153,11 @@ namespace ESG::Dynamic
 				if (!Id(Pair.Key) || !Port || !Shape(*Port)) return false;
 				const auto V = Params.TryGetField(Pair.Key);
 				if (!V && Bool(*Port, TEXT("optional"))) continue;
+				if (V && V->Type==EJson::String && (V->AsString()==TEXT("$event_point") || V->AsString()==TEXT("$trigger")))
+				{
+					if (Str(*Port,TEXT("type"))!=TEXT("object")) return false;
+					continue;
+				}
 				if (V && V->Type==EJson::String && V->AsString().StartsWith(TEXT("$answer:"),ESearchCase::CaseSensitive))
 				{
 					if (Available.FindRef(V->AsString()) != Signature(*Port)) return false;

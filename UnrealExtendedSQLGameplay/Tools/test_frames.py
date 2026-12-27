@@ -26,9 +26,37 @@ class FrameStatements(unittest.TestCase):
         with self.assertRaises(ValueError):
             quest_sweep(report)
 
+    def test_shipping_budget_distinguishes_smoke_from_timing(self):
+        from verify_automation import shipping_report
+        row = dict(sql_callbacks=2, projected=True, worker_us=4999.9, callbacks_and_submit_us=300,
+                   latency_ms=6, publish_us=0, projection_us=10, read_steps=1, write_steps=1,
+                   bound_bytes=1, game_thread_over=False)
+        frames = [dict(row, frame=i, worker_over=False) for i in range(9)]
+        waves = [dict(row, worker_us=50000, idle_owners=i, expired=60, age_ms=300) for i in (0, 300)]
+        b = dict(correct=True, met_budget=True, attribute_worker_limit_us_exclusive=5000,
+                 game_thread_limit_us=300, attribute_batches=frames, effect_waves=waves,
+                 attribute_worker_over=0, attribute_game_thread_over=0, effect_game_thread_over=0)
+        report = dict(stage="complete", shipping=True, passed=True, module_selection_verified=True, budget=b)
+        self.assertTrue(shipping_report(report, require_budget=True)["within_budget"])
+        frames[0].update(worker_us=5000, worker_over=True)
+        waves[1].update(callbacks_and_submit_us=300.1, game_thread_over=True)
+        with self.assertRaisesRegex(ValueError, "summary"):
+            shipping_report(report)
+        b.update(attribute_worker_over=1, effect_game_thread_over=1, met_budget=False)
+        self.assertEqual(shipping_report(report)["over"]["effect_game_thread_over"], [1])
+        with self.assertRaisesRegex(ValueError, "budget exceeded"):
+            shipping_report(report, require_budget=True)
+        for key, value in (("expired", 59), ("idle_owners", 299), ("worker_us", float("nan")),
+                           ("game_thread_over", False), ("projected", False)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                shipping_report(dict(report, budget=dict(b, effect_waves=[waves[0], dict(waves[1], **{key: value})])))
+        frames.pop()
+        with self.assertRaisesRegex(ValueError, "nine attribute"):
+            shipping_report(report)
+
     def test_frame_measurements(self):
         from verify_automation import frame_report
-        def sample(index, worker=5000, caller=300):
+        def sample(index, worker=4999.9, caller=300):
             text = (f"Frame300 frame={index} read=1 write=2 bytes=3 worker_us={worker} "
                     f"callbacks_and_submit_us={caller} publish_us=5 latency_ms=6 read_us=1 projection_us=2 write_us=4")
             return dict(event=dict(message=text))
@@ -37,7 +65,7 @@ class FrameStatements(unittest.TestCase):
         report = dict(tests=[dict(fullTestPath="UnrealExtendedSQLGameplay.Attributes.Frame300",
                                   state="Success", entries=rows)])
         self.assertTrue(frame_report(report, require_budget=True)["within_budget"])
-        rows[8] = sample(8, worker=5000.1)
+        rows[8] = sample(8, worker=5000)
         rows[1] = sample(1, caller=300.1)
         self.assertEqual(frame_report(report)["over"], dict(worker_us=[8], callbacks_and_submit_us=[1]))
         with self.assertRaisesRegex(ValueError, "budget exceeded"):
@@ -52,8 +80,8 @@ class FrameStatements(unittest.TestCase):
 
     def setUp(self):
         header, = embedded("ExtendedSQLRules/Private/ESGFrame.inl")
-        projection, self.values, self.owners = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
-        self.query = header + projection + " ORDER BY 1"
+        projection, self.shared_revision, self.owners, self.common, self.values = embedded("ExtendedSQLAttributes/Private/ESGAttributeFrames.cpp")
+        self.query = header + projection
         db = self.db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.executescript("".join(gameplay.schema().values()))
@@ -79,6 +107,52 @@ class FrameStatements(unittest.TestCase):
         self.params = dict(scope="arena", issuer="ada", request="batch",
                            plan=json.dumps(dict(do="attribute_settle", steps=inputs)),
                            deltas=json.dumps(patches), owners=json.dumps(owners))
+
+    def test_uniform_changes_match_distinct_updates(self):
+        p = dict(self.params, f="health", n=99, low=-50, span=150, rev=2, prior=100)
+        plan = " ".join(row[-1] for row in self.db.execute("EXPLAIN QUERY PLAN " + self.common, p))
+        self.assertIn("SEARCH v USING PRIMARY KEY (scope=? AND owner=? AND field=?)", plan)
+
+        def run(update):
+            self.db.execute("SAVEPOINT verify")
+            try:
+                counts = [self.db.execute(q, p).rowcount for q in (update, self.owners)]
+                return counts, list(self.db.execute("SELECT * FROM attribute_value ORDER BY scope,owner,field"))
+            finally:
+                self.db.execute("ROLLBACK TO verify")
+                self.db.execute("RELEASE verify")
+
+        self.assertEqual(run(self.common), run(self.values))
+        self.db.execute("UPDATE attribute_owner SET generation=999 WHERE scope='arena' AND owner='wolf_3'")
+        self.db.execute("UPDATE attribute_value SET units=97 WHERE scope='arena' AND owner='wolf_6'")
+        self.db.execute("UPDATE attribute_value SET changes=9 WHERE scope='arena' AND owner='wolf_9'")
+        self.assertEqual(run(self.common), run(self.values))
+        self.assertEqual(run(self.common)[0], [98, 99])
+
+    def test_shared_owner_revision_preserves_the_generation_fence(self):
+        owners = json.loads(self.params["owners"])
+        compact = dict(self.params, owner_rev=3, owners=json.dumps({k: v[0] for k, v in owners.items()}))
+        db = self.db
+        plan = " ".join(r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + self.shared_revision, compact))
+        self.assertIn("SEARCH a USING PRIMARY KEY (scope=? AND owner=?)", plan)
+
+        def run(sql, args):
+            db.execute("SAVEPOINT compare")
+            try:
+                count = db.execute(sql, args).rowcount
+                return count, db.execute("SELECT * FROM attribute_owner ORDER BY scope,owner").fetchall()
+            finally:
+                db.execute("ROLLBACK TO compare")
+                db.execute("RELEASE compare")
+
+        for n in (100, 99, 98):
+            if n == 99:
+                db.execute("UPDATE attribute_owner SET generation=998 WHERE scope='arena' AND owner='wolf_0'")
+            if n == 98:
+                db.execute("UPDATE attribute_owner SET changes=4 WHERE scope='arena' AND owner='wolf_3'")
+            result = run(self.shared_revision, compact)
+            self.assertEqual(result[0], n)
+            self.assertEqual(result, run(self.owners, self.params))
 
     def test_indexed_owners_and_eligibility(self):
         db, params = self.db, self.params
@@ -135,6 +209,43 @@ class FrameStatements(unittest.TestCase):
                                            AND owner='wolf_0'""").fetchone(), (3,))
             db.execute("ROLLBACK TO stale")
             db.execute("RELEASE stale")
+
+    def test_shared_metadata_requires_a_valid_first_row(self):
+        db, params = self.db, self.params
+        ordinary = db.execute(self.query, params).fetchall()
+        db.execute("""UPDATE attribute_owner SET body='{"attributes":{},"readers":{},"sources":{}}'
+                      WHERE scope='arena'""")
+        compact = db.execute(self.query, params).fetchall()
+        self.assertEqual(ordinary[1:], compact[1:])
+        self.assertEqual(len(compact), 101)
+
+        # All requested bodies can match and still be unusable. Step zero
+        # must qualify independently. Missing indices force the C++ fallback.
+        for update in [
+                "UPDATE attribute_value SET body=json_set(body,'$.cap_id','cap') WHERE field='health'",
+                "UPDATE attribute_value SET body=json_set(body,'$.available',json('false')) WHERE field='health'",
+                "UPDATE attribute_value SET share=NULL WHERE owner='wolf_0'",
+                "UPDATE attribute_owner SET body=json_set(body,'$.readers.health',json('{}')) WHERE owner='wolf_0'",
+                "DELETE FROM attribute_value WHERE owner='wolf_0' AND field='health'"]:
+            db.execute("SAVEPOINT bad_first")
+            db.execute(update)
+            result = db.execute(self.query, params).fetchall()
+            self.assertNotIn(0, [r[0] for r in result], update)
+            self.assertLess(len(result), len(compact))
+            db.execute("ROLLBACK TO bad_first")
+            db.execute("RELEASE bad_first")
+
+        # Private readers and other field metadata on a later owner cannot
+        # piggyback on the valid first row. Equal bodies never share numbers.
+        db.execute("""UPDATE attribute_owner SET body=json_set(body,'$.readers.health',json('{}'))
+                      WHERE owner='wolf_6'""")
+        db.execute("""UPDATE attribute_value SET body=json_set(body,'$.formula',json('{}'))
+                      WHERE owner='wolf_9' AND field='health'""")
+        db.execute("""UPDATE attribute_value SET units=81,amount=81,rounded=81,changes=7
+                      WHERE owner='wolf_12' AND field='health'""")
+        rows = db.execute(self.query, params).fetchall()
+        self.assertEqual([r[0] for r in rows], [-1, 0, 1, *range(4, 100)])
+        self.assertEqual(rows[3][5:7], (7, 81))
 
     def test_ineligible_rows_force_full_evaluation(self):
         db, params = self.db, self.params

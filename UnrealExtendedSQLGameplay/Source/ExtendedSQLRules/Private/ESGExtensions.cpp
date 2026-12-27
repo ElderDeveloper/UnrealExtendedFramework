@@ -202,6 +202,15 @@ namespace ESG::Extensions
 	}
 }
 
+bool ESG::HasDefinedAction(const FESGContext& Context, const FJsonObject& Call)
+{
+	const FString Name = Str(Call, TEXT("do"));
+	if (!Name.StartsWith(TEXT("custom_"), ESearchCase::CaseSensitive)) return false;
+	const auto* Definition = Extensions::Find(Context, Name, Int(Call, TEXT("version")));
+	return Definition && Definition->HasTypedField<EJson::Array>(TEXT("actions")) &&
+		!Arr(*Definition, TEXT("actions")).IsEmpty();
+}
+
 void RegisterESGExtensions()
 {
 	FESGContext::Register(TEXT("rules"), TEXT("rule_define"), &ESG::Extensions::Define);

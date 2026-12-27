@@ -19,6 +19,7 @@ protected:
 	void StartScopeWatch();
 	/** Return true to supply a shared subscription after the host session and close handler are bound. */
 	virtual bool StartSharedWatch() { return false; }
+	virtual void ScopeChanged() {}
 	void InvalidateSnapshot();
 	void Refresh();
 	void CancelWork() override;
@@ -47,6 +48,13 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay",
 		meta=(WorldContext="WorldContextObject", BlueprintInternalUseOnly="true", DisplayName="Watch Gameplay Rule"))
 	static UESGWatch* WatchRule(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
+		const FString& Issuer, const FString& Condition);
+
+	/** Host-only offer. Withdraw a passing answer when a newer scope commit publishes,
+	 * before waiting for its replacement. OnAnswer receives Known=false for withdrawal. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay",
+		meta=(WorldContext="WorldContextObject", BlueprintInternalUseOnly="true", DisplayName="Watch Gameplay Offer"))
+	static UESGWatch* WatchOffer(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
 		const FString& Issuer, const FString& Condition);
 
 	/** Host observation for one viewer. Only exact approved question objects can contribute.
@@ -83,6 +91,8 @@ protected:
 
 private:
 	void PollClock();
+	void ScopeChanged() override;
+	bool bOffer = false;
 	FESQLStatement Snapshot() const override;
 	void Publish(const FESQLResult& Data) override;
 	FString IssuerId, Input;

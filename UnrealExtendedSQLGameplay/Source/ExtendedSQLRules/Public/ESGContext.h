@@ -60,6 +60,13 @@ namespace ESG
 	EXTENDEDSQLRULES_API FString Json(const FJsonObject& O);
 	EXTENDEDSQLRULES_API TSharedRef<FJsonObject> Clone(const FJsonObject& O);
 	EXTENDEDSQLRULES_API bool Id(const FString& Key);
+
+	/** Append a signed decimal to a reserved plan or event buffer without narrowing world clocks and revisions. */
+	inline void AppendInteger(FString& Out, int64 Value)
+	{
+		if (Value >= MIN_int32 && Value <= MAX_int32) Out.AppendInt(static_cast<int32>(Value));
+		else Out += LexToString(Value);
+	}
 }
 
 namespace ESG
@@ -69,6 +76,8 @@ namespace ESG
 	/** Read the module manager without loading an optional feature. */
 	EXTENDEDSQLRULES_API bool IsFeatureLoaded(const FString& Name);
 	EXTENDEDSQLRULES_API FString OwnerOf(const FString& Action);
+	/** True for an installed, versioned data action in this scope. Does not execute it or bind arguments. */
+	EXTENDEDSQLRULES_API bool HasDefinedAction(const FESGContext& Context, const FJsonObject& Call);
 	EXTENDEDSQLRULES_API bool SafeDepth(const FString& Text);
 	EXTENDEDSQLRULES_API bool Decode(const FString& Text, TSharedPtr<FJsonObject>& Out);
 }

@@ -17,6 +17,18 @@ Use `--iris 1` and another output directory to request Iris replication. The dri
 3. The client requests a plan that adds one badge and then spends three at the new revision. The second action fails and rolls the first back. The guest sees the public reason `refused`. The private balance, step number and output remain on the host.
 4. The host verifies two policy calls, an accepted receipt, a private `insufficient` refusal and one remaining badge. The guest must see three matching replies.
 
+## Packaged clients with an editor server
+
+Run these commands from the plugin root. Use the executable inside the prepared Development archive’s `Windows/ESQLProbe/Binaries/Win64` directory. These commands run separate processes in fresh output folders. Each host and guest checks the actual replication mode and applies the same packet settings.
+
+```powershell
+python -B Tests/ESGNetProbe.py $Game $Project "$Scratch/Coop" --mode listen --iris 0 --expedition --packaged
+python -B Tests/ESGNetProbe.py $Editor $Project "$Scratch/Dedicated" --mode dedicated --iris 1 --expedition --packaged-client $Game
+python -B Tests/ESGNetProbe.py $Editor $Project "$Scratch/Views" --mode dedicated --iris 1 --attributes --packaged-client $Game
+```
+
+`--packaged-client` changes every guest launch including a replacement connection. The host continues to use the editor’s `-server` mode. The result distinguishes `packaged_clients` from `packaged`, which requires a packaged host as well. The test validates the two-seat survey, and the separate attribute run verifies filtered health views against the server ledger across disconnect, revocation and replacement. A packaged dedicated server target needs its own release check.
+
 ## Interrupted connection
 
 Add `--reconnect` to either mode with either replication driver. The driver creates one request ID and launches a first guest in `lost/`. The guest first completes a reliable round trip under the normal loss settings. It then disables outgoing loss before submitting the claim and switches to 100% incoming loss immediately after sending it. It cannot receive the answer or retransmission requests. The host keeps its 5% packet loss and 60 ms lag.
@@ -118,3 +130,20 @@ Use new folders for the other replication combinations. The [fixture](ESGEffectP
 * The host publishes one **effect_left** projection, freezes the member, then resumes it. The guest rejects old anchors and samples 12 frames per phase. **Cancel Effect Action** stops the original occurrence and replays its receipt. The host withdraws the controller binding and publishes a removal. The guest waits for both notifications, rejects the last anchor and verifies that another action is refused locally.
 * The [driver](ESGNetProbe.py) compares the 36 guest readings with independent host timestamps using Windows' shared monotonic performance counter. Every moving reading must be within 100 ms of the authority. Frozen readings must match exactly. This comparison happens after the guest records its readings. `Results.json` includes the traces, maximum error, best clock round trip and action, denial, cancellation and replay latencies in milliseconds.
 * After stopping the host, the driver opens its private database read-only and verifies five revisions, six receipts, one charge, one cancellation, eight stamina, the unchanged private attribute and the retained 30-second cooldown. The stored activation, pause and resume timestamps must reproduce all three timer anchors. This measures the application payloads and loopback clock profile. It does not measure raw UDP traffic or clock asymmetry between machines.
+
+## Ordered mining, service interruption and return
+
+Use the default full probe, a fresh output directory per invocation and the prepared editor command and project paths. Both replication drivers and listen or dedicated hosting are selectable.
+
+```powershell
+python -B Tests/ESGNetProbe.py $EditorCmd $Project "$Results/Ordered" --mode dedicated --iris 1 --lane
+python -B Tests/ESGNetProbe.py $EditorCmd $Project "$Results/Sources" --mode listen --iris 0 --actions
+python -B Tests/ESGNarrativeProbe.py $EditorCmd $Project "$Results/Ticket" --mode listen --iris 1
+python -B Tests/ESGInventoryProbe.py $EditorCmd $Project "$Results/Locks" --mode dedicated --iris 0
+python -B Tests/ESGWorldProbe.py $EditorCmd $Project "$Results/Return" --mode listen --iris 0 --fps 60 --travel
+python -B Tests/ESGQuestCut.py $EditorCmd $Project "$Results/Furnace" --furnace
+```
+
+The ordered run submits 120 competing requests with 16 ordered decisions. A request that encounters busy must keep its identity. Eight starts cost one energy each. Cancelling before a pulse leaves the ore untouched. The host restores a closed world to a second file and rebinds the player. Both files must agree on all 32 receipts and 123,456,789 microseconds. An accepted prior request replays, a missing one blocks the next charge. The independent reader checks storage after both processes stop.
+
+The [action matrix](../Docs/ActionCompatibility.md) covers the extra domains. The [dialogue](../Docs/Dialogue.md), [interaction](../Docs/Interactions.md) and [transfer](../Docs/Transfer.md) cases use separate application adapters. Use [Expedition](../Docs/Expedition.md) for packaged co-op. The furnace interruption is a separate two-process recovery check with no network dependency.

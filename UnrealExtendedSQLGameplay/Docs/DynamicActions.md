@@ -153,6 +153,21 @@ The check adds sequential costs, takes the maximum for exclusive choices and mul
 
 Dispatch recomputes this bound from the pinned graph and outstanding jobs after a reopen, protecting later siblings on the same pulse. A pre-existing over-budget queue may require an explicit discard with a reason. The host owns frame scheduling and event delivery. A provider must emit meaningful signals only after validating the gameplay outcome. External outcomes use the guarded wait mechanism.
 
+### Preserve the original contact
+
+The host can supply `"event_point":{"x":12.25,"y":-43,"z":0}` on `dynamic_start`. A settling pulse or settling callback can override it for that pulse. Each coordinate is a finite world-space number in centimeters in the range ±10¹². Exactly three coordinates are required. A resolved guest start cannot supply the point.
+
+For a different sample on each target, put `"point_from":"contact"` on an emitting action. Its provider returns the `contact` object. Dynamic Actions copies it before another provider runs. A reaction retains that sample through its descendants. Resampling a different point in that chain or supplying one to `dynamic_dispatch` fails with `event_point_changed`.
+
+Use `$event_point` in a direct parameter and `$trigger` for a reaction's cause. Declare their ports as `object` when using typed inputs. Missing evidence refuses the plan with `missing_trigger_context`. For example, a project provider could accept this child.
+
+```json
+{"type":"action","id":"spread","provider":"fire","inputs":{"point":{"type":"object"},"cause":{"type":"object"}},
+ "params":{"do":"fire_spread","point":"$event_point","cause":"$trigger"}}
+```
+
+The trigger records activation, issuer, signal, source occurrence and slot, target and target generation, pulse, rule, child generation, eligible count, draw version, draw, incoming and outgoing coefficients and any sampled point. A deferred trigger also carries its `event_id` and `origin_seq`. The settlement notice gets a new Rules sequence and retains `origin_seq` for correlation. A traced dispatch returns the triggering evidence and new decisions in its receipt. Keep these details on the authority.
+
 ### Recover a pending reaction
 
 After a server restart, call [FESGActionHead::Read](../Source/ExtendedSQLDynamicActions/Public/ESGActionOutbox.h) for the authenticated issuer and scope. It returns at most 64 activation heads in event order. A missing notification or a trimmed event does not remove a job. Begin at sequence zero, continue after the last returned sequence, and wrap to retry work that was blocked. Do this on recovery or after a queue notification. An idle action needs no per-frame query.
@@ -160,6 +175,22 @@ After a server restart, call [FESGActionHead::Read](../Source/ExtendedSQLDynamic
 Each head reports the remaining visits from its original pulse. Reserve that much work before starting a branch in a frame. Hold an independent branch over to another frame if it would exceed the project budget. For locked targets, sample the current generation in the world and call `Head.Plan(CurrentGeneration)`. For other targets use `Head.Plan()`. An empty result cannot be dispatched. Submit the returned plan through `ESG::Submit` under the same scope and issuer. Persist a unique request ID before sending and reuse it on an uncertain outcome. Only a successful settlement advances the activation cursor. A stale head can be rediscovered. Never transmit this list to a guest.
 
 [OutboxRecoverySQL and ProviderCycleSQL](../Source/ExtendedSQLDynamicActions/Private/ESGActionOutboxTests.cpp) exercise a missed notification after 540 unrelated changes, two activations, two generations of feedback, stale target IDs, retry and a callback that reaches Dynamic Actions through another native provider. Reentry into execution fails with `recursive_action`. Independent sibling actions remain legal.
+
+### Dispatch across frames
+
+Create one [FESGActionDispatcher](../Source/ExtendedSQLDynamicActions/Public/ESGActionDispatcher.h) per host session, scope and authenticated issuer. Share a single `FESGActionFrameBudget` across dispatchers competing for the same frame. Its default limits are 192 reserved visits and eight operations per Unreal frame. An operation is one head lookup or one submission. Visits remain reserved while a submission is in flight and through the frame in which its callback runs. Measure the time spent inside project providers separately.
+
+```cpp
+auto Budget = MakeShared<FESGActionFrameBudget>(192, 8);
+auto Queue = MakeShared<FESGActionDispatcher>(Session, Scope, Issuer, Budget);
+```
+
+Retain both objects and drive the host session's normal update pump. The dispatcher uses `GFrameCounter` on the game thread and owns no ticker.
+
+1. Call `Pump(Now)` after opening. A `Reading` result has queued one SQL lookup, including recovery of missed notifications. When `Peek(Head)` succeeds, check the live target generation and choose a stable request ID for that head.
+2. Call `Pump(Now, RequestId, TargetGeneration, OnDelivery)` with generation zero for an unlocked target. `Submitted` promises one `FESGActionDelivery` callback with the original head, request ID, submitted frame, completed frame and Rules result. `NeedsProof` means the inputs or target do not match. `FrameFull` preserves the head for the next frame. Neither case sends a command.
+3. On a nonterminal result, retry the same ID and target generation without calling `Wake`. Persist the request ID before submitting for recovery after a restart. On terminal refusal, resolve the blocker, call `Wake`, read the head again and use a fresh ID. A failed read also waits for `Wake`. A committed result prompts another lookup in original event order.
+4. Stop pumping on `Idle`. Call `Wake` on a new committed queue notification. A closed session requires a new dispatcher.
 
 ## Checkpointed resources
 
@@ -201,6 +232,8 @@ Pass authoritative corrections to `Correct` and the committed view to `Accept`. 
 | DomainSignals | Apply the same repeat to fishing, manufacturing, a fifth-harvest crop bonus and two spell impacts. Dispatch six child signals across database reopens, rejecting a false sequence and replaying each dispatch. |
 | [TransactionBounds](../Source/ExtendedSQLDynamicActions/Private/ESGDynamicTransactionTests.cpp) | Measure the real storage overhead. Fill the default 32-statement profile exactly, refuse 33 and separately overrun 30,000 VM steps. Reopen after failures and check the delivery table and fuel. Replay with the provider removed and the last fuel spent. |
 | [ReactionBudgetSQL](../Source/ExtendedSQLDynamicActions/Private/ESGActionOutboxTests.cpp) | Refuse a 191-visit root that needs two further visits. Check siblings and a second generation. Accept 188 visits and two one-visit jobs with two queue entries, reopen for each dispatch and retry both receipts. Refuse a second pulse when the projected queue would require 68 slots. |
+| [TriggerPointSQL](../Source/ExtendedSQLDynamicActions/Private/ESGActionDispatcherTests.cpp) | Compare four fixed draw vectors and eligible counts, two contacts, local and deferred provider callbacks, removal of the source, rollback, reopen and receipt replay. Reject missing axes and a substituted point. |
+| [ReactionFramesSQL](../Source/ExtendedSQLDynamicActions/Private/ESGActionDispatcherTests.cpp) | Schedule two activations across four actual engine frames. Check the visit cap, wrong generation, transient retry under the original ID, terminal denial, clean session reopen, two receipts and no idle queries. |
 | OrderedDraws | Eight visits with seeded equality, hits, cooldown and no-draw skips. Reorder an unrelated rule, fail a staged plan and retry with the same visit count. |
 | [FiveScopes, TypedResume and KeyedWrap](../Source/ExtendedSQLDynamicActions/Private/ESGDynamicMemoryTests.cpp) | Test all five scopes, stale memory, rebind and clear. Rename a slot after an ID answer, reject out-of-range inputs and a substituted command owner. Add two wrappers and remove them across reopens while keeping one counter. |
 

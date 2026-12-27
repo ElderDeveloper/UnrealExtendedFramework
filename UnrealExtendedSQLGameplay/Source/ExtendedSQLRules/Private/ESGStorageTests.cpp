@@ -3,6 +3,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGStorage.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 
 namespace ESG::Tests
@@ -276,5 +277,139 @@ bool FESGStorageBudget::RunTest(const FString&)
 	TestTrue(TEXT("no debit, extra event or receipt"),Totals.Rows.Num()==1 && Totals.Rows[0][0].IntegerValue==96 &&
 		Totals.Rows[0][1].IntegerValue==96 && Totals.Rows[0][2].IntegerValue==96 && Totals.Rows[0][3].IntegerValue==1);
 	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGUpgradeRecoveryTest,"UnrealExtendedSQLGameplay.Rules.UpgradeRecovery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGUpgradeRecoveryTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture Old(*this), Split(*this), Third(*this), Current(*this);
+	FString Cut;
+	FParse::Value(FCommandLine::Get(),TEXT("ESGUpgradeCut="),Cut);
+	const bool bReader=Cut==TEXT("read");
+	const FString Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ESGUpgradeCut"));
+	if (!Cut.IsEmpty())
+	{
+		FString Arm;
+		if (!TestTrue(TEXT("Disposable staged upgrade only"),
+			(bReader || Cut==TEXT("write")) && FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+			FPaths::FileExists(FPaths::ProjectDir()/TEXT(".esql-acceptance-host")) &&
+			FFileHelper::LoadFileToString(Arm,*(Root/TEXT("arm"))) && Arm==Cut &&
+			FPaths::FileExists(Root/TEXT("world.db"))==bReader && FPaths::FileExists(Root/TEXT("mid.db"))==bReader)) return false;
+		Old.bKeepFiles=Split.bKeepFiles=true;
+		Old.Profile.Path=Root/TEXT("world.db");
+		Split.Profile.Path=Root/TEXT("mid.db");
+	}
+	FESQLWorldPlan Plan;
+	Plan.ProfileId=Old.Profile.Id;
+	const auto History=Releases();
+	if (!TestEqual(TEXT("exercise every supported version"),History.Num(),4)) return false;
+	auto Stage=[&](const FString& Source, const FString& Target, int32 Version)
+	{
+		Plan.Releases=History;
+		Plan.Releases.SetNum(Version);
+		FESQLUpgradeReport Report;
+		const auto Result=FESQLWorld::Prepare(Plan,Source,Target,Report);
+		return TestTrue(TEXT("stage ") + LexToString(Version) + TEXT(" ") + Result.Message,
+			Result.IsSuccess() && Report.Version==Version && (Version==1 || Report.SourceVersion==Version-1));
+	};
+	if (!bReader)
+	{
+		if (!Stage({},Old.Profile.Path,1)) return false;
+		Old.Profile.InitialSchema.Reset();
+		Old.Profile.bManagedWorld=true;
+		Old.Profile.OpenMode=EESQLOpenMode::OpenExisting;
+		Old.Profile.RequiredWorldVersion=1;
+		if (!Old.Open()) return false;
+		// Use the real scheduler to produce a partially elapsed job. Serialize its module in the v1 layout.
+		auto State=MakeShared<FJsonObject>();
+		FESGRequest R;
+		R.Scope=TEXT("test_world");
+		R.Issuer=TEXT("alice");
+		R.Request=TEXT("schedule");
+		const auto Scheduled=Evaluate(R,*Parse(TEXT(R"({"do":"rule_schedule","job":"heat","line":"forge","duration":10,
+			"actions":[{"do":"rule_change","key":"gold","amount":7}]})")),State);
+		R.Request=TEXT("pause");
+		R.Now=4;
+		const auto Paused=Evaluate(R,*Parse(TEXT(R"({"do":"rule_pause","line":"forge"})")),State);
+		const auto* Rules=Obj(*State,TEXT("rules"));
+		if (!TestTrue(TEXT("real paused job"),Scheduled.bAccepted && Paused.bAccepted && Rules)) return false;
+		FESQLCommand Seed;
+		auto& Scope=Seed.Statements.AddDefaulted_GetRef();
+		Scope.Sql=TEXT("INSERT INTO rule_scope VALUES('test_world',2,4)");
+		Scope.ExpectedChanges=1;
+		auto& Body=Seed.Statements.AddDefaulted_GetRef();
+		Body.Sql=TEXT("INSERT INTO rule_state VALUES('test_world','rules',1,:body)");
+		Body.Parameters.Add(TEXT("body"),FESQLValue::Text(Json(*Rules)));
+		Body.ExpectedChanges=1;
+		auto Seeded=MakeShared<FESQLResult>();
+		Old.Db->Write(MoveTemp(Seed),[Seeded](FESQLResult Result){ *Seeded=MoveTemp(Result); });
+		Old.Drain();
+		if (!TestTrue(TEXT("seed paused work ") + Seeded->Message,Seeded->IsSuccess())) return false;
+		Old.Db->Close();
+		Old.Db.Reset();
+		if (!Stage(Old.Profile.Path,Split.Profile.Path,2)) return false;
+		if (Cut==TEXT("write"))
+		{
+			// Neither file is published. The driver terminates this writer between releases.
+			if (HasAnyErrors() || !FFileHelper::SaveStringToFile(TEXT("ready"),*(Root/TEXT("ready")),
+				FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
+			for (int32 I=0; I<200; ++I) FPlatformProcess::SleepNoStats(.05f);
+			AddError(TEXT("Missed upgrade interruption"));
+			return false;
+		}
+	}
+	if (!Stage(Split.Profile.Path,Third.Profile.Path,3) || !Stage(Third.Profile.Path,Current.Profile.Path,4)) return false;
+	int32 Version=0;
+	FString World;
+	for (const auto* Source : {&Old,&Split,&Third,&Current})
+	{
+		++Version;
+		Tests::FSQLFixture Next(*this), Failure(*this);
+		const FString Path=Source->Profile.Path;
+		TArray<uint8> Before,After;
+		if (!TestTrue(TEXT("snapshot source"),FFileHelper::LoadFileToArray(Before,*Path))) return false;
+		FESQLUpgradeReport Report;
+		if (Version>1)
+		{
+			Plan.Releases=History;
+			Plan.Releases.SetNum(Version-1);
+			const auto Refused=FESQLWorld::Prepare(Plan,Path,Failure.Profile.Path,Report);
+			if (!TestTrue(TEXT("reject downgrade"),Refused.Status==EESQLStatus::TooNew && !FPaths::FileExists(Failure.Profile.Path))) return false;
+		}
+		Plan.Releases=History;
+		Plan.Releases.Last().CheckSql=TEXT("SELECT 1");
+		const auto Rejected=FESQLWorld::Prepare(Plan,Path,Failure.Profile.Path,Report);
+		if (!TestTrue(TEXT("reject changed history or failed final check"),!Rejected.IsSuccess() && !FPaths::FileExists(Failure.Profile.Path))) return false;
+		Plan.Releases=History;
+		const auto Prepared=FESQLWorld::Prepare(Plan,Path,Next.Profile.Path,Report);
+		if (Version==1) World=Report.WorldId;
+		if (!TestTrue(TEXT("recover v") + LexToString(Version) + TEXT(" ") + Prepared.Message,
+			Prepared.IsSuccess() && Report.SourceVersion==Version && Report.Version==4 && !World.IsEmpty() && Report.WorldId==World &&
+			FFileHelper::LoadFileToArray(After,*Path) && Before==After)) return false;
+		Next.Profile.InitialSchema.Reset();
+		Next.Profile.bManagedWorld=true;
+		Next.Profile.OpenMode=EESQLOpenMode::OpenExisting;
+		Next.Profile.RequiredWorldVersion=4;
+		if (!Next.Open()) return false;
+		const TCHAR* Wake=TEXT(R"({"do":"rule_wake","limit":2})");
+		TestTrue(TEXT("clock leap while paused"),Next.Send(TEXT("idle"),Wake,100).Events.IsEmpty());
+		const auto Inspect=Next.Send(TEXT("inspect"),TEXT(R"({"do":"rule_line","job":"heat"})"),100);
+		if (!Inspect.bAccepted || !TestEqual(TEXT("paused across releases"),Str(*Parse(Inspect.Output),TEXT("status")),FString(TEXT("paused")))) return false;
+		Next.Send(TEXT("resume"),TEXT(R"({"do":"rule_resume","line":"forge"})"),100);
+		if (!Next.Reopen()) return false;
+		TestTrue(TEXT("remaining six ticks"),Next.Send(TEXT("early"),Wake,105).Events.IsEmpty());
+		const auto Due=Next.Send(TEXT("due"),Wake,106);
+		if (!Due.bAccepted || !TestEqual(TEXT("one completion"),Int(*Parse(Due.Output),TEXT("count")),int64(1)) || !Next.Reopen()) return false;
+		const auto Replay=Next.Send(TEXT("due"),Wake,107);
+		TestTrue(TEXT("wake receipt preserved"),Replay.bReplay && Replay.Events.IsEmpty() && Replay.Output==Due.Output);
+		TestTrue(TEXT("no repeat delivery"),Next.Send(TEXT("again"),Wake,108).Events.IsEmpty());
+		const auto Rows=Tests::Inspect(Next,TEXT("SELECT amount,(SELECT count(*) FROM rule_event WHERE event='job_finished') FROM rule_fact WHERE scope='test_world' AND owner='alice' AND fact='gold'"));
+		if (!TestTrue(TEXT("one reward and completion"),Rows.IsSuccess() && Rows.Rows.Num()==1 &&
+			Rows.Rows[0][0].IntegerValue==7 && Rows.Rows[0][1].IntegerValue==1)) return false;
+	}
+	if (bReader) AddInfo(TEXT("ESGUpgradeCut recovered=4 paused=1 paid=1"));
+	return !HasAnyErrors();
 }
 #endif

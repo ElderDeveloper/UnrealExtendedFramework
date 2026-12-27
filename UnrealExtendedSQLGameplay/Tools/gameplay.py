@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "UnrealExtendedSQL" / "Tools"))
 from esql_source import compile_tree, name, parse, read_tree, require
 
-# The editor entry describes the excluded module. It cannot enter runtime closure.
+# The editor entry describes the module of the Unreal Editor. It cannot enter runtime closure.
 NUMBERS = {"items": 1, "attributes": 2, "effects": 3, "dialogue": 4, "quests": 5, "loot": 6,
            "rules": 7, "editor": 8, "progression": 9, "dynamic_actions": 10, "director": 11,
            "interactions": 12, "scenarios": 13, "simulation": 14}
@@ -65,10 +65,14 @@ def queries():
 
 
 def manifests():
-    registry = {"editor": dict(id="editor", number=8, runtime=False, version=1, status="excluded")}
+    registry = {"editor": dict(id="editor", number=8, runtime=False, version=1, status="editor_only",
+                               module="ExtendedSQLGameplayEditor")}
     actions = {}
     for mod in json.loads((ROOT / "UnrealExtendedSQLGameplay.uplugin").read_text())["Modules"]:
         module = mod["Name"]
+        if mod["Type"] == "Editor":
+            require(module == registry["editor"]["module"], f"Unknown editor module {module}")
+            continue
         feature = name(re.sub(r"(?<!^)([A-Z])", r"_\1", module.removeprefix("ExtendedSQL")).lower())
         require(feature not in registry, f"Duplicate feature {feature}")
         verbs, signals = [], set()

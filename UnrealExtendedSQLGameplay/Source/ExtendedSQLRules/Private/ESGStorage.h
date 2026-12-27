@@ -43,8 +43,11 @@ namespace ESG::Storage
 		int64 Revision = 0, Clock = 0;
 		TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 
-		/** For a trusted, owner-local settlement only. Excluded rows still count against the scope budget. */
-		bool DecodeRows(const FESQLResult& Read, const FJsonObject* Plan = nullptr);
+		/** An owner-local settlement can omit unrelated rows. A detached expiry can omit
+		 * unrelated field and source bodies after reviewing all owner headers. Both still pay
+		 * for every retained row and byte. A failed selection discards the worker image. */
+		bool DecodeRows(const FESQLResult& Read, const FJsonObject* Plan = nullptr,
+			FAdvanceOwners PickOwners = nullptr, int64 Through = 0);
 		int32 RetainedOwners = 0, RetainedRows = 0;
 		int64 RetainedBytes = 0, OriginalSequence = 0;
 		/** Compare a successful plan with the immutable SQL snapshot, including removed keys. */

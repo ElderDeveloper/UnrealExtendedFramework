@@ -2,7 +2,8 @@
 
 #include "ESQLSubsystem.h"
 
-#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
+// The bundles lie in the content folder of the project, so these tests exist only in the test host.
+#if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS && ESQL_PROBE
 
 #include "ESQLFileLayer.h"
 #include "ESQLWorld.h"

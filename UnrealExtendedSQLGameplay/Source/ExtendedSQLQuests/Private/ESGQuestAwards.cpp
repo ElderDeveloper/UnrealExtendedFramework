@@ -28,8 +28,19 @@ namespace ESG::Quests
 		return true;
 	}
 
-	bool CheckTerms(FESGContext& C, const FRow& A, TSet<FString>& RewardIds)
+	bool CheckTerms(FESGContext& C, const FRow& A, TSet<FString>& RewardIds, bool bStep)
 	{
+		const bool bParticipants = A.HasField(TEXT("participants_key"));
+		if (bParticipants || A.HasField(TEXT("eligible_key")))
+		{
+			// Snapshot rewards require a single decisive event. A state change,
+			// relaxed target, timer or hand-in cannot supply its audience.
+			if (!bStep || !bParticipants || !OptionalIds(A, {TEXT("participants_key"), TEXT("eligible_key")}) ||
+				Str(A, TEXT("participants_key")) == Str(A, TEXT("eligible_key")) ||
+				!A.HasField(TEXT("event")) || Str(A, TEXT("counts"), TEXT("events")) != TEXT("events") ||
+				Int(A, TEXT("target"), 1) != 1 || A.HasField(TEXT("done_when")) || A.HasField(TEXT("measure")) ||
+				A.HasField(TEXT("hand_in")) || Str(A, TEXT("when_over")) == TEXT("done")) return C.Fail(TEXT("invalid_audience"));
+		}
 		// Do not let an invalid or ambiguous reward strand a reader on the earning event.
 		for (const auto& V : Arr(A, TEXT("rewards")))
 		{
@@ -37,11 +48,15 @@ namespace ESG::Quests
 			if (!Reward) return C.Fail(TEXT("invalid_reward"));
 			const FString Key = Str(*Reward, TEXT("reward_id"));
 			const FString Kind = Str(*Reward, TEXT("allocation"), TEXT("owner"));
+			const bool bAudience = Kind == TEXT("participants") || Kind == TEXT("eligible");
+			if (bAudience && (!bParticipants || (Kind == TEXT("eligible") && !A.HasField(TEXT("eligible_key"))) ||
+				Reward->HasField(TEXT("fallback")) || Reward->HasField(TEXT("beneficiary")) || Reward->HasField(TEXT("minimum"))))
+				return C.Fail(TEXT("invalid_audience"));
 			if (!Id(Key) || RewardIds.Contains(Key) || !ValidAward(*Reward) ||
 				!OptionalIds(*Reward, {TEXT("allocation"), TEXT("fallback"), TEXT("beneficiary")}) ||
 				!Positive(*Reward, TEXT("minimum"), 1) ||
 				(Kind != TEXT("owner") && Kind != TEXT("members") && Kind != TEXT("shared") &&
-				 Kind != TEXT("contributors") && Kind != TEXT("credited")) ||
+				 Kind != TEXT("contributors") && Kind != TEXT("credited") && !bAudience) ||
 				(Reward->HasField(TEXT("split")) && (Kind != TEXT("contributors") || !Positive(*Reward, TEXT("split")))))
 				return C.Fail(TEXT("invalid_reward"));
 			RewardIds.Add(Key);
@@ -84,7 +99,7 @@ namespace ESG::Quests
 		return true;
 	}
 
-	bool Earn(FESGContext& C, FRow& S, const FRow& Step, const FString& Actor)
+	bool Earn(FESGContext& C, FRow& S, const FRow& Step, const FString& Actor, const FRow* Event)
 	{
 		auto& Claims = Ensure(S, TEXT("claims"));
 		for (const auto& V : Arr(Step, TEXT("rewards")))
@@ -96,7 +111,14 @@ namespace ESG::Quests
 			const FString Allocation = Str(*Reward, TEXT("allocation"), TEXT("owner"));
 			auto& Claim = Ensure(Claims, Key);
 			auto& Recipients = Ensure(Claim, TEXT("recipients"));
-			if (Allocation == TEXT("members") || Allocation == TEXT("shared"))
+			if (Allocation == TEXT("participants") || Allocation == TEXT("eligible"))
+			{
+				const FString Field = Str(Step, Allocation == TEXT("participants") ? TEXT("participants_key") : TEXT("eligible_key"));
+				if (!Event || !Event->HasTypedField<EJson::Array>(Field)) return C.Fail(TEXT("invalid_audience"));
+				for (const auto& Person : Arr(*Event, Field))
+					Recipients.SetStringField(Person->AsString(), TEXT(""));
+			}
+			else if (Allocation == TEXT("members") || Allocation == TEXT("shared"))
 			{
 				for (const auto& Person : Ensure(S, TEXT("members")).Values)
 					Recipients.SetStringField(Person.Key, TEXT(""));

@@ -228,6 +228,36 @@ def walk(raw, address=(), path=()):
         yield from walk(child, address + (edge,), path)
 
 
+def selector_miss(raw, ops):
+    """Locate the missing structural selector before mapping types to graph tags."""
+    if len(ops) != 1 or ops[0]["op"] not in ("replace", "wrap"):
+        raise ValueError("Review newly eligible operation without a target")
+    target = ops[0]["node"]
+    if not isinstance(target, dict) or set(target) != {"type", "slot"}:
+        raise ValueError("Review new unmatched selector")
+    nodes = [n for n, _, _ in walk(raw)]
+    locations = sorted({n["slot"] for n in nodes if n["kind"] == target["type"]})
+    if target["slot"] in locations:
+        raise ValueError("Source walk missed a legal target")
+    return dict(reason="other_slot" if locations else "missing_kind", selector=target, available_in=locations,
+                requested_slot_types=sorted({n["kind"] for n in nodes if n["slot"] == target["slot"]}))
+
+
+def effective(program, check):
+    """A matching selector can produce the same value, especially when scaling zero."""
+    if check["kind"] in ("rule", "child", "entry"):
+        return True
+    current = program
+    for edge in check["path"]:
+        current = next(n for n in current["children"] if n["edge"] == edge)
+    if check["kind"] != "stat":
+        return current != check["node"]
+    value = current["params"]
+    for segment in check["field"]:
+        value = value[segment]
+    return not math.isclose(value, check["value"], abs_tol=1e-9, rel_tol=0)
+
+
 def matches(raw, spec, tags):
     if isinstance(spec, str):
         return raw["name"] == spec
@@ -366,7 +396,7 @@ def compile_fixture(root):
     reached, extra, direct = set(), set(), set()
     items = [(row["item_def_id"], json.loads(row["traits_json"]), json.loads(row["keywords_json"]))
              for row in data["item_def"] if "WeaponProgram" in json.loads(row["traits_json"])]
-    programs, cases, probes = [], [], []
+    programs, cases, probes, diagnostics = [], [], [], []
     counts = Counter()
     heal = next(t["HealRifleStats"] for _, t, _ in items if "HealRifleStats" in t)
     for index, (_, traits, keywords) in enumerate(items):
@@ -395,9 +425,20 @@ def compile_fixture(root):
                         checks += expected(op, key + "_" + str(j), raw, traits, rank, catalog)
                 if checks:
                     direct.add(key)
-                cases.append(dict(program=index, modifier=key, count=rank, eligible=ok, checks=checks))
+                changed = any(effective(base, check) for check in checks)
+                case = dict(program=index, modifier=key, count=rank, eligible=ok, checks=checks, changed=changed)
+                if ok and not changed:
+                    details = (dict(reason="unchanged_value", fields=[c["field"] for c in checks])
+                               if checks else selector_miss(raw, operations))
+                    diagnostic = dict(item=items[index][0], modifier=next(k for k, v in mods.items() if v == key),
+                                      count=rank, eligibility=criteria, **details)
+                    diagnostics.append(diagnostic)
+                    case["reason"] = details["reason"]
+                    counts[case["reason"]] += 1
+                cases.append(case)
                 counts["eligible"] += ok
                 counts["matched"] += bool(checks)
+                counts["changed"] += changed
 
     modifiers = {}
     for key, (criteria, operations, priority) in records.items():
@@ -457,7 +498,7 @@ def compile_fixture(root):
     counts.update(programs=len(items), templates=len(catalog), modifiers=len(mods), direct=len(direct),
                   base=len(reached), additions=len(extra - reached), unlinked=len(set(catalog) - extra - reached),
                   talents=len(data[TABLES[2]]), effects=len(data[TABLES[3]]), builds=len(cases), probes=len(probes))
-    audit = dict(digest=digest, totals=counts, entries=[name for name, _, _ in items], ids=mods,
+    audit = dict(digest=digest, totals=counts, entries=[name for name, _, _ in items], ids=mods, diagnostics=diagnostics,
                  base=sorted(reached), added=sorted(extra - reached), unlinked=sorted(set(catalog) - extra - reached),
                  no_direct_target=sorted(set(records) - direct), operation_counts=Counter(
                      op["op"] for _, ops, _ in records.values() for op in ops),
@@ -465,7 +506,7 @@ def compile_fixture(root):
                  limits=["Successful callback samples", "No project physics, presentation, network or live saves",
                          "Actual hit and kill signals are supplied by the host adapter",
                          "Only the target-health condition uses live facts. Other project slot tests are sampled."])
-    return dict(version=1, digest=digest, programs=programs, modifiers=modifiers, cases=cases, probes=probes,
+    return dict(version=2, digest=digest, programs=programs, modifiers=modifiers, cases=cases, probes=probes,
                 pairs=pairs, stats=counts), audit
 
 

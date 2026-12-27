@@ -80,6 +80,16 @@ static void Finish(const FString& Error, int32 Calls = 0, int64 Balance = -1, co
 }
 
 #include "ESGChestProbe.inl"
+#include "ESGInventoryProbe.inl"
+#if ESG_PROBE_NARRATIVE
+#include "ESGNarrativeProbe.inl"
+#else
+void AESGProbeController::ServerNarrativeStep_Implementation(int32) {}
+void AESGProbeController::ClientNarrativeView_Implementation(int32, int64, const FString&) {}
+#endif
+#include "ESGWorldProbe.inl"
+#include "ESGLaneProbe.inl"
+#include "ESGExpeditionProbe.inl"
 #if ESG_PROBE_SCENARIOS
 #include "ESGScenarioAuthority.h"
 #include "ESGScenarioProbe.inl"
@@ -282,7 +292,7 @@ void AESGProbeMode::StartPlay()
 		return Finish(TEXT("build this probe with Attributes"));
 #endif
 	}
-	if (ChestRace.Enabled())
+	if (InventoryNet.Enabled() || ChestRace.Enabled())
 	{
 		Profile.Limits.MaxRows = 1024; // Full 512-event history plus item rows.
 		// Five local processes share a scheduler. This is a network conservation test.
@@ -295,8 +305,13 @@ void AESGProbeMode::StartPlay()
 	Release.Version = 1;
 	Release.Schema = ESG::Schema();
 	FESQLUpgradeReport Upgrade;
-	const auto Prepared = FESQLWorld::Prepare(Plan, {}, Profile.Path, Upgrade);
-	if (!Prepared.IsSuccess()) return Finish(TEXT("prepare ") + Prepared.Message);
+#if ESG_PROBE_NARRATIVE
+	if (!NarrativeNet.Enabled() || !NarrativeNet.Recovery())
+#endif
+	{
+		const auto Prepared = FESQLWorld::Prepare(Plan, {}, Profile.Path, Upgrade);
+		if (!Prepared.IsSuccess()) return Finish(TEXT("prepare ") + Prepared.Message);
+	}
 	auto* SQL = GetGameInstance()->GetSubsystem<UESQLSubsystem>();
 	if (!SQL) return Finish(TEXT("subsystem"));
 	TSharedPtr<FESQLSession> Db;
@@ -306,6 +321,11 @@ void AESGProbeMode::StartPlay()
 	if (ScenarioNet.Enabled()) ScenarioNet.Session=Db;
 #endif
 	if (ChestRace.Enabled()) ChestRace.Session = Db;
+	if (InventoryNet.Enabled()) InventoryNet.Session = Db;
+	if (WorldNet.Enabled()) WorldNet.Session = Db;
+#if ESG_PROBE_NARRATIVE
+	if (NarrativeNet.Enabled()) NarrativeNet.Session = Db;
+#endif
 #if ESG_PROBE_ACTIONS
 	if (ActionNet.Enabled()) ActionNet.Session = Db;
 #endif
@@ -331,6 +351,7 @@ void AESGProbeMode::Logout(AController* Exiting)
 #if ESG_PROBE_ATTRIBUTES
 	if (AttributeNet.Enabled() && Exiting && !Exiting->IsLocalController()) AttributeNet.Left(Cast<AESGProbeController>(Exiting));
 #endif
+	if (InventoryNet.Enabled() && Exiting && !Exiting->IsLocalController()) InventoryNet.Left(Cast<AESGProbeController>(Exiting));
 	if (ChestRace.Enabled() && Exiting && !Exiting->IsLocalController()) ChestRace.Left(Cast<AESGProbeController>(Exiting));
 	if (Reconnect() && Connections == 1 && Exiting && !Exiting->IsLocalController())
 	{
@@ -351,6 +372,10 @@ void AESGProbeController::BindRemote()
 	if (!ESQLProbe::GameplayNet::ConfigureTransport(GetWorld()))
 		return ESQLProbe::GameplayNet::Finish(TEXT("host transport"));
 	++Connections;
+	if (LaneNet.Enabled() || ExpeditionEnabled()) return;
+#if ESG_PROBE_NARRATIVE
+	if (NarrativeNet.Enabled()) return;
+#endif
 #if ESG_PROBE_SCENARIOS
 	if (ScenarioNet.Enabled()) return;
 #endif
@@ -373,7 +398,7 @@ void AESGProbeController::BindRemote()
 		return;
 	}
 #endif
-	if (ChestRace.Enabled())
+	if (WorldNet.Enabled() || InventoryNet.Enabled() || ChestRace.Enabled())
 	{
 		GetWorld()->GetNetDriver()->ConnectionTimeout = 15.f;
 		GetWorld()->GetNetDriver()->TimeoutMultiplierForUnoptimizedBuilds = 1.f;
@@ -420,7 +445,8 @@ FString AESGProbeController::Resolve(const FString& BoundPlayer, const FString& 
 	++ESQLProbe::GameplayNet::PolicyCalls;
 	if (BoundPlayer != TEXT("ada") || BoundScope != TEXT("camp") || Offer.Target != TEXT("badge") ||
 		Offer.Version != 1 || Offer.Selection != 0) return {};
-	if (Offer.Verb == TEXT("claim")) return TEXT(R"({"do":"rule_change","key":"badges","amount":1})");
+	if (Offer.Verb == TEXT("claim")) return TEXT(R"({"when":{"ask":"rule_read","key":"badges","is":0},
+		"do":[{"do":"rule_change","key":"badges","amount":1},{"do":"rule_change","key":"visits","amount":1}]})");
 	// Exercise a real private insufficient-balance refusal. The component must redact this.
 	if (Offer.Verb == TEXT("spend")) return TEXT(R"({"do":[{"do":"rule_change","key":"badges","amount":1},{"do":"rule_change","key":"badges","amount":-3}]})");
 	return {};
@@ -432,6 +458,13 @@ void AESGProbeController::BeginPlay()
 	if (GetNetMode() != NM_Client || !IsLocalController() || !FParse::Param(FCommandLine::Get(), TEXT("ESGNetProbe"))) return;
 	if (!ESQLProbe::GameplayNet::ConfigureTransport(GetWorld()))
 		return ESQLProbe::GameplayNet::Finish(TEXT("guest transport"));
+	if (WorldNet.Enabled()) return ServerWorldAck(0);
+	if (LaneNet.Enabled()) return LaneNet.Client(this);
+	if (ExpeditionEnabled()) return ServerExpeditionReady();
+#if ESG_PROBE_NARRATIVE
+	if (NarrativeNet.Enabled()) return NarrativeNet.StartClient(this);
+#endif
+	if (InventoryNet.Enabled()) return InventoryNet.StartClient(this);
 #if ESG_PROBE_SCENARIOS
 	if (ScenarioNet.Enabled()) return ServerScenarioJoin();
 #endif
@@ -594,14 +627,19 @@ void AESGProbeController::ServerVerify_Implementation()
 	// Verify both durable receipts, including the real private refusal, and the saved balance.
 	FESQLStatement Query;
 	Query.Sql = TEXT("SELECT request,outcome FROM rule_receipt WHERE scope='camp' AND issuer='ada' ")
-		TEXT("UNION ALL SELECT 'state',CAST(amount AS TEXT) FROM rule_fact WHERE scope='camp' AND owner='ada' AND fact='badges'");
+		TEXT("UNION ALL SELECT fact,CAST(amount AS TEXT) FROM rule_fact WHERE scope='camp' AND owner='ada' AND fact IN ('badges','visits')");
 	Db->Read(MoveTemp(Query), [Calls = PolicyCalls](FESQLResult Data)
 	{
 		int32 Accepted = 0, Refused = 0;
-		int64 Balance = -1;
+		int64 Balance = -1, Visits = -1;
 		for (const auto& Row : Data.Rows)
 		{
-			if (Row[0].TextValue == TEXT("state"))
+			if (Row[0].TextValue == TEXT("visits"))
+			{
+				Visits = FCString::Atoi64(*Row[1].TextValue);
+				continue;
+			}
+			if (Row[0].TextValue == TEXT("badges"))
 			{
 				Balance = FCString::Atoi64(*Row[1].TextValue);
 				continue;
@@ -610,7 +648,7 @@ void AESGProbeController::ServerVerify_Implementation()
 			if (ESG::Bool(*Body, TEXT("accepted"))) ++Accepted;
 			else if (ESG::Str(*Body, TEXT("reason")) == TEXT("insufficient") && ESG::Int(*Body, TEXT("step")) == 2) ++Refused;
 		}
-		const bool Passed = Data.IsSuccess() && Data.Rows.Num() == 3 && Balance == 1 && Accepted == 1 && Refused == 1;
+		const bool Passed = Data.IsSuccess() && Data.Rows.Num() == 4 && Balance == 1 && Visits == 1 && Accepted == 1 && Refused == 1;
 		Finish(Passed ? TEXT("") : TEXT("receipt or balance mismatch ") + Data.Message, Calls, Balance);
 	});
 }

@@ -180,4 +180,26 @@ At creation, pin required provider versions with `"providers":{"quest":4}` and p
 
 An optional migration advances the definition version and renames branch labels on both the stored checkpoint and the restored fork. Targets must be fresh. Fork and consequence identities stay fixed. The result gives refreshed forks, epoch and requested generation counters. Rebuild approved scenery or populations in the host provider using these counters after commit. Identity, entry charges and rewards stay intact. A repeat restore uses the upgraded labels and requires the current epoch.
 
+A surviving terminal branch also retains its evidence sequence. The restored fork rejects a seal below that sequence with `stale_boundary`, including when other branches are still open. This keeps the input boundary consistent with irreversible payments outside the checkpoint.
+
 [Checkpoint tests](../Source/ExtendedSQLScenarios/Private/ESGScenariosTests.cpp) include two durable resumes, missing providers, a renamed parallel objective and a single entry cost. [Round and authority tests](../Source/ExtendedSQLScenarios/Private/ESGScenarioRoundsTests.cpp) run under `UnrealExtendedSQLGameplay.Scenarios`. `RoundEscrow` races two independent debits and two terminal decisions, checks ties, fees and zero payouts, and recovers blocked credit after a void. `RestoredDelivery` deletes request history in disposable fixtures, reopens the live database and restores two SQL copies captured before external payment. A simulated bank callback checks that exactly one debit and one credit dispatch. `RosterAuthority` races the last seat and exercises team changes, leader replacement, reconnection, life and exit revisions. These tests cover SQL authority and recovery within one process. Qualify real provider authentication and live guest revocation separately.
+
+## Private release comparison
+
+Run the [catalog adapter](../Tools/world_fixture.py) from the plugin directory against the trusted project SQL scripts. It reads them into an isolated in-memory database. Choose a new private output path outside the project and plugin. Keep the generated fixture, traces and test databases out of releases.
+
+```powershell
+python -B Tools/world_fixture.py ../../../SQL/Database "$env:TEMP/World.json"
+```
+
+Run [`UnrealExtendedSQLGameplay.Scenarios.ProjectWorld`](../Source/ExtendedSQLScenarios/Private/ESGScenarioProjectTests.cpp) and [`UnrealExtendedSQLGameplay.Simulation.ProjectTown`](Simulation.md#private-town-and-live-freight) in the isolated Unreal host. Add `-ESGWorldFixture=<absolute path to World.json>` and `-ESGWorldTrace=<absolute path to WorldTrace.json>` to the host command line. Without a fixture the two tests report a skip in their messages. The town test appends `.town.json` to the trace path. After both tests pass, check the two private archives together.
+
+```powershell
+python -B Tools/verify_world.py ../../../SQL/Database "$env:TEMP/WorldTrace.json"
+```
+
+The survey binds all 13 card rows to 12 quests. It selects one allowed site tag per card and adds the deployment constraint for a location-specific card. It removes one required site, proves failure without an alternate, then supplies a fallback. A spectator shares earned credit under this fixture's policy. A late member earns credit from admission onward. The second run reverses candidate insertion order and reopens at marked decisions. Both runs must preserve the same site assignments, recorded draws, recipients and terminal events across a branch rename and an attempted duplicate award.
+
+The city cases use the 16 release definitions, including six pools, four house games and six games without a stake. The adapter reads entry cost, seat limit, timing, configured ante and payout parameters. For each paid game it selects one winning outcome, funds the liability, leaves a tied nonpayer unpaid and records the earlier prize. Another heat closes with a debit outstanding. The participant disconnects, the heat is voided, and the test blocks then recovers both refunds. Every request runs once in the reference and again in the interrupted pass. A lost response must recover the original receipt with no fresh events. The [archive check](../Tools/verify_world.py) also rebuilds each player's balances from event order and compares stake, sponsor, fee, entry and wallet totals.
+
+This adapter tests the selected rules and consequences using host-owned plans. It does not run the project's encounter actors, minigame UI, random draw engine or native save loader. Project adapters still decide who receives credit and which game outcome is valid.

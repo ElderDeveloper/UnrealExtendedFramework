@@ -38,7 +38,7 @@ Every reply has a `revision`. Send it as `expected_revision` if a decision was b
 
 | Action | Request |
 |---|---|
-| `overview` | Everything about the project: tables with all column facts, views, queries, migrations, policies, number of changes. `content` adds the state of the last build. A first call prepares the workspace like `init` |
+| `overview` | Everything about the project: tables with all column facts, views of the catalog, queries, migrations, policies, number of changes. `content` adds the state of the last build. A first call prepares the workspace like `init` |
 | `page` | Also `search`, `filter` with `column`, `op` (`contains equals greater less null`) and `value`, or a list of them, `sort` with `column` and `descending`, `offset`, `find` with a key, `only` with the columns to return, and `view` instead of `table` |
 | `row_apply` | `table`, `op` (`insert update delete`), `key`, `expected` and `values` by column. A changed key changes its references in both databases unless `cascade` is false. A row that is still used cannot be deleted |
 | `row_references` | `table`, `key`. The rows that name this row, and the places inside JSON values |

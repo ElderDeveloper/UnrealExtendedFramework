@@ -104,6 +104,38 @@ namespace ESG::Tests::ActionMatrix
 		return Plan;
 	}
 
+	// Eligibility is checked on the entire program. A local replacement may
+	// still have no target. Distinguish a kind absent from this program from
+	// a kind found in another input slot, using the actual native graph.
+	static FString MissingTarget(const FRow& Root,const FRow& Mod)
+	{
+		const auto& Ops=Arr(Mod,TEXT("ops"));
+		const auto* Op=Ops.Num()==1 ? AsRow(Ops[0]) : nullptr;
+		const auto* Target=Op ? Obj(*Op,TEXT("target")) : nullptr;
+		if (!Target) return {};
+		FString Kind, Slot;
+		for (const auto& Tag : Arr(*Target,TEXT("all_tags")))
+		{
+			if (Tag->AsString().StartsWith(TEXT("kind_"))) Kind=Tag->AsString();
+			if (Tag->AsString().StartsWith(TEXT("slot_"))) Slot=Tag->AsString();
+		}
+		if (Kind.IsEmpty() || Slot.IsEmpty()) return {};
+		bool Other=false;
+		TArray<const FRow*> Nodes{&Root};
+		while (!Nodes.IsEmpty())
+		{
+			const auto* Current=Nodes.Pop(EAllowShrinking::No);
+			const auto& Tags=Arr(*Current,TEXT("tags"));
+			if (Tags.ContainsByPredicate([&](const FValue& V){ return V->AsString()==Kind; }))
+			{
+				if (Tags.ContainsByPredicate([&](const FValue& V){ return V->AsString()==Slot; })) return {};
+				Other=true;
+			}
+			for (const auto& Child : Arr(*Current,TEXT("children"))) if (AsRow(Child)) Nodes.Add(AsRow(Child));
+		}
+		return Other ? TEXT("other_slot") : TEXT("missing_kind");
+	}
+
 	static bool Individual(FAutomationTestBase& Test,const FRow& Catalog,const FRow& Sample)
 	{
 		const auto Key=Str(Sample,TEXT("modifier"));
@@ -124,6 +156,28 @@ namespace ESG::Tests::ActionMatrix
 			Int(Evidence,TEXT("matches"))!=Checks.Num()) return Test.TestTrue(TEXT("Eligibility or targets ")+Key,false);
 		for (const auto& V : Checks)
 			if (!AsRow(V) || !CheckEdit(*C.Output,*AsRow(V))) return Test.TestTrue(TEXT("Edit mismatch ")+Key,false);
+		FESGContext Control;
+		Control.Issuer=C.Issuer;
+		Control.Scope=C.Scope;
+		if (!Control.Run(TEXT("dynamic_preview"),*Plan)) return false;
+		const bool Changed=!Same(C.Output->TryGetField(TEXT("root")),Control.Output->TryGetField(TEXT("root"))) ||
+			!Same(C.Output->TryGetField(TEXT("rules")),Control.Output->TryGetField(TEXT("rules")));
+		if (!Sample.HasTypedField<EJson::Boolean>(TEXT("changed")) || Changed!=Bool(Sample,TEXT("changed")))
+			return Test.TestTrue(TEXT("Effective edit ")+Key,false);
+		if (!Changed && Bool(Evidence,TEXT("eligible")))
+		{
+			const FString Why=Checks.IsEmpty() ? MissingTarget(*Core,*Mod) : FString(TEXT("unchanged_value"));
+			if (Why.IsEmpty() || Why!=Str(Sample,TEXT("reason"))) return Test.TestTrue(TEXT("Target diagnostic ")+Key,false);
+			// A retained source can change provenance without changing a single
+			// provider dispatch. Compare both executions at the same ordinal.
+			Control.Events.Reset();
+			C.Events.Reset();
+			if (!Control.Run(TEXT("dynamic_start"),*Plan) || !C.Run(TEXT("dynamic_start"),*Plan) ||
+				C.Events.IsEmpty() || C.Events.Num()!=Control.Events.Num()) return false;
+			for (int32 I=0; I<C.Events.Num(); ++I)
+				if (!Same(C.Events[I],Control.Events[I])) return Test.TestTrue(TEXT("Neutral dispatch ")+Key,false);
+		}
+		else if (Sample.HasField(TEXT("reason"))) return false;
 		return true;
 	}
 
@@ -285,7 +339,7 @@ bool FESGDynamicPrivateMatrixTest::RunTest(const FString&)
 	}
 	TSharedPtr<FJsonObject> Root;
 	if (!TestTrue(TEXT("External modifier replay"),FFileHelper::LoadFileToString(Body,*Path) && Decode(Body,Root) &&
-		Int(*Root,TEXT("version"))==1 && Obj(*Root,TEXT("stats")) && Obj(*Root,TEXT("modifiers")))) return false;
+		Int(*Root,TEXT("version"))==2 && Obj(*Root,TEXT("stats")) && Obj(*Root,TEXT("modifiers")))) return false;
 	const auto& Mods=*Obj(*Root,TEXT("modifiers"));
 	const auto& Programs=Arr(*Root,TEXT("programs"));
 	const auto& Cases=Arr(*Root,TEXT("cases"));
@@ -294,7 +348,7 @@ bool FESGDynamicPrivateMatrixTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Complete fixture"),!Programs.IsEmpty() && !Mods.Values.IsEmpty() &&
 		Cases.Num()==2*Programs.Num()*Mods.Values.Num() && Probes.Num()==Mods.Values.Num())) return false;
 	TSet<FString> Seen, Direct, Exercised;
-	int32 Eligible=0, Matched=0;
+	int32 Eligible=0, Matched=0, Changed=0, OtherSlot=0, MissingKind=0, UnchangedValue=0;
 	for (const auto& V : Cases)
 	{
 		const auto* Sample=World::AsRow(V);
@@ -309,10 +363,23 @@ bool FESGDynamicPrivateMatrixTest::RunTest(const FString&)
 		}
 		Seen.Add(ID);
 		Eligible+=Bool(*Sample,TEXT("eligible"));
+		Changed+=Bool(*Sample,TEXT("changed"));
+		const auto Why=Str(*Sample,TEXT("reason"));
+		OtherSlot+=Why==TEXT("other_slot");
+		MissingKind+=Why==TEXT("missing_kind");
+		UnchangedValue+=Why==TEXT("unchanged_value");
 		if (!Arr(*Sample,TEXT("checks")).IsEmpty()) { Direct.Add(Name); ++Matched; }
 	}
 	TestEqual(TEXT("Filter passes"),int64(Eligible),Int(Stats,TEXT("eligible")));
 	TestEqual(TEXT("Targets"),int64(Matched),Int(Stats,TEXT("matched")));
+	TestEqual(TEXT("Changed graphs"),int64(Changed),Int(Stats,TEXT("changed")));
+	TestEqual(TEXT("Outside requested slot"),int64(OtherSlot),Int(Stats,TEXT("other_slot")));
+	TestEqual(TEXT("Missing node kind"),int64(MissingKind),Int(Stats,TEXT("missing_kind")));
+	TestEqual(TEXT("Neutral value"),int64(UnchangedValue),Int(Stats,TEXT("unchanged_value")));
+	TestEqual(TEXT("All eligible builds classified"),Eligible,Changed+OtherSlot+MissingKind+UnchangedValue);
+	TestEqual(TEXT("Matched or natural absence"),Matched,Changed+UnchangedValue);
+	AddInfo(FString::Printf(TEXT("ESGActionEdits changed=%d other_slot=%d missing_kind=%d unchanged_value=%d neutral_dispatches=%d"),
+		Changed,OtherSlot,MissingKind,UnchangedValue,OtherSlot+MissingKind+UnchangedValue));
 	TestEqual(TEXT("Distinct modifiers with targets"),int64(Direct.Num()),Int(Stats,TEXT("direct")));
 	for (const auto& V : Programs)
 		if (!World::AsRow(V) || !Mixed(*this,*World::AsRow(V),Mods)) return false;

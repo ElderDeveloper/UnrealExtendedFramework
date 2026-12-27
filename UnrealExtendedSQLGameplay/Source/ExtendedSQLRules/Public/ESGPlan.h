@@ -20,6 +20,8 @@ struct EXTENDEDSQLRULES_API FESGRequest
 	TFunction<TSharedPtr<FJsonObject>(const FJsonObject&, const FJsonObject&)> Resolve;
 	/** Optional final authorization filter, also called when replaying. */
 	TFunction<bool()> Disclose;
+	/** Exact receipt lookup only. Missing evidence returns outcome_unknown without planning or writing. */
+	bool bReceiptOnly = false;
 };
 
 struct EXTENDEDSQLRULES_API FESGCost
@@ -46,6 +48,9 @@ struct EXTENDEDSQLRULES_API FESGResult
 
 namespace ESG
 {
+	/** One validated whole-pool change. Rules assigns sequence numbers in submission order. */
+	using FPoolEvent = TFunctionRef<void(const FString& Owner, const FString& Field, const FString& Source,
+		int64 BeforeUnits, int64 AfterUnits)>;
 	/** Provider-specific batch projection. Both functions are native and pure. A false
 	 * preparation selects the normal evaluator, including its durable refusal semantics.
 	 * The projection may only prepare changes to its own records. Rules fences the scope,
@@ -53,12 +58,15 @@ namespace ESG
 	struct FFrameProjection
 	{
 		const TCHAR* (*Select)() = nullptr;
-		bool (*Prepare)(const FJsonObject& Plan, const FESQLResult& Read, FESGContext& Context,
-			FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan) = nullptr;
+		bool (*Prepare)(const FString& Input, const FESQLResult& Read, FESGContext& Context,
+			FESQLStatement& Write, FESQLStatement& OwnerWrite, FString& CanonicalPlan, FPoolEvent Emit) = nullptr;
 	};
 	EXTENDEDSQLRULES_API void SetAttributeFrameProjection(FFrameProjection Projection);
+	/** Inspect all headers and programs before decoding fields. Name every owner the worker
+	 * may access. False requests a full evaluation. No callback may reach the host. */
+	using FAdvanceOwners = bool (*)(const FJsonObject& State, int64 Now, TSet<FString>& Owners);
 	/** Effects opts in only for detached, self-contained deadlines. Unregister on shutdown. */
-	EXTENDEDSQLRULES_API void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject& State));
+	EXTENDEDSQLRULES_API void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject& State), FAdvanceOwners PickOwners = nullptr);
 	/** Append before creating the world. Reopening an existing profile requires the same schema. */
 	EXTENDEDSQLRULES_API FString Schema();
 	/** Immutable history for managed bundles, including the original module-document format. */

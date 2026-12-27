@@ -418,15 +418,16 @@ class Session:
 
     @contextmanager
     def catalog(self):
-        """A connection that reads the compiled catalog of the draft."""
+        """A connection that reads the compiled catalog of the draft under the name catalog."""
         built = self.built()
         live = cache.LIVES.recall(self.work)
         if live:
             yield live.db
             return
         with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
-            db.deserialize(built.image)
             db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("ATTACH ':memory:' AS catalog")
+            db.deserialize(built.image, name="catalog")
             yield db
 
     def links(self):
