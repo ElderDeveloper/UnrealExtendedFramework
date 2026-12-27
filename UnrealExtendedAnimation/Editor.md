@@ -2,7 +2,7 @@
 
 ## Standalone editor
 
-Choose **Window → Extended Animation** in the Level Editor. The tab can dock or float. All 20 screens use native Slate widgets and Unreal assets. The HTML prototype serves only as an [offline visual reference](Tests/Studio/README.md). Edits go directly to the open Unreal asset.
+Choose **Window → Extended Animation** in the Level Editor. The tab can dock or float. All 20 screens use native Slate widgets and Unreal assets. Edits in Slate go directly to the open Unreal asset. The [offline prototype](ExtendedAnimationEditor.html) uses sample data and saves drafts in your browser.
 
 ### Open or create an asset
 
@@ -11,7 +11,7 @@ Choose **Window → Extended Animation** in the Level Editor. The tab can dock o
 3. To try a linked set, choose **Character template** in the picker and give the new program a package name. The editor creates a real program, rig, bank and part. Choose **Save All** to keep the set. For an empty asset, select one of the five asset types. The Content Browser’s Motion Program editor also offers a **Mechanism template**.
 4. Press **Space** and drag the timeline ruler. In the character template, scrub to 0.45 seconds to inspect the masked arm action. Choose **Ctrl+K** to switch screens. A Motion Program exposes its linked bank, rig and profile. Open an Animation Part to edit its sections.
 
-The footer’s **Checklist** opens the current screen’s review steps, linked source, compile status and unsaved changes. Use **Validation** to inspect diagnostics. The phase link opens the project plan externally when it is present. The editor works without that document.
+The footer’s **Checklist** opens the current screen’s review steps, linked source, compile status and unsaved changes. Use **Validation** to inspect diagnostics. When the plugin includes the HTML file, **Open prototype** in the checklist or Slate guide opens the matching screen in your browser.
 
 ### Atlas starter
 

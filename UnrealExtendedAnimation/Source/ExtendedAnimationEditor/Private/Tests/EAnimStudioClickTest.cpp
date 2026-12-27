@@ -288,7 +288,7 @@ namespace EAnimStudioClicks
 			case 2:
 			{
 				if (!Find()) return Finish();
-				static const TCHAR* const Skipped[] = {TEXT("Save"),TEXT("Restore"),TEXT("Diff"),TEXT("Open Project Settings"),TEXT("Rendering settings"),TEXT(" plan")};
+				static const TCHAR* const Skipped[] = {TEXT("Save"),TEXT("Restore"),TEXT("Diff"),TEXT("Open Project Settings"),TEXT("Rendering settings"),TEXT("Open prototype")};
 				Baseline = Digest(*Program);
 				// A field that commits a second time when it loses the keyboard shows up here.
 				if (const FString Late = Clean && Baseline != Clean ? Difference() : FString(); !Late.IsEmpty())

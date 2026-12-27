@@ -1,0 +1,1802 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Extended Animation · Editor prototype</title>
+<style>
+:root{color-scheme:dark;--bg:#15171b;--p:#212429;--panel:#1e2126;--hi:#2a2e35;--line:#353940;--ink:#e2e5e9;--sub:#a6afbd;--faint:#8792a2;--mint:#53dec1;--blue:#81adff;--gold:#ffbe66;--rose:#f78c90;--violet:#b39af6;--edge:#0d0f12;--num:Consolas,"Cascadia Mono",monospace;--rail:193px;--insp:282px;--bar:40px;--tl:clamp(207px,26vh,284px)}
+*{box-sizing:border-box}
+body,html{margin:0;height:100%;background:var(--edge);color:var(--ink);font:13px/1.4 "Segoe UI",Arial,sans-serif;overflow:hidden}
+body{display:grid;grid-template-rows:47px 43px minmax(0,1fr) 26px;gap:1px}
+*{scrollbar-width:thin;scrollbar-color:#47505a transparent}
+h1,h2,h3,p{margin:0}b,strong,h2,h3{font-weight:600}b{color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid transparent;border-radius:4px;max-width:100%;min-width:0}
+input,select,textarea{background:#15171b;border-color:#3b4049;padding:4px 7px;accent-color:var(--mint)}
+select,input[type=number]{width:100%;font-size:12px}
+input[type=range]{width:100%;height:16px;margin:0;padding:0;border:none;cursor:pointer}
+input[type=checkbox]{margin:0;width:14px;height:14px;cursor:pointer}
+button,a{cursor:pointer;text-decoration:none;transition:background .12s,color .12s}
+button,.btn{display:inline-flex;justify-content:center;align-items:center;gap:7px;padding:5px 8px;min-height:28px;white-space:nowrap;color:#cad0da;font-size:12px;background:transparent}
+button:not(:disabled):hover,.btn:hover{background:#343942;color:white}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:2px solid var(--mint);outline-offset:-1px}
+.ic{width:16px;height:16px;flex-shrink:0;vertical-align:middle}
+.ic.s{width:13px;height:13px}
+button.square{width:28px;padding:4px;flex-shrink:0}
+.outlined{background:#2d3138;border:1px solid #424852}.primary,.primary b{color:#112b28;background:var(--mint);font-weight:600}
+button.primary:hover{color:#0d2825;background:#7eefdb}
+button.active{background:#28423f;color:var(--mint)}
+.row,.bar,.head,.line,.foot,.pack{display:flex;align-items:center;gap:8px;min-width:0}
+.bar{padding:0 13px;background:#22252a;gap:4px}
+.head{background:#191b1f;padding:0 15px;gap:14px}
+.pack{gap:3px}.sep{width:1px;height:19px;background:#3d4148;margin:0 6px;flex-shrink:0}
+.push{margin-left:auto}.grow{flex:1;min-width:0}.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.brand{font-weight:600;letter-spacing:-.35px;font-size:16px;color:#f9fafb;gap:10px}
+.brand svg{height:27px;width:27px}
+.muted,small{color:var(--sub)}small{font-size:11.5px}
+.mint{color:var(--mint)}.gold{color:var(--gold)}.rose{color:var(--rose)}.blue{color:var(--blue)}.violet{color:var(--violet)}
+.mono,code,kbd,output{font-family:var(--num);font-size:12px;font-variant-numeric:tabular-nums}
+kbd{color:#b4bdca;border:1px solid #464b53;border-radius:3px;font:11px "Segoe UI";padding:1px 5px}
+.cap{font-size:10.5px;font-weight:600;letter-spacing:1.1px;text-transform:uppercase;color:var(--faint)}
+.pill{font-size:11px;padding:2px 6px;border-radius:4px;background:#ffffff0b;white-space:nowrap}
+main{display:grid;grid-template-columns:var(--rail) minmax(0,1fr) var(--insp);gap:3px;min-height:0}
+aside,nav,.panel,.dock,.workspace,.scroll,.view,.board{min-height:0;min-width:0}
+nav,aside,.panel,.dock{background:var(--panel)}
+nav{overflow:auto;padding:0 9px 12px;background:#1c1f24}
+nav .cap{padding:16px 9px 5px}
+nav button{width:100%;justify-content:flex-start;font-size:12.5px;padding:5px 10px;gap:11px;min-height:30px;margin-bottom:1px;border:1px solid transparent}
+nav .ic{color:var(--sub)}
+nav .active{background:#213d3b;border-color:#315651;color:var(--mint);font-weight:600}
+nav button.active .ic{color:var(--mint)}
+.workspace{display:grid;grid-template-rows:minmax(0,1fr) var(--tl);gap:3px;position:relative}
+.workspace.large{grid-template-rows:minmax(0,1fr)}
+.panel,.dock,aside{display:flex;flex-direction:column;overflow:hidden}
+.panel{background:#1d2025}
+.title{height:var(--bar);min-height:var(--bar);padding:0 11px;display:flex;align-items:center;gap:7px;background:#25282f;border-bottom:1px solid #101216;font-size:12.5px;font-weight:600}
+.title>.ic:first-child{color:var(--sub)}.title button{font-weight:400}
+.tab{border-radius:0;height:100%;border:0;border-bottom:2px solid transparent;padding:0 10px;font-size:12.5px}
+.tab.on{background:var(--panel);color:white;border-color:var(--mint);font-weight:600}
+.tab.on .ic{color:var(--mint)}
+.title.tabs{padding-left:0;gap:0}
+.scroll{overflow:auto;flex:1}
+.view{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:3px;background:var(--edge)}
+.view.even{grid-template-columns:minmax(0,48%) minmax(0,1fr)}
+.view.full{display:block}.view.full>.panel{height:100%}
+.stage{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden;background:#222932;isolation:isolate}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+.stage canvas:active{cursor:grabbing}
+.overlay{position:absolute;display:flex;gap:5px;align-items:center;flex-wrap:wrap;max-width:96%}
+.vtag{background:#14191ed9;border:1px solid #ffffff1a;padding:4px 8px;border-radius:4px;font-size:11px;color:#d8dfe7;backdrop-filter:blur(6px)}
+.vtag button{padding:2px 5px;min-height:20px;font-size:11px}
+.stage .top{top:10px;left:9px}.stage .bottom{bottom:11px;right:10px}
+.axis{position:absolute;bottom:11px;left:9px;width:52px;height:50px;pointer-events:none}
+.board{background-color:#16181c;background-image:radial-gradient(#393e46 1px,transparent 1px);background-size:18px 18px;flex:1;position:relative;overflow:hidden;isolation:isolate}
+.board svg.graph{width:100%;height:100%;display:block;touch-action:none}
+.node,.edge,.target,.pin{cursor:pointer;outline:none}
+.node:hover .frame,.node:focus-visible .frame,.edge:hover .plug,.edge:focus-visible .plug,.pin:hover circle{stroke:white;stroke-width:2}
+.node text,.edge text{user-select:none;pointer-events:none}
+.node .frame{filter:drop-shadow(0 4px 5px #0005)}
+.edge:hover .wire{stroke:var(--mint)}
+.graphTools{position:absolute;right:9px;bottom:9px;background:#22262df5;border-radius:5px;display:flex;align-items:center;border:1px solid #363b45}
+.foot{padding:0 12px;background:#1c1f24;gap:14px;white-space:nowrap;color:var(--sub);font-size:11.5px}
+.foot button,.foot a{min-height:22px;font-size:11.5px;padding:0 4px}
+.foot a{color:var(--sub)}.foot a:hover{color:white}
+.dot{height:6px;width:6px;display:inline-block;vertical-align:middle;border-radius:50%;background:currentColor}
+.insHead{padding:13px 14px;display:flex;gap:10px;align-items:center}
+.insHead strong{display:block;font-size:15px;color:#f0f2f6;letter-spacing:-.18px;overflow-wrap:anywhere}
+.glyph{display:grid;place-items:center;flex-shrink:0;width:31px;height:31px;color:var(--mint);background:#28413f;border-radius:6px}
+.glyph .ic{width:18px;height:18px}
+details{background:#1e2126}
+summary{list-style:none;background:#292d34;border-block:1px solid #171a1e;font-size:12px;font-weight:600;padding:7px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;user-select:none}
+summary::-webkit-details-marker{display:none}summary:before{content:"";border:solid var(--sub);display:block;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);width:5px;height:5px;margin-left:1px}
+details[open]>summary:before{transform:rotate(45deg) translateY(-2px)}
+.fields{padding:5px 13px 9px}
+.prop{display:grid;grid-template-columns:minmax(0,43%) minmax(0,57%);align-items:center;min-height:33px;font-size:12px;gap:0;border-bottom:1px solid #ffffff09}
+.prop:last-child{border-bottom:none}.prop>span:first-child{color:#b7bfca;padding-right:6px}
+.prop>div{text-align:left;min-width:0;overflow-wrap:anywhere}
+.prop input:not([type=checkbox]),.prop select{width:100%}
+.prop .row{gap:5px}.prop output{min-width:32px;text-align:right;color:var(--mint)}
+.note{color:#acb6c5;font-size:12px;line-height:1.55;padding:8px 0 5px;overflow-wrap:anywhere}
+.fields button:not(.square){white-space:normal;text-align:left}
+.jump{width:100%;justify-content:flex-start;min-height:32px}
+hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.pad{padding:14px}.well{border:1px solid #3a404b;padding:12px;background:#22262d;border-radius:5px}
+.line{padding:8px 12px;border-bottom:1px solid #353940;flex-wrap:wrap;font-size:12px;color:var(--sub);min-height:40px}
+.line input{width:118px}.line select{width:auto}
+.list{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
+.list :is(th,td){padding:10px;border-bottom:1px solid #343840}
+.list th{color:#aab4c3;font-size:11px;font-weight:500;background:#242830}
+.list tr[data-act]{cursor:pointer}.list tr[data-act]:hover{background:#30343c}
+.list tr.sel{background:#263d3d;box-shadow:inset 2px 0 var(--mint)}
+.list tr.sel td:first-child{color:var(--mint)}
+.list td .ic{margin-right:5px}.list td small{display:block;margin-top:2px}
+.list tr:focus-visible{outline-offset:-2px}
+.subhead{font-weight:600;display:flex;gap:8px;align-items:center;margin:16px 12px 7px;font-size:12px}
+.subhead:first-child{margin-top:10px}
+.hbar{height:5px;background:#101215;border-radius:4px;overflow:hidden;margin-top:7px;min-width:50px}
+.hbar i{display:block;height:100%;border-radius:4px;background:var(--mint)}
+.inline{display:inline-flex;align-items:center;gap:5px}
+.areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px}
+.figure{font:600 23px "Segoe UI",sans-serif;margin:5px 0}
+.figure small{font-weight:400}
+.linechart{width:100%;display:block;max-height:240px}
+.svgbox{position:relative;display:flex;align-items:center;justify-content:center;background:#191c21;overflow:hidden;min-height:150px}
+.svgbox svg{width:100%;max-height:100%;display:block}
+.tiled{background-color:#191c21;background-image:linear-gradient(#31363d88 1px,transparent 1px),linear-gradient(90deg,#31363d88 1px,transparent 1px);background-size:25px 25px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+.tight{gap:4px}.stretch{width:100%}
+.timeline{--label:123px;background:#1b1e23}
+.timeline .title{gap:4px;padding-inline:10px}
+.timebox{font-family:var(--num);font-size:12px;background:#15181c;border:1px solid #373c44;padding:4px 8px;color:var(--gold);border-radius:4px;white-space:nowrap}
+.lanes{flex:1;display:grid;grid-auto-rows:1fr;position:relative;min-height:0;overflow:hidden}
+.track,.ruler{display:grid;grid-template-columns:var(--label) 1fr;min-height:0;border-bottom:1px solid #14161a}
+.ruler{background:#20242b}
+.track:nth-child(odd){background:#202329}
+.lname{font-size:11.5px;display:flex;align-items:center;gap:7px;padding:0 10px;border-right:1px solid #101215;color:#c1cad6}
+.lname i{height:7px;width:7px;border-radius:1px}
+.rail{background:repeating-linear-gradient(90deg,#ffffff10 0px,#ffffff10 1px,transparent 1px,transparent 12.5%);position:relative;cursor:crosshair;touch-action:none;user-select:none}
+.ruler .rail{background:repeating-linear-gradient(90deg,#626b79 0px,#626b79 1px,transparent 1px,transparent 3.125%) bottom/100% 5px no-repeat}
+.tick{position:absolute;bottom:7px;font:10px var(--num);color:var(--sub);padding-left:3px}
+.block{position:absolute;border-radius:3px;border:1px solid color-mix(in srgb,currentColor 60%,transparent);background:color-mix(in srgb,currentColor 21%,#17191e);top:3px;bottom:3px;display:flex;align-items:center;gap:4px;padding:0 6px;overflow:hidden;font-size:11.5px;white-space:nowrap;line-height:1}
+.block:hover{filter:brightness(1.3)}
+.block.selected{box-shadow:inset 0 0 0 1px currentColor}
+.mark{position:absolute;top:50%;transform:translate(-5px,-50%);font-size:11px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mark:before{content:"";width:8px;height:8px;background:currentColor;transform:rotate(45deg)}
+.cursorBox{position:absolute;inset:0 0 0 var(--label);pointer-events:none}
+.cursor{position:absolute;top:0;bottom:0;border-left:1.5px solid var(--gold);z-index:3}
+.cursor:before{content:"";position:absolute;width:12px;height:13px;background:var(--gold);clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%);left:-6px}
+.editbar{cursor:ew-resize;touch-action:none}
+dialog{max-width:94vw;border:1px solid #474d58;border-radius:9px;background:#21242a;color:var(--ink);padding:0;box-shadow:0 14px 65px #0008;width:500px;max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#06090e97}
+dialog .title{position:sticky;top:0;z-index:4;height:44px;border-bottom-color:var(--line)}
+dialog h2{font-size:14px}dialog .title button{margin-left:auto}
+dialog .body{padding:16px}dialog .body .prop{grid-template-columns:40% 60%;min-height:39px}
+dialog.guide{width:530px;height:100%;max-height:100%;margin:0 0 0 auto;border-radius:0;border-width:0 0 0 1px}
+dialog h3{font-size:18px;letter-spacing:-.35px;margin-bottom:8px}
+dialog .body>p{line-height:1.65;color:#c3ccd7;font-size:13px;margin-bottom:10px}
+dialog .cap{margin:16px 0 6px}
+dialog a{color:var(--mint)}dialog a:hover{text-decoration:underline}
+dialog .jump{padding:7px 8px}
+.wrap{flex-wrap:wrap}
+#toast{position:fixed;z-index:10;bottom:40px;left:50%;transform:translateX(-50%);padding:10px 16px;background:#2c353b;color:#e6fbf6;border:1px solid #45675f;box-shadow:0 4px 18px #0005;max-width:90vw;border-radius:5px;font-size:12px}
+[hidden]{display:none!important}
+@media(min-width:1600px){:root{--rail:218px;--insp:315px}.prop,.list,button{font-size:13px}.view{grid-template-columns:36% 1fr}nav button{min-height:33px}}
+@media(max-height:840px){nav .cap{padding-top:10px}nav button{min-height:26px;padding-block:3px}}
+@media(max-height:765px){:root{--tl:180px;--bar:35px}nav .cap{padding-top:7px}nav button{min-height:24px;margin:0;padding-block:2px}body{grid-template-rows:39px 38px minmax(0,1fr) 24px}.prop{min-height:30px}.tick{bottom:4px}.block{top:2px;bottom:2px}}
+@media(max-width:1350px){:root{--rail:174px;--insp:254px}.fields{padding-inline:10px}.timeline{--label:105px}.head{gap:8px}.bar{padding:0 8px}.opt{display:none}nav button{padding-left:7px;gap:8px}}
+@media(max-width:1179px){:root{--rail:50px;--insp:241px}nav{padding:4px 5px}nav .cap{height:7px;padding:0;margin-bottom:6px;border-bottom:1px solid #343940;font-size:0}nav button{justify-content:center}nav .navname{display:none}.hideM{display:none}.bar button{padding-inline:6px}}
+@media(max-width:970px){:root{--insp:220px}.view{grid-template-columns:33% 1fr}.head{padding:0 9px}.hideS,.brand span,.bar .ren{display:none}.bar .sep{margin-inline:3px}.timeline .title{gap:0;padding:0 5px}.prop{grid-template-columns:40% 60%;font-size:11px}.title{padding:0 7px}.title.tabs .tab{padding:0 6px}.timeline{--label:88px}}
+@media(max-width:820px),(max-height:580px){
+html,body{height:auto;min-height:100%;overflow:auto}body{grid-template-rows:45px auto auto 34px}.head{gap:5px}.head kbd,.onlyWide,.foot .sep{display:none}.head button{padding:4px}.bar{flex-wrap:wrap;min-height:42px;padding:5px 6px}.bar .push{margin-left:0}nav{display:none}main{display:flex;flex-direction:column}.workspace{display:flex;flex-direction:column}.view{min-height:420px;height:auto}.view>.panel{height:470px}.view.full>.panel{height:auto;min-height:430px}.view.full .scroll{overflow:auto}.timeline{height:225px}.timeline .title{overflow:auto}.timeline .title .sep{display:none}aside{overflow:visible}.foot{gap:6px;overflow:auto}.prop{font-size:12px}.screenBtn{color:var(--mint)}.line select{max-width:100%}.scroll{min-width:0}.graphTools{bottom:4px}
+}
+@media(max-width:640px){.view,.view.even{display:flex;flex-direction:column}.view>.panel{height:370px}.view>.panel:has(.stage){height:380px}.head .sep,.head .ren,.head .asset .ic,.noPhone,.tick:nth-child(even){display:none}.head .asset{min-width:0;max-width:35vw}.bar button{font-size:11px}.title{padding:0 9px}.head .brand svg{width:23px}.timeline{--label:75px}.lname{padding:0 5px;font-size:10px}.block,.mark{font-size:10px}.mark{gap:3px}.mark:before{width:6px;height:6px}.areas{grid-template-columns:1fr 1fr}.figure{font-size:19px}.timebox{font-size:11px}.panel{flex-shrink:0}}
+
+.view{position:relative}.view:not(.full)>#splitter{position:absolute;top:0;bottom:0;z-index:4;cursor:col-resize;background:transparent;width:8px;touch-action:none;align-self:stretch}
+#splitter:hover{background:#53dec158}
+@media(min-height:841px) and (max-height:970px){nav .cap{padding-top:12px}nav button{min-height:29px;margin:0}}
+@media(max-width:640px){#splitter{display:none}.head .asset{overflow:hidden}.head .asset .cut{max-width:28vw}}
+@media(min-width:1180px) and (max-height:820px){nav button{min-height:24px;margin:0;padding-block:2px}nav .cap{padding-top:8px;padding-bottom:4px}}
+@media(min-width:1180px) and (max-height:740px){nav .cap{padding-block:5px}nav button{min-height:23px}}
+@media(max-width:640px){.bar{justify-content:space-between;gap:0}.bar .sep,.bar [data-act=capture]{display:none}.bar [data-act=play]{margin-left:0}.bar [data-act=rigs]{max-width:80px;overflow:hidden}.timeline .title small.muted{display:none}.guide .well{overflow-wrap:anywhere}}
+@media(max-width:370px){.bar [data-act=diff]{display:none}.head .asset{max-width:30vw}}
+
+.rowTools,.itemTools,.mobileQuick{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);padding:6px 9px;background:#22262c;flex-wrap:wrap}
+.rowTools{position:sticky;top:0;z-index:2}.rowTools .sep{margin:0 2px}
+.rowTools input{width:100px;min-width:55px;max-width:125px;flex:1;font-size:12px}
+.itemTools{padding:0 10px 8px;background:transparent}.itemTools button{padding:4px 6px}
+.itemTools .ic,.rowTools .ic{width:15px;height:15px}
+.rowTools button.square{width:25px}
+.itemTools button:hover,.rowTools button:hover{background:#373e49}
+.rename{padding-top:0}.prop input[type=text]{font-size:12px}
+.mobileQuick{justify-content:space-between}
+dialog .prop input{width:100%}
+#nodeGraph{cursor:grab}.node:active{cursor:grabbing}
+.list tr{scroll-margin-top:60px}
+.rowTools+.line{min-height:32px}
+@media(max-width:1090px){.title.tabs .tab{padding-inline:5px}.title.tabs button{font-size:11px;padding-inline:4px}}
+@media(max-width:640px){.title.tabs .tab{padding-inline:5px}.rowTools{gap:3px}.title.tabs button{font-size:11px;padding-inline:4px}}
+.muteLabel{color:var(--sub)}
+.asset{max-width:36vw}.list td{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1040px){.muteLabel{display:none}}
+@media(max-width:640px){.asset .hideM{display:none}.head .asset{max-width:34vw}}
+</style></head>
+<body>
+<header class="head" id="head"></header><div class="bar" id="bar"></div>
+<main><nav id="nav" aria-label="Editor screens"></nav><section class="workspace" id="work"></section><aside id="ins" aria-label="Details"></aside></main>
+<footer class="foot" id="foot"></footer>
+<dialog id="modal"></dialog><div role="status" id="toast" hidden></div>
+<script>
+'use strict';
+function drawActor(canvas,opts={}) {
+  const ctx=canvas.getContext('2d'), W=canvas.clientWidth||300,H=canvas.clientHeight||420;
+  const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(W*dpr),h=Math.round(H*dpr);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const {time=0,yaw=0,zoom=1,bones=false,mode='combat',weight=1}=opts;
+  const {cos,sin,max,min,abs,PI,sqrt}=Math, tau=PI*2,t=time*tau,
+    add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+    mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k],mix=(a,b,k)=>add(a,mul(sub(b,a),k)),
+    dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=a=>sqrt(dot(a,a)),unit=a=>mul(a,1/(len(a)||1)),
+    cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+    pair=mode==='pair',face=mode==='face',walk=mode==='walk',cloth=mode==='cloth',mask=mode==='mask',rag=mode==='ragdoll',
+    guard=mode==='combat'||mode==='ik'||mask||pair,
+    ang=(Number(yaw)+(pair?11:cloth?137:face?16:32))*PI/180,Pitch=face ? 0.04:.146,
+    size=zoom*min(W/(face?64:pair?198:guard?129+32*sin(ang)**2:rag?160:132),H/(face?73:pair?240:222)),
+    right=[cos(ang),0,sin(ang)],up=[sin(ang)*sin(Pitch),cos(Pitch),-cos(ang)*sin(Pitch)],toward=cross(right,up),
+    aim=[0,face?153:87,guard&&!pair?17:rag?15*(1-cos(t)):0], project=p=>{
+      const r=sub(p,aim),z=dot(r,toward),k=size/(1-z/680);
+      return [W/2+k*dot(r,right),H/2-k*dot(r,up),z];
+    };
+  const grad=ctx.createRadialGradient(W*.48,H*.35,0,W*.48,H*.35,H*.83+W*.18);
+  grad.addColorStop(0,'#495564');grad.addColorStop(.68,'#252d38');grad.addColorStop(1,'#171d26');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+  // World grid fades with distance.
+  if(!face){
+    const ground=ctx.createLinearGradient(0,H*.39,0,H);
+    ground.addColorStop(0,'#1e263000');ground.addColorStop(.55,'#313c4999');ground.addColorStop(1,'#1b212bcc');
+    ctx.fillStyle=ground;ctx.fillRect(0,0,W,H);
+    const fade=(strength)=>{
+      const g=ctx.createLinearGradient(0,H*.49,0,H*.74);
+      g.addColorStop(0,'#acbdd000');g.addColorStop(1,'#acbdd0'+strength);return g;
+    },fine=fade('24'),bold=fade('42');
+    const edge=(a,b,color,width)=>{
+      ctx.strokeStyle=color;ctx.lineWidth=width;
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    };
+    for(let i=-18;i<=18;i++){
+      const n=i*25;
+      for(const f of [p=>project([p,0,n]),p=>project([n,0,p])]){
+        edge(f(-450),f(450),i%4?fine:bold,i%4 ? 0.55:.75);
+      }
+    }
+  }
+  const shadow=(p,a,b,alpha)=>{
+    const [x,y]=project(p);
+    ctx.save();ctx.translate(x,y);ctx.scale(size*a,size*b);
+    const g=ctx.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,'rgba(3,9,18,'+alpha+')');g.addColorStop(1,'rgba(3,9,18,0)');
+    ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  };
+  // A reusable supersampled depth buffer keeps forearms, knees and chest plates independent of draw order.
+  const aa=min(2.25,1320/max(W,H)), rw=Math.round(W*aa),rh=Math.round(H*aa);
+  let buf=canvas._eaActor;
+  if(!buf||buf.rw!==rw||buf.rh!==rh){
+    const tmp=document.createElement('canvas');tmp.width=rw;tmp.height=rh;
+    const c=tmp.getContext('2d'),im=c.createImageData(rw,rh);
+    buf=canvas._eaActor={rw,rh,tmp,c,im,pix:new Uint32Array(im.data.buffer),depth:new Float32Array(rw*rh)};
+  }
+  const {tmp,c,im,pix,depth}=buf;depth.fill(-1e5);pix.fill(0);
+  const light=unit([-.53,.75,.57]),spec=unit([-.37,.43,1]),glows=[],links=[],targets=[];
+  function triangle(A,B,C,color,double=false) {
+    const normal=cross(sub(B,A),sub(C,A));
+    let N=unit([dot(normal,right),dot(normal,up),dot(normal,toward)]);
+    const a=project(A),b=project(B),c=project(C);
+    const x=a[0]*aa,y=a[1]*aa,ux=(b[0]-a[0])*aa,uy=(b[1]-a[1])*aa,vx=(c[0]-a[0])*aa,vy=(c[1]-a[1])*aa;
+    const det=ux*vy-vx*uy;
+    if(!det||(!double&&det>0))return;
+    if(det>0)N=mul(N,-1);
+    const L=max(0,dot(N,light)),edge=max(0,N[0]*.84+N[1]*.36-N[2]*.1),S=Math.pow(max(0,dot(N,spec)),17)*38;
+    const k=.48+.64*L+.21*N[1]+edge*.36, m=color[3]||0;
+    const ch=(v,r)=>max(0,min(255,Math.round(m?v:v*k+S+edge*r)));
+    const rgb=(255<<24)|(ch(color[2],63)<<16)|(ch(color[1],42)<<8)|ch(color[0],24);
+    const x0=max(0,Math.ceil(x+min(0,ux,vx))),x1=min(rw-1,Math.floor(x+max(0,ux,vx))),
+          y0=max(0,Math.ceil(y+min(0,uy,vy))),y1=min(rh-1,Math.floor(y+max(0,uy,vy)));
+    const i0=vy/det,j0=-uy/det,d1=b[2]-a[2],d2=c[2]-a[2];
+    for(let py=y0;py<=y1;py++){
+      let i=((x0-x)*vy-(py-y)*vx)/det,j=((py-y)*ux-(x0-x)*uy)/det,o=py*rw+x0;
+      for(let px=x0;px<=x1;px++,o++,i+=i0,j+=j0)if(i>=-1e-7&&j>=-1e-7&&i+j<=1.0000001){
+        const z=a[2]+d1*i+d2*j;
+        if(z>depth[o]){depth[o]=z;pix[o]=rgb;}
+      }
+    }
+  }
+  const quad=(a,b,c,d,col,double=false)=>{triangle(a,b,c,col,double);triangle(a,c,d,col,double);};
+  const X=[1,0,0],Y=[0,1,0],Z=[0,0,1],ivory=[210,220,226],pearl=[237,239,232],silver=[146,164,182],
+    black=[16,22,32],metal=[47,60,76],rubber=[28,35,44],line=[80,93,110],glow=[112,255,248,1],
+    cyan=[16,156,171],orange=opts.tint==="Marine"?[22,140,175]:opts.tint==="Amber"?[236,172,42]:[249,104,30],copper=[167,55,16];
+  const round=Array.from({length:10},(_,i)=>[sin((i-.5)*tau/10),cos((i-.5)*tau/10)]);
+  const square=[[-.63,1],[.63,1],[1,.57],[1,-.57],[.63,-1],[-.63,-1],[-1,-.57],[-1,.57]];
+  // Sections are [height, half-width, half-depth, coating, forward shift].
+  function shell(p,axis,sections,xaxis=X,shape=round) {
+    const v=unit(axis),w=unit(cross(xaxis,v)),u=cross(v,w);
+    const point=(x,y,z)=>add(p,add(mul(v,y),add(mul(u,x),mul(w,z))));
+    let prev=null,coat=null;
+    sections.forEach(([y,rx,rz,color,z=0],j)=>{
+      const ring=shape.map(([i,l])=>point(i*rx,y,z+l*rz));
+      for(let a=0;a<ring.length;a++){
+        const b=(a+1)%ring.length;
+        if(prev)quad(prev[a],prev[b],ring[b],ring[a],coat);
+        else triangle(point(0,y,z),ring[b],ring[a],color);
+        if(j===sections.length-1)triangle(point(0,y,z),ring[a],ring[b],color||coat);
+      }
+      prev=ring;coat=color;
+    });
+    return point;
+  }
+  const joint=(p,r,col=metal)=>shell(p,Y,[[-.91*r,.4*r,.4*r,col],[-.36*r,r,r,col],[.36*r,r,r,col],[.91*r,.4*r,.4*r,col]]);
+  const disc=(p,v,r,col,inside)=>{
+    const d=unit(v),axis=abs(d[1])>.9?X:Y;
+    shell(p,d,[[-1,r,r,black],[0,r,r,col],[.6,.84*r,.84*r,inside],[.8,.47*r,.47*r,inside]],axis);
+  };
+  const panel=(frame,xy,col)=>{const a=xy.map(q=>frame(...q));for(let i=2;i<a.length;i++)triangle(a[0],a[i-1],a[i],col,true);};
+  function actor(index) {
+    const side=index===1?-1:1,angle=pair?side*1.5:0,
+      F=[sin(angle),0,cos(angle)],R=[cos(angle),0,-sin(angle)],
+      variation=index?opts.partner:opts.rig,
+      origin=[pair?-side*47:0,0,0],world=(x,y,z)=>add(origin,add(mul(R,x*(variation==='Atlas Light'?.85:1)),add(mul(Y,y*(variation==='Atlas Tall'?1.06:1)),mul(F,z)))),
+      accent=index?cyan:orange, main=mask?mix([78,95,111],[82,183,198],weight):ivory, leg=mask?[78,95,111]:ivory;
+    const breath=sin(t)*1.15,phase=cos(t),swing=sin(t),strike=Math.pow(max(0,cos(t-2.8)),2)*weight;
+    const fall=rag ? 0.5-.5*cos(t):0, posture=guard&&!pair?1:0,
+      b=walk?2.7*abs(swing):0,base=93-7*posture+b+breath*.4,
+      hip=world(walk?2*phase:0,base-72*fall,guard?strike*5:0),
+      lean=unit(add(Y,mul(F,(guard ? 0.1:.025)+.03*phase))), sp=add(hip,mul(lean,51+breath)),
+      head=add(sp,add(mul(lean,18),mul(F,1.8))), waist=add(hip,mul(lean,19));
+    const joint2=(a,b,la,lb,bend)=>{
+      const d=sub(b,a),r=max(.1,len(d)),axis=mul(d,1/r),h= min(la,max(-la,(la*la-lb*lb+r*r)/(2*r))),
+        v=unit(sub(bend,mul(axis,dot(bend,axis))));
+      return add(a,add(mul(axis,h),mul(v,sqrt(max(0,la*la-h*h)))));
+    };
+    shadow(origin,55,15,.77);
+    links.push([hip,waist],[waist,sp],[sp,head],[head,add(head,mul(lean,7))]);
+    shell(hip,lean,[[-8,8,7,rubber],[-2,14,10,metal],[7,14,10,black],[11,12,9,black],[25,12,9,metal],[45,17,10,metal]],R);
+    shell(hip,lean,[[-7,6,8,silver,2],[1,13,10,main,1],[6,13,10,black,1],[7,13,10,black]],R,square);
+    shell(hip,lean,[[7,15,10,metal],[11,15,10,line],[12,13,9,line]],R,square);
+    for(let i=0;i<3;i++){
+      const k=i*5.7;
+      shell(hip,lean,[[12+k,10+k*.18,9,metal,1],[13+k,11+k*.18,10,line,1.6],[17+k,12+k*.18,10,rubber,1]],R,square);
+    }
+    const twist=unit(add(R,mul(F,posture*(.1+.15*strike)))),body=shell(hip,lean,[[27,12,10,silver],[32,16,12,main],[42,20,13,main],[48,21,11,pearl],[53,14,8,silver],[55,8,7,metal]],twist,square);
+    panel(body,[[-12,42,13.2],[-4,37,13.2],[0,32,12.6],[4,37,13.2],[12,42,13.2],[0,39,13.5]],metal);
+    panel(body,[[-5,41,13.3],[0,35,13.9],[5,41,13.3]],accent);
+    panel(body,[[-2.5,40,13.8],[0,37,14.1],[2.5,40,13.8]],glow);
+    glows.push(body(0,39,14.2));
+    shell(sp,lean,[[-2,8,8,metal],[4,8,8,black],[6,6,6,metal],[15,5,5,metal]],R);
+    // Integrated helmet shell, visor and articulated jaw.
+    const hh=unit(add(R,mul(F,.23*posture-.12*phase)));
+    const helmet=shell(head,lean,[[-11,5,6,metal,3],[-7,8,9,main,2],[-3,9,10,black,1],[3,9.2,10.3,main,1],[8,8,9,pearl],[11,5,6,pearl],[11.6,2,3,ivory]],hh,square);
+    const blink=face?max(.1,1-7*max(0,cos(t-4)-.87)):1;
+    for(const s of [-1,1]){
+      disc(helmet(s*8.9,-1,-2),mul(hh,s),4.8,metal,accent);
+      panel(helmet,[[s*1,0,11.65],[s*5.8,1.2*blink,11.62],[s*5.8,-.55*blink,11.62],[s*1,-1.6*blink,11.65]],glow);
+      panel(helmet,[[s*5.8,1.2*blink,11.62],[s*8.7,1.6*blink,8.45],[s*8.7,.49*blink,8.45],[s*5.8,-.55*blink,11.62]],cyan);
+      glows.push(helmet(s*3,0,11.85));
+      panel(helmet,[[s*5.4,-3.3,11.4],[s*7.8,-3,8.8],[s*5.5,-8,9],[s*3,-9,10.2]],silver);
+    }
+    panel(helmet,[[-1,3,11.5],[1,3,11.5],[1,8,9.3],[-1,8,9.3]],accent);
+    const jaw=face?weight*(1+cos(t*4)):0;
+    panel(helmet,[[-3,-6,11.25],[3,-6,11.25],[2,-7-jaw,11.24],[-2,-7-jaw,11.24]],black);
+    for(const s of [-1,1]){
+      const hipJoint=add(hip,mul(R,10*s)),
+        foot=world(s*(13+posture*7+fall*8),8+(walk?max(0,-phase*s)*14:0),s*(walk?swing*30:posture*23+6)+fall*57),
+        knee=joint2(hipJoint,foot,44,44,add(F,mul(R,s*(.22+.38*fall))));
+      links.push([hip,hipJoint],[hipJoint,knee],[knee,foot],[foot,add(foot,mul(F,14))]);
+      shadow(world(13*s+posture*7*s+fall*s*8,0,s*(walk?swing*30:posture*23+6)+fall*57+4),23,6,.95);
+      joint(hipJoint,8);joint(knee,7,black);joint(foot,5);
+      shell(knee,sub(hipJoint,knee),[[2,5,6,metal],[6,7,7,silver],[10,8,8,leg],[28,9,10,leg],[32,9,10,silver],[35,8,9,metal],[38,7,7,rubber]],R);
+      disc(add(knee,mul(R,s*6)),mul(R,s),5,metal,line);
+      shell(add(knee,mul(F,5)),Y,[[-7,4,3,metal],[-3,6,4,leg],[4,6,4,leg],[7,4,3,silver]],R,square);
+      const shin=shell(foot,sub(knee,foot),[[0,5,5,black],[5,5,6,metal],[7,6,7,accent],[10,6,7,silver],[13,5.5,7,leg],[28,7.5,9,leg],[32,7.5,9,silver],[36,6,7,black],[39,5,6,black]],R,square);
+      panel(shin,[[-1.8,13,7.1],[1.8,13,7.1],[2.7,28,9.1],[-2.7,28,9.1]],silver);
+      const shoe=unit(sub(R,mul(F,s*.16)));
+      shell(foot,Y,[[-8,6.5,13,black,5],[-5,7,14,line,5],[-4,7,14,metal,5],[0,7,13,metal,4],[3,6,9,leg,2],[6,5,7,leg]],shoe,square);
+      const shoulder=add(sp,add(mul(R,s*21),mul(F,s*(posture*4+strike*2)))),
+        reach=s===1?strike:0,attack=s===1;
+      let goal=add(shoulder,add(mul(R,s*7),add(mul(Y,walk?-53:-57),mul(F,walk?-s*swing*26:6))));
+      if(pair&&s===side)goal=world(s*6,119+2*phase,36+3*strike);
+      else if(posture){
+        goal=add(shoulder,add(mul(R,s*(attack?4-9*reach:-7)),add(mul(Y,attack?5+5*phase:-5+breath*2),mul(F,attack?37+22*reach:30))));
+        if(mode==='ik'&&attack){goal=world(21+sin(t)*15,141+cos(t)*25,48);targets.push(goal);}
+      }else if(rag)goal=add(shoulder,add(mul(R,s*(14+fall*24)),add(mul(Y,-53+fall*8),mul(F,fall*16))));
+      const elbow=joint2(shoulder,goal,31,30,add(mul(R,s*.39),add(mul(Y,-1),mul(F,-.6))));
+      const upper=sub(shoulder,elbow),fore=sub(goal,elbow),axisB=abs(dot(unit(upper),R))>.94?Y:R,axisC=abs(dot(unit(fore),R))>.94?Y:R;
+      const wrist=unit(fore),fist=add(goal,mul(wrist,4));
+      links.push([sp,shoulder],[shoulder,elbow],[elbow,goal],[goal,fist]);
+      joint(shoulder,8);joint(elbow,5.8,rubber);
+      shell(elbow,upper,[[1,4,4,black],[4,5,5,silver],[6,6,6,main],[17,7,7,silver],[19,6,6,metal],[25,6,6,metal]],axisB);
+      shell(shoulder,upper,[[-11,7,8,metal],[-9,9,9,accent],[-6,10,10,main],[2,10,10,main],[7,7,7,pearl],[8,4,5,silver]],axisB);
+      disc(add(shoulder,mul(R,s*9.4)),mul(R,s),4,metal,accent);
+      shell(elbow,fore,[[2,4,5,black],[5,7,7,accent],[9,7.5,7.5,main],[14,7,7,main],[23,5,5,silver],[25,5,5,black],[28,4,4,metal],[31,4,4,metal]],axisC,square);
+      shell(goal,fore,[[-1,4,4,rubber],[2,5,5,metal],[6,5,5,line],[8,4,4,black]],axisC,square);
+      const palm=unit(cross(axisC,wrist)),across=cross(wrist,palm);
+      for(let f=-1;f<=1;f++)joint(add(add(fist,mul(wrist,4.5)),mul(across,2.85*f)),1.55,silver);
+      joint(add(add(fist,mul(across,s*4)),mul(palm,2.9)),2.25,line);
+      if(mode==='parts' && weight<.6){disc(add(shoulder,mul(R,s*(12+15*(.6-weight)))),mul(R,s),8,accent,ivory);}
+    }
+    if(cloth){
+      function cape(i,j){
+        const d=j/12,a=i/5;
+        return add(sp,add(mul(R,(17+12*d)*a+sin(t+d*4)*d*6),add(mul(Y,d*-106),mul(F,-11-d*(29+weight*14*sin(t-d*3+a*2))+cos(a*12)*3))));
+      }
+      for(let i=-5;i<5;i++)for(let j=0;j<12;j++)quad(cape(i,j),cape(i+1,j),cape(i+1,j+1),cape(i,j+1),j===10?ivory:accent,true);
+    }
+  }
+  actor(0);if(pair)actor(1);
+  c.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
+  ctx.drawImage(tmp,0,0,W,H);
+  for(const p of glows){
+    const [x,y,z]=project(p),ix=Math.round(x*aa),iy=Math.round(y*aa);
+    if(ix<0||iy<0||ix>=rw||iy>=rh||z<depth[iy*rw+ix]-1.5)continue;
+    const g=ctx.createRadialGradient(x,y,0,x,y,7*size);g.addColorStop(0,'#5afff8aa');g.addColorStop(1,'#1cf5ff00');
+    ctx.fillStyle=g;ctx.fillRect(x-7*size,y-7*size,14*size,14*size);
+  }
+  if(bones)for(const [a,b] of links){
+    const p=project(a),q=project(b);
+    ctx.strokeStyle='#031f27aa';ctx.lineWidth=3.6;ctx.beginPath();ctx.moveTo(...p.slice(0,2));ctx.lineTo(...q.slice(0,2));ctx.stroke();
+    ctx.strokeStyle='#57f5ef';ctx.lineWidth=1.5;ctx.stroke();
+  }
+  for(const v of [...(bones?new Set(links.flat()):[]),...targets]){
+    const [x,y]=project(v);ctx.beginPath();ctx.arc(x,y,targets.includes(v)?10:2.7,0,tau);
+    ctx.fillStyle='#07303e';if(!targets.includes(v))ctx.fill();ctx.strokeStyle=targets.includes(v)?'#ffc377':'#a5fff9';ctx.lineWidth=1.4;ctx.stroke();
+  }
+}
+
+const $=id=>document.getElementById(id), qa=(s,root=document)=>[...root.querySelectorAll(s)], clone=x=>JSON.parse(JSON.stringify(x));
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;');
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const paths={
+graph:'M3 3h7v6H3z M14 15h7v6h-7z M10 6h7v9 M6 9v9h8',table:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 9v11',rig:'M12 3a2 2 0 1 0 .01 0M12 7v7M4 8l8 2 8-2M7 21l5-7 5 7',bank:'M3 5h18v14H3z M10 9l5 3-5 3z M6 5v14M18 5v14',
+parts:'M3 7l9-5 9 5-9 5zM3 7v10l9 5 9-5V7M12 12v10',layers:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',mask:'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6z M12 2v20M12 9l6-3 M12 14l7-4 M12 19l6-4',time:'M3 4v16m0-14h11v3H3m4 3h14v3H7zm3 6h8v2h-8z',ik:'M12 3a9 9 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0M12 1v4m0 14v4M1 12h4m14 0h4',scene:'M8 4a3 3 0 1 0 .01 0M2 20v-3a6 5 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6m1 3q5 0 5 5v2',net:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM5 16v-4h14v4M12 8v4',physics:'M5 3h14v4H5zM12 7v4l-4 2 8 3-4 2v3M4 21h16',face:'M12 2a10 10 0 1 0 .01 0M8 9v1m8-1v1M8 14q4 5 8 0',cloth:'M3 3h18l-2 18H5z M9 3l1 18M15 3l-1 18M4 9h16M4 15h16',profile:'M3 7h8m4 0h6M3 17h3m4 0h11M11 4h4v6h-4zM6 14h4v6H6z',crowd:'M3 20h18M5 16v-4m5 4V5m5 11V8m5 8V3',replay:'M3 11A9 9 0 1 1 5 18M3 4v7h7M12 7v6l4 2',render:'M2 4h20v13H2zM12 17v4m-5 0h10',check:'M4 12l5 5L20 6',valid:'M6 4H4v18h16V4h-2 M8 2h8v4H8z M8 13l3 3 5-6',settings:'M12 8a4 4 0 1 0 .01 0M12 3a9 9 0 1 0 .01 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+find:'M10 3a7 7 0 1 0 .01 0M15 15l6 6',save:'M4 3h13l4 4v14H3V3z M8 3v6h8V3M7 21v-7h10v7',undo:'M9 4L3 10l6 6 M3 10h11q7 0 7 9',redo:'M15 4l6 6-6 6 M21 10H10q-7 0-7 9',play:'M6 3l14 9L6 21z',pause:'M7 4v16M17 4v16',step:'M5 5l10 7L5 19zM19 5v14',back:'M19 5L9 12l10 7zM5 5v14',loop:'M4 10V7h15l-3-3m3 3-3 3M20 14v3H5l3-3m-3 3 3 3',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',plus:'M12 4v16M4 12h16',minus:'M4 12h16',close:'M5 5l14 14M19 5L5 19',fit:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
+guide:'M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1z M12 5v15',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',bone:'M5 13l8-8a3 3 0 1 1 6 0 3 3 0 1 1 0 6l-8 8a3 3 0 1 1-6 0 3 3 0 1 1 0-6Z',eye:'M2 12Q12-3 22 12 12 27 2 12ZM12 9a3 3 0 1 0 .01 0',compare:'M3 5h6v14H3zM15 5h6v14h-6zM12 2v20',detail:'M3 5h18v15H3zM10 5v15 M13 9h5m-5 4h5',arrow:'M3 12h17l-6-6m6 6-6 6',bolt:'M14 2L4 14h7l-1 8 10-12h-7z',download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',move:'M12 2v20m-3-17 3-3 3 3M9 19l3 3 3-3 M2 12h20M5 9l-3 3 3 3M19 9l3 3-3 3',info:'M12 2a10 10 0 1 0 .01 0M12 11v6m0-11v1',folder:'M2 5h8l2 2h10v13H2zM2 10h20',flag:'M5 22V3h14l-4 5 4 5H5',clock:'M12 2a10 10 0 1 0 .01 0M12 6v6l4 2',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3'
+};
+const icon=(i,c='')=>i?`<svg class="ic ${c}" fill="${i==='play'?'currentColor':'none'}" stroke="currentColor" stroke-width="${i==='pause'?4:1.7}" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[i]||paths.parts}"/></svg>`:'';
+const btn=(a,i,t='',c='',tip='')=>`<button type="button" class="${c} ${t?'':'square'}" data-act="${a}" ${tip?`title="${esc(tip)}" aria-label="${esc(tip)}"`:''}>${icon(i)}${t}</button>`;
+const sep='<span class="sep"></span>',push='<span class="push"></span>',mono=s=>`<span class="mono">${s}</span>`, pill=(t,c='mint')=>`<span class="pill ${c}">${t}</span>`,line=s=>`<div class="line">${s}</div>`,sub=s=>`<div class="subhead">${s}</div>`,note=s=>`<p class="note">${s}</p>`;
+// id, title, asset, phase, Slate layout and screen-specific contract
+const program='MP_Vanguard',rig='RB_Atlas',scene='SC_Exchange',profile='QP_Desktop',bank='MB_Combat';
+const sections=[
+['Assets','rig bank parts'],
+['Motion program','graph rules layers mask time'],
+['Interactions','ik scene net'],
+['Simulation','physics face cloth'],
+['Performance & QA','profile crowd replay render valid settings']
+];
+const screens=[
+['rig','Rig binding',rig,'03','STreeView + SEditorViewport','Map semantic roles to ordered joints. Verify parents, bind offsets, LOD maps and mirror partners before publishing. A missing required hand blocks compilation. Never reparent the source rig.'],
+['bank','Motion bank',bank,'03','SListView + source preview + page atlas','Select a take by stable ID. Reimport retains the ID. Mark only changed samples stale and rebuild the affected planes. Preserve the two key addresses at every page split.'],
+['parts','Parts & materials','LK_Atlas','05','SListView + IDetailsView + preview','Stage compatible geometry, inverse binds, section materials and sockets. Publish swaps at a frame boundary. Invalidate only history affected by the edit.'],
+['graph','State graph',program,'09','SGraphEditor + UEdGraphSchema + SGraphNode','Select a state or transition. Commit a connection as one rule. Validate with CanCreateConnection. Store pan, zoom and node positions separately from evaluation order. The table reads the same stable IDs.'],
+['rules','Transition rules',program,'09','SListView + SHeaderRow + SMultiColumnTableRow','Filter by trigger or claim. Changing a guard or priority updates the graph. Present the winner, first failed guard, input lifetime and arbitration order at a given tick.'],
+['layers','Layer stack',program,'06','STreeView + ordered operation rows','Keep evaluation order explicit. Resolve owners before masks and deltas. Display reads, writes, dependencies and the earliest operation requiring private evaluation. Reject conflicting protected writers.'],
+['mask','Joint masks',program,'09','STreeView + SNumericEntryBox + viewport hit proxies','Paint one chain per transaction. Mirror only through the rig map. Resolve ancestor changes before writing protected hands. Trace both raw and admitted contributions.'],
+['time','Action timeline',program,'09','ISequencerWidgetsModule + custom SLeafWidget lanes','Use CreateTimeSlider with a plugin ITimeSliderController. All lanes share the scrub clock. Convert source and world units explicitly. Propose changes to external windows without writing host values.'],
+['ik','IK & warping','CT_Reach','10','SEditorViewport + FEditorViewportClient + goal gizmo','Drag a target. Compare requested and accepted paths. Recompute residual reach after movement, then choose a bounded solver. Preserve CPU authority over gameplay sockets.'],
+['scene','Context scenes',scene,'11','SGraphEditor + role matrix + paired time lanes','Author shared beats and variant requirements. Resolve both claims atomically. Store roles separately from the scene graph and preserve source IDs across marker edits.'],
+['net','Network replay',scene,'11','SListView + aligned SLeafWidget tracks','Preview the same roles under different transport faults. Keep revisions scoped to the validated lifetime. Reconstruct continuous state without firing old impulses.'],
+['physics','Ragdoll & recovery','PH_Atlas','12','SEditorViewport + body tree + constraint details','Bind bodies and constraint frames without a hidden mesh. Separate COM velocity from drive targets. Display root ownership and block unsafe recovery until a capsule sweep succeeds.'],
+['face','Face & morphs','FP_Atlas','13','STreeView + curve lanes + per-head details','Map semantic inputs to joints, morphs or material parameters on each head. Track input age, confidence, fallback and jaw ownership. Keep body animation off unkeyed facial channels.'],
+['cloth','Cloth','CL_Mantle','14','SEditorViewport + mapping overlay + profile details','Inspect seams, collider drivers, pins and transfer weights. Map solver positions with the scale and origin of each step. Reseed on invalid topology changes.'],
+['profile','Quality profile',profile,'07','IDetailsView + budget rows + eligibility table','Author supported outputs and tolerances. Reserve minimum work across groups first. The runtime chooses equivalent strategies. Reject a missing contact guarantee rather than silently dropping it.'],
+['crowd','Crowd profiler',profile,'08','SListView + custom plots + trace reader','Compare repeatable workloads at the same quality. Count shadow-only demand once. Compare actual and predicted cost, p95, p99, worst frame and recovery before making a device claim.'],
+['replay','Replay & compare',program,'09','Trace reader + split SEditorViewport + event diff','Pin world, slot and generation. Replay identical inputs through direct and adaptive evaluation. Find the earliest divergent token, decision, marker or joint. Export a fixture. Rewind integration is optional.'],
+['render','Renderer & pages',bank,'05','SListView pass ledger + painted page timeline','Pin scene and view epochs separately. Inspect split-key reads, upload completion, retirement fences and capture ordering. Never read a slot before publication.'],
+['valid','Validation','Workspace','15','SListView + FMessageLog + FActionToken','Run the same deterministic validations before cook and in the editor. Carry severity, stable source ID, corrective action and a jump target. Keep the last valid compiled asset on failure.'],
+['settings','Project settings','Project defaults','02','UEFDeveloperSettings + IDetailsView','Separate project defaults from per-user preview preferences. Editor-only dependencies stay in ExtendedAnimationEditor. Gate optional providers on the available modules and surface status through Extended.Status.']
+].map(([id,title,asset,phase,widget,contract])=>({id,title,asset,phase,widget,contract}));
+const meta=id=>screens.find(s=>s.id===id);
+const clips=['Guard_Loop','Sword_Windup','Sword_Strike','Sword_Recover','Evade_Left','Walk_Fwd'];
+const names=['Guard','Windup','Strike','Recover','Evade'],bones=['root','pelvis','spine_01','spine_03','clavicle_r','upperarm_r','lowerarm_r','hand_r','index_01_r','clavicle_l','upperarm_l','lowerarm_l','hand_l','index_01_l','head'];
+const initial={
+ ...assetDefaults(),...simDefaults(),layout:{},entry:0,nextID:100,
+ rowsLayers:[['Locomotion','Speed + phase','Full body','Base'],['Melee action','Action token','Upper body','Override'],['Aim offset','Aim input','Upper body','Additive'],['Grip IK','Grip target','Right arm','Correction'],['Socket lock','Final hand','Right arm','Protect']].map(([name,source,mask,mode],i)=>({id:'L'+i,name,source,mask,mode,weight:[100,100,36,85,100][i],enabled:true})),
+ rowsTime:[['Attack',300],['Ready',500],['Complete',840],['End',1250],['Land',1250]].map(([name,at],i)=>({id:'T'+i,name,at,type:'Trigger',end:Math.min(1600,at+100),enabled:true})),
+ rig:'Atlas',equipment:'Training blade',head:'Atlas A',tint:'Copper',lod:0,missing:false,grip:2,rate:30,root:'Extract travel',scale:'When animated',bakeV:1,
+ states:names.map((name,i)=>({id:i,name,clip:clips[i],speed:1,hold:[0,80,120,90,60][i],loop:i===0,weight:100,mask:['Full body','Upper body','Upper body','Upper body','Full body'][i]})),
+ edges:[[0,1,'Attack','Armed',60],[1,2,'Ready','Alive',80],[2,3,'Complete','Alive',40],[2,4,'Evade','Can move',95],[3,0,'End','Always',10],[4,0,'Land','Always',10]].map(([a,b,event,guard,priority],i)=>({id:i+1,a,b,event,guard,priority,window:i===3?500:0,end:i===3?760:1600,blend:i===3?120:90,ttl:180,policy:'Replace',ease:'Inertial'})),
+ weights:[0,0,20,65,80,90,95,100,0,80,90,95,100,0,50],layers:[100,100,36,85,100],hit:640,window:520,action:'None',layerBase:'Clip player',reference:'Local rest',allow:true,protect:true,
+ goalX:308,goalY:105,blocked:false,frame:'Follow to lock',solver:'Two-bone',iter:6,partner:'Atlas',occupied:false,beat:450,branch:'Continue',lag:120,packet:'Delay',lossAt:450,physics:'Partial',force:35,noSpace:false,face:[36,62,20,45],facial:'Authored',age:16,cloth:'Lightweight',clothLOD:0,pins:4,wind:24,warp:80,
+ actors:5000,visible:60,shadow:8,private:20,cpu:2,gpu:3.6,mem:256,fps:60,error:2,ageLimit:33,forceFault:'None',pageFault:'None',target:'Win64 · DX12',source:'Foundation only',server:true,auto:true
+};
+let D=clone(initial),S=clone(initial),historyBack=[],historyAhead=[],screen=meta(location.hash.slice(1))?.id||'graph',t=640,playing=false,repeat=true,clockRate=1,yaw=0,zoom=1,boneView=false,graphZoom=1,selected=2,edge=-1,rule=3,focus={rig:7,bank:2,parts:0,mask:0,joint:5,ik:0,layers:1,time:0,face:0,physics:0,cloth:0,render:0,scene:1,crowd:0},positions={},drag=null,savedTrace=null,filter='',compileStatus='Ready',lastTime=0,toastTimer,solo=false;
+
+const get=(k,d=D)=>k.split('.').reduce((o,x)=>o[x],d);
+function put(k,v,d=D){const parts=k.split('.'),last=parts.pop();parts.reduce((o,x)=>o[x],d)[last]=v}
+const dirty=()=>JSON.stringify(D)!==JSON.stringify(S);
+function change(fn,before=clone(D)){
+ fn();if(JSON.stringify(before)===JSON.stringify(D))return;
+ historyBack.push(before);if(historyBack.length>80)historyBack.shift();historyAhead=[];compileStatus='Edited'
+}
+function msg(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000)}
+const opt=(a,v)=>a.map(o=>`<option${String(o)===String(v)?' selected':''}>${esc(o)}</option>`).join('');
+const sel=(k,a)=>`<select data-k="${k}" title="${k}">${opt(a,get(k))}</select>`;
+const textField=(k,max=48)=>`<input type="text" aria-label="${k}" autocomplete="off" data-k="${k}" maxlength="${max}" value="${esc(get(k))}">`;
+const check=k=>`<input aria-label="${k}" type="checkbox" data-k="${k}" ${get(k)?'checked':''}>`;
+const num=(k,min=0,max=1600,step=1)=>`<input type="number" aria-label="${k}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${get(k)}">`;
+const range=(k,max=100,min=0,suffix='%',step=1)=>`<div class="row"><input type="range" aria-label="${k}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${get(k)}"><output data-unit="${suffix}">${get(k)}${suffix}</output></div>`;
+const prop=(title,v)=>`<div class="prop"><span>${title}</span><div>${v}</div></div>`;
+const box=(title,body,open=true)=>`<details ${open?'open':''}><summary>${title}</summary><div class="fields">${body}</div></details>`;
+const info=(title,desc='',i=screen)=>`<div class="insHead"><div class="glyph">${icon(i)}</div><div class="grow"><strong>${esc(title)}</strong><small>${desc}</small></div></div>`;
+const pane=(i,title,body,actions='',cls='')=>`<section class="panel ${cls}"><div class="title">${icon(i)}${title}${push}${actions}</div>${body}</section>`;
+const scroll=s=>`<div class="scroll">${s}</div>`;
+const table=(headers,rows,pos=-1,action='pick')=>`<div style="overflow:auto"><table class="list"><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map((r,j)=>`<tr ${action?`data-act="${action}:${j}" tabindex="0"`:''} class="${pos===j?'sel':''}">${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const stat=(name,value,u='',c='')=>`<div class="well"><small>${name}</small><div class="figure ${c}">${value} <small>${u}</small></div></div>`;
+const jump=(id,label=meta(id).title)=>btn('go:'+id,id,label+push+icon('right','s'),'jump');
+const fill=(n,c='var(--mint)')=>`<div class="hbar"><i style="width:${clamp(n,0,100)}%;background:${c}"></i></div>`;
+const ruleID=i=>'TR.'+String(D.edges[i]?.id??i+1).padStart(2,'0');
+const paired=()=>['scene','net'].includes(screen)||screen==='replay'&&savedTrace?.clock===800;
+const duration=()=>paired()?800:1600;
+const active=()=>activeSegment()[3];
+function guard(e,model=D){const D=model;return (e.guard==='Always'||(e.guard==='Armed'?D.equipment!=='Unarmed':e.guard==='Can move'?D.allow:true))}
+function canEvade(model=D){return schedule(model).evade}
+function issues(){
+ let a=[...assetIssues()];if(D.missing)a.push(['rig','RB.007','Required hand_r is unbound','Restore the grip mapping.']);
+ D.edges.forEach((e,i)=>{if(e.window>=e.end)a.push(['rules',ruleID(i),'Empty window on '+e.event,'Move the end after the start.',i]);if(e.a===e.b)a.push(['rules',ruleID(i),'Self transition on '+e.event,'Choose a different destination.',i])});
+ if(D.occupied||D.partner==='No grip')a.push(['scene','SC.002','No compatible receiver','Free the hand and use a grip-capable rig.']);
+ if(D.window>=840)a.push(['time','MP.014','Claim opens after release','Move the start before 840 ms.']);
+ if(D.mem<48)a.push(['profile','QP.103','Required pages exceed residency','Reserve at least 48 MiB for this example.']);
+ D.rowsTime.forEach((r,i)=>{if(r.type==='Window'&&r.at>=r.end)a.push(['time',r.id,'Empty local window','Choose a later end time.',i])});
+ return a
+}
+function diagnostics(){
+ const problems=issues();
+ return [['rig','RB.007','Required hand and socket'],['bank','MB','Take ranges'],['parts','LK','Section mappings'],['rules','TR','Transition window ordering'],['time','MP.014','Claim before release'],['scene','SC.002','Receiver compatibility'],['profile','QP.103','Minimum page residency']].flatMap(([id,key,label])=>{
+ const list=problems.filter(e=>e[0]===id);
+ return list.length?list:[[id,key,label]]
+ })
+}
+
+
+const storageKey='EA.EditorPreview.1';
+Object.assign(paths,{copy:'M8 8h13v13H8z M4 16H3V3h13v1',remove:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',up:'M5 15l7-7 7 7',pen:'M3 21l1-5L17 3l4 4L8 20zM14 6l4 4'});
+const stateAt=(id,m=D)=>m.states.find(s=>s.id===id)||m.states[0];
+const stateIndex=id=>Math.max(0,D.states.findIndex(s=>s.id===id));
+const actionWeight=model=>{const l=model.rowsLayers.find(x=>x.mode==='Override'&&x.enabled);return l?l.weight:0};
+function migrate(raw){
+ const out=Object.assign(clone(initial),raw);
+ out.states.forEach((s,i)=>s.id??=i);
+ out.edges.forEach((e,i)=>e.id??=i+1);
+ if(!raw.rowsRig&&Number.isFinite(raw.grip))out.rowsRig.find(r=>r.id==='RB-08').offset=raw.grip;
+ if(!raw.rowsMask&&raw.weights)out.rowsMask[0].weights=clone(raw.weights);
+ if(!raw.rowsFace&&raw.face)out.rowsFace.forEach((r,i)=>r.weight=raw.face[i]??r.weight);
+ if(!raw.pinMap&&raw.pins!=null&&out.pinMap)out.pinMap=out.pinMap.map((x,i)=>i<raw.pins);
+ if(!raw.rowsLayers&&raw.layers)out.rowsLayers.forEach((r,i)=>r.weight=raw.layers[i]??r.weight);
+ if(!raw.rowsBank)out.rowsBank.forEach(r=>{if(r.root&&raw.root)r.root=raw.root});
+ out.nextID=Math.max(out.nextID,...out.states.map(s=>s.id+1),...out.edges.map(e=>e.id+1));
+ return out
+}
+function rowConfig(id=screen){
+ return ({...assetConfig(),...simConfig(),
+  layers:{key:'rowsLayers',noun:'layer',make:()=>({name:'New layer',mode:'Override',source:'Action token',mask:D.rowsMask[0].name,weight:100,enabled:true})},
+  time:{key:'rowsTime',noun:'cue',make:()=>({name:'New cue',type:'Marker',at:Math.min(1599,Math.round(t)),end:Math.min(1600,Math.round(t)+120),enabled:true})}
+ })[id]
+}
+function rowTools(){
+ const {key,noun}=rowConfig(),rows=D[key],i=focus[screen],row=rows[i];
+ return `<div class="rowTools">${btn('rowAdd','plus','Add '+noun,'outlined','Add '+noun)}${row?btn('rowCopy','copy','','','Duplicate '+noun+' · Ctrl D')+btn('rowRemove','remove','','rose','Remove '+noun+' · Delete')+sep+btn('rowUp','up','','','Move up').replace('<button',i===0?'<button disabled':'<button')+btn('rowDown','down','','','Move down').replace('<button',i===rows.length-1?'<button disabled':'<button'):''}${push}<input id="filter" type="search" placeholder="Filter…" aria-label="Filter rows" value="${esc(filter)}"><small>${rows.length}</small></div><div id="emptyFilter" class="line" hidden>No matching rows ${btn('clearFilter','','Clear filter','outlined')}</div>`
+}
+function editName(){
+ const cfg=rowConfig(),i=focus[screen];
+ return D[cfg.key][i]?`<div class="fields rename">${prop('Name',textField(cfg.key+'.'+i+'.name',36))}</div>`:''
+}
+const unique=(rows,n,skip=-1)=>!rows.some((x,i)=>i!==skip&&x.name.toLowerCase()===n.toLowerCase());
+function nextName(rows,n){
+ let val=n,idx=2;while(!unique(rows,val))val=n+' '+idx++;return val
+}
+function refs(key,name){
+ const list=key==='rowsMask'?[...D.states,...D.rowsLayers]:key==='rowsBank'?D.states:[];
+ const k=key==='rowsMask'?'mask':'clip';
+ return list.filter(r=>r[k]===name).map(r=>({r,k}))
+}
+function updatedField(k,v){
+ const [key,j,field]=k.split('.'),old=get(k);
+ if(typeof v==='string'&&field==='name'){
+  v=v.trim();
+  if(!v||(key!=='rowsTime'&&!unique(D[key],v,+j))){msg('Use a nonempty, unique name. The original is unchanged.');return}
+  for(const {r,k:p} of refs(key,old))r[p]=v
+ }
+ if(key==='edges'&&['a','b','event'].includes(field)){
+  let e={...D.edges[j],[field]:v};
+  if(e.a===e.b||D.edges.some((o,i)=>i!==+j&&o.a===e.a&&o.b===e.b&&o.event===e.event)){msg('Choose different states or a different trigger.');return}
+ }
+ put(k,v)
+}
+function beginRemove(title,body,action='removeConfirmed'){
+ dialog('Remove '+esc(title),`<p>${body}</p><p>Undo restores this change.</p><div class="row">${push}${btn('close','','Cancel')}${btn(action,'remove','Remove','outlined rose')}</div>`,'','remove')
+}
+function rowCommand(a){
+ const cfg=rowConfig();if(!cfg)return false;
+ const {key,noun,make,canRemove}=cfg,rows=D[key],i=focus[screen],row=rows[i];
+ if(a==='rowRemove'&&row){
+  const msgText=canRemove?.(row)||(rows.length===1&&['rowsBank','rowsMask'].includes(key)?'Keep one '+noun+' to provide a replacement for linked states.':'');
+  if(msgText){msg(msgText);return true}
+  const users=refs(key,row.name),choices=rows.filter(r=>r!==row).map(r=>r.name);
+  beginRemove(row.name,users.length?`${users.length} linked state or layer references need a replacement.</p><p>Reassign to <select id="replaceWith">${opt(choices,choices[0])}</select>`:'Remove this '+noun+' from the local draft?','rowConfirm');return true
+ }
+ if(!['rowAdd','rowCopy','rowConfirm','rowUp','rowDown'].includes(a))return false;
+ let added=false;
+ change(()=>{
+  if(a==='rowAdd'||a==='rowCopy'){
+   const fresh=a==='rowAdd'?make():clone(row);
+   fresh.id='r'+D.nextID++;if(a==='rowCopy')fresh.required=false;
+   fresh.name=nextName(rows,a==='rowCopy'?row.name.slice(0,26)+' copy':fresh.name);
+   rows.push(fresh);focus[screen]=rows.length-1;added=true
+  }else if(a==='rowConfirm'){
+   for(const {r,k} of refs(key,row.name))r[k]=$('replaceWith').value;
+   rows.splice(i,1);focus[screen]=Math.max(0,Math.min(i,rows.length-1));$('modal').close()
+  }else{
+   const j=i+(a==='rowUp'?-1:1);if(j>=0&&j<rows.length){[rows[i],rows[j]]=[rows[j],rows[i]];focus[screen]=j}
+  }
+ });
+ filter='';render();reveal(added);
+ return true
+}
+function reveal(rename){
+ const el=qa('#work tr.sel')[0];if(el)el.scrollIntoView({block:'nearest',inline:'nearest'});
+ const pane=$('ins').querySelector('.scroll');if(pane)pane.scrollTop=0;
+ if(rename){const field=document.querySelector('#ins input[data-k$=".name"]');if(field){field.focus();field.select()}}
+}
+function stateSelect(k){
+ return `<select data-k="${k}" aria-label="${k}">${D.states.map(s=>`<option value="${s.id}" ${get(k)===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+}
+function stCommand(a){
+ const isRule=screen==='rules'||edge>=0,j=screen==='rules'?rule:edge,s=D.states[selected],e=D.edges[j];
+ if(a==='cueRule'&&e){
+  change(()=>{focus.time=D.rowsTime.push({id:'r'+D.nextID++,name:e.event,type:'Trigger',at:Math.min(1599,Math.round(t)),end:Math.min(1600,Math.round(t)+100),enabled:true})-1});
+  go('time');reveal(false);msg('Added '+e.event+' at the playhead. Undo removes the cue.');return true
+ }
+ if(a==='addState'||a==='copyState'){
+  change(()=>{
+   const n=a==='copyState'?clone(s):{...initial.states[0],loop:false,mask:D.rowsMask[0].name,clip:D.rowsBank[0].name};
+   n.id=D.nextID++;n.name=nextName(D.states,a==='copyState'?s.name.slice(0,25)+' copy':'New state');
+   selected=D.states.push(n)-1;edge=-1
+  });graphZoom=1;pan=[0,0];render();reveal(true);return true
+ }
+ if(a==='removeChoice'){
+  if(isRule&&e)beginRemove(ruleID(j),`Remove ${esc(e.event)} from ${esc(stateAt(e.a).name)} to ${esc(stateAt(e.b).name)}?`);
+  else if(!isRule){
+   if(D.states.length===1){msg('The program needs an entry state. Add another state first.');return true}
+   const count=D.edges.filter(r=>r.a===s.id||r.b===s.id).length;
+   beginRemove(s.name,`This also removes ${count} connected transition${count===1?'':'s'}.`+(s.id===D.entry?' The first remaining state becomes the entry.':''))
+  }
+  return true
+ }
+ if(a==='removeConfirmed'){
+  change(()=>{
+   if(isRule){D.edges.splice(j,1)}
+   else{D.states.splice(selected,1);D.edges=D.edges.filter(r=>r.a!==s.id&&r.b!==s.id);
+    if(s.id===D.entry)D.entry=D.states[0].id;delete positions[s.id];selected=stateIndex(D.entry)}
+   edge=-1;rule=0
+  });$('modal').close();render();return true
+ }
+ if(a==='makeEntry'){change(()=>D.entry=s.id);render();return true}
+ if(a==='copyRule'&&e){transitionDialog(e);return true}
+ return false
+}
+function conditionFailure(e,id,start,at,m=D){
+ if(e.a!==id)return 'Inactive';
+ if(!guard(e,m))return e.guard+' failed';
+ const n=stateAt(id,m),ms=at*n.speed;
+ if(at-start<n.hold)return 'Min hold';
+ if(ms<e.window)return 'Too early';
+ if(ms>=e.end)return 'Expired';
+ return ''
+}
+function schedule(m=D){
+ let id=m.entry,start=0,evade=false,stop=false,hit=false;
+ const spans=[],results=new Map();
+ const inputs=m.rowsTime.filter(c=>c.enabled&&c.type==='Trigger').map(c=>({...c}));
+ if(['Hit','Evade'].includes(m.action))inputs.push({name:m.action,at:m.hit,injected:true});
+ inputs.sort((a,b)=>a.at-b.at||Number(!!b.injected)-Number(!!a.injected));
+ for(const cue of inputs){
+  if(stop)break;
+  const n=stateAt(id,m);
+  const eligible=m.edges.filter(e=>e.event===cue.name&&!conditionFailure(e,id,start,cue.at,m)).sort((a,b)=>b.priority-a.priority||a.id-b.id);
+  const edge=eligible[0];if(cue.id)results.set(cue.id,edge?'→ '+stateAt(edge.b,m).name:'No match');
+  const hard=cue.injected&&cue.name==='Hit';
+  if(!edge&&!hard)continue;
+  if(cue.at>start)spans.push([start,cue.at,n.name,id]);
+  start=cue.at;id=edge?.b??-1;
+  if(cue.injected){evade=cue.name==='Evade';hit=hard;stop=hard&&!edge}
+ }
+ spans.push([start,1600,id===-1?'Hit reaction':stateAt(id,m).name,id===-1?null:id]);
+ return {spans,results,evade,hit}
+}
+function activeSegment(){
+ const a=schedule().spans;
+ return a.find(r=>r[0]<=t&&t<r[1])||a.at(-1)
+}
+
+
+function chrome(){
+ const m=meta(screen),bad=issues();
+ $('head').innerHTML=`<div class="row brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#59e0c5" d="M1 27L14 4h6L7 27zm10 0 10-18 10 18h-7l-3-6-4 6z"/></svg><span>Extended Animation</span></div>${sep}
+ ${btn('assets','folder',`<span class="cut"><span class="muteLabel">Draft · </span>${esc(libraryName())} <span class="hideM muted">/ ${m.asset}</span>${dirty()?' *':''}</span>`+icon('down','s'),'asset','Draft library and linked assets')}
+ ${push}${btn('screens','grid','Screens <kbd>Ctrl K</kbd>','screenBtn','Browse all 20 editor screens')}
+ ${btn('guide','guide','Slate<span class="ren">guide</span>','outlined','Slate implementation guide')}`;
+ $('bar').innerHTML=btn('save','save','<span class="ren">Save</span>','','Save the prototype draft in this browser · Ctrl S')+btn('undo','undo','','','Undo · Ctrl Z')+btn('redo','redo','','','Redo · Ctrl Y')+sep+btn('compile',bad.length?'bolt':'check','Compile','','Validate the sample draft · Ctrl Enter')+btn('diff','compare','<span class="hideS">Diff</span>','','Compare with last saved draft')+sep+btn('go:valid','valid',bad.length?`${bad.length} errors`:'Validation','hideS '+(bad.length?'rose':''))+push+`<span class="muted hideM" style="font-size:12px">Preview rig</span>`+btn('rigs','rig',D.rig+icon('down','s'),'outlined','Change preview rig and equipment')+sep+btn('capture','replay','<span class="hideM">Capture</span>','','Pin the current preview as a replay')+btn('play',playing?'pause':'play',playing?'Pause':'Play','primary','Play or pause · Space');
+ if(['settings','valid','profile','crowd'].includes(screen)){
+   $('bar').querySelector('[data-act=play]').disabled=true;$('bar').querySelector('[data-act=capture]').disabled=true
+ }
+ if(!['graph','rules','time','scene','net','replay','layers','mask'].includes(screen))$('bar').querySelector('[data-act=capture]').hidden=true;
+ $('bar').querySelector('[data-act=undo]').disabled=!historyBack.length;
+ $('bar').querySelector('[data-act=redo]').disabled=!historyAhead.length;
+ $('bar').querySelector('[data-act=compile] svg').classList.add(bad.length?'rose':'mint');
+ $('nav').innerHTML=sections.map(([n,ids])=>`<div class="cap">${n}</div>`+ids.split(' ').map(id=>btn('go:'+id,id,`<span class="navname">${meta(id).title}</span>`,screen===id?'active':'',meta(id).title)).join('')).join('');
+ $('foot').innerHTML=btn('go:valid',bad.length?'bolt':'check',bad.length?bad.length+' errors':compileStatus==='Edited'?'Compile changes':compileStatus==='Compiled'?'Draft compiled':'Ready',bad.length?'rose':compileStatus==='Edited'?'gold':'mint')+sep+`<span class="cut onlyWide">${m.asset} &nbsp; / &nbsp; ${m.title}</span>${push}<span class="inline"><i class="dot gold"></i> Prototype · Sample data</span>`+sep+btn('guide','guide','P'+m.phase+' · Screen guide','inline','Review this screen and its Slate controls');
+}
+function preview(mode='combat',label='Preview'){
+ return pane('eye',label,`<div class="stage"><canvas id="actor" aria-label="Animated reference figure. Drag to orbit and scroll to zoom."></canvas>
+ <div class="overlay top vtag"><span class="dot mint"></span>${mode==='pair'?'Two roles':D.rig} <span style="opacity:.55">/</span> LOD ${D.lod}</div>
+ <svg viewBox="0 0 52 50" class="axis"><g stroke-width="1.6"><path stroke="#7ebaff" d="M22 31V10"/><path stroke="#ff8887" d="M22 31l20 7"/><path stroke="#7fe4a7" d="M22 31L7 38"/></g><g font-family="Consolas" font-size="10"><text fill="#7ebaff" x="19" y="9">Z</text><text fill="#ff8887" x="42" y="43">X</text><text fill="#7fe4a7" x="1" y="43">Y</text></g></svg>
+ <div class="overlay bottom vtag">${btn('turn:-20','undo','','','Orbit left')}${btn('turn:20','redo','','','Orbit right')}${btn('home','fit','','','Reset camera')}</div></div>`,
+ btn('bones','bone','',boneView?'active':'','Toggle bones · B')+btn('solo','fit','',solo?'active':'','Toggle large preview · F')).replace('id="actor"','id="actor" data-mode="'+mode+'"');
+}
+function paint(){
+ let c=$('actor');if(!c)return;const mode=c.dataset.mode;
+ let weight=mode==='face'?(D.rowsFace[focus.face]?.weight||0)/100:mode==='mask'?(D.rowsMask[focus.mask]?.weights[focus.joint]||0)/100:mode==='cloth'?D.wind/50:mode==='parts'?D.rowsParts[focus.parts]?.attachment==='clavicle_r'?.3:1:mode==='ik'?D.warp/100:actionWeight(D)*stateAt(active()).weight/10000;
+ if(mode==='combat'&&['Hit','Evade'].includes(D.action)&&t>=D.hit&&(D.action==='Hit'||canEvade()))weight*=.17;
+ drawActor(c,{time:simTime(mode,t/duration()),yaw,zoom,bones:boneView,mode,weight,tint:assetTint(),rig:D.rig,partner:D.partner});
+}
+let pan=[0,0];
+const basePos=[[290,58],[108,201],[300,201],[492,201],[300,344],[108,344],[492,344]];
+function autoPos(i){return basePos[i]||[108+((i-7)%3)*192,461+Math.floor((i-7)/3)*117]}
+function graphBody(){
+ const pos=Object.fromEntries(D.states.map((s,i)=>[s.id,positions[s.id]||autoPos(i)])),cur=active(),color=['#54d7bb','#81adff','#59ddc2','#b6a0f8','#fdb968'];
+ const height=Math.max(402,...Object.values(pos).map(p=>p[1]+58)),width=Math.max(600,...Object.values(pos).map(p=>p[0]+85));
+ const wires=D.edges.map((e,i)=>{
+  const [x,y]=pos[e.a],[u,v]=pos[e.b],on=i===edge,lit=e.b===cur&&guard(e),c=on?'#ffbe66':lit?'#58d7bb':'#788493';
+  let path='',cx=(x+u)/2,cy=(y+v)/2;
+  const parallel=D.edges.filter(o=>(o.a===e.a&&o.b===e.b)||(o.a===e.b&&o.b===e.a)),rank=parallel.indexOf(e);
+  const wrap=e.a===4&&e.b===0&&rank===0;
+  if(rank>0){
+   const r=rank*35,dx=u-x,dy=v-y;
+   if(Math.abs(dx)>Math.abs(dy)){cy+=r;path=`M${x} ${y+35} Q${cx} ${cy+r+35} ${u} ${v+35}`;cy+=35}
+   else{cx+=r;path=`M${x+76} ${y} Q${cx+r+76} ${cy} ${u+76} ${v}`;cx+=76}
+  }
+  else if(wrap){path=`M${x+77} ${y} H579 V${v} H${u+77}`;cx=579;cy=y-49}
+  else if(Math.abs(y-v)<80){let d=Math.sign(u-x)||1;path=`M${x+d*77} ${y} L${u-d*77} ${v}`}
+  else {let d=Math.sign(v-y);path=`M${x} ${y+d*35} C${x} ${cy+15*d} ${u} ${cy-15*d} ${u} ${v-d*36}`}
+  return `<g class="edge" tabindex="0" data-act="edge:${i}" aria-label="${esc(stateAt(e.a).name)} to ${esc(stateAt(e.b).name)}"><title>${esc(stateAt(e.a).name)} → ${esc(stateAt(e.b).name)} · ${esc(e.event)}</title>
+    <path d="${path}" fill="none" stroke="transparent" stroke-width="18"/><path d="${path}" class="wire" fill="none" stroke="${c}" stroke-width="${on||lit?2.3:1.8}" marker-end="url(#${on?'gold':lit?'green':'arr'})"/>
+    <g transform="translate(${cx} ${cy})"><circle class="plug" r="10" stroke="${c}" fill="#282e36"/>
+    <path d="M-3 -4L2 0-3 4" fill="none" stroke="${c}" stroke-width="1.8" transform="rotate(${wrap?-90:Math.abs(v-y)<80?(u>x?0:180):v>y?90:-90})"/>
+    ${[1,4,5].includes(e.id)||e.id>6?`<text x="15" y="4" fill="${on?'#ffbe66':'#bbc5d0'}" stroke="#16181c" stroke-width="5" paint-order="stroke" font-size="12">${esc(e.event)}</text>`:''}</g></g>`
+ }).join('');
+ const nodes=D.states.map((s,i)=>{
+ const [x,y]=pos[s.id],sel=selected===i&&edge<0,lit=s.id===cur,c=sel?'#54dec0':lit?'#4da593':'#515965';
+ return `<g transform="translate(${x-76} ${y-35})" class="node" data-node="${i}" tabindex="0" data-act="node:${i}" aria-label="${esc(s.name)}"><title>${esc(s.name)} · ${esc(s.clip)}</title>
+ <rect class="frame" width="152" height="70" rx="6" fill="${sel?'#243633':'#292e36'}" stroke="${c}" stroke-width="${sel?2.3:1.2}"/>
+ <path d="M0 34H152" stroke="${c}" opacity=".5"/>
+ <g transform="translate(10 8) scale(.7)" fill="none" stroke="${color[i%color.length]}" stroke-linejoin="round" stroke-width="2"><path d="${paths[['loop','clock','bolt','replay','move'][i%5]]}"/></g>
+ <text x="34" y="22" fill="#f5f7fb" font-size="15" font-weight="600">${esc(shortName(s.name,12))}</text>
+ ${lit?'<circle cx="137" cy="17" fill="#56e5c5" r="4"/>':''}
+ <g fill="#b4bfce" font-size="12"><path d="M13 46l7 5-7 5z" fill="${color[i%color.length]}"/><text x="29" y="56">${esc(shortName(s.clip,17))}</text></g>
+ ${lit?`<rect x="4" y="67" width="144" height="3" rx="1.5" fill="#3e5754"/><rect id="progress" x="4" y="67" width="74" height="3" rx="1.5" fill="#53dec1"/>`:''}</g>`}).join('');
+ const [gx,gy]=pos[D.entry];
+ return `<svg viewBox="${pan[0]+width/2-width/2/graphZoom} ${pan[1]+height/2-height/2/graphZoom} ${width/graphZoom} ${height/graphZoom}" id="nodeGraph" class="graph" aria-label="Combat state graph">
+ <defs>${['arr','green','gold'].map((id,i)=>`<marker id="${id}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="${['#788493','#58d7bb','#ffbe66'][i]}"/></marker>`).join('')}</defs>
+ <path d="M117 58 L${gx-78} ${gy}" stroke="#72808c" stroke-width="1.8" marker-end="url(#arr)"/>
+ <rect x="39" y="44" width="80" height="28" rx="14" fill="#293e3b" stroke="#46776a"/><text x="79" y="63" font-size="13" text-anchor="middle" fill="#7ce7cc">Entry</text>
+ ${wires}${nodes}</svg>
+ <div class="graphTools">${btn('gz:-1','minus','','','Zoom out')}<small>${Math.round(graphZoom*100)}%</small>${btn('gz:1','plus','','','Zoom in')}${btn('fitGraph','fit','','','Fit graph · keep positions')}${btn('arrange','grid','','','Arrange nodes · undoable')}</div>`
+}
+function itemTools(isRule){
+ return '<div class="itemTools">'+(!isRule&&D.states[selected].id!==D.entry?btn('makeEntry','flag','Set entry'):'')+push+btn(isRule?'copyRule':'copyState','copy','Duplicate','','Duplicate selection · Ctrl D')+btn('removeChoice','remove','','rose','Remove selection · Delete')+'</div>'
+}
+function shortName(s,n){return s.length<=n?s:s.slice(0,n-1)+'…'}
+function triggerField(k){
+ return textField(k,28).replace('<input','<input list="eventsList"')+'<datalist id="eventsList">'+opt([...new Set(['Attack','Ready','Complete','Evade','End','Land','Hit',...D.rowsTime.map(r=>r.name)])],'')+'</datalist>'
+}
+function graph(){
+ return `<section class="panel"><div class="title tabs">${btn('go:graph','graph','State graph','tab on')}${btn('go:rules','table','Rules','tab')}${push}${btn('addState','plus','State','mint','Add state')}${btn('transition','plus','Transition','','Add transition')}</div><div class="board" id="board">${graphBody()}</div></section>`
+}
+function edgeDetails(i){
+ const e=D.edges[i],k='edges.'+i+'.';
+ if(!e)return info('No rules','Add a transition to begin.')+btn('transition','plus','New rule','jump mint')+jump('graph');
+ return info(stateAt(e.a).name+' → '+stateAt(e.b).name,'Transition · '+ruleID(i),'graph')+itemTools(true)+box('Conditions',prop('From',stateSelect(k+'a'))+prop('To',stateSelect(k+'b'))+prop('Trigger',triggerField(k+'event'))+prop('Guard',sel(k+'guard',['Armed','Alive','Can move','Always']))+prop('Priority',num(k+'priority',0,100))+prop('Input life · ms',num(k+'ttl')))+box('Timing · source ms',prop('Open',num(k+'window'))+prop('Close',num(k+'end'))+note(e.window>=e.end?'<span class="rose">End must follow start.</span>':'Half-open interval. The end is excluded.'))+box('Interruption',prop('Policy',sel(k+'policy',['Replace','Overlay','Queue','Suspend','Force-stop']))+prop('Curve',sel(k+'ease',['Inertial','Linear','Smooth step']))+prop('Blend · ms',num(k+'blend')))+box('Preview input',btn('cueRule','plus','Add trigger at playhead','jump mint')+prop('Can move',check('allow'))+prop('Guard',guard(e)?pill('Passed'):pill('Failed','rose'))+prop('Channel',esc(stateAt(e.b).mask))+note('Blend and input lifetime use world time. Retire the outgoing token before firing surviving markers.'))
+}
+function stateDetails(){
+ if(edge>=0)return edgeDetails(edge);
+ const s=D.states[selected],k='states.'+selected+'.';
+ return info(s.name,s.id===D.entry?'Entry state':'State · '+s.id,'bolt')+itemTools(false)+
+ box('Motion',prop('Name',textField(k+'name',28))+prop('Source clip',sel(k+'clip',D.rowsBank.map(r=>r.name)))+prop('Play rate',num(k+'speed',.1,3,.05))+prop('Loop',check(k+'loop'))+prop('Min hold · ms',num(k+'hold')))+
+ box('Layer blending',prop('Joint mask',sel(k+'mask',D.rowsMask.map(r=>r.name)))+prop('Weight',range(k+'weight'))+prop('Base pose',esc(D.rowsLayers.find(r=>r.mode==='Base'&&r.enabled)?.name||'Rest pose'))+jump('mask','Edit joint mask')+jump('bank','Edit source take'))+
+ box('Outgoing transitions',D.edges.map((e,i)=>e.a===s.id?btn('edge:'+i,'arrow',`<b>${esc(stateAt(e.b).name)}</b>${push}${pill(esc(e.event),'muted')}`,'jump'):'').join('')+btn('transition','plus','Add transition','jump mint'))+
+ box('Live evaluation',prop('State',`<span id="activeState" class="mint">${esc(activeSegment()[2])}</span>`)+prop('Play token',mono('A17 · g04'))+prop('Sample row',`<span id="sample">${Math.floor(t*.03)}</span>`)+prop('Pose plan','Shared + private')+jump('replay','Inspect trace'))
+}
+function rules(){
+ let phrase=filter.toLowerCase(),rows=D.edges.map((e,i)=>[mono(ruleID(i)),`<b>${esc(stateAt(e.a).name)} → ${esc(stateAt(e.b).name)}</b><small>${esc(e.event)} · ${esc(stateAt(e.b).mask)}</small>`,e.guard,e.priority,`${e.window} – ${e.end}`,e.policy,`<span id="result${i}"></span>`]);
+ return pane('table','Transition rules',line(`<input id="filter" placeholder="Find rule or limb" aria-label="Find rule or limb" value="${esc(filter)}">${push}Combat · ${rows.length} rules`)+scroll(table(['ID','Transition','Guard','Priority','Window · ms','Policy','Trace'],rows,rule,'rule')+`<div class="pad">${note('This preview tests each outgoing trigger at the scrub time. Compare priorities among rules with the same trigger. Choose Action timeline to add the triggers that drive playback.')}</div>`),btn('go:graph','graph','Graph')+btn('transition','plus','New rule','outlined'))
+}
+function ruleTrace(){
+ const [start,,,id]=activeSegment(),wins=new Map();
+ const results=D.edges.map(e=>conditionFailure(e,id,start,t));
+ D.edges.forEach((e,i)=>{
+  if(results[i])return;
+  const prior=wins.get(e.event);
+  if(!prior||prior.priority<e.priority||prior.priority===e.priority&&prior.id>e.id)wins.set(e.event,e)
+ });
+ D.edges.forEach((e,i)=>{const el=$('result'+i);if(!el)return;const reason=results[i]||(wins.get(e.event)===e?'Winner':'Lower rank');el.innerHTML=pill(reason,reason==='Winner'?'mint':reason==='Inactive'?'muted':'gold')})
+}
+
+
+const colors=['#57d6bd','#79a8ff','#be9af7','#ffbd64','#f18e9b'];
+function tracks(model=screen==='replay'&&savedTrace?savedTrace.draft:D){
+ const D=model;
+ if(paired()){
+  const sample=screen==='replay'?savedTrace.draft:D,beat=sample.beat;
+  return [['Scene',[[0,110,'Approach'],[110,beat,'Reach'],[beat,670,'Hold'],[670,800,'Release']]],['Giver',[[0,beat,'Offer'],[beat,800,'Withdraw']]],['Receiver',[[70,beat,'Align'],[beat,790,'Receive']]],['Transfer',[[beat,0,'Grab']]],screen==='net'?['Observer',[[0,D.lag,'Delay'],[D.lag,800,'Baseline']]]:['Contact',[[beat-120,beat+70,'Both hands']]]]
+ }
+ if(screen==='face')return [['Body',[[0,1600,'Breathing']]],['Speech',[[80,620,'AA'],[620,1170,'OH'],[1180,1520,'EE']]],['Gaze',[[320,980,'Look at focus']]],['Cue',[[220,0,'Line 12'],[1280,0,'Release']]],['Blink',[[720,830,'Lids']]]];
+ if(screen==='physics')return [['Motion',[[0,400,'Locomotion'],[1100,1600,'Get up']]],['Root',[[0,400,'Mover'],[400,1100,'Simulation'],[1100,1600,D.noSpace?'Hold':'Mover']]],['Drive',[[410,960,'Spine + arms']]],['Impact',[[400,0,'Impulse'],[1100,0,'Sweep']]],['Recovery',[[1100,1600,D.noSpace?'Retry':'Blend']]]];
+ if(screen==='bank')return assetBankTracks();
+ const plan=schedule(D),interrupt=plan.hit||plan.evade;
+ const cues=D.rowsTime.flatMap((r,i)=>r.enabled?[[r.at,r.type==='Window'?r.end:0,esc(r.name),null,'cue'+i]]:[]);
+ // Stack simultaneous trigger labels in one selectable marker. Individual times remain editable in the list.
+ for(let j=cues.length-1;j>0;j--){
+  const twin=cues.findIndex(x=>x[0]===cues[j][0]&&!x[1]&&!cues[j][1]);
+  if(twin!==-1&&twin!==j){cues[twin][2]+=' / '+cues[j][2];cues[twin][4]=null;cues.splice(j,1)}
+ }
+ return [['Locomotion',[[0,1600,D.layerBase==='Clip player'?'Forward loop':D.layerBase]]],['Combat',plan.spans.map(([a,b,s,n])=>[a,b,esc(s),n])],['Claims',[[300,500,'Arm'],[D.window,840,'Upper body',null,screen==='replay'?null:'window'],[840,1130,'Release']]],['Markers',[[640,0,interrupt&&D.hit<=640?'Suppressed':'Impact'],[1080,0,'Clear']]],screen==='time'?['Local cues',cues]:['Contacts',[[155,420,'Foot L'],[540,800,'Grip'],[930,1210,'Foot R']]]]
+}
+function timeline(){
+ const d=duration(),fmt=n=>100*n/d+'%';
+ return `<section class="dock timeline"><div class="title">${icon('time')}<span>Timeline</span><small class="muted noPhone" style="font-weight:400" title="The take plays sample inputs and editable cue triggers.">· Preview take</small>${sep}
+ ${btn('reset','back','','','Return to start')}${btn('prev','leftStep','','','Previous sample')}${btn('play',playing?'pause':'play','','mint','Play or pause')}${btn('next','step','','','Next sample')}${btn('loop','loop','',repeat?'active':'','Loop playback')}
+ <span class="timebox" id="timeRead"></span><small class="noPhone">/ ${d} ms</small>${push}
+ ${btn('speed','clock',clockRate+'×','','Change playback speed')}${btn('go:time','fit','','','Open action timeline')}</div>
+ <div class="lanes"><div class="ruler"><div class="lname">World · ms</div><div class="rail">${Array.from({length:8},(_,i)=>`<span class="tick" style="left:${i*12.5}%">${i*d/8}</span>`).join('')}</div></div>
+ ${tracks().map(([name,segments],i)=>`<div class="track"><div class="lname"><i style="background:${colors[i]}"></i>${name}</div><div class="rail">${segments.filter(([a,b])=>!b||b>a).map(([a,b,s,n,k])=>`<span class="${b?'block':'mark'}${n!=null&&n===D.states[selected].id&&i===1?' selected':''} ${k?'editbar':''}" ${k?'data-slide="'+k+'"':''} ${n!=null?'data-state="'+n+'"':''} title="${s} · ${a}${b?'–'+b:''} ms${k?' · Drag to move':''}" style="left:${fmt(a)};${b?'width:calc('+fmt(b-a)+' - 2px);':''}color:${colors[i]}">${s}</span>`).join('')}</div></div>`).join('')}
+ <div class="cursorBox"><i id="cursor" class="cursor"></i></div></div></section>`
+}
+paths.leftStep='M18 5l-9 7 9 7zM5 5v14';
+function updateTime(){
+ t=clamp(t,0,duration());const idx=active();
+ const set=(id,v)=>{if($(id))$(id).textContent=v};
+ if($('cursor'))$('cursor').style.left=t/duration()*100+'%';
+ set('timeRead',Math.round(t)+' ms');set('sourceNow',Math.round(t*stateAt(idx).speed)+' ms');
+ set('activeState',activeSegment()[2]);set('sample',Math.floor(t*D.rate/1000));set('phaseNow',Math.round(t/duration()*100)+'%');
+ if($('board')&&$('board').dataset.state!==String(idx)&&!drag?.nodeMove){$('board').innerHTML=graphBody();$('board').dataset.state=idx}
+ if($('progress')){const [start,end]=activeSegment();$('progress').setAttribute('width',144*clamp((t-start)/(end-start),0,1))}
+ if(screen==='rules')ruleTrace();
+ if($('scrub'))$('scrub').value=t;
+ if($('now'))$('now').value=Math.round(t);
+ if($('sceneTime'))sceneUpdate();
+ if($('sceneCursor'))$('sceneCursor').setAttribute('x',t/800*450+15);
+ paint()
+}
+function playButtons(){
+ for(const el of qa('[data-act=play]'))el.innerHTML=icon(playing?'pause':'play')+(el.classList.contains('primary')?(playing?'Pause':'Play'):'')
+}
+function tick(now){
+ if(playing&&now-lastTime>25){t+=Math.min(now-lastTime,100)*clockRate;lastTime=now;if(t>=duration()){if(repeat)t%=duration();else{playing=false;t=duration();playButtons()}}updateTime()}
+ requestAnimationFrame(tick)
+}
+function go(id){
+ if(!meta(id))return;const old=duration();screen=id;if(old!==duration())t=t/old*duration();
+ playing=false;solo=false;filter='';if($('modal').open)$('modal').close();if(location.hash!=='#'+id)location.hash=id;
+ if(innerWidth<=820)window.scrollTo(0,0);render(true)
+}
+const splits={};
+function fitSplit(){
+ const el=$('viewbox'),s=$('splitter');
+ if(s&&el&&el.children.length>=2){s.style.left=(el.firstElementChild.offsetWidth-3)+'px'}
+}
+function render(reset=false){
+ positions=D.layout;selected=clamp(selected,0,D.states.length-1);
+ for(const key of Object.keys(focus)){const cfg=rowConfig(key);if(cfg)focus[key]=clamp(focus[key],0,Math.max(0,D[cfg.key].length-1))}
+ if(edge>=D.edges.length)edge=-1;if(rule>=D.edges.length)rule=0;
+ const left=$('nav').scrollTop,top=reset?0:$('ins').querySelector('.scroll')?.scrollTop||0;
+ const ci=reset?[]:qa('#work .scroll').map(el=>el.scrollTop);
+ const closed=reset?[]:qa('#ins details:not([open]) summary').map(el=>el.textContent);
+ chrome();let v;
+ if(screen==='graph')v={body:preview()+graph(),ins:stateDetails()};
+ else if(screen==='rules')v={body:rules(),ins:edgeDetails(rule),layout:'full'};
+ else v=other();
+ const withTime=v.time!==false;
+ $('work').className='workspace'+(withTime?'':' large');
+ $('work').innerHTML=`<div id="viewbox" class="view ${solo||v.layout==='full'?'full':v.layout||''}">${v.body}</div>`+(withTime?timeline():'');
+ if(!solo&&v.layout!=='full'&&innerWidth>640){
+   const el=$('viewbox');if(splits[screen])el.style.gridTemplateColumns=splits[screen]+'% 1fr';
+   el.insertAdjacentHTML('beforeend','<div id="splitter" title="Drag to resize preview"></div>');fitSplit()
+ }
+ if(solo){const children=qa('.view>.panel');children.slice(1).forEach(el=>el.remove())}
+ $('ins').innerHTML=`<div class="title">${icon('detail')}Details${push}${btn('guide','info','','','Slate implementation notes')}</div>`+scroll(v.ins);
+ qa('#ins details').forEach(el=>{if(closed.includes(el.querySelector('summary').textContent))el.open=false});
+ $('ins').querySelector('.scroll').scrollTop=top;qa('#work .scroll').forEach((el,i)=>el.scrollTop=ci[i]||0);$('nav').scrollTop=left;
+ if(reset&&innerWidth>820)$('nav').querySelector('.active')?.scrollIntoView({block:'nearest'});
+ if($('filter'))filterRows();
+ if(innerWidth<=820)$('work').insertAdjacentHTML('afterbegin','<div class="mobileQuick">'+btn('jumpDetails','detail','Edit details','outlined')+btn('screens','grid','Screens')+'</div>');
+ updateTime()
+}
+function filterRows(){
+ const rows=qa('#work tbody tr');
+ for(const r of rows)r.hidden=!r.textContent.toLowerCase().includes(filter.toLowerCase());
+ if($('emptyFilter'))$('emptyFilter').hidden=!filter||rows.some(r=>!r.hidden)
+}
+function svgPoint(svg,e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())}
+let suppress=false;
+document.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ const lane=e.target.closest('.rail'),node=e.target.closest('[data-node]');
+ if(lane){playing=false;playButtons();const rect=lane.getBoundingClientRect();drag={lane:rect,startX:e.clientX,slide:e.target.dataset.slide,base:clone(D),state:e.target.dataset.state};pointer(e)}
+ else if(e.target.id==='actor')drag={orbit:true,x:e.clientX,y:e.clientY,yaw,zoom};
+ else if(node){const i=+node.dataset.node;drag={nodeMove:true,node:i,origin:svgPoint($('nodeGraph'),e),old:positions[D.states[i].id]||autoPos(i),base:clone(D),moved:false}}
+ else if(e.target.id==='nodeGraph'){drag={pan:true,origin:svgPoint($('nodeGraph'),e),old:pan,scale:$('nodeGraph').getScreenCTM().a,x:e.clientX,y:e.clientY}}
+ else if(e.target.closest('[data-goal]')){drag={goal:true,base:clone(D)};pointer(e)}
+ else if(e.target.id==='splitter'){drag={split:true};e.preventDefault()}
+});
+function pointer(e){
+ if(!drag)return;
+ if(drag.orbit){yaw=drag.yaw+(e.clientX-drag.x)*.7;zoom=clamp(drag.zoom-(e.clientY-drag.y)*.004,.6,2.4);paint()}
+ if(drag.pan){pan=[drag.old[0]-(e.clientX-drag.x)/drag.scale,drag.old[1]-(e.clientY-drag.y)/drag.scale];$('board').innerHTML=graphBody()}
+ if(drag.lane){t=clamp(Math.round((e.clientX-drag.lane.left)/drag.lane.width*duration()),0,duration());if(drag.slide?.startsWith('cue')){
+ const i=+drag.slide.slice(3),r=D.rowsTime[i],before=drag.base.rowsTime[i],delta=Math.round((e.clientX-drag.startX)*duration()/drag.lane.width/10)*10;
+ focus.time=i;const span=before.type==='Window'?Math.max(1,before.end-before.at):0;
+ r.at=clamp(before.at+delta,0,Math.min(1599,1600-span));if(span)r.end=r.at+span;t=r.at;
+ document.querySelector('[data-slide="'+drag.slide+'"]').style.left=t/16+'%'
+ }else if(drag.slide&&Math.abs(e.clientX-drag.startX)>2){
+  t=clamp(Math.round((drag.base.window+(e.clientX-drag.startX)*duration()/drag.lane.width)/10)*10,300,820);
+  if(Math.abs(t-420)<=12)t=420;D.window=t;const bar=qa('.editbar')[0];bar.style.left=t/16+'%';bar.style.width=(840-t)/16+'%'}updateTime()}
+ if(drag.nodeMove){
+  const p=svgPoint($('nodeGraph'),e),dx=p.x-drag.origin.x,dy=p.y-drag.origin.y;
+  if(Math.hypot(dx,dy)<4&&!drag.moved)return;
+  drag.moved=true;positions[D.states[drag.node].id]=[clamp(drag.old[0]+dx,80,Math.max(520,drag.old[0]+180)),clamp(drag.old[1]+dy,38,Math.max(364,drag.old[1]+160))];$('board').innerHTML=graphBody()
+ }
+ if(drag.goal){const p=svgPoint($('pathEditor'),e);D.goalX=clamp(Math.round(p.x),80,430);D.goalY=clamp(Math.round(p.y),35,200);$('pathEditor').innerHTML=pathDrawing()}
+ if(drag.split){const r=$('viewbox').getBoundingClientRect();splits[screen]=clamp((e.clientX-r.x)/r.width*100,23,73);$('viewbox').style.gridTemplateColumns=splits[screen]+'% 1fr';fitSplit();paint()}
+}
+document.addEventListener('pointermove',pointer);
+function endDrag(){
+ if(!drag)return;
+ const f=drag;drag=null;
+ if(f.slide||f.goal||f.moved){change(()=>{},f.base);render()}
+ else if(f.state!=null&&screen==='graph'){selected=stateIndex(+f.state);edge=-1;render()}
+ if(f.moved){suppress=true;setTimeout(()=>suppress=false,50)}
+}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
+document.addEventListener('wheel',e=>{if(e.target.id==='actor'){e.preventDefault();zoom=clamp(zoom-e.deltaY*.001,.6,2.4);paint()}},{passive:false});
+window.addEventListener('resize',()=>{fitSplit();paint()});
+window.addEventListener('hashchange',()=>{if(location.hash.slice(1)!==screen)go(meta(location.hash.slice(1))?.id||'graph')});
+
+
+function other(){
+ const m=meta(screen),f=focus[screen]||0;
+ const side=(body,ins,mode='combat',act='',layout='',time=true)=>({body:preview(mode)+pane(screen,m.title,scroll(body),act),ins,layout,time});
+ const big=(body,ins,act='',time=false)=>({body:pane(screen,m.title,scroll(body),act),ins,layout:'full',time});
+ if(['rig','bank','mask','parts'].includes(screen))return assetViews(m,f,side,big);
+ if(screen==='layers'){
+  const rows=D.rowsLayers,l=rows[f],k='rowsLayers.'+f+'.';
+  return side(rowTools()+table(['Operation','Blend','Weight'],rows.map((x,i)=>[mono(String(i+1).padStart(2,'0'))+' &nbsp; '+esc(x.name)+'<small>'+esc(x.source)+' → '+esc(x.mask)+'</small>',x.mode,x.enabled?x.weight+'%'+fill(x.weight,colors[i%5]):pill('Muted','gold')]),f)+`<div class="pad"><div class="well">${icon('layers','mint')} <b>Sharing boundary</b>${note('Identical samples can share a base. A private aim or grip target ends sharing for its branch. The sample arm uses the first enabled override.')}</div></div>`,
+  (l?info(l.name,l.mode+' · '+esc(l.mask))+editName()+box('Contribution',prop('Enabled',check(k+'enabled'))+prop('Composition',sel(k+'mode',['Base','Override','Additive','Correction','Protect']))+prop('Source',textField(k+'source'))+prop('Mask',sel(k+'mask',D.rowsMask.map(x=>x.name)))+prop('Weight',range(k+'weight'))+jump('mask','Edit mask')):info('No layers','Add a layer to start.'))+
+  box('Program defaults',prop('Base selector',sel('layerBase',['Clip player','Blend space','Pose search','External sample']))+prop('Delta basis',sel('reference',['Local rest','Clip frame 0','Native additive']))+prop('Protect grip',check('protect')))+jump('profile'))
+ }
+ if(screen==='time'){
+  const cues=D.rowsTime,r=cues[f],k='rowsTime.'+f+'.',events=schedule();
+  return side(rowTools()+table(['Local cue','Time · ms','Result'],cues.map(x=>[esc(x.name)+'<small>'+x.type+'</small>',mono(x.at+(x.type==='Window'?' – '+x.end:'')),x.enabled?esc(events.results.get(x.id)||'Preview'):pill('Muted','gold')]),f)+
+   line('Inject at playhead'+push+pill(D.action,'muted'))+`<div class="pad row wrap">${['None','Hit','Evade','Page miss','Equipment'].map(a=>btn('inject:'+a,a==='None'?'close':'bolt',a,a===D.action?'active':'outlined')).join('')}</div>`+
+   line(icon('lock')+'Host reference · impact 640 ms · release 840 ms')+
+   `<div class="pad">${note('Triggers request a transition with the same name. Drag local cues on the timeline or type times in Details. The host markers are read-only. Edit their source in the owning gameplay tool.')}</div>`,
+   (r?info(r.name,'Preview cue · '+esc(r.id))+editName()+box('Local cue',prop('Enabled',check(k+'enabled'))+prop('Type',sel(k+'type',['Trigger','Marker','Window']))+prop('At · ms',num(k+'at',0,1599))+(r.type==='Window'?prop('End · ms',num(k+'end',1,1600)):'')+btn('seek:'+r.at,'flag','Go to cue','jump')+(r.type==='Trigger'?jump('rules','Check transitions'):'')):info('No local cues','Add a cue to start.'))+
+   box('Take clocks',prop('World · ms',`<input type="number" id="now" min="0" max="1600" value="${Math.round(t)}">`)+prop('Source',`<span id="sourceNow"></span>`)+prop('Phase',`<span id="phaseNow"></span>`)+prop('Claim · ms',num('window',300,1000))+prop('Impact',icon('lock','s')+' 640 ms'))+
+   box('Interruption preview',prop('At · ms',num('hit'))+prop('Input',D.action)+note(({None:'No competing request.',Evade:events.evade?'The Evade trigger was accepted.':'No matching edge passed its guard, timing and minimum hold.',Hit:'Hard interruption wins a marker tie. Replace residual history and release the grip.',Equipment:'Retire stale attachments. The action keeps its clock.','Page miss':'Use the approved fallback and keep gameplay time.'})[D.action])+prop('Token','A17 · loop 0'))+jump('replay'))
+ }
+ return simulations(m,f,side,big)
+}
+
+function assetDefaults(){
+ const names=['Guard_Loop','Sword_Windup','Sword_Strike','Sword_Recover','Evade_Left','Walk_Fwd'];
+ const roles=['Root','Pelvis','Lower spine','Chest','Shoulder R','Upper arm R','Forearm R','Grip R','Finger R','Shoulder L','Upper arm L','Forearm L','Grip L','Finger L','Gaze'];
+ const upper=[0,0,20,65,80,90,95,100,0,80,90,95,100,0,50];
+ return {
+  rowsRig:bones.map((joint,i)=>({id:'RB-'+String(i+1).padStart(2,'0'),name:roles[i],joint,required:![8,13].includes(i),socket:i===7?'Grip_R':i===12?'Grip_L':i===14?'Look':'',offset:i===7?2:0,angle:0})),
+  rowsMask:[{id:'JM-01',name:'Upper body',weights:upper},{id:'JM-02',name:'Full body',weights:bones.map(()=>100)},{id:'JM-03',name:'Right arm',weights:upper.map((x,i)=>i>=4&&i<=8?100:0)}],
+  rowsBank:names.map((name,i)=>({id:'AT-0'+(i+1),name,source:'AS_'+name,start:0,end:1600,loop:i===0||i===5,root:'Extract travel',sync:i===2?'Impact':i===4?'Land':'Plant',marker:i===2?640:i===4?1000:240,revision:1})),
+  rowsParts:['Head','Shoulder plates','Torso','Gloves','Training prop'].map((name,i)=>({id:'PT-0'+(i+1),name,mesh:'SK_'+name.replaceAll(' ','_'),material:i===0?'MI_Visor':i===4?'MI_Grip':'MI_Ceramic',attachment:i===4?'hand_r':i===0?'head':i===1?'clavicle_r':'Skin map',enabled:true,accent:'Inherit',roughness:45})),
+  bankBakes:[]
+ }
+}
+function assetConfig(){
+ const open=()=>'';
+ return {
+  rig:{key:'rowsRig',noun:'binding',make:()=>({name:'New binding',joint:'Unbound',required:false,socket:'',offset:0,angle:0}),canRemove:r=>r.id==='RB-08'?'Strike needs its Grip R binding. Change its joint or use the unbind test.':''},
+  mask:{key:'rowsMask',noun:'mask',make:()=>({name:'New mask',weights:bones.map(()=>0)}),canRemove:open},
+  bank:{key:'rowsBank',noun:'take',make:()=>({name:'New take',source:'AS_NewTake',start:0,end:1600,loop:false,root:'Extract travel',sync:'None',marker:640,revision:1}),canRemove:open},
+  parts:{key:'rowsParts',noun:'part',make:()=>({name:'New part',mesh:'SK_Part',material:'MI_Ceramic',attachment:'Skin map',enabled:true,accent:'Inherit',roughness:45}),canRemove:open}
+ }
+}
+function assetParent(i){return [-1,0,1,2,3,4,5,6,7,3,9,10,11,12,3][i]??-1}
+function assetBound(r){return !(D.missing&&r.id==='RB-08')&&bones.includes(r.joint)}
+function assetTint(){
+ const r=D.rowsParts[focus.parts];
+ return screen==='parts'&&r?.enabled&&r.accent!=='Inherit'?r.accent:D.tint
+}
+function assetKeys(r){return r.end>r.start?Math.max(1,Math.round((r.end-r.start)*D.rate/1000))+1:0}
+function assetBakeID(r){
+ // Name, list order, masks and look are independent of sampled clip data.
+ return JSON.stringify([r.source,r.revision,r.start,r.end,r.root,r.loop,r.sync,r.marker,D.rate,D.scale,D.rig,D.rowsRig.map(x=>[x.id,x.joint]).sort()])
+}
+function assetFresh(r){
+ return !D.missing&&D.bankBakes.some(b=>b.id===r.id&&b.input===assetBakeID(r))
+}
+function assetIssues(){
+ const result=[];
+ D.rowsRig.forEach((r,i)=>{
+  if((r.required||r.id==='RB-08')&&!assetBound(r)&&!(r.id==='RB-08'&&D.missing))result.push(['rig',r.id,'Required role has no joint','Assign a source joint to the selected binding.',i]);
+  if(r.socket.trim()&&D.rowsRig.slice(0,i).some(q=>q.socket.trim().toLowerCase()===r.socket.trim().toLowerCase()))result.push(['rig',r.id,'Socket name is already used','Use a unique socket name or clear it.',i])
+ });
+ D.rowsBank.forEach((r,i)=>{
+  if(!r.source.trim())result.push(['bank',r.id,'No source clip','Enter a source asset in the take details.',i]);
+  else if(r.start>=r.end)result.push(['bank',r.id,'Empty crop','Move the end after the start.',i]);
+  else if(r.sync!=='None'&&(r.marker<r.start||r.marker>r.end))result.push(['bank',r.id,'Marker outside the crop','Move the marker into the take or disable it.',i])
+ });
+ D.rowsParts.forEach((r,i)=>{
+  if(r.enabled&&(!r.mesh.trim()||!r.material.trim()))result.push(['parts',r.id,'Enabled section needs a mesh and material','Assign both assets or disable the section.',i])
+ });
+ return result
+}
+function assetBankTracks(){
+ const r=D.rowsBank[focus.bank]||D.rowsBank[0];
+ if(!r)return [];
+ const spans=[[r.start,Math.min(r.end,800),'Page 03'],[Math.max(800,r.start),r.end,'Page 04']].filter(([a,b])=>a<b);
+ const clip=l=>r.start<r.end?[[r.start,r.end,l]]:[];
+ return [['Clip',clip(esc(r.name))],['Keys',spans],['Sync',r.sync==='None'?[]:[[r.marker,0,esc(r.sync)]]],['Playback',clip(r.loop?'Cyclic':'One-shot')],['Root',clip(esc(r.root))]]
+}
+function assetViews(m,f,side,big){
+ const cfg=assetConfig()[screen],items=D[cfg.key],r=items[f],k=cfg.key+'.'+f+'.';
+ const mode=({rig:'idle',mask:'mask',parts:'parts',bank:'combat'})[screen];
+ const tools=rowTools();
+ if(!r)return side(tools+`<div class="pad">${note('Use Add above to create a '+cfg.noun+'.')}</div>`,info(m.title,'No selection'),mode,'','',false);
+ const editTitle=info(r.name,esc(r.id)+' · '+cfg.noun)+editName();
+ const props=(label,key,values)=>prop(label,sel(k+key,values));
+ const issuesHere=assetIssues().filter(v=>v[0]===screen);
+ const hint=issuesHere.filter(v=>v[4]===f).map(v=>note('<span class="rose">'+esc(v[2])+'</span> · '+esc(v[3]))).join('');
+ const uses=field=>{
+  const matched=D.states.filter(s=>s[field]===r.name).map(s=>esc(s.name));
+  return note(matched.length?'Used by '+matched.join(', ')+'.':'No state uses this '+cfg.noun+' yet.')
+ };
+ if(screen==='rig'){
+  const idx=bones.indexOf(r.joint),bound=assetBound(r),grip=r.id==='RB-08';
+  const mate=idx>=4&&idx<=8?idx+5:idx>=9&&idx<=13?idx-5:-1;
+  const body=tools+table(['Semantic role','Source joint','Binding'],items.map(x=>[
+   icon('bone','s')+esc(x.name)+(x.socket?'<small>'+esc(x.socket)+'</small>':''),
+   assetBound(x)?mono(esc(x.joint)):'—',
+   assetBound(x)?pill(x.required||x.id==='RB-08'?'Required':'Optional',x.required||x.id==='RB-08'?'mint':'muted'):x.required||x.id==='RB-08'?pill('Missing','rose'):pill('Unbound','muted')
+  ]),f)+`<div class="pad">${note('Reorder roles here without changing the source skeleton. A socket is optional on each binding.')}</div>`;
+  const details=editTitle+
+   box('Joint binding',props('Source joint','joint',['Unbound',...bones])+prop('Required',grip?icon('lock','s')+' By Strike':check(k+'required'))+
+   (grip?prop('Unbind test',check('missing'))+(D.missing?note('<span class="rose">RB.007 · Uncheck the test to restore this binding.</span>'):''):'')+hint)+
+   box('Socket',prop('Name',textField(k+'socket'))+prop('Offset · cm',num(k+'offset',-200,200,.1))+prop('Yaw · deg',num(k+'angle',-180,180))+note('Clear the socket name to remove this attachment point.'))+
+   box('Source hierarchy',prop('Preview rig',sel('rig',['Atlas','Atlas Tall','Atlas Light']))+prop('Parent',esc(bones[assetParent(idx)]||'None'))+prop('Mirror',bound?esc(bones[mate]||'Center'):'—')+prop('LOD remap',bound?mono(idx+' → '+idx):'—')+prop('Track',!bound?'Unbound':idx===8||idx===13?'Rest fallback':'Present'))+jump('mask')+jump('valid');
+  return side(body,details,mode,btn('go:mask','mask','Masks'),' ',false)
+ }
+ if(screen==='mask'){
+  const j=clamp(focus.joint??5,0,bones.length-1),w=r.weights[j];
+  const applied=Math.round(actionWeight(D)*w/100);
+  const masks=line(items.map((p,i)=>btn('pick:'+i,'mask',esc(p.name),i===f?'active':'outlined','Select '+p.name)).join(''));
+  const tree=table(['Pinned joint','Weight','Contribution'],bones.map((name,i)=>{
+   let depth=0;for(let p=assetParent(i);p>=0;p=assetParent(p))depth++;
+   return [`<span style="padding-left:${depth*7}px">${icon('bone','s')} ${esc(name)}</span>`,`<div style="width:70px">${r.weights[i]}%${fill(r.weights[i])}</div>`,r.weights[i]?'Action':'Base']
+  }),j,'joint');
+  const details=editTitle+
+   box('Paint · '+esc(bones[j]),prop('Weight',range(k+'weights.'+j))+`<div class="row wrap">${btn('paintChain','layers','Fill chain','outlined')}${btn('feather','layers','Feather','outlined')}${btn('mirror','compare','Mirror','outlined')}${btn('exclude','minus','Exclude fingers','outlined')}</div>`+note('Fill descendants at the selected weight. Feather decreases it by 10 points per level. Mirror swaps the two arm chains.'))+
+   box('Contribution trace',prop('Before mask',actionWeight(D)+'%')+prop('Admitted',applied+'%')+prop('Owner',applied?'Action':'Base')+prop('Reference',esc(D.reference))+prop('IK error',D.missing?'Unbound':'0.4 cm')+uses('mask'))+jump('layers')+jump('rig');
+  return side(tools+masks+tree,details,mode,btn('go:rig','rig','Rig'))
+ }
+ if(screen==='bank'){
+  const keys=items.reduce((s,x)=>s+assetKeys(x),0),planes=['Quaternion','Translation',...(D.scale==='Always'?['Scale']:[])];
+  const bytes=keys*96*planes.length*8;
+  const tableBody=table(['Source take','Keys','Marker','Bake'],items.map((x,i)=>[
+   icon('bank','s')+esc(x.name)+'<small>'+esc(x.id)+' · '+(x.loop?'Loop':'One-shot')+'</small>',assetKeys(x),
+   x.sync==='None'?'—':esc(x.sync)+'<small>'+x.marker+' ms</small>',
+   issuesHere.some(y=>y[4]===i)?pill('Invalid','rose'):assetFresh(x)?pill('Current'):pill('Rebuild','gold')
+  ]),f);
+  const atlas=planes.map((l,i)=>`<div class="row" style="margin:5px 0"><small style="width:75px">${l}</small><div style="flex:1;display:flex;height:18px;overflow:hidden;gap:1px">${items.map((x,j)=>`<span title="${esc(x.name)}" style="flex:${assetKeys(x)} 1 0%;background:${colors[i]};opacity:${f===j?1:.42}"></span>`).join('')}</div></div>`).join('');
+  const body=tools+tableBody+sub('Texture planes · RGBA16F')+`<div class="pad" style="padding-top:2px">${atlas}${note(keys+' keys · 96 joints · '+(bytes/1048576).toFixed(2)+' MiB before page padding. Reimport marks the selected source stale.')}</div>`;
+  const detail=editTitle+box('Source take',prop('Asset',textField(k+'source'))+prop('Crop in · ms',num(k+'start',0,1599))+prop('Crop out · ms',num(k+'end',1,1600))+prop('Loop',check(k+'loop'))+props('Root policy','root',['Extract travel','Keep local'])+props('Sync marker','sync',['None','Plant','Impact','Land','Grip','Release'])+(r.sync==='None'?'':prop('Time · ms',num(k+'marker')))+hint+uses('clip'))+
+   box('Bank settings',prop('Sample rate',sel('rate',[15,30,60]))+prop('Scale plane',sel('scale',['When animated','Always']))+note('Applies to every take. Clip crops and markers use source time.'))+
+   box('Timing manifest',prop('Intervals',Math.max(0,assetKeys(r)-1))+prop('End key','Included')+prop('Key pages',r.start>=800?'P04':r.end<=800?'P03':'P03 → P04')+prop('Source revision','r'+r.revision))+jump('render');
+  return side(body,detail,r.loop&&r.name.toLowerCase().includes('walk')?'walk':r.loop?'idle':'combat',btn('import','redo','Reimport','','Simulate reimport of this take')+btn('bake','layers','Bake bank','outlined'))
+ }
+ if(screen==='parts'){
+  const body=tools+table(['Section','Material','Attachment'],items.map(x=>[
+   icon('parts','s')+esc(x.name)+'<small>'+esc(x.mesh)+'</small>',esc(x.material)+'<small>'+esc(x.accent)+'</small>',x.enabled?esc(x.attachment):pill('Disabled','muted')]),f)+
+   sub('Shared accent')+`<div class="pad row wrap">${['Copper','Marine','Amber'].map((x,i)=>btn('tint:'+x,'',`<i style="width:11px;height:11px;background:${['#f8793a','#1ea5bd','#ecad36'][i]};border-radius:50%"></i>${x}`,D.tint===x?'active':'outlined')).join('')}</div>`+
+   line(icon('parts')+items.filter(x=>x.enabled).length+' active sections')+
+   `<div class="pad">${note('The mannequin previews the selected section’s accent. Mesh paths, material assignments and enabled sections are recorded in the assembly table.')}</div>`;
+  const detail=editTitle+box('Selected section',prop('Enabled',check(k+'enabled'))+prop('Mesh',textField(k+'mesh'))+prop('Material',textField(k+'material'))+props('Attachment','attachment',['Skin map',...bones])+props('Accent','accent',['Inherit','Copper','Marine','Amber'])+prop('Roughness',range(k+'roughness'))+hint)+
+   box('Preview look',prop('Head',sel('head',['Atlas A','Atlas B']))+prop('Equipment',sel('equipment',['Training blade','Unarmed']))+prop('LOD',sel('lod',[0,1,2])))+
+   box('Swap checks',prop('Parent chain',pill(D.missing&&r.attachment==='hand_r'?'Blocked':'Compatible',D.missing&&r.attachment==='hand_r'?'rose':'mint'))+note('Stage geometry, materials and inverse binds before swapping. Reset history only on the affected sections.'))+jump('face')+jump('rig');
+  return side(body,detail,mode,'','',false)
+ }
+}
+function assetAction(a,arg,i,edit){
+ if(a==='joint'&&screen==='mask'){focus.joint=i;render();return true}
+ if(screen==='mask'&&['paintChain','feather','mirror','exclude'].includes(a)){
+  const weights=D.rowsMask[focus.mask].weights,j=focus.joint??5;
+  edit(()=>{
+   if(a==='mirror'){for(let n=4;n<=8;n++)[weights[n],weights[n+5]]=[weights[n+5],weights[n]]}
+   else if(a==='exclude'){weights[8]=weights[13]=0}
+   else for(let n=0;n<bones.length;n++){
+    let p=n,depth=0;
+    while(p!==j&&p>=0){p=assetParent(p);depth++}
+    if(p===j)weights[n]=Math.max(0,weights[j]-(a==='feather'?depth*10:0))
+   }
+  });
+  return true
+ }
+ if(a==='import'&&screen==='bank'){
+  edit(()=>D.rowsBank[focus.bank].revision++);
+  msg('Selected take reimported in the sample · stable ID retained');return true
+ }
+ if(a==='bake'&&screen==='bank'){
+  const faults=assetIssues().filter(v=>v[0]==='rig'||v[0]==='bank');
+  if(D.missing||faults.length){msg(D.missing?'Restore Grip R before baking':faults[0][2]+' · check '+faults[0][1]);return true}
+  const count=D.rowsBank.filter(r=>!assetFresh(r)).length;
+  edit(()=>D.bankBakes=D.rowsBank.map(r=>({id:r.id,input:assetBakeID(r)})));
+  msg(count?'Sample manifest updated · '+count+' of '+D.rowsBank.length+' takes':'All takes are current');return true
+ }
+ if(a==='tint'&&screen==='parts'){edit(()=>D.tint=arg);return true}
+ return false
+}
+function simDefaults(){
+ return {
+  rowsIK:[
+   {id:'grip',name:'Grip right',driver:'Spine + wrist',target:'hand_r',limit:12,unit:'cm',required:true,priority:90},
+   {id:'plant',name:'Plant left',driver:'Floor anchor',target:'foot_l',limit:1,unit:'cm',priority:80},
+   {id:'spine',name:'Spine reach',driver:'Pelvis',target:'spine_03',limit:18,unit:'°',priority:50}
+  ],
+  warpStart:300,warpEnd:740,warpYaw:false,
+  rowsScene:[
+   {id:'giver',name:'Giver',kind:'Actor',rig:'Atlas',socket:'grip_r',claim:'Right hand',required:true,admit:'Start'},
+   {id:'receiver',name:'Receiver',kind:'Actor',rig:'Atlas',socket:'grip_l',claim:'Left hand',required:true,admit:'Start'},
+   {id:'prop',name:'Prop',kind:'Object',rig:'Baton',socket:'handle',claim:'Exclusive',required:true,admit:'Start'}
+  ],
+  rowsPhysics:[
+   {id:'pelvis',name:'Pelvis',joint:'pelvis',shape:'Box',angle:0,mass:12,required:true},
+   {id:'spine',name:'Spine',joint:'spine_03',shape:'Capsule',angle:25,mass:8},
+   {id:'arm',name:'Upper arm R',joint:'upperarm_r',shape:'Capsule',angle:75,mass:2},
+   {id:'forearm',name:'Lower arm R',joint:'lowerarm_r',shape:'Capsule',angle:125,mass:1.5},
+   {id:'thigh',name:'Thigh L',joint:'thigh_l',shape:'Capsule',angle:85,mass:6},
+   {id:'shin',name:'Shin L',joint:'calf_l',shape:'Capsule',angle:130,mass:4}
+  ],
+  rowsFace:[
+   {id:'jaw',name:'Jaw open',target:'jaw',type:'Joint',weight:36},
+   {id:'smile',name:'Smile',target:'smile_L + R',type:'Morph',weight:62},
+   {id:'blink',name:'Blink',target:'lid_L + R',type:'Joint',weight:20},
+   {id:'gaze',name:'Gaze',target:'eye aim',type:'Joint',weight:45}
+  ],
+  rowsCloth:[
+   {id:'collar',name:'Neck seam',driver:'spine_03',policy:'Pinned',weight:100},
+   {id:'back',name:'Back',driver:'Capsule',policy:'Collision',weight:80},
+   {id:'hem',name:'Hem',driver:'Triangle map',policy:'Free',weight:0}
+  ],
+  pinMap:Array.from({length:48},(_,i)=>i<4)
+ }
+}
+function simConfig(){
+ return {
+  ik:{key:'rowsIK',noun:'constraint',make:()=>({name:'New constraint',driver:'World anchor',target:'hand_l',limit:5,unit:'cm',priority:50}),canRemove:r=>r.required?'The warp preview needs its grip target. Keep this row and change its joint or tolerance.':''},
+  scene:{key:'rowsScene',noun:'role',make:()=>({name:'Helper',kind:'Actor',rig:'Atlas',socket:'grip_l',claim:'None',admit:'Start'}),canRemove:r=>r.required?'The handoff needs a giver, receiver and prop. Rebind this role or remove an optional role.':''},
+  physics:{key:'rowsPhysics',noun:'body',make:()=>({name:'New body',joint:'upperarm_l',shape:'Capsule',angle:45,mass:2}),canRemove:r=>r.required?'The pelvis drives the root during full takeover. Edit its joint or shape instead.':''},
+  face:{key:'rowsFace',noun:'channel',make:()=>({name:'New expression',target:'brow_raise',type:'Morph',weight:50}),canRemove:()=>''},
+  cloth:{key:'rowsCloth',noun:'binding',make:()=>({name:'New binding',driver:'spine_03',policy:'Pinned',weight:100}),canRemove:()=>''}
+ }
+}
+function simTime(mode,phase){
+ if(mode==='ragdoll'){
+  const ms=phase*1600;
+  const amount=ms<=400?0:ms<=800?(ms-400)/400:ms<=1100||D.noSpace?1:(1600-ms)/500;
+  const mass=D.rowsPhysics.find(r=>r.required)?.mass||12;
+  return .5*amount*Math.min(1,Math.sqrt(D.force/35*12/mass))*(D.physics==='Partial'?.58:1)
+ }
+ if(mode==='ik'){
+  const time=clamp((phase*1600-D.warpStart)/Math.max(1,D.warpEnd-D.warpStart),0,1);
+  const {ax,ay}=pathInfo();
+  return .1+.27*time+.15*(ax-80)/260+.15*(185-ay)/125
+ }
+ return phase
+}
+function simAction(a,arg,i,edit){
+ if(a==='clearCancel'){edit(()=>{D.branch='Continue';if(D.packet==='Role loss')D.packet='Delay'});return true}
+ if(a==='pinToggle'&&i>=0&&i<D.pinMap.length){edit(()=>D.pinMap[i]=!D.pinMap[i]);return true}
+ if(a==='pinsPreset'){
+  edit(()=>D.pinMap=D.pinMap.map((_,n)=>arg==='edge'?n<8:arg==='reset'?n<4:false));
+  return true
+ }
+ return false
+}
+function pathInfo(){
+ const ax=Math.min(D.blocked?220:340,D.goalX),ay=clamp(D.goalY,60,185),err=Math.hypot(D.goalX-ax,D.goalY-ay);
+ return {ax,ay,err}
+}
+function pathDrawing(){
+ const {ax,ay}=pathInfo();
+ return `<path d="M31 180Q164 147 315 151" fill="none" stroke="#8b9aaa" stroke-width="2" stroke-dasharray="4 6"/>
+ <path d="M31 180Q157 160 ${D.goalX} ${D.goalY}" fill="none" stroke="#ffbf67" stroke-width="2" stroke-dasharray="7 5"/>
+ <path d="M31 180Q142 151 ${ax} ${ay}" fill="none" stroke="#54debf" stroke-width="3"/>
+ ${D.blocked?'<rect x="231" y="23" width="28" height="192" fill="#ca727144" stroke="#e99283"/><text x="267" y="35" fill="#ff9595">Obstacle</text>':''}
+ <circle cx="31" cy="180" fill="#b0bdcf" r="5"/>
+ <circle cx="${ax}" cy="${ay}" r="9" fill="#53dec15f" stroke="#53dec1"/>
+ <g transform="translate(${D.goalX} ${D.goalY})" data-goal="1" style="cursor:move;touch-action:none"><circle r="17" fill="#ffbd6433" stroke="#ffbd64" stroke-width="2"/><path d="M0 -24V24M-24 0H24" stroke="#ffbd64" stroke-width="1.4"/></g>
+ <g fill="#aeb9c5" font-size="12"><text x="22" y="205">Start</text><text x="25" y="28">Top view · cm</text><text x="300" y="220">Drag the target</text></g>`
+}
+const graphLine=(n=23,peak=false)=>{
+ const ms=Array.from({length:n},(_,i)=>42+Math.sin(i*2.3)*7+Math.sin(i*.9)*10+(i===15&&peak?42:0));
+ return `<svg viewBox="0 0 600 120" class="linechart" role="img" aria-label="Illustrative frame trace"><path d="M4 30H596M4 60H596M4 90H596" stroke="#3a4350" fill="none"/>${[1,.54].map((a,i)=>`<polyline points="${ms.map((v,j)=>[4+j/(n-1)*592,110-v*a+Math.sin(j)*i*7].join(',')).join(' ')}" fill="none" stroke="${colors[i]}" stroke-width="2.5"/>`).join('')}</svg>`
+};
+function outcome(){
+ const invalid=D.occupied||D.partner==='No grip',cut=D.branch==='Cancel'||(D.packet==='Role loss'&&screen==='net');
+ return {invalid,cut,ok:!invalid&&(!cut||D.lossAt>D.beat)}
+}
+function sceneUpdate(){
+ const {ok,invalid,cut}=outcome(),net=screen==='net',cancel=invalid||cut&&t>=D.lossAt,owner=tt=>ok&&tt>=D.beat?'Receiver':'Giver';
+ const lag=D.lag+(D.packet==='Loss'?120:D.packet==='Reorder'?50:0);
+ $('sceneTime').textContent=(cancel?'Abort':t<110?'Approach':t<D.beat?'Reach':t<670?'Hold':'Release')+' · '+Math.round(t)+' ms';
+ $('sceneOwner').textContent=owner(t);$('transferCount').textContent=ok&&t>=D.beat?1:0;
+ if(net){
+ const baseline=D.packet!=='Late join'||t>=560;
+ $('observer').textContent=baseline?owner(D.packet==='Late join'?Math.max(560,t-lag):t-lag):'Waiting';
+ $('predict').textContent=t>=D.beat&&t<D.beat+lag&&!invalid?'Receiver':owner(t);
+ $('revision').textContent=D.packet==='Slot reuse'?'Life 08 · r1':cancel?'Life 07 · r13':t>=D.beat?'Life 07 · r12':'Life 07 · r11'
+ }
+}
+function simulations(m,f,side,big){
+ const config=simConfig()[screen],rows=config?D[config.key]:[],r=rows[f],k=config?config.key+'.'+f+'.':'';
+ const detail=(kind)=>r?info(r.name,kind+' · '+esc(r.id))+editName():info('Empty list',kind)+line('Use Add to create the first '+config.noun+'.');
+ const field=(label,key)=>prop(label,textField(k+key));
+ const amount=(label,key,from,to,step=1)=>prop(label,num(k+key,from,to,step));
+ const choice=(label,key,options)=>prop(label,sel(k+key,options));
+ const required=(x)=>x.required?icon('lock','s muted')+' ':'';
+ if(screen==='ik'){
+  const {err,ax,ay}=pathInfo(),grip=rows.find(x=>x.id==='grip')||r,limit=grip?.limit??0;
+  const reach=err<=limit;
+  const list=table(['Constraint','Joint / driver','Limit'],rows.map(x=>[required(x)+esc(x.name),esc(x.target)+'<small>'+esc(x.driver)+'</small>',esc(x.limit)+' '+esc(x.unit)]),f);
+  return side(rowTools()+`<div class="svgbox tiled"><svg style="max-height:240px;touch-action:none" id="pathEditor" aria-label="Drag the amber target or enter coordinates in Details" viewBox="0 0 460 240">${pathDrawing()}</svg></div>`+
+   line('<span class="gold">╌ Requested</span><span class="mint">━ Accepted</span>╌ Source')+line(pill(reach?'Within reach':'Miss route',reach?'mint':'rose')+' Residual '+err.toFixed(1)+' cm'+push+'Limit '+esc(limit)+' cm')+list,
+   detail('Constraint')+(r?box('Joint constraint',field('Target joint','target')+field('Driver','driver')+amount('Limit · '+esc(r.unit),'limit',0,500,.1)+(r.required?'':choice('Unit','unit',['cm','°']))+amount('Priority','priority',0,100)):'')+
+   box('Shared warp target',prop('Target X · cm',num('goalX',80,430))+prop('Target Y · cm',num('goalY',35,200))+prop('Reference',sel('frame',['Follow to lock','World','Moving base']))+prop('Allow yaw',check('warpYaw'))+prop('Start · ms',num('warpStart',0,D.warpEnd-1))+prop('End · ms',num('warpEnd',D.warpStart+1,1600))+prop('Obstruction',check('blocked')))+
+   box('Contact solve',prop('Strategy',sel('solver',['Two-bone','Full body','Single axis']))+(D.solver==='Full body'?prop('Iteration cap',num('iter',1,16)):'')+prop('Grip weight',range('warp'))+prop('Accepted',mono(ax+', '+ay+' cm'))+prop('Residual',err.toFixed(1)+' cm')+
+    note('The diagram checks the grip limit. The mannequin illustrates timing. Solver strategy and secondary constraints are draft settings.'))+jump('time'),'ik',btn('resetTarget','fit','Reset target'))
+ }
+ if(screen==='scene'||screen==='net'){
+  const net=screen==='net',{invalid,ok}=outcome(),receiver=r?.id==='receiver';
+  const roleRows=net?'':table(['Role','Binding / socket','Claim'],rows.map(x=>[
+   required(x)+esc(x.name),esc(x.id==='receiver'?D.partner:x.id==='giver'?D.rig:x.rig)+'<small>'+esc(x.socket)+'</small>',
+   x.id==='receiver'&&invalid?pill('Rejected','rose'):esc(x.claim)]),f);
+  const transportHelp={
+   Delay:'Apply the committed revision after transport delay.',Loss:'Recover the dropped baseline 120 ms later.',Reorder:'Hold the new baseline 50 ms and ignore the older revision.',Duplicate:'Discard the repeated event key. Never transfer twice.',
+   'Late join':'Join at 560 ms and reconstruct the current owner.','Slot reuse':'A new lifetime starts at revision one. Ignore the old lifetime.','Role loss':'A hard cancellation wins the transfer tie.'
+  };
+  const tracks=net?table(['Endpoint','Owner','Clock'],[['Host','<span class="mint" id="sceneOwner"></span>','Authority'],['Predicted','<span id="predict"></span>','Local'],['Observer','<span id="observer"></span>','Delayed']],-1,null)+`<div class="pad">${note(transportHelp[D.packet])}</div>`:
+   `<div class="pad row tight wrap">${['Approach','Reach','Hold','Release'].map((x,i)=>`${i?icon('right','s muted'):''}${btn('seek:'+([0,110,D.beat,670][i]),'',x,'outlined')}`).join('')}</div>`+
+   roleRows+line('Current owner'+push+'<b class="mint" id="sceneOwner"></b>')+`<div class="pad">${note(invalid?'First rejection · the receiving hand is unavailable.':'The sample exchange previews the two required actors. Optional roles retain their own socket and admission settings.')}</div>`;
+  const binding=net||!r?'':box('Role binding',
+   (r.required?prop('Role',esc(({giver:'Giver',receiver:'Receiver',prop:'Prop'})[r.id])):choice('Kind','kind',['Actor','Object']))+
+   (receiver?prop('Receiver',sel('partner',['Atlas','Atlas Tall','No grip']))+prop('Hand occupied',check('occupied')):r.id==='giver'?prop('Giver',sel('rig',['Atlas','Atlas Tall','Atlas Light'])):r.kind==='Object'?field('Object','rig'):choice('Rig','rig',['Atlas','Atlas Tall','Atlas Light']))+
+   field('Socket','socket')+choice('Claim','claim',['Right hand','Left hand','Both hands','Exclusive','None'])+(r.required?prop('Admission','Start'):choice('Admission','admit',['Start','Reach','Release'])));
+  return side((net?'':rowTools())+line('<b id="sceneTime"></b>'+push+(net?mono('<span id="revision"></span>'):'Scene 07'))+tracks+line('Committed transfers'+push+mono('<b id="transferCount"></b>')),
+   (net?info('Snapshot replay','Instance 07 · action 17')+box('Transport',prop('Fault',sel('packet',Object.keys(transportHelp)))+prop('Delay · ms',range('lag',300,0,'',10))):detail('Scene role')+binding)+
+   box('Shared markers',prop('Transfer · ms',num('beat',240,600))+(net&&D.packet==='Role loss'?prop('Branch','Forced cancellation'):prop('Branch',sel('branch',['Continue','Cancel'])))+
+    (net&&D.packet==='Role loss'||D.branch==='Cancel'?prop(net&&D.packet==='Role loss'?'Role loss · ms':'Cancel · ms',num('lossAt',0,800)):'')+
+    `<div class="row tight wrap">${[-1,0,1].map(x=>btn('cancelAt:'+x,'',D.beat+x+' ms','outlined')).join('')}${btn('clearCancel','replay','Continue','','Clear cancellation and role loss')}</div>`+
+    note('Test cancellation before, on or after the grab. Expected final transfers · '+(ok?1:0)+'.'))+jump(net?'scene':'net'),'pair',btn('seek:'+D.beat,'flag','Go to beat'))
+ }
+ if(screen==='physics'){
+  return side(rowTools()+table(['Body','Shape','Limit'],rows.map(x=>[required(x)+esc(x.name)+'<small>'+esc(x.joint)+'</small>',esc(x.shape),x.required?'Root':esc(x.angle)+'°']),f)+sub('Recovery route')+line(pill('Hit')+icon('right','s')+pill('Simulate')+icon('right','s')+pill(D.noSpace?'Blocked':'Get up',D.noSpace?'rose':'mint')),
+   detail('Collision body')+(r?box('Body properties',field('Joint','joint')+choice('Shape','shape',['Box','Capsule','Sphere'])+amount('Mass · kg','mass',.1,250,.1)+(r.required?prop('Constraint','Root'):amount('Limit · °','angle',0,180))):'')+
+   box('Handoff',prop('Takeover',sel('physics',['Partial','Full body']))+prop('Impulse · N·s',num('force',0,1000))+prop('Root owner',D.physics==='Partial'?'Mover':'Pelvis body')+prop('Drive target','0.48 rev/s')+prop('World ω','3 rad/s'))+
+   box('Recovery',prop('Blocked sweep',check('noSpace'))+prop('Get-up',D.noSpace?'Retry later':'Supine')+note('Impulse, takeover and the sweep alter the scripted fall. Validate actual shapes and joint limits in Unreal.'))+jump('replay'),'ragdoll',btn('seek:400','bolt','Impact'))
+ }
+ if(screen==='face'){
+  const stale=D.facial==='Live input'&&D.age>100;
+  return side(rowTools()+line('Head · '+esc(D.head)+push+pill(stale?'Baked fallback':esc(D.facial),stale?'gold':'mint'))+
+   table(['Semantic','Channel','Value'],rows.map((x,j)=>[esc(x.name),esc(x.target)+'<small>'+esc(x.type)+'</small>',esc(x.weight)+'%'+fill(x.weight,colors[j%colors.length])]),f)+
+   sub('Source composition')+`<div class="pad">${graphLine(34)}${note('The selected weight drives an illustrative jaw test. Curves are a fixed reference. Native playback applies the complete channel map.')}</div>`,
+   detail('Face channel')+(r?box('Channel binding',choice('Type','type',['Joint','Morph','Material'])+field('Target','target')+prop('Weight',range(k+'weight'))):'')+
+   box('Inputs',prop('Head',sel('head',['Atlas A','Atlas B']))+prop('Provider',sel('facial',['Authored','Live input','Speech clock']))+(D.facial==='Live input'?prop('Age · ms',range('age',300,0,'')):'')+prop('Output',stale?'Baked curve':esc(D.facial)))+
+   box('Morph layout',prop('Active channels',rows.filter(x=>x.weight>0).length)+prop('Storage','Sparse · bind space')+note('The two preview heads share one example map. Each production head will bind its own rest pose.')),'face')
+ }
+ if(screen==='cloth'){
+  const pins=D.pinMap.filter(Boolean).length;
+  const nodes=D.pinMap.map((on,j)=>{
+   const i=j%8,r=Math.floor(j/8),label='Pin at row '+(r+1)+', column '+(i+1);
+   return `<g class="pin" role="button" tabindex="0" aria-pressed="${!!on}" aria-label="${label}" data-act="pinToggle:${j}" transform="translate(${24+i*39+r*3} ${18+r*24})"><title>${label}</title><rect x="-16" y="-11" width="32" height="22" fill="transparent"/><circle r="${on?6:4}" fill="${on?'#ffbf69':'#64dcc5'}"/></g>`
+  }).join('');
+  return side(rowTools()+line('Pin map · '+pins+' / 48'+push+btn('pinsPreset:edge','','Top row','outlined')+btn('pinsPreset:clear','','Clear')+btn('pinsPreset:reset','replay','','','Restore four pins'))+
+   `<div class="svgbox tiled"><svg viewBox="0 0 340 160" style="max-height:175px">${Array.from({length:8},(_,i)=>`<path d="M${24+i*39} 18l15 120" stroke="#5d8585"/>`).join('')}${Array.from({length:6},(_,j)=>`<path d="M${24+j*3} ${18+j*24}h273" stroke="#5d8585"/>`).join('')}${nodes}</svg></div>`+
+   line('<span class="gold">● Pinned</span> <span class="mint">● Simulated</span>'+push+(pins?'Select a point to toggle':pill('No fixed anchors','gold')))+
+   table(['Binding','Driver','Policy'],rows.map(x=>[esc(x.name),esc(x.driver),esc(x.policy)]),f),
+   detail('Cloth binding')+(r?box('Binding',field('Driver','driver')+choice('Policy','policy',['Pinned','Collision','Free','Weighted'])+prop('Influence',range(k+'weight'))):'')+
+   box('Solver',prop('Provider',sel('cloth',['Lightweight','Chaos trial']))+prop('Pinned points',pins)+prop('Wind',range('wind'))+prop('Render LOD',sel('clothLOD',[0,1,2]))+prop('On change',D.clothLOD===2?'Reseed':'Transfer'))+
+   box('Mapping diagnostics',prop('Stretch','1.03 × rest')+prop('Penetration','0.3 cm')+prop('History',D.clothLOD===2?'Reset':'Preserve')+note('The pin map edits draft anchors. The mantle animates wind using a scripted mesh. Stretch and penetration are reference values.'))+jump('render'),'cloth')
+ }
+ return inspectPages(m,f,big)
+}
+// One record per workspace. Keep the original key for pre-library saves.
+// Only the active record pointer belongs to the tab, never to the shared catalog.
+const draftLibrary=(()=>{
+ const prefix=storageKey+'.draft.',pointer=storageKey+'.active';
+ const key=id=>id==='default'?storageKey:prefix+id;
+ const newId=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+ let current={id:'default',name:'Vanguard',raw:null},rows=[],pending=null;
+ function decode(id,raw){
+  if(!raw)return null;
+  try{
+   const r=JSON.parse(raw);
+   if(r?.schema!==1||!r.draft||!Array.isArray(r.draft.states)||!Array.isArray(r.draft.edges))return null;
+   return {id,raw,name:typeof r.name==='string'&&r.name.trim()?r.name:'Vanguard',updated:Number(r.updated)||0};
+  }catch{return null}
+ }
+ function catalog(){
+  const list=[];
+  for(let n=0;n<localStorage.length;n++){
+   const k=localStorage.key(n),id=k===storageKey?'default':k?.startsWith(prefix)?k.slice(prefix.length):'';
+   if(!/^[a-z0-9-]+$/.test(id))continue;
+   const r=decode(id,localStorage.getItem(k));if(r)list.push(r)
+  }
+  return list.sort((a,b)=>b.updated-a.updated)
+ }
+ function activate(row,first=false){
+  const data=row.raw?JSON.parse(row.raw):{draft:clone(initial)};
+  const next=migrate(data.draft);
+  D=next;positions=D.layout=data.layout||D.layout||{};S=clone(D);
+  current=row;
+  try{sessionStorage.setItem(pointer,row.id)}catch{}
+  edge=-1;rule=first&&D.edges.length>3?3:0;selected=first&&D.states.length>2?2:0;
+  if(!first){
+   historyBack=[];historyAhead=[];savedTrace=null;compileStatus='Ready';graphZoom=1;pan=[0,0];
+   for(const id of Object.keys(focus))focus[id]=0;
+   yaw=0;zoom=1;t=0;go('graph')
+  }
+ }
+ function load(){
+  let id='default';
+  try{id=sessionStorage.getItem(pointer)||id}catch{}
+  try{
+   const list=catalog();
+   const stored=list.find(r=>r.id===id)||list.find(r=>r.id==='default')||list[0];
+   activate(stored||current,true)
+  }catch{
+   activate(current,true);msg('Could not load local drafts. Save a copy or export JSON.')
+  }
+ }
+ function packet(name,draft){
+  return {schema:1,name,draft,layout:draft.layout||{},updated:Date.now()}
+ }
+ function download(name,draft){
+  exportJSON(packet(name,draft),name.replace(/[^a-z0-9_-]+/gi,'_').slice(0,45)||'AnimationDraft')
+ }
+ function show(){
+  pending=null;
+  let warning='';
+  try{rows=catalog()}catch{rows=[];warning='<p class="gold">Browser storage unavailable. Export JSON before leaving.</p>'}
+  const recent=rows.find(r=>r.id===current.id),stale=(recent?.raw??null)!==current.raw;
+  const other=rows.filter(r=>r.id!==current.id);
+  const saved=other.map((r,i)=>`<div class="line" style="padding-inline:0">
+   <button data-act="draftOpen:${i}" class="grow" style="justify-content:flex-start" title="${esc(r.name)}">${icon('folder')}<span class="cut">${esc(r.name)}</span></button>
+   <span class="pack">${btn('draftRename:'+i,'','Rename')}${btn('draftDuplicate:'+i,'compare','','','Duplicate')}${btn('draftDelete:'+i,'close','','','Delete draft')}</span></div>`).join('');
+  rows=other;
+  const assets=[...new Set(screens.map(s=>s.asset))].filter(a=>a.includes('_'));
+  dialog('Draft library',`
+   <div class="row wrap"><b class="cut">${esc(current.name)}</b>${pill(dirty()?'Unsaved':current.raw?'Saved':'Starter',dirty()?'gold':'mint')}${push}${btn('new','plus','New draft','outlined')}</div>
+   ${warning}${stale?note('<span class="gold">Another tab changed this draft. Save a copy to keep both versions.</span>'):''}
+   <div class="row wrap" style="margin-top:12px">${btn('save','save','Save','primary')}${btn('draftCopy','compare','Save as…','outlined')}${btn('draftExport','download','Export JSON')}${current.raw?btn('draftRename','','Rename')+btn('draftDelete','','Delete','rose'):''}</div>
+   ${other.length?'<div class="cap">Open a saved draft</div>'+saved:''}
+   ${note('Drafts live in this browser. Each contains a motion program and its linked assets.')}
+   <hr><div class="row wrap"><b>Linked assets</b>${push}${btn('screens','grid','All screens','outlined')}</div>
+   ${assets.map(a=>{const m=screens.find(s=>s.asset===a);return btn('go:'+m.id,m.id,`<b>${esc(a)}</b>${push}<small>${esc(m.title)}</small>`,'jump')}).join('')}`,'','folder')
+ }
+ function error(text){
+  if($('draftError'))$('draftError').textContent=text;
+  else dialog('Draft library',`<p>${esc(text)}</p>`+btn('assets','folder','Back to library','outlined'),'','folder')
+ }
+ function conflict(){
+  let newer=null;
+  try{newer=decode(current.id,localStorage.getItem(key(current.id)))}catch{}
+  pending=newer;
+  dialog('Draft changed',`<p>${newer?'A different version of this draft was saved in another tab.':'The original draft is unavailable.'} Your changes are still open. Save them under a new name or export a backup.</p>
+  <div class="row wrap">${btn('draftCopy','compare','Save a copy','primary')}${btn('draftExport','download','Export JSON')}${newer?btn('draftLoadNewer','redo','Load newer…','outlined'):''}${btn('close','','Cancel')}</div>`,'','info')
+ }
+ function write(row,name,draft){
+  const raw=JSON.stringify(packet(name,draft));
+  localStorage.setItem(key(row.id),raw);
+  return {id:row.id,name,raw}
+ }
+ function commit(){
+  if(localStorage.getItem(key(current.id))!==current.raw){conflict();return false}
+  if(!current.raw&&catalog().some(r=>r.name.toLowerCase()===current.name.toLowerCase())){form('copy');return false}
+  current=write(current,current.name,D);S=clone(D);return true
+ }
+ function finish(text){
+  if($('modal').open)$('modal').close();
+  render();msg(text)
+ }
+ // A browser lock serializes cross-tab comparisons. Also compare the actual
+ // snapshot so a stale tab never intentionally replaces a newer revision.
+ function guarded(fn){
+  const apply=()=>{
+   try{fn()}
+   catch(e){
+    if(e.name==='QuotaExceededError'||e.name==='SecurityError'){
+     download(current.name,D);finish('Storage unavailable. Downloaded a JSON backup of the open draft. Changes are still unsaved.')
+    }else error('The operation could not be completed. Your current draft is still open.')
+   }
+  };
+  if(navigator.locks?.request)navigator.locks.request(storageKey+'.write',apply).catch(()=>error('Browser storage is busy. Please retry.'));
+  else apply()
+ }
+ function suggest(base){
+  let name=base.slice(0,42),n=2;
+  const names=[current,...rows].map(r=>r.name.toLowerCase());
+  while(names.includes(name.toLowerCase()))name=base.slice(0,36)+' '+n++;
+  return name
+ }
+ function form(kind,source=current){
+  const creating=kind==='new',rename=kind==='rename';
+  const label=creating?'Create draft':rename?'Rename draft':kind==='duplicate'?'Duplicate draft':'Save as';
+  const value=rename?source.name:suggest(creating?'New program':source.name.slice(0,35)+' copy');
+  pending={kind,source};
+  dialog(label,`<label for="draftTitle">Draft name</label>
+   <input style="margin:6px 0 12px" class="stretch" id="draftTitle" maxlength="42" value="${esc(value)}" autocomplete="off">
+   ${creating?`<label for="draftStart">Starting point</label><select id="draftStart" style="margin-top:6px"><option value="starter">Starter · layered combat</option><option value="blank">Blank program · one entry state</option></select>${note('Both use the same sample rig and motion bank.')}`:rename?note('The draft name changes. Unsaved edits stay open.'):note('The original draft stays in the library.')}
+   <p id="draftError" class="rose" role="alert"></p>
+   <div class="row">${push}${btn('assets','','Cancel')}${btn('draftSubmit','check',label,'primary')}</div>`,'','folder');
+  $('draftTitle').focus();$('draftTitle').select()
+ }
+ function stage(action){
+  pending=action;
+  if(action.kind==='open'&&action.source.id===current.id&&dirty()){
+   dialog('Load the newer version?',`<p>Discard the unsaved edits in this tab and load the latest saved version of <b>${esc(action.source.name)}</b>?</p>
+   <div class="row wrap">${btn('draftCopy','compare','Save a copy','primary')}${btn('draftDiscard','','Discard and load','rose')}${btn('close','','Cancel')}</div>`,'','info');
+   return
+  }
+  if(dirty()&&['open','new'].includes(action.kind)){
+   dialog('Keep changes to '+esc(current.name)+'?',`<p>Opening another draft replaces the unsaved changes in this tab.</p>
+   <div class="row wrap">${btn('draftKeep','save','Save and continue','primary')}${btn('draftDiscard','','Discard changes','rose')}${btn('close','','Cancel')}</div>`,'','info');
+   return
+  }
+  guarded(()=>run(action))
+ }
+ function run(action){
+  const {kind,name,source}=action;
+  if(source&&kind!=='copy'&&localStorage.getItem(key(source.id))!==source.raw){
+   if(source.id===current.id)conflict();else error('This draft changed in another tab. Reopen the library and try again.');
+   return
+  }
+  if(kind==='open'){activate(source);return}
+  if(kind==='delete'){
+   localStorage.removeItem(key(source.id));
+   if(source.id===current.id)activate(catalog()[0]||{id:'default',name:'Vanguard',raw:null});
+   else show();
+   return
+  }
+  if(catalog().some(r=>r.name.toLowerCase()===name.toLowerCase()&&!(kind==='rename'&&r.id===source.id))){
+   error('A draft already uses this name. Choose a different one.');return
+  }
+  if(kind==='rename'){
+   const previous=JSON.parse(source.raw);
+   const raw=JSON.stringify({...previous,name,updated:Date.now()});
+   localStorage.setItem(key(source.id),raw);
+   if(source.id===current.id){current={id:source.id,name,raw};render()}
+   show();return
+  }
+  const record={id:newId()};
+  let draft=kind==='copy'?clone(D):clone(initial);
+  if(kind==='duplicate'){
+   const previous=JSON.parse(source.raw);draft=migrate(previous.draft);draft.layout=previous.layout||draft.layout||{}
+  }
+  if(kind==='new'&&action.blank){
+   draft.states=[draft.states[0]];draft.entry=draft.states[0].id;draft.edges=[];draft.layout={}
+  }
+  const created=write(record,name,draft);
+  if(kind==='duplicate'){show();return}
+  if(kind==='copy'){
+   current=created;S=clone(D);
+   try{sessionStorage.setItem(pointer,current.id)}catch{}
+   finish('Saved a separate copy.');return
+  }
+  activate(created)
+ }
+ function command(a,arg,i){
+  const source=arg===undefined?current:rows[i];
+  switch(a){
+   case 'assets':show();break;
+   case 'new':form('new');break;
+   case 'save':guarded(()=>{if(commit())finish('Draft saved in this browser.')});break;
+   case 'draftExport':download(current.name,D);break;
+   case 'draftCopy':form('copy');break;
+   case 'draftRename':form('rename',source);break;
+   case 'draftDuplicate':form('duplicate',source);break;
+   case 'draftSubmit':{
+    const name=$('draftTitle').value.trim();
+    if(!name){error('Enter a draft name.');return true}
+    stage({...pending,name,source:pending.kind==='new'?null:pending.source,blank:$('draftStart')?.value==='blank'});break
+   }
+   case 'draftOpen':stage({kind:'open',source});break;
+   case 'draftKeep':{const next=pending;guarded(()=>{if(commit())run(next)});break}
+   case 'draftDiscard':{const next=pending;guarded(()=>run(next));break}
+   case 'draftLoadNewer':stage({kind:'open',source:pending});break;
+   case 'draftDelete':
+    pending=source;
+    dialog('Delete draft?',`<p>Remove <b>${esc(source.name)}</b> from this browser? ${source.id===current.id&&dirty()?'Unsaved changes in this draft will also be lost. ':''}This cannot be undone.</p>
+    <div class="row">${push}${btn('assets','','Cancel')}${btn('draftRemove','','Delete draft','outlined rose')}</div>`,'','info');break;
+   case 'draftRemove':stage({kind:'delete',source:pending});break;
+   default:return false
+  }
+  return true
+ }
+ document.addEventListener('keydown',e=>{if(e.target.id==='draftTitle'&&e.key==='Enter'){e.preventDefault();command('draftSubmit')}});
+ window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=''}});
+ window.addEventListener('storage',e=>{
+  if((e.key===key(current.id)||e.key===null)&&e.newValue!==current.raw)msg('Draft changed elsewhere. Save to review the conflict.')
+ });
+ return {load,show,command,name:()=>current.name}
+})();
+function loadLibrary(){draftLibrary.load()}
+function libraryName(){return draftLibrary.name()}
+function libraryAction(a,arg,i,edit){return draftLibrary.command(a,arg,i)}
+function assetsDialog(){draftLibrary.show()}
+function newAsset(){draftLibrary.command('new')}
+
+
+function traceSample(){
+ const isPair=paired(),net=screen==='net'||screen==='replay'&&savedTrace?.screen==='net';
+ const cut=D.branch==='Cancel'||net&&D.packet==='Role loss';
+ const ok=!D.occupied&&D.partner!=='No grip'&&(!cut||D.lossAt>D.beat);
+ const hit=(D.action==='Hit'||D.action==='Evade'&&canEvade())&&D.hit<=640;
+ return {time:Math.round(t),draft:clone(D),world:1,slot:42,generation:4,screen:screen==='replay'?(savedTrace?.screen||'graph'):screen,clock:duration(),scenario:isPair?'Baton exchange':'Combat take',expected:isPair?{scene:'SC_Exchange',beatMs:D.beat,ownerAtCapture:ok&&t>=D.beat?'Receiver':'Giver',finalOwner:ok?'Receiver':'Giver',transferCount:ok?1:0}:{token:'A17',impactMs:hit?null:640,positionToleranceCm:.1}}
+}
+function sceneCompare(big){
+ const e=savedTrace.expected,d=savedTrace.draft,fault=D.forceFault==='Marker',drift=D.forceFault==='Joint drift',different=fault||drift;
+ return big(line(icon('lock')+'Baton exchange · generation 4'+push+pill('Pinned capture','blue'))+
+ `<div class="areas">${stat('Transfer beat',e.beatMs,'ms')}${stat('Owner at capture',e.ownerAtCapture,'','mint')}${stat('Final owner',e.finalOwner,'','mint')}</div>`+
+ table(['Signal','Direct','Adaptive','Compare'],[['Transfer count',e.transferCount,fault?1-e.transferCount:e.transferCount,fault?pill('Mismatch','rose'):pill('Exact')],['Final owner',e.finalOwner,fault?(e.transferCount?'Giver':'Receiver'):e.finalOwner,fault?pill('Mismatch','rose'):pill('Exact')],['Grip X','35.22 cm',drift?'37.42 cm':'35.25 cm',drift?pill('Outside 0.1 cm','rose'):pill('Within 0.1 cm')]],-1,null)+
+ `<div class="pad"><div class="well"><b class="${different?'rose':'mint'}">${different?'Divergence at transfer · '+e.beatMs+' ms':'No divergence in sample signals'}</b>${note('The pinned fixture retains role membership and the shared beat. A hard cancellation at the marker suppresses the transfer.')}${btn('seek:'+e.beatMs,'flag','Inspect beat','outlined')}</div></div>`,
+ info('Scene · 07','Pinned frame · '+savedTrace.time+' ms')+box('Recorded inputs',prop('Receiver',d.partner)+prop('Branch',d.branch)+prop('Input source',savedTrace.screen==='net'?'Network replay':'Local scene')+prop('Inject fault',sel('forceFault',['None','Marker','Joint drift'])))+box('Fixture',btn('export','download','Export fixture','outlined')+note('Save the paired input snapshot, expected transfer count and final owner.'))+jump('scene')+jump('net'),btn('clearCapture','close','Unpin','outlined'),true)
+}
+
+function loadModel(model=D){
+ const D=model;
+ const count=D.actors,shown=Math.round(count*D.visible/100),shadow=Math.min(count-shown,Math.round(count*D.shadow/100)),n=shown+shadow;
+ const p=D.private*.01;
+ const candidates=[['Direct',.00013*n,.00098*n,48],['Shared base',.14+.00008*n,.00021*n+(.001*n*p),80],['Hybrid',.24+.00005*n,.00024*n+(.00055*n*p),96]].map(([name,c,g,m],i)=>{
+ const reason=i>0&&D.private===100?'No shared base':m>D.mem?'Residency':c>D.cpu?'CPU budget':g>D.gpu?'GPU budget':'';
+ return {name,c,g,m,reason,score:Math.max(c/D.cpu,g/D.gpu,m/D.mem)}
+ });
+ const win=candidates.filter(x=>!x.reason).sort((a,b)=>a.score-b.score)[0];return {shown,shadow,n,candidates,win}
+}
+function inspectPages(m,f,big){
+ const {shown,shadow,n,candidates,win}=loadModel(screen==='replay'&&savedTrace?savedTrace.draft:D),bad=issues();
+ const prices=table(['Strategy','CPU · ms','GPU · ms','MiB','Decision'],candidates.map(o=>[o.name,o.c.toFixed(3),o.g.toFixed(3),o.m,pill(o.reason||(o===win?'Selected':'Higher cost'),o.reason?'gold':o===win?'mint':'muted')]),candidates.indexOf(win),null);
+ const budgets=box('Resource limits',prop('Frame rate',sel('fps',[30,60,120]))+prop('CPU · ms',num('cpu',.1,20,.1))+prop('GPU · ms',num('gpu',.1,25,.1))+prop('Pages · MiB',num('mem',16,1024,16)));
+ const load=box('Population',prop('Instances',sel('actors',[1000,5000,10000]))+prop('In view',range('visible'))+prop('Shadow only',range('shadow'))+prop('Private pose',range('private'))+note('Shadow-only demand is capped by the number outside the camera. All costs here are synthetic.'));
+ if(screen==='profile'||screen==='crowd'){
+ const crowd=screen==='crowd';
+ const content=line(icon('info')+'Illustrative cost model · identical output requirements'+push+pill(win?win.name:'Over budget',win?'mint':'rose'))+
+ `<div class="areas">${stat('Camera',shown.toLocaleString('en-US'),'actors')}${stat('Shadow only',shadow,'actors')}${stat('Pose demand',n.toLocaleString('en-US'),'total','mint')}${stat('Frame budget',(1000/D.fps).toFixed(2),'ms')}</div>`+
+ (crowd?`<div class="pad"><div class="well"><div class="row"><b>Fixed reference trace</b>${push}<small class="mint">GPU</small><small class="blue">CPU</small></div>${graphLine(100,true)}<div class="row wrap"><small>p95 · 2.8 ms</small>${sep}<small>p99 · 3.1 ms</small>${sep}<small>Peak · 4.4 ms</small>${push}<small>Recovery · 2 frames</small></div></div></div>`:'')+
+ sub('Candidate comparison')+prices+
+ `<div class="pad">${note(win?'Choose the smallest maximum share of the remaining CPU, GPU and memory budgets. This example prices one group after reservations.':'No eligible plan. Keep required gameplay work and request a different approved profile.')}</div>`+
+ (!crowd?sub('Approved outputs')+table(['Workload','Clock','Pose age','Required'],[['Background loop','Analytic',D.ageLimit+' ms','Silhouette'],['Contact','Exact','0 ms','Grip ≤ '+D.error+' cm'],['Authoritative','CPU','0 ms','Events exact']],-1,null):'');
+ return big(content,info(crowd?'Crowd sweep':'Desktop','Budget preview · '+D.fps+' Hz')+(crowd?load+budgets:budgets+box('Quality contract',prop('Grip · cm',num('error',.1,10,.1))+prop('Loop age · ms',num('ageLimit',0,250))+note('Keep the requested outputs fixed while comparing plans. Profile changes require a new capture.'))+load)+jump(crowd?'profile':'crowd')+jump('replay'),btn('preset','replay','Reset load','outlined'))
+ }
+ if(screen==='replay'){
+ if(paired())return sceneCompare(big);
+ const expected=(savedTrace||traceSample()).expected;
+ const diff=D.forceFault!=='None',q=D.forceFault==='Marker',stamp=savedTrace?.time??640,drift=diff&&!q?'2.80':'0.04';
+ return big(line(icon('lock')+'World 1 / slot 42 / generation 4'+push+pill(savedTrace?'Pinned capture':'Example take','blue'))+
+ `<div class="areas">${stat('Direct · GPU',candidates[0].g.toFixed(2),'ms')}${stat('Adaptive · GPU',win?win.g.toFixed(2):'—','ms','mint')}${stat('Wrist error',drift,'cm',diff&&!q?'rose':'mint')}</div>`+
+ table(['Signal','Direct','Adaptive','Compare'],[['Action token','A17 / 04','A17 / 04',pill('Exact')],['Impact',expected.impactMs===null?'Suppressed':'640 ms',q?(expected.impactMs===null?'Unexpected':'Missing'):(expected.impactMs===null?'Suppressed':'640 ms'),q?pill('Mismatch','rose'):pill('Exact')],['Wrist X','21.53 cm',diff&&!q?'24.33 cm':'21.57 cm',diff&&!q?pill('Outside 0.1 cm','rose'):pill('Within 0.1 cm')],['Pose age','0 ms','0 ms',pill('Exact')]],-1,null)+
+ `<div class="pad"><div class="well"><b class="${diff?'rose':'mint'}">${diff?'First divergence · '+(q?'640 ms · marker':'700 ms · wrist'):'No divergence in sample signals'}</b>${note('Input → rule → token → pose → surface. Compare discrete events exactly before comparing joint errors.')}${btn('seek:'+(q?640:700),'flag','Inspect comparison time','outlined')}</div></div>`,
+ info('A17 · Strike','Pinned frame · '+Math.round(stamp)+' ms')+box('Replay',prop('Compare','Direct vs adaptive')+prop('Inject fault',sel('forceFault',['None','Marker','Joint drift']))+prop('Strategy',win?.name||'Over budget')+prop('First rejection',candidates.find(o=>o.reason)?.reason||'None')+prop('Capture source',savedTrace?'Preview draft':'Example fixture')+note('Capture freezes the program inputs for export. Clear the capture to follow the active draft.'))+box('Fixture',btn('export','download','Export fixture','outlined')+note('Write JSON containing the captured inputs, expected marker and tolerance for later automation.'))+jump('graph')+jump('crowd'),savedTrace?btn('clearCapture','close','Unpin','outlined'):btn('capture','replay','Capture','outlined'),true)
+ }
+ if(screen==='render'){
+ const fault=D.pageFault,stale=fault==='Stale pose',late=fault==='Late upload';
+ return big(line('View family 08 · scene epoch 167'+push+pill(stale?'Epoch mismatch':'Epochs aligned',stale?'rose':'mint'))+
+ sub('Pass reads')+table(['View / pass','Current','Previous','Output'],['Capture · depth','Camera · depth','Base color','Velocity','Shadow caster'].map((x,i)=>[x,stale&&i===0?'166':'167',i===3?'166':'—',pill(stale&&i===0?'Stale':'Current',stale&&i===0?'rose':'mint')]),-1,null)+
+ sub('Page residency · MB_Combat')+table(['Page','State','Keys','Retention'],[['P02','Retiring','0 – 47','Fence 165'],['P03','Resident','48 – 71','Lower key'],['P04',late?'Uploading':'Resident','72 – 95',late?'Use fallback':'Upper key'],['P05','Requested','96 – 119','Next take']],f)+
+ `<div class="pad">${note('A pose reading the last key on P03 and first key on P04 must reserve both. Keep the fallback resident until the upload fence signals.')}</div>`,
+ info('P0'+(f+2),'Request generation 18')+box('Capture',prop('Fault',sel('pageFault',['None','Late upload','Stale pose']))+prop('Skinning','Once per surface')+prop('Current pose',stale?'Reject epoch':'167')+prop('Split read',late?'Fallback':'Ready')+prop('In flight','2 views')+note('A capture may precede the main camera. Publish before the first consumer. Previous positions belong to the view.'))+jump('bank')+jump('valid'),'',true)
+ }
+ if(screen==='valid'){
+ const checks=diagnostics();
+ return big(line('Sample draft checks'+push+pill(bad.length?bad.length+' errors':checks.length+' groups clear',bad.length?'rose':'mint'))+table(['Source','Rule','Condition','Result'],checks.map(([id,key,label,hint])=>[meta(id).title,mono(key),label,hint?pill('Error','rose'):pill('Pass')]),-1,'diag')+sub('Cook and release evidence')+table(['Target','Required check','Evidence'],[['Editor','Author and reimport asset','Pending'],[D.target,'Shader cook and pass capture','Pending'],['Server','No render dependencies','Pending'],['Blank project','Only Foundation required','Pending']],-1,null)+`<div class="pad">${note('Select a check to open its source. The sample validator cannot compile Unreal assets or qualify a packaged build.')}</div>`,
+ info('Draft checks','Prototype · local only')+box('Diagnostics',bad.length?bad.map(row=>`<p class="note"><b class="rose">${row[1]}</b> · ${row[2]}<br>${row[3]}</p>`+btn('diag:'+checks.findIndex(x=>x[1]===row[1]),row[0],meta(row[0]).title+push+icon('right','s'),'jump')).join(''):note('No example rule failed. Unbind hand_r to test the error path.'))+box('Target',prop('Build',sel('target',['Win64 · DX12','Win64 · Vulkan','Server']))+prop('Compiler',compileStatus)+prop('Runtime checks','Pending'))+jump('settings')+jump('rig'),btn('compile','check','Run checks','outlined'))
+ }
+ return big(sub('Project defaults')+`<div class="pad"><div class="well">${prop('Default target',sel('target',['Win64 · DX12','Win64 · Vulkan','Server']))}${prop('Default quality profile',profile)}${prop('Separate server payload',check('server'))}${prop('Integration preview',sel('source',['Foundation only','Pose search','Live Link','Sequencer']))}${prop('Open diagnostics on failure',check('auto'))}</div></div>`+
+ sub('Proposed module layout')+table(['Module','Load phase','Scope'],[['ExtendedAnimationShaders','PostConfigInit','Client + cook'],['ExtendedAnimation','Default','Runtime'],['ExtendedAnimationEditor','PostEngineInit','Editor']],-1,null)+`<div class="pad">${note('The selected integration is an optional source adapter. This prototype neither installs dependencies nor changes project settings.')}</div>`,
+ info('Extended Animation','Project settings')+box('Dependencies',prop('Required','Foundation')+prop('Preview',D.source)+prop('Transport','Project adapter')+prop('Status','Extended.Status'))+box('Local prototype',btn('save','save','Save draft','outlined')+btn('resetDraft','replay','Reset sample','jump')+note('Reset is undoable. Save writes this browser’s draft. No Unreal asset is modified.'))+jump('valid'))
+}
+
+
+function dialog(title,body,c='',i='grid'){
+ playing=false;playButtons();
+ const el=$('modal');el.className=c;
+ el.innerHTML=`<div class="title">${icon(i,'mint')}<h2 id="dlgTitle">${title}</h2>${btn('close','close','','','Close')}</div><div class="body">${body}</div>`;
+ el.setAttribute('aria-labelledby','dlgTitle');if(!el.open)el.showModal();el.scrollTop=0;$('search')?.focus()
+}
+function guide(){
+ const m=meta(screen),timelineOn=!!$('cursor'),view=!!$('actor'),graphOn=!!$('board'),full=!!document.querySelector('.view.full');
+ const entry=screen==='settings'?'Register the UEFDeveloperSettings page under Project Settings. Persist typed project defaults separately from per-user layout.':screen==='valid'?'Register a global validation tab with the editor module. Collect read-only results across assets and focus their source editors on demand.':'Open '+m.asset+' from the Content Browser. Use UFactory and UAssetDefinition for creation, opening and diff. Register local tab spawners on FAssetEditorToolkit. Keep a single editable model per asset.';
+ const maps=[['Host',screen==='settings'?'Project Settings · UEFDeveloperSettings':screen==='valid'?'FGlobalTabmanager · SDockTab':'FAssetEditorToolkit · FTabManager · SDockTab'],['Commands','FUICommandList · MapAction · CanExecute'],['Navigation','STreeView · stable document and panel IDs'],['Selection','IDetailsView or CreateStructureDetailView for structs']];
+ if(view)maps.push(['Preview','SEditorViewport · FEditorViewportClient · FPreviewScene']);
+ if(graphOn)maps.push(['Rules','SGraphEditor · UEdGraphSchema · SGraphNode']);
+ if(timelineOn)maps.push(['Time','ISequencerWidgetsModule · ITimeSliderController · custom SLeafWidget tracks']);
+ maps.push(['Diagnostics','FMessageLog · FActionToken · focus by source ID']);
+ dialog('Slate guide',`
+ <div class="cap" style="margin-top:0">Slate reference · ${m.asset} · P${m.phase}</div>
+ <h3>${m.title}</h3><p>${m.contract}</p>
+ <div class="row wrap" style="margin-bottom:14px">${btn('brief','download','Export all 20 Slate briefs','outlined')}${btn('screens','grid','Browse screens')}</div>
+ <div class="well"><b class="mint">${m.widget}</b>
+ <div style="display:grid;grid-template-columns:20% 1fr 24%;grid-template-rows:27px 73px ${timelineOn?'34px':'0'};gap:3px;text-align:center;font-size:11px;margin-top:12px">
+ <div style="grid-column:1/4;background:#373e49;padding:5px">Commands</div>
+ <div style="background:#303640;grid-row:2/4;display:grid;place-items:center">Screens</div>
+ <div style="display:flex;gap:3px">${view&&!full?'<div style="background:#303c47;flex:1;display:grid;place-items:center">Preview</div>':''}<div style="background:#2c4d49;flex:1.7;display:grid;place-items:center;color:#97f8e0">${m.title}</div></div>
+ <div style="background:#303640;grid-row:2/4;grid-column:3;display:grid;place-items:center">Details</div>${timelineOn?'<div style="background:#39364b;padding:8px">Shared time lanes</div>':''}</div>
+ ${note('Suggested logical pixels at desktop scale. Rail 193 · Details 282 · panel header 40 · rows 30–34. Use SSplitter between preview and work area. Persist layout per user.')}</div>
+ <div class="cap">Widget map</div><div class="well">${maps.map(([a,b])=>prop(a,b)).join('')}</div>
+ <div class="cap">Authoring shortcuts</div><p>Ctrl D duplicates the selection. Delete previews affected links before removal. Ctrl Z and Ctrl Y undo and redo the entire edit. Ctrl S saves the current local draft. The folder menu opens a blank program or a separate copy. Commit a typed field before the first Save, Compile or navigation click. Tab moves focus forward.</p><div class="cap">Data and edit boundaries</div><p>${entry} Store selection, camera, node layout, pinned traces and breakpoints outside compiled data.</p>
+ <p>Begin one FScopedTransaction per committed edit or drag. Call Modify before writing and refresh affected views through FEditorUndoClient. Revalidate by stable ID. A failed compile keeps the last valid output.</p>
+ <div class="cap">Native entry points</div><p>The editor module owns global tools. The individual toolkits own their document tabs. A shared preview clock drives the viewport and diagnostic rows. Real capture requires PIE and runtime trace instrumentation.</p>
+ <div class="cap">Prototype coverage</div><p>The HTML edits a local example and draws procedural poses. The combat take follows editable trigger cues. Guard, priority, minimum hold and timing affect selection. Native blending, queues and motion playback remain illustrative. Graph edits, undo, scrubbing and injected faults are interactive. The baked clips, traces, solver results, materials and timings illustrate the intended displays. Use the native editor for docking, asset imports and engine evaluation.</p>
+ <div class="cap">References</div>
+ <p><a href="Editor.md#screen-map" target="_blank">Native editor screen map ↗</a><br>
+ <a href="Editor.md#edit-and-save" target="_blank">Editing and saving Unreal assets ↗</a><br>
+ <a href="Tests/Studio/README.md" target="_blank">Visual checks and input tests ↗</a></p>`,'guide','guide')
+}
+function screensDialog(){
+ dialog('Editor screens',`<input class="stretch" placeholder="Find a screen, asset or phase…" id="search" autocomplete="off" aria-label="Find a screen"><div id="matches">${sections.map(([n,ids])=>`<div class="bucket"><div class="cap">${n}</div>${ids.split(' ').map(id=>btn('go:'+id,id,meta(id).title+push+`<small>${meta(id).asset} · P${meta(id).phase}</small>`,'jump '+(screen===id?'active':''))).join('')}</div>`).join('')}</div><p id="noResults" hidden>No matching screen.</p>`,'','grid')
+}
+function diffDialog(){
+ let rows=[];
+ function visit(a,b,k){if(JSON.stringify(a)===JSON.stringify(b))return;if(a&&b&&typeof a==='object'&&typeof b==='object'){for(let p of new Set([...Object.keys(a),...Object.keys(b)]))visit(a[p],b[p],k?k+'.'+p:p);return}
+ rows.push([esc(k),esc(typeof a==='object'?JSON.stringify(a):a??'—'),esc(typeof b==='object'?JSON.stringify(b):b??'—')])}
+ visit(S,D,'');
+ dialog('Draft changes',rows.length?table(['Property','Saved','Draft'],rows,-1,null)+`<div class="line">${rows.length} differences${push}${btn('save','save','Save draft','primary')}</div>`:'<p>The draft matches the saved sample. Camera and graph placement are local view settings.</p>','','compare')
+}
+
+function exportBrief(){
+ const rows=['# Extended Animation · Slate editor brief','','See the [screen map](Editor.md#screen-map) and [visual checks](Tests/Studio/README.md). Save this brief next to ExtendedAnimationEditor.html in the plugin to follow its relative links.','','## Shared workspace','','- Open asset toolkits with FAssetEditorToolkit and FTabManager. Global tools use the editor module. Settings use UEFDeveloperSettings.','- Use one source model per asset, one FScopedTransaction per edit and stable selection IDs across all tabs.','- Keep layout, camera and capture state per user. Graph coordinates never determine execution order.','- Suggested desktop dimensions in logical pixels are 193 for navigation, 282 for Details and 40 for the panel header. Separate the preview using SSplitter.','- P09 covers rig roles, takes, parts, layers, masks and local cues. Repeat the same list tests for constraints, scene roles, bodies, face channels and cloth bindings as their providers become available.',
+ '- Add, duplicate, rename, filter, reorder and remove by stable ID. Reassign users of linked takes or masks in the same transaction. Undo restores deleted states and links together.',
+ '- Commit a field on the first Save, Compile or navigation click. Tab advances focus. Exercise blank and starter assets, Save As, dirty drafts and conflicting revisions.','- Route commands and shortcuts through FUICommandList. Preserve the last good compiled output and attach FActionToken jumps to the source.',''];
+ for(const [section,ids] of sections){
+ rows.push('## '+section,'');
+ for(const id of ids.split(' ')){
+ const m=meta(id);
+ rows.push('### '+m.title+' · '+m.asset,'',m.widget,'',m.contract,'','[Prototype](ExtendedAnimationEditor.html#'+id+') · P'+m.phase,'')
+ }
+ }
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/markdown;charset=utf-8'}));
+ a.href=url;a.download='ExtendedAnimationSlateBrief.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function exportJSON(data,name){
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.href=url;a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+let ruleTemplate=null;
+function transitionDialog(template=null){
+ if(D.states.length<2){dialog('Add a second state','<p>A transition needs a source and a destination.</p>'+btn('addState','plus','Add state','primary'));return}
+ ruleTemplate=template;
+ const x=template?.a??D.states[selected].id,source=stateAt(x);
+ const target=template?stateAt(template.b):D.states.find(s=>s.id!==x&&!D.edges.some(e=>e.a===x&&e.b===s.id&&e.event==='Hit'))||D.states.find(s=>s.id!==x);
+ const choices=D.states.map(s=>s.name),trigger=template?nextName(D.edges.map(e=>({name:e.event})),template.event.slice(0,20)+' copy'):'Hit';
+ dialog(template?'Duplicate transition':'New transition',`<div class="fields">${prop('From',`<select id="from">${opt(choices,source.name)}</select>`)}${prop('To',`<select id="to">${opt(choices,target.name)}</select>`)}${prop('Trigger','<input id="trigger" maxlength="28" list="eventChoices" value="'+esc(trigger)+'"><datalist id="eventChoices">'+opt(['Attack','Ready','Complete','Evade','End','Land','Hit'],'')+'</datalist>')}<p class="note" id="help">Use a different trigger to add another transition between the same states.</p></div><hr><div class="row">${push}${btn('close','','Cancel')}${btn('create','plus','Create rule','primary')}</div>`,'','graph')
+}
+
+
+function command(cmd){
+ const [a,arg]=cmd.split(':'),i=Number(arg),modal=$('modal');
+ const edit=fn=>{change(fn);render()};
+ if(libraryAction(a,arg,i,edit)||assetAction(a,arg,i,edit)||simAction(a,arg,i,edit)||rowCommand(a))return;
+ if(a==='addState'&&modal.open){modal.close();go('graph')}
+ if(stCommand(a))return;
+ switch(a){
+ case 'go':
+  if(arg==='mask'&&(screen==='graph'||screen==='layers')){
+   const ref=screen==='graph'?D.states[selected].mask:D.rowsLayers[focus.layers]?.mask;
+   focus.mask=Math.max(0,D.rowsMask.findIndex(x=>x.name===ref))
+  }
+  if(arg==='bank'&&screen==='graph')focus.bank=Math.max(0,D.rowsBank.findIndex(x=>x.name===D.states[selected].clip));
+  go(arg);if(arg==='bank'||arg==='mask'||arg==='rig')reveal(false);return;
+ case 'clearFilter':filter='';render();return;
+ case 'jumpDetails':$('ins').scrollIntoView({behavior:'smooth'});return;
+ case 'close':modal.close();return;
+ case 'screens':screensDialog();return;
+ case 'guide':guide();return;
+ case 'brief':exportBrief();return;
+ case 'diff':diffDialog();return;
+ case 'rigs':dialog('Preview setup',prop('Rig binding',sel('rig',['Atlas','Atlas Tall','Atlas Light']))+prop('Equipment',sel('equipment',['Training blade','Unarmed']))+prop('Level of detail',sel('lod',[0,1,2]))+note('The example bindings vary the proportions of one procedural model. Equipment changes the Armed guard.')+jump('rig')+jump('parts'),'','rig');return;
+ case 'resetDraft':edit(()=>D=clone(initial));msg('Example restored · Ctrl Z to undo');return;
+ case 'undo':case 'redo':{
+ const [from,to]=a==='undo'?[historyBack,historyAhead]:[historyAhead,historyBack];if(!from.length)return;
+ to.push(D);D=from.pop();compileStatus='Edited';render();return}
+ case 'compile':{
+ const bad=issues();compileStatus=bad.length?'Blocked':'Compiled';
+ if(bad.length&&D.auto)go('valid');else render();
+ msg(bad.length?bad[0][1]+' · '+bad[0][2]:'Sample validation passed · '+diagnostics().length+' groups checked');return}
+ case 'capture':savedTrace=traceSample();go('replay');msg('Sample inputs pinned · generation 4');return;
+ case 'clearCapture':savedTrace=null;t=640;render();return;
+ case 'export':{const fixture=savedTrace||traceSample();exportJSON({version:1,fixture,expected:fixture.expected,injectedComparison:D.forceFault},fixture.clock===800?'EA_Replay_Exchange':'EA_Replay_A17');return}
+ case 'play':if($('bar').querySelector('[data-act=play]').disabled)return;playing=!playing;if(playing&&t===duration())t=0;lastTime=performance.now();playButtons();return;
+ case 'reset':case 'next':case 'prev':case 'seek':case 'seekRow':playing=false;t=a==='reset'?0:a==='seek'?i:a==='seekRow'?[300,D.window,640,840,D.hit][i]:Math.round((t*D.rate/1000)+(a==='next'?1:-1))*1000/D.rate;playButtons();updateTime();return;
+ case 'speed':clockRate=clockRate===1?1.5:clockRate===1.5?2:clockRate===2?.25:clockRate*2;render();return;
+ case 'loop':repeat=!repeat;render();return;
+ case 'bones':boneView=!boneView;render();return;
+ case 'solo':if($('actor')){solo=!solo;render()}return;
+ case 'turn':yaw+=i;paint();return;
+ case 'home':yaw=0;zoom=1;paint();return;
+ case 'gz':graphZoom=clamp(graphZoom+i*.15,.7,1.45);$('board').innerHTML=graphBody();return;
+ case 'fitGraph':pan=[0,0];graphZoom=1;$('board').innerHTML=graphBody();return;
+ case 'arrange':pan=[0,0];graphZoom=1;edit(()=>D.layout={});return;
+ case 'node':selected=i;edge=-1;render();$('ins').querySelector('.scroll').scrollTop=0;return;
+ case 'edge':case 'rule':edge=i;rule=i;selected=stateIndex(D.edges[i].a);render();$('ins').querySelector('.scroll').scrollTop=0;return;
+ case 'pick':focus[screen]=i;render();$('ins').querySelector('.scroll').scrollTop=0;return;
+ case 'transition':transitionDialog();return;
+ case 'create':{
+  const x=D.states[$('from').selectedIndex].id,y=D.states[$('to').selectedIndex].id,event=$('trigger').value.trim();
+  if(!event||x===y||D.edges.some(e=>e.a===x&&e.b===y&&e.event===event)){ $('help').innerHTML='<span class="rose">Use two different states and a unique trigger for this pair.</span>';return}
+  change(()=>D.edges.push({...ruleTemplate||{...initial.edges[0],guard:'Always'},id:D.nextID++,a:x,b:y,event}));edge=rule=D.edges.length-1;selected=stateIndex(x);filter='';modal.close();render();reveal(false);return}
+ case 'diag':{
+ const [id,,,,index]=diagnostics()[i];
+ if(id==='rules'&&D.edges.length){rule=index??0;edge=rule;selected=stateIndex(D.edges[rule].a)}
+ if(id==='rig')focus.rig=index??D.rowsRig.findIndex(r=>r.id==='RB-08');else if(index!=null)focus[id]=index;
+ go(id);reveal(false);return}
+ case 'inject':edit(()=>{D.hit=Math.round(t);D.action=arg});return;
+ case 'resetTarget':edit(()=>{D.goalX=308;D.goalY=105;D.blocked=false});return;
+ case 'cancelAt':playing=false;t=D.beat+i;edit(()=>{D.branch='Cancel';D.lossAt=t});return;
+ case 'preset':edit(()=>{for(const k of ['actors','visible','shadow','private','cpu','gpu','mem','fps'])D[k]=initial[k]});return;
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(suppress||!b)return;
+ command(b.dataset.act)
+});
+$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}});
+document.addEventListener('input',e=>{
+ const x=e.target;
+ if(x.type==='range'&&x.nextElementSibling?.tagName==='OUTPUT')x.nextElementSibling.value=x.value+x.nextElementSibling.dataset.unit;
+ if(x.id==='filter'){filter=x.value;filterRows()}
+ if(x.id==='search'){
+ const q=x.value.toLowerCase().trim();for(const el of qa('#matches button'))el.hidden=!el.textContent.toLowerCase().includes(q);
+ for(const el of qa('.bucket'))el.hidden=!el.querySelector('button:not([hidden])');
+ $('noResults').hidden=!!document.querySelector('.bucket:not([hidden])')
+ }
+});
+// A blur precedes the click on the next control. Commit now, then rebuild after that click.
+let pressed=null,pendingView=null;
+function flushEdit(){
+ if(!pendingView)return;
+ const old=pendingView;pendingView=null;if(!old.isConnected)return;
+ const current=document.activeElement,key=current?.dataset.k,id=current?.id;
+ const start=current?.selectionStart,end=current?.selectionEnd;
+ render();
+ const next=key?qa('[data-k]').find(n=>n.dataset.k===key):id?$(id):null;
+ if(next&&current!==document.body){
+   next.focus({preventScroll:true});if(start!=null&&next.setSelectionRange)next.setSelectionRange(start,end)
+ }
+}
+document.addEventListener('pointerdown',e=>{pressed=e.target},true);
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pressed=null;setTimeout(flushEdit,0)},true);
+window.addEventListener('blur',()=>{pressed=null;flushEdit()});
+document.addEventListener('change',e=>{
+ const x=e.target,k=x.dataset.k;
+ if(x.id==='now'){playing=false;t=clamp(+x.value,0,duration());playButtons();updateTime();return}
+ if(!k)return;
+ let v=x.type==='checkbox'?x.checked:typeof get(k)==='number'?Number(x.value):x.value;
+ if(x.tagName==='INPUT'&&typeof v==='number')v=clamp(v,Number(x.min),Number(x.max));
+ if(typeof v==='string'&&k.endsWith('.event')){v=v.trim();if(!v){v=get(k);msg('A trigger needs a name.')}}
+ change(()=>updatedField(k,v));
+ if(x.type!=='checkbox')x.value=get(k);
+ if((pressed&&pressed!==x)||x.type==='text'||x.type==='number'){
+   pendingView=x;
+   if(!pressed)setTimeout(flushEdit,0)
+ }else render()
+});
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('[data-act]:not(button)')&&['Enter',' '].includes(e.key)){e.preventDefault();command(e.target.dataset.act);return}
+ if(e.key==='Enter'&&e.target.id==='search'){document.querySelector('.bucket:not([hidden]) button:not([hidden])')?.click();return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!$('modal').open){e.preventDefault();e.target.blur();command('save');return}
+ if(e.target.matches('input,select,textarea')||$('modal').open){
+   if(e.key==='Enter'&&e.target.matches('input[data-k]')){e.preventDefault();e.target.blur();flushEdit()}
+   if(e.key==='Enter'&&e.target.id==='trigger'){e.preventDefault();command('create')}
+   return
+ }
+ if(rowConfig()||screen==='rules'||screen==='graph'){
+   if(e.key==='Delete'){e.preventDefault();command(rowConfig()?'rowRemove':'removeChoice');return}
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();command(rowConfig()?'rowCopy':screen==='rules'||edge>=0?'copyRule':'copyState');return}
+ }
+ const mod=e.ctrlKey||e.metaKey;
+ const cmd=mod?({k:'screens',s:'save',z:e.shiftKey?'redo':'undo',y:'redo',enter:'compile'})[e.key.toLowerCase()]:({' ':e.target.tagName==='BUTTON'?'':'play',b:'bones',f:'solo',ArrowLeft:'prev',ArrowRight:'next'})[e.key];
+ if(cmd){e.preventDefault();command(cmd)}
+});
+
+loadLibrary();render(true);requestAnimationFrame(tick);
+</script></body></html>

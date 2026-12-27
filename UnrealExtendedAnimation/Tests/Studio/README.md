@@ -1,15 +1,16 @@
 # Extended Animation visual checks
 
-The dockable editor renders all 20 screens in Slate. The original HTML serves only as an offline visual reference. Running the editor and its native automation tests requires no browser or Node.js installation.
+The dockable editor renders all 20 screens in Slate. The [HTML prototype](../../ExtendedAnimationEditor.html) is the offline visual reference. Running the editor and its native automation tests requires no browser or Node.js installation.
 
 ## Capture the reference
 
-Run from the project root with Node.js, the `playwright` and `pngjs` modules on the Node search path, and Chrome installed. Set `CHROME_CHANNEL=msedge` to use Edge. The browser runs headless in an isolated, offline profile. The checks use the original project HTML directly.
+Run from the project root with Node.js, the `playwright` and `pngjs` modules on the Node search path, and Chrome installed. Set `CHROME_CHANNEL=msedge` to use Edge. The browser runs headless in an isolated, offline profile.
 
 ```powershell
-$tool = 'Plugins/UnrealExtendedFramework/UnrealExtendedAnimation/Tests/Studio/StudioParity.cjs'
+$plugin = 'Plugins/UnrealExtendedFramework/UnrealExtendedAnimation'
+$tool = "$plugin/Tests/Studio/StudioParity.cjs"
 $out = Join-Path $env:TEMP "EAnim-Studio-$([guid]::NewGuid().ToString('N'))"
-node $tool capture Documents/ExtendedAnimationEditor.html "$out/Reference"
+node $tool capture "$plugin/ExtendedAnimationEditor.html" "$out/Reference"
 ```
 
 The reference run visits the 20 screens, verifies their navigation order and checks for script errors and empty views. It saves each PNG and a hash manifest. It also checks editing a graph, undo, redo, saving and reloading a draft, validation and repair, playback, scrubbing, cue creation, replay fault injection and changing a cloth pin. The smoke tests edit only the temporary browser profile.

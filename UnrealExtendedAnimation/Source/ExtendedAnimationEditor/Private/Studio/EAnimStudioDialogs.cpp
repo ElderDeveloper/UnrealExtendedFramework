@@ -17,6 +17,7 @@
 #include "UObject/Package.h"
 #include "IAssetTools.h"
 #include "IContentBrowserSingleton.h"
+#include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Widgets/Input/SButton.h"
@@ -73,6 +74,22 @@ namespace EAnimStudio::Dialogs
 		const auto& Info = Brief(Screen);
 		UObject* Linked = NativeAsset(Root, Screen);
 		return FString::Printf(TEXT("%s · P%02d"), Linked ? *Linked->GetName() : Info.Type, Info.Phase);
+	}
+
+	static TSharedPtr<SWidget> PrototypeButton(FName Screen)
+	{
+		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedAnimation"));
+		if (!Plugin) return nullptr;
+		FString Path = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("ExtendedAnimationEditor.html"));
+		if (!FPaths::FileExists(Path)) return nullptr;
+
+		FPaths::NormalizeFilename(Path);
+		Path.ReplaceInline(TEXT("%"),TEXT("%25"));
+		Path.ReplaceInline(TEXT("#"),TEXT("%23"));
+		Path.ReplaceInline(TEXT(" "),TEXT("%20"));
+		const FString Link = (Path.StartsWith(TEXT("/")) ? TEXT("file://") : TEXT("file:///")) + Path + TEXT("#") + Screen.ToString().ToLower();
+		return Button(TEXT("Open prototype"), [Link]{ FPlatformProcess::LaunchURL(*Link,nullptr,nullptr); },
+			false, TEXT("Open this screen in the offline HTML prototype"), "right");
 	}
 
 	static TSharedRef<SWidget> Paragraph(const FString& Text)
@@ -361,18 +378,8 @@ void SEAnimStudio::Checklist()
 	if (!bLinked) Actions->AddSlot()[Button(TEXT("Open asset"),[this]{ClosePopup(); Pick();},true,TEXT("Choose a compatible asset"),"folder")];
 	Actions->AddSlot()[Button(TEXT("Validation"),[this]{ClosePopup(); Navigate("valid");},bLinked,TEXT("Review asset checks"),"valid")];
 	Actions->AddSlot()[Button(TEXT("Slate guide"),[this]{ClosePopup(); Guide();},false,TEXT("Review authoring shortcuts"),"guide")];
-	// The optional development plan lives outside the plugin. The native checklist
-	// and asset checks are also available in projects without the plan.
-	FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Documents/ExtendedAnimationImplementationPlan.html"));
-	if (FPaths::FileExists(Path))
-	{
-		FPaths::NormalizeFilename(Path);
-		Path.ReplaceInline(TEXT("%"),TEXT("%25"));
-		Path.ReplaceInline(TEXT("#"),TEXT("%23"));
-		Path.ReplaceInline(TEXT(" "),TEXT("%20"));
-		const FString Link = (Path.StartsWith(TEXT("/")) ? TEXT("file://") : TEXT("file:///")) + Path + TEXT("#") + Phase;
-		Actions->AddSlot()[Button(Phase + TEXT(" plan"),[Link]{FPlatformProcess::LaunchURL(*Link,nullptr,nullptr);},false,TEXT("Open the project plan in your browser"),"right")];
-	}
+	if (const auto Prototype = PrototypeButton(C->Screen))
+		Actions->AddSlot()[Prototype.ToSharedRef()];
 	Rows->AddSlot().AutoHeight().Padding(0,16,0,0)[Actions];
 	Popup(Phase + TEXT(" · Checklist"),Rows,510.f);
 }
@@ -444,14 +451,7 @@ void SEAnimStudio::Guide()
 	Rows->AddSlot().AutoHeight()[Paragraph(TEXT("The inspector edits the selected Unreal asset. A program can reference a rig, motion bank and quality profile. Save reviews changed packages. Restore returns the active asset to its last saved or opened version."))];
 	Heading(TEXT("LIVE PREVIEW"));
 	Rows->AddSlot().AutoHeight()[Paragraph(TEXT("Pin a compatible Play In Editor instance to inspect its live playback. The pinned clock is read-only. Return to local playback to scrub or edit timeline markers."))];
-	Heading(TEXT("REFERENCES"));
-	const auto Reference = [&](const TCHAR* File, const TCHAR* Caption)
-	{
-		const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Documents") / File);
-		if (FPaths::FileExists(Path))
-			Rows->AddSlot().AutoHeight().HAlign(HAlign_Left)[Button(Caption, [Path]{ FPlatformProcess::LaunchFileInDefaultExternalApplication(*Path); }, false, Path, "right")];
-	};
-	Reference(TEXT("NpcAnimationStateMachine.html"), TEXT("Screen map and shared editing rules"));
-	Reference(TEXT("ExtendedAnimationImplementationPlan.html"), TEXT("Extended Animation implementation plan"));
+	if (const auto Prototype = PrototypeButton(Screen))
+		Rows->AddSlot().AutoHeight().Padding(0,12,0,0).HAlign(HAlign_Left)[Prototype.ToSharedRef()];
 	Popup(TEXT("Slate guide"), Rows, 530);
 }

@@ -9,7 +9,7 @@ Experimental animation runtime and native asset editors for Unreal Engine 5.6.1.
 3. In a Blueprint add **EAnim Surface** and **EAnim Playback** components. Set the playback component's Surface and Program and leave Auto Play on. For a procedural surface alone, call **Configure Example** once, then **Play Example** with absolute time in seconds.
 4. Use [the screen map and shortcuts](Editor.md) for graph editing, Undo, masks, timelines, PIE capture and exported fixtures. See [motion assets](Motion.md) for importing a rig, clip and optional facial channels. See [rendering](Rendering.md) for single, paged, modular and batch submission, masks, garment mapping and diagnostics.
 
-All screens use native Slate and Unreal assets. The HTML prototype is an [offline reference for visual checks](Tests/Studio/README.md). Local tools include Chaos impact and recovery, CPU command recording, role transfer checks and pose comparisons. Live game data requires a Play In Editor (PIE) session with the relevant handles, surfaces or scene traffic. See [Capture and diagnostics](Editor.md#capture-and-diagnostics) for how to record measurements and interpret missing data.
+All screens use native Slate and Unreal assets. Open [ExtendedAnimationEditor.html](ExtendedAnimationEditor.html) from disk for the offline prototype and use the [visual checks](Tests/Studio/README.md) to compare it with Slate. Local tools include Chaos impact and recovery, CPU command recording, role transfer checks and pose comparisons. Live game data requires a Play In Editor (PIE) session with the relevant handles, surfaces or scene traffic. See [Capture and diagnostics](Editor.md#capture-and-diagnostics) for how to record measurements and interpret missing data.
 
 ## Native skeletal mesh playback
 
