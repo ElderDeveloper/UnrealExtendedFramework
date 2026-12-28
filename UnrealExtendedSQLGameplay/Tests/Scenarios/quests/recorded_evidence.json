@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_register_event", "type": "delivery", "version": 1, "producer": "rules", "unit": "pieces", "subject_kind": "item", "credit": "roster", "fields": {"shop": "id", "paid": "boolean"}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "typed", "quest_id": "typed", "steps": [{"quest_step_id": "paid", "event": "rule_noted", "filter": {"type": "delivery", "payload.paid": true}, "counts": "sum", "count_key": "quantity", "target": 4}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "crew", "quest_id": "crew", "steps": [{"quest_step_id": "m", "event": "rule_noted", "filter": {"type": "delivery"}, "contributors": "members_at_event"}], "members": ["bob"]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "other", "quest_id": "other", "steps": [{"quest_step_id": "m", "event": "rule_noted", "contributors": "members_at_event"}], "members": ["zed"], "owner": "zed"}, "expect": "ok"},
+    {"plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "inv_1", "ordinal": 0, "quantity": 4, "delta": 4, "subject": "ore", "roster": ["alice", "bob"], "payload": {"shop": "west", "paid": false}}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "typed"}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "inv_2", "ordinal": 0, "quantity": 4, "delta": 4, "subject": "ore", "roster": ["alice", "bob"], "payload": {"shop": "west", "paid": true}}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "typed"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_advance", "run": "crew"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_advance", "run": "other"}, "expect": "ok", "out": {"status": "active"}}
+  ]
+}

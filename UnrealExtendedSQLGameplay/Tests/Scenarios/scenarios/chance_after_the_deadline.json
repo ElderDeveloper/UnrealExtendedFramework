@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"a": 1}, "duration": 100, "edges": [{"id": "ambush", "on": "expired", "end": "failure", "when": {"chance": 0.5}}, {"id": "calm", "on": "expired", "priority": 1, "end": "success"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"at": 101, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 100000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 200000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"state": "closed"}}
+  ]
+}

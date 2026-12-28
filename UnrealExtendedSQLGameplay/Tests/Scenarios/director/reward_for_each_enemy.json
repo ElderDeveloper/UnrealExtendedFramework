@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"drop","entries":[{"id":"tooth","chance":1,"actions":[{"do":"rule_change","key":"tooth","amount":1}]}]},{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"gate","rewards":{"slain":[{"do":"loot_roll","roll":"@event.entry","table":"drop","seed":1},{"do":"rule_change","key":"honor","amount":1,"owner":"@event.participant"}]}}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"participant":"ada"},{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"pa"},{"do":"director_reserve","source":"gate","revision":1,"entry":"b","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1},"participant":"bo"},{"do":"director_confirm","source":"gate","entry":"b","generation":1,"delivery":1,"destination":"s2","safe":true,"binding":"pb"},{"do":"director_reserve","source":"gate","revision":1,"entry":"c","subject":"guard","sites":{"s3":{"safe":true}},"costs":{"room":1},"participant":"bo"},{"do":"director_confirm","source":"gate","entry":"c","generation":1,"delivery":1,"destination":"s3","safe":true,"binding":"pc"}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_retire","source":"gate","entry":"a","generation":1,"delivery":1,"outcome":"slain","by":"cleo"},"expect":"ok","out":{"rewarded":true,"by":"cleo"}},
+  {"at":2,"plan":{"do":"director_retire","source":"gate","entry":"b","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok","out":{"rewarded":true}},
+  {"plan":{"do":"director_retire","source":"gate","entry":"c","generation":1,"delivery":1,"outcome":"fled"},"expect":"ok"},
+  {"at":3,"ask":{"ask":"rule_read","key":"tooth","is":1,"owner":"cleo"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"tooth","is":1,"owner":"alice"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"honor","is":1,"owner":"bo"},"expect":"true"},
+  {"at":4,"plan":{"do":"director_retire","source":"gate","entry":"a","generation":1,"delivery":1,"outcome":"slain"},"expect":"stale_entry"},
+  {"plan":{"do":"director_retire","source":"gate","entry":"c","generation":1,"delivery":1,"outcome":"slain","by":"Not An Id"},"expect":"*"}
+]}

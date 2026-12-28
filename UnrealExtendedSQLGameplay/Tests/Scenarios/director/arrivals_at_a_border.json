@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"gate","region":{"enter":10,"leave":15},"actions":{"any":[{"do":"rule_change","key":"visits","amount":1,"owner":"@event.participant"}]}}]},"expect":"ok"},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":12},"expect":"ok","out":{"value":false,"changed":false,"fires":0}},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":10},"expect":"ok","out":{"value":true,"changed":true,"fires":1}},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":14.5},"expect":"ok","out":{"value":true,"changed":false,"fires":1}},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":15},"expect":"ok","out":{"value":false,"changed":true,"fires":1}},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":11},"expect":"ok","out":{"value":false,"changed":false,"fires":1}},
+  {"plan":{"do":"director_observe","source":"gate","participant":"ada","distance":3},"expect":"ok","out":{"value":true,"changed":true,"fires":2}},
+  {"at":1,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":2}},
+  {"ask":{"ask":"rule_read","key":"visits","is":2,"owner":"ada"},"expect":"true"},
+  {"plan":{"do":"director_trigger","source":"gate","occurrence":"region_1"},"expect":"event_required"}
+]}

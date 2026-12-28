@@ -1,0 +1,28 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "first"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "sick", "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}, "income": [{"do": "rule_change", "key": "room", "amount": -1, "owner": "store"}]}, {"do": "scenario_join", "run": "sick", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "sick", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "sick", "roster": 2}, {"do": "scenario_create", "run": "well", "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}, "income": [{"do": "rule_change", "key": "gold", "amount": 5}]}, {"do": "scenario_join", "run": "well", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "well", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "well", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_evidence", "run": "sick", "fork": "only", "branch": "task", "cause": 1, "success": true, "attempt": 1}, {"do": "scenario_evidence", "run": "well", "fork": "only", "branch": "task", "cause": 1, "success": true, "attempt": 1}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 2, "blocked": 0}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 5}},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0, "blocked": 0}, "events": []},
+    {"at": 2000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 6000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 14000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 30000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 62000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 126000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 254000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 510000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 1022000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}, "events": ["scenario_stalled"]},
+    {"at": 1001022000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 0}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "sick"}, "expect": "ok", "out": {"state": "closed", "owed": ["income"], "retry": {"held": true, "reason": "insufficient"}}},
+    {"as": "host", "plan": {"do": "rule_open", "session": "second"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_retry", "run": "sick"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 1, "owner": "store"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "sick"}, "expect": "ok", "out": {"state": "closed", "success": true}},
+    {"as": "host", "plan": {"do": "scenario_retry", "run": "sick"}, "expect": "ok", "out": {"count": 0}}
+  ]
+}

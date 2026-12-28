@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true, "actions": [{"do": "rule_change", "key": "priced", "amount": 1}]}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 10000}}, "offer_ttl": 1000, "audience": {"alice": "clerk"}}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "p1", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_offer": "offer_3e8_6ded08b129e760fe", "hold_offer": "offer_3e8_7a075672bb64c95c", "tap": "price", "hold": "take"}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "interaction_input", "activation": "p1", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "price", "status": "committed"}},
+    {"at": 900, "plan": {"do": "interaction_input", "activation": "p2", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_offer": "offer_3e8_6ded08b129e760fe", "hold_offer": "offer_3e8_7a075672bb64c95c", "tap": "price", "hold": "take"}, "expect": "ok"},
+    {"at": 1010, "plan": {"do": "interaction_input", "activation": "p2", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "price", "status": "committed"}},
+    {"at": 1020, "plan": {"do": "interaction_input", "activation": "p3", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_offer": "offer_7d0_1e184f4f07ea9c31", "hold_offer": "offer_7d0_f20c1e585d629a37", "tap": "price", "hold": "take"}, "expect": "ok"}
+  ]
+}

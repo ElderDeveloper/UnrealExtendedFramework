@@ -1,0 +1,19 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack", "lasts": 50}, {"do": "item_define", "item": "ore"}, {"do": "item_define", "item": "box", "fields": {"left": {"type": "int", "min": 0}}, "charges": {"field": "left", "empty": "consume"}, "use": [{"do": "rule_change", "key": "opened", "amount": 1}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "bag", "stack": "s"}, {"do": "item_container_add", "container": "in", "parent": "s"}, {"do": "item_give", "item": "ore", "to": "in", "stack": "o"}, {"do": "item_give", "item": "box", "to": "bag", "stack": "b", "state": {"left": 1}}, {"do": "item_container_add", "container": "inside", "parent": "b"}, {"do": "item_hold", "hold": "h", "stacks": ["s"]}]}, "expect": "ok"},
+  {"plan": {"do": "item_hold_settle", "hold": "h", "generation": 1, "consume": true}, "expect": "not_empty"},
+  {"plan": {"do": "item_release", "hold": "h", "generation": 1}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "b"}, "expect": "not_empty"},
+  {"plan": {"do": "item_take", "from": "bag", "item": "sack"}, "expect": "missing"},
+  {"plan": {"do": "item_expire", "stack": "s"}, "expect": "blocked", "at": 60},
+  {"plan": {"do": "item_retry", "kind": "expiry", "id": "s", "drop": true}, "expect": "blocked", "at": 60},
+  {"out": {"container": "in", "owner": "alice"}, "plan": {"do": "item_inspect", "stack": "o"}, "expect": "ok", "at": 60},
+  {"plan": {"do": "item_move", "stack": "o", "from": "in", "to": "bag"}, "expect": "ok", "at": 61},
+  {"plan": {"do": "item_container_remove", "container": "in"}, "expect": "ok", "at": 62},
+  {"plan": {"do": "item_expire", "stack": "s"}, "expect": "ok", "at": 63},
+  {"plan": {"do": "item_inspect", "stack": "s"}, "expect": "missing", "at": 63},
+  {"plan": {"do": "item_container_remove", "container": "inside"}, "expect": "ok", "at": 63},
+  {"plan": {"do": "item_use", "stack": "b"}, "expect": "ok", "at": 63},
+  {"plan": {"do": "item_inspect", "stack": "b"}, "expect": "missing", "at": 63}
+ ]
+}

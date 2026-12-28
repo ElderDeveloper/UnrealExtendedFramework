@@ -13,6 +13,9 @@ def audit(document, registry, keys, sql_rules=None):
     owners = {verb: key for key in keys for verb in registry[key]["operations"]}
     grants = ItemGrants(keys)
     questions = {verb for key in keys for verb in registry[key]["questions"]}
+    declared = {verb: spec for key in keys for verb, spec in registry[key].get("declarations", {}).items()}
+    reported = {event for key in keys for event in registry[key].get("events", [])}
+    own_events, awaited = set(), {}
     world = set()
     providers = document.get("world_facts", [])
     require(isinstance(providers, list), "world_facts must be an array")
@@ -36,7 +39,13 @@ def audit(document, registry, keys, sql_rules=None):
         except ValueError:
             return False
 
+    def bound(value):
+        # "@name" is filled in by bind, by a member of a group or by the event of a trigger.
+        return isinstance(value, str) and value.startswith("@") and len(value) > 1
+
     def matches(value, kind, params):
+        if bound(value):
+            return kind != "bool"
         if isinstance(value, str) and value.startswith("$") and not value.startswith("$$"):
             supplied = params.get(value[1:])
             return kind == supplied or (kind, supplied) in {("number", "int"), ("text", "id")}
@@ -111,6 +120,11 @@ def audit(document, registry, keys, sql_rules=None):
                 require(len(pending) + len(children) <= remaining, f"{path} exceeds the definition budget")
                 pending.extend((child, depth+1) for child in children)
 
+    def names(value, path, known):
+        """A misspelled field of a branch or an operator would otherwise be ignored without a word."""
+        extra = sorted(k for k in value if k not in known and not k.startswith("_"))
+        require(not extra, f"{path} unknown fields {extra}")
+
     def condition(value, path, params, depth=0, count=None):
         if count is None:
             count = [0]
@@ -119,8 +133,24 @@ def audit(document, registry, keys, sql_rules=None):
         if isinstance(value, list):
             parts = value
         else:
-            require(isinstance(value, dict) and len({"ask", "all", "any", "not"}.intersection(value)) == 1
+            require(isinstance(value, dict) and len({"ask", "all", "any", "not", "chance", "each"}.intersection(value)) == 1
                     and "do" not in value, f"{path} expected one condition operator")
+            if "chance" in value:
+                odds = value["chance"]
+                require(type(odds) in (int, float) and 0 <= odds <= 1, f"{path}.chance expected a number from 0 to 1")
+                require(set(value) <= {"chance", "slot"} and ("slot" not in value or valid_id(value["slot"])),
+                        f"{path}.slot expected ID")
+                return
+            for operator in ("all", "any", "not"):
+                if operator in value:
+                    names(value, path, {operator})
+            if "each" in value:
+                names(value, path, {"each", "group", "members", "every", "empty", "at_least", "at_most", "is"})
+                require(("group" in value) != ("members" in value), f"{path} expected a group or members")
+                every = value.get("every") is True
+                require(every == ("empty" in value) and every != bool({"at_least", "at_most", "is"}.intersection(value)),
+                        f"{path} expected every with empty, or a count")
+                return condition(value["each"], path + ".each", params, depth+1, count)
             if "not" in value:
                 return condition(value["not"], path + ".not", params, depth+1, count)
             if "ask" in value:
@@ -170,12 +200,50 @@ def audit(document, registry, keys, sql_rules=None):
         for i, step in enumerate(steps):
             where = f"{path}[{i}]"
             require(isinstance(step, dict), f"{where} expected an action or a branch")
-            if "when" in step and step.get("do") != "rule_evaluate":
+            if "when" in step and step.get("do") not in ("rule_evaluate", "rule_explain"):
                 require("do" not in step and isinstance(step.get("then"), list), f"{where}.then expected branch actions")
+                names(step, where, {"when", "then", "else"})
                 if "else" in step:
                     require(isinstance(step["else"], list), f"{where}.else expected branch actions")
             else:
                 require(isinstance(step.get("do"), str), f"{where}.do expected a literal operation name")
+
+    def arguments(op, value, path, params, question, root):
+        """The arguments that the native module declares, as the runtime checks them before a plan starts."""
+        spec = declared.get("rule_read" if question and op == "rule_fact" else op)
+        if not spec:
+            return
+        known = {entry["name"]: entry for entry in spec["arguments"]}
+        common = {"ask", "is", "at_least", "at_most", "field", "times", "plus"} if question else {"do", "when"}
+        if root:
+            common |= {"bind", "sql_reads"}
+        extra = sorted(k for k in value if k not in common and k not in known and not k.startswith("_"))
+        require(spec["open"] or not extra, f"{path} unknown arguments {extra}")
+        for label, entry in known.items():
+            where = f"{path}.{label}"
+            if label not in value:
+                require(entry["optional"], f"{where} missing")
+                continue
+            arg, kind = value[label], entry["type"]
+            if isinstance(arg, str) and (bound(arg) or params and arg.startswith("$")):
+                continue
+            if kind == "choice":
+                require(arg in entry["choices"], f"{where} expected one of {', '.join(entry['choices'])}")
+            elif kind == "ids":
+                require(isinstance(arg, list) and all(bound(x) or valid_id(x) for x in arg) and len(set(arg)) == len(arg),
+                        f"{where} expected a list of different IDs")
+            elif kind == "steps":
+                actions(arg, where)
+            elif kind == "condition":
+                condition(arg, where, params)
+            elif kind == "count":
+                require(matches(arg, "int", params or {}) and arg > 0, f"{where} expected a positive integer")
+            elif kind in ("object", "array"):
+                require(isinstance(arg, dict if kind == "object" else list), f"{where} expected {kind}")
+            elif kind == "text":
+                require(isinstance(arg, str), f"{where} expected text")
+            elif kind != "any":
+                require(matches(arg, kind, params or {}), f"{where} expected {kind}")
 
     def visit(value, path, params, depth=0):
         require(depth <= 64, f"{path} exceeds the JSON depth limit")
@@ -197,6 +265,7 @@ def audit(document, registry, keys, sql_rules=None):
                 if arm in value:
                     actions(value[arm], path + "." + arm)
         if slot == "do" and isinstance(op, list):
+            names(value, path, {"do", "when", "bind"} | ({"sql_reads"} if depth == 0 else set()))
             actions(op, path + ".do")
         elif slot in value:
             where = f"{path}.{slot}"
@@ -247,7 +316,7 @@ def audit(document, registry, keys, sql_rules=None):
                     token = value.get("key")
                     require(valid_id(token) and token in samples, f"{path}.key unknown SQL read {token}")
                     require(samples[token] == "rules", f"{path}.key SQL read reserved for another caller")
-                if op == "rule_evaluate":
+                if op in ("rule_evaluate", "rule_explain"):
                     require("when" in value, f"{path}.when missing condition")
                 if op == "rule_world":
                     version = value.get("version")
@@ -263,8 +332,14 @@ def audit(document, registry, keys, sql_rules=None):
                         use(key, f"{path}.key")
                     for field in {"min", "max", "add", "value"} & value.keys() | ({"amount"} if op == "rule_change" else set()):
                         require(matches(value.get(field), "int", params or {}), f"{path}.{field} expected int")
+                arguments(op, value, path, params, slot == "ask", depth == 0)
+                if op == "rule_emit" and valid_id(value.get("event")):
+                    require(value["event"] not in reported, f"{path}.event {value['event']} is reported by a feature")
+                    own_events.add(value["event"])
+                if op == "rule_trigger" and valid_id(value.get("event")):
+                    awaited.setdefault(value["event"], f"{path}.event")
             if slot == "ask":
-                require(not {"all", "any", "not"}.intersection(value), f"{path} mixed conditions")
+                require(not {"all", "any", "not", "chance", "each"}.intersection(value), f"{path} mixed conditions")
 
         if op == "rule_define":
             require(depth == 0, f"{path} place each definition in its own row before use")
@@ -288,7 +363,7 @@ def audit(document, registry, keys, sql_rules=None):
                 custom[label, version] = ("do", signature)
             else:
                 body = value["condition"]
-                require(isinstance(body, dict) and len({"ask", "all", "any", "not"}.intersection(body)) == 1,
+                require(isinstance(body, dict) and len({"ask", "all", "any", "not", "chance", "each"}.intersection(body)) == 1,
                         f"{path}.condition invalid question")
                 condition(body, f"{path}.condition", signature)
                 visit(body, f"{path}.condition", signature, depth+1)
@@ -329,6 +404,10 @@ def audit(document, registry, keys, sql_rules=None):
         if "viewer" in row:
             viewers[label] = viewer_coverage(row, scoped_bodies, valid_id)
     result = {"rows": len(seen), "definitions": sum(map(len, by_scope.values())), "uses": used}
+    # Native code of the project may emit it too, so this is a hint and no error.
+    unknown = {event: path for event, path in sorted(awaited.items()) if event not in reported and event not in own_events}
+    if unknown and reported:
+        result["unknown_events"] = unknown
     if viewers:
         result["viewers"] = viewers
     return result

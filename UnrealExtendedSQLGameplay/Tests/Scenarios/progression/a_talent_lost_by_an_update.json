@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":20},{"do":"progression_tree","tree":"k","version":1,"nodes":{"power":{"entry":true,"price":10,"cap":3,"on_gain":[{"do":"rule_change","key":"power","amount":{"per_rank":10}}],"on_lose":[{"do":"rule_change","key":"power","amount":{"per_rank":-10}}]}}},{"do":"progression_open","track":"t","tree":"k"},{"do":"progression_buy","track":"t","revision":0,"path":["power","power"],"total":20,"expires":9000000000000}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"power","is":30},"expect":"true"},
+  {"plan":{"do":"progression_tree","tree":"k","version":2,"nodes":{"root":{"entry":true},"power":{"price":10,"cap":3,"on_gain":[{"do":"rule_change","key":"power","amount":{"per_rank":10}}],"on_lose":[{"do":"rule_change","key":"power","amount":{"per_rank":-10}}],"from":["root"]}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"two"},"expect":"ok","as":"alarm"},
+  {"plan":{"do":"progression_migrate","track":"t","of":"alice","revision":1,"stranded":"refund"},"expect":"ok","as":"host"},
+  {"ask":{"ask":"rule_read","key":"gold","is":20},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"power","is":0},"expect":"true"}
+]}

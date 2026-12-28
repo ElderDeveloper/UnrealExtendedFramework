@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"x":{"amount":0},"s":{"amount":10},"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"t","lifetime":"endless","while_active":[{"attribute":"x","amount":{"attribute":"s","when":"tick"}}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"m","on_tick":[{"attribute":"x","amount":{"given":"no"}}]},"expect":"missing_number"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"live","lifetime":"endless","while_active":[{"attribute":"x","amount":{"attribute":"s","when":"always"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"snap","lifetime":"endless","while_active":[{"attribute":"x","amount":{"attribute":"s","when":"start"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"x"},"expect":"ok","out":{"amount":20}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"up","lifetime":"endless","while_active":[{"attribute":"s","amount":5}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"x"},"expect":"ok","out":{"amount":25}}
+]}

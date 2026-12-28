@@ -37,6 +37,7 @@ Use the following condition with **Ask Gameplay Rule** for a single answer or **
 - Each definition has either `condition` or `actions`. Calls must use the corresponding `ask` or `do` and exact version. Providers and custom dependencies must exist before the dependent definition. Parameter slots cannot select a provider or version.
 - Definitions are limited to 32 parameters, 64 top-level actions and 1,024 JSON values in the body. Expanded actions and questions share the caller's recursion and action limits. A failed step rolls back the surrounding plan. Unknown versions and missing handlers fail closed.
 - Keep definitions, permissions and argument binding on the host. A client should request an authorized intent. The host chooses the action and verifies all targets and limits.
+- `"@issuer"` in a definition stands for whoever calls the action or asks the question, never for the host who installed it.
 
 See `UnrealExtendedSQLGameplay.Rules.Extensions` for typed binding, version checks, dependency rejection and rollback. `UnrealExtendedSQLGameplay.Rules.Watch` covers read-only answers and cancellation during delivery.
 
@@ -77,7 +78,7 @@ From the plugin directory, call `python -B Tools/gameplay.py audit C:/MyProject/
 
 Add a top-level field such as `"references":{"item":["ore","ring"]}` to check literal item IDs in every branch. Each supplied list defines the allowed IDs for that field. Leave runtime-only references out of the lists. The checker validates condition depth, list sizes, both branch arms and computed thresholds without evaluating the condition.
 
-The report maps names to use sites, including `purchase.plan.do[0].do` for `custom_price`. The checker requires each custom definition in its own earlier row in the same scope. It checks the installed operation names, allowed question set, host authority, extension argument types and declared live provider versions. It never executes a project or writes a world. The reference index covers named calls and common reference fields. Actual ownership, project content, expanded cost, availability and provider-specific arguments must still be validated in Unreal.
+The report maps names to use sites, including `purchase.plan.do[0].do` for `custom_price`. The checker requires each custom definition in its own earlier row in the same scope. It checks the installed operation names, the declared arguments of every operation with their types, allowed question set, host authority, extension argument types and declared live provider versions. `unknown_events` lists events that a trigger waits for although no feature reports them and no row emits them. It never executes a project or writes a world. The reference index covers named calls and common reference fields. Actual ownership, project content, expanded cost and availability must still be validated in Unreal. A [scenario file](Testing.md) does that without C++.
 
 ## Show a decision to one viewer
 
@@ -94,7 +95,7 @@ Grant only `{"ask":"rule_read","key":"key","is":1}`. A key proves the answer tru
 
 Use **Set Gameplay Visibility** to replace all approvals. An empty or malformed list withdraws every approval. Changes during a callback invalidate its result. The public revision counts changes to the visible answer and starts at one. Mutating a secret cannot advance that counter on its own. The [visibility test](../Source/ExtendedSQLRules/Private/ESGVisibilityTests.cpp) exercises a hidden negative condition, a computed threshold and revocation during sampling.
 
-Keep the watch on the server. Send only the known/pass flags and the viewer's answer counter through a project-approved channel. Clear previously shown decisions immediately on revocation and cancel the watch on logout or a change of identity. Read errors remain host diagnostics. A projected answer conveys no right to act.
+Keep the watch on the server. Send only the known/pass flags and the viewer's answer counter to the client, for example with **Show Gameplay View** on the [player's channel](GuestViews.md). Clear previously shown decisions immediately on revocation and cancel the watch on logout or a change of identity. Read errors remain host diagnostics. A projected answer conveys no right to act.
 
 ## Check viewer coverage before publication
 

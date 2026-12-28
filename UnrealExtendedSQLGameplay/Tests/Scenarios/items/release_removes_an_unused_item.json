@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_define", "item": "bar"}, {"do": "item_define", "item": "rust"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "o"}, {"do": "item_recipe", "recipe": "r", "revision": 0, "route": "f", "lane": "l", "price": [{"item": "ore"}], "output": {"item": "bar"}}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "ore", "remove": true}]}, "expect": "item_in_use"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "bar", "remove": true}]}, "expect": "item_in_use"},
+  {"out": {"definitions": 2}, "plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "rust", "remove": true}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "rust", "to": "bag"}, "expect": "not_known"},
+  {"plan": {"do": "item_recipe", "recipe": "r", "revision": 1, "remove": true}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 1, "updates": [{"item": "bar", "remove": true}]}, "expect": "ok"},
+  {"plan": {"do": "item_define", "item": "bar", "max_stack": 3}, "expect": "ok"}
+ ]
+}

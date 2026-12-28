@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "listener": "ada", "text": "horn", "key": "horn", "ttl": 1000}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "listener": "ada", "text": "bell", "key": "bell"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 999},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}, "at": 1000},
+    {"as": "ada", "plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {"o2": {"text": "bell"}}}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o1", "listener": "ada"}, "expect": "unknown_line"},
+    {"plan": {"do": "rule_count", "event": "dialogue_line_dropped", "filter": {"occurrence": "o1", "reason": "expired"}}, "expect": "ok", "out": {"count": 1}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 99999}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "anvil", "state": "ready", "verbs": {"smith": {"state": "ready", "parallel": true, "hold": 10, "ttl": 1000, "args": ["price"], "wait": {"timeout": 40000}, "reserve": [{"do": "rule_change", "key": "gold", "amount": "@-use.value.price"}], "refund": [{"do": "rule_change", "key": "gold", "amount": "@use.value.price"}]}}, "types": {"price": "integer"}, "values": {"price": 5}, "public": ["price"]}, {"do": "rule_fact", "key": "gold", "value": 1000, "owner": "alice"}, {"do": "rule_fact", "key": "gold", "value": 100, "owner": "bob"}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true, "wait": true}, "expect": "ok", "out": {"status": "waiting"}},
+    {"at": 5, "as": "host", "plan": {"do": "interaction_set", "object": "anvil", "values": {"price": 90}}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_outcome", "attempt": "b"}},
+    {"as": "bob", "plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 100}}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy", "go"], "timeout": 1000, "late": "late"}, "buy": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "@leader", "key": "gold", "amount": 5, "timeout": 5000}}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "late": {"type": "end", "outcome": "late"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok", "at": 900},
+    {"plan": {"do": "dialogue_confirm", "session": "s", "membership": "a", "step": 2, "offer": 2, "accept": false}, "expect": "ok", "out": {"phase": "closed", "outcome": "late"}, "at": 1000}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "o", "count": 3}, {"do": "item_hold", "hold": "smelt", "stacks": [{"stack": "o", "count": 1}]}]}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "smelt", "lane": "l", "stacks": ["o"], "output": {"item": "bar", "to": "bag"}}, "expect": "invalid_hold"}
+ ]
+}

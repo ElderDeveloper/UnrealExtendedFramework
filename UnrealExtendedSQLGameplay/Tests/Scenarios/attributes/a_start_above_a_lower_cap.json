@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max_health":{},"health":{"kind":"pool","cap_id":"max_health"}},"sets":{"wolf":{"amounts":{"max_health":100}}}},{"do":"attribute_add","owner":"hurt","set":"wolf","amounts":{"health":85}},{"do":"attribute_add","owner":"fine","set":"wolf"}]},"expect":"ok"},
+  {"plan":{"do":"attribute_change","owner":"hurt","attribute":"health","amount":-60},"expect":"ok"},
+  {"plan":{"do":"attribute_define","version":2,"sets":{"wolf":{"amounts":{"max_health":80}}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"fine","attribute":"max_health","is":80},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"hurt","attribute":"max_health","is":80},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"hurt","attribute":"health","is":25},"expect":"true"}
+]}

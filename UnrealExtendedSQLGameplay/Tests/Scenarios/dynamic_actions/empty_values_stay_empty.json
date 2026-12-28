@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "parcel", "revision": 0, "definition": {"inputs": {"box": {"type": "object"}}, "root": {"id": "s", "type": "sequence", "children": [{"id": "send", "type": "action", "params": {"do": "rule_emit", "event": "sent", "box": "$input:box", "note": null}}, {"id": "reply", "type": "wait", "params": {"slot": "reply", "result": "told"}, "answer": {"type": "object"}, "children": [{"id": "log", "type": "action", "on": "answered", "params": {"do": "rule_emit", "event": "logged", "told": "$read:told"}}]}]}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "parcel", "activation": "a", "with": {"box": {"left": null, "right": [null, 1]}}}, "expect": "ok", "guest": true},
+    {"at": 10, "plan": {"do": "dynamic_settle_pulse", "activation": "a", "ordinal": 1}, "expect": "ok", "events": ["sent"]},
+    {"at": 20, "plan": {"do": "dynamic_resume", "activation": "a", "slot": "reply", "answer": {"left": null, "right": [null, 1]}}, "expect": "ok", "out": {"phase": "completed"}, "events": ["logged"]},
+    {"plan": {"do": "dynamic_define", "action": "odd", "revision": 0, "definition": {"root": {"id": "b", "type": "branch", "when": null, "children": [{"id": "yes", "type": "action", "params": {"do": "rule_change", "key": "yes", "amount": 1}}]}}}, "expect": "invalid_condition"}
+  ]
+}

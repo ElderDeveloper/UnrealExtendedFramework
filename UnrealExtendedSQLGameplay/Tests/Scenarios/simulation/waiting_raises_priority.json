@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "desk", "capacity": 1, "generation": 1}, {"do": "simulation_ticket", "ticket": "busy", "costs": {"desk": 1}, "generations": {"desk": 1}, "wait": 100, "ttl": 200000, "holder": "z"}, {"do": "simulation_advance"}, {"do": "simulation_ticket", "ticket": "old", "costs": {"desk": 1}, "generations": {"desk": 1}, "wait": 300000, "ttl": 100, "holder": "a", "priority": 0}]}, "expect": "ok"},
+    {"at": 50000, "plan": {"do": "simulation_ticket", "ticket": "vip", "costs": {"desk": 1}, "generations": {"desk": 1}, "wait": 300000, "ttl": 100, "holder": "b", "priority": 50}, "expect": "ok"},
+    {"plan": {"do": "simulation_ticket", "ticket": "vip2", "costs": {"desk": 1}, "generations": {"desk": 1}, "wait": 300000, "ttl": 100, "holder": "c", "priority": 51}, "expect": "ok"},
+    {"plan": {"do": "simulation_lease", "ticket": "busy", "action": "release", "fence": 1, "holder": "z"}, "expect": "ok"},
+    {"plan": {"do": "simulation_advance"}, "expect": "ok", "out": {"grants": [{"ticket": "vip2"}]}},
+    {"plan": {"do": "simulation_lease", "ticket": "vip2", "action": "release", "fence": 2, "holder": "c"}, "expect": "ok"},
+    {"plan": {"do": "simulation_advance"}, "expect": "ok", "out": {"grants": [{"ticket": "old"}]}}
+  ]
+}

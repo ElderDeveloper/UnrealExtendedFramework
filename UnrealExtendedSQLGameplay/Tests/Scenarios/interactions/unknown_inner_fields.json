@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "a1", "state": "ready", "verbs": {"use": {"state": "ready", "limits": [{"count": 1, "perod": 1000}]}}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a2", "state": "ready", "verbs": {"use": {"state": "ready", "wait": {"timeout": 10, "limt": 2}}}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a3", "state": "ready", "verbs": {}, "states": ["ready", "done"], "timers": {"ready": {"after": 10, "nxt": "done"}}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a4", "state": "ready", "verbs": {"use": {"state": "ready", "inputs": {"n": {"type": "integer", "min": 1, "max": 2, "defalt": 1}}}}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a5", "state": "ready", "verbs": {"use": {"state": "ready", "actions": [{"do": "rule_change", "key": "gold", "amount": "@-use.value.prise"}]}}, "types": {"price": "integer"}, "values": {"price": 1}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a6", "state": "ready", "verbs": {"use": {"state": "ready", "ready_when": {"ask": "rule_read", "key": "keys", "owner": "@use.holdr", "at_least": 0}}}}, "expect": "*"},
+    {"plan": {"do": "interaction_register", "object": "a7", "state": "ready", "verbs": {"use": {"state": "ready", "inputs": {"n": {"type": "integer", "min": 1, "max": 2}}, "ready_when": {"ask": "rule_read", "key": "keys", "at_least": "@use.args.n"}}}}, "expect": "*"},
+    {"plan": {"do": "interaction_offers", "object": "a6"}},
+    {"plan": {"do": "interaction_offers", "object": "a7"}}
+  ]
+}

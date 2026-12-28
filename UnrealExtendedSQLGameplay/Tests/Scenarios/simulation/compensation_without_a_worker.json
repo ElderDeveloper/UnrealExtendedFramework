@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_offer", "job": "j", "duty": "load", "duration": 1000, "within": 1000, "compensate": [{"do": "rule_change", "owner": "@agent", "key": "sad", "amount": 1}]}]}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "j"}, "expect": "ok", "out": {"state": "expired"}}
+  ]
+}

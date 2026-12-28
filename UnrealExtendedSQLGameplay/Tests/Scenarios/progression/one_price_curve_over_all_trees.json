@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":1000},{"do":"progression_open","track":"one","nodes":{"a":{"entry":true,"price":100,"increase":4,"category":"x"},"a2":{"entry":true,"price":100,"increase":4,"category":"x"}},"prices":"holder"},{"do":"progression_open","track":"two","nodes":{"b":{"entry":true,"price":100,"increase":4,"category":"x"},"b2":{"entry":true,"price":100,"increase":4,"category":"x"}},"prices":"holder"},{"do":"progression_open","track":"three","nodes":{"c":{"entry":true,"price":100,"increase":4,"category":"x"},"c2":{"entry":true,"price":100,"increase":4,"category":"x"}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"one","revision":0,"path":["a","a2"],"total":204,"expires":9000000000000},"expect":"ok"},
+  {"plan":{"do":"progression_quote","track":"two","node":"b"},"expect":"ok","out":{"total":108}},
+  {"plan":{"do":"progression_quote","track":"three","node":"c"},"expect":"ok","out":{"total":100}}
+]}

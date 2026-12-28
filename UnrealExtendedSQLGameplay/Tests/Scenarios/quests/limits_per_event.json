@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "sale", "counts": "amounts", "target": 100, "per_event": 5, "per_subject": 6, "per_actor": 9}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "sale", "subject": "axe", "amount": 50}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "sale", "subject": "axe", "amount": 4}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"steps": {"x": {"count": 6}}}},
+    {"plan": {"do": "rule_emit", "event": "sale", "subject": "hat", "amount": 9}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"steps": {"x": {"count": 9}}}},
+    {"plan": {"do": "rule_emit", "event": "sale", "subject": "hat", "amount": 9}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"steps": {"x": {"count": 12}}}},
+    {"plan": {"do": "rule_emit", "event": "sale", "amount": 1}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"steps": {"x": {"count": 12, "ignored": 1, "ignored_reason": "no_key"}}}},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "x", "event": "sale", "per_subject": 0}]}, "expect": "invalid_cap"},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "x", "event": "sale", "counts": "different", "per_subject": 1}]}, "expect": "invalid_cap"}
+  ]
+}

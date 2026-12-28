@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "dig", "revision": 0, "definition": {"root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "ore", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_set_source", "source": "hat", "revision": 0, "grants": {"luck": 1}}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "dynamic_set_source", "source": "hat", "revision": 1, "grants": {}}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "dynamic_start", "action": "dig", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "nap", "revision": 0, "definition": {"cooldown": {"ms": 100}, "charges": {"max": 2, "recharge_ms": 200}, "root": {"id": "n", "type": "action", "params": {"do": "rule_change", "key": "naps", "amount": 1}}}}, "expect": "ok"},
+    {"at": 25, "plan": {"do": "dynamic_start", "action": "nap", "activation": "n1", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "crop", "revision": 0, "definition": {"root": {"id": "p", "type": "periodic", "params": {"frequency": 2}, "children": [{"id": "rare", "type": "action", "params": {"do": "rule_change", "key": "rare", "amount": 1}}, {"id": "plain", "type": "action", "params": {"do": "rule_change", "key": "plain", "amount": 1}}]}}}, "expect": "ok"},
+    {"at": 26, "plan": {"do": "dynamic_start", "action": "crop", "activation": "c1", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "rule_usage"}, "expect": "ok", "out": {"families": {"dynamic_actions/memory": 2}}},
+    {"at": 30, "plan": {"do": "dynamic_scope_bind", "scope": "object", "holder": "lathe", "scope_generation": 0, "owner": "alice"}, "expect": "ok"},
+    {"at": 40, "plan": {"do": "dynamic_scope_unbind", "scope": "object", "holder": "lathe", "scope_generation": 1}, "expect": "ok", "out": {"scope_generation": 2}},
+    {"plan": {"do": "dynamic_scope_bind", "scope": "object", "holder": "lathe", "scope_generation": 0, "owner": "alice"}, "expect": "scope_changed"},
+    {"at": 50, "plan": {"do": "dynamic_scope_bind", "scope": "object", "holder": "lathe", "scope_generation": 2, "owner": "bob"}, "expect": "ok"},
+    {"at": 60, "plan": {"do": "dynamic_checkpoint_bind", "resource": "ammo", "source": "gun", "units": 5, "revision": 1, "window_ms": 100}, "expect": "ok"},
+    {"at": 70, "plan": {"do": "dynamic_checkpoint_close", "resource": "ammo", "source": "gun", "generation": 1, "revision": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_checkpoint_read", "resource": "ammo"}, "expect": "missing_resource"},
+    {"plan": {"do": "dynamic_checkpoint_write", "resource": "ammo", "source": "gun", "units": 4, "generation": 1, "base": 1, "revision": 2}, "expect": "stale_source"},
+    {"at": 80, "plan": {"do": "dynamic_checkpoint_bind", "resource": "ammo", "source": "bow", "units": 9, "revision": 1, "window_ms": 100}, "expect": "ok", "out": {"generation": 2}},
+    {"at": 1000, "plan": {"do": "rule_prune", "before": 1000, "feature": "dynamic_actions"}, "expect": "ok"},
+    {"plan": {"do": "rule_usage"}, "expect": "ok", "out": {"families": {"dynamic_actions/memory": 1}}},
+    {"plan": {"do": "dynamic_start", "action": "nap", "activation": "n2", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "nap", "activation": "n3", "immediate": true}, "expect": "on_cooldown"},
+    {"plan": {"do": "dynamic_start", "action": "crop", "activation": "c2", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "rare", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "activation_unavailable"},
+    {"plan": {"do": "dynamic_set_source", "source": "hat", "revision": 2, "grants": {}}, "expect": "source_changed"},
+    {"plan": {"do": "dynamic_set_source", "source": "hat", "revision": 0, "grants": {"luck": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_forget", "owner": "alice"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_checkpoint_read", "resource": "ammo"}, "expect": "missing_resource"}
+  ]
+}

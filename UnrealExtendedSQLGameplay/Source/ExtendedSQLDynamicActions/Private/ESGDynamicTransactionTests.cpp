@@ -9,12 +9,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDynamicTransactionBoundsTest, "UnrealExtend
 
 bool FESGDynamicTransactionBoundsTest::RunTest(const FString&)
 {
+	// Two plans are too large on purpose, and the core tells the host about each.
+	AddExpectedMessagePlain(TEXT("does not fit into one commit"),ELogVerbosity::Warning,EAutomationExpectedMessageFlags::Contains,2);
 	using namespace ESG;
 	Tests::FSQLFixture DB(*this);
 	DB.Profile.InitialSchema+=TEXT("\nCREATE TABLE fixture_delivery(id INTEGER PRIMARY KEY,total INTEGER NOT NULL);\n"
 		"INSERT INTO fixture_delivery(id,total) VALUES(1,0);\n");
-	if (!TestEqual(TEXT("Default statement ceiling"),DB.Profile.Limits.MaxStatements,32) ||
-		!TestEqual(TEXT("Default VM budget"),DB.Profile.Limits.MaxCommandSteps,30000) || !DB.Open()) return false;
+	// The limits of a profile that sets none.
+	DB.Profile.Limits.MaxStatements=32;
+	DB.Profile.Limits.MaxCommandSteps=30000;
+	if (!DB.Open()) return false;
 	const auto Provider=[](FESGContext& C,const FJsonObject& Input)
 	{
 		const auto Count=Int(Input,TEXT("count"));

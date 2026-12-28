@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "ok", "value": 1, "owner": "bo"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "options": ["x", "y"]}, "x": {"type": "option", "button": "bx", "next": "e"}, "y": {"type": "option", "button": "by", "next": "e", "guard": {"key": "ok"}}, "e": {"type": "end", "outcome": "done"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cara", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "ok", "value": 0, "owner": "bo"}]}, "expect": "ok"},
+    {"as": "cara", "plan": {"do": "dialogue_choose", "session": "s", "membership": "c", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok", "out": {"phase": "waiting"}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"offer": 1, "vote": "x"}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"offer": 2, "options": [{"edge": "x"}]}},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "x"}, "expect": "stale_offer"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 2, "edge": "x"}, "expect": "ok", "out": {"outcome": "done"}}
+  ]
+}

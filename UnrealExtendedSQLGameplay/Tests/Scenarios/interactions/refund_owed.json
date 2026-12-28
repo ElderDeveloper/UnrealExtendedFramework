@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "pick"}, {"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 1}, {"do": "item_give", "item": "pick", "to": "bag"}, {"do": "interaction_register", "object": "lock", "state": "ready", "verbs": {"pick": {"state": "ready", "hold": 5, "ttl": 10, "reserve": [{"do": "item_take", "item": "pick", "count": 1, "from": "bag"}], "refund": [{"do": "item_give", "item": "pick", "to": "bag"}]}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "pick", "object": "lock", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"plan": {"do": "item_give", "item": "ore", "count": 20, "to": "bag"}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "interaction_cancel", "attempt": "a", "fence": 1}, "expect": "ok", "out": {"status": "cancelled", "owed": "no_room"}},
+    {"plan": {"do": "interaction_uses_view"}, "expect": "ok", "out": {"owed": {"alice/a/1": {"verb": "pick", "reason": "no_room"}}}},
+    {"as": "bob", "plan": {"do": "interaction_refund", "owed": "alice/a/1"}, "expect": "unknown_refund", "guest": true},
+    {"plan": {"do": "interaction_refund", "owed": "alice/a/1"}, "expect": "no_room", "guest": true},
+    {"at": 2001, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"plan": {"do": "item_take", "item": "ore", "count": 20, "from": "bag"}, "expect": "ok"},
+    {"at": 6001, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"blocked": 0}},
+    {"plan": {"do": "item_count", "item": "pick", "from": "bag"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "interaction_uses_view"}, "expect": "ok", "out": {"owed": {}}}
+  ]
+}

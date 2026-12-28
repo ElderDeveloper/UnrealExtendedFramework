@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_agent", "agent": "ann", "position": {"x": 0, "y": 0, "z": 0}}, {"do": "simulation_resource", "resource": "a", "capacity": 1}, {"do": "simulation_resource", "resource": "b", "capacity": 1}, {"do": "simulation_scene", "scene": "s", "within": 600000, "roles": {"d": {"ann": true}}, "program": [{"step": "travel", "role": "d", "goal": {"x": 100, "y": 0, "z": 0}, "duration": 1000, "costs": {"a": 1}, "wait": 5000, "ttl": 60000}, {"step": "wait", "for": 500}, {"step": "travel", "role": "d", "goal": {"x": 200, "y": 0, "z": 0}, "duration": 1000, "costs": {"b": 1}, "wait": 5000, "ttl": 60000}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 1500, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 2500, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"position": {"x": 200, "y": 0, "z": 0}}},
+    {"plan": {"do": "simulation_capacity", "resource": "a"}, "expect": "ok", "out": {"used": 0}},
+    {"plan": {"do": "simulation_read", "scene": "s"}, "expect": "ok", "out": {"state": "answered"}},
+    {"plan": {"do": "simulation_capacity", "resource": "b"}, "expect": "ok", "out": {"used": 0}}
+  ]
+}

@@ -51,13 +51,13 @@ bool FESGExpiryParitySQL::RunTest(const FString&)
 		const auto Replay=T.Run(R);
 		if (!TestTrue(Label+TEXT(" replay"),Replay.bReplay && Replay.Output==A.Output && Replay.Events.IsEmpty())) return false;
 
-		// Include the complete owner image, including the unrelated provider,
+		// Each scope has a secret of its own. Include the complete owner image, including the unrelated provider,
 		// idle and future values, every surviving effect and the event log.
 		FESQLStatement Q;
 		Q.Sql=TEXT(R"SQL(
 			WITH image(scope,entry) AS (
 				SELECT scope,json_array('scope',revision,clock_ms) FROM rule_scope
-				UNION ALL SELECT scope,json_array('module',module,version,body) FROM rule_state
+				UNION ALL SELECT scope,json_array('module',module,version,json_remove(body,'$.secret')) FROM rule_state
 				UNION ALL SELECT scope,json_array('record',module,family,entity,body) FROM rule_record
 				UNION ALL SELECT scope,json_array('event',seq,event,clock_ms,payload) FROM rule_event
 				UNION ALL SELECT scope,json_array('owner',owner,generation,changes,body) FROM attribute_owner

@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"strength":{"travels":"replace","maximum":20},"wind":{"kind":"pool","maximum":10,"amount":10,"travels":"max"},"mood":{}},"sets":{"hero":{"amounts":{"strength":1,"wind":10,"mood":3}}}},{"do":"attribute_carry","owner":"ada","values":{"strength":7,"wind":4,"mood":9,"wings":2}}]},"expect":"ok","out":{"applied":false}},
+  {"plan":{"do":"attribute_add","owner":"ada","set":"hero"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"strength","is":7},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"wind","is":4},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"mood","is":3},"expect":"true"},
+  {"plan":{"do":"attribute_remove","owner":"ada"},"expect":"ok"},
+  {"plan":{"do":"attribute_add","owner":"ada","set":"hero"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"strength","is":1},"expect":"true"},
+  {"plan":{"do":"attribute_carry","owner":"ada","values":{"strength":90,"wind":0}},"expect":"ok","out":{"applied":true},"events":[]},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"strength","is":20},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"wind","is":0},"expect":"true"},
+  {"plan":{"do":"attribute_carry","owner":"ada","values":{"strength":"9"}},"expect":"invalid_amount"},
+  {"plan":{"do":"attribute_carry","owner":"ada","values":{}},"expect":"host_only","guest":true},
+  {"plan":{"do":"attribute_add","owner":"x","attributes":{"v":{"travels":"replace","formula":{"attribute":"w"}},"w":{}}},"expect":"invalid_definition"}
+]}

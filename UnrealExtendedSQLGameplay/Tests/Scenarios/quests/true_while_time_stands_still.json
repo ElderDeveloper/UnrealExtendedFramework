@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "rich", "done_when": {"ask": "rule_read", "key": "f", "at_least": 3}, "duration": 100}], "personal": true}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "quest_pause", "run": "q", "revision": 1}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "rule_fact", "key": "f", "value": 3}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_start", "run": "p", "quest_id": "p", "steps": [{"quest_step_id": "x", "event": "go"}, {"quest_step_id": "poor", "needs": ["x"], "done_when": {"ask": "rule_read", "key": "f", "at_most": 2}}], "personal": true}, "expect": "ok"},
+    {"plan": {"do": "quest_pause", "run": "p", "revision": 1}, "expect": "ok"},
+    {"at": 5010, "plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"at": 5020, "plan": {"do": "rule_fact", "key": "f", "value": 0}, "expect": "ok"},
+    {"at": 5030, "plan": {"do": "rule_fact", "key": "f", "value": 9}, "expect": "ok"},
+    {"at": 6000, "plan": {"do": "quest_resume", "run": "p", "revision": 2}, "expect": "*"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "p"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

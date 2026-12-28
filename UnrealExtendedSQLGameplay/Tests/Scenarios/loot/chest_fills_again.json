@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":"loot_source","source":"chest","players":["alice"],"restock_every":100},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","seed":42,"entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"source":"chest","generation":1},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"b","seed":42,"entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"source":"chest","generation":1},"expect":"ok","out":{"roll":"a"}},
+  {"at":99,"plan":{"do":"loot_wake"},"expect":"ok","out":{"count":0}},
+  {"at":100,"plan":{"do":"loot_wake"},"expect":"ok","out":{"count":1}},
+  {"at":101,"plan":{"do":"loot_roll","roll":"b","seed":42,"entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"source":"chest","generation":2},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"coin","is":2},"expect":"true"},
+  {"at":1000,"plan":{"do":"loot_wake"},"expect":"ok","out":{"count":1}},
+  {"plan":{"do":"loot_view","source":"chest"},"expect":"ok","out":{"status":"ready"}}
+]}

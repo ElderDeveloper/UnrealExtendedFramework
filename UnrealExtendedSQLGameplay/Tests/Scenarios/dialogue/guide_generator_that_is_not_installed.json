@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_start", "session": "crossing", "membership": "ticket", "generated": true, "provider": "ferry", "provider_version": 2, "generator_inputs": {"port": "north"}}, "expect": "missing_provider"}
+  ]
+}

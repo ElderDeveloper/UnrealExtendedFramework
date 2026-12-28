@@ -1,0 +1,13 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"hero","attributes":{"stamina":{"kind":"pool","amount":50,"maximum":50}}},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_use_def","use":"cut","version":1,"rest_label":"melee","cooldown_ms":500},{"do":"effect_use_def","use":"stab","version":1,"rest_label":"melee","cooldown_ms":900}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"cut","version":1,"generation":1},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"stab","version":1,"generation":1},"expect":"resting"},
+  {"at":499,"plan":{"do":"effect_use","owner":"hero","use":"stab","version":1,"generation":1},"expect":"resting"},
+  {"at":500,"plan":{"do":"effect_use","owner":"hero","use":"stab","version":1,"generation":1},"expect":"ok"},
+  {"at":1399,"plan":{"do":"effect_use","owner":"hero","use":"cut","version":1,"generation":1},"expect":"resting"},
+  {"at":1400,"plan":{"do":"effect_use","owner":"hero","use":"cut","version":1,"generation":1},"expect":"ok"},
+  {"at":1500,"plan":{"do":"effect_define","effect":"tired","seconds":1,"labels":["melee"]},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_apply","owner":"hero","effect":"tired"},"expect":"ok"},
+  {"at":2100,"plan":{"do":"effect_hinders","owner":"hero","use":"cut","version":1},"expect":"ok","out":{"status":"resting","remaining":900}}
+]}

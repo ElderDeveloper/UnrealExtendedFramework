@@ -10,6 +10,13 @@ import time
 import uuid
 
 
+def crew_of(db, scope, run):
+    """Every admission of a run by its participant ID."""
+    return {key.split("/", 1)[1]: json.loads(body)["v"] for key, body in db.execute(
+        "SELECT entity,body FROM rule_record WHERE scope=? AND module='scenarios' AND family='members' "
+        "AND entity>?||'/' AND entity<?||'0' ORDER BY entity", (scope, run, run))}
+
+
 def launch(editor, project, directory, flags, iris):
     (directory / "Saved/ESGNet").mkdir(parents=True)
     command = [str(editor), *([str(project)] if project else []), *flags, "-ESGNetProbe", f"-UseIrisReplication={iris}",
@@ -240,7 +247,7 @@ def verify_effect_storage(path, results):
             raise RuntimeError(f"Unexpected effect lifetime. {selected}")
         started, frozen, resumed, ended, cancelled = selected
         if (started[2]["occurrence"] != 1 or cancelled[2]["occurrence"] != 1 or ended[2]["use_occurrence"] != 1 or
-                records["effects", "cooldowns", "ada/1/dash"] != started[1] + 30000):
+                records["effects", "cooldowns", "ada"] != dict(generation=1, rests=dict(dash=started[1] + 30000))):
             raise RuntimeError("Action occurrence or retained cooldown diverged")
         initial_end = started[1] + 20000
         first, held, final = results["host"]["trace"]
@@ -278,17 +285,16 @@ def verify_action_storage(path, results):
             raise RuntimeError("One charge and the pinned double swing did not survive restart")
         records = {(family, key): json.loads(body)["v"] for family, key, body in db.execute(
             "SELECT family,entity,body FROM rule_record WHERE scope='quarry' AND module='dynamic_actions'")}
-        if [key for family, key in records if family == "activations"] != ["dig_one"]:
-            raise RuntimeError("Expected a single mining activation")
-        final = records["activations", "dig_one"]
+        if [(family, key) for family, key in records if family in ("activations", "closed")] != [("closed", "dig_one")]:
+            raise RuntimeError("Expected a single mining activation that has ended")
+        final = records["closed", "dig_one"]
         expected = dict(issuer="miner", phase="completed", revision=2, input_slot="pick", input_generation=3,
                         sequence=7, ordinal=1, settled=1, input_revision=3, definition_revision=1)
         if any(final.get(key) != value for key, value in expected.items()) or "build" in final:
             raise RuntimeError("Wrong action revision, input, settlement or retained build")
-        miner = records["holders", "miner"]
-        charm = miner["sources"]["charm"]
-        if (miner["input_revision"] != 4 or charm["revision"] != 2 or charm["grants"] or
-                miner["memory"]["mine"]["reactions"]["bonus|gem"]["count"] != 2):
+        charm = records["sources", "miner|host|charm"]
+        if (records["holders", "miner"]["input_revision"] != 4 or charm["revision"] != 2 or charm.get("grants") or
+                records["memory", "owner|miner|mine"]["reactions"]["bonus|gem"]["count"] != 2):
             raise RuntimeError("The charm was not removed or the two pinned swings were miscounted")
         receipts = {key: (data, json.loads(answer)) for key, data, answer in db.execute(
             "SELECT request,input,outcome FROM rule_receipt WHERE scope='quarry' AND issuer='miner'")}
@@ -314,6 +320,23 @@ def verify_action_storage(path, results):
         verify(db, results)
 
 
+def verify_views(results, path):
+    """The guest saw every version of its own purse, nothing else, and paid for exactly what it saw."""
+    host, guest = results["host"], results["guest"]
+    if (guest["bought"] != 12 or guest["unknown"] != 1 or guest["gold"] != 77 or host["beats"] < 20 or not host["visible"] or
+            guest["updates"] > host["visible"] + 12 + 2 or not 12 <= host["asked"] <= 12 + guest["stale"]):
+        raise RuntimeError(f"The view missed or repeated something. {host} {guest}")
+    with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+        facts = {(owner, key): amount for owner, key, amount in db.execute("SELECT owner,fact,amount FROM rule_fact WHERE scope='camp'")}
+        answers = [json.loads(body) for body, in db.execute("SELECT outcome FROM rule_receipt WHERE scope='camp' AND issuer='ada'")]
+        accepted = sum(a["accepted"] for a in answers)
+        stale = sum(a["reason"] == "stale_offer" for a in answers)
+        if (facts["ada", "lamps"] != 12 or facts["ada", "gold"] != 100 + host["visible"] - 60 or accepted != 12 or
+                stale != guest["stale"] or len(answers) != accepted + stale):
+            raise RuntimeError(f"Stored purchases differ from the guest's. {facts} {answers}")
+        results["durable"] = dict(lamps=12, gold=facts["ada", "gold"], commits=host["beats"], stale=stale)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("editor", type=Path, help="UnrealEditor-Cmd.exe or a packaged Development game with --packaged")
@@ -328,6 +351,8 @@ def main():
                        help="Use packaged Win64 Development guests with an editor host")
     case.add_argument("--expedition", action="store_true", help="Complete the two-person Expedition survey")
     case.add_argument("--lane", action="store_true", help="Saturate ordered mining and restore online")
+    case.add_argument("--views", action="store_true",
+                      help="Watch the own state and buy from it while the host writes twenty times a second")
     case.add_argument("--reconnect", action="store_true", help="Lose the first answer and reconnect from a fresh process")
     case.add_argument("--scenarios", action="store_true", help="Revoke a survey view during transfer and before display")
     case.add_argument("--actions", action="store_true",
@@ -374,6 +399,9 @@ def main():
     if args.lane:
         for options in (flags, guest):
             options.extend(["-ESGLane", "-ExecCmds=t.MaxFPS 60"])
+    if args.views:
+        for options in (flags, guest):
+            options.extend(["-ESGViews", "-ExecCmds=t.MaxFPS 60"])
     if args.scenarios:
         for options in (flags, guest):
             options.extend(["-ESGScenarios", "-ExecCmds=t.MaxFPS 60"])
@@ -517,19 +545,28 @@ def main():
             with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
                 run = json.loads(db.execute("SELECT body FROM rule_record WHERE module='scenarios' "
                                             "AND scope='expedition' AND family='runs' AND entity='survey'").fetchone()[0])["v"]
-                members = {seat: row["player"] for seat, row in run["party"].items()}
+                party = crew_of(db, "expedition", "survey")
+                members = {seat: row["player"] for seat, row in party.items()}
                 events = [event for event, in db.execute("SELECT event FROM rule_event WHERE scope='expedition' ORDER BY seq")]
                 receipts = {key: (actor, json.loads(row)["accepted"]) for key, actor, row in db.execute(
                     "SELECT request,issuer,outcome FROM rule_receipt WHERE scope='expedition'")}
                 if (members != {"scout": "ada", "guide": "bob"} or run["roster"] != 5
                         or not run["success"] or run["state"] != "closed"
-                        or any(row["ready"] != 3 or row["state"] != "extracted" for row in run["party"].values())
+                        or any(row["ready"] != 3 or row["state"] != "extracted" for row in party.values())
                         or receipts["crew"] != ("bob", True) or receipts["full"] != ("ada", False)
                         or receipts["award"] != ("ada", True) or receipts["already_paid"] != ("ada", False)
                         or any(events.count(k) != 1 for k in ("dynamic_completed", "scenario_settled", "discovery_added"))):
                     raise RuntimeError(f"Expedition settlement mismatch {members} {events}")
             results.update(expedition=True, passed=True, crew=len(members), receipts=len(receipts), events=events)
             print("Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery.")
+            return
+        if args.views:
+            processes["host"].terminate()
+            processes["host"].wait(timeout=30)
+            verify_views(results, net / "host.db")
+            results.update(views=True, passed=True)
+            print(f"Passed {args.mode}. {results['guest']['updates']} updates for {results['host']['beats']} commits, twelve lamps, "
+                  f"{results['guest']['stale']} stale offers, longest answer {results['guest']['longest_ms']:.0f} ms.")
             return
         if args.lane:
             processes["host"].terminate()
@@ -544,11 +581,11 @@ def main():
                 with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
                     world, generation, clock = db.execute("SELECT world_id,epoch,clock FROM esql_meta").fetchone()
                     facts = dict(db.execute("SELECT fact,amount FROM rule_fact WHERE scope='quarry' AND owner='miner'"))
-                    records = db.execute("SELECT request,input,outcome FROM rule_receipt ORDER BY request").fetchall()
+                    records = db.execute("SELECT request,input,outcome FROM rule_receipt WHERE scope='quarry' ORDER BY request").fetchall()
                     revisions = sorted(json.loads(body)["revision"] for _, _, body in records if json.loads(body)["accepted"])
                     if (generation != epoch or clock != 123456789 or revisions != list(range(1, 18)) or len(records) != 32
                             or facts != {"energy": 4} or db.execute(
-                                "SELECT count(*) FROM rule_record WHERE scope='quarry' AND family='activations' "
+                                "SELECT count(*) FROM rule_record WHERE scope='quarry' AND family='closed' "
                                 "AND json_extract(body,'$.v.phase')='cancelled'").fetchone() != (8,) or any(
                                 key != "setup" and not key.startswith("guest_1_") for key, _, _ in records)):
                         raise RuntimeError(f"Ordered settlement mismatch in {name}, {revisions}, {facts}, {len(records)}")
@@ -571,7 +608,8 @@ def main():
                                    "AND family='runs' AND entity='survey'").fetchone()
                 run = json.loads(body)["v"]
                 revision, = db.execute("SELECT revision FROM rule_scope WHERE scope='voyage'").fetchone()
-                if (run["party"]["pilot"]["team"] != "sea" or run["party"]["mate"]["team"] != "land"
+                party = crew_of(db, "voyage", "survey")
+                if (party["pilot"]["team"] != "sea" or party["mate"]["team"] != "land"
                         or run["roster"] != 4 or revision != 3):
                     raise RuntimeError("Stale team after survey reopen")
                 results.update(scenarios=True, passed=True, durable=dict(roster=4, revision=revision))

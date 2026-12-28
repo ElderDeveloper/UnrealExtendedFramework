@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "rule_trait_register", "trait": "potion", "version": 1, "owners": ["item"], "fields": {"power": {"type": "int"}}}, {"do": "item_define", "item": "tonic", "traits": {"potion": {"power": 25}}, "fields": {"purity": {"type": "int", "min": 1, "max": 3}}, "use": [{"do": "rule_change", "key": "health", "amount": {"trait": "potion", "field": "power"}}, {"do": "rule_change", "key": "mana", "amount": {"state": "purity", "times": 10, "plus": 1}}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "tonic", "to": "bag", "stack": "t", "state": {"purity": 3}}]}, "expect": "ok"},
+  {"plan": {"do": "item_define", "item": "bad", "traits": {"nonsense": {"x": 1}}}, "expect": "unknown_trait"},
+  {"plan": {"do": "item_use", "stack": "t"}, "expect": "ok"},
+  {"out": {"value": 25}, "plan": {"do": "rule_read", "key": "health"}, "expect": "ok"},
+  {"out": {"value": 31}, "plan": {"do": "rule_read", "key": "mana"}, "expect": "ok"}
+ ]
+}

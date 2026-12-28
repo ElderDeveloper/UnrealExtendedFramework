@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 4, "teams": {"red": 2, "blue": 1}, "late_phase": "camp"}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "team": "red"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "team": "red"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "a", "roster": 3}, {"do": "scenario_start", "run": "run", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"teammates": {"b": "standing"}}},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "team", "life": 1, "team": "red", "roster": 3}, "expect": "invalid_team"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "team", "life": 1, "team": "green", "roster": 3}, "expect": "invalid_team"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "team", "life": 1, "team": "blue"}, "expect": "invalid_team"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "team", "life": 1, "team": "blue", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"teammates": {}}},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "b", "action": "team", "life": 1, "team": "blue", "roster": 4}, "expect": "invalid_team"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "c", "roster": 4, "team": "red", "phase": "camp", "sequence": 3}, "expect": "ok"},
+    {"as": "dave", "plan": {"do": "scenario_join", "run": "run", "participant": "d", "roster": 5, "team": "red", "phase": "camp", "sequence": 3}, "expect": "invalid_team"}
+  ]
+}

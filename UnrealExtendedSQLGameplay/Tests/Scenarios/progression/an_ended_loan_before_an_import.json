@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":10}}},{"do":"progression_open","track":"t","nodes":{"rage":{"entry":true,"gives":[{"attribute":"atk","amount":5}]},"calm":{"entry":true}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":0,"source":"tea","node":"rage","until":100},"expect":"ok"},
+  {"at":100,"plan":{"do":"progression_import","track":"t","revision":1,"transfer":"x","replace":true,"data":{"next":1}},"expect":"ok"},
+  {"plan":{"do":"progression_advance"},"expect":"ok"},
+  {"at":200,"plan":{"do":"progression_advance"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":10},"expect":"true"}
+]}

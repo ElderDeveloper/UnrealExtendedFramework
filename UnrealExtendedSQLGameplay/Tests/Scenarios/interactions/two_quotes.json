@@ -1,0 +1,19 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "stall", "state": "ready", "verbs": {"sell": {"state": "ready", "parallel": true, "quote": "one_five", "actions": [{"do": "rule_change", "key": "coins", "amount": 5}]}, "sell_all": {"state": "ready", "parallel": true, "hold": 100, "quote": "all_fifty", "actions": [{"do": "rule_change", "key": "coins", "amount": 50}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "p1", "edge": "press", "object": "stall", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_quote": "one_five", "hold_quote": "all_forty", "tap": "sell", "hold": "sell_all"}, "expect": "quote_changed"},
+    {"plan": {"do": "interaction_input", "activation": "p1", "edge": "press", "object": "stall", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_quote": "one_five", "hold_quote": "all_fifty", "tap": "sell", "hold": "sell_all"}, "expect": "ok"},
+    {"at": 40, "plan": {"do": "interaction_input", "activation": "p1", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "sell", "status": "committed"}},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "interaction_input", "activation": "p2", "edge": "press", "object": "stall", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_quote": "one_five", "hold_quote": "all_fifty", "tap": "sell", "hold": "sell_all"}, "expect": "ok"},
+    {"at": 140, "plan": {"do": "interaction_input", "activation": "p2", "edge": "timer", "verified": true}, "expect": "ok", "out": {"verb": "sell_all", "status": "committed"}},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 55}},
+    {"plan": {"do": "interaction_input", "activation": "p3", "edge": "press", "object": "stall", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_quote": "one_four", "hold_quote": "all_fifty", "tap": "sell", "hold": "sell_all"}, "expect": "ok"},
+    {"at": 150, "plan": {"do": "interaction_input", "activation": "p3", "edge": "release", "verified": true}, "expect": "ok", "out": {"status": "cancelled", "refused": "quote_changed"}},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 55}},
+    {"plan": {"do": "interaction_input", "activation": "p4", "edge": "press", "object": "stall", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_quote": "one_four", "hold_quote": "all_fifty", "tap": "sell", "hold": "sell_all"}, "expect": "ok"},
+    {"at": 250, "plan": {"do": "interaction_input", "activation": "p4", "edge": "timer", "verified": true}, "expect": "ok", "out": {"verb": "sell_all"}},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 105}}
+  ]
+}

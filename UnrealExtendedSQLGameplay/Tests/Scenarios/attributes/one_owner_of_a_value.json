@@ -1,0 +1,13 @@
+{"steps":[
+  {"plan":{"do":"attribute_add","owner":"w","attributes":{"permit":{"writer":"domain_owned","provider":"effects","amount":1}}},"expect":"invalid_definition"},
+  {"plan":{"do":"attribute_add","owner":"w","attributes":{"permit":{"writer":"domain_owned","provider":"shop","amount":1},"max":{"amount":5,"whole":true}}},"expect":"ok"},
+  {"plan":{"do":"attribute_change","owner":"w","attribute":"permit","amount":5},"expect":"protected"},
+  {"plan":{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"w","attribute":"permit","amount":5}]},"expect":"protected"},
+  {"plan":{"do":"attribute_modify","owner":"w","source":"x","parts":[{"attribute":"permit","op":"add","amount":5,"key":"p"}]},"expect":"protected"},
+  {"plan":{"do":"attribute_spend","owner":"w","attribute":"permit","amount":1},"expect":"invalid_cost"},
+  {"plan":{"do":"attribute_change","owner":"w","attribute":"permit","amount":5,"provider":"shop"},"expect":"unknown_argument_provider"},
+  {"plan":{"do":"attribute_add","owner":"x","attributes":{"permit":{"writer":"domain_owned","provider":"shop","amount":5},"hp":{"kind":"pool","cap_id":"permit"}}},"expect":"invalid_cap"},
+  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"on_buy":[{"do":"attribute_change","owner":"w","attribute":"permit","amount":9}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":0,"expires":9000000000000},"expect":"protected"},
+  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"permit","is":1},"expect":"true"}
+]}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"short","interval":30,"first":10,"duration":100,"seed":1},{"do":"director_start","source":"long","interval":30,"first":10,"duration":100,"seed":1}]},"expect":"ok"},
+  {"at":10,"plan":{"do":"director_advance","source":"short","revision":1},"expect":"ok"},
+  {"at":40,"plan":{"do":"director_advance","source":"short","revision":1},"expect":"ok"},
+  {"at":70,"plan":{"do":"director_advance","source":"short","revision":1},"expect":"ok"},
+  {"at":150,"plan":{"do":"director_advance","source":"short","revision":1},"expect":"ok","out":{"fires":3,"state":"closed","count":0}},
+  {"plan":{"do":"director_advance","source":"long","revision":1},"expect":"ok","out":{"fires":3,"count":3,"overdue":140,"state":"closed"}},
+  {"plan":{"do":"director_read","source":"long"},"expect":"ok","out":{"fires":3,"boundary":3}}
+]}

@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact_define","key":"gold","revision":0,"visible":"holder"},{"do":"rule_fact","key":"gold","value":60,"owner":"guild"},{"do":"rule_group","group":"guild","member":"ada","joined":true},{"do":"progression_open","track":"survey","nodes":{"telescope":{"entry":true,"price":50}},"of":"guild"}]},"expect":"ok"},
+  {"as":"ada","plan":{"do":"rule_read","owner":"guild","key":"gold"},"expect":"private","guest":true},
+  {"as":"ada","plan":{"do":"progression_quote","track":"survey","of":"guild","node":"telescope"},"expect":"ok","out":{"total":50,"affordable":true},"guest":true},
+  {"as":"ada","plan":{"do":"progression_buy","track":"survey","of":"guild","revision":0,"path":["telescope"],"total":50,"expires":9000000000000},"expect":"ok","guest":true},
+  {"as":"ada","ask":{"ask":"rule_read","key":"gold","is":10,"owner":"guild"},"expect":"true"}
+]}

@@ -199,4 +199,5 @@ static FESGLaneNet LaneNet;
 void AESGProbeController::ServerLaneStep_Implementation(int32 Step)
 {
 	if (LaneNet.Enabled()) LaneNet.Host(this,Step);
+	else if (ViewNet.Enabled()) ViewNet.Host(this,Step);
 }

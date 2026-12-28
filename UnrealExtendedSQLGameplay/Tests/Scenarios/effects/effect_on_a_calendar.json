@@ -1,0 +1,16 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"rule_calendar","clock":"days","to":0,"period":86400000},{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":0}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"poison","clock":"days","duration_ms":5,"period_ms":1,"final_tick":"tick_first","on_tick":[{"attribute":"hp","amount":-2}],"while_active":[{"attribute":"speed","amount":-1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"poison"},"expect":"ok","out":{"next":1,"remaining":5}},
+  {"at":900,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":900,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":100}},
+  {"at":1000,"plan":{"do":"rule_calendar","clock":"days","revision":1,"to":3},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":94}},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"next":4,"remaining":2,"clock":"days"}},
+  {"at":2000,"plan":{"do":"rule_calendar","clock":"days","revision":2,"to":9},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":2000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":90}},
+  {"at":2000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}},
+  {"at":2000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}}
+]}

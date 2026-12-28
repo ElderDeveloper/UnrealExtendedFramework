@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_setting", "key": "mood", "revision": 0, "type": "text", "default": "calm", "public": true}, "expect": "ok", "at": 0, "out": {"value": "calm"}},
+    {"plan": {"do": "rule_setting", "key": "mood", "revision": 1, "override": 4}, "expect": "bad_setting"},
+    {"plan": {"do": "rule_setting", "key": "mood", "revision": 1, "type": "int", "override": "wild"}, "expect": "bad_setting"},
+    {"plan": {"do": "rule_setting", "key": "mood", "revision": 1, "override": "wild"}, "expect": "ok", "out": {"value": "wild", "inherited": false}},
+    {"ask": {"ask": "rule_setting_read", "key": "mood", "is": ["wild", "stormy"]}, "expect": "true"},
+    {"plan": {"do": "rule_setting", "key": "rain", "revision": 0, "type": "bool", "default": false}, "expect": "ok", "out": {"value": false}},
+    {"plan": {"do": "rule_setting", "key": "rain", "revision": 1, "override": true, "activate_at": 50}, "expect": "ok", "out": {"value": false}},
+    {"ask": {"ask": "rule_setting_read", "key": "rain"}, "at": 49, "expect": "false"},
+    {"ask": {"ask": "rule_setting_read", "key": "rain"}, "at": 50, "expect": "true"},
+    {"plan": {"do": "rule_setting", "key": "speed", "revision": 0, "type": "number", "default": 1.5, "min": 0.5, "max": 3}, "expect": "ok", "out": {"value": 1.5}},
+    {"plan": {"do": "rule_setting", "key": "speed", "revision": 1, "override": 3.25}, "expect": "setting_range"},
+    {"plan": {"do": "rule_setting", "key": "flag", "revision": 0, "type": "bool", "default": true, "min": 0}, "expect": "bad_setting"},
+    {"plan": {"do": "rule_setting", "key": "price", "revision": 0, "default": 5}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_setting", "key": "price", "revision": 1, "override": 5.5}, "expect": "bad_setting"}
+  ]
+}

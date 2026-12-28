@@ -1,0 +1,10 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_define", "item": "bar", "max_stack": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "chest", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 5}, {"do": "item_job_start", "job": "j", "units": 3, "duration": 10, "price": [{"item": "ore"}], "output": {"item": "bar", "to": "bag", "cost": 500000001}, "from": "bag"}]}, "expect": "ok"},
+  {"no_peek": true, "out": {"count": 3}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 30},
+  {"out": {"count": 3}, "plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 30},
+  {"plan": {"do": "item_move", "stack": "stack_3", "from": "bag", "to": "chest", "count": 2}, "expect": "ok", "at": 30},
+  {"out": {"cost": 500000001}, "plan": {"do": "item_inspect", "stack": "stack_3"}, "expect": "ok", "at": 30},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": []}, "expect": "ok", "at": 30}
+ ]
+}

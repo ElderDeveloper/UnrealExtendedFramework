@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_resource", "resource": "viewers", "capacity": 4}, {"do": "interaction_register", "object": "chest", "state": "open", "verbs": {"view": {"state": "open", "parallel": true, "costs": {"viewers": 1}, "session_ttl": 1000, "session_actions": {"take": [{"do": "rule_change", "key": "loot", "amount": 1}]}}, "fill": {"state": "open", "slot": "staff", "priority": 3, "restock": true, "exclusive": true, "costs": {"viewers": 1, "chest": 1}}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "v", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "view"}, "expect": "ok", "out": {"fence": 2}},
+    {"as": "keeper", "plan": {"do": "interaction_input", "activation": "f", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "staff", "tap": "fill"}, "expect": "resource_busy"},
+    {"plan": {"do": "interaction_session", "attempt": "v", "fence": 2, "close": true}, "expect": "ok"},
+    {"as": "keeper", "plan": {"do": "interaction_input", "activation": "f", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "staff", "tap": "fill"}, "expect": "ok", "out": {"cycle": 2}},
+    {"plan": {"do": "interaction_session", "attempt": "v", "fence": 2, "sequence": 1, "action": "take", "verified": true}, "expect": "stale_session"}
+  ]
+}

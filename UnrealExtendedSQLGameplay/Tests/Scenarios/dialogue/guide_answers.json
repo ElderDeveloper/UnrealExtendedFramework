@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "mood", "value": 1, "owner": "alice"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "ask": {"ask": "rule_read", "key": "mood"}, "answers": [0, 1], "tests": [{"priority": 1, "is": 0, "to": "angry"}, {"priority": 2, "is": 1, "to": "calm"}]}, "angry": {"type": "end"}, "calm": {"type": "end"}}}, "expect": "ok", "out": {"outcome": "calm"}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "mood", "value": 0, "owner": "alice"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "ask": {"ask": "rule_read", "key": "mood"}, "answers": [0, 1], "tests": [{"priority": 1, "is": 0, "to": "angry"}, {"priority": 2, "is": 1, "to": "calm"}]}, "angry": {"type": "end"}, "calm": {"type": "end"}}}, "expect": "ok", "out": {"outcome": "angry"}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "mood", "value": 7, "owner": "alice"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "u", "membership": "c", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "ask": {"ask": "rule_read", "key": "mood"}, "answers": [0, 1], "tests": [{"priority": 1, "is": 0, "to": "angry"}, {"priority": 2, "is": 1, "to": "calm"}]}, "angry": {"type": "end"}, "calm": {"type": "end"}}}, "expect": "ok", "out": {"phase": "suspended", "step": 0}},
+    {"as": "host", "plan": {"do": "dialogue_list"}, "expect": "ok", "out": {"talks": {"u": {"step": 0, "fault": {"reason": "unexpected_answer", "path": ["start", "c"]}}}}},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "u", "step": 0, "offer": 0, "service_revision": 0}, "expect": "ok", "out": {"phase": "suspended", "reason": "unexpected_answer"}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "mood", "value": 1, "owner": "alice"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "u", "step": 0, "offer": 0, "service_revision": 0}, "expect": "ok", "out": {"phase": "closed"}},
+    {"plan": {"do": "dialogue_view", "session": "u"}, "expect": "ok", "out": {"outcome": "calm"}}
+  ]
+}

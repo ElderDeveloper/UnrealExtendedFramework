@@ -19,6 +19,50 @@ namespace ESG::Tests
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGLayoutTest,"UnrealExtendedSQLGameplay.Rules.LayoutNumber",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGLayoutTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture Sql(*this);
+	if (!Sql.Open()) return false;
+	const auto Numbers = [&] { return Tests::Inspect(Sql,TEXT("SELECT group_concat(module||' '||version,', ') FROM (SELECT module,version FROM rule_state ORDER BY module)")).Rows[0][0].TextValue; };
+	const auto Change = [&](const TCHAR* Text)
+	{
+		FESQLCommand Work;
+		Work.Statements.AddDefaulted_GetRef().Sql = Text;
+		bool bDone = false;
+		Sql.Db->Write(MoveTemp(Work),[&](FESQLResult Result) { bDone = Result.IsSuccess(); });
+		Sql.Drain();
+		return TestTrue(Text,bDone) && Sql.Reopen();
+	};
+	const auto Plan = [&](const TCHAR* Key, const TCHAR* Text, bool bPreview = false)
+	{
+		FESGRequest R;
+		R.Scope = TEXT("test_world");
+		R.Issuer = TEXT("alice");
+		R.Request = Key;
+		R.Input = Text;
+		R.bPreview = bPreview;
+		return Sql.Run(R);
+	};
+	TestTrue(TEXT("first"),Plan(TEXT("a"),TEXT(R"({"do":"rule_change","key":"gold","amount":5})")).bAccepted);
+	TestEqual(TEXT("A new save"),Numbers(),FString(TEXT("rules 3")));
+	// The save of an earlier build, with a second feature that the next plan does not touch.
+	if (!Change(TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES('test_world','bakery',2,'{\"ovens\":4}')")) || !Change(TEXT("UPDATE rule_state SET version=2"))) return false;
+	TestTrue(TEXT("Looking changes nothing"),Plan(TEXT("b"),TEXT(R"({"do":"rule_change","key":"gold","amount":1})"),true).bAccepted && Numbers() == TEXT("bakery 2, rules 2"));
+	TestTrue(TEXT("Goes on"),Int(*Parse(Plan(TEXT("c"),TEXT(R"({"do":"rule_change","key":"gold","amount":2})")).Output),TEXT("value")) == 7);
+	TestEqual(TEXT("One plan marks the whole scope"),Numbers(),FString(TEXT("bakery 3, rules 3")));
+	TestTrue(TEXT("Its content stays"),Tests::Inspect(Sql,TEXT("SELECT body FROM rule_state WHERE module='bakery'")).Rows[0][0].TextValue == TEXT("{\"ovens\":4}"));
+	// A later build has written here. This one must not touch it, and says why.
+	if (!Change(TEXT("UPDATE rule_state SET version=4 WHERE module='bakery'"))) return false;
+	AddExpectedMessagePlain(TEXT("The first bad record is bakery, saved by a later version"),ELogVerbosity::Error,EAutomationExpectedMessageFlags::Contains,1);
+	const auto Refused = Plan(TEXT("d"),TEXT(R"({"do":"rule_change","key":"gold","amount":1})"));
+	TestTrue(TEXT("Refused as a whole"),!Refused.bAccepted && !Refused.bTerminal && Refused.Reason == TEXT("incompatible_state") && Refused.Where == TEXT("bakery, saved by a later version"));
+	TestTrue(TEXT("Nothing is written"),Tests::Inspect(Sql,TEXT("SELECT amount FROM rule_fact")).Rows[0][0].IntegerValue == 7 && Numbers() == TEXT("bakery 4, rules 3"));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGUpgradeTest,"UnrealExtendedSQLGameplay.Rules.UpgradeDocuments",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FESGUpgradeTest::RunTest(const FString&)
@@ -270,6 +314,7 @@ bool FESGStorageBudget::RunTest(const FString&)
 	};
 	const auto First=Run(96);
 	if (!TestTrue(TEXT("one scope, header, 96 facts, 96 events, receipt ") + First.Reason,First.bAccepted)) return false;
+	AddExpectedMessagePlain(TEXT("does not fit into one commit"),ELogVerbosity::Warning,EAutomationExpectedMessageFlags::Contains,1);
 	const auto Beyond=Run(97);
 	TestTrue(TEXT("next write needs two additional statements"), !Beyond.bAccepted && !Beyond.bTerminal && Beyond.Reason==TEXT("plan_too_large"));
 	if (!F.Reopen()) return false;
@@ -411,5 +456,48 @@ bool FESGUpgradeRecoveryTest::RunTest(const FString&)
 	}
 	if (bReader) AddInfo(TEXT("ESGUpgradeCut recovered=4 paused=1 paid=1"));
 	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGOldRowsTest,"UnrealExtendedSQLGameplay.Rules.OldRowsLeaveTheGameThread",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGOldRowsTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	// A value that remembers who has freed it.
+	struct FWitness final : FJsonValueString
+	{
+		std::atomic<int32>& Freed;
+		explicit FWitness(std::atomic<int32>& In) : FJsonValueString(TEXT("row")), Freed(In) {}
+		virtual ~FWitness() override { Freed = IsInGameThread() ? 1 : 2; }
+	};
+	auto Drop = [](int32 Rows)
+	{
+		std::atomic<int32> Freed{0};
+		{
+			auto Scope = Storage::NewScope();
+			auto Root = MakeShared<FJsonObject>();
+			Root->SetField(TEXT("witness"),MakeShared<FWitness>(Freed));
+			Scope->Root = Root;
+			Scope->Rows = Rows;
+		}
+		Storage::StopCleaner();
+		Storage::StartCleaner();
+		return Freed.load();
+	};
+	TestEqual(TEXT("A worker frees a large scope"),Drop(5000),2);
+	TestEqual(TEXT("A small one goes at once"),Drop(4),1);
+	// Without the worker, at the end of the module, nothing stays behind.
+	std::atomic<int32> Last{0};
+	Storage::StopCleaner();
+	{
+		auto Scope = Storage::NewScope();
+		auto Root = MakeShared<FJsonObject>();
+		Root->SetField(TEXT("witness"),MakeShared<FWitness>(Last));
+		Scope->Root = Root;
+		Scope->Rows = 5000;
+	}
+	Storage::StartCleaner();
+	TestEqual(TEXT("After the end it goes at once"),Last.load(),1);
+	return true;
 }
 #endif

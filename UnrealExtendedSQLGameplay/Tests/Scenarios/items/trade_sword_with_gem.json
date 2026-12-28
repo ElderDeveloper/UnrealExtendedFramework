@@ -1,0 +1,19 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "attributes": {"strength": {"amount": 10}}, "owner": "alice"}, {"do": "attribute_add", "attributes": {"strength": {"amount": 10}}, "owner": "bob"}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "gem", "gives": [{"as": "glow", "effect": "power", "in": ["equipment"], "inherit": true}]}, {"do": "item_define", "item": "sword"}, {"do": "item_define", "item": "rock"}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_container_add", "container": "gear", "role": "equipment", "slots": 1, "owner": "alice"}, {"do": "item_container_add", "container": "bob_bag", "slots": 1, "owner": "bob"}, {"do": "item_container_add", "container": "bob_gear", "role": "equipment", "slots": 1, "owner": "bob"}, {"do": "item_give", "item": "sword", "to": "bag", "stack": "blade"}, {"do": "item_container_add", "container": "socket", "parent": "blade", "slots": 1}, {"do": "item_give", "item": "gem", "to": "bag", "stack": "ruby"}, {"do": "item_give", "item": "rock", "to": "bob_bag", "stack": "block"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "ruby", "from": "bag", "to": "socket"}, "expect": "ok"},
+  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "blade", "from": "bag", "to": "gear"}, "expect": "ok"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "blade", "from": "gear", "to": "bob_bag"}, "expect": "no_room"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"container": "gear"}, "plan": {"do": "item_inspect", "stack": "blade"}, "expect": "ok"},
+  {"out": {"container": "socket"}, "plan": {"do": "item_inspect", "stack": "ruby"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "blade", "from": "gear", "to": "bob_gear"}, "expect": "ok"},
+  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "bob", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"container": "socket", "owner": "bob"}, "plan": {"do": "item_inspect", "stack": "ruby"}, "expect": "ok"},
+  {"out": {"count": 0}, "plan": {"do": "item_gives", "owner": "alice"}, "expect": "ok"},
+  {"out": {"count": 1}, "plan": {"do": "item_gives", "owner": "bob"}, "expect": "ok"}
+ ]
+}

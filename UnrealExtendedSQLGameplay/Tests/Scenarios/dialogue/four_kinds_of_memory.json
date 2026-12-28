@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "greet", "memory": "greet", "options": ["yes"]}, "yes": {"type": "option", "button": "agree", "next": "t", "memory": "agreed"}, "t": {"type": "step", "actions": [], "next": "e", "memory": "passed_by"}, "e": {"type": "end", "outcome": "friends", "complete": true}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2}, "expect": "ok", "out": {"counted": true}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "yes"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_times", "key": "greet", "event": "delivered"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "key": "greet", "event": "accepted"}, "expect": "invalid_argument_event"},
+    {"plan": {"do": "dialogue_times", "key": "agreed", "event": "answered"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "key": "agreed"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "dialogue_times", "key": "friends", "event": "completed"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "key": "passed_by", "event": "visit"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times"}, "expect": "invalid_key"},
+    {"plan": {"do": "dialogue_times", "key": 7}, "expect": "invalid_key"},
+    {"plan": {"do": "dialogue_times", "key": "greet", "scope": "other"}, "expect": "not_member"}
+  ]
+}

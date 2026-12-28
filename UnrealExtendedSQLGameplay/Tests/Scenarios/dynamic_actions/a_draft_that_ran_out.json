@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "mine", "revision": 0, "definition": {"root": {"id": "core", "type": "action", "params": {"do": "rule_change", "key": "ore", "amount": 1}}, "modifiers": {"echo": {"ops": [{"op": "stat", "target": {"id": "core"}, "value": 1}]}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_draft", "draft": "lvl1", "actions": ["mine"], "pool": {"echo": 1}, "until": 100}, "expect": "ok"},
+    {"at": 99, "plan": {"do": "dynamic_draft", "draft": "lvl1", "actions": ["mine"], "pool": {"echo": 1}}, "expect": "draft_exists"},
+    {"at": 100, "plan": {"do": "dynamic_pick", "draft": "lvl1", "choice": "echo"}, "expect": "draft_expired"},
+    {"at": 101, "plan": {"do": "dynamic_draft", "draft": "lvl1", "actions": ["mine"], "pool": {"echo": 1}, "until": 200}, "expect": "ok"},
+    {"at": 9000, "plan": {"do": "rule_prune", "before": 5000}, "expect": "ok"},
+    {"plan": {"do": "rule_usage"}, "expect": "ok", "out": {"families": {"dynamic_actions/definitions": 1}}},
+    {"plan": {"do": "dynamic_pick", "draft": "lvl1", "choice": "echo"}, "expect": "draft_unavailable"}
+  ]
+}

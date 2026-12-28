@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "race", "version": 1, "steps": [{"quest_step_id": "x", "event": "go", "target": 3}], "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}], "time_limit": 100}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "race"}, "expect": "ok"},
+    {"at": 80, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_define", "quest_id": "race", "version": 2, "steps": [{"quest_step_id": "x", "event": "go", "target": 3}], "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}], "time_limit": 50}, "expect": "ok"},
+    {"plan": {"do": "rule_open", "session": "two"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"status": "active", "version": 2, "deadline": 100}},
+    {"at": 81, "plan": {"do": "quest_define", "quest_id": "race", "version": 3, "steps": [{"quest_step_id": "x", "event": "go", "target": 3}], "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}], "deadline": 60}, "expect": "ok"},
+    {"plan": {"do": "rule_open", "session": "three"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"status": "active", "version": 3, "deadline": 100}},
+    {"plan": {"do": "rule_fact", "key": "wounded", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_define", "quest_id": "race", "version": 4, "steps": [{"quest_step_id": "x", "event": "go", "target": 3, "fail_when": {"ask": "rule_read", "key": "wounded", "is": 1}}], "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}]}, "expect": "ok"},
+    {"plan": {"do": "rule_open", "session": "four"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"status": "active", "version": 3}},
+    {"at": 82, "plan": {"do": "quest_define", "quest_id": "race", "version": 5, "steps": [{"quest_step_id": "x", "event": "go", "target": 3}], "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}], "time_limit": 200}, "expect": "ok"},
+    {"plan": {"do": "rule_open", "session": "five"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"status": "active", "version": 5, "deadline": 200}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

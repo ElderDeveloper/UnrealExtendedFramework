@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"talents","entries":[{"id":"x","weight":1,"help_after":3,"actions":[{"do":"rule_change","key":"x","amount":1}]},{"id":"y","weight":1,"help_after":3,"actions":[{"do":"rule_change","key":"y","amount":1}]},{"id":"z","weight":1,"actions":[{"do":"rule_change","key":"z","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"talents","entries":[{"id":"x","weight":1,"help_after":3,"actions":[{"do":"rule_change","key":"x","amount":1}]},{"id":"y","weight":1,"help_after":3,"actions":[{"do":"rule_change","key":"y","amount":1}]},{"id":"z","weight":1,"actions":[{"do":"rule_change","key":"z","amount":1}]}],"picks":3},"expect":"ok"}
+]}

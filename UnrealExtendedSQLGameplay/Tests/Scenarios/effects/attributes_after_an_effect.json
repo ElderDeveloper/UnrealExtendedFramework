@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"cursed","lifetime":"endless","labels":["cursed"]},{"do":"effect_apply","owner":"npc","effect":"cursed"}]},"expect":"ok"},
+  {"at":0,"ask":{"ask":"effect_labels","owner":"npc","label":"cursed","field":"present"},"expect":"true"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"npc","attributes":{"hp":{"kind":"pool","amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"rule_open","session":"b"},"expect":"ok"},
+  {"at":0,"ask":{"ask":"effect_labels","owner":"npc","label":"cursed","field":"present"},"expect":"true"}
+]}

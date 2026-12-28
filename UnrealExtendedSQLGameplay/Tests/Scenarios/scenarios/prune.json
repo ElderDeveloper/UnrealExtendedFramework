@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 100}, {"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_open_round", "run": "run", "round": "heat", "cutoff": 20, "asset": "gold"}, {"do": "scenario_stake", "run": "run", "round": "heat", "participant": "pilot", "stake": "one", "debit": "d_one", "amount": 10, "choice": "red", "payment": [{"do": "rule_change", "key": "gold", "amount": -10}]}, {"do": "scenario_stake", "run": "run", "round": "heat", "participant": "pilot", "stake": "two", "debit": "d_two", "amount": 10, "choice": "blue", "payment": [{"do": "rule_change", "key": "gold", "amount": -10}]}]}, "expect": "ok"},
+    {"at": 20, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "scenario_stake", "run": "run", "round": "heat", "participant": "pilot", "stake": "x", "debit": "y", "amount": 1, "choice": "red", "payment": [{"do": "rule_change", "key": "gold", "amount": -1}]}, "expect": "round_closed"},
+    {"as": "host", "plan": {"do": "scenario_settle_round", "run": "run", "round": "heat", "winner": "red"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "gem", "asset": "ore", "count": 1}, {"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "dust", "asset": "ore", "count": 1}, {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "dust", "inventory": 3, "action": "consume"}]}, "expect": "ok"},
+    {"at": 30, "as": "host", "plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "ok"},
+    {"at": 50, "as": "host", "plan": {"do": "rule_prune", "before": 40, "feature": "scenarios"}, "expect": "ok", "out": {"removed": {"scenarios/stakes": 1, "scenarios/payments": 1}}},
+    {"plan": {"do": "scenario_runs_view"}, "expect": "ok", "out": {"stakes": {"one": {"claim": 20}}, "lots": {"run/gem": {"count": 1}}}},
+    {"plan": {"do": "scenario_claim", "stake": "one", "asset": "gold", "amount": 20, "payment": [{"do": "rule_change", "key": "gold", "amount": 20}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_prune", "before": 40, "feature": "scenarios"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 60, "plan": {"do": "scenario_claim_lot", "run": "run", "lot": "gem"}, "expect": "ok"},
+    {"at": 70, "as": "host", "plan": {"do": "rule_prune", "before": 61, "feature": "scenarios"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect"}, "expect": "ok", "out": {"runs": {}}},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 100}}
+  ]
+}

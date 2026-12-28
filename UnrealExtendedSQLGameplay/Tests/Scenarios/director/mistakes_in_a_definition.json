@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"gate","rewards":{"slain":[{"do":"no_such_step"}]}},"expect":"missing_handler_no_such_step"},
+  {"plan":{"do":"director_start","source":"gate","rewards":{"slain":[{"do":"rule_change","key":"gold","amuont":1}]}},"expect":"unknown_argument_amuont"},
+  {"plan":{"do":"director_start","source":"gate","actions":{"any":[{"when":{"ask":"no_such_question"},"then":[{"do":"rule_change","key":"gold","amount":1}]}]}},"expect":"unknown_question"},
+  {"plan":{"do":"director_start","source":"gate","actions":{"any":[]}},"expect":"invalid_actions"},
+  {"plan":{"do":"director_start","source":"gate","chance":1000001},"expect":"invalid_source"},
+  {"plan":{"do":"director_start","source":"gate","region":{"enter":5,"leave":5}},"expect":"invalid_region"},
+  {"plan":{"do":"director_start","source":"gate","pool":{"a":1},"draws":2},"expect":"invalid_draw_count"},
+  {"plan":{"do":"director_start","source":"gate","curve":[{"at":5,"value":1},{"at":5,"value":2}]},"expect":"invalid_curve"},
+  {"plan":{"do":"director_start","source":"gate","provider":"people"},"expect":"invalid_source"},
+  {"plan":{"do":"director_start","source":"gate","lifetime":"transient"},"expect":"invalid_source"},
+  {"plan":{"do":"director_start","source":"gate","first":3},"expect":"invalid_timing"},
+  {"plan":{"do":"director_start","source":"gate"},"expect":"ok"}
+]}

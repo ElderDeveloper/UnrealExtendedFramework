@@ -91,7 +91,8 @@ bool FESGItemModelHistories::RunTest(const FString&)
 				Command.SetStringField(TEXT("from"),Bags[I]);
 				Command.SetStringField(TEXT("stack"),A.ID);
 				Command.SetNumberField(TEXT("count"),Qty);
-				if (Qty>A.Units || A.Held || A.Locked) Expected=TEXT("missing");
+				// A lock is a preference. Without another copy the locked one pays.
+				if (Qty>A.Units || A.Held) Expected=TEXT("missing");
 				else if (Qty==A.Units) A=FCell{};
 				else { A.Units-=Qty; ++A.Revision; }
 			}
@@ -137,15 +138,20 @@ bool FESGItemModelHistories::RunTest(const FString&)
 				{
 					Action(TEXT("item_hold"),TEXT("item_reserved"));
 					Command.SetArrayField(TEXT("stacks"),TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(A.ID)});
-					if (A.Locked) Expected=TEXT("not_free");
-					else { A.Held=true; ++A.Revision; ++Generation[I]; }
+					A.Held=true;
+					++A.Revision;
+					++Generation[I];
 				}
 			}
 			const auto Reply=Evaluate(R,Command,State);
 			bool Valid=Reply.bAccepted==Expected.IsEmpty() && Reply.Reason==Expected;
 			if (Expected.IsEmpty())
 			{
-				Valid=Valid && Reply.Events.Num()==1 && Str(*Reply.Events[0]->AsObject(),TEXT("event"))==Event;
+				// The operation comes first. Only a real gain or loss of the owner follows.
+				const bool bOwned=Event==TEXT("item_given") || Event==TEXT("item_taken");
+				Valid=Valid && Reply.Events.Num()==1+int32(bOwned) && Str(*Reply.Events[0]->AsObject(),TEXT("event"))==Event;
+				if (Valid && bOwned) Valid=Str(*Reply.Events[1]->AsObject(),TEXT("event"))==(Event==TEXT("item_given") ? TEXT("item_gained") : TEXT("item_lost")) &&
+					Int(*Reply.Events[1]->AsObject(),TEXT("count"))==Qty && Str(*Reply.Events[1]->AsObject(),TEXT("owner"))==TEXT("alice");
 				++Accepted;
 			}
 			else { Valid=Valid && Reply.Events.IsEmpty(); ++Denied; }
@@ -155,7 +161,8 @@ bool FESGItemModelHistories::RunTest(const FString&)
 			const auto* Items=Obj(*State,TEXT("items"));
 			const auto* Stacks=Items ? Obj(*Items,TEXT("stacks")) : nullptr;
 			const auto* Roots=Items ? Obj(*Items,TEXT("containers")) : nullptr;
-			Valid=Valid && Stacks && Roots && Stacks->Values.Num()==int32(Cells[0].Units>0)+int32(Cells[1].Units>0);
+			// A family without rows does not exist.
+			Valid=Valid && Roots && (Stacks ? Stacks->Values.Num() : 0)==int32(Cells[0].Units>0)+int32(Cells[1].Units>0);
 			for (int32 Side=0; Valid && Side<2; ++Side)
 			{
 				const auto& Cell=Cells[Side];

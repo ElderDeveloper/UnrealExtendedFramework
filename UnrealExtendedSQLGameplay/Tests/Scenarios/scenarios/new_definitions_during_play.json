@@ -1,0 +1,16 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "s0a1b2c3_11111111", "catalog": "catalog_12", "host": "process_1"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 4}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 3}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_lot", "run": "run", "participant": "a", "lot": "ore", "asset": "ore", "count": 3}, "expect": "ok"},
+    {"at": 1000, "as": "host", "plan": {"do": "rule_open", "session": "s0a1b2c3_22222222", "catalog": "catalog_13", "host": "process_1"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"members": {"a": {"connected": true}, "b": {"connected": true}}}},
+    {"at": 301000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"members": {"a": {"state": "standing"}}, "lots": {"ore": {"state": "held"}}}}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 4}]}, "expect": "ok"},
+    {"plan": {"do": "item_give", "item": "ore", "count": 3, "to": "bag"}, "expect": "ok"},
+    {"plan": {"do": "quest_define", "quest_id": "smith", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "visit"}], "begins_for": "actor", "start_when": {"ask": "item_count", "from": "bag", "item": "ore", "at_least": 3}}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "visit"}, "expect": "ok"},
+    {"plan": {"do": "item_take", "item": "ore", "count": 3, "from": "bag"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "smith"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "rule_emit", "event": "visit"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "item_give", "item": "ore", "count": 3, "to": "bag"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "smith"}, "expect": "ok", "as": "bo", "out": {"value": "none"}}
+  ]
+}

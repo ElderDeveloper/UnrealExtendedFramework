@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "version": 1, "quest_id": "tutorial", "steps": [{"quest_step_id": "dig", "event": "dig", "target": 2}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}], "repeats": "never", "share": true}, "expect": "ok", "out": {"changed": true}},
+    {"plan": {"do": "quest_define", "version": 1, "quest_id": "tutorial", "steps": [{"quest_step_id": "dig", "event": "dig", "target": 2}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}], "repeats": "never", "share": true}, "expect": "ok", "out": {"changed": false}},
+    {"plan": {"do": "quest_define", "version": 1, "quest_id": "tutorial", "steps": [{"quest_step_id": "dig", "event": "dig", "target": 2}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}], "repeats": "never", "share": false}, "expect": "version_conflict"},
+    {"plan": {"do": "quest_define", "version": 1, "quest_id": "bad", "steps": [{"quest_step_id": "x", "event": "e", "needs": ["y"]}]}, "expect": "invalid_dependency"},
+    {"plan": {"do": "quest_define", "version": 1, "quest_id": "tutorial", "steps": [{"quest_step_id": "dig", "event": "dig", "target": 2}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}], "repeats": "never", "share": true}, "expect": "host_only", "guest": true},
+    {"ask": {"ask": "quest_can_start", "quest_id": "tutorial"}, "expect": "true"},
+    {"plan": {"do": "quest_start", "run": "t1", "quest_id": "tutorial"}, "expect": "ok", "guest": true},
+    {"plan": {"do": "quest_can_start", "quest_id": "tutorial"}, "expect": "ok", "out": {"value": false, "reason": "quest_already_taken"}},
+    {"plan": {"do": "quest_can_start", "quest_id": "tutorial", "owner": "bo"}, "expect": "quest_private", "guest": true},
+    {"plan": {"do": "quest_start", "run": "x", "quest_id": "unknown_one"}, "expect": "missing_definition"},
+    {"plan": {"do": "quest_start", "run": "x", "quest_id": "tutorial", "version": 2}, "expect": "version_conflict"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "dig"}, {"do": "rule_emit", "event": "dig"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "t1"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_claim", "run": "t1", "reward_id": "g"}, "expect": "ok", "no_peek": true}
+  ]
+}

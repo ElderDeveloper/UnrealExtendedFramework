@@ -37,17 +37,36 @@ class GrantAudit(unittest.TestCase):
     def test_grant_declaration_order_and_republication(self):
         for bad in (dict(self.effect, lifetime="instant"), dict(self.effect, lifetime="timed"),
                     dict(self.effect, stacking=dict(max=5)), dict(self.effect, stacking=dict(by="target")),
-                    dict(self.effect, stacking=dict(numbers="newest")), dict(self.effect, stacking=None)):
+                    dict(self.effect, stacking=dict(numbers="newest"))):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, r"seed_1.plan.gives\[0\].effect incompatible"):
                 self.run_audit(bad, self.ring)
             with self.subTest(replace=bad), self.assertRaisesRegex(ValueError, r"seed_2.plan .* used by seed_1.plan.gives"):
                 self.run_audit(self.effect, self.ring, bad)
+        with self.assertRaisesRegex(ValueError, "seed_0.plan.stacking expected object"):
+            self.run_audit(dict(self.effect, stacking=None), self.ring)
         with self.assertRaisesRegex(ValueError, "missing preceding definition"):
             self.run_audit(self.ring, self.effect)
         with self.assertRaisesRegex(ValueError, "duplicate grant"):
             self.run_audit(self.effect, dict(self.ring, gives=self.ring["gives"]*2))
         self.run_audit(self.effect, dict(self.ring, gives=[{"effect": "light", "as": "a"},
                                                           {"effect": "light", "as": "b"}]))
+
+    def test_numbers_of_the_item(self):
+        blade = dict(do="item_define", item="blade", fields=dict(charge=dict(type="int"), maker=dict(type="id")),
+                     gives=[dict(effect="light", level=dict(state="charge", times=2), copies=dict(of="count"), inputs=dict(power=dict(trait="rune", field="power")))])
+        self.run_audit(self.effect, blade)
+        for bad, reason in ((dict(level=dict(state="maker")), "needs a declared number maker"), (dict(level=dict(state="chrage")), "needs a declared number chrage"),
+                            (dict(level=dict(state="charge", of="count")), "expected one of"), (dict(copies=dict(of="weight")), "expected quality or count")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, reason):
+                self.run_audit(self.effect, dict(blade, gives=[dict(effect="light", **bad)]))
+
+    def test_places_from_a_kind(self):
+        kind = dict(do="item_container_define", kind="gear", revision=0, slot_names=[dict(name="hand", accepts=["weapon"])])
+        gear = dict(do="item_container_add", container="worn", owner="ann", kind="gear")
+        sword = dict(do="item_define", item="sword", tags=["weapon"])
+        self.run_audit(kind, gear, sword, dict(do="item_give", item="sword", to="worn", slot_name="hand"))
+        with self.assertRaisesRegex(ValueError, "unknown slot head"):
+            self.run_audit(kind, gear, sword, dict(do="item_give", item="sword", to="worn", slot_name="head"))
 
     def test_batch_and_scope(self):
         row = dict(effect_id="light", lifetime="endless", stacking=dict(numbers="each", max=5))

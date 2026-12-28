@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "t"}, "t": {"type": "step", "actions": [{"do": "dialogue_start", "session": "u", "membership": "z", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "other", "next": "x"}, "x": {"type": "end"}}, "replace": true}], "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "already_speaking"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "hi"}},
+    {"plan": {"do": "dialogue_view", "session": "u"}, "expect": "missing_session"}
+  ]
+}

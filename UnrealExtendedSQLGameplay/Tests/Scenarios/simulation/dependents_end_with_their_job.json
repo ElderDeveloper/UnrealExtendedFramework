@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_offer", "job": "a", "duty": "x", "duration": 10}, {"do": "simulation_offer", "job": "b", "duty": "x", "duration": 10, "requires": ["a"], "compensate": [{"do": "rule_change", "key": "back", "amount": 1}]}, {"do": "simulation_offer", "job": "c", "duty": "x", "duration": 10, "requires": ["b"], "compensate": [{"do": "rule_change", "key": "back", "amount": 10}]}, {"do": "simulation_offer", "job": "d", "duty": "x", "duration": 10, "requires": ["a"], "on_blocked": "wait"}, {"do": "simulation_work", "job": "a", "action": "cancel"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "c"}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"plan": {"do": "simulation_read", "job": "d"}, "expect": "ok", "out": {"state": "offered"}},
+    {"plan": {"do": "rule_read", "key": "back"}, "expect": "ok", "out": {"value": 11}},
+    {"plan": {"do": "simulation_work", "job": "b", "action": "cancel"}, "expect": "stale_offer"}
+  ]
+}

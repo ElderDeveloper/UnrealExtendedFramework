@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_define", "name": "custom_rich", "version": 1, "params": {"needed": "int"}, "condition": {"ask": "rule_read", "key": "gold", "at_least": "$needed"}}, {"do": "rule_fact", "key": "gold", "value": 10}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"ask": "custom_rich", "version": 1, "needed": 10}, "to": "t"}], "no": "n"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "z", "amount": 1}], "next": "m", "when": {"ask": "custom_rich", "version": 1, "needed": 10}, "refused": "n"}, "m": {"type": "line", "text": "menu", "options": ["o", "p"]}, "o": {"type": "option", "button": "x", "next": "y", "when": {"ask": "custom_rich", "version": 1, "needed": 11}}, "p": {"type": "option", "button": "z", "next": "y"}, "y": {"type": "end", "outcome": "y"}, "n": {"type": "end", "outcome": "n"}}}, "expect": "ok", "out": {"options": [{"edge": "p"}]}}
+  ]
+}

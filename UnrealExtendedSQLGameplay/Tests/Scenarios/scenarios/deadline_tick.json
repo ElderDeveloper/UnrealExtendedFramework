@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "loops": {"p": 2}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_fork", "run": "run", "fork": "a", "branches": {"x": 1}, "duration": 1000, "phase": "p"}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "scenario_evidence", "run": "run", "fork": "a", "branch": "x", "cause": 5, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}},
+    {"at": 2000, "plan": {"do": "scenario_fork", "run": "run", "fork": "b", "branches": {"x": 1, "y": 1}, "duration": 1000, "phase": "p"}, "expect": "ok"},
+    {"at": 3001, "plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "branch": "x", "cause": 6, "success": true, "attempt": 1}, "expect": "ineligible_evidence"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "timeout": true, "drained": 9}, "expect": "not_drained"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "seal": true, "cause": 6}, "expect": "ok"},
+    {"at": 3002, "plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "branch": "x", "cause": 6, "success": true, "attempt": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "branch": "y", "cause": 7, "success": true, "attempt": 1}, "expect": "ineligible_evidence"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "b", "timeout": true, "drained": 6}, "expect": "ok", "out": {"state": "failed", "branches": {"y": {"state": "cancelled"}, "x": {"state": "success"}}}}
+  ]
+}

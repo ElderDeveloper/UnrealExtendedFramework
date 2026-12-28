@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "inner", "nodes": {"start": {"type": "start", "next": "l", "inputs": {"n": "integer"}}, "l": {"type": "line", "text": "inner", "next": "x"}, "x": {"type": "end", "values": {"v": 1}}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "barks", "nodes": {"b": {"type": "line", "text": "bark"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "inner", "next": "x", "args": {"m": 1}}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "args", "reason": "invalid_arguments"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "inner", "next": "x", "entry": "nowhere", "args": {"n": 1}}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "entry", "reason": "missing_entry"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "inner", "next": "x", "args": {"n": 1}, "returns": {"w": "integer"}}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "returns", "reason": "invalid_return"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "barks", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "entry", "reason": "missing_entry"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "inner", "next": "x", "args": {"n": 1}, "returns": {"v": "integer"}}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true, "warnings": []}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "later", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true, "warnings": [{"node": "c", "reason": "missing_dialogue"}]}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "outer", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "inner", "next": "x", "args": {"m": 1}}, "x": {"type": "end"}}}, "expect": "ok", "out": {"version": 1, "warnings": [{"node": "c", "field": "args", "reason": "invalid_arguments"}]}},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "outer"}, "expect": "invalid_arguments"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "inner", "nodes": {"start": {"type": "start", "next": "l", "inputs": {"m": "integer"}}, "l": {"type": "line", "text": "inner", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "outer"}, "expect": "ok", "out": {"text": "inner"}}
+  ]
+}

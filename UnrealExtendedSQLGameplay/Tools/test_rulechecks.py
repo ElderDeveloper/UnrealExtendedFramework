@@ -44,7 +44,7 @@ class RuleChecks(unittest.TestCase):
             self.watch(test, [leaf, leaf])
 
     def test_bound_custom_question(self):
-        body = {"ask": "rule_read", "key": "$token", "is": 1, "memo": "$$value"}
+        body = {"ask": "rule_read", "key": "$token", "is": 1, "_memo": "$$value"}
         spec = row("bind", dict(do="rule_define", name="custom_match", version=2,
                                 params=dict(token="id"), condition=body))
         nested = dict(ask="custom_match", version=2, token="$name")
@@ -54,10 +54,10 @@ class RuleChecks(unittest.TestCase):
         inner = dict(nested, token="badge")
         granted = self.watch(call, [call, inner], spec, outer)
         self.assertEqual(granted["gaps"][0]["path"], "read.plan.when.custom_outer.condition.custom_match.condition")
-        resolved = {"ask": "rule_read", "key": "badge", "is": 1, "memo": "$value"}
+        resolved = {"ask": "rule_read", "key": "badge", "is": 1, "_memo": "$value"}
         self.assertTrue(self.watch(call, [call, inner, resolved], spec, outer, strict=True)["complete"])
         with self.assertRaisesRegex(ValueError, "does not match"):
-            self.watch(call, [call, inner, {**resolved, "memo": "$Value"}], spec, outer)
+            self.watch(call, [call, inner, {**resolved, "_memo": "$Value"}], spec, outer)
 
     def test_bounded_expansion(self):
         call = dict(ask="rule_read", key="coins", at_least=0)

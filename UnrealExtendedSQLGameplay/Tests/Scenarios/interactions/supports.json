@@ -1,0 +1,25 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "tray"}, {"do": "item_container_add", "container": "hold", "owner": "bench", "slots": 1}, {"do": "item_container_add", "container": "store", "owner": "alice", "slots": 1}, {"do": "item_give", "item": "tray", "stack": "made", "to": "hold"}, {"do": "item_give", "item": "tray", "stack": "old", "to": "store"}, {"do": "interaction_register", "object": "floor", "state": "ready", "verbs": {}}, {"do": "interaction_register", "object": "bench", "state": "ready", "verbs": {"use": {"state": "ready"}}}, {"do": "interaction_register", "object": "press", "state": "ready", "verbs": {"use": {"state": "ready"}}}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_attach", "object": "bench", "generation": 1, "revision": 1, "verified": true, "support": "floor", "support_generation": 1, "support_revision": 1}, {"do": "interaction_attach", "object": "press", "generation": 1, "revision": 1, "verified": true, "support": "bench", "support_generation": 1, "support_revision": 2}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_attach", "object": "floor", "generation": 1, "revision": 1, "verified": true, "support": "press", "support_generation": 1, "support_revision": 2}, "expect": "support_cycle_or_depth"},
+    {"plan": {"do": "interaction_attach", "object": "bench", "generation": 1, "revision": 2, "verified": true, "support": "bench", "support_generation": 1, "support_revision": 2}, "expect": "support_cycle_or_depth"},
+    {"plan": {"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "nothing", "support_generation": 1, "support_revision": 1}, "expect": "invalid_support"},
+    {"plan": {"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "bench", "support_generation": 1, "support_revision": 1}, "expect": "stale_support"},
+    {"plan": {"do": "interaction_rebind", "object": "floor", "generation": 1, "revision": 1, "binding": 1, "unbound": true}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "press"}, "expect": "support_unavailable"},
+    {"plan": {"do": "interaction_begin", "attempt": "x", "verb": "use", "object": "press", "generation": 1, "revision": 2, "binding": 1, "verified": true}, "expect": "support_unavailable"},
+    {"plan": {"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "bench", "support_generation": 1, "support_revision": 2}, "expect": "invalid_support"},
+    {"plan": {"do": "interaction_rebind", "object": "floor", "generation": 1, "revision": 1, "binding": 2}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "press"}, "expect": "ok", "out": {"tap": {"verb": "use"}}},
+    {"plan": {"do": "interaction_retire", "object": "bench", "generation": 1, "revision": 2}, "expect": "ok", "out": {"children": {"press": 1}}},
+    {"plan": {"do": [{"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "floor", "support_generation": 1, "support_revision": 1}, {"do": "interaction_retire", "object": "bench", "generation": 1, "revision": 3, "custody_resolved": true, "recovery": [{"do": "item_move", "stack": "made", "to": "store", "from": "hold"}]}]}, "expect": "no_room"},
+    {"plan": {"do": "interaction_offers", "object": "press"}, "expect": "support_unavailable"},
+    {"plan": {"do": "item_take", "item": "tray", "count": 1, "from": "store"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "floor", "support_generation": 1, "support_revision": 1}, {"do": "interaction_retire", "object": "bench", "generation": 1, "revision": 3, "custody_resolved": true, "recovery": [{"do": "item_move", "stack": "made", "to": "store", "from": "hold"}]}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_attach", "object": "press", "generation": 1, "revision": 2, "verified": true, "support": "floor", "support_generation": 1, "support_revision": 1}, {"do": "interaction_retire", "object": "bench", "generation": 1, "revision": 3, "custody_resolved": true, "recovery": [{"do": "item_move", "stack": "made", "to": "store", "from": "hold"}]}]}, "expect": "unverified_placement"},
+    {"plan": {"do": "item_count", "item": "tray", "from": "store"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "interaction_offers", "object": "press"}, "expect": "ok", "out": {"tap": {"verb": "use"}}}
+  ]
+}

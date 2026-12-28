@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "saw", "revision": 0, "definition": {"auto": true, "pulses": 20, "interval": 1000, "timeout_ms": 9000, "reserve": [{"do": "rule_change", "key": "deposit", "amount": -1}], "on_cancel": [{"do": "rule_change", "key": "deposit", "amount": 1}], "root": {"id": "c", "type": "action", "params": {"do": "rule_change", "key": "cut", "amount": 1}, "event": "cut"}, "modifiers": {"m": {"ops": [{"op": "rule", "key": "oil", "event": "cut", "defer": true, "node": {"id": "o", "type": "action", "params": {"do": "rule_change", "key": "oil", "amount": -1}}}]}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "oil", "value": 2}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "deposit", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_set_source", "source": "g", "revision": 0, "grants": {"m": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "saw", "activation": "a"}, "expect": "ok"},
+    {"as": "alarm", "at": 0, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 0, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 3000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 4000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 5000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "cut", "is": 6}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "active", "stuck": {"reaction": {"work": "reaction", "reason": "insufficient", "tries": 3}}}},
+    {"as": "alarm", "at": 9000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "cancelled", "cause": "timeout"}},
+    {"ask": {"ask": "rule_read", "key": "deposit", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "cut", "is": 9}, "expect": "true"}
+  ]
+}

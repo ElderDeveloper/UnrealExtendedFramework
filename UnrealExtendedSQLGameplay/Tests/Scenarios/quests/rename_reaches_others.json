@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "old", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "f", "quest_id": "f", "steps": [{"quest_step_id": "asked", "done_when": {"ask": "quest_status", "quest_id": "old", "is": "done"}}, {"quest_step_id": "told", "event": "quest_done", "subject": "old"}, {"quest_step_id": "filtered", "event": "quest_step_done", "filter": {"quest_id": "old"}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_later", "job": "again", "duration": 50, "actions": [{"do": "quest_start", "run": "later", "quest_id": "old"}]}, "expect": "ok"},
+    {"plan": {"do": "rule_trigger", "trigger": "praise", "event": "quest_done", "filter": {"subject": "old"}, "revision": 0, "actions": [{"do": "rule_change", "key": "praise", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "quest_rename", "quest_id": "old", "to": "new"}, "expect": "ok", "out": {"more": false}, "events": ["quest_renamed", "content_renamed"]},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "old"}, "expect": "missing_definition"},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "new"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "f"}, "expect": "ok", "out": {"status": "done"}},
+    {"at": 60, "plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "praise", "owner": "alice"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "quest_status", "run": "later"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "quest_status", "quest_id": "new"}, "expect": "ok", "out": {"runs": 2, "done": 1}}
+  ]
+}

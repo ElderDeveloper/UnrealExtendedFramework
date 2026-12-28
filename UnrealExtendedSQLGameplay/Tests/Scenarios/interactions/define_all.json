@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "chair", "revision": 0, "kind": "logical", "state": "free", "states": ["free", "worn"], "timers": {"free": {"after": 1000, "next": "worn"}}, "capacity": 2, "holder_cap": 1, "offer_ttl": 500, "verbs": {"use": {"states": ["free", "worn"], "parallel": true, "hold": 10}}}, "expect": "ok", "out": {"revision": 1}},
+    {"at": 10, "as": "host", "plan": {"do": [{"do": "interaction_register", "object": "c1", "definition": "chair"}, {"do": "interaction_register", "object": "c2", "definition": "chair", "capacity": 1, "holder_cap": 1}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "c1"}, "expect": "ok", "out": {"capacity": 2, "timer": {"at": 1010}}},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "c2"}, "expect": "ok", "out": {"capacity": 1, "timer": {"at": 1010}}},
+    {"plan": {"do": "interaction_begin", "attempt": "a1", "verb": "use", "object": "c1", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a2", "verb": "use", "object": "c1", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "holder_limit"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b1", "verb": "use", "object": "c1", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "interaction_begin", "attempt": "c1", "verb": "use", "object": "c1", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "resource_busy"},
+    {"plan": {"do": "interaction_begin", "attempt": "a3", "verb": "use", "object": "c2", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b3", "verb": "use", "object": "c2", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "resource_busy"},
+    {"at": 1010, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok"},
+    {"plan": {"do": "interaction_read", "object": "c1"}, "expect": "ok", "out": {"state": "worn"}},
+    {"plan": {"do": "interaction_read", "object": "c2"}, "expect": "ok", "out": {"state": "worn"}}
+  ]
+}

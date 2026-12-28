@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "n", "automatic": true, "actions": [{"do": "quest_start", "run": "crew_next", "quest_id": "crew_next", "steps": [{"quest_step_id": "x", "event": "z"}], "owner": "crew"}]}]}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "as": "bo", "out": {"status": "done"}, "guest": true},
+    {"at": 5, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "quest_status", "run": "crew_next"}, "expect": "ok", "as": "crew", "out": {"value": "active"}}
+  ]
+}

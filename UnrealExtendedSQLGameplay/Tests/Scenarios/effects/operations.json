@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10},"score":{"amount":0},"armor":{"amount":5}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"o","lifetime":"endless","while_active":[{"attribute":"speed","op":"add","amount":5},{"attribute":"speed","op":"percent","amount":0.5},{"attribute":"speed","op":"percent","amount":-0.1},{"attribute":"speed","op":"percent_less","amount":0.25},{"attribute":"speed","op":"multiply","amount":2},{"attribute":"speed","op":"divide","amount":4},{"attribute":"speed","op":"add_last","amount":3}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":11.4}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","lifetime":"endless","while_active":[{"attribute":"speed","op":"set","amount":7}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":7}}
+]}

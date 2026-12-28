@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "rule_fact", "key": "brave", "value": 1, "owner": "bob"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_scene", "scene": "hunt", "roles": {"hunter": {"ann": true}, "guide": {"bob": true}}, "within": 100, "program": [{"step": "choose", "when": {"ask": "rule_read", "owner": "@hunter", "key": "brave", "is": 1}, "then": [{"step": "act", "actions": [{"do": "rule_change", "key": "fights", "amount": 1}]}], "else": [{"step": "act", "actions": [{"do": "rule_change", "key": "flights", "amount": 1}]}]}, {"step": "act", "when": {"ask": "rule_read", "owner": "@guide", "key": "brave", "is": 1}, "actions": [{"do": "rule_change", "key": "shots", "amount": 1, "owner": "@guide"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "owner": "alice", "key": "flights"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "alice", "key": "fights"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "bob", "key": "shots"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

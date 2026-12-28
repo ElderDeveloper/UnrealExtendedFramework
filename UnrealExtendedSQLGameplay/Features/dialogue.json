@@ -1,8 +1,3498 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "dialogue_advance": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_answer": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "choose",
+            "continue",
+            "accept",
+            "decline",
+            "leave"
+          ],
+          "name": "answer",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_check": {
+      "answer": [
+        {
+          "name": "valid",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "warnings",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "nodes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "texts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "open_roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "leaving",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "continue",
+            "end"
+          ],
+          "name": "after_load",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "next",
+            "now"
+          ],
+          "name": "arrivals",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "host",
+            "players"
+          ],
+          "name": "start_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "host",
+            "players",
+            "listeners"
+          ],
+          "name": "join_by",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_choose": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "edge",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_confirm": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "accept",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_continue": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_define": {
+      "answer": [
+        {
+          "name": "dialogue",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "warnings",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "dialogue",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "nodes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "texts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "open_roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "leaving",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "continue",
+            "end"
+          ],
+          "name": "after_load",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "next",
+            "now"
+          ],
+          "name": "arrivals",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "host",
+            "players"
+          ],
+          "name": "start_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "host",
+            "players",
+            "listeners"
+          ],
+          "name": "join_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "node_map",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_deliver": {
+      "answer": [
+        {
+          "name": "text",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "counted",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "occurrence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "listener",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_dispatch": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "service",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_end": {
+      "answer": [
+        {
+          "name": "reconcile",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "force",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_forget": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "dialogue",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_history": {
+      "answer": [
+        {
+          "name": "lines",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_join": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_leave": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_lines": {
+      "answer": [
+        {
+          "name": "lines",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_list": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "talks",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_memory": {
+      "answer": [
+        {
+          "name": "memory",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "keys",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_reconcile": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "service",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "not_applied",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_refresh": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_remember": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "memory",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "dialogue",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_replay": {
+      "answer": [
+        {
+          "name": "text",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "occurrence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_restore": {
+      "answer": [
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reconcile",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "compatible",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "node_map",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "text_map",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "speaker_map",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "memory_map",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_resume": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "service",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "refused",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_revoke": {
+      "answer": [
+        {
+          "name": "reconcile",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_say_line": {
+      "answer": [
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "staged",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "listeners",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "listener",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "listeners",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "audience",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "variants",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "choices": [
+            "first",
+            "random",
+            "sequence",
+            "shuffle",
+            "best"
+          ],
+          "name": "picks",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "cycle",
+            "stop"
+          ],
+          "name": "after",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "by_role",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "texts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cooldown",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "listener",
+            "speaker",
+            "relationship",
+            "group",
+            "world"
+          ],
+          "name": "per",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "channel",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "interrupts",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "queue",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "optional",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_speaker": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "speaker",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_start": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "nodes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "texts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "leaving",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "next",
+            "now"
+          ],
+          "name": "arrivals",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "continue",
+            "end"
+          ],
+          "name": "after_load",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "host",
+            "players",
+            "listeners"
+          ],
+          "name": "join_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "generated",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "generator_inputs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_suspend": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_sync": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_talks": {
+      "answer": [
+        {
+          "name": "talks",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "dialogue_texts": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "dialogue",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "texts",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_timeout": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_times": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "delivered",
+            "answered",
+            "completed",
+            "visit"
+          ],
+          "name": "event",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "session",
+            "listener",
+            "speaker",
+            "relationship",
+            "group",
+            "world"
+          ],
+          "name": "per",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_transfer": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_view": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "service_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "graph_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "leads",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "observer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "speaker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shows",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "localized",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "needs_refresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "can_continue",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "button",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "service",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "speakers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "said",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "membership",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "culture",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_visited": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "dialogue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_votes": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "step",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "decides",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "voters",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "answered",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "vote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "tally",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "ends_at",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dialogue_why": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "dialogue_completed",
+    "dialogue_ended",
+    "dialogue_heard",
+    "dialogue_line_dropped",
+    "dialogue_option_selected",
+    "dialogue_revised",
+    "dialogue_rolled",
+    "dialogue_started",
+    "dialogue_suspended"
   ],
   "id": "dialogue",
   "limits": {
@@ -12,38 +3502,64 @@
   },
   "literal_events": [
     "dialogue_heard",
+    "dialogue_line_dropped",
     "dialogue_rolled"
   ],
   "module": "ExtendedSQLDialogue",
   "number": 4,
   "operations": [
+    "dialogue_advance",
+    "dialogue_answer",
+    "dialogue_check",
     "dialogue_choose",
     "dialogue_confirm",
     "dialogue_continue",
+    "dialogue_define",
     "dialogue_deliver",
     "dialogue_dispatch",
+    "dialogue_end",
+    "dialogue_forget",
+    "dialogue_history",
     "dialogue_join",
     "dialogue_leave",
+    "dialogue_lines",
+    "dialogue_list",
+    "dialogue_memory",
     "dialogue_reconcile",
     "dialogue_refresh",
+    "dialogue_remember",
+    "dialogue_rename",
     "dialogue_replay",
     "dialogue_restore",
     "dialogue_resume",
     "dialogue_revoke",
     "dialogue_say_line",
+    "dialogue_speaker",
     "dialogue_start",
+    "dialogue_suspend",
     "dialogue_sync",
+    "dialogue_talks",
+    "dialogue_texts",
     "dialogue_timeout",
     "dialogue_times",
     "dialogue_transfer",
     "dialogue_view",
-    "dialogue_visited"
+    "dialogue_visited",
+    "dialogue_votes",
+    "dialogue_why"
   ],
   "questions": [
+    "dialogue_history",
+    "dialogue_lines",
+    "dialogue_list",
+    "dialogue_memory",
     "dialogue_replay",
+    "dialogue_talks",
     "dialogue_times",
     "dialogue_view",
-    "dialogue_visited"
+    "dialogue_visited",
+    "dialogue_votes",
+    "dialogue_why"
   ],
   "runtime": true,
   "state": {
@@ -55,10 +3571,18 @@
     "key": "dialogue",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLDialogue"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "dialogue_history",
+    "dialogue_lines",
+    "dialogue_replay",
+    "dialogue_talks",
+    "dialogue_view",
+    "dialogue_votes"
+  ]
 }

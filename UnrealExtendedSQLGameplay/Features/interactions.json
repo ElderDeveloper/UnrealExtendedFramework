@@ -1,8 +1,3136 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "interaction_access": {
+      "answer": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "access_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "viewer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_admit": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "admission",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_attach": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "support",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "support_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "support_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "surface",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "point",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pose",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "verified",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_begin": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "start",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expiry",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ahead",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_bind": {
+      "answer": [
+        {
+          "name": "part_binding",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "part",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_cancel": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_commit": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "won",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "finished",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_contribute": {
+      "answer": [
+        {
+          "name": "complete",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "required",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "window",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "endpoint",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "required",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "performers",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "keep",
+            "reset"
+          ],
+          "name": "on_open",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "objects",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quarantined",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "unreachable",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "was",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verbs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "states",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "parts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "types",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "public",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "overridable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "timers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "holder_cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "offer_ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "renames",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quarantine",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_delegate": {
+      "answer": [
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "principal",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_disconnect": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "resume_by",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_evacuate": {
+      "answer": [
+        {
+          "name": "moved",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "left",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stranded",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "actions",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_expire": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_explain": {
+      "answer": [
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "yes",
+            "no",
+            "unknown"
+          ],
+          "name": "answer",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ready_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_focus": {
+      "answer": [
+        {
+          "name": "offers",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "viewers",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_group": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "required",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "window",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_group_reset": {
+      "answer": [
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cycle",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_input": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "refused",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "ahead",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "press",
+            "release",
+            "timer",
+            "cancel"
+          ],
+          "name": "edge",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "tap",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "tap_offer",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "hold_offer",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "tap_quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "hold_quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_inspect": {
+      "answer": [
+        {
+          "name": "uses",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "owed",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_leave": {
+      "answer": [
+        {
+          "name": "closed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "paused",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "left",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pause",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_occupancy": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "used",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "own",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_offers": {
+      "answer": [
+        {
+          "name": "tap",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ask_at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "partial",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_outcome": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "finished",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "won",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_owner": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_read": {
+      "answer": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "retiring",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cue_sequence",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_rebind": {
+      "answer": [
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_recover": {
+      "answer": [
+        {
+          "name": "visited",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "blocked",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_refund": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "owed",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_register": {
+      "answer": [
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verbs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "states",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "parts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "types",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "public",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "overrides",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "timers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "audience",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "holder_cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "offer_ttl",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_renew": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "expiry",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ttl",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_resource": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "holder_cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_resume": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "expiry",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_retire": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "custody_resolved",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recovery",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_revalidate": {
+      "answer": [
+        {
+          "name": "supported",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "footing",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "valid",
+            "invalid",
+            "unknown"
+          ],
+          "name": "verdict",
+          "optional": false,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_session": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "expire",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "object",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "part_binding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "assignment",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_set": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "restock",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_shift": {
+      "answer": [
+        {
+          "name": "footing",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_timer": {
+      "answer": [
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "drop",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_transfer": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "expiry",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_update": {
+      "answer": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verbs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "states",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "parts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "types",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "public",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "overrides",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "timers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "audience",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "holder_cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "offer_ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "renames",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "interaction_usage": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ready_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "limits",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "performer",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "interaction_uses_view": {
+      "answer": [
+        {
+          "name": "uses",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "last",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "owed",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "interaction_view": {
+      "answer": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cycle",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "retiring",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cue",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cue_sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "tap",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "partial",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "object",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "claim_released",
+    "definition_changed",
+    "interaction_access_changed",
+    "interaction_admitted",
+    "interaction_group_completed",
+    "interaction_refund_owed",
+    "interaction_refund_paid",
+    "interaction_stalled",
+    "interaction_transferred",
+    "interaction_turn",
+    "interaction_turn_lost",
+    "interaction_waiting",
+    "object_owner_changed",
+    "object_updated",
+    "object_used",
+    "state_changed",
+    "support_changed",
+    "support_lost",
+    "support_recovered"
   ],
   "id": "interactions",
   "limits": {
@@ -12,11 +3140,24 @@
   },
   "literal_events": [
     "claim_released",
+    "definition_changed",
     "interaction_access_changed",
     "interaction_admitted",
     "interaction_group_completed",
+    "interaction_refund_owed",
+    "interaction_refund_paid",
+    "interaction_stalled",
+    "interaction_transferred",
+    "interaction_turn",
+    "interaction_turn_lost",
+    "interaction_waiting",
+    "object_owner_changed",
+    "object_updated",
     "object_used",
-    "state_changed"
+    "state_changed",
+    "support_changed",
+    "support_lost",
+    "support_recovered"
   ],
   "module": "ExtendedSQLInteractions",
   "number": 12,
@@ -29,26 +3170,53 @@
     "interaction_cancel",
     "interaction_commit",
     "interaction_contribute",
+    "interaction_define",
     "interaction_delegate",
     "interaction_disconnect",
+    "interaction_evacuate",
     "interaction_expire",
+    "interaction_explain",
+    "interaction_focus",
+    "interaction_group",
+    "interaction_group_reset",
     "interaction_input",
+    "interaction_inspect",
+    "interaction_leave",
+    "interaction_occupancy",
     "interaction_offers",
     "interaction_outcome",
+    "interaction_owner",
     "interaction_read",
     "interaction_rebind",
     "interaction_recover",
+    "interaction_refund",
     "interaction_register",
     "interaction_renew",
     "interaction_resource",
     "interaction_resume",
     "interaction_retire",
-    "interaction_session"
+    "interaction_revalidate",
+    "interaction_session",
+    "interaction_set",
+    "interaction_shift",
+    "interaction_timer",
+    "interaction_transfer",
+    "interaction_update",
+    "interaction_usage",
+    "interaction_uses_view",
+    "interaction_view"
   ],
   "questions": [
+    "interaction_explain",
+    "interaction_group",
+    "interaction_inspect",
+    "interaction_occupancy",
     "interaction_offers",
     "interaction_outcome",
-    "interaction_read"
+    "interaction_read",
+    "interaction_usage",
+    "interaction_uses_view",
+    "interaction_view"
   ],
   "runtime": true,
   "state": {
@@ -60,10 +3228,14 @@
     "key": "interactions",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLInteractions"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "interaction_uses_view",
+    "interaction_view"
+  ]
 }

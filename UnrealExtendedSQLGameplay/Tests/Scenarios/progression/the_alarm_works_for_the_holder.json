@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"power":{"entry":true,"price":10,"cap":3,"on_gain":[{"do":"rule_change","key":"power","amount":{"per_rank":10}}],"on_lose":[{"do":"rule_change","key":"power","amount":{"per_rank":-10}}]}}},{"do":"progression_research","track":"t","revision":0,"source":"study","node":"power","cost":10,"duration":100,"auto":true}]},"expect":"ok"},
+  {"at":100,"plan":{"do":"progression_advance"},"expect":"ok","as":"alarm"},
+  {"ask":{"ask":"rule_read","key":"power","is":10,"owner":"alice"},"expect":"true"}
+]}

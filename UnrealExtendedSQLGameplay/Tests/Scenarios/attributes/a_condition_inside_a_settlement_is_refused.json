@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":"attribute_add","owner":"ann","attributes":{"hp":{"kind":"pool","amount":10,"maximum":20}}},"expect":"ok"},
+  {"plan":{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"ann","attribute":"hp","amount":-1,"when":{"ask":"rule_read","key":"paid","is":1}}]},"expect":"invalid_branch"},
+  {"ask":{"ask":"attribute_amount","owner":"ann","attribute":"hp","is":10},"expect":"true"},
+  {"plan":{"do":[{"when":{"ask":"rule_read","key":"paid","is":1},"then":[{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"ann","attribute":"hp","amount":-1}]}]}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"ann","attribute":"hp","is":10},"expect":"true"}
+]}

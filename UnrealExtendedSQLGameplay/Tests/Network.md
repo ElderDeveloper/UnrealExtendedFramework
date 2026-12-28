@@ -40,6 +40,20 @@ Add `--reconnect` to either mode with either replication driver. The driver crea
 
 Read `Results.json` for outcomes and process IDs. Inspect `host/Engine.log`, `lost/Engine.log` and `guest/Engine.log` for transport diagnostics. This fixture uses a fixed test identity. A deployed host must derive it from its own authentication service.
 
+## A guest view under constant writes
+
+```powershell
+python -B .\ESGNetProbe.py $EditorCmd $Project "$Results\Viewslisten0" --views --mode listen --iris 0
+python -B .\ESGNetProbe.py $EditorCmd $Project "$Results\Viewsdedicated1" --views --mode dedicated --iris 1
+```
+
+The guest opens the view of its own purse over the player's component. The host writes twenty times a second, four of them for the guest and the others for another player. The guest buys twelve lamps, each time from the version that it sees, and then the host binds the same connection to somebody else.
+
+1. Every version of the view arrives, in order and without a gap. Writes for other players cause no update. A fact that is visible to the host only never appears.
+2. An unrelated write between look and purchase refuses nothing. If the purse itself changed on the way, the answer is `stale_offer` and the guest decides again on the new version.
+3. After the new binding the view becomes unknown before the purse of the other player appears.
+4. The driver reopens the world read-only and compares the lamps, the balance and every stored answer with what the guest reported.
+
 ## Dynamic Actions across a disconnect
 
 Prepare with `dynamic_actions` enabled. This case needs Rules and Dynamic Actions only. The driver uses one host and one connected guest at a time. It closes the interrupted guest before launching the replacement process.

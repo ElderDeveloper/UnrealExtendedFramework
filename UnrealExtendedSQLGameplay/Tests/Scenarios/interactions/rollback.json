@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "safe", "state": "ready", "verbs": {"open": {"state": "ready", "next": "done", "cue": "spark", "quota": 1, "reserve": [{"do": "rule_change", "key": "tool", "amount": -1}], "refund": [{"do": "rule_change", "key": "tool", "amount": 1}, {"do": "rule_change", "key": "floor", "amount": -1}], "actions": [{"do": "rule_change", "key": "gold", "amount": 5}, {"do": "rule_change", "key": "space", "amount": -1}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "safe", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "insufficient"},
+    {"plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"pending": 0}},
+    {"plan": {"do": "rule_fact", "key": "tool", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "safe", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok", "out": {"fence": 1}},
+    {"plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "insufficient"},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_count", "event": "claim_released"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "interaction_outcome", "attempt": "a"}, "expect": "ok", "out": {"status": "open"}},
+    {"plan": {"do": "rule_fact", "key": "space", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "ok", "out": {"status": "committed", "result": "done"}},
+    {"plan": {"do": "interaction_begin", "attempt": "b", "verb": "open", "object": "safe", "generation": 1, "revision": 2, "binding": 1, "verified": true}, "expect": "verb_unavailable"},
+    {"plan": {"do": "interaction_read", "object": "safe"}, "expect": "ok", "out": {"cue": "spark", "cue_sequence": 1, "state": "done"}}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "pass", "value": 1, "owner": "alice"}, {"do": "rule_fact", "key": "pass", "value": 1, "owner": "bo"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["y", "n"], "decides": "vote"}, "y": {"type": "option", "button": "yes", "next": "x", "guard": {"key": "pass"}}, "n": {"type": "option", "button": "no", "next": "x2", "guard": {"key": "pass"}}, "x": {"type": "end", "outcome": "yes"}, "x2": {"type": "end", "outcome": "no"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "pass", "value": 0, "owner": "bo"}]}, "expect": "ok"},
+    {"as": "cy", "plan": {"do": "dialogue_join", "session": "s", "membership": "c"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "yes"}}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "guide", "event": "talked", "fail_when": {"ask": "rule_read", "key": "dead", "is": 1}}, {"quest_step_id": "map", "event": "read_map", "replaces": "guide", "poi": "library"}, {"quest_step_id": "mine", "event": "enter", "needs": ["guide"]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "read_map"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "out": {"steps": {"guide": {"status": "open"}}}},
+    {"plan": {"do": "rule_fact", "key": "dead", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "out": {"status": "active", "steps": {"guide": {"status": "failed", "reason": "condition"}, "map": {"status": "open"}}}},
+    {"plan": {"do": "rule_emit", "event": "read_map"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "out": {"steps": {"map": {"status": "done"}, "mine": {"status": "open"}}}},
+    {"plan": {"do": "rule_emit", "event": "enter"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "guide", "event": "talked"}, {"quest_step_id": "map", "event": "read_map", "replaces": "guide"}, {"quest_step_id": "mine", "event": "enter", "needs": ["guide"]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_set_step", "run": "r", "quest_step_id": "guide", "status": "skipped", "reason": "npc_gone"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "quest_set_step", "run": "r", "quest_step_id": "guide", "status": "skipped", "reason": "npc_gone"}, "expect": "ok", "out": {"steps": {"guide": {"reason": "npc_gone"}, "map": {"status": "open"}}}},
+    {"plan": {"do": "quest_set_step", "run": "r", "quest_step_id": "map", "status": "done"}, "expect": "ok"},
+    {"plan": {"do": "quest_set_step", "run": "r", "quest_step_id": "mine", "status": "failed", "reason": "collapsed"}, "expect": "ok", "out": {"status": "failed", "blocking": ["mine"]}},
+    {"plan": {"do": "quest_start", "run": "t", "quest_id": "t", "steps": [{"quest_step_id": "a", "event": "x", "closes": ["b"]}, {"quest_step_id": "b", "event": "y"}, {"quest_step_id": "c", "event": "z", "replaces": "b"}], "needs_steps": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "u", "quest_id": "u", "steps": [{"quest_step_id": "a", "event": "x"}, {"quest_step_id": "c", "event": "z", "replaces": "a", "needs": ["a"]}]}, "expect": "invalid_replacement"}
+  ]
+}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"item_define","item":"gold","max_stack":1000},{"do":"item_define","item":"sword","max_stack":1},{"do":"item_define","item":"arrow","max_stack":100},{"do":"item_container_add","container":"bag","owner":"alice","slots":9}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"one","seed":42,"entries":[{"id":"gold","actions":[{"do":"item_give","item":"gold","to":"bag","count":{"roll":[5,5]}}],"chance":1}]},"expect":"ok","out":{"draws":0}},
+  {"ask":{"ask":"item_count","from":"bag","item":"gold","is":5},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"two","seed":42,"entries":[{"id":"arrow","actions":[{"do":"item_give","item":"arrow","to":"bag","count":{"roll":[7,7]}},{"do":"rule_change","key":"xp","amount":1}],"chance":1}]},"expect":"ok"},
+  {"ask":{"ask":"item_count","from":"bag","item":"arrow","is":7},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"three","seed":42,"entries":[{"id":"more","actions":[{"do":"item_give","item":"arrow","to":"bag","count":{"roll":[2,2]}}],"chance":1,"count":3}]},"expect":"ok"},
+  {"ask":{"ask":"item_count","from":"bag","item":"arrow","is":10},"expect":"true"}
+]}

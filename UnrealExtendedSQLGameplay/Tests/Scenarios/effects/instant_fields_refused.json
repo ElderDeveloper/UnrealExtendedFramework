@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":"effect_define","effect":"i_while_active","on_tick":[{"attribute":"health","amount":1}],"while_active":[{"attribute":"speed","amount":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_loop","on_tick":[{"attribute":"health","amount":1}],"shows":[{"cue":"x","lasts":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_labels","on_tick":[{"attribute":"health","amount":1}],"labels":["l"]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_period","on_tick":[{"attribute":"health","amount":1}],"period":1},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_stacking","on_tick":[{"attribute":"health","amount":1}],"stacking":{"by":"target"}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_alters","on_tick":[{"attribute":"health","amount":1}],"alters":[{"attribute":"health","times":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_death","on_tick":[{"attribute":"health","amount":1}],"ends_on_death":true},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_protected","on_tick":[{"attribute":"health","amount":1}],"protected":true},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_gives","on_tick":[{"attribute":"health","amount":1}],"gives":["l"]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_emptystack","on_tick":[{"attribute":"health","amount":1}],"stacking":{}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_immune","reacts":{"immune_to":[{"tags":{"any":["a"]}}]}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"i_blocks","reacts":{"blocks":["dash"]}},"expect":"*"}
+]}

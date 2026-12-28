@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "speaker": "smith", "next": "m"}, "m": {"type": "line", "text": "more", "speaker": "smith", "next": "x"}, "x": {"type": "end", "outcome": "fine"}}, "speakers": {"smith": {"id": "n7", "generation": 3, "on_loss": "wait"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "lost": true, "generation": 3}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "id": "n8"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"speakers": {"smith": {"id": "n8"}}}},
+    {"ask": {"ask": "dialogue_view", "session": "s", "field": "paused", "is": "x"}, "expect": "unknown"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "id": "n8", "generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"speakers": {"smith": {"generation": 1}}}},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "id": "n8", "generation": 1}, "expect": "stale_speaker"}
+  ]
+}

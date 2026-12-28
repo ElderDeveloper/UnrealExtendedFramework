@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "c", "returns": {"price": "integer"}, "acknowledge": false}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"local": "price", "at_most": 5}, "to": "cheap"}], "no": "dear"}, "cheap": {"type": "end", "outcome": "cheap"}, "dear": {"type": "end", "outcome": "dear"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1"}, "expect": "invalid_return"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1", "values": {"price": "five"}}, "expect": "invalid_return"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1", "values": {"price": 5}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "cheap", "receipt": "r1"}}
+  ]
+}

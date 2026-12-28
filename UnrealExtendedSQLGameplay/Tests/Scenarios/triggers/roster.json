@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_register_event", "type": "kill", "version": 1, "producer": "rules", "unit": "crate", "subject_kind": "depot", "credit": "roster", "fields": {}}, "expect": "ok"},
+    {"plan": {"do": "rule_trigger", "trigger": "team", "event": "rule_noted", "revision": 0, "filter": {"type": "kill"}, "holder": "roster", "count": 2, "actions": [{"do": "rule_change", "key": "medal", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "plan": {"do": "rule_note", "type": "kill", "version": 1, "occurrence": "k1", "ordinal": 0, "quantity": 1, "delta": 1, "payload": {}, "roster": ["bo", "cam"]}, "expect": "ok"},
+    {"as": "bo", "at": 2, "plan": {"do": "rule_note", "type": "kill", "version": 1, "occurrence": "k2", "ordinal": 0, "quantity": 1, "delta": 1, "payload": {}, "roster": ["ada"]}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "medal", "is": 1, "owner": "ada"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "medal", "is": 1, "owner": "bo"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "medal", "is": 0, "owner": "cam"}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,888 @@
+{
+ "_": "Effect rows of worlds that the first release has saved. `before` makes the attributes that belong to them, `after` has to work.",
+ "worlds": [
+  {
+   "name": "equal members",
+   "before": [
+    {
+     "at": 0,
+     "plan": {
+      "do": "attribute_add",
+      "owner": "a",
+      "attributes": {
+       "hp": {
+        "kind": "pool",
+        "amount": 100
+       },
+       "power": {
+        "amount": 7
+       },
+       "speed": {
+        "amount": 0
+       }
+      }
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "oath",
+      "lifetime": "endless",
+      "stacking": {
+       "max": 3,
+       "numbers": "equal"
+      },
+      "while_active": [
+       {
+        "amount": {
+         "attribute": "power",
+         "when": "start"
+        },
+        "attribute": "speed",
+        "per_stack": true
+       }
+      ]
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "pact",
+      "lifetime": "endless",
+      "stacking": {
+       "max": 3,
+       "numbers": "each",
+       "only_equal": true
+      },
+      "while_active": [
+       {
+        "amount": {
+         "attribute": "power",
+         "when": "start"
+        },
+        "attribute": "speed"
+       }
+      ]
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "oath"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "pact"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "speed"
+     },
+     "out": {
+      "amount": 14
+     }
+    }
+   ],
+   "effects": {
+    "catalog": {
+     "oath": {
+      "do": "effect_define",
+      "effect": "oath",
+      "lifetime": "endless",
+      "stacking": {
+       "max": 3,
+       "numbers": "equal"
+      },
+      "while_active": [
+       {
+        "amount": {
+         "attribute": "power",
+         "when": "start"
+        },
+        "attribute": "speed",
+        "per_stack": true
+       }
+      ]
+     },
+     "pact": {
+      "do": "effect_define",
+      "effect": "pact",
+      "lifetime": "endless",
+      "stacking": {
+       "max": 3,
+       "numbers": "each",
+       "only_equal": true
+      },
+      "while_active": [
+       {
+        "amount": {
+         "attribute": "power",
+         "when": "start"
+        },
+        "attribute": "speed"
+       }
+      ]
+     }
+    },
+    "groups": {
+     "a/1/oath": {
+      "cue_group": "effect_1",
+      "effect": "oath",
+      "generation": 1,
+      "members": [
+       "effect_1"
+      ],
+      "owner": "a"
+     },
+     "a/1/pact": {
+      "cue_group": "effect_2",
+      "effect": "pact",
+      "generation": 1,
+      "members": [
+       "effect_2"
+      ],
+      "owner": "a"
+     }
+    },
+    "live": {
+     "effect_1": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_1",
+      "effect": "oath",
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/oath",
+      "handle": "effect_1",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "effect": "oath",
+       "lifetime": "endless",
+       "stacking": {
+        "max": 3,
+        "numbers": "equal"
+       },
+       "while_active": [
+        {
+         "amount": {
+          "attribute": "power",
+          "when": "start"
+         },
+         "attribute": "speed",
+         "per_stack": true
+        }
+       ]
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 1,
+      "snapshots": {
+       "{\"attribute\":\"power\",\"when\":\"start\"}": 7
+      },
+      "stacks": 1
+     },
+     "effect_2": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_2",
+      "effect": "pact",
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/pact",
+      "handle": "effect_2",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "effect": "pact",
+       "lifetime": "endless",
+       "stacking": {
+        "max": 3,
+        "numbers": "each",
+        "only_equal": true
+       },
+       "while_active": [
+        {
+         "amount": {
+          "attribute": "power",
+          "when": "start"
+         },
+         "attribute": "speed"
+        }
+       ]
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 2,
+      "snapshots": {
+       "{\"attribute\":\"power\",\"when\":\"start\"}": 7
+      },
+      "stacks": 1
+     }
+    },
+    "sequence": 2,
+    "wake_at": -1
+   },
+   "after": [
+    {
+     "at": 10,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "oath"
+     },
+     "out": {
+      "stacks": 2
+     }
+    },
+    {
+     "at": 10,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "pact"
+     }
+    },
+    {
+     "at": 10,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "speed"
+     },
+     "out": {
+      "amount": 28
+     }
+    }
+   ]
+  },
+  {
+   "name": "an action that rests",
+   "before": [
+    {
+     "at": 0,
+     "plan": {
+      "do": "attribute_add",
+      "owner": "a",
+      "attributes": {
+       "speed": {
+        "amount": 0
+       },
+       "stamina": {
+        "kind": "pool",
+        "amount": 20,
+        "whole": true
+       }
+      }
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "dashing",
+      "seconds": 6,
+      "while_active": [
+       {
+        "amount": 5,
+        "attribute": "speed"
+       }
+      ]
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "cancellable": true,
+      "cooldown_ms": 8000,
+      "costs": [
+       {
+        "amount": 2,
+        "attribute": "stamina"
+       }
+      ],
+      "do": "effect_use_def",
+      "effects": [
+       {
+        "effect": "dashing"
+       }
+      ],
+      "use": "dash",
+      "version": 1
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_use",
+      "owner": "a",
+      "generation": 1,
+      "use": "dash",
+      "version": 1
+     }
+    }
+   ],
+   "effects": {
+    "actions": {
+     "dash": {
+      "cancellable": true,
+      "cooldown_ms": 8000,
+      "costs": [
+       {
+        "amount": 2,
+        "attribute": "stamina"
+       }
+      ],
+      "do": "effect_use_def",
+      "effects": [
+       {
+        "effect": "dashing"
+       }
+      ],
+      "use": "dash",
+      "version": 1
+     }
+    },
+    "catalog": {
+     "dashing": {
+      "do": "effect_define",
+      "effect": "dashing",
+      "seconds": 6,
+      "while_active": [
+       {
+        "amount": 5,
+        "attribute": "speed"
+       }
+      ]
+     }
+    },
+    "cooldowns": {
+     "a/1/dash": 8000,
+     "a/1/roll": 100
+    },
+    "live": {
+     "effect_1": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_1",
+      "effect": "dashing",
+      "end": 6000,
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/dashing/effect_1",
+      "handle": "effect_1",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "effect": "dashing",
+       "seconds": 6,
+       "while_active": [
+        {
+         "amount": 5,
+         "attribute": "speed"
+        }
+       ]
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 1,
+      "stacks": 1,
+      "use": "dash",
+      "use_cancellable": true,
+      "use_generation": 1,
+      "use_occurrence": 1,
+      "use_owner": "a",
+      "use_version": 1
+     }
+    },
+    "sequence": 1,
+    "use_sequence": 2,
+    "wake_at": 6000
+   },
+   "after": [
+    {
+     "at": 1000,
+     "plan": {
+      "cancellable": true,
+      "cooldown_ms": 8000,
+      "costs": [
+       {
+        "amount": 2,
+        "attribute": "stamina"
+       }
+      ],
+      "do": "effect_use_def",
+      "effects": [
+       {
+        "effect": "dashing"
+       }
+      ],
+      "use": "dash",
+      "version": 1
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_define",
+      "effect": "dashing",
+      "seconds": 6,
+      "while_active": [
+       {
+        "amount": 5,
+        "attribute": "speed"
+       }
+      ]
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_ready",
+      "owner": "a",
+      "use": "dash",
+      "version": 1
+     },
+     "out": {
+      "status": "resting",
+      "remaining": 7000
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_cancel_use",
+      "owner": "a",
+      "use": "dash",
+      "generation": 1,
+      "version": 1,
+      "occurrence": 1
+     },
+     "out": {
+      "count": 1
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "speed"
+     },
+     "out": {
+      "amount": 0
+     }
+    },
+    {
+     "at": 9000,
+     "plan": {
+      "do": "effect_use",
+      "owner": "a",
+      "generation": 1,
+      "use": "dash",
+      "version": 1
+     },
+     "out": {
+      "remaining": 6000
+     }
+    },
+    {
+     "at": 9000,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "stamina"
+     },
+     "out": {
+      "amount": 16
+     }
+    }
+   ]
+  },
+  {
+   "name": "fields that meant nothing",
+   "before": [
+    {
+     "at": 0,
+     "plan": {
+      "do": "attribute_add",
+      "owner": "a",
+      "attributes": {
+       "hp": {
+        "kind": "pool",
+        "amount": 100
+       },
+       "speed": {
+        "amount": 0
+       }
+      }
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "one",
+      "seconds": 5,
+      "while_active": [
+       {
+        "attribute": "speed",
+        "amount": 1
+       }
+      ]
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "days",
+      "seconds": 5,
+      "while_active": [
+       {
+        "attribute": "speed",
+        "amount": 10
+       }
+      ]
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "typo",
+      "seconds": 5
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_define",
+      "effect": "lost",
+      "lifetime": "endless"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "one"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "days"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "typo"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "lost"
+     }
+    },
+    {
+     "at": 0,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "speed"
+     },
+     "out": {
+      "amount": 11
+     }
+    }
+   ],
+   "effects": {
+    "catalog": {
+     "days": {
+      "clock": "days",
+      "do": "effect_define",
+      "effect": "days",
+      "seconds": 5,
+      "while_active": [
+       {
+        "amount": 10,
+        "attribute": "speed"
+       }
+      ]
+     },
+     "lost": {
+      "do": "effect_define",
+      "effect": "lost",
+      "lifetime": "endless",
+      "starts": [
+       {
+        "effect": "one",
+        "on": "removed",
+        "whom": "healer"
+       }
+      ]
+     },
+     "one": {
+      "do": "effect_define",
+      "effect": "one",
+      "seconds": 5,
+      "stacking": {},
+      "while_active": [
+       {
+        "amount": 1,
+        "attribute": "speed"
+       }
+      ]
+     },
+     "typo": {
+      "do": "effect_define",
+      "effect": "typo",
+      "on_tick": [
+       {
+        "amount": -1,
+        "attribute": "hp"
+       }
+      ],
+      "period": 9,
+      "seconds": 5,
+      "stackng": {
+       "max": 2
+      }
+     }
+    },
+    "groups": {
+     "a/1/one": {
+      "cue_group": "effect_1",
+      "effect": "one",
+      "generation": 1,
+      "members": [
+       "effect_1"
+      ],
+      "owner": "a"
+     }
+    },
+    "live": {
+     "effect_1": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_1",
+      "effect": "one",
+      "end": 5000,
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/one",
+      "handle": "effect_1",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "effect": "one",
+       "seconds": 5,
+       "stacking": {},
+       "while_active": [
+        {
+         "amount": 1,
+         "attribute": "speed"
+        }
+       ]
+      },
+      "revision": 2,
+      "selected": true,
+      "sequence": 1,
+      "stacks": 1
+     },
+     "effect_2": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_2",
+      "effect": "days",
+      "end": 5000,
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/days/effect_2",
+      "handle": "effect_2",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "clock": "days",
+       "effect": "days",
+       "seconds": 5,
+       "while_active": [
+        {
+         "amount": 10,
+         "attribute": "speed"
+        }
+       ]
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 2,
+      "stacks": 1
+     },
+     "effect_3": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_3",
+      "effect": "typo",
+      "end": 5000,
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/typo/effect_3",
+      "handle": "effect_3",
+      "next": 9000,
+      "origin_labels": [],
+      "owner": "a",
+      "period": 9000,
+      "program": {
+       "effect": "typo",
+       "on_tick": [
+        {
+         "amount": -1,
+         "attribute": "hp"
+        }
+       ],
+       "period": 9,
+       "seconds": 5,
+       "stackng": {
+        "max": 2
+       }
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 3,
+      "stacks": 1
+     },
+     "effect_4": {
+      "bindings": {
+       "owner": 1
+      },
+      "cue_group": "effect_4",
+      "effect": "lost",
+      "follows": false,
+      "generation": 1,
+      "group": "a/1/lost/effect_4",
+      "handle": "effect_4",
+      "origin_labels": [],
+      "owner": "a",
+      "program": {
+       "effect": "lost",
+       "lifetime": "endless",
+       "starts": [
+        {
+         "effect": "one",
+         "on": "removed",
+         "whom": "healer"
+        }
+       ]
+      },
+      "revision": 1,
+      "selected": true,
+      "sequence": 4,
+      "stacks": 1
+     }
+    },
+    "sequence": 4,
+    "wake_at": 5000
+   },
+   "after": [
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "one"
+     },
+     "out": {
+      "handle": "effect_1",
+      "remaining": 5000
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "days"
+     },
+     "out": {
+      "remaining": 5000
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_apply",
+      "owner": "a",
+      "effect": "typo"
+     },
+     "out": {
+      "remaining": 5000
+     }
+    },
+    {
+     "at": 1000,
+     "plan": {
+      "do": "effect_remove",
+      "owner": "a",
+      "handle": "effect_4",
+      "revision": 1
+     }
+    },
+    {
+     "at": 20000,
+     "plan": {
+      "do": "effect_advance"
+     }
+    },
+    {
+     "at": 20000,
+     "plan": {
+      "do": "attribute_amount",
+      "owner": "a",
+      "attribute": "speed"
+     },
+     "out": {
+      "amount": 0
+     }
+    },
+    {
+     "at": 20000,
+     "plan": {
+      "do": "effect_find",
+      "owner": "a"
+     },
+     "out": {
+      "count": 0
+     }
+    }
+   ]
+  }
+ ]
+}

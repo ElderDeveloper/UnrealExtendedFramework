@@ -1,0 +1,16 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "destination": "shore", "late_phase": "camp", "load_ms": 1000}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_prepare", "run": "run", "roster": 2, "destination": "shore", "elapsed": 0}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_arrive", "run": "run", "participant": "pilot", "destination": "shore", "generation": 1, "connection": 1, "elapsed": 10}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 2, "destination": "shore", "generation": 1, "elapsed": 20}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 2, "phase": "camp", "sequence": 5, "loading": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"me": {"arriving": true}, "travel": {"destination": "shore"}}},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "wave", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot"]}},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "mate", "action": "fall", "life": 1}, "expect": "still_loading"},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "mate", "destination": "shore", "generation": 1, "connection": 1, "elapsed": 900, "safe": true, "sequence": 6}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "wave_2", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot", "mate"]}},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "cook", "roster": 4, "phase": "camp", "sequence": 7, "loading": true}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_member", "run": "run", "participant": "cook", "action": "withdraw", "life": 1}, "expect": "ok", "out": {"state": "withdrawn"}}
+  ]
+}

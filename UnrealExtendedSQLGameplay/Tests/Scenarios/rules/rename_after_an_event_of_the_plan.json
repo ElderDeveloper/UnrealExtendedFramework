@@ -1,0 +1,9 @@
+{
+  "about": "One plan gives something and renames it. The trigger waits for the new name.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_trigger", "trigger": "got", "event": "used", "revision": 0, "actions": [{"do": "rule_emit", "event": "got_seen"}], "holder": "scope", "filter": {"item": "ore"}}, "expect": "ok"},
+    {"at": 1, "plan": {"do": [{"do": "rule_emit", "event": "used", "item": "ore"}, {"do": "rule_rename", "kind": "item", "from": "ore", "to": "iron_ore"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "got_seen", "is": 1}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"box","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"weight":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"weight":3}]},"expect":"ok"},
+  {"plan":{"do":"loot_forecast","table":"box","trials":400,"seed":5},"expect":"ok","out":{"trials":400,"refused":0}},
+  {"plan":{"do":"loot_forecast","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":0.5},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":0.5}],"trials":50,"seed":1,"choose":1},"expect":"ok","out":{"trials":50}},
+  {"ask":{"ask":"rule_read","key":"a","is":1},"expect":"false"}
+]}

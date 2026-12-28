@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":620},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":200},"b":{"entry":true,"price":200},"c":{"entry":true,"price":220}},"reset_fee":300},{"do":"progression_buy","track":"t","revision":0,"path":["a","b","c"],"total":620,"expires":1000000000000},{"do":"rule_fact","key":"gold","value":279}]},"expect":"ok"},
+  {"plan":{"do":"progression_preview_reset","track":"t","remove":["a","b","c"]},"expect":"ok","out":{"net":-280}},
+  {"plan":{"do":"progression_reset","track":"t","revision":1,"remove":["a","b","c"],"net":-280},"expect":"insufficient"},
+  {"plan":{"do":"progression_rank","track":"t","node":"a"},"expect":"ok","out":{"owned":1}},
+  {"plan":{"do":"rule_read","key":"gold"},"expect":"ok","out":{"value":279}}
+]}

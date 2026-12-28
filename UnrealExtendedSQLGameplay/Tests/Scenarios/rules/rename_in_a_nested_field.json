@@ -1,0 +1,14 @@
+{
+  "about": "A filter names the item in a nested field of the event, as the guide of triggers shows with payload.depot.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_register_event", "type": "sale", "version": 1, "producer": "rules", "unit": "pieces", "subject_kind": "person", "credit": "actor", "fields": {"item": "id"}}, {"do": "rule_trigger", "trigger": "sold", "event": "rule_noted", "revision": 0, "actions": [{"do": "rule_emit", "event": "sold_seen"}], "holder": "scope", "repeat": "always", "filter": {"type": "sale", "payload.item": "ore"}}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_note", "type": "sale", "version": 1, "occurrence": "one", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "bo", "payload": {"item": "ore"}}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "sold_seen", "is": 1}, "expect": "true"},
+    {"at": 2, "plan": {"do": "rule_uses", "kind": "item", "id": "ore"}, "expect": "ok", "out": {"value": 1}},
+    {"at": 2, "plan": {"do": "rule_rename", "kind": "item", "from": "ore", "to": "iron_ore"}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_note", "type": "sale", "version": 1, "occurrence": "two", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "bo", "payload": {"item": "iron_ore"}}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "sold_seen", "is": 2}, "expect": "true"}
+  ]
+}

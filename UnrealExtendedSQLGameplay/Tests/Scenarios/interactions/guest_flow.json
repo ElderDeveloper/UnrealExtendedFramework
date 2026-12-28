@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true, "actions": [{"do": "rule_change", "key": "priced", "amount": 1}]}, "take": {"state": "ready", "slot": "main", "parallel": true, "hold": 250, "ttl": 1000, "max_ttl": 3000, "grace": 100}, "sit": {"state": "ready", "slot": "seat", "priority": 2, "parallel": true, "session_ttl": 500, "session_actions": {"wave": [{"do": "rule_change", "key": "waves", "amount": 1}]}}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "p1", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "main", "tap": "price", "hold": "take"}, "expect": "ok", "guest": true},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "p1", "edge": "release", "verified": true, "slot": "main"}, "expect": "ok", "out": {"verb": "price"}, "guest": true},
+    {"at": 200, "plan": {"do": "interaction_begin", "attempt": "h1", "verb": "take", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "main"}, "expect": "ok", "guest": true},
+    {"at": 300, "plan": {"do": "interaction_renew", "attempt": "h1", "fence": 3, "sequence": 1, "ttl": 1500, "verified": true, "slot": "main"}, "expect": "ok", "guest": true},
+    {"at": 310, "plan": {"do": "interaction_disconnect", "attempt": "h1", "fence": 3}, "expect": "ok", "out": {"status": "paused"}, "guest": true},
+    {"at": 320, "plan": {"do": "interaction_resume", "attempt": "h1", "fence": 3, "verified": true, "slot": "main"}, "expect": "ok", "out": {"fence": 4}, "guest": true},
+    {"at": 460, "plan": {"do": "interaction_commit", "attempt": "h1", "fence": 4, "verified": true, "slot": "main"}, "expect": "ok", "guest": true},
+    {"at": 500, "plan": {"do": "interaction_input", "activation": "s1", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "seat", "tap": "sit"}, "expect": "ok", "guest": true},
+    {"at": 510, "plan": {"do": "interaction_session", "attempt": "s1", "fence": 6, "sequence": 1, "action": "wave", "verified": true, "slot": "seat"}, "expect": "ok", "guest": true},
+    {"at": 520, "plan": {"do": "interaction_session", "attempt": "s1", "fence": 6, "close": true}, "expect": "ok", "guest": true},
+    {"plan": {"do": "interaction_outcome", "attempt": "s1"}, "expect": "ok", "out": {"status": "closed"}, "guest": true},
+    {"plan": {"do": "rule_read", "key": "waves"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

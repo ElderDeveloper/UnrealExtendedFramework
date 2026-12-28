@@ -1,8 +1,6387 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "quest_advance": {
+      "answer": [
+        {
+          "name": "stale",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_assign_reward": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_auto_claim": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "job",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_backlog": {
+      "answer": [
+        {
+          "name": "latest",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "oldest",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "active",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "behind",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "penalties",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "unanswered",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "unassigned",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "not_started",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "quest_can_start": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quest_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "needs_steps",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "player",
+            "character",
+            "account",
+            "group",
+            "party",
+            "world",
+            "scenario"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "share",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "allow_roster_change",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members_act",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "act_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "replaceable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "on_loss",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "begins",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "start_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "on_start",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_fail",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "by_hand"
+          ],
+          "name": "penalty",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "fresh",
+            "lifetime",
+            "cycle"
+          ],
+          "name": "reuse",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "cycle",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cycle_since",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "never",
+            "after_failure",
+            "always"
+          ],
+          "name": "repeats",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "most_runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "once_per",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exclusion",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "owner",
+            "world"
+          ],
+          "name": "exclusion_for",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "carry",
+            "clear",
+            "release"
+          ],
+          "name": "open_claims",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "time_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "day_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "first_invalid_day",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "personal",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "can_give_up",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "claimed"
+          ],
+          "name": "ends",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "turn_in_poi",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn_in_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "quest_carry": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "leave",
+            "arrive",
+            "clear",
+            "back"
+          ],
+          "name": "stage",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_change": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_choose_reward": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_claim": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_claims": {
+      "answer": [
+        {
+          "name": "claims",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_define": {
+      "answer": [
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "circle",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quest_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "retired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "upgrades",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "actor",
+            "roster",
+            "group",
+            "owner",
+            "event_owner",
+            "world"
+          ],
+          "name": "begins_for",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "needs_roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "needs_steps",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "player",
+            "character",
+            "account",
+            "group",
+            "party",
+            "world",
+            "scenario"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "share",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "allow_roster_change",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members_act",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "act_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "replaceable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "on_loss",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "begins",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "start_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "on_start",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_fail",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "by_hand"
+          ],
+          "name": "penalty",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "fresh",
+            "lifetime",
+            "cycle"
+          ],
+          "name": "reuse",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "cycle",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cycle_since",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "never",
+            "after_failure",
+            "always"
+          ],
+          "name": "repeats",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "most_runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "once_per",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exclusion",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "owner",
+            "world"
+          ],
+          "name": "exclusion_for",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "carry",
+            "clear",
+            "release"
+          ],
+          "name": "open_claims",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "time_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "day_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "first_invalid_day",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "personal",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "can_give_up",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "claimed"
+          ],
+          "name": "ends",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "turn_in_poi",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn_in_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_explain": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "seq",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_fail": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_forfeit_reward": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_forget": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "kept",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_give_up": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_hand_in": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_journal": {
+      "answer": [
+        {
+          "name": "travel",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "journal",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "markers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "tracker",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "locations",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "overrides",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "unavailable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "open_only",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_pause": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_presence": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "present",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_publish": {
+      "answer": [
+        {
+          "name": "travel",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "journal",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "markers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "tracker",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "feedback",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "travel",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "locations",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "overrides",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "unavailable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_recount": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cancel",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_recover": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quest_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_repair": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "skip",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "to_now",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "forgive",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reward_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_resume": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_retire": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_rewards": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_set_step": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "done",
+            "failed",
+            "skipped"
+          ],
+          "name": "status",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "actor",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_settle": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_settle_failure": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_start": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "opening",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "needs_steps",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "player",
+            "character",
+            "account",
+            "group",
+            "party",
+            "world",
+            "scenario"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "share",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "allow_roster_change",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members_act",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "act_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "replaceable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "on_loss",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "begins",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "start_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "on_start",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_fail",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "by_hand"
+          ],
+          "name": "penalty",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "fresh",
+            "lifetime",
+            "cycle"
+          ],
+          "name": "reuse",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "cycle",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cycle_since",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "never",
+            "after_failure",
+            "always"
+          ],
+          "name": "repeats",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "most_runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "once_per",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exclusion",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "owner",
+            "world"
+          ],
+          "name": "exclusion_for",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "carry",
+            "clear",
+            "release"
+          ],
+          "name": "open_claims",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "time_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "day_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "first_invalid_day",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "personal",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "can_give_up",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "claimed"
+          ],
+          "name": "ends",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "turn_in_poi",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn_in_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_status": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "done",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failed",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_step_claim": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reward_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_step_count": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "decisive_seq",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_track": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "focus",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "follow",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "inherit",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_tracker": {
+      "answer": [
+        {
+          "name": "travel",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "journal",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "markers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "tracker",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "feedback",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_turn_in": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_upgrade": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "needs_steps",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "step_map",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_map",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "merge",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "restart",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "never",
+            "after_failure",
+            "always"
+          ],
+          "name": "repeats",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "most_runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_rest",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "once_per",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "on_fail",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "by_hand"
+          ],
+          "name": "penalty",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "carry",
+            "clear",
+            "release"
+          ],
+          "name": "open_claims",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "time_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "can_give_up",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "by_itself",
+            "claimed"
+          ],
+          "name": "ends",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "share",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members_act",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "act_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "replaceable",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "on_loss",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "turn_in_poi",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn_in_role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_view": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quest_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "travelling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "opening",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trigger_index",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "blocking",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "args",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "held",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "missed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "backfilling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "recount_cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recounted_through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "failure_pending",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "failure_receipt",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "selected",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "blocked_by",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "receipts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "shares",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reward_data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "quest_wait": {
+      "answer": [
+        {
+          "name": "known",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quest_step_id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "event_subjects": {
+    "quest_defined": "quest",
+    "quest_done": "quest",
+    "quest_failed": "quest",
+    "quest_forgotten": "quest",
+    "quest_not_carried": "quest",
+    "quest_penalty_paid": "quest",
+    "quest_ready": "quest",
+    "quest_retired": "quest",
+    "quest_started": "quest"
+  },
+  "events": [
+    "quest_changed",
+    "quest_defined",
+    "quest_done",
+    "quest_failed",
+    "quest_forgotten",
+    "quest_held",
+    "quest_not_carried",
+    "quest_penalty_paid",
+    "quest_reader_restored",
+    "quest_ready",
+    "quest_recovered",
+    "quest_renamed",
+    "quest_repaired",
+    "quest_retired",
+    "quest_reward_assigned",
+    "quest_reward_forfeited",
+    "quest_reward_paid",
+    "quest_rewarded",
+    "quest_started",
+    "quest_step_done",
+    "quest_step_skipped"
   ],
   "id": "quests",
   "limits": {
@@ -11,35 +6390,55 @@
     "events_per_plan": 256
   },
   "literal_events": [
-    "quest_",
     "quest_changed",
-    "quest_done",
+    "quest_defined",
+    "quest_forgotten",
+    "quest_held",
+    "quest_not_carried",
+    "quest_penalty_paid",
+    "quest_reader_restored",
     "quest_recovered",
-    "quest_reward_paid",
-    "quest_rewarded",
+    "quest_renamed",
+    "quest_repaired",
     "quest_started"
   ],
   "module": "ExtendedSQLQuests",
   "number": 5,
   "operations": [
     "quest_advance",
+    "quest_assign_reward",
     "quest_auto_claim",
+    "quest_backlog",
+    "quest_can_start",
+    "quest_carry",
     "quest_change",
     "quest_choose_reward",
     "quest_claim",
+    "quest_claims",
+    "quest_define",
+    "quest_explain",
     "quest_fail",
+    "quest_forfeit_reward",
+    "quest_forget",
     "quest_give_up",
     "quest_hand_in",
     "quest_journal",
     "quest_pause",
+    "quest_presence",
     "quest_publish",
     "quest_recount",
     "quest_recover",
+    "quest_rename",
+    "quest_repair",
     "quest_resume",
+    "quest_retire",
     "quest_rewards",
+    "quest_set_step",
+    "quest_settle",
     "quest_settle_failure",
     "quest_start",
     "quest_status",
+    "quest_step_claim",
     "quest_step_count",
     "quest_track",
     "quest_tracker",
@@ -49,6 +6448,10 @@
     "quest_wait"
   ],
   "questions": [
+    "quest_backlog",
+    "quest_can_start",
+    "quest_claims",
+    "quest_explain",
     "quest_journal",
     "quest_rewards",
     "quest_status",
@@ -65,14 +6468,18 @@
     "export": "deny",
     "header": "rule_state",
     "key": "quests",
-    "legacy_run_keys": "preserve",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "run_family": "runs",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLQuests"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "quest_claims",
+    "quest_journal",
+    "quest_tracker",
+    "quest_view"
+  ]
 }

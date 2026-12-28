@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "berry", "max_stack": 5, "lasts": 10}, {"do": "item_define", "item": "stone", "max_stack": 5}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "berry", "to": "bag", "count": 3, "stack": "b"}, {"do": "item_give", "item": "stone", "to": "bag", "count": 2, "stack": "s"}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "berry", "clear": ["lasts"]}, {"item": "stone", "lasts": 20}]}, "expect": "ok", "at": 5},
+  {"out": {"expires": 25}, "plan": {"do": "item_inspect", "stack": "s"}, "expect": "ok", "at": 5},
+  {"no_peek": true, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 10},
+  {"out": {"count": 3}, "plan": {"do": "item_count", "from": "bag", "item": "berry"}, "expect": "ok", "at": 10},
+  {"out": {"stack": "b"}, "plan": {"do": "item_give", "item": "berry", "to": "bag", "count": 1}, "expect": "ok", "at": 10},
+  {"no_peek": true, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 25},
+  {"out": {"count": 4}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok", "at": 25}
+ ]
+}

@@ -8,17 +8,31 @@ from pathlib import Path
 from gameplay import ROOT, encode, require
 
 
+# A module with many tests names its group once, in a macro that takes the rest of the name.
+GROUP = re.compile(r'#define (\w+_TEST)\(Class, ?Name\)[\s\\]+IMPLEMENT_SIMPLE_AUTOMATION_TEST\(Class, ?'
+                   r'"(UnrealExtendedSQLGameplay\.\w+\.)" Name')
+PLAYED = "UnrealExtendedSQLGameplay.Played"
+
+
 def inventory(*, interaction_provider=False):
     # Unreal's hierarchical test tree can hide a leaf behind another test group.
     sources = list((ROOT / "Source").rglob("*.cpp"))
     sources.append(ROOT / "Tests" / "ESGItemArchiveTests.cpp")
     if interaction_provider:
         sources.append(ROOT / "Tests" / "ESGGameplayProviderTests.cpp")
-    cases = [key for path in sources
-             for key in re.findall(r'"(UnrealExtendedSQLGameplay\.[\w.]+)"', path.read_text(encoding="utf-8"))]
+    texts = [path.read_text(encoding="utf-8") for path in sources]
+    shared = [path.read_text(encoding="utf-8") for path in (ROOT / "Source").rglob("*.h")]
+    cases = [key for text in texts for key in re.findall(r'"(UnrealExtendedSQLGameplay\.[\w.]*\w)"', text)]
+    for macro, group in {pair for text in texts + shared for pair in GROUP.findall(text)}:
+        cases += [group + name for text in texts for name in re.findall(rf'^\s*{macro}\(\w+, ?"([\w.]+)"\)', text, re.M)]
+    # Every scenario file is a test of its own.
+    require(cases.count(PLAYED) == 1, "The test that plays the scenario files is missing")
+    cases.remove(PLAYED)
+    plays = ROOT / "Tests" / "Scenarios"
+    cases += [".".join((PLAYED, *path.relative_to(plays).with_suffix("").parts)) for path in plays.rglob("*.json")]
     require(cases and len(set(cases)) == len(cases), "Empty or duplicate gameplay test inventory")
-    for key in cases:
-        require(not any(other.startswith(key + ".") for other in cases), f"Test case hidden by group {key}")
+    groups = {key[:dot] for key in cases for dot, letter in enumerate(key) if letter == "."}
+    require(not groups & set(cases), f"Test case hidden by group {sorted(groups & set(cases))}")
     return set(cases)
 
 

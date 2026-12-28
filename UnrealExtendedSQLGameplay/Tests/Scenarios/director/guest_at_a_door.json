@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"fair"},{"do":"director_set_capacity","bucket":"lane","capacity":1,"permit":true}]},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"fair","occurrence":"a"},"expect":"ok","guest":true},
+  {"plan":{"do":"director_acquire_permit","permit":"p","holder":"ada","costs":{"lane":1},"ttl":10},"guest":true},
+  {"at":11,"plan":{"do":"director_expire_permits"},"guest":true}
+]}

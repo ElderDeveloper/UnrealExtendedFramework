@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"w","attributes":{"hp":{"kind":"pool","amount":50}}},{"do":"attribute_add","owner":"x","attributes":{"hp":{"kind":"pool","amount":50}}},{"do":"effect_define","effect":"wound","seconds":10,"period":1,"on_tick":[{"attribute":"hp","amount":-1}]},{"do":"effect_apply","effect":"wound","owner":"w"},{"do":"effect_apply","effect":"wound","owner":"x"}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"x","attribute":"hp","is":49},"expect":"true"},
+  {"plan":{"do":"attribute_sync","owner":"w","generation":1,"owner_revision":2,"set":"wolf","schema":1,"fold":2,"from":0,"version":1,"missing":true},"expect":"ok","out":{"quarantined":true}},
+  {"at":3000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"x","attribute":"hp","is":47},"expect":"true"},
+  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":-1},"expect":"missing_set"}
+]}

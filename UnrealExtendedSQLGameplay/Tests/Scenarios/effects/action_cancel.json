@@ -1,0 +1,19 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"hero","attributes":{"stamina":{"kind":"pool","amount":50,"maximum":50},"speed":{"amount":10}}},{"do":"attribute_add","owner":"foe","attributes":{"speed":{"amount":10}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"aim","seconds":9,"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"prot","seconds":9,"protected":true,"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use_def","use":"shot","version":1,"cooldown_ms":100,"cancellable":true,"costs":[{"attribute":"stamina","amount":5}],"effects":[{"effect":"aim"},{"effect":"aim","owner":"foe"},{"effect":"prot"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"shot","version":1,"generation":1},"expect":"ok","out":{"occurrence":1}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"hero","attribute":"speed"},"expect":"ok","out":{"amount":12}},
+  {"at":0,"plan":{"do":"effect_cancel_use","owner":"hero","generation":1,"use":"shot","version":1,"occurrence":2},"expect":"inactive_action"},
+  {"at":0,"plan":{"do":"effect_cancel_use","owner":"hero","generation":1,"use":"shot","version":1,"occurrence":1},"expect":"ok","out":{"count":2}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"hero","attribute":"speed"},"expect":"ok","out":{"amount":11}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"foe","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"hero","attribute":"stamina"},"expect":"ok","out":{"amount":45}},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"shot","version":1,"generation":1},"expect":"resting"},
+  {"at":0,"plan":{"do":"effect_cancel_use","owner":"hero","generation":1,"use":"shot","version":1,"occurrence":1},"expect":"inactive_action"},
+  {"at":200,"plan":{"do":"effect_use","owner":"hero","use":"shot","version":1,"generation":1},"expect":"ok"},
+  {"at":200,"plan":{"do":"effect_apply","owner":"hero","effect":"silence","lifetime":"endless","reacts":{"cancels":["shot"]}},"expect":"ok"},
+  {"at":200,"plan":{"do":"attribute_amount","owner":"hero","attribute":"speed"},"expect":"ok","out":{"amount":12}},
+  {"at":200,"plan":{"do":"attribute_amount","owner":"foe","attribute":"speed"},"expect":"ok","out":{"amount":10}}
+]}

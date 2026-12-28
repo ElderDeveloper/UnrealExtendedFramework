@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "fountain", "state": "ready", "verbs": {"toss": {"state": "ready", "parallel": true, "chance": 0, "actions": [{"do": "rule_change", "key": "coins", "amount": -1}, {"do": "rule_change", "key": "tossed", "amount": 1, "owner": "fountain"}, {"do": "rule_change", "key": "wins", "amount": 1}, {"when": {"ask": "rule_read", "owner": "fountain", "key": "tossed", "is": 100}, "then": [{"do": "rule_change", "key": "party", "amount": 1, "owner": "fountain"}]}], "failure": [{"do": "rule_change", "key": "coins", "amount": -1}, {"do": "rule_change", "key": "tossed", "amount": 1, "owner": "fountain"}, {"when": {"ask": "rule_read", "owner": "fountain", "key": "tossed", "is": 100}, "then": [{"do": "rule_change", "key": "party", "amount": 1, "owner": "fountain"}]}]}}}, {"do": "rule_fact", "key": "tossed", "value": 98, "owner": "fountain"}, {"do": "rule_fact", "key": "coins", "value": 5}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "c99", "edge": "press", "object": "fountain", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "toss"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "party", "owner": "fountain"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "interaction_input", "activation": "c100", "edge": "press", "object": "fountain", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "toss"}, "expect": "ok", "key": "hundred"},
+    {"plan": {"do": "interaction_input", "activation": "c100", "edge": "press", "object": "fountain", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "toss"}, "expect": "ok", "key": "hundred"},
+    {"plan": {"do": "interaction_input", "activation": "c101", "edge": "press", "object": "fountain", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "toss"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "party", "owner": "fountain"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "tossed", "owner": "fountain"}, "expect": "ok", "out": {"value": 101}},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 2}}
+  ]
+}

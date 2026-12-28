@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "table", "capacity": 4}, {"do": "simulation_resource", "resource": "desk", "capacity": 1}, {"do": "simulation_ticket", "ticket": "game", "holder": "ada", "costs": {"table": 2}, "wait": 100, "ttl": 100, "members": ["ada", "bo"]}, {"do": "simulation_ticket", "ticket": "seat", "holder": "ada", "costs": {"desk": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "next", "holder": "ann", "costs": {"desk": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_scene", "scene": "talk", "roles": {"guest": {"ada": true}, "host": {"ann": true}}, "within": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_leave", "member": "ada"}, "expect": "ok", "out": {"tickets": 2, "scenes": 1}},
+    {"plan": {"do": "simulation_read", "ticket": "game"}, "expect": "ok", "out": {"state": "released"}},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "next"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"plan": {"do": "simulation_read", "scene": "talk"}, "expect": "ok", "out": {"state": "open", "interrupted": {"guest": "ada"}}},
+    {"at": 11, "plan": {"do": "simulation_leave", "member": "ada"}, "expect": "ok", "out": {"tickets": 0}},
+    {"as": "ada", "guest": true, "at": 12, "plan": {"do": "simulation_leave", "member": "ada"}, "expect": "host_only"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "memory": "greet", "cap": 1, "next": "e"}, "e": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 1, "service_revision": 0, "graph_version": 2, "memory_map": {"greet": "welcome"}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_times", "key": "welcome"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "key": "greet"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 2, "service_revision": 0, "graph_version": 3, "memory_map": {"welcome": "hello"}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_times", "key": "hello"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 3}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "memory": "hello", "cap": 1, "next": "e"}, "e": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_deliver", "session": "t", "membership": "b", "step": 2}, "expect": "ok", "out": {"counted": false}}
+  ]
+}

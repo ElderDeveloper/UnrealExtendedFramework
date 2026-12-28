@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 100, "late": "late", "options": ["x", "y", "z"], "shows_votes": true}, "x": {"type": "option", "button": "bx", "next": "ex"}, "y": {"type": "option", "button": "by", "next": "ey"}, "z": {"type": "option", "button": "bz", "next": "ez"}, "ex": {"type": "end", "outcome": "x"}, "ey": {"type": "end", "outcome": "y"}, "ez": {"type": "end", "outcome": "z"}, "late": {"type": "end", "outcome": "late"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cara", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "cara", "plan": {"do": "dialogue_votes", "session": "s"}, "expect": "ok", "out": {"voters": 3, "answered": 2, "tally": {"x": 2}, "ends_at": 100}},
+    {"as": "dan", "plan": {"do": "dialogue_start", "session": "t", "membership": "q", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 100, "late": "late", "options": ["x", "y", "z"], "shows_votes": true}, "x": {"type": "option", "button": "bx", "next": "ex", "guard": {"key": "k"}}, "y": {"type": "option", "button": "by", "next": "ey"}, "z": {"type": "option", "button": "bz", "next": "ez"}, "ex": {"type": "end", "outcome": "x"}, "ey": {"type": "end", "outcome": "y"}, "ez": {"type": "end", "outcome": "z"}, "late": {"type": "end", "outcome": "late"}}}, "expect": "hidden_choice"}
+  ]
+}

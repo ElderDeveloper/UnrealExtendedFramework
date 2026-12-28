@@ -16,7 +16,7 @@ Rules stores a versioned schema per trait key. The same descriptor applies to an
 ]}
 ```
 
-A read returns `values`, `sources`, `fields`, `trait` and `version`. The example resolves a 90-point sword with a 1.5 bonus from `base` and the active flag from `rare`. Use `rule_trait_resolve` in place of the set action for an unsaved trial. `rule_trait_read` takes the trait, owner type and owner ID. Setting an instance replaces all its overrides. Template edits revalidate dependent records before committing.
+A read returns `values`, `sources`, `fields`, `trait` and `version`. The example resolves a 90-point sword with a 1.5 bonus from `base` and the active flag from `rare`. Use `rule_trait_resolve` in place of the set action for an unsaved trial. `rule_trait_read` takes the trait, owner type and owner ID. Setting an instance replaces all its overrides, and `rule_trait_remove` deletes it. Every instance is a record of its own. Template edits check all dependent records before committing. An instance of an older version is upgraded when somebody reads or changes it. Register a trait with `"visible":"host"` to refuse the questions of players about it.
 
 Fields accept `int`, `real`, `bool`, `text`, `id` or nested `struct`. Use `choices` for a fixed list of string or ID references. Omit `required` for required fields. Set it to false for optional leaves. Numeric bounds are inclusive. IDs and field names use flat snake case. Schemas allow eight nested levels and 128 members per object. Inheritance allows sixteen parents. Unknown fields, wrong types, inheritance cycles and unresolved required values block publication.
 

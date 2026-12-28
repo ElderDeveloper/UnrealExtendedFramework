@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "trap", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "fell"}], "begins_for": "actor"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "fell", "actorless": true}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"not_started": {"trap": {"reason": "nobody_to_begin_for", "seq": 2}}}},
+    {"plan": {"do": "rule_emit", "event": "fell", "actorless": true}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"not_started": {"trap": {"seq": 2}}}},
+    {"plan": {"do": "rule_emit", "event": "fell"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "trap"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}}
+  ]
+}

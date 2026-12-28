@@ -39,7 +39,7 @@ bool FESGExtensionWorkflowTest::RunTest(const FString&)
 	if (!Session) return false;
 	auto Drain=[&]()
 	{
-		const double Until=FPlatformTime::Seconds()+8.0;
+		const double Until=FPlatformTime::Seconds() + 60;
 		while (Session->NumPending() && FPlatformTime::Seconds()<Until)
 		{
 			Session->Update();

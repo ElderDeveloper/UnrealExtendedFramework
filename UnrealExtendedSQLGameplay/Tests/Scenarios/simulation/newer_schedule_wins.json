@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 1, "due": 20, "duration": 1, "duty": "old"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 1, "due": 5, "duration": 1, "duty": "x"}, "expect": "stale_wake"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 2, "due": 5, "duration": 10, "duty": "new"}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "simulation_assign_duty", "agent": "ann", "generation": 1, "token": 2, "duty": "wrong"}, "expect": "stale_wake"},
+    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "new", "logical_at": 5, "due": 15}], "value": 15}},
+    {"at": 20, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "new", "logical_at": 15, "due": 25}]}},
+    {"at": 25, "plan": {"do": "simulation_assign_duty", "agent": "ann", "generation": 1, "token": 5, "duty": "manual", "duration": 5}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [], "value": -1}}
+  ]
+}

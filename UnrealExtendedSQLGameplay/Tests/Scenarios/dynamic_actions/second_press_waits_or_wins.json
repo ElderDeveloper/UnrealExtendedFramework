@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "slow", "revision": 0, "definition": {"warmup": 400, "input": {"from_ms": 100, "until_ms": 400}, "root": {"id": "s", "type": "action", "params": {"do": "rule_change", "key": "slow", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "queued", "revision": 0, "definition": {"input": {"conflict": "queue", "buffer_ms": 200}, "root": {"id": "q", "type": "action", "params": {"do": "rule_change", "key": "queued", "amount": 1}}, "auto": true}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "newest", "revision": 0, "definition": {"input": {"conflict": "replace", "buffer_ms": 300}, "root": {"id": "n", "type": "action", "params": {"do": "rule_change", "key": "newest", "amount": 1}}, "auto": true}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "shove", "revision": 0, "definition": {"input": {"conflict": "interrupt", "priority": 5}, "costs": [{"do": "rule_change", "key": "breath", "amount": -1}], "root": {"id": "v", "type": "action", "params": {"do": "rule_change", "key": "shoved", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "plain", "revision": 0, "definition": {"root": {"id": "p", "type": "action", "params": {"do": "rule_change", "key": "plain", "amount": 1}}}}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "dynamic_start", "action": "slow", "activation": "one", "sequence": 1, "input_slot": "fire", "input_generation": 1}, "expect": "ok", "out": {"outcome": "started"}},
+    {"at": 1050, "plan": {"do": "dynamic_start", "action": "queued", "activation": "two", "sequence": 2, "input_slot": "fire", "input_generation": 1}, "expect": "input_busy"},
+    {"at": 1200, "plan": {"do": "dynamic_start", "action": "plain", "activation": "two", "sequence": 2, "input_slot": "fire", "input_generation": 1}, "expect": "input_busy"},
+    {"at": 1250, "plan": {"do": "dynamic_start", "action": "queued", "activation": "two", "sequence": 2, "input_slot": "fire", "input_generation": 1}, "expect": "ok", "out": {"outcome": "queued", "until": 1450}},
+    {"at": 1260, "plan": {"do": "dynamic_start", "action": "queued", "activation": "three", "sequence": 3, "input_slot": "fire", "input_generation": 1}, "expect": "input_busy"},
+    {"at": 1270, "plan": {"do": "dynamic_start", "action": "newest", "activation": "four", "sequence": 4, "input_slot": "fire", "input_generation": 1}, "expect": "ok", "out": {"outcome": "queued", "until": 1570}},
+    {"at": 1271, "plan": {"do": "dynamic_start", "action": "newest", "activation": "four", "sequence": 4, "input_slot": "fire", "input_generation": 1}, "expect": "stale_input"},
+    {"at": 1400, "plan": {"do": "dynamic_settle_pulse", "activation": "one", "ordinal": 1, "input_generation": 1}, "expect": "ok", "out": {"phase": "completed"}},
+    {"plan": {"do": "dynamic_status", "activation": "four"}, "expect": "ok", "out": {"phase": "active"}},
+    {"at": 1400, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "newest", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "queued", "is": 0}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "slow", "is": 1}, "expect": "true"},
+    {"at": 2000, "plan": {"do": "dynamic_start", "action": "slow", "activation": "five", "sequence": 5, "input_slot": "fire", "input_generation": 1}, "expect": "ok"},
+    {"at": 2150, "plan": {"do": "dynamic_start", "action": "shove", "activation": "six", "sequence": 6, "input_slot": "fire", "input_generation": 1}, "expect": "insufficient"},
+    {"plan": {"do": "dynamic_status", "activation": "five"}, "expect": "ok", "out": {"phase": "active"}},
+    {"plan": {"do": "rule_fact", "key": "breath", "value": 1}, "expect": "ok"},
+    {"at": 2200, "plan": {"do": "dynamic_start", "action": "shove", "activation": "six", "sequence": 6, "input_slot": "fire", "input_generation": 1}, "expect": "ok", "out": {"outcome": "interrupted"}},
+    {"plan": {"do": "dynamic_status", "activation": "five"}, "expect": "ok", "out": {"phase": "cancelled", "cause": "interrupted"}},
+    {"plan": {"do": "dynamic_status", "activation": "six"}, "expect": "ok", "out": {"phase": "active"}},
+    {"at": 2210, "plan": {"do": "dynamic_start", "action": "queued", "activation": "late", "input_slot": "left", "input_generation": 1, "sequence": 1, "pressed_at": 1900}, "expect": "ok", "out": {"outcome": "started"}},
+    {"at": 2220, "plan": {"do": "dynamic_start", "action": "queued", "activation": "old", "input_slot": "left", "input_generation": 1, "sequence": 2, "pressed_at": 900}, "expect": "press_expired"}
+  ]
+}

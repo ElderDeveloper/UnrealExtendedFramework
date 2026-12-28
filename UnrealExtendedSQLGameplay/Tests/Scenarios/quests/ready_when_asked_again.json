@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "automatic": true, "ready_when": {"ask": "rule_read", "key": "home", "is": 1}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "quest_rewards", "run": "q"}, "expect": "ok", "out": {"blocked_by": {"g": "delivery_blocked"}}},
+    {"at": 500, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 501, "plan": {"do": "rule_fact", "key": "home", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

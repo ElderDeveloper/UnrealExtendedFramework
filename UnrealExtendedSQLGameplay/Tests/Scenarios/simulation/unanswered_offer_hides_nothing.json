@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "odd", "duty": "x", "duration": 5, "priority": 9, "ready_when": {"ask": "attribute_amount", "owner": "gone", "attribute": "x", "at_least": 1}}, {"do": "simulation_offer", "job": "good", "duty": "x", "duration": 5}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"odd": {"reachable": true}, "good": {"reachable": true}}}, "expect": "ok", "out": {"job": "good", "alternative": "odd", "reason": "unknown"}}
+  ]
+}

@@ -118,4 +118,43 @@ bool FESGProgressionIndependentKnowledgeTest::RunTest(const FString&)
 	TestTrue(TEXT("Award settled"), Bool(Ensure(*Paid, TEXT("awards")), TEXT("2")));
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGProgressionHiddenTest, "UnrealExtendedSQLGameplay.Progression.AnAnswerTellsNothingHidden",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGProgressionHiddenTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	Tests::FSQLFixture DB(*this);
+	if (!DB.Open()) return false;
+	// Money, conditions and rewards that only the host may see. The author's part works with them, the answers keep quiet.
+	DB.Send(TEXT("open"), TEXT(R"({"do":[{"do":"rule_fact_define","key":"luck","revision":0,"visible":"host"},{"do":"rule_fact_define","key":"merit","revision":0,"visible":"host"},
+		{"do":"rule_change","key":"merit","amount":7777},{"do":"progression_open","track":"t","currency":"merit","nodes":{
+			"a":{"entry":true,"price":5,"on_gain":[{"do":"rule_change","key":"luck","amount":3}],"on_lose":[{"do":"rule_change","key":"luck","amount":-3}]},
+			"b":{"entry":true,"when":{"ask":"rule_read","key":"luck","at_least":2}}}}]})"));
+	int32 Serial = 0;
+	auto Guest = [&](const TCHAR* Plan)
+	{
+		FESGRequest R;
+		R.Scope = TEXT("test_world");
+		R.Issuer = TEXT("alice");
+		R.Request = FString::Printf(TEXT("guest_%d"), ++Serial);
+		R.Input = Plan;
+		R.Resolve = [Text = FString(Plan)](const FJsonObject&, const FJsonObject&) { return TSharedPtr<FJsonObject>(Parse(Text)); };
+		const auto Reply = DB.Run(R);
+		TestTrue(FString(Plan) + TEXT(" => ") + Reply.Reason, Reply.bAccepted);
+		for (const TCHAR* Word : {TEXT("luck"), TEXT("balance_after"), TEXT("77")}) TestFalse(FString(Word) + TEXT(" in ") + Reply.Output, Reply.Output.Contains(Word));
+		return Parse(Reply.Output);
+	};
+	const auto Trial = Guest(TEXT(R"({"do":"progression_quote","track":"t","path":["a"],"simulate":true})"));
+	TestEqual(TEXT("Only its own rank is worth a word"), Arr(*Trial, TEXT("benefits")).Num(), 1);
+	TestTrue(TEXT("It hears that it can pay"), Bool(*Trial, TEXT("affordable")));
+	TestEqual(TEXT("A closed node"), Str(*Obj(*Obj(*Guest(TEXT(R"({"do":"progression_view","track":"t"})")), TEXT("nodes")), TEXT("b")), TEXT("why")), FString(TEXT("condition")));
+	Guest(TEXT(R"({"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":5,"expires":9000})"));
+	Guest(TEXT(R"({"do":"progression_quote","track":"t","node":"b"})"));
+	Guest(TEXT(R"({"do":"progression_preview_reset","track":"t","remove":["a"]})"));
+	Guest(TEXT(R"({"do":"progression_reset","track":"t","revision":1,"remove":["a"],"net":5})"));
+	TestEqual(TEXT("The author's steps have run both ways"), Int(*Parse(DB.Send(TEXT("luck"), TEXT(R"({"do":"rule_read","key":"luck"})")).Output), TEXT("value")), int64(0));
+	return true;
+}
 #endif

@@ -1,5 +1,5 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGEffectAlarm.h"
+#include "ESGEffectTestTools.h"
 #include "ESGSQLFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -276,16 +276,13 @@ bool FESGEffectAlarmTest::RunTest(const FString&)
 		++Notifications;
 	});
 	if (!TestTrue(TEXT("Alarm attached"),Alarm.IsValid())) return false;
-	SQL.Drain();
-	TestEqual(TEXT("Restore earliest due"),Alarm->NextDue(),int64(1500));
-	TestEqual(TEXT("Idle inspection is a preview"),Notifications,0);
+	Tests::Effects::DueAt(SQL,TEXT("Restore earliest due"),*Alarm,1500);
+	TestEqual(TEXT("Looking settles nothing"),Notifications,0);
 	SQL.Send(TEXT("control"),TEXT(R"({"do":"effect_schedule","owner":"waiting","handle":"effect_1","revision":2,"action":"suppress","reason":"cinema","due":1250})"),1000);
-	TestEqual(TEXT("Scope watch updates earlier alarm"),Alarm->NextDue(),int64(1250));
+	Tests::Effects::DueAt(SQL,TEXT("Scope watch updates earlier alarm"),*Alarm,1250);
 	if (!TestTrue(TEXT("Advance host time"),SQL.Db->SetWorldTimeUs(2500000))) return false;
-	SQL.Db->Update();
-	SQL.Drain();
+	Tests::Effects::DueAt(SQL,TEXT("No outstanding deadline"),*Alarm,-1);
 	TestEqual(TEXT("Wake drains late frame once"),Notifications,1);
-	TestEqual(TEXT("No outstanding deadline"),Alarm->NextDue(),int64(-1));
 	Alarm->Stop();
 	TestEqual(TEXT("No suppressed damage"),Int(*Parse(SQL.Send(TEXT("finish"),Waiting,2500).Output),TEXT("amount")),int64(90));
 	TestEqual(TEXT("Ready owner ran twice"),Int(*Parse(SQL.Send(TEXT("free_after"),Ready,2500).Output),TEXT("amount")),int64(94));

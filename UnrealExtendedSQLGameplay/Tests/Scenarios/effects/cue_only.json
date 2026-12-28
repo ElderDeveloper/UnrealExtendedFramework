@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"tells":true,"maximum":100},"z":{"kind":"pool","amount":0,"tells":true,"maximum":9}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w","seconds":9,"period":1,"on_tick":[{"attribute":"z","amount":-1}],"shows":[{"cue":"c_worked","on":"ticked","only":"worked"},{"cue":"c_changed","on":"ticked","only":"changed"},{"cue":"c_all","on":"ticked"}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_apply","owner":"a","effect":"ref","lifetime":"endless","alters":[{"attribute":"z","refuse":true}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_apply","owner":"a","effect":"pinch","lifetime":"instant","on_tick":[{"attribute":"hp","amount":-1}]},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_advance"},"expect":"ok"}
+]}

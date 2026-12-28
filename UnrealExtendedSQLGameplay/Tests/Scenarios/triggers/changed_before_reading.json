@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "bell_a", "event": "ring", "revision": 0, "holder": "scope", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "a", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "tap_a"}, {"do": "rule_emit", "event": "tap_a"}], "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "rule_trigger", "trigger": "bell_a", "event": "tap_a", "revision": 1, "holder": "scope", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "a", "amount": 1}]}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "a", "is": 0}, "expect": "true"},
+    {"at": 3, "plan": {"do": "rule_trigger", "trigger": "bell_b", "event": "ring", "revision": 0, "holder": "scope", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "b", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 4, "do": [{"do": "rule_emit", "event": "tap_b"}, {"do": "rule_emit", "event": "tap_b"}], "expect": "ok"},
+    {"at": 5, "plan": {"do": "rule_trigger", "trigger": "bell_b", "event": "tap_b", "revision": 1, "holder": "scope", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "b", "amount": 1}]}, "expect": "ok"},
+    {"as": "alarm", "at": 5, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "b", "is": 0}, "expect": "true"}
+  ]
+}

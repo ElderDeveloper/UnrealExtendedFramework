@@ -56,7 +56,7 @@ bool FESGEvidenceSQL::RunTest(const FString&)
 	TestEqual(TEXT("Cross-holder total refused"),World.Run(Guest).Reason,FString(TEXT("private")));
 	Guest.Input=Four;
 	Guest.Request=TEXT("spoof");
-	TestEqual(TEXT("Controller cannot manufacture evidence"),World.Run(Guest).Reason,FString(TEXT("event_not_owned")));
+	TestEqual(TEXT("Controller cannot manufacture evidence"),World.Run(Guest).Reason,FString(TEXT("host_only")));
 
 	FString Churn=TEXT("{\"do\":[");
 	for (int32 I=0; I<180; ++I)
@@ -91,6 +91,14 @@ bool FESGEvidenceSQL::RunTest(const FString&)
 	});
 	World.Drain();
 	TestTrue(TEXT("Old occurrences stay out of normal snapshots"),*Indexed);
+	// They are kept until the host lets them go.
+	int64 Removed = -1;
+	for (const int64 Through : {int64(0),int64(1000)})
+	{
+		ForgetReceipts(World.Db.ToSharedRef(),TEXT("test_world"),Occurrences,Through,100,[&](FESQLResult Result) { Removed = Result.IsSuccess() ? Result.Changes : -1; });
+		World.Drain();
+		TestEqual(TEXT("Forgotten marks"),Removed,Through ? int64(3) : int64(0));
+	}
 	return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGPendingEventCursor,"UnrealExtendedSQLGameplay.Rules.PendingCursorSQL",

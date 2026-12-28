@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"calm","lifetime":"endless","while_active":[{"attribute":"speed","amount":5}],"needs":{"to_work":{"label":"safe"}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":1,"plan":{"do":"effect_label_add","owner":"a","label":"safe","source":"zone1"},"expect":"ok","out":{"present":true}},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":15}},
+  {"at":2,"plan":{"do":"effect_label_add","owner":"a","label":"safe","source":"zone2"},"expect":"ok"},
+  {"at":3,"plan":{"do":"effect_label_remove","owner":"a","label":"safe","source":"zone1"},"expect":"ok","out":{"present":true}},
+  {"at":3,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":15}},
+  {"at":4,"plan":{"do":"effect_label_remove","owner":"a","label":"safe","source":"zone1"},"expect":"not_supplier"},
+  {"at":5,"plan":{"do":"effect_label_remove","owner":"a","label":"safe","source":"zone2"},"expect":"ok","out":{"present":false}},
+  {"at":5,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":5,"ask":{"ask":"effect_labels","owner":"a","label":"safe","field":"present"},"expect":"false"}
+]}

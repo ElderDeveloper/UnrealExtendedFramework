@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "options": ["y", "n"], "decides": "vote", "timeout": 100, "late": "e"}, "y": {"type": "option", "button": "yes", "next": "e"}, "n": {"type": "option", "button": "no", "next": "e"}, "e": {"type": "end", "outcome": "ok"}}, "members": [{"player": "bo", "membership": "b"}], "after_load": "end"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 1, "service_revision": 0}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "after_load"}},
+    {"plan": {"do": "rule_count", "event": "dialogue_ended"}, "expect": "ok", "out": {"count": 2}},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 1, "service_revision": 0}, "expect": "session_closed"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a2", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "options": ["y", "n"], "decides": "vote", "timeout": 100, "late": "e"}, "y": {"type": "option", "button": "yes", "next": "e"}, "n": {"type": "option", "button": "no", "next": "e"}, "e": {"type": "end", "outcome": "ok"}}}, "expect": "ok"}
+  ]
+}

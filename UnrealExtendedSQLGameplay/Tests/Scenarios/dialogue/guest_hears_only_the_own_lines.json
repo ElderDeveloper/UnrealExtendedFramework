@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_deliver", "session": "s", "membership": "b", "step": 2}, "expect": "host_only", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "text": "hi"}, "expect": "host_only", "guest": true},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "session": "s", "membership": "b", "step": 2, "listener": "bo"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_replay", "session": "s", "membership": "b", "step": 2}, "expect": "ok", "out": {"text": "hi"}, "guest": true},
+    {"plan": {"do": "dialogue_replay", "session": "s", "membership": "b", "step": 2}, "expect": "not_member", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_history", "session": "s"}, "expect": "ok", "out": {"lines": {"b|2": {"text": "hi", "order": 1}}}, "guest": true},
+    {"plan": {"do": "dialogue_history", "session": "s"}, "expect": "ok", "out": {"lines": {}}, "guest": true},
+    {"as": "eve", "plan": {"do": "dialogue_join", "session": "s", "membership": "z"}, "expect": "dialogue_authority", "guest": true},
+    {"plan": {"do": "dialogue_transfer", "session": "s", "membership": "a", "step": 2, "offer": 1, "to": "bo", "service_revision": 0}, "expect": "host_only", "guest": true},
+    {"as": "eve", "plan": {"do": "dialogue_visited", "session": "s", "node": "l"}, "expect": "not_member", "guest": true},
+    {"as": "eve", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "not_member", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "hi"}, "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "l"}, "expect": "stale_offer", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_continue", "session": "s", "membership": "b", "step": 2, "offer": 1, "service_revision": 0}, "expect": "cannot_continue", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_end", "session": "s"}, "expect": "host_only", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_advance"}, "expect": "host_only", "guest": true}
+  ]
+}

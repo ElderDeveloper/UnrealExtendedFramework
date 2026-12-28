@@ -112,7 +112,8 @@ bool FESGQuestRepeatPolicyTest::RunTest(const FString&)
 	DB.Send(TEXT("win"), TEXT(R"({"do":"rule_emit","event":"finish"})"), 1);
 	DB.Send(TEXT("one"), TEXT(R"({"do":"quest_advance","run":"a"})"), 2);
 	const FString B = FString(Open).Replace(TEXT("\"a\""), TEXT("\"b\""));
-	DB.Send(TEXT("cooldown"), *B, 11, TEXT("quest_cooldown"));
+	// The rest begins with the winning event at 1, not with the look at 2.
+	DB.Send(TEXT("cooldown"), *B, 10, TEXT("quest_cooldown"));
 	DB.Send(TEXT("same"), *B, 12, TEXT("cycle_used"));
 	const FString Winter = B.Replace(TEXT("autumn"), TEXT("winter"));
 	DB.Send(TEXT("b"), *Winter, 12);

@@ -1,0 +1,12 @@
+{
+  "about": "A piece of content is asked for by its kind. The past does not count.",
+  "steps": [
+    {"plan": {"do": [{"do": "rule_schedule", "job": "feast", "due": 50, "actions": [{"do": "rule_emit", "event": "served", "item": "crown"}]}, {"do": "rule_trigger", "trigger": "found", "event": "seen", "revision": 0, "filter": {"item": "crown"}, "actions": [{"do": "rule_change", "key": "seen", "amount": 1}]}, {"do": "rule_emit", "event": "lost", "item": "crown"}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_uses", "kind": "item", "id": "crown"}, "expect": "ok", "out": {"value": 2, "places": ["rules/jobs/feast", "rules/triggers/found"]}},
+    {"ask": {"ask": "rule_uses", "kind": "item", "id": "sceptre", "is": 0}, "expect": "true"},
+    {"guest": true, "plan": {"do": "rule_uses", "kind": "item", "id": "crown"}, "expect": "host_only"},
+    {"plan": {"do": "rule_trigger_stop", "trigger": "found"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 50},
+    {"plan": {"do": "rule_uses", "kind": "item", "id": "crown"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

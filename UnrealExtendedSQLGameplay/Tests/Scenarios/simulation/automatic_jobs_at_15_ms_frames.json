@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "j0", "duty": "load", "duration": 10, "auto": true, "priority": 9, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j1", "duty": "load", "duration": 10, "auto": true, "priority": 8, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j2", "duty": "load", "duration": 10, "auto": true, "priority": 7, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j3", "duty": "load", "duration": 10, "auto": true, "priority": 6, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j4", "duty": "load", "duration": 10, "auto": true, "priority": 5, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j5", "duty": "load", "duration": 10, "auto": true, "priority": 4, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j6", "duty": "load", "duration": 10, "auto": true, "priority": 3, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}, {"do": "simulation_offer", "job": "j7", "duty": "load", "duration": 10, "auto": true, "priority": 2, "actions": [{"do": "rule_change", "key": "done", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"at": 15, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"at": 30, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"at": 45, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"at": 60, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j0": {"reachable": true}, "j1": {"reachable": true}, "j2": {"reachable": true}, "j3": {"reachable": true}, "j4": {"reachable": true}, "j5": {"reachable": true}, "j6": {"reachable": true}, "j7": {"reachable": true}}}},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "done"}, "expect": "ok", "out": {"value": 6}}
+  ]
+}

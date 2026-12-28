@@ -5,6 +5,7 @@
 #include "ESGWatch.generated.h"
 
 class FJsonObject;
+namespace ESG::Storage { struct FScope; }
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FESGRulePin, bool, Known, bool, Pass, int64, Revision, const FEFResult&, Result);
 
@@ -20,11 +21,15 @@ protected:
 	/** Return true to supply a shared subscription after the host session and close handler are bound. */
 	virtual bool StartSharedWatch() { return false; }
 	virtual void ScopeChanged() {}
+	/** False when an answer for a revision that has passed would be wrong to show, as for an offer. */
+	virtual bool AcceptsLate() const { return true; }
 	void InvalidateSnapshot();
 	void Refresh();
 	void CancelWork() override;
 	virtual FESQLStatement Snapshot() const PURE_VIRTUAL(UESGScopeWatch::Snapshot, return {};);
 	virtual void Publish(const FESQLResult& Data) PURE_VIRTUAL(UESGScopeWatch::Publish, );
+	/** Optional work on the detached rows of each read, on the SQL worker and before Publish. */
+	virtual TFunction<void(const FESQLResult&)> Projector() { return {}; }
 	FString ProfileId, ScopeId;
 	TWeakPtr<FESQLSession> OwnerSession;
 	bool bOnce = false;
@@ -34,6 +39,7 @@ private:
 	void Closed();
 	FDelegateHandle ClosedHandle, RetryHandle;
 	bool bInvalidated = false;
+	int32 Overtaken = 0;
 	int64 WatchId = 0, Ticket = 0, RequiredRevision = 0;
 };
 
@@ -92,10 +98,16 @@ protected:
 private:
 	void PollClock();
 	void ScopeChanged() override;
+	bool AcceptsLate() const override { return !bOffer; }
 	bool bOffer = false;
 	FESQLStatement Snapshot() const override;
+	TFunction<void(const FESQLResult&)> Projector() override;
 	void Publish(const FESQLResult& Data) override;
 	FString IssuerId, Input;
+	/** The rows of the last read. A condition over any module takes the ones that plans have left in memory. */
+	struct FRead;
+	TSharedPtr<FRead> Loaded;
+	bool bReadRows = false;
 	TSharedPtr<FJsonObject> Predicate;
 	FDelegateHandle ClockHandle;
 	int64 DeliveredRevision = -1;

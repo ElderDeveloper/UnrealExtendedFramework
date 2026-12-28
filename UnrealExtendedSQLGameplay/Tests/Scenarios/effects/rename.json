@@ -1,0 +1,20 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"item_container_add","owner":"a","container":"gear","role":"gear"},{"do":"item_container_add","owner":"a","container":"bag"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"haste","lifetime":"endless","stacking":{"by":"source"},"while_active":[{"attribute":"speed","amount":2}]},{"do":"effect_define","effect":"tonic","seconds":5,"starts":[{"on":"over","effect":"haste"}]},{"do":"item_define","item":"ring","gives":[{"effect":"haste","in":["gear"]}]},{"do":"rule_schedule","job":"later","duration":100,"actions":[{"do":"effect_apply","owner":"a","effect":"haste","source":"shrine"}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"item_give","item":"ring","to":"gear","stack":"r1"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"tonic"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}},
+  {"at":1,"plan":{"do":"effect_rename","effect":"haste","to":"swiftness"},"expect":"ok"},
+  {"at":1,"plan":{"do":"effect_find","owner":"a","effect":"swiftness"},"expect":"ok","out":{"count":1,"handle":"effect_1"}},
+  {"at":1,"plan":{"do":"effect_find","owner":"a","effect":"haste"},"expect":"ok","out":{"count":0}},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}},
+  {"at":1,"plan":{"do":"effect_apply","owner":"a","effect":"haste","source":"x"},"expect":"unknown_effect"},
+  {"at":100,"plan":{"do":"rule_wake"},"expect":"ok"},
+  {"at":100,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":4}},
+  {"at":5000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":5000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":6}},
+  {"at":5001,"plan":{"do":"item_move","stack":"r1","from":"gear","to":"bag"},"expect":"ok"},
+  {"at":5001,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":4}},
+  {"at":5002,"plan":{"do":"effect_rename","effect":"nothing","to":"else"},"expect":"unknown_effect"},
+  {"at":5002,"plan":{"do":"effect_rename","effect":"swiftness","to":"swiftness"},"expect":"invalid_rename"}
+]}

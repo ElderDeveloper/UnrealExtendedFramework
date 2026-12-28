@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "simulation_ticket", "ticket": "ride", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 5000}, {"do": "simulation_advance"}, {"do": "simulation_travel", "agent": "ann", "ticket": "ride", "route_revision": 1, "duration": 100, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 100, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true, "arrive_when": {"ask": "attribute_amount", "owner": "gone", "attribute": "x", "at_least": 1}}, {"do": "simulation_offer", "job": "job", "duty": "dig", "duration": 10, "auto": true, "actions": [{"do": "rule_change", "key": "purse", "amount": -5}]}, {"do": "simulation_assign_job", "agent": "bob", "offers": {"job": {"reachable": true}}}]}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"stalled": {"agent|ann": "unknown", "job|job": "insufficient"}}},
+    {"at": 120, "plan": {"do": "simulation_resolve", "kind": "agent", "id": "ann", "action": "drop"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "idle", "position": {"x": 100, "y": 0, "z": 0}}},
+    {"plan": {"do": "simulation_resolve", "kind": "job", "id": "job", "action": "drop"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "job"}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"plan": {"do": "simulation_read", "agent": "bob"}, "expect": "ok", "out": {"duty": "idle"}},
+    {"plan": {"do": "simulation_resolve", "kind": "ticket", "id": "ride", "action": "drop"}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "gate"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "simulation_resolve", "kind": "ticket", "id": "ride"}, "expect": "unknown_handle"},
+    {"plan": {"do": "simulation_resolve", "kind": "nonsense", "id": "ride"}, "expect": "*"}
+  ]
+}

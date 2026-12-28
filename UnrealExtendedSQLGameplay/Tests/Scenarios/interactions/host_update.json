@@ -1,0 +1,12 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "shop", "state": "ready", "verbs": {"buy": {"state": "ready", "quote": "v1", "prompt": "buy_old", "actions": [{"do": "rule_change", "key": "coins", "amount": -1}]}}}, {"do": "rule_fact", "key": "coins", "value": 5}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "h", "verb": "buy", "object": "shop", "generation": 1, "revision": 1, "binding": 1, "verified": true, "quote": "v1"}, "expect": "ok"},
+    {"plan": {"do": "interaction_update", "object": "shop", "generation": 1, "verbs": {"buy": {"state": "ready", "quote": "v2", "prompt": "buy_new", "actions": [{"do": "rule_change", "key": "coins", "amount": -2}]}}}, "expect": "ok", "out": {"state": "ready", "definition_revision": 2, "revision": 1}},
+    {"plan": {"do": "interaction_commit", "attempt": "h", "fence": 1, "verified": true, "quote": "v1"}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "shop", "generation": 1, "revision": 1, "binding": 1, "verified": true, "quote": "v1", "tap": "buy"}, "expect": "quote_changed"},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "shop", "generation": 1, "revision": 1, "binding": 1, "verified": true, "quote": "v2", "tap": "buy"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "coins"}, "expect": "ok", "out": {"value": 3}}
+  ]
+}

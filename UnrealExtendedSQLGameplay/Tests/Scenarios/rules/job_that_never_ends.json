@@ -1,0 +1,11 @@
+{
+  "about": "The second job of a furnace was planned for as long as possible, as never. The first one must still finish, and so must a job somewhere else.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_schedule", "job": "first", "line": "forge", "duration": 1000, "actions": [{"do": "rule_change", "key": "first", "amount": 1, "owner": "box"}]}, {"do": "rule_schedule", "job": "never", "line": "forge", "duration": 9007199254740000, "actions": [{"do": "rule_change", "key": "never", "amount": 1, "owner": "box"}]}, {"do": "rule_schedule", "job": "bread", "duration": 2000, "actions": [{"do": "rule_change", "key": "bread", "amount": 1, "owner": "box"}]}]}, "expect": "ok"},
+    {"as": "alarm", "at": 1000, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "first", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "bread", "is": 1}, "expect": "true"}
+  ]
+}

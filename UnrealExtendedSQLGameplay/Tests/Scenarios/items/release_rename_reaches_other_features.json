@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "box", "use": [{"do": "item_give", "item": "ore", "to": "@use.container"}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "box", "to": "bag", "stack": "b"}, {"do": "rule_schedule", "job": "gift", "due": 10, "actions": [{"do": "item_give", "item": "ore", "to": "bag", "count": 2}]}, {"do": "rule_trigger", "trigger": "seen", "revision": 0, "event": "item_gained", "filter": {"item": "ore"}, "repeat": "always", "holder": "scope", "actions": [{"do": "rule_change", "key": "seen", "amount": "@event.count"}]}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "ore", "renamed": "iron"}]}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "b"}, "expect": "ok", "at": 5},
+  {"no_peek": true, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok", "as": "alarm", "at": 10},
+  {"no_peek": true, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok", "as": "alarm", "at": 11},
+  {"out": {"count": 3}, "plan": {"do": "item_count", "from": "bag", "item": "iron"}, "expect": "ok", "at": 11},
+  {"out": {"value": 3}, "plan": {"do": "rule_read", "key": "seen"}, "expect": "ok", "at": 11}
+ ]
+}

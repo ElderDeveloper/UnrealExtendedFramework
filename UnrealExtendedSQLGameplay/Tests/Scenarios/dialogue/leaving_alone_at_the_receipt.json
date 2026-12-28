@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "g", "external": true}, "g": {"type": "step", "actions": [{"do": "rule_change", "key": "tickets", "amount": 1}], "next": "l"}, "l": {"type": "line", "text": "after", "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_dispatch", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "dispatch": "d1"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1", "dispatch": "d1"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a", "cause": "disconnected"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "tickets"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "left", "receipt": "r1"}},
+    {"plan": {"do": "rule_count", "event": "dialogue_ended", "filter": {"subject": "disconnected"}}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_list"}, "expect": "ok", "out": {"count": 0}}
+  ]
+}

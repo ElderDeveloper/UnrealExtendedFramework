@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":95},{"do":"progression_tree","tree":"k","version":1,"wallet_cap":100,"travels":true,"nodes":{"a":{"entry":true,"price":10},"b":{"entry":true,"price":10}}},{"do":"progression_open","track":"t","tree":"k"},{"do":"progression_travel","track":"t","away":true},{"do":"progression_tree","tree":"k","version":2,"wallet_cap":100,"travels":true,"removed":{"b":"refund"},"nodes":{"a":{"entry":true,"price":10}}}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"progression_travel","track":"t","away":false},{"do":"progression_import","track":"t","revision":0,"transfer":"trip1","replace":true,"quiet":true,"over_cap":"refund","data":{"edition":1,"next":3,"ranks":{"a":{"bought":[{"id":1,"paid":10}]},"b":{"bought":[{"id":2,"paid":10}]}}}}]},"expect":"ok"}
+]}

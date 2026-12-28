@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 10}}}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "wreath", "lasts": 50, "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_define", "item": "ore"}, {"do": "item_container_add", "container": "gear", "role": "equipment", "owner": "alice"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "wreath", "to": "gear", "stack": "w"}]}, "expect": "ok"},
+  {"no_peek": true, "out": {"count": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 49},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok", "at": 49},
+  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 50},
+  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok", "at": 50}
+ ]
+}

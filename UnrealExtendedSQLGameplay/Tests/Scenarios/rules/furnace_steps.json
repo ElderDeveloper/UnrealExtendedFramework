@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "room_b", "value": 1}, {"do": "rule_fact", "key": "room_c", "value": 1}, {"do": "rule_schedule", "job": "a", "line": "forge", "lanes": 2, "capacity": 3, "duration": 10000, "claim": true, "ready_when": {"ask": "rule_read", "key": "room_a", "at_least": 1}, "actions": [{"do": "rule_change", "key": "got_a", "amount": 1}]}, {"do": "rule_schedule", "job": "b", "line": "forge", "lanes": 2, "capacity": 3, "duration": 10000, "claim": true, "ready_when": {"ask": "rule_read", "key": "room_b", "at_least": 1}, "actions": [{"do": "rule_change", "key": "got_b", "amount": 1}]}, {"do": "rule_schedule", "job": "c", "line": "forge", "lanes": 2, "capacity": 3, "duration": 5000, "claim": true, "ready_when": {"ask": "rule_read", "key": "room_c", "at_least": 1}, "actions": [{"do": "rule_change", "key": "got_c", "amount": 1}]}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_pause", "line": "forge"}, "expect": "ok", "at": 4000},
+    {"plan": {"do": "rule_resume", "line": "forge"}, "expect": "ok", "at": 7000},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 13000, "out": {"count": 2}},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 18000, "out": {"count": 1}},
+    {"plan": {"do": "rule_collect", "job": "a"}, "expect": "not_ready", "at": 18000},
+    {"plan": {"do": "rule_fact", "key": "room_a", "value": 1}, "expect": "ok", "at": 18000},
+    {"plan": {"do": "rule_collect", "job": "a"}, "expect": "ok", "at": 18000},
+    {"plan": {"do": "rule_collect", "job": "a"}, "expect": "missing_job", "at": 18000},
+    {"ask": {"all": [{"ask": "rule_read", "key": "got_a", "is": 1}, {"ask": "rule_read", "key": "got_b", "is": 1}, {"ask": "rule_read", "key": "got_c", "is": 1}]}, "expect": "true"},
+    {"plan": {"do": "rule_line", "line": "forge"}, "expect": "ok", "at": 18000}
+  ]
+}

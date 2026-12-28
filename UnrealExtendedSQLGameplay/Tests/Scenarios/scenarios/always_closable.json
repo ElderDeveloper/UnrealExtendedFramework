@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "cleanup": [{"do": "rule_change", "key": "broom", "amount": -1}], "income": [{"do": "rule_change", "key": "gold", "amount": 5}], "admission": [{"do": "rule_change", "key": "charged", "amount": 1}]}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "insufficient"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "skip": true}, "expect": "ok", "out": {"state": "closed", "skipped": {"cleanup": "insufficient"}}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

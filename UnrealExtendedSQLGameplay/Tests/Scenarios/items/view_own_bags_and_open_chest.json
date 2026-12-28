@@ -1,0 +1,16 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5, "fields": {"cursed": {"type": "bool", "visible": "host"}, "mark": {"type": "text"}, "shine": {"type": "int", "visible": "all"}}}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}, {"do": "item_container_add", "container": "chest", "shared": true, "slots": 3, "owner": "party"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "o", "count": 2, "cost": 7, "state": {"cursed": true, "mark": "mine", "shine": 3}}, {"do": "item_pin", "pin": "q", "stack": "o"}]}, "expect": "ok"},
+  {"guest": true, "out": {"bags": {"bag": {"slots": 4, "stacks": 1}}, "pins": {"q": {"stack": "o"}}}, "plan": {"do": "item_bags"}, "expect": "ok", "as": "alice"},
+  {"guest": true, "out": {"contents": {"o": {"count": 2, "cost": 7, "state": {"mark": "mine", "shine": 3}}}}, "plan": {"do": "item_contents", "container": "bag"}, "expect": "ok", "as": "alice"},
+  {"guest": true, "plan": {"do": "item_contents", "container": "bag"}, "expect": "private", "as": "bob"},
+  {"guest": true, "plan": {"do": "item_contents", "container": "chest"}, "expect": "private", "as": "bob"},
+  {"guest": true, "plan": {"do": "item_contents", "container": "nowhere"}, "expect": "private", "as": "bob"},
+  {"plan": {"do": "item_open", "container": "chest", "verified": true, "ttl": 50}, "expect": "ok", "as": "alice"},
+  {"plan": {"do": "item_move", "stack": "o", "from": "bag", "to": "chest", "verified": true, "access": {"chest": 1}}, "expect": "ok"},
+  {"plan": {"do": "item_open", "container": "chest", "verified": true, "ttl": 50}, "expect": "ok", "as": "bob"},
+  {"guest": true, "out": {"count": 1, "contents": {"o": {"count": 2, "state": {"shine": 3}}}}, "plan": {"do": "item_contents", "container": "chest"}, "expect": "ok", "as": "bob"},
+  {"guest": true, "out": {"bags": {"chest": {"until": 50}}}, "plan": {"do": "item_bags"}, "expect": "ok", "as": "bob"},
+  {"guest": true, "plan": {"do": "item_contents", "container": "chest"}, "expect": "private", "as": "bob", "at": 50}
+ ]
+}

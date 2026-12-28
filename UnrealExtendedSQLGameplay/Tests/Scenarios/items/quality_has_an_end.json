@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "quality": 9007199254740000, "stack": "o"}]}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "o", "revision": 1, "add": {"quality": 9007199254740000}}, "expect": "out_of_range"},
+  {"plan": {"do": "item_give", "item": "ore", "to": "bag", "quality": 1e+300}, "expect": "out_of_range"},
+  {"out": {"quality": 9007199254740000}, "plan": {"do": "item_inspect", "stack": "o"}, "expect": "ok"}
+ ]
+}

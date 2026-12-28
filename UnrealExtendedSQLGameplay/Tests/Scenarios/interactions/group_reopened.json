@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_open", "session": "first"}, {"do": "interaction_register", "object": "w1", "state": "ready", "verbs": {"turn": {"state": "ready"}}}, {"do": "interaction_register", "object": "w2", "state": "ready", "verbs": {"turn": {"state": "ready"}}}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_input", "activation": "a", "edge": "press", "object": "w1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "w1", "group": "fresh", "cycle": 1, "window": 9000, "on_open": "reset"}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "w1", "group": "kept", "cycle": 1, "window": 9000}]}, "expect": "ok", "out": {"complete": false, "count": 1}},
+    {"at": 10, "as": "host", "plan": {"do": "rule_open", "session": "second"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_input", "activation": "b", "edge": "press", "object": "w2", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "b", "endpoint": "w2", "group": "fresh", "cycle": 1, "window": 9000, "on_open": "reset"}]}, "expect": "ok", "out": {"complete": false, "count": 1}},
+    {"plan": {"do": [{"do": "interaction_input", "activation": "c", "edge": "press", "object": "w2", "generation": 1, "revision": 2, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "c", "endpoint": "w2", "group": "kept", "cycle": 1, "window": 9000}]}, "expect": "ok", "out": {"complete": true, "cycle": 2}}
+  ]
+}

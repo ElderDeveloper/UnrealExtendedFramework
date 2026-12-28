@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_define", "item": "mud", "max_stack": 20}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 1}, {"do": "item_give", "item": "ore", "count": 5, "to": "bag"}]}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "smelt", "revision": 0, "definition": {"wait_for": ["fire"], "reserve": [{"do": "item_take", "item": "ore", "count": 5, "from": "bag"}], "on_cancel": [{"do": "item_give", "item": "ore", "count": 5, "to": "bag"}], "root": {"id": "b", "type": "action", "params": {"do": "rule_change", "key": "bars", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "tick", "revision": 0, "definition": {"pulses": 50, "interval": 1000, "auto": true, "root": {"id": "t", "type": "action", "params": {"do": "rule_change", "key": "ticks", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "jab", "revision": 0, "definition": {"root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "jab", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "smelt", "activation": "m1", "sequence": 1, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "dynamic_start", "action": "tick", "activation": "b1"}, "expect": "ok"},
+    {"at": 500, "plan": {"do": "item_give", "item": "mud", "count": 1, "to": "bag"}, "expect": "ok"},
+    {"at": 1500, "plan": {"do": "dynamic_start", "action": "jab", "activation": "j1", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 1}, "expect": "ok", "out": {"phase": "completed"}},
+    {"plan": {"do": "dynamic_status", "activation": "m1"}, "expect": "ok", "out": {"phase": "active", "stuck": {"end": {"reason": "no_room", "cause": "disconnect", "retry_at": 2500}}}},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 3, "next": 2500}},
+    {"as": "alarm", "at": 6500, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 5, "next": 7000}},
+    {"ask": {"ask": "rule_read", "key": "ticks", "is": 7, "owner": "bob"}, "expect": "true"},
+    {"at": 7000, "plan": {"do": "item_take", "item": "mud", "count": 1, "from": "bag"}, "expect": "ok"},
+    {"as": "alarm", "at": 9000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 4, "next": 10000}},
+    {"plan": {"do": "dynamic_status", "activation": "m1"}, "expect": "ok", "out": {"phase": "released", "cause": "disconnect"}},
+    {"ask": {"ask": "item_count", "item": "ore", "from": "bag", "is": 5}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "ticks", "is": 10, "owner": "bob"}, "expect": "true"}
+  ]
+}

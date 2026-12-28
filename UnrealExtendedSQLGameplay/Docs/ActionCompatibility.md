@@ -8,7 +8,7 @@ Under the plugin directory, convert a trusted authored catalog into a private sc
 python -B Tools/convert_actions.py $SqlDatabase "$Scratch/Actions.json"
 ```
 
-Run `UnrealExtendedSQLGameplay.DynamicActions.PrivateMatrix` with `-ESGActionFixture=<absolute path to Actions.json>`. Version 2 of the fixture adds per-build effective changes and diagnostics. Regenerate older fixtures first. The [converter](../Tools/convert_actions.py) reads the catalog with an in-memory database. [PrivateMatrix](../Source/ExtendedSQLDynamicActions/Private/ESGDynamicMatrixTests.cpp) checks the native graph against the independent source walk and a control build without the grant.
+Run `UnrealExtendedSQLGameplay.DynamicActions.PrivateMatrix` with `-ESGActionFixture=<absolute path to Actions.json>`. Regenerate the fixture when the converter or the catalog changes. The [converter](../Tools/convert_actions.py) reads the catalog with an in-memory database. [PrivateMatrix](../Source/ExtendedSQLDynamicActions/Private/ESGDynamicMatrixTests.cpp) checks the native graph against the independent source walk and a control build without the grant.
 
 The reference catalog has 11 base programs and 33 modifiers. Each pair runs at one and twenty stacks. The totals below count individual builds. Eligibility checks program-wide keywords and node tags. Local selectors then require all requested conditions on the chosen node. A match may preserve the original value.
 
@@ -40,4 +40,4 @@ After the lost mining response, the replacement guest recovers its original requ
 * Two spells make four impacts and dispatch twelve deferred effects through three generations per activation.
 * Two manufacturing activations signal four completions.
 
-The host restores the source between activations, retries its writes and sends only the owner's completion view. The [independent storage check](../Tests/ESGActionDomains.py) reopens the host database after process exit. It verifies all 48 committed requests, 39 host and nine guest replays, nine completion views, the resource debits, dispatch order and empty outboxes. The fixture uses Rules facts and events for costs and rewards. The host supplies callback signals. Physical casting, item delivery, growth timers and production stations require their respective project integrations.
+The host restores the source between activations, retries its writes and sends only the owner's completion view. The [independent storage check](../Tests/ESGActionDomains.py) reopens the host database after process exit. It verifies all 48 committed requests, 39 host and nine guest replays, nine completion views, the resource debits and the dispatch order. Every action has ended and left only its small result, with nothing queued or running. The fixture uses Rules facts and events for costs and rewards. The host supplies callback signals. Physical casting, item delivery, growth timers and production stations require their respective project integrations.

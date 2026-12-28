@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "hold", "duration": 10, "when_over": "done", "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}]}, "expect": "missing_beneficiary"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "hold", "done_when": {"ask": "rule_read", "key": "k", "is": 1}, "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}]}, "expect": "missing_beneficiary"},
+    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "x", "event": "go"}, {"quest_step_id": "y", "duration": 5, "when_over": "done"}], "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}, "expect": "missing_beneficiary"},
+    {"plan": {"do": "quest_start", "run": "d", "quest_id": "d", "steps": [{"quest_step_id": "hold", "duration": 10, "when_over": "done", "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited", "fallback": "$owner"}]}]}, "expect": "ok"},
+    {"at": 11, "plan": {"do": "quest_advance", "run": "d"}, "expect": "ok", "out": {"status": "done", "claims": {"m": false}}},
+    {"plan": {"do": "quest_claim", "run": "d", "reward_id": "m"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

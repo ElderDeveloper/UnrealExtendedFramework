@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c0"}, "c0": {"type": "call", "entry": "c1", "next": "r0"}, "r0": {"type": "end", "outcome": "out"}, "c1": {"type": "call", "entry": "c2", "next": "r1"}, "r1": {"type": "end"}, "c2": {"type": "call", "entry": "c3", "next": "r2"}, "r2": {"type": "end"}, "c3": {"type": "call", "entry": "c4", "next": "r3"}, "r3": {"type": "end"}, "c4": {"type": "call", "entry": "c5", "next": "r4"}, "r4": {"type": "end"}, "c5": {"type": "call", "entry": "c6", "next": "r5"}, "r5": {"type": "end"}, "c6": {"type": "call", "entry": "c7", "next": "r6"}, "r6": {"type": "end"}, "c7": {"type": "call", "entry": "deep", "next": "r7"}, "r7": {"type": "end"}, "deep": {"type": "line", "text": "bottom", "next": "up"}, "up": {"type": "end"}}}, "expect": "ok", "out": {"text": "bottom"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 10, "offer": 1}, "expect": "ok", "out": {"phase": "closed", "outcome": "out"}}
+  ]
+}

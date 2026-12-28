@@ -1,0 +1,11 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"health":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"burn","seconds":3,"period":1,"at_once":true,"on_tick":[{"attribute":"health","amount":-10}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":90}},
+  {"at":3000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":3000,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":70}},
+  {"at":3000,"plan":{"do":"effect_apply","owner":"a","effect":"burn2","seconds":3,"period":1,"at_once":true,"on_tick":[{"attribute":"health","amount":-10,"only":"at_once"},{"attribute":"health","amount":-1,"only":"ticks"}]},"expect":"ok"},
+  {"at":3000,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":60}},
+  {"at":9000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":9000,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":58}}
+]}

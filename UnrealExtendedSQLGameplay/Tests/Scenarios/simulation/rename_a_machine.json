@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_production", "resource": "tray", "action": "open", "unit": "part", "balance": 5, "owner": "alice"}, {"do": "simulation_production", "resource": "tray", "action": "append", "operation": "x", "amount": 2}, {"do": "rule_trigger", "trigger": "more", "event": "shift_end", "revision": 0, "holder": "scope", "actions": [{"do": "simulation_production", "resource": "tray", "action": "append", "operation": "bonus", "amount": 1}]}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "resource", "from": "tray", "to": "shelf"}, "expect": "ok"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "action": "append", "operation": "x", "amount": 2}, "expect": "stale_generation"},
+    {"plan": {"do": "simulation_production", "resource": "shelf", "action": "append", "operation": "x", "amount": 2}, "expect": "ok", "out": {"pending": 2, "revision": 2}},
+    {"plan": {"do": "simulation_production", "resource": "shelf", "action": "append", "operation": "x", "amount": 3}, "expect": "operation_conflict"},
+    {"plan": {"do": "simulation_production", "resource": "shelf", "action": "inspect"}, "expect": "ok", "out": {"pending": 2}},
+    {"at": 2, "plan": {"do": "rule_emit", "event": "shift_end"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_production", "resource": "shelf", "action": "inspect"}, "expect": "ok", "out": {"pending": 3}}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "meat", "lasts": 50}, {"do": "item_define", "item": "stew"}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_give", "item": "meat", "to": "bag", "stack": "raw"}]}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "cook", "lane": "fire", "duration": 100, "stacks": ["raw"], "output": {"item": "stew", "to": "bag"}}, "expect": "ok"},
+  {"at": 60, "plan": {"do": "item_expire", "stack": "raw"}, "expect": "blocked"},
+  {"at": 100, "plan": {"do": "item_job_complete", "job": "cook"}, "expect": "ok"},
+  {"at": 100, "plan": {"do": "item_job_collect", "job": "cook"}, "expect": "ok"},
+  {"out": {"count": 1}, "at": 100, "plan": {"do": "item_count", "from": "bag", "item": "stew"}, "expect": "ok"}
+ ]
+}

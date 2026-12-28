@@ -1,0 +1,10 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "bob", "attributes": {"strength": {"amount": 10}}}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "ring", "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_container_add", "container": "ga", "role": "equipment", "owner": "alice"}, {"do": "item_container_add", "container": "gb", "role": "equipment", "owner": "bob"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ring", "to": "bag", "stack": "r"}]}, "expect": "ok"},
+  {"plan": {"do": [{"do": "item_move", "stack": "r", "from": "bag", "to": "ga"}, {"do": "item_move", "stack": "r", "from": "ga", "to": "gb"}, {"do": "item_move", "stack": "r", "from": "gb", "to": "ga"}, {"do": "item_move", "stack": "r", "from": "ga", "to": "gb"}]}, "expect": "ok"},
+  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "bob", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"count": 1}, "plan": {"do": "item_gives", "owner": "bob"}, "expect": "ok"},
+  {"out": {"count": 0}, "plan": {"do": "effect_find", "owner": "alice"}, "expect": "ok"}
+ ]
+}

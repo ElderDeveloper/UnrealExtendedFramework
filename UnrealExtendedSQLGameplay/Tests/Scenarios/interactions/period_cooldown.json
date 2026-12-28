@@ -1,0 +1,12 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "well", "state": "ready", "verbs": {"draw": {"state": "ready", "parallel": true, "cooldown": 50, "quota": 1, "period": 100}}}, "expect": "ok"},
+    {"at": 90, "plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "cooldown"},
+    {"at": 139, "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "cooldown"},
+    {"at": 140, "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "ok"},
+    {"at": 199, "plan": {"do": "interaction_input", "activation": "c", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "quota_exhausted"},
+    {"at": 200, "plan": {"do": "interaction_input", "activation": "c", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "ok"}
+  ]
+}

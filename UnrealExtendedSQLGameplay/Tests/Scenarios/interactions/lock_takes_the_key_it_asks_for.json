@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "keys", "value": 1}, {"do": "interaction_register", "object": "gate", "state": "shut", "verbs": {"open": {"state": "shut", "next": "open", "hold": 100, "ttl": 1000, "ready_when": {"ask": "rule_read", "key": "keys", "at_least": 1}, "reserve": [{"do": "rule_change", "key": "keys", "amount": -1}], "refund": [{"do": "rule_change", "key": "keys", "amount": 1}]}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "gate", "generation": 1, "revision": 1, "binding": 1, "verified": true, "hold": "open"}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "interaction_view", "object": "gate"}, "expect": "ok", "out": {"hold": {"verb": "open"}}},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "p", "edge": "release", "verified": true}, "expect": "ok", "out": {"status": "committed"}}
+  ]
+}

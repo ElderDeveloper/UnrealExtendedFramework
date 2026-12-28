@@ -197,11 +197,12 @@ def packaged(folder):
         proof = ledger(db, "expedition", "camp crew confirm depart drill advance eat award finish".split(), events,
                        [("early", "hold_incomplete"), ("full", "no_room"), ("already_paid", "claim_unavailable")])
         run = record(db, "expedition", "scenarios", "runs", "survey")
+        party = actions.crew_of(db, "expedition", "survey")
         roll = record(db, "expedition", "loot", "rolls", "survey_cache")
         require(result["events"] == events and proof["logical_ms"] == [0, 100, 200, 201, 203, 204, 2100]
                 and run["success"] and run["state"] == "closed" and run["roster"] == 5 and
-                {k: v["player"] for k, v in run["party"].items()} == {"scout": "ada", "guide": "bob"}
-                and all(v["state"] == "extracted" and v["ready"] == 3 for v in run["party"].values()), "survey outcome")
+                {k: v["player"] for k, v in party.items()} == {"scout": "ada", "guide": "bob"}
+                and all(v["state"] == "extracted" and v["ready"] == 3 for v in party.values()), "survey outcome")
         require(roll["seed"] == roll["start_stream"] == roll["stream"] == 42 and roll["draws"] == 0 and
                 roll["stream_version"] == 1 and roll["status"] == "paid" and roll["receipt"]["request"] == "award"
                 and db.execute("SELECT fact,amount FROM rule_fact WHERE scope='expedition' ORDER BY fact").fetchall()

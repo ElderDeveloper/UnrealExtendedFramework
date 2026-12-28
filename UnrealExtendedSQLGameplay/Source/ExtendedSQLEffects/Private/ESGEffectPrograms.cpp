@@ -1,5 +1,5 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGValidation.h"
+#include "ESGEffectState.h"
 #include "ESGEffectGrants.h"
 #include "ESGEffectCurves.h"
 
@@ -84,23 +84,26 @@ struct FExpand
 
 static bool Compile(FESGContext& C, const FJsonObject& A)
 {
+	// Definitions can be published before a world of a former release is opened.
+	TOptional<ESGEffects::FReading> Reading;
+	if (C.Operation==TEXT("effect_check")) Reading.Emplace(C);
+	ESGEffects::FEffects E(C);
 	if (C.Caller==TEXT("items") && C.Operation==TEXT("effect_check") && A.HasField(TEXT("item_grants")))
 	{
-		const auto& Effects=C.State(TEXT("effects"));
-		const auto* Catalog=Obj(Effects,TEXT("catalog"));
-		const auto* Live=Obj(Effects,TEXT("live"));
 		for (const auto& V : Arr(A,TEXT("item_grants")))
 		{
 			if (!V || V->Type!=EJson::Object) return C.Fail(TEXT("invalid_grant"));
 			const auto& Request=*V->AsObject();
-			const auto* D=Catalog ? Obj(*Catalog,Str(Request,TEXT("effect"))) : nullptr;
+			const auto* D=E.Definition(Str(Request,TEXT("effect")));
 			if (!D) return C.Fail(TEXT("unknown_effect"));
 			if (!ESGEffects::SupportsItemGrant(*D)) return C.Fail(TEXT("incompatible_grant"));
 			if (Request.HasField(TEXT("handle")))
 			{
-				const auto* Member=Live ? Obj(*Live,Str(Request,TEXT("handle"))) : nullptr;
-				const auto* Pinned=Member ? Obj(*Member,TEXT("program")) : nullptr;
-				if (!Pinned || !ESGEffects::SupportsItemGrant(*Pinned)) return C.Fail(TEXT("incompatible_grant"));
+				// What is worn runs by the revision with which it began. It may leave although that one was replaced since.
+				// Only a row that carries an unfit definition of its own cannot be told from its neighbour.
+				const auto* Member=E.Member(Str(Request,TEXT("handle")));
+				const auto* Own=Member ? Obj(*Member,TEXT("program")) : nullptr;
+				if (!Member || (Own && !ESGEffects::SupportsItemGrant(*Own))) return C.Fail(TEXT("incompatible_grant"));
 			}
 		}
 		return true;
@@ -108,14 +111,12 @@ static bool Compile(FESGContext& C, const FJsonObject& A)
 	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("access_denied"));
 	const auto& Definitions = Arr(A,TEXT("effects"));
 	if (!OptionalFields(A,EJson::Object,{TEXT("curves"),TEXT("sets")}) || Definitions.IsEmpty() || Definitions.Num()>128) return C.Fail(TEXT("invalid_catalog"));
+	// Publish on a view of the scope. It replaces the scope only if every definition fits.
 	FESGContext Staged;
 	Staged.Issuer = C.Issuer;
-	auto& State = C.State(TEXT("effects"));
-	auto& Catalog = Ensure(State,TEXT("catalog"));
-	Staged.State(TEXT("effects")).SetObjectField(TEXT("catalog"),Clone(Catalog));
-	if (const auto* Items=Obj(*C.Root,TEXT("items")))
-		if (const auto* Inventory=Obj(*Items,TEXT("catalog")))
-			Staged.State(TEXT("items")).SetObjectField(TEXT("catalog"),Clone(*Inventory));
+	Staged.Scope = C.Scope;
+	Staged.Now = C.Now;
+	Staged.Root = Share(*C.Root);
 	FList Problems;
 	auto Problem = [&](const FString& Name, const FString& Path, const FString& Reason)
 	{
@@ -157,14 +158,15 @@ static bool Compile(FESGContext& C, const FJsonObject& A)
 		else if (Step.Expand(*Program,Path))
 		{
 			Seen.Add(Name);
-			Staged.Error.Reset();
-			auto& Candidate=Ensure(Staged.State(TEXT("effects")),TEXT("catalog"));
-			const auto Previous=Candidate.TryGetField(Name);
-			if (Staged.Run(TEXT("effect_define"),*Program)) continue;
 			// A failed required-child check must not satisfy a later parent.
-			if (Previous) Candidate.SetField(Name,Previous);
-			else Candidate.RemoveField(Name);
-			Step.Fail(Path+TEXT("/")+Str(*Staged.Output,TEXT("field"),TEXT("definition")),Staged.Error);
+			FString Refusal, Place;
+			if (Staged.Attempt([&]
+			{
+				const bool bDefined = Staged.Run(TEXT("effect_define"),*Program);
+				if (!bDefined) Place = Str(*Staged.Output,TEXT("field"),TEXT("definition"));
+				return bDefined;
+			},Refusal)) continue;
+			Step.Fail(Path+TEXT("/")+Place,Refusal);
 		}
 		Problem(Name,Step.Path,Step.Error);
 	}
@@ -172,14 +174,18 @@ static bool Compile(FESGContext& C, const FJsonObject& A)
 	C.Output->SetArrayField(TEXT("problems"),Problems);
 	C.Output->SetNumberField(TEXT("count"),Definitions.Num());
 	if (C.Operation == TEXT("effect_check")) return true;
-	if (!Problems.IsEmpty()) return C.Fail(TEXT("invalid_catalog"));
-	State.SetObjectField(TEXT("catalog"),Clone(Ensure(Staged.State(TEXT("effects")),TEXT("catalog"))));
+	if (!Problems.IsEmpty())
+	{
+		C.Where = Str(*Problems[0]->AsObject(),TEXT("field"));
+		return C.Fail(TEXT("invalid_catalog"));
+	}
+	C.Root = Staged.Root;
 	return true;
 }
 }
 
 void RegisterESGEffectPrograms()
 {
-	FESGContext::Register(TEXT("effects"), TEXT("effect_compile"), &ESGEffectPrograms::Compile);
-	FESGContext::Register(TEXT("effects"), TEXT("effect_check"), &ESGEffectPrograms::Compile);
+	FESGContext::Register(TEXT("effects"), TEXT("effect_compile"), &ESGEffectPrograms::Compile, TEXT("host effects:array curves:object? sets:object? > value:bool count:int problems:array"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_check"), &ESGEffectPrograms::Compile, TEXT("ask effects:array? curves:object? sets:object? item_grants:array? > value:bool? count:int? problems:array?"));
 }

@@ -1,155 +1,248 @@
-# Progression · runtime contract 3
+# Progression
 
-Enable `progression` with `rules`. A `track` is an instance ID in the scope. The issuer that opens it owns it and pays in the chosen Rules currency. State starts at revision zero. Every accepted mutation advances the revision. Reads and quotes preserve it.
+Talent trees, crafting recipes, reputation tracks, field guides, seasons and research. Enable `progression`, it needs only `rules`.
 
-## Buy two ranks and convert them
+A **tree** says what can be learned. A **track** is what one holder made of a tree: bought and granted ranks, experience, discoveries. Every change of a track names the `revision` it was decided on and answers with the next one. An old revision is refused with `quote_stale`, so two screens cannot spend the same gold.
 
-Using one authenticated issuer, submit each line as a separate trusted plan. The quote in this example is read at host time zero.
+## Buy a rank
 
 ```json
-{"do":"rule_fact","key":"gold","value":400}
+{"do":[
+  {"do":"rule_fact","key":"gold","value":400},
+  {"do":"progression_open","track":"atlas","nodes":{
+    "cheap":{"entry":true,"price":80},
+    "other":{"entry":true,"price":220},
+    "target":{"from":["cheap","other"],"cap":2,"price":100,"rank_step":4}}}
+]}
 ```
 
 ```json
-{"do":"progression_open","track":"atlas","nodes":{"cheap":{"entry":true,"price":80},"other":{"entry":true,"price":220},"target":{"from":["cheap","other"],"cap":2,"price":100,"rank_step":4}}}
+{"do":"progression_quote","track":"atlas","node":"target","rank":2,"record":true}
 ```
+
+The answer is the cheapest legal order of purchases: `path` cheap, target, target, `costs` 80, 100, 104 and `total` 284. `record` keeps the terms on the host for 30 seconds and returns the name of the `quote`. The player sends back this name and nothing else.
 
 ```json
-{"do":"progression_quote","track":"atlas","node":"target","rank":2}
+{"do":"progression_buy","track":"atlas","quote":"q1"}
 ```
 
-The least-cost quote is `cheap`, `target`, `target` at 80, 100 and 104. Supply the authenticated quote's exact ordered path, total, expiry and revision.
+Without `record`, a trusted plan sends the answer of the quote back: `revision`, `path`, `total` and `expires`, and `costs` to check every price. If anything differs, nothing is bought and the answer is `quote_stale`. The whole answer may come back, what only describes it is ignored. The same goes for the preview of a grant or a reset and for what you read about a rank, a season, a meter or a page. One plan pays, writes every rank and runs its rewards. If one step is refused, all of it is.
+
+## Trees
+
+Give `nodes` to `progression_open` for a tree of one holder. For a tree that many holders share, install it once and open tracks with `"tree":"talents"`.
 
 ```json
-{"do":"progression_buy","track":"atlas","revision":0,"path":["cheap","target","target"],"total":284,"expires":30000}
+{"do":"progression_tree","tree":"talents","version":1,"nodes":{"root":{"entry":true}}}
 ```
 
-```json
-{"do":"progression_grant","track":"atlas","revision":1,"source":"book","node":"target","count":2,"at_cap":"convert","reserve":true}
-```
+A game may send its trees on every start. The same version again answers `changed:false`, another content under the same version is refused with `definition_conflict`. A request may hold 131,072 characters. Send a larger tree with `part` and `parts`, in order. Nodes, `metrics` and `collections` of all parts add up. The last part checks the whole tree and publishes it.
 
-```json
-{"do":"progression_refund","track":"atlas","revision":2,"source":"book"}
-```
+`progression_check` takes the same nodes without installing them. It names the reason and the node that is wrong, lists nodes that no purchase reaches, and with `node` returns the way to one node. Mark a node `granted` if it is only given away. `progression_open` with nodes of its own accepts such nodes and lists them under `unreachable`, also one whose requirements exclude each other. `progression_tree` refuses them.
 
-The source replaces the two active purchases. Their actual payments reserve 204 for this owner. Collection leaves 320 gold and two owned ranks with no purchased ranks. A second refund cannot use the retired purchases.
-
-## Price and purchase a connected path
-
-- Quote search follows reverse prerequisite and link references to avoid unrelated branches. Nonnegative prices and increases make this pruning safe. Exclusions work in both directions. Include the quote's exact `costs` array in the purchase to validate per-leg prices as well as the total.
-- Each node may contain `on_buy`, an array of trusted actions run for each purchased rank in path order. A refused action rolls back all legs, wallet and events. Grants are one-time purchase consequences. They have no automatic inverse on reset. The track rejects reentrant writes from a grant.
-- A host can change one node's future `price`, `rank_step` or `increase` using `{"do":"progression_reprice","track":"atlas","revision":1,"node":"target","price":60}`. Supply the track's authenticated owner as issuer. This advances the revision and preserves prior payments.
-- Use `entry` for roots, `from` and `neighbors` for incoming links, `requires` for permanent rank thresholds and `excludes` for incompatible acquisitions. `price` is the base. `increase` multiplies the count of active purchases with a positive payment in the category and `rank_step` multiplies the node's permanent rank. Each step is repriced after applying the previous one. A free purchase still incurs a reset fee.
-- A track can pin prior paid counts from another tree at open, for example `"paid_before":{"craft":10}`. Put mutable trees in the same track to share live counts. A base price of 100 with an increase of 4 per earlier paid rank gives a price of 140 at that offset.
-- `progression_quote` can check an explicit `path` or search for a target rank. Inspect `affordable` and `balance_after` to distinguish legal routes from affordable ones. Set `affordable_only` to return `no_affordable_route` for a proven minimum above the current balance. A trusted resolver binds the quote to its issuer, exact path, per-leg costs, total, expiry and original terms. The host rechecks requirements and debits the current wallet before issuing purchase grants.
-
-The solver orders candidates by total cost, step count and lexical ID sequence. For a first rank reached through alternative single links in one category, a label records the last node and paid count. A free link preserves the paid count. Multi-parent requirements, exclusions, additional ranks and compound gates use the full acquisition vector and category counts. The default budget is 4,096 expansions with a maximum of 16,384. The solver also bounds paths at 64 steps and limits the total queued path and rank entries. A `search_budget` refusal leaves the optimum unresolved. An explicit path can be priced independently.
-
-## Grant sources and refunds
-
-- `progression_rank` exposes purchased, owned, temporary and effective counts. Its `basis` selects the returned `rank` for a Rules condition. A temporary source has an absolute `until` in world milliseconds. Contributions respect the play cap and leave purchase space intact. Use `effective_requires` for a purchase-time condition that accepts temporary support. The earliest temporary expiry limits the lifetime of a quote. Confirmation checks the gate again even if a stale sender submits a later expiry. A permanent rank bought while masked by a temporary source survives its expiry.
-- Use `progression_preview_grant` with the same terms as a grant. It reports before and after ranks, the selected purchase IDs, expected refund and outcome. `at_cap` defaults to refusal. `convert` replaces the necessary number of purchases starting with the newest. `convert_all` replaces every still-paid rank on a full node. Supplying a source a second time fails. A source can be inspected by passing its ID to `progression_rank`. The returned `source_status` and `pending_refund` distinguish an active contribution, expiry, queued conversion and outstanding payment.
-
-Set `wallet_cap` at track creation to bound positive returns to the Rules wallet. The host supplies a `refund_policy` for each grant.
-
-| Policy | Settlement |
+| Node field | Meaning |
 | --- | --- |
-| `pay` | The default credits historical spend immediately. A full wallet refuses the conversion. |
-| `reserve` | Convert now and move refund rights to a single claim. `reserve:true` also selects this policy. |
-| `defer` | Pay immediately when possible. Otherwise preserve the purchases and queue their exact IDs. Retry with `progression_retry_grant`, `source` and the latest revision. A competing reset or conversion supersedes that queue. A rebuy creates new payment IDs. |
-| `record_zero` | A blocked return or a full permanent cap records a terminal zero source. No money moves and no retry is scheduled. |
+| `entry`, `from`, `neighbors` | Starts a tree, or needs this many owned neighbours, one by default. |
+| `cap` | Ranks, 1 to 256. |
+| `requires`, `effective_requires` | `{"other":2}`: owned ranks, or ranks including temporary ones. The second counts only while buying. |
+| `gates` | `[{"any":{"a":1,"b":2,"c":1},"count":2}]`: enough of several. `basis` is `owned`, `effective` or `purchased`. `keep:false` asks only while buying. |
+| `excludes` | Choices that rule each other out, always in both directions. |
+| `when` | A condition outside the tree, asked for the holder when a rank is bought: `{"ask":"rule_read","key":"level","at_least":{"per_rank":10}}`. What is bought stays bought, and gifts do not ask. No `chance`, because a quote and the purchase after it need the same answer. |
+| `price`, `prices`, `increase`, `rank_step` | See below. `also` adds other currencies: `{"gem":1}`. |
+| `category` | Which purchases raise the price of each other. |
+| `gives`, `on_gain`, `on_lose`, `on_buy` | What a rank does, see below. |
+| `protected`, `sustain:false`, `anchor:false` | Cannot be reset, stays without support, does not support others when granted. |
+| `secret` | Hidden from views until it can be bought. |
+| `was` | Former names, see [A new edition](#a-new-edition-of-a-tree). |
+| `title`, `text`, `_anything` | For people and tools. Other unknown fields are refused. |
 
-`progression_revoke` removes one source without reopening its payments. A reserved refund survives revocation and reset. Claim it only once with `progression_refund`.
+### Prices
 
-## Reset and research
+A rank costs `price + increase × earlier paid ranks of its category + rank_step × ranks held`. `prices:[100,150,300]` sets the first part per rank. `"prices":"holder"` on a tree counts the paid ranks in all trees of the holder. `paid_before` on a track adds ranks that were paid elsewhere. For another curve register a pure C++ function with [RegisterPricePolicy](../Source/ExtendedSQLProgression/Public/ESGProgressionPolicies.h) and name it with `price_policy` and `price_policy_version`.
 
-- `progression_preview_reset` accepts `remove` as a list of node IDs. The preview computes reachability from the surviving roots. Set `cascade` to remove stranded purchases too. A `protected` node blocks removal. Set `sustain` false for purchase-time-only requirements. `progression_reset` takes the same selection plus its revision and signed `net` refund after `reset_fee` per rank. Negative net amounts debit the wallet.
-- `progression_research` takes `node`, `source`, `cost` and `duration`. `progression_cancel` refunds a pending project before its due time. `progression_complete` grants it at or after the boundary. Supply the source and track revision to both operations.
-- Define `metrics` at open as a map to arrays of ascending `{"at":10,"actions":[...]}` levels. `progression_add` takes a `metric`, `occurrence` and signed `amount`, preserving peak and recording each crossed award. `progression_claim` accepts the metric and threshold `at`.
+The currency is `currency`, `gold` by default, a Rules balance of the payer. Every payment remembers both, so it always goes back in the money that was paid and to the one who paid, also when an edition sells for something else or the track has another payer now. With several currencies the quote returns `totals` and, in `alternatives`, every route that no other one beats in all of them. `weights:{"gem":20}` makes one gem worth 20 gold and leaves a single answer.
 
-## Rename nodes and retire a build
+### Quotes
 
-Use these operations only from a trusted host, after reviewing a preview against the exact track revision. A plan built from guest input cannot run either operation. Tracks begin at catalog version 1 and generation 0. Reads include both counters. The revision changes when the migration or retirement commits.
+* `path` prices an order of your own, up to 256 steps. A step that does not work is named: `rank_blocked` with the step and `full`, `excluded`, `gate`, `link` or `condition`.
+* `affordable` and `balance_after` compare with the balance. `affordable_only` returns `no_affordable_route` if the cheapest way is too expensive.
+* `simulate` tries the purchase and returns its events as `benefits`, or `blocked` and `blocked_step`. A guest hears of its ranks and of numbers that it may read, not of hidden ones.
+* `budget` limits the search to 4,096 candidates by default and 16,384 at most, a few milliseconds and up to about 30. `search_budget` means that no answer was proven, not that there is none. Routes along single links need very few: a tree of 666 nodes never took more than 100. Many `requires` in one open field are what costs.
+
+### Payment by another service
+
+Open the track with `"payment":"external"`. A purchase then places an order and sends it through the Rules outbox, with `track`, `of`, `payer`, `order`, `currency` and `total`. The service answers with `progression_order`: `reserved` looks at the build again and returns `capture` or `release`, `captured` hands out the ranks or returns `compensate`, `refused` ends the order. Send the `delivery` along, then a late answer from before a restored save cannot mean another order.
+
+What a reset, a converted rank or a new edition pays back goes the same way, as a message with `refund` instead of `order`. Nobody here knows the balance, so a quote leaves out `affordable` and `balance_after`. Everything else that costs something (research, a rush, a fee above the refund) is refused with `external_payment`.
+
+## What a rank does
 
 ```json
-{"do":"progression_migrate","track":"craft","revision":2,"catalog_version":2,
- "renames":{"clay":"ore","pot":"mold","kiln":"forge"},
- "nodes":{"ore":{"entry":true,"price":2},"mold":{"from":["ore"],"cap":2,"price":40},"forge":{"entry":true}}}
+{"power":{"entry":true,"price":10,"cap":3,
+  "gives":[{"attribute":"attack","amount":5}],
+  "on_gain":[{"do":"rule_change","key":"power","amount":{"per_rank":10}}],
+  "on_lose":[{"do":"rule_change","key":"power","amount":{"per_rank":-10}}]}}
 ```
 
-Supply the entire new node catalog and a one-to-one map of changed IDs. The host compiles the new definitions with the same checks as opening a track. Unchanged node names map to themselves. Purchases, grant references and research jobs move together. Historical prices, receipt IDs and pending claims stay fixed. The old build remains intact on an invalid link, removed or merged ID, downgrade, insufficient rank cap, exclusion conflict or stranded purchase. For other content, including IDs inside custom award actions, supply a project migration.
+* `gives` holds modifiers of the attributes of the track's owner, for as long as the rank counts. Temporary ranks give them too. They need the Attributes module and no counterpart. `op` and `layer` are those of `attribute_modify`. A character that comes back after a respawn gets them again. An attribute that it does not hold is reported with `rank_gives_nothing`. While the character waits for a missing attribute set, everything else goes on and the modifiers follow with the set.
+* `on_gain` and `on_lose` run for every owned rank that comes or goes, for whatever reason: purchase, gift, reset, prestige, a new edition.
+* `on_buy` runs for a purchase alone and has no counterpart. It runs again when somebody returns a rank and buys it once more. A reward that shall come only once belongs to a level of a metric.
+* These steps act for the holder, whoever pays, gives or lets time pass. So a step without `owner` means the holder.
+* A guest decides, the author acts. Steps, prices and conditions of a definition may use facts that no player can see, also when a guest buys the rank. The guest only learns what was decided.
+* One plan runs at most 256 steps. A reset of a large build with steps for every rank can exceed that, `gives` never does.
+* In the three lists, `@track.rank`, `@track.node`, `@track.owner` and `@track.name` stand for the case, and `{"per_rank":10,"plus":5}` counts with the rank.
+* Chance in these steps is drawn once for each rank, and in each generation again. Whoever gives a rank back and buys it once more draws the same. So does a reward whose claim was refused, for example because a bag was full.
+* While such steps run, nobody can change the same track. A step that tries is refused with `track_busy`.
+
+## Gifts
 
 ```json
-{"do":"progression_prestige","track":"route","revision":2,"generation":0,
- "carry":["start"],"retire_paid":10}
+{"do":"progression_grant","track":"atlas","revision":1,"source":"book","node":"target","count":2,"at_cap":"convert"}
 ```
 
-Prestige advances the generation once. List the node IDs whose purchases and grant sources should survive. The example permanently retires purchases originally costing 10. Confirm that exact sum with `retire_paid`. It never goes into the wallet. Use a normal reset first for purchases that should be reimbursed. Protected purchases, unfinished research, deferred conversions or a lost prerequisite can block a retirement. Existing reserved refunds and lifetime knowledge survive. Inactive payment records and grant keys remain in the track, so a later retry cannot create another payment. The [upgrade and prestige tests](../Source/ExtendedSQLProgression/Private/ESGProgressionMigrationTests.cpp) reopen both outcomes.
+A source gives once. `until` makes it temporary: it counts for play, leaves the space for a purchase free and goes by itself. The name of a temporary source is free again afterwards. A permanent gift holds up what is bought behind it, like an entry.
 
-## Knowledge and collections
+| `at_cap` | When the node is full |
+| --- | --- |
+| `refuse` | Default. `rank_cap`. |
+| `convert`, `convert_all` | The newest purchases are paid back at their price, as many as needed or all. |
+| `wait` | The gift waits for a free rank. One that is larger than the cap is refused. |
+| `substitute` | The steps in `instead` run. |
 
-Use an empty node catalog for a standalone field guide. Existing `seed` entries become known silently. They count as entries without manufacturing sightings or awarding already crossed thresholds. Choose `entries`, `sightings` or `variants` as the unit. A variant is distinct within its entry.
+| `refund_policy` | When a conversion pays back |
+| --- | --- |
+| `pay` | Default. Pay now, or refuse if `wallet_cap` has no room. |
+| `reserve` | Convert now, collect later with `progression_refund`. |
+| `defer` | Keep the purchases and wait for room. `progression_retry_grant` tries again. A reset meanwhile ends it. |
+| `record_zero` | Take note of the source and give nothing. |
+
+`wallet_cap` is the most that a balance in the currency of the track may hold after a repayment. It counts for whoever gets the money back, also for somebody who paid before the track had its present payer.
+
+A gift that contradicts an exclusive choice is refused with `rank_conflict`. `progression_preview_grant` tells ranks, refund and price before and after, also `after_expiry`. `progression_revoke` takes a source back. `progression_rank` reads one node, with `source` also where a gift went.
+
+## Reset
+
+`progression_preview_reset` takes `remove`, a list of nodes or of `{"node":"target","count":1}` for the last ranks. It returns `net` after `reset_fee` per rank, whether the wallet can pay and hold it, and in `blocked` why a step of `on_lose` would refuse it. `progression_reset` repeats the list and the `net`. If several currencies or payers are involved, `nets` has all sums, such as `{"gold":80,"gem@guild":2}`, and is repeated as well.
+
+Only ranks that lose their support by this reset matter. By default they refuse it, and the refusal names them. `"stranded":"cascade"` removes them too, `keep` leaves them. A tree with `"when_stranded":"suspend"` lets such ranks rest: they stay owned and give nothing until they are connected again.
+
+## Experience
+
+```json
+{"do":"progression_open","track":"hero","nodes":{},"metrics":{
+  "xp":{"levels":[{"at":100,"actions":[{"do":"rule_change","key":"points","amount":1}]},{"at":250}],
+        "repeat":{"every":200,"actions":[{"do":"rule_change","key":"points","amount":1}]}}}}
+```
+
+```json
+{"do":"progression_add","track":"hero","revision":0,"metric":"xp","amount":120,"occurrence":"fight_7"}
+```
+
+The answer has `current`, `peak`, `total`, `level`, and `next_at` with `into` and `needed` for a bar. Every threshold that is crossed waits as a claim with its reward as it was then. `progression_claim` with `metric` and `at` runs it once.
+
+* `basis` compares thresholds with the `peak`, `current` or `total`. `start`, `cap` and `overflow` (`refuse` or `clamp`) bound it. A `spendable` metric can be paid out with `progression_spend`. In a season only the present window can pay, name its `season` to be sure.
+* Name each event with an `occurrence`. The last 1,024 of a metric are remembered, more or less, spread by their name. A producer that numbers its events sends `cursor` and `through` instead, and one number is remembered. A metric knows 64 producers. A new one takes the place of the one that has been silent longest.
+* A level with `"to":"each"` gives every member of the group an own claim. The list is taken at the moment of crossing, and whoever is on it keeps the reward, also after leaving. In rewards `@track.recipient` stands for who collects and `@track.at` for the threshold. Such steps act for the recipient, the ones of a common reward for the holder.
+* `repeat` makes one claim per lap. More than 64 laps at once, for example when an old save gets an endless ladder, are one claim with a `count`. It pays as many laps as fit into a plan. Claim it again while the answer has `left`.
+
+### Seasons
+
+`"season":{"id":"spring","ends_at":100,"late":"next"}` at opening gives the track one window at a time. Each event then carries `season`, `sequence` from 1 without a gap, and `occurred_at`. After the end, `progression_rollover` with the last sequence as `through` closes the window and starts the `next` one with fresh meters. Rewards of the old one can still be collected. Late events are refused, or count in the present window with `late:"next"`: those of the window that has just closed, and none that it has counted already. `progression_season` reads any window.
+
+### Prestige
+
+`progression_prestige` begins a new `generation`. `carry` lists nodes and `carry_metrics` metrics that stay. All other ranks go without a refund, so confirm their price with `retire_paid`. Experience that is not carried starts again, open claims keep waiting. A carried rank that loses its support refuses the change, unless the tree lets such ranks rest. Running research, open orders and waiting gifts must be settled first.
+
+## Research
+
+`progression_research` takes `source`, `node`, `cost` and `duration`. The node must be open for a purchase, or say `free`. When it is due, `progression_complete` gives the rank under the name of the source, with `at_cap` if the node was filled meanwhile. With `auto` it happens by itself, otherwise `research_ready` tells the host. `progression_pause`, `progression_resume` and `progression_rush` move the date. `progression_cancel` pays back, or nothing with `"cancel":"forfeit"`. Finished research can be cancelled only if its rank cannot be delivered any more.
+
+## Collections
 
 ```json
 {"do":"progression_open","track":"guide","nodes":{},"collections":{
- "fish":{"unit":"entries","seed":["carp"],"thresholds":[{"at":2,
- "actions":[{"do":"rule_change","key":"badges","amount":1}]}]}}}
+  "birds":{"entries":["crow","heron","owl"],"seed":["crow"],
+    "thresholds":[{"at":3,"actions":[{"do":"rule_change","key":"badges","amount":1}]}],
+    "sets":{"night":{"entries":["owl","crow"],"actions":[{"do":"rule_change","key":"lamps","amount":1}]}}}}}
 ```
+
+`progression_discover` adds an `entry` with an optional `variant`. `unit` counts `entries`, `sightings` or `variants`. `seed` is known from the start and rewards nothing. With `entries` the list is closed. A tree that declares collections knows only these, so a misspelled name is found. Without any, every name is a guide of its own. Claim with `collection` and `at` or `set`. `progression_knowledge` answers whether something is `known`.
+
+## A new edition of a tree
+
+Publish a higher version of a shared tree with `progression_tree`. Open tracks move when the world opens again, or at once with `progression_migrate`. A world may skip versions. So keep all former names in the list: `was` on a node, or `renames`, and `removed` for what is gone.
 
 ```json
-{"do":"progression_discover","track":"guide","revision":0,"collection":"fish",
- "entry":"trout","variant":"rare","occurrence":"catch_one"}
+{"do":"progression_tree","tree":"talents","version":2,"removed":{"mud":"refund"},
+ "nodes":{"root":{"entry":true},"might":{"from":["root"],"price":12,"was":["power","strength"]}}}
 ```
+
+For the tree of a single track send the new `nodes` with `progression_migrate`. Such a track joins a shared tree with `"tree":"talents"` instead, which is the way for saves of earlier releases, where every track had its own copy.
 
 ```json
-{"do":"progression_knowledge","track":"guide","collection":"fish","entry":"trout","variant":"rare"}
+{"do":"progression_migrate","track":"craft","revision":2,"catalog_version":2,
+ "renames":{"clay":"ore"},"removed":{"kiln":"refund"},
+ "nodes":{"ore":{"entry":true,"price":2},"pot":{"from":["ore"],"price":40}}}
 ```
 
-```json
-{"do":"progression_claim","track":"guide","revision":1,"collection":"fish","at":2}
-```
+* Ranks of a removed node are lost like any others: `on_lose` of the old edition runs, `rank_changed` reports them.
+* Renamed nodes keep ranks, gifts, research and prices paid. Two nodes cannot become one. Pages of a guide get new names with `entries:{"fish":{"old":"new"}}`, and two of them can.
+* A former name still works in every call and condition for this track, unless a new node has it now. So plans that other features have saved go on. Triggers that wait for an event about a talent or a page follow the new name, unless another tree or guide uses the old one too.
+* Terms that you do not send with `progression_migrate` stay as they were.
+* A node that somebody uses can only leave with `removed`: `refund` or `forfeit`. Unused nodes just leave.
+* `"over_cap":"refund"` pays back ranks above a smaller cap, `"stranded":"refund"` or `keep` decides about lost support. Without them the change is refused and names the node.
+* What a full wallet cannot take waits as a refund with the name `edition_2`. The event is `refund_deferred`, the view lists it and `progression_refund` pays it.
+* New thresholds below what the holder has reached become claims.
+* A shared tree that does not fit a holder leaves that holder on the old edition. `rule_open` reports it.
 
-An occurrence ID is mandatory for configured collections. A second sighting with a different occurrence updates sightings without duplicating the entry. Inventory loss and grant expiry leave knowledge intact. `known` reports the entry or variant. `awards` maps crossed thresholds to paid flags. The claim binds to the stored actions and owner. Failed delivery preserves the pending award. A repeated request uses its original receipt.
+`progression_reprice` changes the price of one node. Past payments keep their price, and the game can go on sending the tree with the price that its author wrote. `progression_rename` gives the tracks of one name another one, for all holders, and saved plans of every feature follow. A currency that gets a new name with [`rule_rename`](HostWork.md) is followed in trees, payments and refunds.
 
-## Close a season without losing a prize
+## Who holds, pays and sees
 
-A track can have one active earning window. The host sets the inclusive end in world milliseconds and chooses the `reject` policy for work arriving after closure. Lifetime collections, purchased ranks and knowledge are independent of the meters. Here the track opens at time 0.
+`of` names the holder, otherwise it is the issuer. The holder may be a character, a guild or a shop. One holder has one track of a name. The `player` behind it and the members of `group` act for it. A guild that exists when its track is opened needs no `group`. A group that somebody founds later under the name of a holder has no rights. `spenders` limits spending to roles of the group. `payer` is whose balance is used. `progression_assign` changes these. A guest can never open, change or give anything beyond what the plan of the host allows.
 
-```json
-{"do":"progression_open","track":"cup","nodes":{},"season":{"id":"spring","ends_at":100,"late":"reject"},
- "metrics":{"score":[{"at":2,"actions":[{"do":"rule_change","key":"prizes","amount":1}]}]}}
-```
+`progression_close` ends a track and frees its rows. Open claims must be collected or given up with `forfeit`. If the service captures an order after that, the answer is `compensate`.
 
-The host assigns contiguous sequence numbers to the qualifying events of this track, starting at 1 for each new season. Route by the event time. An event at time 100 belongs to spring. It can still be delivered at time 101 before the close. Use a stable occurrence ID per metric. A future time, gap, duplicate occurrence or event outside the window fails without advancing the cursor.
+## Views
 
-```json
-{"do":"progression_add","track":"cup","revision":0,"metric":"score","amount":2,
- "season":"spring","sequence":1,"occurred_at":100,"occurrence":"match"}
-```
+| Question | Content |
+| --- | --- |
+| `progression_view` (`track`, `of`, `nodes`) | For the holder and its members: every node with `rank`, `cap`, `price`, `state` `open`, `locked` or `full` and `why`, meters with their claims, research, refunds. For others with `"visible":"all"` on the track: the ranks alone. |
+| `progression_guide_view` (`track`, `of`, `collection`) | The own field guide with sightings, variants and claims. |
 
-After the deadline, seal the source stream first. Supply the last qualifying sequence as `through`, including 0 for an empty window. The plugin compares this host-supplied boundary with its durable cursor. Only the source can establish that no events are missing from the tail. A mismatch keeps the old window open. Retry with a new request ID after draining the gap.
+`why` is `excluded`, `gate`, `link` or `condition`. Secret nodes and rewards are left out without a word. An open view is looked at again after commits, so ask for the `nodes` on the screen when a tree has hundreds of them. Name the view in the intent to buy, see [Guest views](GuestViews.md).
 
-```json
-{"do":"progression_rollover","track":"cup","revision":1,"season":"spring","through":1,
- "next":{"id":"summer","ends_at":200,"late":"reject"}}
-```
+## Travel to another world
 
-Summer starts at 101 with fresh meters. Spring stays readable by its owner. The frozen threshold actions can still be collected. Use the current track revision even for an earlier award.
+A tree with `"travels":true` belongs to the character. When the project uses [declared travel](Transfer.md#declare-what-travels), its tracks go along: ranks, gifts, research, claims, experience, discoveries and refunds. Declare the currency with `travels` as well, it is a fact like any other.
 
-```json
-{"do":"progression_season","track":"cup","season":"spring","metric":"score"}
-```
+* At home the track waits. Every change is refused with `track_away`, and its deadlines stand still: if the journey is called off, they are later by that time. Abroad they go on.
+* Abroad the ranks give their attributes. Steps of `on_gain` do not run again. What they changed comes along only if it travels itself.
+* A world that does not know the tree, or an older edition of it, leaves the track in the luggage. Home refuses a return in an edition that it does not have yet, `newer_edition`, so install the update first.
+* A temporary rank from the visited world stays there. One that came along goes on with the time that is left.
+* Experience that belongs to a season counts at home for the window in which the character left.
+* Payments keep their currency and payer. What the visited world cannot pay back waits for the way home.
+* The export removes the visitor's copy. An open payment must be settled before, `pending_order`.
+* A track with a `currency` of its own, or with payment by another service, stays at home. Abroad the fee and the wallet limit of the tree apply.
+* No steps travel. An open claim pays what the visited world says about this threshold, and one that is unknown there waits for the way home. Refunds count only in the currencies of the tree. So a changed save can make a character stronger, but it cannot run anything in the world of somebody else.
 
-```json
-{"do":"progression_claim","track":"cup","season":"spring","revision":2,"metric":"score","at":2}
-```
+Without declared travel, `progression_export` returns what a holder owns and `progression_import` installs it once per `transfer`: into an empty track, or with `replace` instead of what is there. Rewards never run again, `quiet` leaves out `on_gain` and `on_lose` too. A save that knows only sums sends `{"ranks":{"a":{"bought":[{"n":2,"paid":204}]}},"meters":{"xp":{"current":40}}}`. Such a group of ranks can only be reset as a whole, and thresholds below the experience count as paid.
 
-[SeasonRollover](../Source/ExtendedSQLProgression/Private/ESGProgressionSeasonTests.cpp) exercises a missing event, an inclusive cutoff, delivery failure after a first grant, replay across two reopens and a second prize. The host controls stream ingestion and rollover. A resolver may authorize a read or claim for the owner. Each archived season retains its meters and occurrence keys, so size the track for the intended retention interval.
+## Saves and time
 
-## Verification
+* Temporary gifts and research are settled by the alarm that every feature shares, see [Scheduling](Scheduling.md).
+* Nothing grows with the age of a world. Settled purchases, gifts and jobs leave, the last 8 resets and conversions stay readable. `rule_prune` removes the names of ended gifts and closed seasons without claims. After that such a name counts as new.
+* Worlds of the first layout are converted when they open. A track of that time can still fill guides that its tree does not declare. A small track needs about five rows of the 8,192 of a scope.
 
-Run `UnrealExtendedSQLGameplay.Progression`. Durable cases exercise a competing purchase, changed prices, tiered refunds, a reciprocal ring after respec, expiration between quote and purchase, immediate and deferred conversions, a reset before retry, seeded knowledge and blocked collection claims.
+## Decisions for your project
 
-`ImportedRoutes` compares a private catalog supplied to the native test host with `-ESGProgressionFixture=<absolute JSON path>`. Without a fixture it reports a skip. The fixture contains normalized `nodes`, a granted node ID in `grant` and an array of `cases`. Each case supplies an earlier paid `offset`, an aggregate `total` and an `answers` map for every other destination with expected `cost` and ordered `path`. Keep shipped assets and private source catalogs outside this test. Use stable normalized node IDs to define tie order.
+* Does a reset return everything? `reset_fee`, `protected` and `sustain` decide.
+* May a gift be converted, and where does its refund go when the wallet is full?
+* Do ranks without support stay, rest or go?
+* What does a prestige carry? What is not listed starts again.
+* How long do you keep the names of ended gifts? Prune later than any source could send its gift again.
+* Which trees belong to the character and travel, and which to the world?
 
-The built-in payment provider is a single Rules balance. External wallets, multi-currency settlements, multi-issuer consent, external event stream sealing and arbitrary catalog transformations require project integration.
+## Tests
+
+Run `UnrealExtendedSQLGameplay.Progression` and `UnrealExtendedSQLGameplay.Played.progression`. The first compares the route search with every possible order of purchases, takes a character to another world and back, plays a world of the first layout and an old world with thousands of events. The second plays the scenario files in `Tests/Scenarios/progression`, each of them an example of one rule above. With `-ESGProgressionFixture=<file>` the test `ImportedRoutes` compares all routes of your own tree with an independent list: `nodes`, a granted node in `grant` and `cases`, each with a paid `offset`, a `total` and `answers` with `cost` and `path`.

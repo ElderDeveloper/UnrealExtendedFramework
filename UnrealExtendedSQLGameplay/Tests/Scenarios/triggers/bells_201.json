@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "bells", "event": "bell_rung", "revision": 0, "holder": "scope", "count": 3, "distinct": "bell", "within": 15000, "repeat": "always", "actions": [{"do": "rule_change", "owner": "shrine", "key": "open", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 0, "do": [{"do": "rule_emit", "event": "bell_rung", "bell": "a"}], "expect": "ok"},
+    {"as": "bo", "at": 5000, "do": [{"do": "rule_emit", "event": "bell_rung", "bell": "b"}], "expect": "ok"},
+    {"as": "ada", "at": 10000, "do": [{"do": "rule_emit", "event": "bell_rung", "bell": "a"}], "expect": "ok"},
+    {"as": "bo", "at": 20100, "do": [{"do": "rule_emit", "event": "bell_rung", "bell": "c"}], "expect": "ok"},
+    {"as": "alarm", "at": 20100, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "open", "is": 0, "owner": "shrine"}, "expect": "true"},
+    {"plan": {"do": "rule_trigger_read", "trigger": "bells", "holder": "scope"}, "expect": "ok", "out": {"value": 0, "count": 2, "need": 3, "until": 25000}},
+    {"plan": {"do": "rule_alarm"}, "expect": "ok", "out": {"value": 25001}},
+    {"as": "alarm", "at": 25001, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 25001, "plan": {"do": "rule_trigger_read", "trigger": "bells", "holder": "scope"}, "expect": "ok", "out": {"count": 1, "until": 35100}},
+    {"as": "alarm", "at": 35101, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 35101, "plan": {"do": "rule_trigger_read", "trigger": "bells", "holder": "scope"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "rule_alarm"}, "expect": "ok", "out": {"held": 0}}
+  ]
+}

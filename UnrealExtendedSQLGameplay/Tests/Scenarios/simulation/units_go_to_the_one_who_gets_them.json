@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "boss", "at": 0, "plan": {"do": [{"do": "simulation_production", "resource": "tray", "action": "open", "unit": "part", "owner": "boss"}, {"do": "simulation_production", "resource": "tray", "action": "append", "operation": "made", "amount": 9}]}, "expect": "ok"},
+    {"as": "boss", "at": 1, "plan": {"do": "simulation_production", "resource": "tray", "action": "withdraw", "operation": "o1", "applied": 0, "through": 1, "amount": 4, "recipient": "ada", "actions": [{"do": "rule_change", "key": "parts", "amount": "@amount"}]}, "expect": "ok", "out": {"delivered": 4}},
+    {"plan": {"do": "rule_read", "owner": "ada", "key": "parts"}, "expect": "ok", "out": {"value": 4}},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "parts"}, "expect": "ok", "out": {"value": 0}},
+    {"as": "boss", "at": 2, "plan": {"do": "simulation_production", "resource": "tray", "action": "withdraw", "operation": "o2", "applied": 1, "through": 1, "amount": 3, "recipient": "ada", "space": true}, "expect": "ok"},
+    {"as": "boss", "at": 3, "plan": {"do": "simulation_credit", "recipient": "ada", "unit": "part", "expect": 3, "actions": [{"do": "rule_change", "key": "parts", "amount": "@amount"}]}, "expect": "ok", "out": {"amount": 3, "value": 0}},
+    {"plan": {"do": "rule_read", "owner": "ada", "key": "parts"}, "expect": "ok", "out": {"value": 7}}
+  ]
+}

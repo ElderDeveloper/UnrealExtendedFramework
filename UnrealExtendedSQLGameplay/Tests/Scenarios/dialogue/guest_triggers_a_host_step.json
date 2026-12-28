@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "anyone", "options": ["a"]}, "a": {"type": "option", "button": "go", "next": "t"}, "t": {"type": "step", "actions": [{"do": "dialogue_say_line", "occurrence": "cheer_1", "listener": "alice", "text": "crowd_cheers"}, {"do": "rule_permission", "permit": "gate", "member": "bo", "verb": "enter", "target": "vault", "version": 1, "revision": 0, "until": 100, "allow": true}, {"do": "quest_start", "run": "r1", "quest_id": "escort", "owner": "alice", "steps": [{"quest_step_id": "go", "event": "arrived"}]}, {"do": "rule_fact", "key": "met", "value": 1, "owner": "alice"}], "next": "x"}, "x": {"type": "end", "outcome": "done"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a", "service_revision": 0}, "expect": "ok", "out": {"outcome": "done"}, "guest": true},
+    {"plan": {"do": "rule_read", "key": "met"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {"cheer_1": {"text": "crowd_cheers"}}}}
+  ]
+}

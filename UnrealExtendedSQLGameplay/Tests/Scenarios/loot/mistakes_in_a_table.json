@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"two_due","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"weight":1,"help_after":3},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"weight":1,"help_after":3}],"picks":1},"expect":"too_many_guarantees"},
+  {"plan":{"do":"loot_define","table":"cap","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"mandatory":true,"value":10}],"most_value":5},"expect":"impossible_guarantee"},
+  {"plan":{"do":"loot_define","table":"window","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"quality_min":3,"quality_max":4}],"qualities":{"1":1}},"expect":"invalid_quality"},
+  {"plan":{"do":"loot_define","table":"ghost","entries":[{"id":"a","actions":[{"do":"no_such_action"}],"chance":1}]},"expect":"missing_provider"},
+  {"plan":{"do":"loot_define","table":"typo","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"most_time":1}]},"expect":"unknown_field"},
+  {"plan":{"do":"loot_define","table":"typo","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amuont":1}],"chance":1}]},"expect":"unknown_argument_amuont"},
+  {"plan":{"do":"loot_define","table":"lost","entries":[{"id":"a","chance":1,"table":"nowhere"}]},"expect":"*"},
+  {"plan":{"do":"loot_check","tables":{"typo":{"entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"most_time":1}]}}},"expect":"ok","out":{"value":false,"problems":[{"path":"typo.entries.a.most_time","reason":"unknown_field"}]}}
+]}

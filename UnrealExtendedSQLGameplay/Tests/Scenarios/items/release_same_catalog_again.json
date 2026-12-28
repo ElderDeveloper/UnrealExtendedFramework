@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore"}, {"do": "item_define", "item": "bar"}, {"do": "item_container_define", "kind": "pouch", "revision": 0, "slots": 6}, {"do": "item_recipe", "recipe": "smelt", "revision": 0, "route": "forge", "lane": "fire", "duration": 10, "price": [{"item": "ore"}], "output": {"item": "bar"}}]}, "expect": "ok"},
+  {"plan": {"do": [{"do": "item_define", "item": "ore"}, {"do": "item_define", "item": "bar"}, {"do": "item_container_define", "kind": "pouch", "revision": 0, "slots": 6}, {"do": "item_recipe", "recipe": "smelt", "revision": 0, "route": "forge", "lane": "fire", "duration": 10, "price": [{"item": "ore"}], "output": {"item": "bar"}}]}, "expect": "ok"},
+  {"plan": {"do": "item_container_define", "kind": "pouch", "revision": 0, "slots": 7}, "expect": "stale_container"},
+  {"out": {"revision": 2}, "plan": {"do": "item_container_define", "kind": "pouch", "revision": 1, "slots": 7}, "expect": "ok"},
+  {"out": {"revision": 2}, "plan": {"do": "item_container_define", "kind": "pouch", "revision": 0, "slots": 7}, "expect": "ok"},
+  {"plan": {"do": "item_recipe", "recipe": "smelt", "revision": 0, "route": "forge", "lane": "fire", "duration": 20, "price": [{"item": "ore"}], "output": {"item": "bar"}}, "expect": "stale_recipe"},
+  {"out": {"revision": 2}, "plan": {"do": "item_recipe", "recipe": "smelt", "revision": 1, "route": "forge", "lane": "fire", "duration": 20, "price": [{"item": "ore"}], "output": {"item": "bar"}}, "expect": "ok"}
+ ]
+}

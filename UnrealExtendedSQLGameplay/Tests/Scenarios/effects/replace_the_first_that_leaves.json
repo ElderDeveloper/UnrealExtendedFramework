@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"bleed","seconds":10,"stacking":{"max":2,"numbers":"each","time":"each","full":"replace"},"while_active":[{"attribute":"speed","amount":{"level":1}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"bleed","level":1},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"bleed","level":10},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"remaining":60000},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"bleed","level":100},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":101}}
+]}

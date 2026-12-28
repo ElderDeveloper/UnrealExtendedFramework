@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "a": {"type": "option", "button": "go", "next": "t"}, "w": {"type": "option", "button": "walk", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "medal", "amount": 1}], "next": "done"}, "done": {"type": "end", "outcome": "done"}, "x": {"type": "end"}, "m": {"type": "line", "text": "menu", "decides": "vote", "options": ["a", "w"]}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_leave", "session": "s", "membership": "b"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "medal", "owner": "bo"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "key": "medal", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

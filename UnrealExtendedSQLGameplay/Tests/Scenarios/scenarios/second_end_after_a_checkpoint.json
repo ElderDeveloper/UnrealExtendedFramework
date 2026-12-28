@@ -1,0 +1,22 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "alice", "plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}, {"id": "lost", "on": "failure", "end": "failure"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "scenario_checkpoint", "run": "run"}, {"do": "scenario_open_round", "run": "run", "round": "bet", "asset": "gold", "cutoff": 9000000}]}, "expect": "ok"},
+    {"at": 1, "as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "a", "attempt": 1, "cause": 1, "success": false}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 2001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 6001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 14001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 30001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 62001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 126001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 254001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 510001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 1022001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"as": "host", "plan": {"do": "scenario_checkpoint", "run": "run", "resume": true, "number": 1}, "expect": "ok", "out": {"forks": {"p": {"state": "open"}}}},
+    {"as": "host", "plan": {"do": [{"do": "scenario_void_round", "run": "run", "epoch": 2, "round": "bet"}, {"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "a", "attempt": 1, "cause": 2, "success": true, "epoch": 2}]}, "expect": "ok"},
+    {"at": 1022002, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"state": "closed", "success": true}}
+  ]
+}

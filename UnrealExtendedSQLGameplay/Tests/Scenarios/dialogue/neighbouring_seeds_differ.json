@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "t0", "membership": "m0", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 0}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t1", "membership": "m1", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t2", "membership": "m2", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 2}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t3", "membership": "m3", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 3}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t4", "membership": "m4", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 4}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t5", "membership": "m5", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 5}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t6", "membership": "m6", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 6}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t7", "membership": "m7", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 7}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t8", "membership": "m8", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 8}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t9", "membership": "m9", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 9}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t10", "membership": "m10", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 10}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t11", "membership": "m11", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n"}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 11}, "expect": "ok"},
+    {"plan": {"do": "rule_count", "event": "dialogue_rolled", "filter": {"die": 5}}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "rule_count", "event": "dialogue_rolled", "filter": {"die": 6}}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_count", "event": "dialogue_rolled", "filter": {"die": 7}}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "rule_count", "event": "dialogue_rolled", "filter": {"die": 8}}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

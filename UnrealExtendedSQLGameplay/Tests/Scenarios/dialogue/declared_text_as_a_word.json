@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_fact_define", "key": "title", "revision": 0, "type": "text", "default": "stranger"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "words": {"t": {"key": "title"}}, "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"words": {"t": "stranger"}}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "rule_word", "owner": "alice", "key": "title", "value": "captain of the ship"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "words": {"t": {"key": "title"}}, "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"words": {"t": "captain of the ship"}}}
+  ]
+}

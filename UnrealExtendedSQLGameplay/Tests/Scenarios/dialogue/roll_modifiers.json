@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "charm", "value": 3}, {"do": "rule_fact", "key": "hard", "value": 12, "owner": "gate"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "local", "membership": "a", "nodes": {"start": {"type": "start", "next": "r", "inputs": {"charm": "integer"}}, "r": {"type": "roll", "yes": "y", "no": "n", "bonus": {"local": "charm"}, "threshold": 12}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "args": {"charm": 3}, "seed": 3}, "expect": "ok", "out": {"outcome": "won"}},
+    {"plan": {"do": "dialogue_start", "session": "fact", "membership": "b", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n", "bonus": {"key": "charm"}, "threshold": {"key": "hard", "owner": "gate"}}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 3}, "expect": "ok", "out": {"outcome": "won"}},
+    {"plan": {"do": "dialogue_start", "session": "less", "membership": "c", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n", "bonus": {"key": "charm"}, "threshold": {"key": "hard", "owner": "gate"}}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 1}, "expect": "ok", "out": {"outcome": "lost"}},
+    {"plan": {"do": "dialogue_start", "session": "ask", "membership": "d", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "yes": "y", "no": "n", "bonus": {"ask": "rule_read", "key": "charm", "times": 2, "plus": 1}, "threshold": 16}, "y": {"type": "end", "outcome": "won"}, "n": {"type": "end", "outcome": "lost"}}, "seed": 3}, "expect": "ok", "out": {"outcome": "won"}},
+    {"plan": {"do": "rule_count", "event": "dialogue_rolled", "filter": {"bonus": 7, "die": 9}}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

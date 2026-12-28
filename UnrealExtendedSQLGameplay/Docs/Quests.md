@@ -1,167 +1,510 @@
-# Quests · runtime contract 3
+# Quests · runtime contract 4
 
-Enable `quests` with `rules`. Accept an authored contract with `quest_start`. A distinct `run` identifies each attempt at a quest. The owner defaults to the authenticated issuer. Existing active or ready runs prevent a second admission for the same quest and owner. The previous run's `repeats` setting allows `always`, `after_failure` or no repeat.
+A quest is a list of steps that events, conditions and time complete, with rewards for those who did it. Enable `quests` with `rules`. Accepting a quest makes a **run** with a name of its own. The run keeps everything that decides it: its steps, terms, people and rewards. A definition that changes later changes no run by itself. Every operation on this page also has a [typed node](TypedSteps.md) for Blueprint and C++.
+
+* [Deliver three crates](#deliver-three-crates) · [Quests go on by themselves](#quests-go-on-by-themselves) · [Steps](#steps) · [Counting](#counting) · [Conditions and amounts](#conditions-and-amounts) · [Time](#time)
+* [Accept a quest](#accept-a-quest) · [People](#people) · [Rewards](#rewards) · [Failure](#failure) · [Definitions and new versions](#definitions-and-new-versions) · [Quests that go along](#quests-that-go-along)
+* [What a player sees](#what-a-player-sees) · [What the host can do](#what-the-host-can-do) · [Saves and limits](#saves-and-limits) · [Events](#events) · [Coming from an earlier version](#coming-from-an-earlier-version) · [Tests](#tests)
 
 ## Deliver three crates
 
-Send the following objects as distinct host requests with different request IDs. The delivery must commit before the advance can see it.
+The host sends these plans one after the other. The world must have an [alarm](HostWork.md#one-call-for-a-running-world).
 
 ```json
-{"do":"quest_start","run":"order","quest_id":"depot",
- "steps":[{"quest_step_id":"crates","event":"delivered","subject":"north","filter":{"intact":true},
- "also":[{"event":"rail","subject":"north","filter":{"intact":true}}],
- "contributors":"members_at_event","counts":"amounts","target":3,"poi":"north_depot",
- "rewards":[{"reward_id":"badge","allocation":"credited","actions":[
- {"do":"rule_change","key":"badges","owner":"$recipient","amount":1}]}]}]}
+{"do":"quest_start","run":"order_1","quest_id":"depot_order","owner":"ada",
+ "steps":[{"quest_step_id":"crates","event":"delivered","subject":"north","filter":{"intact":true},"counts":"amounts","target":3,"poi":"north_depot"}],
+ "rewards":[{"reward_id":"pay","automatic":true,"actions":[{"do":"rule_change","owner":"$recipient","key":"gold","amount":50}]}]}
 ```
 
 ```json
-{"do":"rule_emit","event":"rail","subject":"north","amount":3,"member":true,"intact":true}
+{"do":"rule_emit","event":"delivered","subject":"north","amount":3,"intact":true,"actor":"bo"}
 ```
+
+That is all. The alarm sees the delivery, ends the quest and pays Ada. Without `automatic` the reward waits until Ada asks for it:
 
 ```json
-{"do":"quest_advance","run":"order","limit":32}
+{"do":"quest_claim","run":"order_1","reward_id":"pay"}
 ```
+
+Use the same request key again after a lost answer, and a new key to try again after a refusal.
+
+## Quests go on by themselves
+
+`quest_settle` does everything that is due: it reads the new events once for all runs, touches only the runs that wait for one of them, settles deadlines, holds and conditions, pays automatic rewards, takes penalties and starts the quests that begin with an event. The alarm calls it. Without an alarm send it yourself after your commits.
 
 ```json
-{"do":"quest_claim","run":"order","reward_id":"badge"}
+{"do":"quest_settle","limit":16}
 ```
 
-The producing host supplies the inspection flag, membership at event time and actor. The decisive contributor can claim even after leaving. A failed payment rolls back the claim marker and all grants. Use the same request key after a lost reply. Use a new key to retry a confirmed refusal.
+`limit` counts runs and payments, 128 at most. The answer says `more` when something is left. An event that no quest waits for writes nothing.
 
-## Admission and changes
+Every run is settled on its own. If one cannot go on, only this one is put aside. It gets a `held` reason and the event `quest_held`, all others continue, and it never holds back the event log. See [what the host can do](#what-the-host-can-do).
 
-The host pins the run's scope, owner, issuer, source, opening sequence, definition version, role bindings, admission time and triggering event. `start_when` accepts a Rules condition. Put checked admission fees in `on_start`. The admission and every action commit together. A second board acceptance rechecks the admission slot before any further payment.
+`quest_advance` with `run` does the same for a single run and answers with its state. Use it in tests, or when a dialogue needs the result at once.
 
-- A shared `exclusion` ID blocks other active or ready contracts for that owner in the same slot. A positive `most_runs` caps total admissions. Use `rest` for milliseconds after completion and `period` for a fixed admission window in world milliseconds measured from zero. Failed attempts also apply `rest` unless the accepted offer pinned a separate nonnegative `failure_rest`. Set it to zero to permit immediate retries when the repeat, period, slot and outstanding payment rules allow one.
-- Manual acceptance skips events through the latest committed sequence unless `after` selects an earlier boundary. With `begins`, the host searches from the prior run's inspected boundary by default. Event sequence takes precedence over pattern order. The same triggering event cannot open a second run of that contract. `quest_view` reports the owner's `opening` and zero-based `trigger_index`.
-- To mix historical and new goals, set `"since_admission":true` on individual event steps. These ignore all evidence committed at or before the original admission watermark, including records after a retroactive trigger. A prerequisite or retry can move the start later. Recount uses the later boundary, so trimming an irrelevant historical prefix cannot prevent repair. The setting is part of the evidence definition. Changing it on upgrade requires an explicit attempt restart.
-- Start at revision 1. Read `quest_view` to obtain the revision for a later command. `quest_change` and `quest_recount` require it. Other run mutations enforce it when supplied. A successful mutation increments the revision. Receipt replay returns the original result.
-- Bind up to 64 stable IDs in `roles`. A step can filter events using `actor_role` or `subject_role`. A step's `run_key` and `attempt_key` name event fields that must equal this run ID and current attempt respectively. A missing field fails the test.
-- For a single event, use `participants_key` to name the event's nonempty array of up to 64 distinct IDs. An optional `eligible_key` names a separate array containing a subset of those IDs. It may be empty. Missing, duplicate, invalid or foreign entries invalidate that observation. An event step with these fields uses a target of one and cannot also complete through a timer, measurement, hand-in or state condition. An upgrade changing either field must restart the attempt.
-- Use step rewards with allocation `participants` for everyone present, including spectators, or `eligible` for the eligible subset. The trusted event producer must validate both lists when the event occurs. Only the pinned lists can earn those rewards, even after a later roster change or revival. Each claim pays once. The host decides whether to represent temporary offers using a transient action or a durable grant. Audience selection alone does not enforce expiry.
-- The owner can use `quest_change` to replace only those roles declared in `replaceable`. Catch up through all committed events first. A replacement affects later records and leaves earlier evidence attached to its previous identity. Up to 128 role changes can be retained per run. Set `allow_roster_change` to allow changes to `members` for future awards and visibility.
-
-```json
-{"do":"quest_start","run":"route","quest_id":"freight","share":true,"members":["ada","bo"],
- "roles":{"captain":"ada"},"replaceable":["captain"],"steps":[
- {"quest_step_id":"dock","event":"cargo","target":3,"actor_role":"captain",
-  "show_role":"captain","fallback_poi":"harbor"}]}
-```
-
-Advancing once with no further activity consumes the committed start record. Then the owner can submit this change.
-
-```json
-{"do":"quest_change","run":"route","revision":2,"roles":{"captain":"bo"}}
-```
-
-## Evidence and transitions
-
-- Set `reuse` to `fresh` (default) to reject an explicit cursor before a prior run's inspected boundary. Select `lifetime` to replay from the beginning or an explicit `after` if retained. Select `cycle` with a distinct host-provided `cycle` ID per period to enforce once per cycle and fresh evidence. The opening boundary and high sequence are pinned. `backfilling` marks active readers that have yet to process that initial page range. A trimmed boundary is refused at admission.
-- Each page advances the cursor with progress and awards. A missing event returns `history_unavailable`. Rules keeps at least the latest 512 events. Active readers pin earlier unread records. If the backlog would exceed 4,096 events, the producer receives a nonterminal `reader_behind` result. Advance lagging runs before retrying. Size the SQL scope for the actual event payloads.
-- The owner can submit `{"do":"quest_recount","run":"route","revision":3,"limit":32}` to reconstruct open event attempts through the previously published cursor. Read at most 128 rows per request. While `recount_cursor` is present, continue with the new revision or send `cancel` set to true. Reopening preserves the draft, locked high sequence and retained evidence. The last page replaces open counts, prefixes, distinct keys and contributions together. A previously unseen terminal decision fails with `evidence_conflict`. Already earned claims stay intact. Run `quest_advance` afterward for events that arrived during the recount.
-- The main filter and each `also` alternative match once per step and event. Filters support typed equality, `min`, `max`, `prefix`, `in` and `exclude`. A missing field always fails. Use `counts` of `events`, `amounts`, `sum`, `different` or `in_order`. The last three use `count_key`. In-order steps take a `sequence` of up to 64 IDs and `if_wrong` of `ignore`, `fail`, `restart` or `overlap`.
-- A graph has at most 64 steps. `needs` specifies prerequisites, `needs_count` their threshold. Resolve `closes` in ascending `priority` order with step ID breaking ties. The default priority is the one-based array position. Children start after their parent event. `optional` steps can pay independently and `needs_steps` controls required completions. Impossible required thresholds fail the run. `per_actor` caps `events` or `amounts` credit for an attempt. Restarting clears count, distinct keys, contributions and the opening boundary.
-- `done_when` and `fail_when` accept Rules questions, evaluated on the live boundary after catching up. Failure takes priority for these checks. Use recorded events for transient crossings. Set `duration` in milliseconds for an open step. Use `when_over: "done"` for a hold, or `if_missed` of `skip`, `restart` or failure. Whole-run `deadline` is an absolute host millisecond. At that instant evidence still qualifies. The next advance beyond it resolves holds before failing the run.
-- For `ends: "claimed"` the owner submits `quest_turn_in` before collecting quest-level claims. Step claims remain independent. Enable `can_give_up` for `quest_give_up` while active. `quest_view` returns visible step progress for the owner and claim markers for the issuer. Hidden steps and reward commands stay private.
-
-## Live progress, hand-in and time
-
-Use `quest_status` for a run's status or `none`, `quest_step_count` for settled event credit and `quest_wait` for the current amount. Include `run`, the optional expected `scope` and a visible `quest_step_id` for a step question. A live amount can fall before settlement. A missing provider yields `known:false` without a value. To catch a short-lived crossing, filter its recorded event.
-
-```json
-{"do":"quest_start","run":"exchange","quest_id":"supply","steps":[
- {"quest_step_id":"ore","measure":{"key":"ore"},"target":3,
- "hand_in":[{"do":"rule_change","key":"ore","amount":-3},{"do":"rule_change","key":"tickets","amount":1}]}]}
-```
-
-```json
-{"do":"quest_hand_in","run":"exchange","quest_step_id":"ore","revision":1,"attempt":1}
-```
-
-The meter reads as the owner. Use a Rules fact as above or name `ask` as `item_count` or `attribute_amount` with the provider's arguments. The default fields are `value`, `count` and `amount` respectively. The hand-in rechecks the amount and conditions, runs the explicit debit and grants, and completes the step atomically. Omitting `hand_in` enables automatic completion on a successful advance. When a command reports `advance_required`, drain the backlog with `quest_advance` and refresh the revision. Each page is bounded by 256 rows and 8,192 pattern checks.
-
-Use `day_ms` and `first_invalid_day` for a fixed calendar measured from zero. The previous millisecond is the inclusive deadline. For a `personal` run the owner can send `quest_pause` and `quest_resume` with the current revision and run. These freeze clocks while retaining event credit. A timer callback can include `quest_step_id`, `attempt` and `due` on `quest_advance` to reject replaced or paused timers.
-
-## Changing an active graph
-
-On the host submit `quest_upgrade` as owner with the current `revision`, an increasing `version` and the full replacement `steps`. Use `step_map` and `reward_map` for old-to-new names, `remove` for retired steps and `restart` for attempts whose matching rules change. Adding a prerequisite suspends an open child with its credited prefix and remaining time intact. A relaxed target can settle immediately using the last contributor. A claim collision or renaming a scheduled entitlement refuses the change. Existing earnings keep their original payment terms.
-
-## Reward recipients
-
-The reward ID must be unique across all rewards on the run. The earning occurrence freezes the selected recipients and actions. Claiming requires the authenticated player to be one of those recipients or authorized collectors.
-
-| Allocation | Who can collect |
+| `status` | Meaning |
 | --- | --- |
-| `owner` (default) | The saved owner |
-| `credited` | The decisive actor. A timer, condition or event marked `actorless` requires an explicit `fallback` identity. |
-| `members` | Each member at earning time can collect once. |
-| `shared` | One member collects for the named `beneficiary`, defaulting to the owner. A failed delivery leaves the group claim open. |
-| `contributors` | Each actor reaching `minimum` positive credited units across the current attempts, default 1. |
+| `active` | It is being played. |
+| `ready` | All steps are done and `ends` is `claimed`. It waits for `quest_turn_in`. |
+| `done`, `failed`, `retired` | It is over. `reason` says why it failed or was retired, `blocking` names the steps that were missing. |
 
-Actions can reference `$recipient` and `$collector` as direct field values. An integer `split` on a contributor award distributes units proportionally using largest remainders with actor ID breaking ties. Each action can use `$share` as its amount. Both total weight and split must fit positive signed 32-bit integers. Separate objectives with incompatible units into different runs. Overlapping objectives each add their own credit.
+`revision` rises when something about the run changed, never by looking. Commands take the revision that the player saw and answer `stale_quest` if there is a newer one. `quest_change`, `quest_choose_reward`, `quest_hand_in`, `quest_pause`, `quest_resume`, `quest_recount` and `quest_upgrade` always need it.
+
+## Steps
+
+A step needs an `event`, a `measure`, a `done_when`, or a `duration` with `when_over` `done`.
+
+| Field | Meaning |
+| --- | --- |
+| `quest_step_id` | The name inside this quest. |
+| `event`, `subject`, `filter`, `also` | Which events count, see [counting](#counting). |
+| `counts`, `target` | How they count and how much is needed, 1 by default. |
+| `needs`, `needs_count` | Steps that come before, and how many of them are enough. |
+| `closes` | Steps that end when this one is done. Of two that close each other the player takes one way. |
+| `replaces` | This step stands in for another one, see below. |
+| `optional` | The quest does not wait for it. Its own rewards count. |
+| `priority` | The order in which steps are settled in the same moment, by default their place in the list. |
+| `done_when`, `fail_when`, `measure`, `hand_in` | [Conditions and amounts](#conditions-and-amounts). |
+| `duration`, `when_over`, `if_missed` | [Time](#time). |
+| `rewards` | Rewards for this step alone. |
+| `poi`, `fallback_poi`, `show_role` | Where the marker points to. |
+| `hidden`, `quiet` | `hidden` is never shown, `quiet` only without a line in the journal. |
+| `data` | Anything for your screens, up to 4,096 characters. |
+
+A step opens when the steps before it are done and counts events from then on. `needs_steps` in the quest says how many steps that are not optional are enough. All of them are needed when it is left out.
+
+A quest that nobody could finish is refused as `impossible_quest` when it is defined or accepted. If the way is lost while it is played, the quest fails with the reason `impossible`.
+
+**Another way.** A step with `replaces` opens when the other step fails or is lost, and everything that needs the other step accepts this one instead. It does not open when the player decided against the other step through `closes`.
 
 ```json
-{"reward_id":"wages","allocation":"contributors","split":10,
- "actions":[{"do":"rule_change","owner":"$recipient","key":"gold","amount":"$share"}]}
+{"do":"quest_start","run":"trail","quest_id":"trail","steps":[
+ {"quest_step_id":"guide","event":"talked","subject":"ranger","fail_when":{"ask":"rule_read","owner":"ranger","key":"dead","is":1}},
+ {"quest_step_id":"map","event":"read_map","replaces":"guide","poi":"library"},
+ {"quest_step_id":"mine","event":"entered","subject":"mine","needs":["guide"]}]}
 ```
 
-Use `quest_rewards` with `run` to inspect personal pending count, choices, payment markers and receipts. Replace a reward's `actions` with `choices` for a binding choice. Submit `quest_choose_reward` with `run`, `reward_id` and `choice` before claiming. Shared choices require one named `chooser` among eligible collectors.
+## Counting
+
+An event counts for a step when its name, `subject` and every test of `filter` fit. `also` lists other events that count too, each with its own `subject` and `filter`. One event counts once for a step.
 
 ```json
-{"reward_id":"bonus","automatic":true,"delay":10,"choices":{
- "gold":{"actions":[{"do":"rule_change","key":"gold","amount":1}]},
- "badge":{"actions":[{"do":"rule_change","key":"badges","amount":1}]}}}
+{"do":"quest_start","run":"sales","quest_id":"sales","roles":{"seller":"ivo"},"args":{"tier":2},"steps":[
+ {"quest_step_id":"rare","event":"item_sold","target":5,"counts":"amounts",
+  "filter":{"payload.shop":"west","tier":{"min":"$tier"},"tags":{"has":"rare"},"staff":"$seller","discount":{"absent":true}}}]}
 ```
 
-Automatic delivery uses Rules jobs. Drive `rule_wake` on the host. The `delay` in milliseconds delays that attempt only. A manual claim and the scheduled `quest_auto_claim` share the same payment marker. At most 16 deliveries are scheduled per pass. Run `quest_advance` again for larger groups or rewards earned inside scheduler callbacks. Use `ready_when` to detect a blocked delivery. A false or unknown answer leaves the recipient a manual claim after the attempted automatic delivery. Failed actions roll back the batch.
+| Test | True when |
+| --- | --- |
+| a value | the field has exactly this value. Upper and lower case differ. |
+| `min`, `max` | the number lies in the range |
+| `in`, `exclude` | the value is, or is not, in the list |
+| `prefix` | the text begins with it |
+| `has` | the field is a list with this value |
+| `absent` | the field is missing. Next to other tests it also accepts a missing field. |
 
-An explicit host `quest_fail` or an ordinary failure can create a pending `on_fail` action list. Resolve it as owner with `quest_settle_failure` and the run ID. It blocks readmission until settlement and leaves earned step claims independent.
+`payload.shop` reads a field inside an object, up to four parts deep. A missing field fails every other test. `$owner`, `$run`, `$quest`, `$step`, every role and every argument of the run can stand for a value.
 
-## Recovery and guidance
+| `counts` | What is added |
+| --- | --- |
+| `events` | 1 for each event (default) |
+| `amounts` | the positive amount in `count_key`, by default `amount` |
+| `sum` | the amount in `count_key`, also a negative one. `floor` is the lowest it can fall to. |
+| `different` | 1 for each new value of `count_key`, by default `subject` |
+| `in_order` | the next key of `sequence`. `if_wrong` is `restart`, `ignore`, `overlap` or `fail`. |
 
-Give a step a `recovery` object with mandatory `when`, an `actions` array and optional `alternate` guidance key. Include current possession, learned state and outstanding deliveries in the condition. Once the reader catches up, the owner submits `quest_recover` with `run`, `quest_step_id` and `attempt`. The host checks eligibility again and commits fees, delivery and one replacement receipt for the lifetime of the step. An alternate route remains visible in the journal after a replacement.
+* Limits: `per_event` for one event, `per_actor` for one person, `per_subject` for one subject or the field in `subject_key`.
+* Fractions: `scale` 10 counts tenths. Without a scale a fraction is not counted. `unit` names what is counted for the journal.
+* Who: `contributors` is `anyone`, `owner` or `members_at_event`. The last one asks whether the person belonged to this run when the event happened. An event with a `group` counts for the run of this group only, one with a `roster` when a member is on it. For a run without a list of people the flag `member` of the event decides.
+* `actor_role` and `subject_role` want the person who plays this role at the time of the event. `run_key` and `attempt_key` name fields that must equal the run and the attempt.
+* An event that fits but cannot be used, for example without an amount, is noted on the step: `ignored`, `ignored_reason` and `ignored_seq`.
 
-Set `share` to let current members read progress. Use `quest_track` with the run and optional `focus`, `order` and `follow`. The owner can set `shared` for a group default. A member can opt out with `follow` false and later restore the group setting with `inherit` true.
+**One crate for one contract.** Steps with the same `exclusive` name share their evidence. An event counts for one of them only, and an amount is shared out.
 
 ```json
-{"do":"quest_journal","travel":4,"locations":{"bo":"west_dock"},"unavailable":["east_dock"]}
+{"quest_step_id":"load","event":"crate_loaded","exclusive":"freight","counts":"amounts","target":10}
 ```
 
-The project provides the trusted location snapshot and travel generation. Replace the prior marker set with the returned one and drop older generations. A `show_role` resolves a named binding through this snapshot. Use `poi` for a fixed destination and `fallback_poi` while streaming. The journal includes visible untracked entries and omits quiet and hidden objectives. Each marker reports one representative step and a count. Closing a step restores the next representative.
+**From when.** `since` lets a step count what happened before it opened.
 
-For a persistent per-viewer snapshot publish from the host as that viewer, starting at revision zero. Each successful publish replaces all locations and overrides and primes the feedback cursor. A previous travel generation or stale revision is refused.
+| `since` | Counts from |
+| --- | --- |
+| `start` | the opening of the step (default) |
+| `run_start` | the opening of the run |
+| `admission` | the acceptance, even when the quest began with an older event |
+| `cycle` | the event described by `cycle_since` of the quest |
+| `{"event":"festival","subject":"autumn","occurrence":"first"}` | an event of the past. `occurrence` is `last` (default), `first` or a number. |
+| `always` | the first event of the world |
+
+`marker_missing` means that the event never happened. `history_unavailable` means that the log no longer reaches back so far. For a lifetime count use a registered event type instead, because its totals never leave:
+
+```json
+{"quest_step_id":"career","since":"always","target":100,
+ "evidence":{"type":"delivery","version":1,"unit":"pieces","measure":"quantity","select":"all"}}
+```
+
+`evidence` takes the same fields as [`rule_total`](Rules.md) and counts what the owner earned. In a world where the type was registered later the totals do not reach back to the beginning, and the start is refused as `coverage_unavailable`. Add `"partial":true` to accept that. A total over a filter of your own is an [event trigger](Triggers.md) that adds to a fact, measured by the step.
+
+## Conditions and amounts
+
+`done_when` and `fail_when` hold any [condition](Rules.md) except a chance. They are asked for the owner of the run when a step opens, and again behind every plan that has changed something they ask about: a fact, a bag, the bonus of a ring, an effect, experience, or what somebody brings home from a journey. A count of events with `rule_count` is asked at each of these events. A question whose answer changes without a commit, such as a distance in the level or the clock, is asked once a second. If both come true in the same moment, the failure wins.
+
+`measure` compares a live amount with `target`. It reads a fact by default, or names another question in `ask`, such as `item_count` or `attribute_amount`.
+
+One plan is one moment. What is true at its end counts, also when the next plan changes it again. What was true only between two steps of the same plan does not.
+
+With `hand_in` the step waits until somebody gives the things away. The amount is checked and the actions run in the same plan.
+
+```json
+{"do":"quest_start","run":"supply","quest_id":"supply","steps":[
+ {"quest_step_id":"ore","measure":{"key":"ore"},"target":5,"partial":true,
+  "hand_in":[{"do":"rule_change","key":"ore","amount":"$taken"},{"do":"rule_change","owner":"depot","key":"ore","amount":"$count"}]}]}
+```
+
+```json
+{"do":"quest_hand_in","run":"supply","quest_step_id":"ore","revision":1,"attempt":1}
+```
+
+With `partial` a player can bring a part by sending `count`. `$count` is the number that is handed in now, and `$taken` the same number below zero, for the one who gives it away. A measure and an action without an `owner` mean the person who hands it in, so every member of a crew can bring the own things. `$actor` names this person, and `"owner":"$owner"` means the things of the crew.
+
+A question without an answer, for example about a character who is not loaded, leaves the step open with the reason in `unknown`. That holds for `fail_when` too: as long as nobody knows whether the step has failed, a condition does not complete it. The host finds all of them in `quest_backlog`. `question_loop` means that a condition leads back to itself, for example a quest that can start when it can start.
+
+## Time
+
+`duration` limits an open step in milliseconds. When it is over, the step is done (`when_over` `done`, for holding a position) or missed. A missed step fails, is skipped or starts again, as `if_missed` says. `time_limit` gives the whole quest so many milliseconds from its opening, `deadline` names its last world millisecond.
+
+What happened up to the last millisecond counts, however late the host looks: an event that is written down later, and also a condition that was true at that moment. Before a plan changes something that a condition asks about, everything that was due until then is settled with the world as it was. Only what quests decide about each other is as late as the look: the event of a quest that is done carries the time when the host found out. A limit that has passed already is refused as `deadline_passed`, unless the quest looks at the past with `begins`, `after` or `since`.
+
+**Days.** `clock` and `first_invalid_day` end a quest with a day of a [calendar](Scheduling.md), and `once_per` allows it once in that many days. A skipped night counts. A quest with a calendar that nobody has made is refused as `missing_calendar`, so make the calendar first.
+
+```json
+{"do":"quest_start","run":"bread_7","quest_id":"bread","clock":"town","first_invalid_day":8,
+ "repeats":"always","once_per":{"clock":"town","days":1},"steps":[{"quest_step_id":"bake","event":"baked","target":10}]}
+```
+
+`day_ms` instead of `clock` is a day of fixed length that starts at zero.
+
+**A clock of your own.** A limit can also run on another clock of [Scheduling](Scheduling.md), such as the time inside of a rift. Let a job of that clock report the end, and let an optional step that waits for it close the others:
+
+```json
+{"do":"quest_start","run":"dive_3","quest_id":"dive",
+ "on_start":[{"do":"rule_later","job":"$run","clock":"rift","duration":500,"actions":[{"do":"rule_emit","event":"air_gone","subject":"$run"}]}],
+ "steps":[{"quest_step_id":"pearl","event":"pearl_found"},
+  {"quest_step_id":"air","event":"air_gone","subject":"$run","optional":true,"hidden":true,"closes":["pearl"]}]}
+```
+
+The same step lets a quest fail as soon as something happens, for example when the alarm is raised.
+
+**Absent players.** The time of a `personal` quest stands still while its owner is away. `quorum` does the same for a crew until enough members are there, also when somebody leaves the crew. Events still count. Tell the module who comes and goes, and after opening a world who is not there. It is remembered until the person is back, so a quest that begins meanwhile stands still from its first moment:
+
+```json
+{"do":"quest_presence","player":"ada","present":false}
+```
+
+The owner of a personal quest can also use `quest_pause` and `quest_resume`.
+
+## Accept a quest
+
+`quest_start` accepts for `owner`, by default the issuer. `start_when` and the costs in `on_start` are asked of the owner and taken from the owner. Everything is accepted in one plan, or nothing.
+
+| Field | Meaning |
+| --- | --- |
+| `repeats` | `never` (default), `after_failure` or `always` |
+| `rest`, `failure_rest` | Milliseconds until the next run, from the moment when the last one was decided |
+| `period`, `once_per` | One run in each period of world time, or in each day of a calendar |
+| `most_runs` | The most runs that one owner ever gets |
+| `exclusion`, `exclusion_for` | Only one open run with this name for each owner, or in the whole `world` |
+| `open_claims` | What unpaid rewards do to the next run: `carry` (default) allows it, `clear` forbids it. With `release` a `ready` run counts as done: it frees its `exclusion`, and the next run closes it. |
+| `can_give_up` | Allows `quest_give_up` |
+| `ends` | `by_itself` or `claimed`, with `turn_in_poi` or `turn_in_role` for the marker |
+| `reuse` | `fresh` counts nothing that an earlier run has read. `lifetime` starts at the beginning of the log. `cycle` allows one run for each `cycle` name. |
+
+`quest_can_start` tells whether it would work, with `reason` and, if waiting is enough, `next_at`:
+
+```json
+{"do":"quest_can_start","quest_id":"depot_order","owner":"ada"}
+```
+
+The reasons in their order: `missing_definition` for a quest that nobody has defined or played, `missing_calendar`, `slot_occupied`, `unpaid_failure`, `quest_already_taken` while a run is open, `unclaimed_reward`, `quest_cooldown`, `cycle_used`, `quest_already_taken` for good, `run_limit`, `deadline_passed`, `quest_locked`. Somebody who may not accept for this owner gets `quest_private`, as from `quest_start`.
+
+**Begin with an event.** `begins` lists patterns. The first event behind the last run that fits opens the run, and everything after it counts, even when the quest is accepted later. `after` moves the beginning of the search, or without `begins` the moment of acceptance, to an earlier event number. `start_when` is asked as things were at that event. What the same plan emitted before `quest_start` lies before the acceptance, and so does something that happened earlier and is only written down later.
+
+```json
+{"do":"quest_start","run":"rush","quest_id":"rush","begins":[{"event":"depot_opened","subject":"north"}],
+ "steps":[{"quest_step_id":"sell","event":"item_sold","target":3}]}
+```
+
+## People
+
+| Field | Meaning |
+| --- | --- |
+| `holder` | Who owns the run: `player` (default), `character`, `account`, `group`, `party`, `world` or `scenario` |
+| `members` | A fixed list of people. `allow_roster_change` lets `quest_change` replace it. |
+| `share` | Members may see the progress. Always so for a group, a party and the world unless it is false. |
+| `members_act` | Members may hand in, turn in and give up. Always so for a group, a party and the world unless it is false. |
+| `act_role` | Only the owner and the person in this role may do that. |
+| `roles` | Names for people of this run, for example `{"captain":"bo"}` |
+
+The owner of a run for a `group` or `party` is a [group](Rules.md). The run follows it: who joins or leaves counts from that event on, also when the group is formed after the quest began. What its members do is what the owner does, so `"contributors":"owner"` counts all of them. When the group is closed, its runs end without a penalty, and a new group with the same name starts without the past of the old one. What somebody earned stays theirs, also after leaving.
+
+```json
+{"do":"quest_start","run":"freight","quest_id":"freight","owner":"crew","holder":"group","quorum":2,
+ "roles":{"guard":"ivo"},"replaceable":["guard"],"on_loss":{"guard":"replace"},"candidates":{"guard":["una","pia"]},
+ "steps":[{"quest_step_id":"escort","event":"arrived","subject_role":"guard","contributors":"members_at_event"}]}
+```
+
+`quest_change` gives a role in `replaceable` to somebody else. The host reports a person who is gone with `"lost":["guard"]`. `on_loss` decides: `wait` for a new name, `replace` with the next of `candidates`, `fail` the quest or `skip` the steps of this role. While the quest waits, nobody plays the role: nothing that the old person does counts, conditions about them are not answered, and their steps show the reason `role_lost`.
+
+## Rewards
+
+Earning and paying are separate. At the moment of the decision the run fixes who gets what. Paying happens later, once for each person.
+
+| `allocation` | Who |
+| --- | --- |
+| `owner` | The owner (default). For a group one member collects for all. A quest of the `world` pays it to the world by itself, because nobody can collect there. |
+| `credited` | The person who completed the step or the quest. Give a `fallback` if time or a condition can complete it. |
+| `members` | Every member |
+| `shared` | One member collects for `beneficiary`, by default the owner |
+| `contributors` | Everybody who worked on it, from `minimum` units on. `split` shares out a number. A step reward looks at its own step, or at the whole quest with `share_of` `quest`. Give a `fallback` if nobody can work on it, for example on a hold. |
+| `participants`, `eligible` | The people in the event field `participants_key` or `eligible_key` of a step |
+
+What somebody put in and took out again is no contribution. If nobody can be named, for example after an event without an actor, by a step that the host has set to done, or in a crew that everybody has left, the reward waits for `quest_assign_reward`. The person who is named there gets all of it, also a whole `split`.
+
+These names can stand for any value in the actions:
+
+| Name | Value |
+| --- | --- |
+| `$recipient`, `$collector` | Who receives it, and who collects it |
+| `$share` | The part of `split` |
+| `$owner`, `$run`, `$quest`, `$step`, every role and argument | As they were when the reward was earned |
+| `$claim`, `$claim_more` | A name that no other payment has. A suffix makes more than one. |
+
+**A chest for each member.** A roll or a recorded event has a key of its own and gives nothing the second time. Name it with `$claim`. A key that was used before is refused as `duplicate_grant`, however deep the action lies in branches, lists and loops, and nothing counts as paid. The same holds for `hand_in`: nobody gives something away for nothing.
+
+```json
+{"reward_id":"chest","allocation":"members","actions":[
+ {"do":"loot_roll","roll":"$claim","seed":7,"entries":[{"id":"gold","chance":1,"actions":[{"do":"rule_change","key":"gold","amount":3}]}]}]}
+```
+
+**Paid by itself.** `automatic` pays without a claim, after `delay` milliseconds. If a payment is refused, for example because the bag is full, it stays open with the reason in `blocked_by`. It is tried again after 2 seconds, then after longer and longer pauses, ten times in all. The person can collect it by hand at any time, the host can order another round with `quest_repair`, and each start of the world tries again. What one member collects for a crew is tried for the next one who is here. A payment with `ready_when` waits without tries and is made as soon as the condition comes true. Nothing else waits for a blocked payment.
+
+**Choices.** `choices` instead of `actions` lets the person choose with `quest_choose_reward`. A shared reward needs a `chooser`. If this person has left, the owner chooses, or else whoever comes first.
+
+**Contents fixed when earned.** `when_earned` holds actions that run at the moment of the decision, for example a roll that is only handed out later. A quest that has to be turned in fixes them when it becomes `ready`.
+
+```json
+{"reward_id":"trophy","when_earned":[{"do":"rule_fact","owner":"$recipient","key":"trophy_size","value":5}],
+ "actions":[{"do":"rule_change","owner":"$recipient","key":"trophies","amount":1}]}
+```
+
+Rewards run with the rights of the host, because the host wrote them. They can start another quest, or report an event that begins one. Quests that only cause each other, alone or over rewards and [triggers](Triggers.md), come to an end: when a chain of eight has gone by without anybody doing something, a quest that this owner has had before is refused as `chain_limit`. A long story that an old save has already fulfilled is not concerned. The answer of `quest_define` names such a round in `circle` while you write it, this quest first. That is only a hint: a daily round is fine as long as somebody has to do something in it.
+
+## Failure
+
+A quest fails with a reason: `deadline`, `impossible`, `abandoned`, `role_lost`, `owner_gone`, or the one that the host gives to `quest_fail`. Rewards of finished steps stay.
+
+`on_fail` is the penalty. It belongs to the owner and is taken by itself. If the owner cannot pay, it stays a debt: `failure_pending` is true, the next run is refused as `unpaid_failure`, and the payment is tried again like a reward. With `"penalty":"by_hand"` it waits until the owner sends `quest_settle_failure`. A chance in `on_fail`, `on_start`, `hand_in` or a reward is drawn once. Whoever tries again after a refusal gets the same numbers.
+
+```json
+{"do":"quest_start","run":"bet_1","quest_id":"bet","deadline":60000,"can_give_up":true,"penalty":"by_hand",
+ "steps":[{"quest_step_id":"win","event":"race_won"}],"on_fail":[{"do":"rule_change","key":"gold","amount":-10}]}
+```
+
+`quest_retire` ends a run without a penalty, and the host can forgive a debt with `quest_repair` and `"forgive":true`.
+
+A step can offer one `recovery`, for example a new key for a lost one: `when` decides whether it is allowed, `actions` give the replacement, and the owner sends `quest_recover` with the step and the attempt. It works once for each step.
+
+## Definitions and new versions
+
+`quest_define` makes a quest known to the world. Afterwards `quest_start` needs only `run` and `quest_id`, and a guest can accept it without sending any steps. Sending the same definition again changes nothing, so the host can do it at every start.
+
+```json
+{"do":"quest_define","quest_id":"first_brew","version":1,"begins":[{"event":"tap_opened"}],"begins_for":"actor",
+ "steps":[{"quest_step_id":"sell","event":"beer_sold","contributors":"owner","target":5}],
+ "rewards":[{"reward_id":"pay","automatic":true,"actions":[{"do":"rule_change","owner":"$recipient","key":"gold","amount":20}]}]}
+```
+
+With `begins_for` nobody has to accept it: the event starts it for its `actor`, everybody on its `roster`, its `group`, the `owner` of the definition or the `world`. `event_owner` takes the `owner` that the event names, for a quest that follows another one of the same player. An event that nobody caused begins nothing for an `actor`, and `quest_backlog` says so in `not_started`. Such a run is called `first_brew_41` after the number of the event. It begins at the time of its event, however late the host looks: a rest, a period and a day are measured there, and a run of yesterday whose time was over ends first.
+
+**A new version.** Raise `version`, send the whole definition and describe under `upgrades` how a run of an older one changes. Open runs take it over when the world opens, or at once with `quest_upgrade`.
+
+```json
+{"do":"quest_define","quest_id":"first_brew","version":2,"begins":[{"event":"tap_opened"}],"begins_for":"actor",
+ "steps":[{"quest_step_id":"sales","event":"beer_sold","contributors":"owner","target":3},{"quest_step_id":"clean","event":"tap_cleaned"}],
+ "upgrades":{"1":{"step_map":{"sell":"sales"}}}}
+```
+
+| Field | Use |
+| --- | --- |
+| `step_map` | A new name for a step. A list of names splits it, and each part keeps the count. |
+| `merge` | Several steps become one that is done when `all` or `any` of them were done |
+| `remove`, `restart` | Steps that go, and steps that count from zero because their evidence changed |
+| `reward_map` | A new name for an earned reward |
+
+Counts, finished steps and earned rewards stay, also with their old terms. A target that became easier is reached at once. Without `needs_steps` "one of three" stays one, and "all" means all steps of the new version. A change of the evidence without `restart` is refused as `restart_required`. A version never costs anybody the quest: one that would make it impossible or fail it at once is refused as `impossible_upgrade`, and an end that would have passed already is not taken over. What `quest_start` has added to the definition, such as other rewards or a limit, belongs to the run and stays.
+
+`"retired":true` ends all open runs of a quest without a penalty when the world opens.
+
+`quest_rename` gives a `quest_id` a new name, together with everything that is remembered about it. Conditions, filters and rewards of other quests follow, and through [`rule_rename`](HostWork.md#rename-content-that-people-have-saved) also the plans, triggers and offers of other features. Repeat it while `more` is true.
+
+```json
+{"do":"quest_rename","quest_id":"first_brew","to":"opening_night"}
+```
+
+## Quests that go along
+
+With `"travels":true` in its definition a quest goes along when its owner [visits another world](Transfer.md#declare-what-travels). Both worlds need the same version of the definition.
+
+```json
+{"do":"quest_define","quest_id":"wolf_hunt","version":1,"travels":true,"time_limit":600000,
+ "steps":[{"quest_step_id":"wolf","event":"wolf_slain","target":5}],
+ "rewards":[{"reward_id":"pelt","actions":[{"do":"rule_change","key":"gold","amount":10}]}]}
+```
+
+* Only the progress travels: counts, finished steps and the time that is left. What a step asks for and what a reward gives always come from the world where the character is, so nobody can bring a quest that pays what they like.
+* The run at home stands still. No event counts for it and its time does not run. `quest_view` shows it as `travelling`.
+* In the visited world it goes on. What is earned there is paid there. Rewards that were still open when the character left wait at home.
+* The return adds the result at home. A step that was finished abroad earns what it promises at home, unless it was paid abroad already.
+* A quest that the visited world does not know comes home as it was. One that began abroad and is not known at home is lost, and the event `quest_not_carried` names it.
+* How often a quest was done and when it can be taken again travels too, so a visit is no way around its limits.
+
+Such a quest is accepted by its name alone (`fixed_terms`), and it has no group, no `members` and no calendar days (`invalid_travel`). An automatic payment to somebody who is in another world waits for the return with the reason `recipient_away`. The journey itself calls `quest_carry`. A project does not need that operation.
+
+## What a player sees
+
+These questions can be opened as [views](GuestViews.md) by a client. Each one answers only for the person who asks.
+
+| View | Content |
+| --- | --- |
+| `quest_journal` | All quests that the player may see: status, reason, revision, deadline, `data`, open steps with `count`, `target`, `due` and `unit`, own rewards, `tracked`, `turn_in`. Open ones come first. `open_only` leaves out the finished ones, `limit` sets their number (512). |
+| `quest_tracker` | The same with the places that the host published, and the `markers`. With `after` it lists quests that were finished since then in `feedback`. |
+| `quest_view` | One run, with finished steps |
+| `quest_claims` | Everything that the player can still collect, also from a crew that they have left |
+
+Nobody learns whether a run of somebody else exists: the answer is `quest_private` in both cases. Hidden steps, ways that never opened, counts of other people, held runs and conditions stay with the host, also in `blocking`. The `args` and the `data` of a quest are shown to everybody who may see it. So a secret, such as the name of the culprit, does not belong there. A view changes only when something in it changes.
+
+`quest_track` puts a run on the screen, with an optional `focus` and `order`. The owner or an acting member can do it for the whole crew with `shared`. `follow` false opts out, `inherit` goes back to the crew's setting.
+
+A `poi` is a fixed place. `show_role` and `turn_in_role` point to a person, whose place the host publishes for each viewer. `overrides` replaces single markers and `unavailable` names places that cannot be shown now. Then `fallback_poi` is used.
 
 ```json
 {"do":"quest_publish","travel":4,"revision":0,"locations":{"bo":"west_dock"},
  "overrides":{"route":{"dock":"station"}},"unavailable":["east_dock"]}
 ```
 
-Read or watch `quest_tracker` with expected travel generation and scope. To request new feedback pass the prior `through` sequence as `after`. Multiple completion events collapse to one entry per visible run. A first read or trimmed interval refreshes the view silently.
+`travel` counts the journeys to another map. Older publications are refused, so a late one cannot bring back markers of the last map.
 
-Keep the scope, viewer, travel generation, revision and feedback cursor together. On switching worlds, publish a fresh baseline in the destination scope and replace the entire previous view. A resolved guest intent can start a run only for its issuer. It can advance only a run visible to that issuer. A member's advance omits the owner's private evidence boundaries. Keep raw history and the trusted host advance reply on the authority.
+Conditions elsewhere can ask `quest_status`, `quest_step_count`, `quest_wait` and `quest_can_start`. With `quest_id` instead of `run`, `quest_status` answers for the quest, whichever run it was. If the person may see it for several owners, name one, or the answer is `ambiguous`.
 
-## Verification and boundaries
+```json
+{"ask":"quest_status","quest_id":"tutorial","is":"done"}
+```
 
-Run the `UnrealExtendedSQLGameplay.Quests` automation group. Add `-ESGQuestSweep` to extend `ThousandHistories` with the durable sweep. It needs no project data.
+`field` can be `runs`, `done` or `failed` for the number of runs, for example `"field":"done","at_least":3`.
+
+## What the host can do
+
+`quest_backlog` shows everything that waits for a person: `held` runs, `blocked` and `unassigned` rewards, `penalties`, `unanswered` conditions, `lost` roles, quests that could not begin by themselves in `not_started`, runs that are `behind`, the oldest event that is left and the next deadline.
+
+`quest_explain` tells why a step does not move. With the number of an event it says why this event does not count:
+
+```json
+{"do":"quest_explain","run":"sales","quest_step_id":"rare","seq":41}
+```
+
+The answer names the first test that failed, such as `filter.tier`, `not_open` or `not_a_member`.
+
+| Operation | Use |
+| --- | --- |
+| `quest_repair` | Continue a held run at the event where it stopped, behind it with `skip`, or from now on with `to_now`. With `reward_id` pay a blocked reward again. With `forgive` drop a penalty. |
+| `quest_set_step` | Make a step `done`, `skipped` or `failed`, for a scene that cannot take place |
+| `quest_assign_reward`, `quest_forfeit_reward` | Name the person for an unassigned reward, or cancel one that is still open |
+| `quest_fail`, `quest_retire` | End a run, with or without the penalty. Both always work, also for a held run. |
+| `quest_recount` | Count the open steps again from the log |
+| `quest_forget` | Let go of everything that is over for an `owner`, for a `quest_id`, or for both together. What is still played or owed stays and is counted in `kept`. Afterwards the quest can be taken again. |
+
+```json
+{"do":"quest_set_step","run":"trail","quest_step_id":"guide","status":"skipped","reason":"npc_gone"}
+```
+
+```json
+{"do":"quest_forget","owner":"a_deleted_character"}
+```
+
+An operator can take away the reader `quests` that holds the event log. The quests then go on with the oldest event that is left and keep their counts. The event `quest_reader_restored` tells once which events were missed, from `from` to `to`. The report of an [opening](HostWork.md#open-a-saved-world) names the same as `events_missed`, for example when a version of the game without quests has played the world in between.
+
+## Saves and limits
+
+* `rule_prune`, or `KeepFinishedMs` of the alarm, removes finished runs that owe nothing. One small record for each owner and quest remembers how often it was done, until when it rests and whether it can be taken again, so every limit still holds. It also knows how the last 16 runs ended and who could see them, so `quest_status` still answers.
+* That record leaves too when nobody can come back for it: with a closed group, and for a `scenario` as long again after its runs. So use `scenario` for an instance that ends, such as `rift_17`, and another `holder` for a place that lasts. For everything else there is `quest_forget`.
+* A run with an unpaid reward or penalty stays.
+* A quest has at most 64 steps and 128 rewards, a step 1,024 contributors and 4,096 different keys, and a run about 900,000 characters. Beyond that it is held as `record_too_large`.
+* A plan that decides the conditions of more than 32 quests leaves them to the next wake. They are then asked as things are at that time.
+* The event log keeps at least the last 512 events. Quests hold back what they have not read, and the alarm keeps that short.
+* Worlds of earlier versions open and go on. Their runs move into the present form when they change. Payments that a scheduled job was carrying still arrive through `rule_wake`, and penalties of that time still wait for `quest_settle_failure`.
+
+## Events
+
+| Event | When |
+| --- | --- |
+| `quest_started`, `quest_ready`, `quest_done`, `quest_failed`, `quest_retired` | The run changed its status |
+| `quest_step_done`, `quest_step_skipped` | A step ended |
+| `quest_reward_paid`, `quest_reward_assigned`, `quest_reward_forfeited` | A reward was paid, named or cancelled. `quest_rewarded` is the older name of the first one and still comes with it. |
+| `quest_penalty_paid` | A penalty was taken |
+| `quest_changed`, `quest_recovered` | People changed, or a replacement was given |
+| `quest_held`, `quest_repaired`, `quest_reader_restored` | For the host |
+| `quest_defined`, `quest_renamed`, `quest_forgotten` | A definition changed, or the host let go of the past |
+| `quest_not_carried` | A world does not know a quest that a visitor brought |
+
+`subject` is the quest, the step or the reward. Each one names `run`, `quest_id` and `owner`, most also `revision`, `reason`, the `attempt` and the event that decided in `decisive_seq`. So a quest can follow another one of the same player:
+
+```json
+{"do":"quest_define","quest_id":"second_brew","version":1,"begins":[{"event":"quest_done","subject":"first_brew"}],"begins_for":"event_owner",
+ "steps":[{"quest_step_id":"sell","event":"beer_sold","contributors":"owner","target":10}]}
+```
+
+## Coming from an earlier version
+
+* Automatic rewards are paid by `quest_settle`, no longer by `rule_wake`.
+* A misspelled field, an unknown word or an action that does not exist is refused when the quest is accepted.
+* A `credited` reward needs a `fallback` when time or a condition can complete the step.
+* `on_fail` is taken by itself. Add `"penalty":"by_hand"` for the earlier behaviour.
+* `quest_advance` without news keeps the revision. A timer that comes too late succeeds with `stale` true.
+* A rest counts from the decision, not from the moment when the host looked.
+* The reward of a step is shared among those who worked on this step. Use `"share_of":"quest"` for the whole quest.
+* `quest_view` of somebody else's run answers `quest_private` instead of nothing, and a player no longer sees steps whose way never opened.
+* An event that cannot be counted, for example one without an actor or with a text for an amount, no longer stops the quest. It is noted on the step. A condition that compares things of different kinds is a question without an answer.
+* What was true at the last moment of a deadline counts, however late the host looks.
+* A text in a `filter` and a `subject` compares upper and lower case. A filter for `Axe` no longer counts an `axe`.
+* `members_at_event` with a list of `members` looks at the list. The flag `member` of an event alone is no longer believed.
+* `hand_in` without an `owner` measures and takes the things of the person who hands in, not those of a crew.
+* An action or condition that lacks a needed argument is refused when the quest is defined or accepted, and a quest with an unknown calendar or a last day that has passed when it is accepted.
+* `quest_can_start` answers `missing_definition` for a quest that nobody has defined or played.
+* An event that happened before the acceptance and is written down after it, for example by a job that was late, does not count.
+
+## Tests
+
+Run the `UnrealExtendedSQLGameplay.Quests` group and `UnrealExtendedSQLGameplay.Played.quests`, which plays the scenarios under `Tests/Scenarios/quests`. Each of them shows one behaviour with its plans and answers, so they are also a collection of examples. Add `-ESGVerifyImages` for the check of shared rows.
 
 | Test | What it checks |
 | --- | --- |
-| `ThousandHistories` | Seed 201188 generates 1,000 histories of 15 records. An independent one-record counter considers actor, membership, evidence type, present or missing inspection, quantity, a per-actor cap and an inclusive deadline. Each trace runs at page sizes 1, 3 and 8. A failed plan leaves the prior snapshot intact. The test discards successful, unpublished pages and compares the rerun from serialized state with the original candidate. |
-| `ThousandHistories` with `-ESGQuestSweep` | Reuses the same records in 1,000 SQL scopes, each with three independently paged runs. The first twelve records commit at the deadline and three later ones commit together afterward. Each case exercises a rolled-back preview before settlement and retries both settlement and collection after closing and reopening. The test checks step and run events, decisive sequence, recipient or refusal, count, per-run receipts, SQL receipt count and actual balance. A success line begins `ESGQuestSweep histories=1000 runs=3000`. |
+| `GoesOnByItself` | An alarm drives a sale, a hold, a delayed payment, a condition that a payment makes true, and a quest that begins by itself. A quiet world writes nothing. |
+| `TogetherAsAlone` | Random quests and events, once read by every run alone and once by all together in pages of random size. The results must be equal. `-ESGQuestTrials=1000` and `-ESGQuestSeed=5` make it longer or different. |
+| `OnlyThoseWhoWait` | One sale in a world with 500 quests writes one record. |
+| `WatchesWhatIsAsked` | 200 quests wait for 200 facts. A hit that nobody asks about touches no row of Quests, a fact that is asked about concerns one run, and the ring of a master decides for the pet. The log says what watching costs. |
+| `OverviewInsideAPlan` | `quest_backlog` in the middle of a plan does not make the alarm sleep through what the plan does next. |
+| `LongCampaign` | 3,000 finished quests leave the save no larger than the first 400, and each one was paid once. |
+| `HeldRun`, `LostReader` | A run that cannot go on, and a log with a gap, stop nobody else. |
+| `GoesAlong` | A map, a hunt with a deadline, an unknown quest and one that is done visit another world and come home, over two databases with different clocks. A second journey is called off. |
+| `OldRecords`, `LegacyDeadline` | Records of earlier versions open, count and pay. |
+| `OldWorlds` with `-ESGQuestOldWorlds=<file>` | Worlds that an earlier release has saved in the middle of a game open, go on and end as they should. Without a file it is skipped. |
+| `ThousandHistories` | Seed 201188 generates 1,000 histories of 15 records. An independent one-record counter considers actor, membership, evidence type, present or missing inspection, quantity, a per-actor cap and an inclusive deadline. Each trace runs at page sizes 1, 3 and 8. A failed plan leaves the prior snapshot intact. |
+| `ThousandHistories` with `-ESGQuestSweep` | Reuses the same records in 1,000 SQL scopes, each with three independently paged runs. The first twelve records commit at the deadline and three later ones commit together afterward. Each case exercises a rolled-back preview before settlement and retries both settlement and collection after closing and reopening. A success line begins `ESGQuestSweep histories=1000 runs=3000`. |
 | `InterruptedHistories` | Four shorter SQL histories at all three page sizes with a failed page, reopen and retry after each committed page. |
-| `FirstOpening` and `MissingSequenceKey` | The first opening at sequence 40 wins over 42, with one sale at 41. A bell at 17 completes the ordered step despite sixteen earlier records missing the sequence key. |
-| `LegacyDeadline` | A synthetic version 1 plugin world upgrades through the managed release chain with a partial cursor, an outstanding single-recipient claim and a run named `runs`. A delayed reader counts ore at millisecond 45 and excludes the next delivery at 46. The original collector can still claim once and replay the receipt. |
-| `FiveHundredRuns` | A single scope holds 500 active, single-step quests with the regular SQL fixture limits of 8,192 rows and 600,000 read steps. After reopening, the test inspects the journal, advances the last run eight rows at a time from sequence 400 through delivery 501, reopens and replays its result while another run stays active. |
-| `LessonQuota` | Two host commands compete for the final craft. A Rules fact guards the limit in the same transaction as the copy evidence. Packing and selling the same copy count once, another member's sale qualifies and an already empty counter releases the final step. |
-
-The normal tests use discarded candidates, rolled-back SQL previews, clean session closes and retries after a simulated lost reply. The independent model covers ore accounting and the decisive actor. Graph upgrades, branching, collection races, role changes, recovery and tracking have separate cases. [Expedition](Expedition.md) also exercises a full bag and a lost claim receipt.
-
-New scopes store one `rule_record` per run under the `quests` module's `runs` family. A complete run must fit the profile's per-value limit, including progress and pending claims. Existing scopes that store one family per run retain that layout to avoid rewriting a save during a command. Their row requirements can be higher. Use the quest operations for access to either layout. A legacy entitlement that only names one recipient stays available for manual collection even when it lacks the roster required by automatic delivery.
-
-Schedule `quest_advance` on the host for new evidence, elapsed time and relevant live changes. Projects supply the clock, retries for external services, recovery beyond retention and marker presentation. Filter outputs by audience and resolve all guest intents on the host.
-
-`AdmissionCutover` pins over 512 rows behind a reader, reopens during historical credit and recount, checks that a fresh-only objective survives trimming, then verifies different retry delays after failure and success. `TrackerWorldSwitch` uses two durable scopes with the same run ID. It exercises a private run, a shared marker, a replaced guide, a late old-role event, a withheld step, one completion cue and returning to the personal scope. Both tests use real database sessions with simulated authenticated users.
+| `FiveHundredRuns` | A single scope holds 500 active, single-step quests with the regular SQL limits. After reopening, the test inspects the journal, advances the last run eight rows at a time through delivery 501, reopens and replays its result while another run stays active. |
+| `LessonQuota` | Two host commands compete for the final craft. A Rules fact guards the limit in the same transaction as the evidence. |
+| `AdmissionCutover` | Over 512 events behind a reader, with a reopen during the count of the past and during a recount. |
+| `TrackerWorldSwitch` | Two saved scopes with the same run name: a private run, a shared marker, a replaced guide, one cue and the way back. |
 
 ## Private catalog replay
 

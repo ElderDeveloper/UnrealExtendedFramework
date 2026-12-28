@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, {"do": "rule_group", "group": "crew", "member": "bo", "joined": true}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "cargo", "contributors": "members_at_event", "target": 3, "rewards": [{"reward_id": "w", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "members"}]}], "owner": "crew", "holder": "group"}, "expect": "ok", "as": "ada", "guest": true},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "rule_group", "group": "crew", "member": "bo", "joined": false}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "rule_group", "group": "crew", "member": "cy", "joined": true}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "cy"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "ada"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "as": "cy", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "quest_private", "as": "bo"},
+    {"plan": {"do": "quest_claim", "run": "q", "reward_id": "w"}, "expect": "ok", "as": "cy", "no_peek": true},
+    {"plan": {"do": "quest_claim", "run": "q", "reward_id": "w"}, "expect": "ok", "as": "ada", "no_peek": true},
+    {"plan": {"do": "quest_claim", "run": "q", "reward_id": "w"}, "expect": "claim_unavailable", "as": "bo", "no_peek": true},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "as": "cy", "out": {"journal": {"q": {"status": "done"}}}, "guest": true},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "as": "bo", "out": {"journal": {}}, "guest": true}
+  ]
+}

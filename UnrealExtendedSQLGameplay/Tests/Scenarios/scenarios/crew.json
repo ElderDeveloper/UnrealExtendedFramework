@@ -1,0 +1,24 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "empty", "seats": 2, "last_member": "empty"}, {"do": "scenario_join", "run": "empty", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": [{"do": "scenario_join", "run": "empty", "participant": "mate", "roster": 2}, {"do": "scenario_ready", "run": "empty", "participant": "mate", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "empty", "participant": "pilot", "roster": 3}, {"do": "scenario_start", "run": "empty", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_member", "run": "empty", "participant": "pilot", "action": "withdraw", "life": 1}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "empty"}, "expect": "ok", "out": {"state": "active"}},
+    {"as": "bob", "plan": {"do": "scenario_member", "run": "empty", "participant": "mate", "action": "withdraw", "life": 1}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "scenario_run_view", "run": "empty"}, "expect": "ok", "out": {"state": "closed", "success": false}},
+    {"plan": {"do": [{"do": "scenario_create", "run": "down", "seats": 2, "last_member": "down", "empty_ms": 50}, {"do": "scenario_join", "run": "down", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": [{"do": "scenario_join", "run": "down", "participant": "mate", "roster": 2}, {"do": "scenario_ready", "run": "down", "participant": "mate", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "down", "participant": "pilot", "roster": 3}, {"do": "scenario_start", "run": "down", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_member", "run": "down", "participant": "pilot", "action": "fall", "life": 1}, {"do": "scenario_member", "run": "down", "participant": "mate", "action": "fall", "life": 1}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "down"}, "expect": "ok", "out": {"empty_at": 50}},
+    {"at": 40, "plan": {"do": "scenario_member", "run": "down", "participant": "pilot", "action": "revive", "life": 1}, "expect": "ok"},
+    {"at": 60, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"plan": {"do": "scenario_member", "run": "down", "participant": "pilot", "action": "fall", "life": 2}, "expect": "ok"},
+    {"at": 110, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "scenario_run_view", "run": "down"}, "expect": "ok", "out": {"state": "closed"}}
+  ]
+}

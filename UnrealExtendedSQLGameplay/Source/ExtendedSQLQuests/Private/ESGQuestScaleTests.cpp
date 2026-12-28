@@ -22,8 +22,8 @@ bool FESGQuestScaleTest::RunTest(const FString&)
 		{
 			if (I) Batch += TEXT(",");
 			const int32 N = Page * 100 + I;
-			Batch += FString::Printf(TEXT(R"({"do":"quest_start","run":"run_%d","quest_id":"order_%d",
-				"steps":[{"quest_step_id":"wait","event":"finish"}]})"), N, N);
+			Batch += FString::Printf(TEXT(R"({"do":"quest_start","run":"run_%d","quest_id":"order_%d","after":%d,
+				"steps":[{"quest_step_id":"wait","event":"finish"}]})"), N, N, Page * 100);
 		}
 		Batch += TEXT("]}");
 		if (!DB.Send(*FString::Printf(TEXT("group_%d"), Page), *Batch).bAccepted) return false;
@@ -360,21 +360,22 @@ bool FESGQuestModelTest::RunTest(const FString&)
 					}
 				}
 				if (!Evaluate(R, *Read, Attempt).bAccepted) return false;
-				auto& Run = Ensure(Quests::RunTable(Ensure(*Attempt, TEXT("quests"))), TEXT("job"));
+				const auto& Run = *Quests::FindRun(*Attempt, TEXT("job"));
 				if (Str(Run, TEXT("status")) == TEXT("active")) continue;
-				const auto& P = Ensure(Ensure(Run, TEXT("progress")), TEXT("ore"));
-				const auto& People = Ensure(Ensure(Ensure(Run, TEXT("claims")), TEXT("badge")), TEXT("recipients"));
+				const auto& P = *Quests::ProgressOf(Run, TEXT("ore"));
+				const auto* Claims = Obj(Run, TEXT("claims"));
+				const auto* Badge = Claims ? Obj(*Claims, TEXT("badge")) : nullptr;
+				const auto* People = Badge ? Obj(*Badge, TEXT("recipients")) : nullptr;
 				if (Int(Run, TEXT("cursor")) != End || Int(P, TEXT("count")) != FMath::Min(7, Counts[0] + Counts[1]) ||
 					Str(Run, TEXT("status")) != (Recipient.IsEmpty() ? TEXT("failed") : TEXT("done")) ||
-					People.Values.Num() != int32(!Recipient.IsEmpty()) || (!Recipient.IsEmpty() && !People.HasField(Recipient)))
+					(People ? People->Values.Num() : 0) != int32(!Recipient.IsEmpty()) || (!Recipient.IsEmpty() && !People->HasField(Recipient)))
 				{
 					AddError(FString::Printf(TEXT("Evidence disagrees with independent history %d"), Trial));
 					return false;
 				}
 				break;
 			}
-			const auto& Run = Ensure(Quests::RunTable(Ensure(*Attempt, TEXT("quests"))), TEXT("job"));
-			if (!TestTrue(TEXT("Reader reached a decision"), Str(Run, TEXT("status")) != TEXT("active"))) return false;
+			if (!TestTrue(TEXT("Reader reached a decision"), Str(*Quests::FindRun(*Attempt, TEXT("job")), TEXT("status")) != TEXT("active"))) return false;
 			if (Recipient.IsEmpty()) continue;
 			R.Issuer = Recipient;
 			const auto Payment = Parse(TEXT(R"({"do":"quest_claim","run":"job","reward_id":"badge"})"));

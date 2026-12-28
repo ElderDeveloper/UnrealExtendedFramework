@@ -1,0 +1,11 @@
+{"about":"A host without the alarm calls the tick until it says that nothing is left.","steps":[
+  {"plan":{"do":"director_start","source":"a","event":"bell","actions":{"any":[{"do":"rule_emit","event":"feast"}]}},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"b","event":"feast","actions":{"any":[{"do":"rule_change","key":"gold","amount":1}]}},"expect":"ok"},
+  {"plan":{"do":"rule_emit","event":"bell"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"more":true}},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"more":true}},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"more":true}},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"more":false,"next":-1}},
+  {"ask":{"ask":"rule_read","key":"gold","is":1},"expect":"true"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0,"more":false}}
+]}

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_register", "agent": "cat"}, {"do": "simulation_offer", "job": "crates", "duty": "load", "duration": 10, "units": 2, "actions": [{"do": "rule_change", "key": "loaded", "amount": 1}]}, {"do": "simulation_offer", "job": "crates_1", "duty": "paint", "duration": 10, "actions": [{"do": "rule_change", "key": "painted", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"crates_1": {"reachable": true}}}, "expect": "ok", "out": {"job": "crates_1", "choice": "paint"}},
+    {"plan": {"do": "simulation_assign_job", "agent": "bob", "offers": {"crates": {"reachable": true}}}, "expect": "ok", "out": {"job": "crates_2", "choice": "load"}},
+    {"plan": {"do": "simulation_assign_job", "agent": "cat", "offers": {"crates": {"reachable": true}}}, "expect": "ok", "out": {"job": "crates_3", "choice": "load"}},
+    {"plan": {"do": "simulation_read", "job": "crates_1"}, "expect": "ok", "out": {"agent": "ann", "duty": "paint", "state": "running"}},
+    {"at": 10, "plan": {"do": [{"do": "simulation_work", "job": "crates_1", "action": "complete", "verified": true}, {"do": "simulation_work", "job": "crates_2", "action": "complete", "verified": true}, {"do": "simulation_work", "job": "crates_3", "action": "complete", "verified": true}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "crates"}, "expect": "ok", "out": {"state": "completed", "opened": 2, "done": 2}},
+    {"plan": {"do": "rule_read", "key": "loaded"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "rule_read", "key": "painted"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "about": "A lease was revoked without a new end. It ended long ago, and cleaning should forget it like any other.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_permission", "permit": "smith", "member": "ada", "verb": "buy", "target": "ore", "version": 1, "revision": 0, "until": 100, "allow": true}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "rule_permission", "permit": "smith", "member": "ada", "verb": "buy", "target": "ore", "version": 1, "revision": 1, "allow": false}, "expect": "ok"},
+    {"at": 200000, "plan": {"do": "rule_prune", "before": 100000}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

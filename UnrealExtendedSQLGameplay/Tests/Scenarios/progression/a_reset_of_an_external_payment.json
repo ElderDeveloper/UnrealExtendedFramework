@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","payment":"external","nodes":{"a":{"entry":true,"price":500}}},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":500,"expires":9000000000000},"expect":"ok","out":{"order":1},"no_peek":true},
+  {"plan":{"do":"progression_order","track":"t","order":1,"state":"captured"},"expect":"ok","out":{"outcome":"bought"}},
+  {"plan":{"do":"progression_reset","track":"t","revision":2,"remove":["a"],"net":500},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gold","is":0},"expect":"true"}
+]}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "cargo", "contributors": "members_at_event", "target": 2}], "owner": "crew", "holder": "group", "rewards": [{"reward_id": "w", "allocation": "members", "automatic": true, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": 5}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "ada"},
+    {"plan": {"do": [{"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, {"do": "rule_group", "group": "crew", "member": "bo", "joined": true}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "ada"},
+    {"plan": {"do": "rule_emit", "event": "cargo"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "as": "ada", "out": {"value": "done"}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "ada"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "bo"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

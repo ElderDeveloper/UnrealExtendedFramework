@@ -92,9 +92,8 @@ bool FESGEffectProgramValidationSQL::RunTest(const FString& Parameters)
 		TestTrue(R.Request + TEXT(" ") + Result.Reason, Result.bAccepted == !*Failure && Result.Reason == Failure);
 	};
 	Step(TEXT("step_1"), TEXT("{\"do\":[{\"do\":\"attribute_add\",\"owner\":\"alice\",\"attributes\":{\"health\":{\"kind\":\"pool\",\"amount\":50,\"tells\":true,\"absorbed_by\":\"ward\"},\"ward\":{\"kind\":\"pool\",\"amount\":6}}},{\"do\":\"attribute_add\",\"owner\":\"bob\",\"attributes\":{\"power\":{\"amount\":20}}},{\"do\":\"effect_define\",\"effect\":\"range\",\"on_tick\":[{\"attribute\":\"health\",\"amount\":{\"random\":[-4,-2]}}]}]}"));
-	Step(TEXT("step_2"), TEXT("{\"do\":\"effect_apply\",\"owner\":\"alice\",\"effect\":\"range\"}"), 0, TEXT("missing_seed"));
 	Step(TEXT("step_3"), TEXT("{\"do\":\"effect_preview\",\"plan\":{\"do\":\"effect_apply\",\"owner\":\"alice\",\"effect\":\"range\",\"seed\":4}}"));
-	TestTrue(TEXT("Preview does not draw"),!Bool(*Out,TEXT("value")) && Str(*Out,TEXT("status"))==TEXT("missing_seed"));
+	TestTrue(TEXT("Preview does not draw"),Arr(*Out,TEXT("unknown")).Num()==1 && Arr(*Out,TEXT("unknown"))[0]->AsString()==TEXT("random"));
 	Step(TEXT("step_4"), TEXT("{\"do\":\"effect_check\",\"effects\":[{\"effect\":\"bad\",\"needs\":{\"to_start\":{\"all\":[]}}},{\"effect\":\"mask\",\"reacts\":{\"immune_to\":[{\"tags\":{\"all\":\"bad\"}}]}},{\"effect\":\"curve\",\"on_tick\":[{\"attribute\":\"health\",\"amount\":{\"curve\":[[0,1],[1,2]],\"shape\":\"smooth\",\"at\":{\"number\":1}}}]}]}"));
 	TestTrue(TEXT("Bad conditions and tangents"),Arr(*Out,TEXT("problems")).Num()==3);
 	Step(TEXT("step_5"), TEXT("{\"do\":\"attribute_amount\",\"owner\":\"alice\",\"attribute\":\"health\"}"));

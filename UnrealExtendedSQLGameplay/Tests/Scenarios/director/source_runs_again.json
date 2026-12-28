@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"fair","session":"one","max_fires":1}]},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"fair","occurrence":"open","session":"one"},"expect":"ok","out":{"fires":1}},
+  {"plan":{"do":[{"do":"director_reserve","source":"fair","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"session":"one"}]},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"fair","session":"two","revision":1},"expect":"invalid_source"},
+  {"at":5,"plan":{"do":"director_stop","source":"fair","session":"one","revision":1},"expect":"ok","out":{"state":"closed","revision":2}},
+  {"at":9,"plan":{"do":"director_start","source":"fair","session":"two"},"expect":"invalid_source"},
+  {"plan":{"do":"director_start","source":"fair","session":"two","revision":2},"expect":"ok","out":{"state":"open","revision":3,"started":9}},
+  {"plan":{"do":"director_trigger","source":"fair","occurrence":"open","session":"two"},"expect":"ok","out":{"fires":1}},
+  {"plan":{"do":"director_stop","source":"fair","session":"two","revision":1},"expect":"stale_source"},
+  {"plan":{"do":"director_reserve","source":"fair","revision":3,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"session":"two"},"expect":"entry_conflict"},
+  {"plan":{"do":"director_reserve","source":"fair","revision":3,"entry":"b","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"session":"two"},"expect":"ok"},
+  {"at":10,"plan":{"do":"director_stop","source":"fair","session":"two","revision":3},"expect":"ok","out":{"state":"closed","revision":4}},
+  {"at":11,"plan":{"do":"director_start","source":"fair","session":"one","revision":4},"expect":"stale_session"},
+  {"plan":{"do":"director_start","source":"fair","session":"two","revision":4},"expect":"ok","out":{"state":"open","revision":5}}
+]}

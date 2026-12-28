@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "dig", "duty": "dig", "duration": 100}, {"do": "simulation_offer", "job": "fill", "duty": "fill", "duration": 100}, {"do": "simulation_assign_job", "agent": "ann", "offers": {"dig": {"reachable": true}}}]}, "expect": "ok"},
+    {"at": 130, "plan": {"do": "simulation_work", "job": "dig", "action": "complete", "verified": true, "at": 50}, "expect": "unfinished"},
+    {"plan": {"do": [{"do": "simulation_work", "job": "dig", "action": "complete", "verified": true}, {"do": "simulation_assign_job", "agent": "ann", "offers": {"fill": {"reachable": true}}}]}, "expect": "ok", "out": {"due": 200}},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"logical_at": 100}},
+    {"at": 230, "plan": {"do": [{"do": "simulation_work", "job": "fill", "action": "complete", "verified": true, "at": 200}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "rest", "duration": 100, "at": 210}]}, "expect": "ok", "out": {"logical_at": 210, "due": 310}},
+    {"at": 240, "plan": {"do": "simulation_assign_duty", "agent": "ann", "duty": "rest", "duration": 100, "at": 300, "interrupt": true}, "expect": "ok"}
+  ]
+}

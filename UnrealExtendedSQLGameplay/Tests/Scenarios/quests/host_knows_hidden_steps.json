@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go", "hidden": true, "target": 3}, {"quest_step_id": "y", "event": "stop", "needs": ["x"]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_step_count", "run": "q", "quest_step_id": "x"}, "expect": "ok", "out": {"count": 1, "status": "open"}},
+    {"plan": {"do": "quest_step_count", "run": "q", "quest_step_id": "y"}, "expect": "ok", "out": {"count": 0, "status": "locked"}},
+    {"plan": {"do": "quest_step_count", "run": "q", "quest_step_id": "x"}, "expect": "step_private", "guest": true},
+    {"plan": {"do": "quest_step_count", "run": "q", "quest_step_id": "y"}, "expect": "step_private", "guest": true},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "helped", "done_when": {"ask": "quest_step_count", "run": "q", "quest_step_id": "x", "at_least": 2}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "b"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

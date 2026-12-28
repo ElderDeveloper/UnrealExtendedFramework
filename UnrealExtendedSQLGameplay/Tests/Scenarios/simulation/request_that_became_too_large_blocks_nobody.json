@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "hall", "capacity": 5}, {"do": "simulation_ticket", "ticket": "h", "holder": "h", "costs": {"hall": 5}, "wait": 900000, "ttl": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "simulation_ticket", "ticket": "big", "holder": "big", "costs": {"hall": 5}, "wait": 3600000, "ttl": 1000, "priority": 100}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": [{"do": "simulation_resource", "resource": "hall", "capacity": 2}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 2000, "plan": {"do": "simulation_ticket", "ticket": "s1", "holder": "s1", "costs": {"hall": 1}, "wait": 90000, "ttl": 500}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 3000, "plan": {"do": "simulation_ticket", "ticket": "s2", "holder": "s2", "costs": {"hall": 1}, "wait": 90000, "ttl": 500}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 4000, "plan": {"do": "simulation_ticket", "ticket": "s3", "holder": "s3", "costs": {"hall": 1}, "wait": 90000, "ttl": 500}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "simulation_ticket", "ticket": "s4", "holder": "s4", "costs": {"hall": 1}, "wait": 900000, "ttl": 500}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"at": 800000, "plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "hall"}, "expect": "ok", "out": {"capacity": 2, "used": 0}},
+    {"plan": {"do": "simulation_read", "ticket": "s4"}, "expect": "ok", "out": {"state": "expired", "fence": 5}}
+  ]
+}

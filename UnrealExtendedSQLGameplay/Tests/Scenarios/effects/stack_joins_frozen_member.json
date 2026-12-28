@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0}}},{"do":"attribute_add","owner":"m1","attributes":{"power":{"amount":3}}},{"do":"attribute_add","owner":"m2","attributes":{"power":{"amount":3}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"beam","seconds":4,"stacking":{"max":3,"numbers":"each"},"while_active":[{"attribute":"speed","amount":1}],"needs":{"to_work":{"there":"source"},"pauses":["time"]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"beam","source":"m1"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_presence","owner":"m1","generation":2,"present":false},"expect":"ok"},
+  {"at":6000,"plan":{"do":"effect_apply","owner":"a","effect":"beam","source":"m2"},"expect":"ok"},
+  {"at":6000,"plan":{"do":"effect_find","owner":"a","handle":"effect_2"},"expect":"ok","out":{"handle":"effect_2","remaining":4000}},
+  {"at":9999,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":9999,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}}
+]}

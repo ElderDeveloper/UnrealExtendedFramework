@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "open", "unit": "parts", "balance": 5, "owner": "alice"}, "expect": "ok"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "hold", "operation": "h1", "amount": 3, "recipient": "bob", "ttl": 10}, "expect": "ok", "out": {"held": 3, "available": 2}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "hold", "operation": "h2", "amount": 3, "recipient": "bob", "ttl": 10}, "expect": "hold_unavailable"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "hold", "operation": "h2", "amount": 2, "recipient": "cid", "ttl": 20}, "expect": "ok", "out": {"available": 0}},
+    {"at": 5, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w1", "amount": 3, "applied": 0, "through": 0, "recipient": "cid", "space": true, "hold": "h1"}, "expect": "stale_hold"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w1", "amount": 2, "applied": 0, "through": 0, "recipient": "bob", "space": true, "hold": "h1"}, "expect": "stale_hold"},
+    {"at": 10, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w1", "amount": 3, "applied": 0, "through": 0, "recipient": "bob", "space": true, "hold": "h1"}, "expect": "stale_hold"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w2", "amount": 3, "applied": 0, "through": 0, "recipient": "bob", "space": true}, "expect": "ok", "out": {"delivered": 3, "held": 2, "available": 0}},
+    {"at": 11, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "release", "operation": "r", "hold": "h2"}, "expect": "ok", "out": {"held": 0, "available": 2}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "release", "operation": "r2", "hold": "h2"}, "expect": "stale_hold"},
+    {"at": 12, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "close", "operation": "c", "applied": 0}, "expect": "ok"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_register", "agent": "old", "role": "past"}, {"do": "simulation_census", "role": "past", "target": 0}, {"do": "simulation_offer", "job": "crate", "duty": "load", "duration": 100}, {"do": "simulation_offer", "job": "box", "duty": "load", "duration": 100}, {"do": "simulation_assign_job", "agent": "ann", "offers": {"crate": {"reachable": true}}}, {"do": "simulation_schedule", "agent": "bob", "duration": 10, "due": 0, "duty": "sweep"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_scene", "scene": "one", "roles": {"a": {"ann": true}}, "deadline": 50}, "expect": "no_cast"},
+    {"plan": {"do": "simulation_scene", "scene": "one", "roles": {"a": {"old": true}}, "deadline": 50}, "expect": "no_cast"},
+    {"plan": {"do": "simulation_scene", "scene": "two", "roles": {"a": {"bob": true}}, "deadline": 50}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "bob", "offers": {"box": {"reachable": true}}}, "expect": "agent_committed"},
+    {"at": 5, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [], "value": -1}},
+    {"at": 50, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok", "out": {"count": 2}},
+    {"plan": {"do": "simulation_read", "scene": "two"}, "expect": "ok", "out": {"state": "timeout"}},
+    {"plan": {"do": "simulation_read", "agent": "bob"}, "expect": "ok", "out": {"duty": "sweep", "logical_at": 50, "due": 60}}
+  ]
+}

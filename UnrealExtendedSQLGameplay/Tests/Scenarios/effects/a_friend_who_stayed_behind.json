@@ -1,0 +1,5 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"bond","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":{"attribute":"power","of":"origin","when":"always"}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_arrive","owner":"ada","declared":true,"packet":{"version":1,"effects":[{"was":"effect_1","effect":"bond","origin":"bob","remaining":500000,"program":{"effect":"bond","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":{"attribute":"power","of":"origin","when":"always"}}],"revision":1}}]}},"expect":"ok","out":{"count":1}},
+  {"at":0,"plan":{"do":"effect_export","owner":"ada","declared":true},"expect":"ok","out":{"count":1}}
+]}

@@ -1,0 +1,14 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_define", "item": "sword"}, {"do": "item_container_add", "container": "bag", "slots": 3, "owner": "alice"}, {"do": "item_container_add", "container": "stock", "slots": 1, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "stock", "count": 5}, {"do": "item_job_start", "job": "j", "units": 5, "duration": 10, "price": [{"item": "ore"}], "output": {"item": "sword", "to": "bag", "cost": 11}, "from": "stock"}]}, "expect": "ok"},
+  {"no_peek": true, "out": {"count": 5}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 50},
+  {"out": {"count": 3, "left": 2}, "plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 50},
+  {"out": {"count": 3}, "plan": {"do": "item_count", "from": "bag", "item": "sword"}, "expect": "ok", "at": 50},
+  {"plan": {"do": "item_job_collect", "job": "j"}, "expect": "no_room", "at": 50},
+  {"plan": {"do": "item_take", "from": "bag", "item": "sword"}, "expect": "ok", "at": 50},
+  {"out": {"count": 1, "left": 1}, "plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 51},
+  {"plan": {"do": "item_take", "from": "bag", "item": "sword", "count": 3}, "expect": "ok", "at": 51},
+  {"out": {"count": 1}, "plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 52},
+  {"plan": {"do": "item_job_collect", "job": "j"}, "expect": "not_ready", "at": 52}
+ ]
+}

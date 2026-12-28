@@ -1,4 +1,4 @@
-# Rules · contract 3
+# Rules · contract 4
 
 The [plan API](../Source/ExtendedSQLRules/Public/ESGPlan.h) is host-only. The [Expedition example](Expedition.md) runs it against a durable world.
 
@@ -29,17 +29,76 @@ Create a scope with five coins, then make the purchase with a different request 
 }
 ```
 
-A fact defaults to zero. `rule_read` returns its integer value. `rule_change` refuses a negative result by default. The owner defaults to the issuer. Provide a different owner only after checking its identity and the caller's rights. Conditions support `all`, `any`, `not`, membership, equality and inclusive numeric bounds. A missing answer stays unknown through negation. Only true passes a gate. Use `rule_evaluate` with `when` to inspect the result. Use a registered read operation and a `field` to select a specific output.
+A fact defaults to zero unless it is [declared](#declare-facts-and-words) otherwise. `rule_read` returns its integer value. `rule_change` refuses a negative result by default. The owner defaults to the issuer. Provide a different owner only after checking its identity and the caller's rights. Conditions support `all`, `any`, `not`, membership, equality and inclusive numeric bounds. A missing answer stays unknown through negation. Only true passes a gate. Use `rule_evaluate` with `when` to inspect the result. Use a registered read operation and a `field` to select a specific output.
+
+## Declare facts and words
+
+`rule_fact_define` gives every holder of one fact the same default, range, writer and audience. Pass `revision` 0 to create it and the current revision to change it.
+
+```json
+{"do":[
+  {"do":"rule_fact_define","key":"trust","revision":0,"default":2,"min":-10,"max":10,"visible":"holder"},
+  {"do":"rule_change","owner":"ada","key":"trust","amount":-5},
+  {"do":"rule_fact_define","key":"title","revision":0,"type":"text","default":"stranger","visible":"all"},
+  {"do":"rule_word","owner":"ada","key":"title","value":"harbor master"}
+]}
+```
+
+* `min` and `max` refuse a write with `insufficient` or `limit`. A declared `min` below zero allows a debt that `rule_change` refuses by default.
+* `writer` names the only feature that may change the fact. Steps that a designer writes always count as `rules`, whatever feature runs them.
+* `visible` is `host`, `holder` or `all`. Only declared facts with `holder` or `all` appear in the [views](GuestViews.md) of a player. A number without a declaration answers every question that the host lets a guest ask. Declare what must stay secret.
+* What a guest may not see, a plan that the host wrote for the guest may still change, for example to pay the shop.
+* `travels` lets a [character take the fact along](Transfer.md#declare-what-travels).
+* `versioned` counts every effective change. `rule_read` then returns `version`, and a write with `version` is refused as `stale_fact` if somebody was faster.
+* `"clear":true` returns to the default. `rule_word` reads and writes texts of up to 1,024 characters. Without a declaration only the holder reads a word.
+
+## Groups
+
+`rule_group` with `joined` adds or removes a member, `rule_members` answers 1 or 0 for one member. `rule_group_define` declares `capacity`, `roles` and `visible` (`members`, `all` or `host`). Groups of one `kind` with `"exclusive":true` admit each member once. The answer carries the `roster` version. Pass it back to act on exactly that roster. `rule_group_close` ends a group, and its name can serve again.
+
+## Ask more than one thing
+
+* **Chance.** `{"chance":0.25}` is true once in four times. The same request draws the same result again, also after a restart. Two chances with the same `slot` in one plan share one result. A preview draws from a stream of its own, and nobody who chooses request IDs can search for a lucky one. A question or a watch never draws: the answer is unknown unless the chance is 0 or 1.
+* **A whole group.** This is true when at least three members have level five. Two sure members and one unknown leave it unknown.
+
+```json
+{"each":{"ask":"rule_read","owner":"@member","key":"level","at_least":5},"group":"crew","at_least":3}
+```
+
+Use `members` instead of `group` for a fixed list, and `"every":true` with `"empty"` for all members, where `empty` is the answer for nobody. A condition has up to 128 parts and 16 levels, and the one inside `each` has as many for every member.
+
+* **Names filled in later.** `bind` replaces every `"@name"` in a plan before anything runs. A name without a value refuses the plan, also in a branch that would not be taken. `"@issuer"` always stands for whoever runs the step, also without `bind`: the player who uses an [authored action](Extensions.md), the holder of a trigger, whoever has planned a job or written an offer. A name with a dot, such as `"@event.shop"`, belongs to the feature that runs the steps later and passes. So does an unknown name inside content that another feature keeps, such as `"@leader"` in the nodes of a dialogue.
+
+```json
+{"bind":{"buyer":"ada"},"when":{"ask":"rule_read","owner":"@buyer","key":"coins","at_least":5},
+ "do":[{"do":"rule_change","owner":"@buyer","key":"coins","amount":-5}]}
+```
+
+* **Why not?** `rule_explain` with `when` returns the answer and one entry for every single question, with its place, its own answer and the value it found. A viewer sees that something is hidden, not what.
+* **Your own reason.** `{"do":"rule_refuse","reason":"shop_closed"}` refuses a plan on purpose, for example in the `else` arm.
+
+## Do the same for every member
+
+`rule_each` runs its steps once for every member of a group, or of a list in `members`. `@member` is the present one.
+
+```json
+{"do":"rule_each","group":"crew","only":{"ask":"rule_read","owner":"@member","key":"level","at_least":5},
+ "steps":[{"do":"rule_change","owner":"@member","key":"coins","amount":5}]}
+```
+
+All members together are one change of the world: if one step is refused, nobody gets anything. With `"skip_refused":true` a refusal skips only the member that it concerns, and `refused` in the answer names the reason. Pass the `roster` version of an offer to pay exactly the people who were promised something. A plan has room for 256 calls. Give a larger group its shares in pages with `rule_page`.
+
+[Event triggers](Triggers.md) run a plan when recorded events complete a pattern. The [typed nodes](TypedSteps.md) build all of this without JSON.
 
 ## Transactions, retry and privacy
 
 Call `ESG::Submit` on the game thread with a session, `FESGRequest` and one completion callback. The request key is unique within the database, scope and issuer. Keep the original input, version and expected revision on retry. Object key order is ignored. The stored result is looked up before invoking `Resolve`. Supply a pure host resolver to rebuild a plan from stable inputs. It may be called again if a competing commit wins. Supply `Disclose` to recheck authorization on both fresh and replayed results.
 
-The submitted plan uses a private copy. Handlers run in order. A refusal discards the copy and reports the failing step. SQL compares the scope revision, writes changed records, and saves the result under one savepoint. Conflicts cause up to three rereads. Acceptance increments the scope revision, a terminal refusal only records the answer. A replay does not re-emit events. A nonterminal error such as `busy` should be retried with the same key. Resolve an unknown outcome before issuing a replacement. Session shutdown is a barrier. Drain pending work before closing, transferring or switching profiles.
+Before a plan starts, the names of all operations, arguments and parts of a branch or condition are checked, also in branches that would not be taken and in steps that a job, a trigger, an offer or an authored action keeps for later. So is their shape: a step is one operation, or `when` with `then` and perhaps `else`, and only a whole plan puts a condition beside `do`. The lists of a job, an offer or a trigger hold up to 64 steps. A name that begins with an underline is a note of the author and is ignored everywhere. `FESGResult::Where` names the place of a mistake. The rows of a scope stay in memory after the first plan. They are immutable, and a plan copies only the rows that it changes. So the cost of a plan follows its own work, not the size of the world. Handlers run in order. A refusal discards the changes and reports the failing step. SQL compares the scope revision, writes changed records, and saves the result under one savepoint. Plans of one frame build on each other in the order in which they were submitted. If another writer was faster, the plan is evaluated again on the new rows, up to eight times. Acceptance increments the scope revision, a terminal refusal only records the answer. A replay does not re-emit events. A nonterminal error such as `busy` or `world_not_ready` should be retried with the same key. Resolve an unknown outcome before issuing a replacement. Session shutdown is a barrier. Drain pending work before closing, transferring or switching profiles.
 
-Version 4 separates facts, events, entity values, module headers, attribute owners, individual values and modifier sources. See [storage, upgrades and resumable pages](Storage.md) for the eleven tables, named reads and upgrades from versions 1 through 3. Use release migrations for schema changes and map any embedded IDs explicitly. Protect receipt retention for the lifetime of the business right. The runtime keeps the most recent 512 events in a scope and up to 4,096 for pinned quest readers, assigns increasing sequence numbers and rejects uncovered count intervals. Consume events promptly. The context bounds a plan to 256 dispatches including the wrapper, 16 levels of calls and 256 events. Every scope must fit in a single SQL read with the configured row and byte limits.
+Version 4 separates facts, events, entity values, module headers, attribute owners, individual values and modifier sources. See [storage, upgrades and resumable pages](Storage.md) for the eleven tables, named reads and upgrades from versions 1 through 3. Use release migrations for schema changes and map any embedded IDs explicitly. Protect receipt retention for the lifetime of the business right. The runtime keeps the most recent 512 events in a scope and up to 4,096 for readers that still need them, such as quests, triggers and the director, assigns increasing sequence numbers and rejects uncovered count intervals. Consume events promptly. The context bounds a plan to 256 dispatches including the wrapper, 16 levels of calls and 256 events. Every scope must fit in a single SQL read with the configured row and byte limits. [Clean up](HostWork.md#clean-up) finished records in time.
 
-World time uses integer milliseconds in gameplay. The host advances `FESQLSession::SetWorldTimeUs` from its simulation clock. Accepted plans can advance the same high-water mark. `esql_now_us()` exposes the exact value in SQL. Call the [scheduler](Scheduling.md) to process due work. No global ticker or actor is created.
+World time uses integer milliseconds in gameplay. The host advances `FESQLSession::SetWorldTimeUs` from its simulation clock. Accepted plans can advance the same high-water mark. `esql_now_us()` exposes the exact value in SQL. The [scope alarm](HostWork.md) processes due work of all features. The [scheduler](Scheduling.md) describes jobs and calendars.
 
 ## Count events after the history window moves
 
@@ -61,7 +120,7 @@ Use `rule_count` for a filter over retained events. It returns `history_unavaila
 This returns 4. The producer is the calling feature. Use `rules` for a host plan. An event registration is immutable within its scope. A host or owning provider supplies the trusted occurrence ID and zero-based ordinal. Supply `cause` to identify the originating event. Its default is the occurrence ID. A guest cannot register a type or issue evidence. The payload must contain exactly the declared fields, with up to 32 fields and 4,096 UTF-8 bytes. Allowed field types are `id`, `integer`, `boolean` and `text`.
 
 * The actor receives credit once. With `credit:"roster"`, supply up to 32 additional IDs, including any overlapping party members. Reordering the same membership preserves the occurrence identity. With `credit:"actor"`, omit the roster.
-* Each accepted occurrence appends one `rule_noted` event with the type, subject, earning roster, amount and typed payload. Ordinary `rule_emit` messages never add to these totals. The producer, occurrence and ordinal survive log trimming. A duplicate under a fresh request emits nothing. A changed payload, roster or actor under the same occurrence fails the plan.
+* Each accepted occurrence appends one `rule_noted` event with the type, subject, earning roster, amount and typed payload. Ordinary `rule_emit` messages never add to these totals, and they cannot use the name of an event that a feature reports itself. The producer, occurrence and ordinal survive log trimming. A duplicate under a fresh request emits nothing. A changed payload, roster or actor under the same occurrence fails the plan.
 * Choose `measure` explicitly. `events` counts occurrences, `quantity` sums positive units and `signed` sums positive or negative deltas. Use `select:"all"`, `select:"none"` for occurrences with no subject or `select:"one"` with a subject ID. All three selectors remain distinct. The default holder is the authenticated issuer. Resolved intents and viewer predicates cannot inspect a different holder.
 * Use `through` to require the exact upper sequence or omit it for the current end, including earlier steps of this plan. A late registration starts at its registration sequence. For that case, pass the matching `from_seq` explicitly. Requests for lifetime coverage starting at zero fail when earlier evidence is unavailable. Reconstruct a chronological decision with a pinned event reader.
 * The receipt, occurrence, event and totals commit or roll back together. The database keeps one indexed receipt per business occurrence under the reserved issuer `~evidence`. A provisional pass gathers keys. A fresh consistent read joins just these receipts into the plan. Old occurrences stay out of ordinary scope snapshots, including after log trimming. Budget persistent storage for the retained receipts. The in-memory evaluator keeps its own occurrence map within the supplied state.
@@ -70,21 +129,21 @@ The [SQL tests](../Source/ExtendedSQLRules/Private/ESGEvidenceTests.cpp) exercis
 
 ## Guests
 
-Use `WatchForViewer` to evaluate an approved condition for a guest. Every observed question needs an exact grant, including each bound and every leaf of an expanded custom condition. The provider also checks the current audience. For instance, granting a `director_read` comparison cannot reveal private intensity, and revoking a Simulation viewer invalidates an approved duty check. A hidden field returns `unknown` even under negation. A guarded payment needs a confirmed true answer. Host-resolved intents apply the same provider projections inside conditions as direct reads. Private host plans retain access to their full records. Recheck disclosure before publishing a queued or replayed receipt.
+[Guest views](GuestViews.md) show a player everything that the features declare as visible, and carry decisions back. Use `WatchForViewer` to evaluate a single approved condition for a guest. Every observed question needs an exact grant, including each bound and every leaf of an expanded custom condition. The provider also checks the current audience. For instance, granting a `director_read` comparison cannot reveal private intensity, and revoking a Simulation viewer invalidates an approved duty check. A hidden field returns `unknown` even under negation. A guarded payment needs a confirmed true answer. Host-resolved intents apply the same provider projections inside conditions as direct reads. Private host plans retain access to their full records. Recheck disclosure before publishing a queued or replayed receipt.
 
 Keep all legs of a transfer under one original Rules request key. A provider that recognizes a repeated operation protects its own changes. A new surrounding request can still execute sibling actions. For Director rewards, use the source's outcome-specific `rewards` list. For an Interactions handoff, put admission charges and grants inside the destination's action list. Give every independent external grant its own durable business key.
 
-Add a Blueprint subclass of [UESGIntentComponent](../Source/ExtendedSQLRules/Public/ESGIntentComponent.h) to the replicated player controller. On the host, call **Bind Gameplay Player** after authentication against an open managed profile. Supply the host's flat player ID and active scope. Rebind when either changes or the session reopens. An empty player revokes access. Override **Build Gameplay Plan** on the host. Accept only supported verbs and versions. Validate target access, offered revision, selection and current world facts. Return an empty string to refuse. Construct prices, rewards, seeds and all actions from trusted data. Override **Gameplay Public Reason** only for approved denial codes.
+Add a Blueprint subclass of [UESGIntentComponent](../Source/ExtendedSQLRules/Public/ESGIntentComponent.h) to the replicated player controller. On the host, call **Bind Gameplay Player** after authentication against an open managed profile. Supply the host's flat player ID and active scope. Rebind when either changes or the session reopens. An empty player revokes access. Override **Build Gameplay Plan** on the host. Accept only supported verbs and versions. Validate target access, offered revision, selection and current world facts. Return an empty string to refuse. Construct prices, rewards, seeds and all actions from trusted data. Override **Gameplay Public Reason** only for approved denial codes. **Gameplay Public Values** adds the numbers and IDs that belong into the message, such as `{"gold":40}`. They arrive in `Output` of the receipt, and the client writes the sentence in its own language.
 
-Call **Send Gameplay Intent** on the owning controller and listen to **On Gameplay Receipt**. Use a new GUID for each decision and keep it for transport retries in the same world epoch. The owning client allows up to 16 outstanding calls. The host shares an independent limit of 16 pending calls and 20 starts per rolling second across controllers bound to the same player and session. The final quarter of the SQL queue remains available for host work. An admission refusal returns a nonterminal `busy` receipt. Retry in order after backoff using the original GUID and offered revision. The host counts each admitted attempt, including a replay. Changing controllers or scopes does not clear the window. After rebinding, reacquire the approved offer. Use a separate project business key for claims that survive a world restore. Send continuous input over the project's own sequenced input path. The component carries discrete decisions.
+Call **Send Gameplay Intent** on the owning controller and listen to **On Gameplay Receipt**. Use a new GUID for each decision and keep it for transport retries in the same world epoch. The owning client allows up to 16 outstanding calls. The host shares an independent limit of 16 pending calls and 20 starts per rolling second across controllers bound to the same player and session. The final quarter of the SQL queue remains available for host work. An admission refusal returns a nonterminal `busy` receipt, and a technical fault in which nothing was written returns `unavailable`. So does a decision that meets a new binding of its player or a scope that is full. The queue tries both again. A decision that no repetition can store, because its plan is too large for one transaction or finds no room eight times, is refused as terminal, and the queue goes on. Retry in order after backoff using the original GUID and offered revision. The host counts each admitted attempt, including a replay. Changing controllers or scopes does not clear the window. After rebinding, reacquire the approved offer. Use a separate project business key for claims that survive a world restore. Send continuous input over the project's own sequenced input path. The component carries discrete decisions.
 
 Listen to **On Gameplay Binding** or `OnNativeBinding` for local changes of authorization. The component updates its binding and clears the old pending set before notifying listeners. A separate controller RPC may arrive before that component update under Iris. On revocation, clear offers and disable sends immediately.
 
-For a lost reply, call **Pin Gameplay Intent** on a newly bound player's decision before persisting it. Keep the resulting world ID and epoch with its exact inputs, original offered revision and GUID across process restarts. Pinning never rewrites an existing ticket. An unpinned immediate send binds to the current world at send time. Never reconstruct a saved request from those defaults. Both peers need the same version of the binding and intent RPCs.
+For a lost reply, call **Pin Gameplay Intent** on a newly bound player's decision before persisting it. Keep the resulting world ID and epoch with its exact inputs, original offered revision and GUID across process restarts. The ticket also carries a mark of this restore, so a ticket from another restore of the same save is only looked up and never carried out. The mark comes with **On Gameplay Binding**. Before that **Pin Gameplay Intent** returns false. Pinning never rewrites an existing ticket. An unpinned immediate send binds to the current world at send time. Never reconstruct a saved request from those defaults. Both peers need the same version of the binding and intent RPCs.
 
 **Queue Gameplay Intent** accepts up to 16 dependent decisions per binding. It submits the head, backs off for 125, 250, 500 and then 1,000 ms on repeated busy answers and advances only on a terminal receipt. Listeners receive intermediate busy answers too. A terminal refusal also advances the queue. Queue dependent follow-up work from the accepted callback if it requires success. **Send Gameplay Intent** is independent of this ordering. The queue is transient and cleared on rebind. Persist unresolved decisions separately and restore them only for the same authenticated profile, scope and issuer.
 
-The host can replay a prior epoch ticket in the same world only when its exact canonical input still has a durable receipt. The lookup bypasses plan resolution, projected execution and writes. A missing receipt gives a nonterminal `outcome_unknown`. This and other non-busy transient errors stop the lane until rebind. A different world or future epoch fails local pinning. Reconcile the business key and any external provider first. A new binding alone cannot establish whether an old debit committed.
+The host can replay a prior epoch ticket in the same world only when its exact canonical input still has a durable receipt. The lookup bypasses plan resolution, projected execution and writes. A missing receipt gives a nonterminal `outcome_unknown`. This stops the lane until rebind. A different world or future epoch fails local pinning. Reconcile the business key and any external provider first. A new binding alone cannot establish whether an old debit committed.
 
 Authenticate and bind the new controller to the same scope and issuer. Retry that exact intent to recover the receipt without running the plan again. A changed request under the same GUID conflicts. The [loopback test](../Tests/Network.md) interrupts an actual connection between the commit and delivery.
 
@@ -98,9 +157,13 @@ This pin is private to the host. **Watch Gameplay Rule For Viewer** still hides 
 
 ## Settlement and delivery
 
-* Use `rule_obligation` with debt ID, owner, asset, beneficiary, due time, balance and optional priority and cap. Lower priority numbers are paid first. `rule_quote_settlement` previews `rule_settle` with gross income and a unique income ID. Reusing that ID preserves the original allocation across later changes.
-* Use `rule_quote` for a participant list with optional hold and release actions, a deadline and settlement actions. A revised quote requires new consent. The final `rule_consent` settles in that same plan. Expired quotes release holds through `rule_expire_quote`.
-* `rule_setting` records an integer default, optional explicit override, writer, limits and revision. Pass revision zero to create it. `rule_setting_read` exposes the effective value. A reset restores inheritance.
+* Use `rule_obligation` with debt ID, owner, asset, beneficiary, due time, balance and optional priority and cap. Lower priority numbers are paid first. `rule_quote_settlement` previews `rule_settle` with gross income and a unique income ID. Reusing that ID preserves the original allocation across later changes. If the purse of a lender is full, only what fits is paid, and the rest stays owed.
+* A refused release keeps the quote open and marks it as stuck with the reason. The host repairs the cause and calls `rule_expire_quote` itself. The release of one offer may prolong or cancel another one that is due in the same moment.
+* The steps of an offer run as its writer and with the rights of its writer, whoever agrees last, revises it or drives the clock. Their chances belong to the offer and its revision, so nobody can try again for better ones.
+* Use `rule_quote` for a participant list with optional hold and release actions, a deadline and settlement actions. A revised quote requires new consent. The final `rule_consent` settles in that same plan. The scope alarm releases the holds of an expired quote. Write what changes hands into `terms`, because the parties see only that part.
+* A quote ends early with `rule_cancel_quote`, by its writer or by one of the parties. Its holds go back at once. A party that only wants to think again sends `rule_consent` with `"accept":false`.
+* `rule_repay` pays an open debt from the purse of its owner, whole or in part, or lets it go with `"forgive":true`. `rule_obligation` with the present `revision` changes the balance, the due time, the priority or the cap. `rule_debt` reads one debt, and `rule_debts_view` shows a player the own ones. `owed` in the answer of a settlement is what remains due.
+* `rule_setting` records a default, optional explicit override, writer, limits and revision. Its `type` is `int`, `number`, `bool` or `text`, and `int` without one. Pass revision zero to create it. `rule_setting_read` exposes the effective value. A reset restores inheritance. With `activate_at` a change waits beside the current value and counts from that world time on, for every reader at once.
 * `rule_enqueue` stores a delivery key and payload in the transaction. Dispatch using a fresh `rule_dispatch` request and contact the service only after a new successful commit. Record the confirmed result using `rule_reconcile` with the attempt number and delivered flag. After an ambiguous send, inspect `rule_delivery` and reconcile using the provider before retrying. Only explicitly idempotent providers may retry an unconfirmed send.
 
 See the [native settlement tests](../Source/ExtendedSQLRules/Private/ESGEconomyTests.cpp) and [recovery tests](../Source/ExtendedSQLRules/Private/ESGPlanTests.cpp) for executable examples.
@@ -140,6 +203,19 @@ On a managed authority, `ESG::PruneGuestReceipt` accepts the authenticated scope
 Revoke the controller binding first to fence answers already in flight. Wait for the retention callback before closing the profile. Authenticate the next controller as usual. An unchanged request still returns the prior outcome without rebuilding the purchase. A pruned denial is generic even if a new disclosure policy would otherwise return its action index.
 
 Set `FESGRequest::bTrace` to collect a local `FESGCost` for the current call. It records reads, reduced pages, submitted statements, write parameter bytes, database steps and elapsed milliseconds including callback delivery. Text uses UTF-8 byte length, numeric values count as eight bytes and blobs use their actual length. This excludes SQL source, binding names, network traffic and engine overhead. The trace is absent from the durable receipt and the guest response. A replay reports only the work of looking up the stored answer. The [mixed purchase test](../Source/ExtendedSQLRules/Private/ESGMixedTests.cpp) finds the accepted limit and checks the next size.
+
+## See what a plan would do
+
+Set `FESGRequest::bExplain`, or use the Blueprint node **Explain Gameplay Plan**, which changes nothing. The result then holds every operation in its order with arguments, answer and refusal, the arm that each branch took and the value that each question found, the changed records before and after, and the events. Steps marked `undone` ran inside a part that was refused later. This is for tools and tests on the host, never for a guest.
+
+```json
+{"steps":[{"do":"rule_plan","depth":0,"with":{}},{"do":"rule_change","depth":1,"with":{"key":"coins","amount":-5},"answer":{"value":2,"before":7}}],
+ "changes":[{"record":"rules/facts/ada","before":{"coins":7},"after":{"coins":2}}],"events":[],"cost":{"statements":5}}
+```
+
+## Who still reads the history
+
+A scope keeps an event until every reader has passed it: triggers, quests and the director. If one stands still, for example because its feature was removed from the project, the scope refuses new events with `reader_behind` as soon as more than 4,096 are waiting. `rule_readers` lists every reader with its distance. `rule_reader_drop` removes one, and that feature then starts at the present and has missed what lies between.
 
 ## Settings and quotes
 

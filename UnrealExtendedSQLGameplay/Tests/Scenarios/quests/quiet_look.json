@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"revision": 2}},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"revision": 2}},
+    {"plan": {"do": "rule_emit", "event": "noise"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "r"}, "expect": "ok", "out": {"revision": 2}},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"revision": 2}},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "r"}, "expect": "ok", "out": {"revision": 3, "status": "done"}}
+  ]
+}

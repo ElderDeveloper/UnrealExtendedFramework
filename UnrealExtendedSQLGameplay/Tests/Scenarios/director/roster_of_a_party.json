@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_group","group":"raid","member":"ada","joined":true},{"do":"rule_group","group":"raid","member":"bo","joined":true}]},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"wave","roster_of":"raid","roster":1},"expect":"stale_roster"},
+  {"plan":{"do":"director_start","source":"wave","roster_of":"raid"},"expect":"ok","out":{"roster":2}},
+  {"plan":{"do":"director_start","source":"odd","roster_of":"nobody"},"expect":"stale_roster"},
+  {"plan":{"do":[{"do":"director_reserve","source":"wave","revision":1,"entry":"a","subject":"guard","sites":{"a":{"safe":true}}}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"rule_group","group":"raid","member":"cy","joined":true}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"wave","revision":1,"entry":"b","subject":"guard","sites":{"b":{"safe":true}}}]},"expect":"stale_roster"},
+  {"plan":{"do":"director_dispatch","source":"wave","entry":"a","generation":1,"delivery":1,"destination":"a","safe":true},"expect":"stale_roster"},
+  {"plan":{"do":"director_set_roster","source":"wave","revision":1,"roster":2},"expect":"stale_roster"},
+  {"plan":{"do":"director_set_roster","source":"wave","revision":1},"expect":"ok","out":{"roster":3,"revision":2}},
+  {"plan":{"do":"director_dispatch","source":"wave","entry":"a","generation":1,"delivery":1,"destination":"a","safe":true},"expect":"ok","out":{"state":"dispatching"}},
+  {"plan":{"do":[{"do":"director_reserve","source":"wave","revision":2,"entry":"b","subject":"guard","sites":{"b":{"safe":true}}}]},"expect":"ok"}
+]}

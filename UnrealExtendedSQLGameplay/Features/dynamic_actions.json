@@ -1,8 +1,2562 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "dynamic_abandon": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_advance": {
+      "answer": [
+        {
+          "name": "settled",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "activation",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_arrive": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_build_info": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "compiles",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_cancel": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_check": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_checkpoint_bind": {
+      "answer": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "window_ms",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "window_ms",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "handoff",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_checkpoint_close": {
+      "answer": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_checkpoint_read": {
+      "answer": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "window_ms",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_checkpoint_write": {
+      "answer": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "base",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "handoff",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_compare": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "changed",
+            "capped",
+            "masked",
+            "no_match",
+            "ineligible",
+            "unknown"
+          ],
+          "name": "reason",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "changes",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "before",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "after",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "left",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "right",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_cues": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cues",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "dynamic_define": {
+      "answer": [
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_define_source": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "grants",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "layer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_dispatch": {
+      "answer": [
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "trigger",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "reactions",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "truncated",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "event",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "seq",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "discard",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_draft": {
+      "answer": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "choices",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "pool",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "picks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "rerolls",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "layer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_emit": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reactions",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "event",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "target_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "tags",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "coefficient",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "pulse",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_end": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "swap",
+            "owner_lost",
+            "disconnect",
+            "restore",
+            "lease"
+          ],
+          "name": "cause",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_forget": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_growth": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "changed",
+            "capped",
+            "masked",
+            "no_match",
+            "ineligible",
+            "unknown"
+          ],
+          "name": "reason",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "changes",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "before",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "input_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "grants",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "layer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_held": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "held_until",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_leave": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_library": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "template",
+            "modifier"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "body",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_migrate_wait": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "from",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_modifiers": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "modifiers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_pending": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "activations",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stuck",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_pick": {
+      "answer": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "picks",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_preview": {
+      "answer": [
+        {
+          "name": "root",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "rules",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "work",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "handlers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "bound",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "stacks",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "notes",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "folds",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "input_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "definition_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_quote": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "pulses",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "commands",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "targets",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "steps",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "activation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "with",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "scopes",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "dynamic_reject_pulse": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_release": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "queued",
+            "dropped"
+          ],
+          "name": "outcome",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_rename": {
+      "answer": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_reroll": {
+      "answer": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "picks",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "choices",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "draft",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_reset": {
+      "answer": [
+        {
+          "name": "memory_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "owner",
+            "activation",
+            "object",
+            "run",
+            "world"
+          ],
+          "name": "scope",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "memory_key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "activation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_resume": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "answer",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "settle",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ordinal",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_scope_bind": {
+      "answer": [
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "object",
+            "run",
+            "world"
+          ],
+          "name": "scope",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "carry",
+            "clear",
+            "rebind"
+          ],
+          "name": "transfer",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_scope_info": {
+      "answer": [
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "memory_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "owner",
+            "activation",
+            "object",
+            "run",
+            "world"
+          ],
+          "name": "scope",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "memory_key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "activation",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_scope_unbind": {
+      "answer": [
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "object",
+            "run",
+            "world"
+          ],
+          "name": "scope",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_set_source": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "grants",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "layer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_settle_pulse": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reactions",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_start": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "started",
+            "queued",
+            "interrupted",
+            "followed"
+          ],
+          "name": "outcome",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "held_until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reactions",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definition_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "memory_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "held_until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pressed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "follow",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "with",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "scopes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "event_point",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "immediate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ordinal",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_status": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "action",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "settled",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "accepted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "held_until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "stuck",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "wake",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_transfer_scope": {
+      "answer": [
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "object",
+            "run",
+            "world"
+          ],
+          "name": "scope",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope_generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "transfer",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_update_targets": {
+      "answer": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "activation",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "input_generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_value": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "any"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "any"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_view": {
+      "answer": [
+        {
+          "name": "running",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "slots",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "windows",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "drafts",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "dynamic_withdraw": {
+      "answer": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "action",
+            "template",
+            "modifier",
+            "source"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "event_subjects": {
+    "dynamic_cancelled": "action",
+    "dynamic_completed": "action",
+    "dynamic_cue": "action",
+    "dynamic_press_dropped": "action",
+    "dynamic_press_queued": "action",
+    "dynamic_pulse_denied": "action",
+    "dynamic_pulse_settled": "action",
+    "dynamic_released": "action",
+    "dynamic_started": "action",
+    "dynamic_stuck": "action",
+    "dynamic_target_failed": "action",
+    "dynamic_target_settled": "action",
+    "dynamic_window_opened": "action"
+  },
+  "events": [
+    "dynamic_cancelled",
+    "dynamic_completed",
+    "dynamic_cue",
+    "dynamic_draft_offered",
+    "dynamic_draft_picked",
+    "dynamic_press_dropped",
+    "dynamic_press_queued",
+    "dynamic_pulse_denied",
+    "dynamic_pulse_settled",
+    "dynamic_released",
+    "dynamic_started",
+    "dynamic_stuck",
+    "dynamic_target_failed",
+    "dynamic_target_settled",
+    "dynamic_trigger_discarded",
+    "dynamic_trigger_queued",
+    "dynamic_trigger_settled",
+    "dynamic_window_opened"
   ],
   "id": "dynamic_actions",
   "limits": {
@@ -11,46 +2565,79 @@
     "events_per_plan": 256
   },
   "literal_events": [
+    "dynamic_press_dropped",
+    "dynamic_press_queued",
     "dynamic_trigger_queued"
   ],
   "module": "ExtendedSQLDynamicActions",
   "number": 10,
   "operations": [
+    "dynamic_abandon",
+    "dynamic_advance",
+    "dynamic_arrive",
     "dynamic_build_info",
     "dynamic_cancel",
+    "dynamic_check",
     "dynamic_checkpoint_bind",
+    "dynamic_checkpoint_close",
     "dynamic_checkpoint_read",
     "dynamic_checkpoint_write",
+    "dynamic_compare",
+    "dynamic_cues",
     "dynamic_define",
+    "dynamic_define_source",
     "dynamic_dispatch",
+    "dynamic_draft",
+    "dynamic_emit",
+    "dynamic_end",
+    "dynamic_forget",
     "dynamic_growth",
     "dynamic_held",
+    "dynamic_leave",
+    "dynamic_library",
     "dynamic_migrate_wait",
+    "dynamic_modifiers",
+    "dynamic_pending",
+    "dynamic_pick",
     "dynamic_preview",
+    "dynamic_quote",
     "dynamic_reject_pulse",
     "dynamic_release",
+    "dynamic_rename",
+    "dynamic_reroll",
     "dynamic_reset",
     "dynamic_resume",
     "dynamic_scope_bind",
     "dynamic_scope_info",
+    "dynamic_scope_unbind",
     "dynamic_set_source",
     "dynamic_settle_pulse",
     "dynamic_start",
     "dynamic_status",
     "dynamic_transfer_scope",
-    "dynamic_update_targets"
+    "dynamic_update_targets",
+    "dynamic_value",
+    "dynamic_view",
+    "dynamic_withdraw"
   ],
   "questions": [
     "dynamic_build_info",
+    "dynamic_check",
+    "dynamic_compare",
+    "dynamic_cues",
     "dynamic_growth",
+    "dynamic_modifiers",
+    "dynamic_pending",
+    "dynamic_preview",
+    "dynamic_quote",
     "dynamic_scope_info",
-    "dynamic_status"
+    "dynamic_status",
+    "dynamic_value",
+    "dynamic_view"
   ],
   "runtime": true,
   "state": {
-    "activation_family": "activations",
     "clock": "world_ms",
-    "deferred_queue": "outbox",
     "downgrade": "refuse",
     "durability": "transaction",
     "export": "deny",
@@ -58,10 +2645,14 @@
     "key": "dynamic_actions",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLDynamicActions"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "dynamic_cues",
+    "dynamic_view"
+  ]
 }

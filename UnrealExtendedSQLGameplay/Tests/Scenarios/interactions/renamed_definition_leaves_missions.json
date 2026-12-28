@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "scenario_define", "definition": "arena", "revision": 0, "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}}, {"do": "scenario_create", "run": "run", "definition": "arena"}, {"do": "interaction_define", "definition": "arena", "revision": 0, "state": "ready", "verbs": {"ring": {"state": "ready", "parallel": true}}}, {"do": "interaction_register", "object": "bell_1", "definition": "arena"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "arena_bell", "revision": 1, "state": "ready", "verbs": {"ring": {"state": "ready", "parallel": true}}, "was": "arena"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "bell_1"}, "expect": "ok", "out": {"definition": "arena_bell"}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"plan": {"definition": "arena"}}}
+  ]
+}

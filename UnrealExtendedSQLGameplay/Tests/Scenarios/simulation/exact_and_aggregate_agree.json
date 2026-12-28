@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"at": 8, "plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "timeline": [{"to": 5, "rate": 1, "denominator": 3, "day": 1, "gross": 100, "due": 50}, {"to": 8, "rate": 2, "denominator": 3, "day": 2, "gross": 5, "due": 12}], "overdue": 30, "from": 0}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 1}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 2}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 3}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 4}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 5}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 6}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ex", "to": 8, "mode": "exact", "limit": 1, "from": 7}, "expect": "ok"},
+    {"plan": {"do": "simulation_interval", "interval": "ag", "to": 8, "timeline": [{"to": 5, "rate": 1, "denominator": 3, "day": 1, "gross": 100, "due": 50}, {"to": 8, "rate": 2, "denominator": 3, "day": 2, "gross": 5, "due": 12}], "overdue": 30, "from": 0}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "interval": "ex"}, "expect": "ok", "out": {"units": 3, "carry": 2, "gross": 105, "paid": 85, "income": 20, "debt": 7, "closed": true, "days": {"1": {"income": 20, "paid": 80}, "2": {"income": 0, "paid": 5}}}},
+    {"plan": {"do": "simulation_read", "interval": "ag"}, "expect": "ok", "out": {"units": 3, "carry": 2, "gross": 105, "paid": 85, "income": 20, "debt": 7, "closed": true, "days": {"1": {"income": 20, "paid": 80}, "2": {"income": 0, "paid": 5}}}},
+    {"plan": {"do": "simulation_interval", "interval": "ag", "to": 8, "from": 0}, "expect": "ok", "out": {"advanced": 0, "more": false}},
+    {"plan": {"do": "simulation_interval", "interval": "ag", "to": 8, "timeline": [{"to": 5, "rate": 1, "denominator": 3, "day": 1, "gross": 100, "due": 50}, {"to": 8, "rate": 2, "denominator": 3, "day": 2, "gross": 5, "due": 12}], "overdue": 30, "from": 0}, "expect": "ok", "out": {"advanced": 0}},
+    {"at": 9, "plan": {"do": "simulation_interval", "interval": "ag", "to": 9, "from": 0}, "expect": "cursor_changed"}
+  ]
+}

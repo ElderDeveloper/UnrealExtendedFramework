@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "anvil", "state": "ready", "verbs": {"smith": {"state": "ready", "parallel": true, "hold": 1000, "ttl": 50000, "wait": {"timeout": 40000}}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true, "wait": true}, "expect": "ok", "out": {"status": "waiting"}},
+    {"at": 10, "as": "host", "plan": {"do": "interaction_update", "object": "anvil", "capacity": 3}, "expect": "ok"},
+    {"plan": {"do": "interaction_occupancy", "object": "anvil"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_outcome", "attempt": "b"}, "expect": "ok", "out": {"status": "open"}}
+  ]
+}

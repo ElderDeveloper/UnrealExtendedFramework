@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "a", "value": 1}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t", "inputs": {"tier": "integer"}}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "paid", "amount": 1}], "next": "u", "when": {"local": "tier", "is": 2}, "refused": "n"}, "u": {"type": "step", "actions": [{"do": "rule_change", "key": "z", "amount": 1}], "next": "x", "when": [{"ask": "rule_read", "key": "a", "at_least": 1}, {"local": "tier", "at_most": 2}], "refused": "n"}, "x": {"type": "end", "outcome": "yes"}, "n": {"type": "end", "outcome": "no"}}, "args": {"tier": 2}}, "expect": "ok", "out": {"outcome": "yes"}},
+    {"plan": {"do": "rule_read", "key": "paid"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true, "actions": [{"do": "rule_change", "key": "priced", "amount": 1}]}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 10000}}, "offer_ttl": 1000}, "expect": "ok"},
+    {"at": 900, "plan": {"do": "interaction_input", "activation": "p2", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "price", "hold": "take"}, "expect": "ok"},
+    {"at": 1010, "plan": {"do": "interaction_input", "activation": "p2", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "price", "status": "committed"}}
+  ]
+}

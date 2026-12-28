@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "barks", "nodes": {"rim": {"type": "line", "variants": ["rim_1", "rim_2"], "picks": "sequence", "speaker": "guard", "cap": 3}, "rain": {"type": "line", "text": "rain", "by_role": {"smith": {"text": "rust"}}}}, "texts": {"rim_1": {"en": "Mind the edge"}, "rim_2": {"en": "Long way down", "fr": "Tres haut"}, "rain": {"en": "Wet"}, "rust": {"en": "My tools!"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "dialogue": "barks", "membership": "a"}, "expect": "no_entry"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "dialogue": "barks", "line": "rim", "listener": "bo"}, "expect": "ok", "out": {"localized": "Mind the edge", "speaker": "guard"}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "dialogue": "barks", "line": "rim", "listener": "bo", "culture": "fr"}, "expect": "ok", "out": {"localized": "Tres haut"}},
+    {"as": "host", "plan": {"do": [{"do": "dialogue_deliver", "occurrence": "o1", "listener": "bo"}, {"do": "dialogue_deliver", "occurrence": "o2", "listener": "bo"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_times", "dialogue": "barks", "node": "rim"}, "expect": "ok", "out": {"count": 2}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "dialogue": "barks", "line": "rain", "listener": "bo", "role": "smith"}, "expect": "ok", "out": {"localized": "My tools!"}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o4", "dialogue": "barks", "line": "gone"}, "expect": "unknown_line"},
+    {"as": "bo", "plan": {"do": "dialogue_history", "culture": "fr"}, "expect": "ok", "out": {"lines": {"o1": {"localized": "Mind the edge"}, "o2": {"localized": "Tres haut"}}}}
+  ]
+}

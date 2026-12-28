@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "shot", "revision": 0, "definition": {"targets": true, "inputs": {"critical": {"type": "bool", "host": true, "default": false}}, "root": {"id": "hit", "type": "action", "event": "hit", "carry": ["dealt"], "params": {"do": "rule_change", "key": "wounds", "owner": "$target", "amount": 5}, "outputs": {"dealt": {"type": "integer", "field": "value"}}}, "modifiers": {"leech": {"ops": [{"op": "rule", "key": "drink", "event": "hit", "when": {"ask": "dynamic_value", "value": "$input:critical", "is": true}, "node": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "health", "amount": {"read": "dealt", "times": 2}}}}]}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_set_source", "source": "fangs", "revision": 0, "grants": {"leech": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "shot", "activation": "a", "immediate": true, "candidates": {"rat": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "shot", "activation": "b", "immediate": true, "candidates": {"cat": 1}, "with": {"critical": true}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 10}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "shot", "activation": "c", "with": {"critical": true}}, "expect": "access_denied", "guest": true},
+    {"plan": {"do": "dynamic_define", "action": "typo", "revision": 0, "definition": {"root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "x", "amount": 1}, "event": "hit"}, "modifiers": {"leech": {"ops": [{"op": "rule", "key": "drink", "event": "hit", "node": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "health", "amount": "$read:dealt"}}}]}}}}, "expect": "invalid_flow"}
+  ]
+}

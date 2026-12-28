@@ -1,0 +1,10 @@
+{
+ "world": {"distance": {"version": 1, "values": {"gate": 3}}},
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "mush", "max_stack": 9}, {"do": "item_define", "item": "cake", "max_stack": 9, "lasts": 20, "turns_into": "mush"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "cake", "to": "bag", "stack": "c", "count": 2}]}, "expect": "ok"},
+  {"plan": {"do": "item_attachment_put", "stack": "c", "slot": "painting", "kind": "canvas", "birth": 1, "custody": 1, "revision": 1, "base": 0, "split": "share", "portable": true, "retention": 50, "data": "cGFpbnRlZCBjYW52YXMgb25l", "digest": "ae6db019cc1fec633181c51f3e690de08957bf49f5ef27809f1ea640c46de1b8"}, "expect": "ok", "as": "alice", "guest": true},
+  {"plan": {"do": "item_expire", "stack": "c"}, "expect": "ok", "at": 20},
+  {"plan": {"do": "item_attachment_collect", "key": "esg_item|test_world|1", "base": 1}, "expect": "attachment_retained", "at": 69},
+  {"plan": {"do": "item_attachment_collect", "key": "esg_item|test_world|1", "base": 1}, "expect": "ok", "at": 70}
+ ]
+}

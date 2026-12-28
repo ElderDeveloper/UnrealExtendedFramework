@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "blade"}, {"do": "item_define", "item": "gem", "max_stack": 9}, {"do": "item_define", "item": "pan"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "blade", "to": "bag", "stack": "b", "quality": 2}, {"do": "item_give", "item": "pan", "to": "bag", "stack": "p"}, {"do": "item_give", "item": "gem", "to": "bag", "count": 5}, {"do": "item_recipe", "recipe": "up", "revision": 0, "route": "f", "lane": "l", "price": [{"item": "gem"}], "upgrade": {"item": "blade", "add": {"quality": 1}, "most": 3}}]}, "expect": "ok"},
+  {"plan": {"do": "item_job_quote", "recipe": "up", "route": "f", "target": "p", "from": "bag"}, "expect": "invalid_upgrade"},
+  {"plan": {"do": "item_job_quote", "recipe": "up", "route": "f", "from": "bag"}, "expect": "invalid_route"},
+  {"out": {"value": true}, "plan": {"do": "item_job_quote", "recipe": "up", "route": "f", "target": "b", "from": "bag"}, "expect": "ok"}
+ ]
+}

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gold"}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "t", "field": "actions[0]", "reason": "missing_argument_amount"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"when": {"ask": "rule_read", "key": "a", "is": 1}, "then": [{"do": "rule_change", "key": "gold", "amount": {"local": "n"}}, {"do": "rule_change", "key": "gold"}]}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "t", "field": "actions[0].then[1]", "reason": "missing_argument_amount"}]}},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gold"}], "next": "x"}, "x": {"type": "end"}}}, "expect": "missing_argument_amount"}
+  ]
+}

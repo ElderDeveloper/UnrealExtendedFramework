@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "scene", "id": "chase", "spec": {"needs": ["a"], "program": [{"step": "wait", "for": 10}]}}, {"do": "simulation_define", "kind": "job", "id": "crates", "spec": {"duty": "load", "duration": 10}}, {"do": "simulation_define", "kind": "slot", "id": "bay", "spec": {"capacity": 2}}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "rule_schedule", "job": "later", "duration": 100, "actions": [{"do": "simulation_scene", "scene": "s1", "use": "chase", "roles": {"a": {"kim": true}}, "within": 1000}, {"do": "simulation_offer", "job": "j1", "use": "crates"}, {"do": "simulation_resource", "resource": "dock", "use": "bay"}, {"do": "simulation_ticket", "ticket": "t1", "holder": "ann", "costs": {"gate": 1}, "wait": 500, "ttl": 500}, {"when": {"ask": "rule_read", "key": "never", "is": 1}, "then": [{"do": "simulation_lease", "ticket": "t0", "holder": "ann", "fence": 1, "action": "release"}]}]}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "scene", "from": "chase", "to": "hunt"}, "expect": "ok"},
+    {"plan": {"do": "simulation_rename", "kind": "job", "from": "crates", "to": "boxes"}, "expect": "ok"},
+    {"plan": {"do": "simulation_rename", "kind": "slot", "from": "bay", "to": "berth"}, "expect": "ok"},
+    {"plan": {"do": "simulation_rename", "kind": "agent", "from": "ann", "to": "eve"}, "expect": "ok"},
+    {"plan": {"do": "simulation_rename", "kind": "resource", "from": "gate", "to": "portal"}, "expect": "ok"},
+    {"plan": {"do": "rule_rename", "kind": "action", "from": "release", "to": "drop"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 100, "plan": {"do": "rule_wake"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "simulation_read", "scene": "s1"}, "expect": "ok", "out": {"state": "open", "use": "hunt"}},
+    {"plan": {"do": "simulation_read", "job": "j1"}, "expect": "ok", "out": {"use": "boxes", "state": "offered"}},
+    {"plan": {"do": "simulation_capacity", "resource": "dock"}, "expect": "ok", "out": {"capacity": 2}},
+    {"plan": {"do": "simulation_read", "ticket": "t1"}, "expect": "ok", "out": {"holder": "eve", "costs": {"portal": 1}}}
+  ]
+}

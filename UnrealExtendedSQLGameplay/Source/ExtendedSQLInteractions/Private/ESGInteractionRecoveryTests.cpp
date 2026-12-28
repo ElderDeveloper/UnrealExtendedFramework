@@ -72,4 +72,64 @@ bool FESGInteractionsPrunedAttemptSQL::RunTest(const FString& Parameters)
 	TestEqual(TEXT("One use"),Int(*Out,TEXT("count")),int64(1));
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGInteractionsEffectsFirst, TEXT("UnrealExtendedSQLGameplay.Interactions.EffectsFirst"),
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** A key goes down or up while effects of an earlier moment are due, and its steps apply an effect themselves. Nothing has
+ * happened then, and the same request works as soon as the alarm has caught up. */
+bool FESGInteractionsEffectsFirst::RunTest(const FString& Parameters)
+{
+	using namespace ESG;
+	Tests::FSQLFixture T(*this);
+	if (!T.Open()) return false;
+	T.Send(TEXT("world"), TEXT(R"({"do":[
+		{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100000}}},
+		{"do":"attribute_add","owner":"alice","attributes":{"health":{"kind":"pool","amount":100}}},
+		{"do":"effect_define","effect":"calm","seconds":60},
+		{"do":"effect_apply","effect":"burn","owner":"wolf","origin":"wolf","duration_ms":1000000,"period_ms":1,"on_tick":[{"attribute":"health","amount":-1}]},
+		{"do":"rule_fact","owner":"alice","key":"coin","value":9},
+		{"do":"interaction_register","object":"shrine","state":"open","verbs":{
+			"pray":{"state":"open","parallel":true,"hold":500,"ttl":5000,"reserve":[{"do":"rule_change","key":"coin","amount":-1}],"refund":[{"do":"rule_change","key":"coin","amount":1}],
+				"actions":[{"do":"effect_apply","effect":"calm","owner":"@use.holder","origin":"@use.holder"}]},
+			"touch":{"state":"open","parallel":true,"actions":[{"do":"rule_change","key":"touched","amount":1},{"do":"effect_apply","effect":"calm","owner":"@use.holder","origin":"@use.holder"}]}}},
+		{"do":"interaction_register","object":"altar","state":"open","verbs":{
+			"kneel":{"state":"open","parallel":true,"hold":500,"reserve":[{"do":"effect_apply","effect":"calm","owner":"@use.holder","origin":"@use.holder"}]},
+			"look":{"state":"open","parallel":true}}}]})"), 0, TEXT(""), TEXT("host"));
+	const auto Input = [](const TCHAR* Key, const TCHAR* Edge, const TCHAR* Rest = TEXT(""))
+	{
+		return FString::Printf(TEXT(R"({"do":"interaction_input","activation":"%s","edge":"%s","verified":true%s})"), Key, Edge, Rest);
+	};
+	const FString Shrine = TEXT(R"(,"object":"shrine","generation":1,"revision":1,"binding":1,"tap":"touch","hold":"pray")"), Altar = TEXT(R"(,"object":"altar","generation":1,"revision":1,"binding":1,"tap":"look","hold":"kneel")");
+	int32 Serial = 0;
+	const auto Fact = [&](const TCHAR* Key, int64 Now)
+	{
+		return Int(*Parse(T.Send(*FString::Printf(TEXT("read_%d"), ++Serial), *FString::Printf(TEXT(R"({"do":"rule_read","key":"%s"})"), Key), Now).Output), TEXT("value"), -1);
+	};
+	// The first answer decides nothing, the alarm catches up, and then the very same request is accepted.
+	const auto Later = [&](const TCHAR* Key, const FString& Body, int64 Now)
+	{
+		FESGRequest R;
+		R.Scope = TEXT("test_world");
+		R.Issuer = TEXT("alice");
+		R.Request = Key;
+		R.Input = Body;
+		R.Now = Now;
+		const auto Wait = T.Run(R);
+		TestTrue(FString(Key) + TEXT(" decides nothing yet: ") + Wait.Reason, !Wait.bTerminal && !Wait.bAccepted && Wait.Reason == TEXT("alarm_first") && Wait.Events.IsEmpty());
+		const int64 Coins = Fact(TEXT("coin"), Now);
+		for (int32 Page = 0; Page < 64; ++Page)
+			if (!Bool(*Parse(T.Send(*FString::Printf(TEXT("beat_%d"), ++Serial), TEXT(R"({"do":"effect_advance","limit":32})"), Now, TEXT(""), TEXT("alarm")).Output), TEXT("more"))) break;
+		TestEqual(FString(Key) + TEXT(" has moved no coin"), Fact(TEXT("coin"), Now), Coins);
+		return Parse(T.Send(Key, *Body, Now).Output);
+	};
+	T.Send(TEXT("down"), *Input(TEXT("a"), TEXT("press"), *Shrine));
+	TestEqual(TEXT("A finished hold is not thrown away"), Str(*Later(TEXT("up"), Input(TEXT("a"), TEXT("release")), 600), TEXT("status")), FString(TEXT("committed")));
+	TestEqual(TEXT("The hold was paid once"), Fact(TEXT("coin"), 600), int64(8));
+	T.Send(TEXT("down_again"), *Input(TEXT("b"), TEXT("press"), *Shrine), 600);
+	const auto Tap = Later(TEXT("up_early"), Input(TEXT("b"), TEXT("release")), 800);
+	TestTrue(TEXT("The early release is the tap"), Str(*Tap, TEXT("verb")) == TEXT("touch") && Str(*Tap, TEXT("status")) == TEXT("committed"));
+	TestTrue(TEXT("The stake of the hold is back"), Fact(TEXT("coin"), 800) == 8 && Fact(TEXT("touched"), 800) == 1);
+	TestEqual(TEXT("A press that has to wait is not counted as refused"), Str(*Later(TEXT("kneel"), Input(TEXT("c"), TEXT("press"), *Altar), 1000), TEXT("status")), FString(TEXT("open")));
+	return true;
+}
 #endif

@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact_define","key":"luck","revision":0,"visible":"host"},{"do":"rule_change","key":"luck","amount":1,"owner":"alice"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"drop","entries":[{"id":"a","actions":[{"when":{"ask":"rule_read","key":"luck","at_least":1},"then":[{"do":"rule_change","key":"won","amount":1}],"else":[{"do":"rule_change","key":"lost","amount":1}]}],"chance":1}],"defer":true,"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_take","roll":"drop","revision":1},"expect":"ok","guest":true},
+  {"ask":{"ask":"rule_read","key":"won","is":1},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"now","entries":[{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":1,"only_when":{"ask":"rule_read","key":"luck","at_least":1}}],"seed":42},"expect":"ok","guest":true},
+  {"ask":{"ask":"rule_read","key":"b","is":1},"expect":"true"},
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"chance":1,"only_when":{"ask":"rule_read","key":"luck","at_least":1}}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"offer","table":"chest","choose":1,"preflight":true,"seed":42},"expect":"ok","guest":true},
+  {"plan":{"do":"loot_choose","roll":"offer","revision":1,"picked":["option_1"]},"expect":"ok","guest":true},
+  {"ask":{"ask":"rule_read","key":"c","is":1},"expect":"true"},
+  {"plan":{"do":"rule_change","key":"luck","amount":-1},"expect":"ok"},
+  {"plan":{"do":"loot_forecast","table":"chest","entry":"c","trials":10,"seed":1},"expect":"ok","out":{"chance":0}},
+  {"plan":{"do":"loot_forecast","table":"chest","entry":"c","trials":10,"seed":1},"expect":"ok","out":{"chance":1},"guest":true},
+  {"plan":{"do":"loot_roll","roll":"no","table":"chest","seed":42},"expect":"ok","out":{"options":[]},"guest":true}
+]}

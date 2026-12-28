@@ -1,0 +1,17 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "bar"}, {"do": "item_container_define", "kind": "pouch", "revision": 0, "slots": 6}, {"do": "item_recipe", "recipe": "smelt", "revision": 0, "route": "f", "lane": "l", "duration": 5, "price": [{"item": "ore"}], "output": {"item": "bar"}}]}, "expect": "ok"},
+  {"out": {"revision": 0, "items": 2, "kinds": 1, "recipes": 1}, "plan": {"do": "item_catalog"}, "expect": "ok"},
+  {"out": {"known": true, "revision": 1, "definition": {"lane": "l"}}, "plan": {"do": "item_catalog", "recipe": "smelt"}, "expect": "ok"},
+  {"out": {"known": false, "revision": 0}, "plan": {"do": "item_catalog", "kind": "sack"}, "expect": "ok"},
+  {"plan": {"do": "item_container_define", "kind": "pouch", "revision": 1, "slots": 8}, "expect": "ok"},
+  {"out": {"known": true, "revision": 2, "definition": {"slots": 8}}, "plan": {"do": "item_catalog", "kind": "pouch"}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "ore", "renamed": "iron"}]}, "expect": "ok"},
+  {"out": {"known": false, "revision": 1, "renamed": "iron"}, "plan": {"do": "item_catalog", "item": "ore"}, "expect": "ok"},
+  {"out": {"known": true, "definition": {"max_stack": 9}}, "plan": {"do": "item_catalog", "item": "iron"}, "expect": "ok"},
+  {"out": {"rows": [{"id": "bar"}], "after": "bar", "more": true}, "plan": {"do": "item_catalog", "list": "item", "limit": 1}, "expect": "ok"},
+  {"out": {"rows": [{"id": "iron"}], "more": false}, "plan": {"do": "item_catalog", "list": "item", "after": "bar"}, "expect": "ok"},
+  {"plan": {"do": "item_catalog", "item": "bar", "kind": "pouch"}, "expect": "invalid_question"},
+  {"guest": true, "plan": {"do": "item_catalog"}, "expect": "host_only"}
+ ]
+}

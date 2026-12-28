@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "table", "state": "ready", "verbs": {"lamp": {"state": "ready", "actions": [{"do": "rule_change", "key": "lamps", "amount": 1}]}}}, {"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"open": {"state": "ready", "next": "open", "hold": 3000, "ttl": 10000}, "sit": {"state": "ready", "slot": "seat", "session_ttl": 60000, "session_actions": {"nod": [{"do": "rule_change", "key": "nods", "amount": 1}]}}}}, {"do": "interaction_attach", "object": "box", "generation": 1, "revision": 1, "support": "table", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "h1", "verb": "open", "object": "box", "generation": 1, "revision": 2, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 1000, "as": "bob", "plan": {"do": "interaction_input", "activation": "l1", "edge": "press", "object": "table", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "lamp"}, "expect": "ok"},
+    {"at": 3000, "plan": {"do": "interaction_commit", "attempt": "h1", "fence": 1, "verified": true}, "expect": "ok", "out": {"status": "committed"}}
+  ]
+}

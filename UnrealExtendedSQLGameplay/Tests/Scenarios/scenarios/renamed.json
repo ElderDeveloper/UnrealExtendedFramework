@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "scenario_define", "definition": "raid", "revision": 0, "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}}, {"do": "scenario_create", "run": "run", "definition": "raid"}, {"do": "rule_schedule", "job": "later", "due": 10, "actions": [{"do": "scenario_create", "run": "next", "definition": "raid"}]}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "raid", "was": "raid", "revision": 1, "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}}, "expect": "invalid_rename"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "assault", "was": "raid", "revision": 1, "first": "only", "phases": {"only": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}}, "expect": "ok", "out": {"revision": 2}, "events": ["content_renamed"]},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"plan": {"definition": "assault"}}},
+    {"at": 10, "as": "host", "plan": {"do": "rule_wake"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "next"}, "expect": "ok", "out": {"plan": {"definition": "assault"}}},
+    {"plan": {"do": "scenario_create", "run": "old", "definition": "raid"}, "expect": "missing_definition"},
+    {"plan": {"do": [{"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"definition": "assault", "phase": "only"}}
+  ]
+}

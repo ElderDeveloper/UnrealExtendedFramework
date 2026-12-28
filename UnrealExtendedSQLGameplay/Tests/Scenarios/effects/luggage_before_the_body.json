@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"bless","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":5}]},{"do":"effect_define","effect":"burn","seconds":10,"period":1,"travels":true,"on_tick":[{"attribute":"hp","amount":-3}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_arrive","owner":"ada","declared":true,"packet":{"version":1,"effects":[{"was":"effect_1","effect":"bless","remaining":500000,"program":{"effect":"bless","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":5}]}},{"was":"effect_2","effect":"burn","remaining":5000,"next_in_ms":1000,"period":1000,"ordinal":5,"program":{"effect":"burn","seconds":10,"period":1,"travels":true,"on_tick":[{"attribute":"hp","amount":-3}]}}]}},"expect":"ok","out":{"count":2}},
+  {"at":1,"plan":{"do":"attribute_add","owner":"ada","attributes":{"speed":{"amount":0},"hp":{"kind":"pool","amount":100}}},"expect":"ok"},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"ada","attribute":"speed"},"expect":"ok","out":{"amount":5}},
+  {"at":3001,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":3001,"plan":{"do":"attribute_amount","owner":"ada","attribute":"hp"},"expect":"ok","out":{"amount":91}},
+  {"at":3001,"plan":{"do":"rule_open","session":"b"},"expect":"ok"},
+  {"at":3001,"plan":{"do":"effect_find","owner":"ada"},"expect":"ok","out":{"count":2}}
+]}

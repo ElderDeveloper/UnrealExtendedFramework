@@ -53,6 +53,12 @@ bool FESGItemsLatePageSQL::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Late page cannot recreate removed rows"),!Chest.Receive(Second,3,Delayed) && Chest.Num()==0 && !Page.Disclose());
 	const auto Renewal=Chest.Next(3,1,Page);
 	if (!TestTrue(TEXT("Refreshed current contents"),Renewal.IsValid() && Chest.Receive(Renewal,3,T.Run(Page)) && Chest.IsComplete() && Chest.Find(3,TEXT("two")) && !Chest.Find(3,TEXT("one")))) return false;
+	// Somebody else moves something elsewhere. The chest stays at its own revision, and its view must still load.
+	T.Send(TEXT("others"),TEXT(R"({"do":[{"do":"item_container_add","container":"left","owner":"bob"},{"do":"item_container_add","container":"right","owner":"bob"},{"do":"item_give","item":"gem","to":"left","stack":"mine"}]})"),3,TEXT(""),TEXT("bob"));
+	Step(TEXT("elsewhere"),TEXT("{\"do\":\"item_move\",\"stack\":\"mine\",\"from\":\"left\",\"to\":\"right\"}"),3,TEXT(""),TEXT("bob"));
+	Chest.Invalidate(Int(*Out,TEXT("view_revision")));
+	const auto Again=Chest.Next(3,1,Page);
+	if (!TestTrue(TEXT("A change elsewhere never starves the view"),Again.IsValid() && Chest.Receive(Again,3,T.Run(Page)) && Chest.IsComplete() && Chest.Find(3,TEXT("two")))) return false;
 	if (!T.Reopen()) return false;
 	const auto Lost=T.Run(Committed);
 	TestTrue(TEXT("Original transfer recovered"),Lost.bAccepted && Lost.bReplay && Lost.Events.IsEmpty());

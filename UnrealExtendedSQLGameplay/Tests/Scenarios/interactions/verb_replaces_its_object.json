@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "crate", "state": "whole", "verbs": {"break": {"state": "whole", "next": "broken", "cue": "crack", "actions": [{"do": "rule_change", "key": "wood", "amount": 3}, {"do": "interaction_retire", "object": "crate", "generation": 1, "revision": 2}, {"do": "interaction_retire", "object": "crate", "generation": 1, "revision": 3, "custody_resolved": true}, {"do": "interaction_register", "object": "crate", "state": "whole", "verbs": {"break": {"state": "whole", "next": "broken", "cue": "crack"}}, "generation": 2}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "crate", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "break"}, "expect": "ok"},
+    {"plan": {"do": "interaction_read", "object": "crate"}, "expect": "ok", "out": {"generation": 2, "state": "whole"}},
+    {"plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "crate", "generation": 2, "revision": 1, "binding": 1, "verified": true, "tap": "break"}, "expect": "ok"},
+    {"plan": {"do": "interaction_outcome", "attempt": "b"}, "expect": "ok", "out": {"status": "committed"}}
+  ]
+}

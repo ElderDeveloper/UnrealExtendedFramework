@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"xp":{"repeat":{"every":200,"actions":[{"do":"rule_change","key":"tip","amount":1}]}}}},"expect":"ok"},
+  {"plan":{"do":"progression_add","track":"t","revision":0,"metric":"xp","amount":20000,"occurrence":"jackpot"},"expect":"ok"}
+]}

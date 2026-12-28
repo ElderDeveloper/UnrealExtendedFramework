@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "listeners": ["bo", "cara", "dan"], "text": "hello", "cap": 1}, "expect": "ok", "out": {"staged": true, "listeners": {"bo": {"text": "hello"}, "cara": {}, "dan": {}}}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o1", "listener": "bo"}, "expect": "ok"},
+    {"as": "cara", "plan": {"do": "dialogue_replay", "occurrence": "o1"}, "expect": "unknown_line"},
+    {"as": "bo", "plan": {"do": "dialogue_replay", "occurrence": "o1"}, "expect": "ok", "out": {"text": "hello"}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "hello"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "cara", "plan": {"do": "dialogue_times", "key": "hello"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "listeners": ["bo", "cara"], "text": "hello", "cap": 1}, "expect": "ok", "out": {"skipped": {"bo": "line_unavailable"}, "listeners": {"cara": {}}}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "listener": "bo", "text": "hello", "cap": 1}, "expect": "line_unavailable"},
+    {"as": "host", "plan": {"do": [{"do": "rule_change", "key": "coin", "amount": 1}, {"do": "dialogue_say_line", "occurrence": "o3", "listener": "bo", "text": "hello", "cap": 1, "optional": true}]}, "expect": "ok", "out": {"staged": false}},
+    {"as": "host", "plan": {"do": "rule_read", "key": "coin"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

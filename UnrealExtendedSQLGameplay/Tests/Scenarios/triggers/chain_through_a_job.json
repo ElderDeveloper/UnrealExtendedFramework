@@ -1,0 +1,32 @@
+{
+  "about": "The plan of a trigger plans a job that is due at once, and that job causes the event again.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_trigger", "trigger": "echo", "event": "knock", "revision": 0, "actions": [{"do": "rule_schedule", "job": "later", "generation": "@event.seq", "duration": 0, "actions": [{"do": "rule_emit", "event": "knock"}]}, {"do": "rule_change", "key": "rounds", "amount": 1, "owner": "box"}], "holder": "scope", "repeat": "always"}, "expect": "ok"},
+    {"as": "ada", "at": 1, "plan": {"do": [{"do": "rule_emit", "event": "knock"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "rounds", "at_most": 8}, "expect": "true"}
+  ]
+}

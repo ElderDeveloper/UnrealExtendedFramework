@@ -1,0 +1,16 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "first": "p", "phases": {"p": {"branches": {"a": 1}, "scope": "member", "duration": 100, "on_success": [{"do": "rule_change", "key": "pay", "amount": 1, "owner": "@run.player"}], "edges": [{"id": "on", "to": "q"}, {"id": "lost", "on": "failure", "end": "failure"}]}, "q": {"branches": {"z": 1}, "edges": [{"id": "won", "end": "success"}, {"id": "late", "on": "failure", "end": "failure"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "mate", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 3}, {"do": "scenario_start", "run": "run", "roster": 3}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "scenario_checkpoint", "run": "run"}, {"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "a", "cause": 1, "success": true, "attempt": 1, "participant": "pilot"}]}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "pay"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "scenario_checkpoint", "run": "run", "resume": true, "number": 1}, "expect": "ok", "out": {"forks": {"p": {"state": "open", "branches": {"pilot": {"state": "success"}, "mate": {"state": "open"}}}}}},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "a", "cause": 2, "success": true, "attempt": 1, "participant": "mate", "epoch": 2}, "expect": "ok", "out": {"state": "success"}},
+    {"plan": {"do": "rule_read", "key": "pay"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "pay", "owner": "bob"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"phase": "q"}}
+  ]
+}

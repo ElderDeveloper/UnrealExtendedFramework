@@ -1,0 +1,16 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"p1","lifetime":"endless","tags":["poison"],"while_active":[{"attribute":"speed","amount":-1}]},{"do":"effect_apply","owner":"a","effect":"p2","lifetime":"endless","tags":["poison","magic"],"while_active":[{"attribute":"speed","amount":-2}]},{"do":"effect_apply","owner":"a","effect":"b1","lifetime":"endless","tags":["bless"],"while_active":[{"attribute":"speed","amount":5}]},{"do":"effect_apply","owner":"a","effect":"p3","lifetime":"endless","tags":["poison"],"while_active":[{"attribute":"speed","amount":-4}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":8}},
+  {"at":1,"plan":{"do":"effect_remove","owner":"a","query":{"tags":{"any":["poison"]}},"count":2,"why":"antidote"},"expect":"ok","out":{"count":2,"owner":"a"}},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":11}},
+  {"at":2,"plan":{"do":"effect_stop","owner":"a","query":{"tags":{"any":["poison","bless"]}},"reason":"cutscene"},"expect":"ok","out":{"count":2}},
+  {"at":2,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":3,"plan":{"do":"effect_stop","owner":"a","query":{"tags":{"any":["poison","bless"]}},"reason":"cutscene"},"expect":"ok","out":{"count":0}},
+  {"at":4,"plan":{"do":"effect_keep","owner":"a","query":{},"reason":"cutscene"},"expect":"ok","out":{"count":2}},
+  {"at":4,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":11}},
+  {"at":5,"plan":{"do":"effect_remove","owner":"a","query":{"tags":{"any":["nothing"]}}},"expect":"ok","out":{"count":0}},
+  {"at":5,"plan":{"do":"effect_remove","owner":"a","query":{"tagz":1}},"expect":"*"},
+  {"at":6,"plan":{"do":"effect_remove","owner":"a","query":{}},"expect":"ok","out":{"count":2}},
+  {"at":6,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}}
+]}

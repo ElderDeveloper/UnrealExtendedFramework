@@ -1,0 +1,20 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"chest","entries":[{"id":"key","chance":1,"mandatory":true,"actions":[{"do":"rule_change","key":"key","amount":1}]},{"id":"coin","chance":1,"count":10,"actions":[{"do":"rule_change","key":"coin","amount":1}]}],"multiplier":0.5}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c0","table":"chest","seed":100},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c1","table":"chest","seed":101},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c2","table":"chest","seed":102},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c3","table":"chest","seed":103},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c4","table":"chest","seed":104},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c5","table":"chest","seed":105},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c6","table":"chest","seed":106},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c7","table":"chest","seed":107},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"door","entries":[{"id":"key","chance":1,"mandatory":true,"actions":[{"do":"rule_change","key":"key","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d0","amount_multiplier":0.5,"table":"door","seed":100},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d1","amount_multiplier":0.5,"table":"door","seed":101},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d2","amount_multiplier":0.5,"table":"door","seed":102},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d3","amount_multiplier":0.5,"table":"door","seed":103},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d4","amount_multiplier":0.5,"table":"door","seed":104},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d5","amount_multiplier":0.5,"table":"door","seed":105},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d6","amount_multiplier":0.5,"table":"door","seed":106},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d7","amount_multiplier":0.5,"table":"door","seed":107},"expect":"ok"}
+]}

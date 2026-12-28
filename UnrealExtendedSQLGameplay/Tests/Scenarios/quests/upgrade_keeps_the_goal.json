@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "u", "quest_id": "u", "steps": [{"quest_step_id": "p0", "event": "e0"}, {"quest_step_id": "p1", "event": "e1"}, {"quest_step_id": "p2", "event": "e2"}], "needs_steps": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_upgrade", "run": "u", "revision": 1, "version": 2, "steps": [{"quest_step_id": "p0", "event": "e0"}, {"quest_step_id": "p1", "event": "e1"}, {"quest_step_id": "p2", "event": "e2"}, {"quest_step_id": "p3", "event": "e3"}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "e1"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "u"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_start", "run": "all", "quest_id": "all", "steps": [{"quest_step_id": "p0", "event": "e0"}, {"quest_step_id": "p1", "event": "e1"}, {"quest_step_id": "p2", "event": "e2"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_upgrade", "run": "all", "revision": 1, "version": 2, "steps": [{"quest_step_id": "p0", "event": "e0"}, {"quest_step_id": "p1", "event": "e1"}], "remove": ["p2"]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "e0"}, {"do": "rule_emit", "event": "e1"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "all"}, "expect": "ok", "out": {"status": "done"}}
+  ]
+}

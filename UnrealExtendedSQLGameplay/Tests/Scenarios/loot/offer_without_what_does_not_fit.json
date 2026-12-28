@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":[{"do":"item_define","item":"rock","max_stack":1},{"do":"item_define","item":"leaf","max_stack":50},{"do":"item_container_add","container":"box","owner":"alice","slots":1},{"do":"item_give","item":"leaf","to":"box"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","seed":42,"entries":[{"id":"rock0","actions":[{"do":"item_give","item":"rock","to":"box"}],"weight":100},{"id":"rock1","actions":[{"do":"item_give","item":"rock","to":"box"}],"weight":100},{"id":"rock2","actions":[{"do":"item_give","item":"rock","to":"box"}],"weight":100},{"id":"leaf0","actions":[{"do":"item_give","item":"leaf","to":"box"}],"weight":1},{"id":"leaf1","actions":[{"do":"item_give","item":"leaf","to":"box"}],"weight":1},{"id":"leaf2","actions":[{"do":"item_give","item":"leaf","to":"box"}],"weight":1}],"choose":1,"offer_size":3,"preflight":true,"exclude_on":["no_room"]},"expect":"ok","out":{"options":[{},{},{}]}}
+]}

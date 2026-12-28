@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "a", "generation": 1}, {"do": "simulation_register", "agent": "b", "generation": 1}, {"do": "simulation_register", "agent": "c", "generation": 1}, {"do": "simulation_register", "agent": "d", "generation": 1}, {"do": "simulation_schedule", "agent": "a", "generation": 1, "token": 1, "due": 5, "duration": 100, "line": "z", "duty": "x"}, {"do": "simulation_schedule", "agent": "b", "generation": 1, "token": 1, "due": 5, "duration": 100, "line": "y", "duty": "x"}, {"do": "simulation_schedule", "agent": "c", "generation": 1, "token": 1, "due": 5, "duration": 100, "line": "z", "priority": 3, "duty": "x"}, {"do": "simulation_schedule", "agent": "d", "generation": 1, "token": 1, "due": 4, "duration": 100, "line": "zz", "duty": "x"}]}, "expect": "ok"},
+    {"at": 9, "plan": {"do": "simulation_dispatch", "limit": 2}, "expect": "ok", "out": {"decisions": [{"agent": "d"}, {"agent": "c"}], "value": 5, "more": true, "overdue": 4}},
+    {"plan": {"do": "simulation_dispatch", "limit": 2}, "expect": "ok", "out": {"decisions": [{"agent": "b"}, {"agent": "a"}], "more": false}}
+  ]
+}

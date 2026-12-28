@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":"effect_compile","effects":[{"effect_id":"exhausted","lifetime":"timed","seconds":5,"while_active":[{"attribute":"speed","op":"multiply","amount":0.8}]},{"effect_id":"wolf_rage","lifetime":"endless","while_active":[{"attribute":"speed","op":"multiply","amount":{"curve":[[0,1.5],[0.5,1.2],[1,1]],"at":{"attribute":"health","read":"share","when":"always"}}}],"needs":{"to_work":{"not":{"label":"stunned"}}},"reacts":{"immune_to":[{"tags":{"any":["fear"]}}],"removes":[{"tags":{"any":["calm"]},"count":1}]},"starts":[{"on":"removed","effect":"exhausted"}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"wolf","effect":"wolf_rage"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_remove","owner":"wolf","handle":"effect_1","revision":1},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1100,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":2000,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"speed"},"expect":"ok","out":{"amount":8}},
+  {"at":2000,"plan":{"do":"effect_alarm"},"expect":"ok","out":{"next":6000}},
+  {"at":2000,"plan":{"do":"effect_dispatch","child":"child_1"},"expect":"settled"},
+  {"at":2000,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"speed"},"expect":"ok","out":{"amount":8}},
+  {"at":2000,"plan":{"do":"effect_find","owner":"wolf"},"expect":"ok","out":{"remaining":4000}}
+]}

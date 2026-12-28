@@ -208,7 +208,8 @@ namespace ESG::Tests::LootReplay
 		const auto Before=Counter(TEXT("prior"));
 		if (Int(*Before,TEXT("misses"))!=1 || !DB.Reopen()) return false;
 		// The project adapter explicitly resets transient policy on restore.
-		auto Reset=Clone(*Before);
+		auto Reset=MakeShared<FJsonObject>();
+		for (const auto* Field : {TEXT("generation"),TEXT("revision")}) Reset->SetNumberField(Field,Int(*Before,Field));
 		Reset->SetStringField(TEXT("do"),TEXT("loot_reset"));
 		Reset->SetStringField(TEXT("group"),Key);
 		Reset->SetStringField(TEXT("scope"),TEXT("party"));

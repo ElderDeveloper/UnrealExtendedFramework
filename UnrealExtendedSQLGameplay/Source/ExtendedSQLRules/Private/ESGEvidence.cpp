@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGContext.h"
 #include "ESGOccurrences.h"
+#include "ESGRenames.h"
 
 namespace ESG
 {
@@ -33,15 +34,16 @@ namespace ESG
 		return Valid;
 	}
 
-	bool FNoteIndex::Append(const FString& Scope, FESQLCommand& Batch, const FESQLLimits& Limits) const
+	bool FNoteIndex::Append(const FString& Scope, int64 Revision, FESQLCommand& Batch, const FESQLLimits& Limits) const
 	{
 		if (New.Values.IsEmpty()) return true;
 		FString Rows=Json(New);
 		if (FTCHARToUTF8(*Rows).Length()>Limits.MaxValueBytes) return false;
 		auto& Write=Batch.Statements.AddDefaulted_GetRef();
 		Write.Sql=TEXT("INSERT INTO rule_receipt(scope,issuer,request,input,outcome) ")
-			TEXT("SELECT :scope,'~evidence',key,value,'{}' FROM json_each(:rows) WHERE true ON CONFLICT DO NOTHING");
+			TEXT("SELECT :scope,'~evidence',key,value,json_object('revision',:revision) FROM json_each(:rows) WHERE true ON CONFLICT DO NOTHING");
 		Write.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
+		Write.Parameters.Add(TEXT("revision"),FESQLValue::Integer(Revision));
 		Write.Parameters.Add(TEXT("rows"),FESQLValue::Text(MoveTemp(Rows)));
 		Write.ExpectedChanges=New.Values.Num();
 		Write.RefusalReason=TEXT("revision_conflict");
@@ -74,12 +76,14 @@ namespace ESG::Evidence
 			if (!Id(Field.Key) || (Kind!=TEXT("integer") && Kind!=TEXT("boolean") && Kind!=TEXT("id") && Kind!=TEXT("text")))
 				return C.Fail(TEXT("invalid_event_field"));
 		}
+		if (A.HasField(TEXT("visible")) && Str(A,TEXT("visible"))!=TEXT("holder") && Str(A,TEXT("visible"))!=TEXT("host")) return C.Fail(TEXT("invalid_event_type"));
 		auto& Rules=C.State(TEXT("rules"));
 		auto& Types=Ensure(Rules,TEXT("event_types"));
 		if (Types.HasField(Name)) return C.Fail(TEXT("event_type_exists"));
 		auto& Definition=Ensure(Types,Name);
 		for (const auto* Field : {TEXT("unit"),TEXT("producer"),TEXT("subject_kind"),TEXT("credit"),TEXT("version")})
 			Definition.SetField(Field,A.TryGetField(Field));
+		if (A.HasField(TEXT("visible"))) Definition.SetStringField(TEXT("visible"),Str(A,TEXT("visible")));
 		Definition.SetObjectField(TEXT("fields"),Clone(*Fields));
 		Definition.SetNumberField(TEXT("from_seq"),Through(C,Rules));
 		return true;
@@ -170,7 +174,10 @@ namespace ESG::Evidence
 		const FString Fingerprint=Json(*Row);
 		if (Known.HasField(Identity))
 		{
-			if (!Str(Known,Identity).Equals(Fingerprint,ESearchCase::CaseSensitive)) return C.Fail(TEXT("occurrence_conflict"));
+			// The same delivery may come again after its item was renamed, with either name.
+			auto Now=[&](const FJsonObject& Record) { return Json(*Renames::Today(C,Record,TEXT("rules"))); };
+			if (!Str(Known,Identity).Equals(Fingerprint,ESearchCase::CaseSensitive) && !Now(*Parse(Str(Known,Identity))).Equals(Now(*Row),ESearchCase::CaseSensitive))
+				return C.Fail(TEXT("occurrence_conflict"));
 			C.Output->SetBoolField(TEXT("duplicate"),true);
 			return true;
 		}
@@ -222,7 +229,7 @@ namespace ESG::Evidence
 
 void RegisterESGEvidence()
 {
-	FESGContext::Register(TEXT("rules"),TEXT("rule_register_event"),&ESG::Evidence::Define);
-	FESGContext::Register(TEXT("rules"),TEXT("rule_note"),&ESG::Evidence::Note);
-	FESGContext::Register(TEXT("rules"),TEXT("rule_total"),&ESG::Evidence::Total);
+	FESGContext::Register(TEXT("rules"),TEXT("rule_register_event"),&ESG::Evidence::Define, TEXT("host type:id version:count producer:id unit:id subject_kind:id credit:actor|roster fields:object visible:holder|host?"));
+	FESGContext::Register(TEXT("rules"),TEXT("rule_note"),&ESG::Evidence::Note, TEXT("host type:id version:count occurrence:id ordinal:int quantity:count delta:int payload:object cause:id? subject:id? roster:array? > duplicate:bool"));
+	FESGContext::Register(TEXT("rules"),TEXT("rule_total"),&ESG::Evidence::Total, TEXT("ask type:id version:count unit:id measure:events|quantity|signed select:all|none|one subject:id? holder:id? through:int? from_seq:int? > value:int through:int from_seq:int"));
 }

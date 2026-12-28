@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "ok", "value": 1, "owner": "all"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 100, "late": "k", "options": ["o0", "o1", "o2", "o3"]}, "k": {"type": "line", "text": "next", "decides": "vote", "options": ["p0", "p1", "p2", "p3"]}, "e": {"type": "end", "outcome": "end"}, "o0": {"type": "option", "button": "b0", "next": "k", "guard": {"key": "ok", "owner": "all"}}, "p0": {"type": "option", "button": "q0", "next": "e", "guard": {"key": "ok", "owner": "all"}}, "o1": {"type": "option", "button": "b1", "next": "k", "guard": {"key": "ok", "owner": "all"}}, "p1": {"type": "option", "button": "q1", "next": "e", "guard": {"key": "ok", "owner": "all"}}, "o2": {"type": "option", "button": "b2", "next": "k", "guard": {"key": "ok", "owner": "all"}}, "p2": {"type": "option", "button": "q2", "next": "e", "guard": {"key": "ok", "owner": "all"}}, "o3": {"type": "option", "button": "b3", "next": "k", "guard": {"key": "ok", "owner": "all"}}, "p3": {"type": "option", "button": "q3", "next": "e", "guard": {"key": "ok", "owner": "all"}}}, "members": [{"player": "p01", "membership": "m01"}, {"player": "p02", "membership": "m02"}, {"player": "p03", "membership": "m03"}, {"player": "p04", "membership": "m04"}, {"player": "p05", "membership": "m05"}, {"player": "p06", "membership": "m06"}, {"player": "p07", "membership": "m07"}, {"player": "p08", "membership": "m08"}, {"player": "p09", "membership": "m09"}, {"player": "p10", "membership": "m10"}, {"player": "p11", "membership": "m11"}, {"player": "p12", "membership": "m12"}, {"player": "p13", "membership": "m13"}, {"player": "p14", "membership": "m14"}, {"player": "p15", "membership": "m15"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p01", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m01", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p02", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m02", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p03", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m03", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p04", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m04", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p05", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m05", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p06", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m06", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p07", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m07", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p08", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m08", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p09", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m09", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p10", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m10", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p11", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m11", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p12", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m12", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p13", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m13", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p14", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m14", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"as": "p15", "plan": {"do": "dialogue_choose", "session": "s", "membership": "m15", "step": 2, "offer": 1, "edge": "o0"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "next"}}
+  ]
+}

@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_relation_define","relation":"trust","initial":48,"when_gone":"forget"},{"do":"attribute_relation_define","relation":"fame"},{"do":"attribute_add","owner":"npc","attributes":{"hp":{"kind":"pool","amount":5}}},{"do":"attribute_relation_change","relation":"trust","first":"npc","second":"alice","amount":5},{"do":"attribute_relation_change","relation":"fame","first":"npc","second":"alice","amount":5}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"attribute_remove","owner":"npc"},{"do":"attribute_add","owner":"npc","attributes":{"hp":{"kind":"pool","amount":5}}}]},"expect":"ok"},
+  {"plan":{"do":"attribute_relation","relation":"trust","first":"npc","second":"alice"},"expect":"ok","out":{"amount":48}},
+  {"plan":{"do":"attribute_relation","relation":"fame","first":"npc","second":"alice"},"expect":"ok","out":{"amount":5}},
+  {"plan":{"do":"attribute_relation_view"},"expect":"ok","out":{"bonds":{"fame/npc/alice":{"relation":"fame","first":"npc","second":"alice","amount":5,"tier":"none"}},"more":false},"guest":true},
+  {"plan":{"do":"attribute_relation_remove","relation":"fame","second":"alice"},"expect":"ok","out":{"count":1}},
+  {"plan":{"do":"attribute_relation_define","relation":"trust","initial":10},"expect":"definition_conflict"},
+  {"plan":{"do":"attribute_relation_define","relation":"trust","version":2,"initial":10,"tiers":[{"id":"kin","enter":9}]},"expect":"ok"},
+  {"plan":{"do":"attribute_relation","relation":"trust","first":"npc","second":"alice"},"expect":"ok","out":{"amount":10,"tier":"kin"}}
+]}

@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "rich", "event": "knock", "revision": 0, "repeat": "always", "actions": [{"do": "rule_change", "key": "seen", "amount": 1}], "count_when": {"ask": "rule_read", "key": "coin", "at_least": 5}}, "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "seen", "is": 0, "owner": "ada"}, "expect": "true"},
+    {"as": "ada", "at": 2, "do": [{"do": "rule_change", "key": "coin", "amount": 5}], "expect": "ok"},
+    {"as": "ada", "at": 3, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "seen", "is": 1, "owner": "ada"}, "expect": "true"},
+    {"as": "bo", "at": 4, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 4, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "seen", "is": 0, "owner": "bo"}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"attribute_add","owner":"bob","attributes":{"power":{"amount":10}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"e","lifetime":"endless","stacking":{"max":3,"numbers":"equal"},"while_active":[{"attribute":"speed","per_stack":true,"amount":{"attribute":"power","of":"origin","when":"start"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"e","origin":"bob"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"e","origin":"bob"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":20}},
+  {"at":0,"plan":{"do":"attribute_change","owner":"bob","attribute":"power","amount":10},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"e","origin":"bob"},"expect":"different"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":20}}
+]}

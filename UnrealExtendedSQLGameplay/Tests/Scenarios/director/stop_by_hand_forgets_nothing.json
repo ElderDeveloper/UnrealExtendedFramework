@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"altar","event":"gift","actions":{"any":[{"do":"rule_change","key":"blessing","amount":1}]}},{"do":"director_start","source":"clock","interval":10,"actions":{"any":[{"do":"rule_change","key":"chime","amount":1}]}}]},"expect":"ok"},
+  {"at":35,"plan":{"do":[{"do":"rule_emit","event":"gift"},{"do":"rule_emit","event":"gift"},{"do":"rule_emit","event":"gift"}]},"expect":"ok"},
+  {"at":36,"plan":{"do":[{"do":"director_stop","source":"altar","revision":1},{"do":"director_stop","source":"clock","revision":1}]},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"blessing","is":3},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"chime","is":3},"expect":"true"}
+]}

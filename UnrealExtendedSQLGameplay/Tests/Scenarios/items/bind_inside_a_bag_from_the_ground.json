@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack"}, {"do": "item_define", "item": "seal", "bind": true}, {"do": "item_define", "item": "banner", "stays": "container"}, {"do": "item_container_add", "container": "field", "world": true, "owner": "world"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "chest", "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}, {"do": "item_give", "item": "sack", "to": "field", "verified": true, "stack": "s"}, {"do": "item_container_add", "container": "in", "parent": "s", "verified": true}, {"do": "item_give", "item": "seal", "to": "in", "verified": true, "stack": "x"}, {"do": "item_give", "item": "banner", "to": "in", "verified": true, "stack": "y"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "s", "from": "field", "to": "bag", "spawn": 1, "verified": true}, "expect": "ok"},
+  {"out": {"bound": "alice"}, "plan": {"do": "item_inspect", "stack": "x"}, "expect": "ok"},
+  {"out": {"confined": "bag"}, "plan": {"do": "item_inspect", "stack": "y"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "x", "from": "in", "to": "bobs"}, "expect": "bound"},
+  {"plan": {"do": "item_move", "stack": "y", "from": "in", "to": "chest"}, "expect": "confined"},
+  {"plan": {"do": "item_move", "stack": "x", "from": "in", "to": "chest"}, "expect": "ok"}
+ ]
+}

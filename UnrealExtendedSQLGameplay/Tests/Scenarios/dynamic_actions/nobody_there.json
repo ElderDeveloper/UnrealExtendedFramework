@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_fact", "key": "mana", "value": 9}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "refuse", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "costs": [{"do": "rule_change", "key": "mana", "amount": -1}]}, "candidates": {}}, "expect": "no_targets"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "skip", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "costs": [{"do": "rule_change", "key": "mana", "amount": -1}], "target_empty": "skip"}, "candidates": {}}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "mana", "is": 9}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "other", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "costs": [{"do": "rule_change", "key": "mana", "amount": -1}], "target_empty": "otherwise", "otherwise": {"id": "self", "type": "action", "params": {"do": "rule_change", "key": "calm", "amount": 1}}}, "candidates": {}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "mana", "is": 8}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "calm", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "few", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_min": 2}, "candidates": {"ann": 1}}, "expect": "no_targets"}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "egg", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "start_when": {"all": [{"ask": "quest_can_start", "quest_id": "egg", "is": true}, {"ask": "quest_can_start", "quest_id": "egg", "is": true}]}}, "expect": "ok"},
+    {"plan": {"do": "quest_can_start", "quest_id": "egg"}, "expect": "unknown"},
+    {"plan": {"do": "quest_start", "run": "e", "quest_id": "egg"}, "expect": "quest_locked"},
+    {"plan": {"do": "quest_define", "quest_id": "left", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "start_when": {"ask": "quest_can_start", "quest_id": "right", "is": true}}, "expect": "ok"},
+    {"plan": {"do": "quest_define", "quest_id": "right", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "start_when": {"any": [{"ask": "quest_can_start", "quest_id": "left", "is": true}, {"ask": "quest_can_start", "quest_id": "egg", "is": true}]}, "begins": [{"event": "bell"}], "begins_for": "actor"}, "expect": "ok"},
+    {"plan": {"do": "quest_can_start", "quest_id": "left"}, "expect": "unknown"},
+    {"plan": {"do": "rule_emit", "event": "bell"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1, "not_started": {"right": {"reason": "unknown"}}}},
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "measure": {"ask": "quest_wait", "run": "b", "quest_step_id": "y", "field": "value"}, "target": 1}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "y", "measure": {"ask": "quest_wait", "run": "a", "quest_step_id": "x", "field": "value"}, "target": 1}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "b"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1, "unanswered": {"a/x": {}, "b/y": {}}}},
+    {"plan": {"do": "quest_define", "quest_id": "fine", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "start_when": {"not": {"ask": "quest_can_start", "quest_id": "missing_one", "is": true}}}, "expect": "ok"},
+    {"plan": {"do": "quest_can_start", "quest_id": "fine"}, "expect": "ok", "out": {"value": true}}
+  ]
+}

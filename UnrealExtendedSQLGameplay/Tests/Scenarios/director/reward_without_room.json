@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"item_define","item":"rock","max_stack":1},{"do":"item_container_add","container":"bag","owner":"alice","slots":1},{"do":"item_give","item":"rock","to":"bag"},{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"gate","rewards":{"slain":[{"do":"item_give","item":"rock","to":"bag"}]}}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}},{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"pa"},{"do":"director_reserve","source":"gate","revision":1,"entry":"b","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1}},{"do":"director_confirm","source":"gate","entry":"b","generation":1,"delivery":1,"destination":"s2","safe":true,"binding":"pb"}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_retire","source":"gate","entry":"a","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok","out":{"state":"retired","owed":"no_room"}},
+  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":1}},
+  {"plan":{"do":"director_retire","source":"gate","entry":"b","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok"},
+  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":0}},
+  {"plan":{"do":"director_pending","state":"owed"},"expect":"ok","out":{"count":2,"entries":{"a":{"owed":"no_room"}}}},
+  {"at":2,"plan":{"do":"director_pay","entry":"b"},"expect":"ok","out":{"value":false,"reason":"no_room"}},
+  {"at":3,"plan":{"do":[{"do":"item_take","item":"rock","from":"bag","count":1}]},"expect":"ok"},
+  {"at":9000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"stuck":1}},
+  {"plan":{"do":"director_read","entry":"a"},"expect":"ok","out":{"rewarded":true}},
+  {"at":9001,"plan":{"do":"director_pay","entry":"b","forfeit":true},"expect":"ok","out":{"value":true}},
+  {"at":9002,"plan":{"do":"director_pay","entry":"b"},"expect":"nothing_owed"},
+  {"plan":{"do":"director_pending","state":"owed"},"expect":"ok","out":{"count":0}}
+]}

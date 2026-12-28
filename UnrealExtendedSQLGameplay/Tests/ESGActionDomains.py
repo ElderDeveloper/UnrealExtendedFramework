@@ -22,14 +22,15 @@ def verify(db, results):
     need(facts == expected, "Incorrect charge or spell reward")
     records = {(family, key): json.loads(value)["v"] for family, key, value in db.execute(
         "SELECT family,entity,body FROM rule_record WHERE scope='domains' AND module='dynamic_actions'")}
-    owner = records["holders", "miner"]
-    need(owner["input_revision"] == 18 and owner["sources"]["kit"]["revision"] == 18
-         and not owner["sources"]["kit"]["grants"], "A gear change failed")
+    kit = records["sources", "miner|host|kit"]
+    need(records["holders", "miner"]["input_revision"] == 18 and kit["revision"] == 18 and not kit.get("grants"), "A gear change failed")
     receipts = {key: (data, json.loads(answer)) for key, data, answer in db.execute(
         "SELECT request,input,outcome FROM rule_receipt WHERE scope='domains' AND issuer='miner'")}
     ordered = ["setup"]
     activations = {f"{name}_{i}" for i, name in enumerate(names)}
-    need({k for family, k in records if family == "activations"} == activations, "Missing or duplicate activation")
+    # An ended action leaves a small result. Nothing of it runs or waits any more.
+    need({k for family, k in records if family == "closed"} == activations, "Missing or duplicate activation")
+    need(not any(family == "activations" for family, _ in records), "An ended action is still there")
     for i, (name, view) in enumerate(zip(names, views)):
         key = f"{name}_{i}"
         if i:
@@ -44,11 +45,11 @@ def verify(db, results):
         jobs = 6 if name == "cast" else 0
         ordered.extend(f"job_{key}_{j}" for j in range(jobs))
         need(view["revision"] == len(ordered) and view["sequence"] == i+1, key + " late owner view")
-        row = records["activations", key]
+        row = records["closed", key]
         fields = dict(issuer="miner", phase="completed", revision=2, input_slot="tool", input_generation=4, sequence=i+1,
                       ordinal=1, settled=1, definition_revision=1, input_revision=2*i+1)
         need(all(row.get(k) == v for k, v in fields.items()) and row.get("through", 0) == row.get("queued", 0) == jobs
-             and not any(row.get(k) for k in ("build", "deferred_build", "pending", "outbox", "budgets")),
+             and not any(row.get(k) for k in ("build", "branches", "pending", "outbox", "budgets")),
              key + " pinned build, settlement or child queue")
     need(len(receipts) == revision == len(ordered) == 48 and set(ordered) == set(receipts), "Wrong number of commits")
     for i, key in enumerate(ordered, 1):

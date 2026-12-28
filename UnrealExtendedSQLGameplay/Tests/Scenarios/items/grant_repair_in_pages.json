@@ -1,0 +1,24 @@
+{
+ "no_reopen": true,
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "owner": "p0", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p1", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p2", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p3", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p4", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p5", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p6", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p7", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p8", "attributes": {"strength": {"amount": 10}}}, {"do": "attribute_add", "owner": "p9", "attributes": {"strength": {"amount": 10}}}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "ring", "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_container_add", "container": "gear_p0", "role": "equipment", "slots": 26, "owner": "p0"}, {"do": "item_container_add", "container": "gear_p1", "role": "equipment", "slots": 26, "owner": "p1"}, {"do": "item_container_add", "container": "gear_p2", "role": "equipment", "slots": 26, "owner": "p2"}, {"do": "item_container_add", "container": "gear_p3", "role": "equipment", "slots": 26, "owner": "p3"}, {"do": "item_container_add", "container": "gear_p4", "role": "equipment", "slots": 26, "owner": "p4"}, {"do": "item_container_add", "container": "gear_p5", "role": "equipment", "slots": 26, "owner": "p5"}, {"do": "item_container_add", "container": "gear_p6", "role": "equipment", "slots": 26, "owner": "p6"}, {"do": "item_container_add", "container": "gear_p7", "role": "equipment", "slots": 26, "owner": "p7"}, {"do": "item_container_add", "container": "gear_p8", "role": "equipment", "slots": 26, "owner": "p8"}, {"do": "item_container_add", "container": "gear_p9", "role": "equipment", "slots": 26, "owner": "p9"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p0", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p1", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p2", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p3", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p4", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p5", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p6", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p7", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p8", "count": 26}, "expect": "ok", "at": 0},
+  {"plan": {"do": "item_give", "item": "ring", "to": "gear_p9", "count": 26}, "expect": "ok", "at": 0},
+  {"out": {"amount": 62}, "plan": {"do": "attribute_amount", "owner": "p0", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"more": true}, "plan": {"do": "item_reconcile_grants"}, "expect": "ok"},
+  {"out": {"more": true}, "plan": {"do": "item_reconcile_grants"}, "expect": "ok"},
+  {"out": {"more": true}, "plan": {"do": "item_reconcile_grants"}, "expect": "ok"},
+  {"out": {"more": true}, "plan": {"do": "item_reconcile_grants"}, "expect": "ok"},
+  {"out": {"more": false}, "plan": {"do": "item_reconcile_grants"}, "expect": "ok"},
+  {"out": {"amount": 62}, "plan": {"do": "attribute_amount", "owner": "p9", "attribute": "strength"}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": []}, "expect": "ok"}
+ ]
+}

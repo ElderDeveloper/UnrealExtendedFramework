@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "left", "capacity": 1, "generation": 1}, {"do": "simulation_resource", "resource": "right", "capacity": 1, "generation": 1}, {"do": "simulation_ticket", "ticket": "l", "costs": {"left": 1}, "generations": {"left": 1}, "wait": 100, "ttl": 100, "holder": "a"}, {"do": "simulation_advance"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": [{"do": "simulation_ticket", "ticket": "pair", "costs": {"left": 1, "right": 1}, "generations": {"left": 1, "right": 1}, "wait": 100, "ttl": 100, "holder": "b"}, {"do": "simulation_advance"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "right"}, "expect": "ok", "out": {"value": 1, "reserved": 0, "waiting": 1}},
+    {"at": 2, "plan": {"do": "simulation_lease", "ticket": "l", "action": "release", "fence": 1, "holder": "a"}, "expect": "ok"},
+    {"plan": {"do": "simulation_advance"}, "expect": "ok", "out": {"grants": [{"ticket": "pair", "fence": 2}]}},
+    {"plan": {"do": "simulation_capacity", "resource": "right"}, "expect": "ok", "out": {"value": 0, "reserved": 1}}
+  ]
+}

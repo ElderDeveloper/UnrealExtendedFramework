@@ -97,7 +97,7 @@ namespace ESG::Tests::ActionMatrix
 	static TSharedRef<FRow> Request(const FRow& Root,const FRow& Mods)
 	{
 		auto Plan=Parse(TEXT(R"({"do":"dynamic_start","action":"test","activation":"probe","ordinal":1,"immediate":true,"trace":true,
-			"definition":{"generation_limit":3}})"));
+			"definition":{"generation_limit":3,"addressing":1}})"));
 		auto& Body=Ensure(*Plan,TEXT("definition"));
 		Body.SetObjectField(TEXT("root"),Clone(Root));
 		Body.SetObjectField(TEXT("modifiers"),Clone(Mods));

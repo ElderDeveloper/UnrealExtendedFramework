@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_define", "item": "axe", "max_stack": 1}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 1}, {"do": "item_give", "item": "ore", "count": 5, "to": "bag"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "axe", "automatic": true, "delay": 10, "actions": [{"do": "item_give", "item": "axe", "count": 1, "to": "bag"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "rule_later", "job": "bread", "duration": 20, "actions": [{"do": "rule_change", "key": "bread", "amount": 1}]}, "expect": "ok"},
+    {"at": 30, "plan": {"do": "rule_wake", "limit": 8}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "bread", "owner": "alice"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "quest_rewards", "run": "q"}, "expect": "ok", "out": {"count": 1, "blocked": {"axe": true}}},
+    {"at": 31, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "item_take", "item": "ore", "count": 5, "from": "bag"}, "expect": "ok"},
+    {"at": 2030, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 1}},
+    {"ask": {"ask": "item_count", "from": "bag", "item": "axe", "is": 1}, "expect": "true"},
+    {"plan": {"do": "quest_rewards", "run": "q"}, "expect": "ok", "out": {"count": 0}}
+  ]
+}

@@ -1,0 +1,9 @@
+{"about":"The money that an open offer asks for has got another name.","steps":[
+  {"plan":{"do":"rule_fact","key":"gold","value":40},"expect":"ok"},
+  {"at":1,"plan":{"do":"loot_roll","roll":"f","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"weight":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"weight":1},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"weight":1},{"id":"d","actions":[{"do":"rule_change","key":"d","amount":1}],"weight":1},{"id":"e","actions":[{"do":"rule_change","key":"e","amount":1}],"weight":1}],"choose":1,"offer_size":2,"reroll":{"currency":"gold","fee":5,"grow":5,"limit":3},"seed":42},"expect":"ok"},
+  {"at":2,"plan":{"do":"loot_reroll","roll":"f","revision":1},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gold","is":35},"expect":"true"},
+  {"at":3,"plan":{"do":"rule_rename","kind":"fact","from":"gold","to":"coin"},"expect":"ok"},
+  {"at":4,"plan":{"do":"loot_reroll","roll":"f","revision":2},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"coin","is":25},"expect":"true"}
+]}

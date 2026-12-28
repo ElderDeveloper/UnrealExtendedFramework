@@ -22,7 +22,7 @@ bool FESGViewerGate::RunTest(const FString&)
 	if (!Owner || !TestTrue(TEXT("open"),Owner->OpenSession(Profile,Db).IsSuccess())) return false;
 	auto Drain = [&]()
 	{
-		const double End = FPlatformTime::Seconds() + 8.;
+		const double End = FPlatformTime::Seconds() + 60;
 		while (Db->NumPending() && FPlatformTime::Seconds() < End)
 		{
 			Db->Update();

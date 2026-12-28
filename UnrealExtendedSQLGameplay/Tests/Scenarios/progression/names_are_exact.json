@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{"a":{"entry":true}}},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["A"],"total":0,"expires":9000000000000},"expect":"unknown_rank"},
+  {"plan":{"do":"progression_quote","track":"t","node":"A"},"expect":"*"},
+  {"plan":{"do":"progression_quote","track":"T","node":"a"},"expect":"*"},
+  {"plan":{"do":"progression_open","track":"u","nodes":{"A":{"entry":true}}},"expect":"invalid_rank"}
+]}

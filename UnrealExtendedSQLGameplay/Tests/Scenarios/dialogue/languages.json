@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}, "texts": {"hi": {"en": "Hello", "fr": "Bonjour"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s", "culture": "fr"}, "expect": "ok", "out": {"localized": "Bonjour"}},
+    {"plan": {"do": "dialogue_view", "session": "s", "culture": "fr_ca"}, "expect": "ok", "out": {"localized": "Bonjour"}},
+    {"plan": {"do": "dialogue_view", "session": "s", "culture": "de"}, "expect": "ok", "out": {"localized": "Hello"}},
+    {"plan": {"do": "dialogue_view", "session": "s", "culture": 5}, "expect": "invalid_argument_culture"}
+  ]
+}

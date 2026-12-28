@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "drill", "revision": 0, "definition": {"pulses": 100, "interval": 1000, "auto": true, "reserve": [{"do": "rule_change", "key": "deposit", "amount": -1}], "on_cancel": [{"do": "rule_change", "key": "deposit", "amount": 1}], "root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "ore", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "channel", "revision": 0, "definition": {"pulses": 100, "interval": 1000, "auto": true, "timeout_ms": 3000, "root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "light", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "deposit", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "drill", "activation": "a", "held_until": 3000, "sequence": 1, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "channel", "activation": "c"}, "expect": "ok"},
+    {"as": "alarm", "at": 1000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 3000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"next": -1}},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "released", "cause": "lease"}},
+    {"ask": {"ask": "rule_read", "key": "ore", "is": 3}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "deposit", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "c"}, "expect": "ok", "out": {"phase": "cancelled", "cause": "timeout"}},
+    {"ask": {"ask": "rule_read", "key": "light", "is": 3}, "expect": "true"}
+  ]
+}

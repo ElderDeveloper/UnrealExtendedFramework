@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":9},{"do":"director_start","source":"gate"},{"do":"director_start","source":"camp"},{"do":"director_reserve_group","source":"gate","revision":1,"group":"crew","members":[{"entry":"a","subject":"guard","sites":{"s_a":{"safe":true}},"costs":{"room":1}},{"entry":"b","subject":"guard","sites":{"s_b":{"safe":true}},"costs":{"room":1}},{"entry":"c","subject":"guard","sites":{"s_c":{"safe":true}},"costs":{"room":1}}]}]},"expect":"ok"},
+  {"plan":{"do":"director_dispatch_group","source":"gate","group":"crew","members":{"a":{"generation":1,"delivery":1,"destination":"s_a","safe":true},"b":{"generation":1,"delivery":1,"destination":"s_b","safe":true},"c":{"generation":1,"delivery":1,"destination":"s_c","safe":true}}},"expect":"ok"},
+  {"plan":{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":1,"destination":"s_a","safe":true,"binding":"body_a"}},
+  {"plan":{"do":"director_reconcile","source":"gate","entry":"a","generation":1,"delivery":1,"evidence":"look","result":"found","destination":"s_a","safe":true,"binding":"body_a"},"expect":"ok"},
+  {"plan":{"do":"director_reconcile","source":"gate","entry":"b","generation":1,"delivery":1,"evidence":"look","result":"missing"},"expect":"ok"},
+  {"plan":{"do":"director_reconcile","source":"gate","entry":"c","generation":1,"delivery":1,"evidence":"look","result":"missing"},"expect":"ok"},
+  {"plan":{"do":"director_transfer","source":"gate","entry":"a","generation":1,"delivery":1,"receiver":"camp","accepted":true,"costs":{"room":1}},"expect":"ok"},
+  {"plan":{"do":"director_cancel_group","source":"gate","group":"crew"},"expect":"ok","out":{"count":2}}
+]}

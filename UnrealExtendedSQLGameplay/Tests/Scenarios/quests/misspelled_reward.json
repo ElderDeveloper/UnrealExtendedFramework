@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "g", "automatic": true, "actions": [{"do": "item_giv", "item": "ore"}]}]}, "expect": "missing_handler_item_giv"},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "a", "amout": 1}]}]}, "expect": "unknown_argument_amout"},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "g", "automatic": true, "ready_when": {}, "actions": [{"do": "rule_change", "key": "a", "amount": 1}]}]}, "expect": "invalid_condition"}
+  ]
+}

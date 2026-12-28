@@ -70,7 +70,9 @@ bool RunFrame300(FFixture& T, FChecks& Checks, FSample Record)
 			}
 			if (T.Db->NumPending()) FPlatformProcess::SleepNoStats(.0001f);
 		}
-		if (!Checks.TestTrue(TEXT("one SQL read and one atomic batch ") + Reply->Reason,Reply->bAccepted && Reply->Events.Num()==100 && Last==Before+2)) return false;
+		// -ESGVerifyImages reads every commit back, so only an ordinary run can count the round trips.
+		static const bool bVerify=FParse::Param(FCommandLine::Get(),TEXT("ESGVerifyImages"));
+		if (!Checks.TestTrue(TEXT("one SQL read and one atomic batch ") + Reply->Reason,Reply->bAccepted && Reply->Events.Num()==100 && (bVerify || Last==Before+2))) return false;
 		if (Full.bAccepted)
 		{
 			Checks.TestTrue(TEXT("same output and revision, smaller projected batch"),

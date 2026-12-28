@@ -11,7 +11,7 @@ namespace ESGEffects
 		using namespace ESG;
 		if (Str(D,TEXT("lifetime"))!=TEXT("endless")) return false;
 		const auto* P=Obj(D,TEXT("stacking"));
-		if (!P) return !D.HasField(TEXT("stacking"));
+		if (!P || P->Values.IsEmpty()) return P || !D.HasField(TEXT("stacking"));
 		const auto By=Str(*P,TEXT("by"),TEXT("target"));
 		return By==TEXT("source") || By==TEXT("none") || Str(*P,TEXT("numbers"))==TEXT("each");
 	}

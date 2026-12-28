@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "compensation": [{"do": "rule_change", "key": "venue", "amount": 1, "owner": "@run.leader_player"}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"at": 1, "as": "host", "plan": {"do": "scenario_cancel", "run": "run"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_read", "key": "venue", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

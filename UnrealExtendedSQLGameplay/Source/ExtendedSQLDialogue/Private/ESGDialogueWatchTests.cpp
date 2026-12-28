@@ -25,13 +25,14 @@ bool FESGDialogueSelectiveRefreshTest::RunTest(const FString&)
 	const auto Stale = Parse(DB.Send(TEXT("stale"), View, 21, TEXT(""), TEXT("bo")).Output);
 	TestTrue(TEXT("Affected view requests publication"), Bool(*Stale, TEXT("needs_refresh")));
 	TestTrue(TEXT("No old choice leaked"), Arr(*Stale, TEXT("options")).IsEmpty() && !Stale->HasField(TEXT("vote")));
-	DB.Send(TEXT("old"), TEXT(R"({"do":"dialogue_choose","session":"trip","membership":"c","step":2,"offer":1,"edge":"road"})"), 21, TEXT("stale_offer"), TEXT("cam"));
 	DB.Send(TEXT("sync"), TEXT(R"({"do":"dialogue_sync","session":"trip","step":2,"offer":1})"), 22);
 	if (!DB.Reopen()) return false;
 	DB.Send(TEXT("again"), TEXT(R"({"do":"dialogue_sync","session":"trip","step":2,"offer":2})"), 23);
 	const auto Leader = Parse(DB.Send(TEXT("view"), View, 23).Output);
 	const auto Passenger = Parse(DB.Send(TEXT("passenger"), View, 23, TEXT(""), TEXT("bo")).Output);
-	TestEqual(TEXT("No-op preserves revision"), Int(*Leader, TEXT("offer")), int64(2));
+	// Only the offer that changed has a new number. The button that Ada sees still counts.
+	TestEqual(TEXT("Unaffected offer keeps its number"), Int(*Leader, TEXT("offer")), int64(1));
+	TestEqual(TEXT("No-op preserves revision"), Int(*Passenger, TEXT("offer")), int64(2));
 	TestEqual(TEXT("Original deadline"), Int(*Leader, TEXT("ends_at")), int64(100));
 	TestEqual(TEXT("Unaffected vote kept"), Str(*Leader, TEXT("vote")), FString(TEXT("road")));
 	TestFalse(TEXT("Affected ballot removed"), Passenger->HasField(TEXT("vote")));
@@ -39,7 +40,7 @@ bool FESGDialogueSelectiveRefreshTest::RunTest(const FString&)
 	DB.Send(TEXT("hidden"), TEXT(R"({"do":"dialogue_choose","session":"trip","membership":"b","step":2,"offer":2,"edge":"boat"})"), 24, TEXT("choice_unavailable"), TEXT("bo"));
 	DB.Send(TEXT("leave"), TEXT(R"({"do":"dialogue_leave","session":"trip","membership":"b","step":2,"offer":2})"), 25, TEXT(""), TEXT("bo"));
 	DB.Send(TEXT("revoked"), View, 26, TEXT("not_member"), TEXT("bo"));
-	const auto Won = DB.Send(TEXT("final"), TEXT(R"({"do":"dialogue_choose","session":"trip","membership":"c","step":2,"offer":3,"edge":"road"})"), 99, TEXT(""), TEXT("cam"));
+	const auto Won = DB.Send(TEXT("final"), TEXT(R"({"do":"dialogue_choose","session":"trip","membership":"c","step":2,"offer":1,"edge":"road"})"), 99, TEXT(""), TEXT("cam"));
 	TestEqual(TEXT("Remaining voters decide"), Str(*Parse(Won.Output), TEXT("outcome")), FString(TEXT("shore")));
 	return true;
 }

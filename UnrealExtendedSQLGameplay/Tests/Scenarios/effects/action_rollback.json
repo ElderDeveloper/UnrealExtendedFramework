@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"hero","attributes":{"stamina":{"kind":"pool","amount":50,"maximum":50},"speed":{"amount":10}}},{"do":"attribute_add","owner":"foe","attributes":{"hp":{"kind":"pool","amount":50,"maximum":50}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"ping","on_tick":[{"attribute":"hp","amount":-5}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"needy","on_tick":[{"attribute":"hp","amount":{"given":"x"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use_def","use":"shot","version":1,"cooldown_ms":100,"costs":[{"attribute":"stamina","amount":5}],"effects":[{"effect":"ping","owner":"foe"},{"effect":"needy","owner":"foe"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"shot","version":1,"generation":1},"expect":"missing_number"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"hero","attribute":"stamina"},"expect":"ok","out":{"amount":50}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"foe","attribute":"hp"},"expect":"ok","out":{"amount":50}},
+  {"at":0,"plan":{"do":"effect_ready","owner":"hero","use":"shot","version":1},"expect":"ok","out":{"status":"missing_number","value":false}}
+]}

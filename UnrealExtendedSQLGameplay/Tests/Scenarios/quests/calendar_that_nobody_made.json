@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "once_per": {"clock": "twon", "days": 1}}, "expect": "missing_calendar"},
+    {"plan": {"do": "quest_start", "run": "p", "quest_id": "p", "steps": [{"quest_step_id": "x", "event": "go"}], "clock": "twon", "first_invalid_day": 3}, "expect": "missing_calendar"},
+    {"plan": {"do": "quest_define", "quest_id": "daily", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "dawn"}], "begins_for": "actor", "repeats": "always", "once_per": {"clock": "twon", "days": 1}}, "expect": "ok"},
+    {"plan": {"do": "quest_can_start", "quest_id": "daily"}, "expect": "ok", "out": {"value": false, "reason": "missing_calendar"}},
+    {"plan": {"do": "rule_emit", "event": "dawn"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"not_started": {"daily": {"reason": "missing_calendar"}}}},
+    {"plan": {"do": "rule_calendar", "clock": "twon", "to": 0, "period": 10}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "dawn"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "daily"}, "expect": "ok", "out": {"value": "active"}}
+  ]
+}

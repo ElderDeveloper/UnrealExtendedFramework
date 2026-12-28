@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "profile", "id": "porter", "spec": {"role": "porter"}}, {"do": "simulation_define", "kind": "shift", "id": "early", "spec": {"duty": "serve", "from": 0, "until": 100}}, {"do": "simulation_define", "kind": "activity", "id": "serve", "spec": {}}, {"do": "simulation_define", "kind": "scene", "id": "song", "spec": {"program": [{"step": "wait", "for": 1}]}}, {"do": "simulation_define", "kind": "happening", "id": "fair", "spec": {"every": 100, "scenes": {"song": {}}, "cast": {"a": {"person": "kim"}}}}, {"do": "simulation_define", "kind": "job", "id": "mow", "spec": {"duty": "serve", "duration": 5}}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "simulation_define", "kind": "profile", "id": "porter", "retired": true}, {"do": "simulation_define", "kind": "shift", "id": "early", "retired": true}, {"do": "simulation_define", "kind": "happening", "id": "fair", "retired": true}, {"do": "simulation_define", "kind": "job", "id": "mow", "retired": true}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_offer", "job": "j", "use": "mow"}, "expect": "retired_definition"},
+    {"plan": {"do": "simulation_register", "agent": "ann", "profile": "porter"}, "expect": "retired_definition"},
+    {"plan": {"do": "simulation_register", "agent": "bob"}, "expect": "ok"},
+    {"plan": {"do": "simulation_schedule", "agent": "bob", "duration": 10, "shifts": ["early"]}, "expect": "retired_definition"},
+    {"plan": {"do": "simulation_happening", "happening": "fair"}, "expect": "retired_definition"}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "quote", "membership": "a", "nodes": {"start": {"type": "start", "next": "ask"}, "ask": {"type": "call", "entry": "review", "args": {"coins": 5}, "returns": {"tier": "integer"}, "next": "check"}, "review": {"type": "line", "inputs": {"coins": "integer"}, "text": "offer", "words": {"price": {"local": "coins"}}, "next": "return"}, "return": {"type": "end", "values": {"tier": {"local": "coins"}}}, "check": {"type": "check", "tests": [{"priority": 10, "when": {"local": "tier", "is": 5}, "to": "fair"}], "no": "other"}, "fair": {"type": "end"}, "other": {"type": "end"}}, "texts": {"offer": {"en": "Fare {price}", "fr": "Tarif {price}"}}}, "expect": "ok", "out": {"localized": "Fare 5"}},
+    {"plan": {"do": "dialogue_view", "session": "quote", "culture": "fr"}, "expect": "ok", "out": {"localized": "Tarif 5"}},
+    {"plan": {"do": "dialogue_continue", "session": "quote", "membership": "a", "step": 3, "offer": 1}, "expect": "ok", "out": {"outcome": "fair"}}
+  ]
+}

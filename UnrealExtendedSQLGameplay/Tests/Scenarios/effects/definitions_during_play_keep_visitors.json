@@ -1,0 +1,12 @@
+{"steps":[
+  {"at":0,"plan":{"do":"rule_open","session":"s1","host":"this_process"},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"v","attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":0}}},{"do":"effect_define","effect":"bleed","seconds":10,"period":1,"on_tick":[{"attribute":"hp","amount":-1}]},{"do":"effect_define","effect":"calm","lifetime":"endless","needs":{"to_work":{"label":"safe"}},"while_active":[{"attribute":"speed","amount":5}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_presence","owner":"v","generation":1,"present":true,"session":true},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"v","effect":"bleed"},{"do":"effect_apply","owner":"v","effect":"calm"},{"do":"effect_label_add","owner":"v","label":"safe"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"v","attribute":"speed"},"expect":"ok","out":{"amount":5}},
+  {"at":1500,"plan":{"do":"rule_open","session":"s1_0000cafe","catalog":"catalog_2","host":"this_process"},"expect":"ok"},
+  {"at":1500,"plan":{"do":"attribute_amount","owner":"v","attribute":"speed"},"expect":"ok","out":{"amount":5}},
+  {"at":3500,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":3500,"plan":{"do":"attribute_amount","owner":"v","attribute":"hp"},"expect":"ok","out":{"amount":97}},
+  {"at":3500,"plan":{"do":"effect_hit","owner":"v","attribute":"hp","amount":-1},"expect":"ok"}
+]}

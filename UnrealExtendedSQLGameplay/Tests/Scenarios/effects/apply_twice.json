@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10},"armor":{"amount":5},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w","seconds":3,"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
+  {"at":100,"plan":{"do":[{"do":"effect_remove","owner":"a","handle":"effect_1","revision":1},{"do":"effect_remove","owner":"a","handle":"effect_1","revision":1}]},"expect":"ended"},
+  {"at":100,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":1}},
+  {"at":100,"plan":{"do":[{"do":"effect_remove","owner":"a","handle":"effect_1","revision":1},{"do":"effect_apply","owner":"a","effect":"w","seconds":3,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_remove","owner":"a","handle":"effect_2","revision":1}]},"expect":"ok"},
+  {"at":100,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}},
+  {"at":3000,"plan":{"do":"effect_remove","owner":"a","handle":"effect_2","revision":1},"expect":"ended"}
+]}

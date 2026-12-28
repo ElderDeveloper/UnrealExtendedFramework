@@ -1,0 +1,7 @@
+{
+  "about": "A pattern holds up to 64 events and 64 steps. More is refused when it is defined.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_trigger", "trigger": "hunter", "event": "wolf_down", "revision": 0, "actions": [{"do": "rule_change", "key": "medal", "amount": 1}], "count": 100}, "expect": "invalid_trigger"},
+    {"at": 0, "plan": {"do": "rule_trigger", "trigger": "hunter", "event": "wolf_down", "revision": 0, "actions": [{"do": "rule_change", "key": "medal", "amount": 1}], "count": 64}, "expect": "ok"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "world": {"price": {"version": 1, "values": {}}},
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "price", "words": {"n": {"ask": "rule_world", "name": "price", "version": 1, "target": "oil"}}, "options": ["a"]}, "a": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"words": {}}},
+    {"world": {"price": {"version": 1, "values": {"alice/oil": 4}}}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"needs_refresh": true, "options": []}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"words": {"n": 4}, "offer": 2}}
+  ]
+}

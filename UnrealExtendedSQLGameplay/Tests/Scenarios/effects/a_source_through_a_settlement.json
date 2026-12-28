@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"charm","seconds":10,"stacking":{"by":"source","max":2},"while_active":[{"attribute":"speed","amount":5}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"charm","source":"ring"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_settle","steps":[{"do":"effect_apply","owner":"a","effect":"charm","source":"ring"}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":5}},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":2,"stacks":2}},
+  {"at":1000,"plan":{"do":"effect_settle","together":false,"steps":[{"do":"effect_apply","owner":"a","effect":"charm","source":"amulet"},{"do":"effect_apply","owner":"a","effect":"charm","source":"ring"}]},"expect":"ok","out":{"refused":0}},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":3}}
+]}

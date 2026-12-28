@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_word", "owner": "alice", "key": "name", "value": "ada"}, {"do": "rule_word", "owner": "bo", "key": "name", "value": "bo"}, {"do": "rule_word", "owner": "cy", "key": "name", "value": "Cy the Great"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "tavern", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "hello", "options": ["y"], "decides": "vote", "words": {"who": {"ask": "rule_word", "key": "name"}}}, "y": {"type": "option", "button": "yes", "next": "x"}, "x": {"type": "end", "outcome": "done"}}, "join_by": "listeners"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "tavern", "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok", "out": {"words": {"who": "ada"}}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "cy", "plan": {"do": "dialogue_join", "session": "s", "membership": "c"}, "expect": "ok", "out": {"observer": true, "words": {"who": "Cy the Great"}}, "guest": true},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "vote": "y"}},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok", "out": {"outcome": "done"}}
+  ]
+}

@@ -1,1119 +1,911 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
-#include "ESGContext.h"
-#include "ESGValidation.h"
 #include "ESGDialogueFlow.h"
+#include "ESGOpening.h"
+#include "ESGPlan.h"
+#include "ESGValidation.h"
+#include "ESGWorld.h"
+
+void RegisterESGDialogueSpeech();
+void RegisterESGDialogueCatalog();
+void RegisterESGDialogueRestore();
+void RegisterESGDialogueRename();
+void RegisterESGDialoguePortable();
+void RegisterESGDialogueViews();
 
 namespace ESG::Dialogue
 {
-	using FValues = TArray<TSharedPtr<FJsonValue>>;
+	static FString CultureOf(const FJsonObject& A) { return Str(A, TEXT("culture"), TEXT("en")); }
 
-	static bool Graph(const FJsonObject& Nodes, const FString& Start)
+	static int64 OfferOf(const FJsonObject& S, const FJsonObject& M) { return Int(M, TEXT("offer"), Int(S, TEXT("offer"))); }
+
+	static const FJsonObject* MemberOf(const FJsonObject& S, const FString& Player)
 	{
-		const FJsonObject* Entry = Obj(Nodes, Start);
-		if (!Entry || Str(*Entry, TEXT("type")) != TEXT("start") || Nodes.Values.Num() > 512) return false;
-		// An empty menu can auto-advance. Its fallback belongs to the silent path.
-		TSet<FString> Visiting, Done;
-		TFunction<bool(const FString&)> Check = [&](const FString& Key)
+		const auto* Members = Obj(S, TEXT("members"));
+		return Members ? Obj(*Members, Player) : nullptr;
+	}
+
+	FString SpeaksIn(const FESGContext& C, const FString& Player, const FString& Except)
+	{
+		const auto* State = Obj(*C.Root, TEXT("dialogue"));
+		const auto* Sessions = State ? Obj(*State, TEXT("sessions")) : nullptr;
+		if (!Sessions) return {};
+		for (const auto& Pair : Sessions->Values)
 		{
-			if (Done.Contains(Key)) return true;
-			const FJsonObject* N = Obj(Nodes, Key);
-			if (!Id(Key) || !N || Visiting.Contains(Key) || Visiting.Num() >= 64) return false;
-			Visiting.Add(Key);
-			const FString Type = Str(*N, TEXT("type"));
-			if (!OptionalFields(*N, EJson::Object, {TEXT("guard"), TEXT("late_guard")}) ||
-				!OptionalIds(*N, {TEXT("only")}) ||
-				!OptionalFields(*N, EJson::Boolean, {TEXT("complete")})) return false;
-			for (const TCHAR* Field : {TEXT("guard"), TEXT("late_guard")})
-				if (const auto* Guard = Obj(*N, Field))
-					if (!Id(Str(*Guard, TEXT("key"))) || !OptionalIds(*Guard, {TEXT("owner")}) ||
-						!OptionalIntegers(*Guard, {TEXT("min"), TEXT("max")})) return false;
-			if (Type != TEXT("line") && N->HasField(TEXT("options"))) return false;
-			if (Type == TEXT("line"))
-			{
-				if (!IdList(*N, TEXT("variants")) || !IdList(*N, TEXT("options")) ||
-					!OptionalIntegers(*N, {TEXT("timeout")}, 0, MAX_int32) || !OptionalIds(*N, {TEXT("decides")})) return false;
-				const auto& Options = Arr(*N, TEXT("options"));
-				if (Options.Num() > 32 || (N->HasField(TEXT("options")) && !N->HasTypedField<EJson::Array>(TEXT("options")))) return false;
-				const FString Next = Str(*N, TEXT("next"));
-				if ((Options.IsEmpty() && !Obj(Nodes, Next)) || (!Options.IsEmpty() && !Next.IsEmpty())) return false;
-				TSet<FString> Seen;
-				for (const auto& V : Options)
-				{
-					FString Edge;
-					if (!V->TryGetString(Edge) || Seen.Contains(Edge)) return false;
-					const FJsonObject* Choice = Obj(Nodes, Edge);
-					if (!Choice || Str(*Choice, TEXT("type")) != TEXT("option") || !Id(Str(*Choice, TEXT("button")))) return false;
-					Seen.Add(Edge);
-				}
-				const FString Decides = Str(*N, TEXT("decides"), TEXT("leader"));
-				if (Decides != TEXT("vote") && Decides != TEXT("anyone") && Decides != TEXT("leader")) return false;
-				for (const TCHAR* Route : { TEXT("late"), TEXT("interrupt"), TEXT("empty") })
-					if (N->HasField(Route) && !Obj(Nodes, Str(*N, Route))) return false;
-				if (Int(*N, TEXT("timeout")) < 0 || Int(*N, TEXT("timeout")) > MAX_int32) return false;
-				if (N->HasField(TEXT("interrupt")) && !Obj(*N, TEXT("guard"))) return false;
-				if (N->HasField(TEXT("empty")) && !Check(Str(*N, TEXT("empty")))) return false;
-			}
-			else if (Type == TEXT("check") || Type == TEXT("roll"))
-			{
-				if (!Check(Str(*N, TEXT("no")))) return false;
-				if (N->HasField(TEXT("tests")))
-				{
-					for (const auto& V : Arr(*N, TEXT("tests")))
-						if (!Check(Str(*V->AsObject(), TEXT("to")))) return false;
-				}
-				else if (!Check(Str(*N, TEXT("yes"))) || (Type == TEXT("check") && !Obj(*N, TEXT("guard")))) return false;
-			}
-			else if (Type == TEXT("option") || Type == TEXT("step") || Type == TEXT("start") || Type == TEXT("call"))
-			{
-				if (Type == TEXT("option") && N->HasField(TEXT("price")))
-				{
-					const auto* Price = Obj(*N, TEXT("price"));
-					if (!Price || !Id(Str(*Price, TEXT("payer"))) || !Id(Str(*Price, TEXT("key"))) ||
-						Int(*Price, TEXT("amount")) <= 0 || Int(*Price, TEXT("amount")) > MAX_int32) return false;
-				}
-				if (!Check(Str(*N, TEXT("next")))) return false;
-				if (Type == TEXT("step") && N->HasField(TEXT("when")) &&
-					(!Obj(*N, TEXT("when")) || N->HasField(TEXT("guard")))) return false;
-				if (Type == TEXT("step") && N->HasField(TEXT("refused")) &&
-					((!Obj(*N, TEXT("guard")) && !Obj(*N, TEXT("when"))) || !Check(Str(*N, TEXT("refused"))))) return false;
-				if (Type == TEXT("step") && N->HasField(TEXT("actions")) && !N->HasTypedField<EJson::Array>(TEXT("actions"))) return false;
-				if (Type == TEXT("call") && !Check(Str(*N, TEXT("entry")))) return false;
-			}
-			else if (Type != TEXT("end")) return false;
-			Done.Add(Key);
-			Visiting.Remove(Key);
-			return true;
-		};
-		TArray<FString> Pending{Start};
-		TSet<FString> Reachable;
-		while (!Pending.IsEmpty())
-		{
-			const FString Key = Pending.Pop();
-			if (Reachable.Contains(Key)) continue;
-			if (!Check(Key)) return false;
-			Reachable.Add(Key);
-			const auto& N = *Obj(Nodes, Key);
-			for (const auto& Edge : Arr(N, TEXT("options"))) Pending.Add(Edge->AsString());
-			for (const TCHAR* Name : { TEXT("tests"), TEXT("interrupts") })
-				for (const auto& V : Arr(N, Name))
-				{
-					const FString To = Str(*V->AsObject(), TEXT("to"));
-					const auto* Target = Obj(Nodes, To);
-					if (!Target || Str(*Target, TEXT("type")) == TEXT("option")) return false;
-					Pending.Add(To);
-				}
-			for (const TCHAR* Route : {TEXT("next"), TEXT("yes"), TEXT("no"), TEXT("entry"), TEXT("refused"),
-				TEXT("late"), TEXT("interrupt"), TEXT("empty")})
-			{
-				if (!N.HasField(Route)) continue;
-				const FString To = Str(N, Route);
-				const auto* Destination = Obj(Nodes, To);
-				// Option nodes are reachable only by resolving their owning menu.
-				if (!Destination || Str(*Destination, TEXT("type")) == TEXT("option")) return false;
-				Pending.Add(To);
-			}
+			const auto& S = *Pair.Value->AsObject();
+			const FString Phase = Str(S, TEXT("phase"));
+			if (Pair.Key == Except || Phase == TEXT("closed") || Phase == TEXT("suspended")) continue;
+			const auto* M = MemberOf(S, Player);
+			if (M && !Bool(*M, TEXT("observer")) && !IsRevoked(S, Player)) return Pair.Key;
 		}
-		return Reachable.Num() == Nodes.Values.Num();
+		return {};
 	}
 
-	static bool Eligible(FESGContext& C, const FJsonObject& Node, const FString& Player)
+	/** What the asker sees after the move. A move can also take the asker out of the talk. */
+	static bool Answer(const FTalk& T, const FJsonObject& A)
 	{
-		if (Node.HasField(TEXT("only")) && Str(Node, TEXT("only")) != Player) return false;
-		const FJsonObject* Guard = Obj(Node, TEXT("guard"));
-		if (!Guard) return !Node.HasField(TEXT("guard"));
-		FJsonObject Args;
-		Args.SetStringField(TEXT("do"), TEXT("rule_read"));
-		Args.SetStringField(TEXT("owner"), Str(*Guard, TEXT("owner"), Player));
-		Args.SetStringField(TEXT("key"), Str(*Guard, TEXT("key")));
-		if (!C.Run(TEXT("rule_read"), Args)) return false;
-		const int64 Value = Int(*C.Output, TEXT("value"));
-		return Value >= Int(*Guard, TEXT("min"), 1) && Value <= Int(*Guard, TEXT("max"), MAX_int64);
-	}
-
-	static FJsonObject& Sessions(FESGContext& C)
-	{
-		return Ensure(C.State(TEXT("dialogue")), TEXT("sessions"));
-	}
-
-	static bool CanDecide(const FJsonObject& S, const FJsonObject& N, const FString& Player, const FJsonObject& M)
-	{
-		return !Bool(M, TEXT("observer")) && Int(M, TEXT("joined_at")) < Int(S, TEXT("step")) &&
-			(Str(N, TEXT("decides"), TEXT("leader")) != TEXT("leader") || Str(S, TEXT("leader")) == Player);
-	}
-
-	static bool HasAnswer(FESGContext& C, FJsonObject& S, const FJsonObject& N)
-	{
-		const auto& Nodes = Ensure(S, TEXT("nodes"));
-		for (const auto& Pair : Ensure(S, TEXT("members")).Values)
-		{
-			if (!CanDecide(S, N, Pair.Key, *Pair.Value->AsObject())) continue;
-			for (const auto& Edge : Arr(N, TEXT("options")))
-				if (Eligible(C, *Obj(Nodes, Edge->AsString()), Pair.Key)) return true;
-		}
-		return false;
-	}
-
-	static void Event(FESGContext& C, const FJsonObject& S, const FString& Name, const FString& Player, const FString& Subject)
-	{
-		FJsonObject Payload;
-		Payload.SetStringField(TEXT("session"), Str(S, TEXT("session")));
-		Payload.SetStringField(TEXT("actor"), Player);
-		Payload.SetStringField(TEXT("subject"), Subject);
-		Payload.SetNumberField(TEXT("step"), Int(S, TEXT("step")));
-		C.Emit(Name, Payload);
-	}
-
-	static bool Close(FESGContext& C, FJsonObject& S, const FString& Outcome, bool bComplete = false)
-	{
-		S.SetStringField(TEXT("phase"), TEXT("closed"));
-		S.SetStringField(TEXT("outcome"), Outcome);
-		for (const auto& M : Ensure(S, TEXT("members")).Values)
-			Event(C, S, TEXT("dialogue_ended"), M.Key, Outcome);
-		if (bComplete) Event(C, S, TEXT("dialogue_completed"), Str(S, TEXT("leader")), Outcome);
-		return true;
-	}
-
-	static void Refresh(FJsonObject& S)
-	{
-		S.SetNumberField(TEXT("offer"), Int(S, TEXT("offer")) + 1);
-		for (auto& M : Ensure(S, TEXT("members")).Values)
-			M.Value->AsObject()->RemoveField(TEXT("vote"));
-	}
-
-	static int32 Draw(FJsonObject& S, int32 Bound)
-	{
-		FRandomStream Stream(static_cast<int32>(Int(S, TEXT("seed"))));
-		const int32 Value = Stream.RandHelper(Bound);
-		S.SetNumberField(TEXT("seed"), Stream.GetCurrentSeed());
-		return Value;
-	}
-
-	// On a refill choose uniformly from every key except the previous draw. The
-	// skipped key remains in the deck, so a complete pass still uses every key.
-	static bool DrawLine(FJsonObject& State, FValues& Deck, FJsonObject& Previous, const FString& Name, FString& Words)
-	{
-		const FString Last = Str(Previous, Name);
-		const int32 Skip = Deck.Num() > 1 && !Last.IsEmpty()
-			? Deck.IndexOfByPredicate([&](const auto& V){ return V->AsString() == Last; }) : INDEX_NONE;
-		int32 Index = Draw(State, Deck.Num() - int32(Skip != INDEX_NONE));
-		if (Skip != INDEX_NONE && Index >= Skip) ++Index;
-		if (!Deck[Index]->TryGetString(Words) || !Id(Words)) return false;
-		Previous.SetStringField(Name, Words);
-		Deck.RemoveAt(Index);
-		return true;
-	}
-
-	// A planned line consumes no hearing quota. Only a trusted delivery changes memory.
-	enum class ESpeech { Say, Deliver, Times, Visited, Replay };
-	template<ESpeech Op>
-	static bool Speech(FESGContext& C, const FJsonObject& A)
-	{
-		if (C.bResolvedIntent && (Op == ESpeech::Say || Op == ESpeech::Deliver)) return C.Fail(TEXT("dialogue_authority"));
-		if (A.HasField(TEXT("scope")) && Str(A,TEXT("scope")) != C.Scope) return C.Fail(TEXT("not_member"));
-		auto& State = C.State(TEXT("dialogue"));
-		const FString Player = Op == ESpeech::Say || Op == ESpeech::Deliver ? Str(A, TEXT("listener"), C.Issuer) : C.Issuer;
-		if (!Id(Player)) return C.Fail(TEXT("invalid_listener"));
-		if (Op == ESpeech::Visited)
-		{
-			const auto* S = Obj(Sessions(C), Str(A, TEXT("session")));
-			const FString Node = Str(A, TEXT("node"));
-			if (!S || !Id(Node) || !Obj(*S, TEXT("members"))->HasField(Player) ||
-				(Obj(*S, TEXT("revoked")) && Obj(*S, TEXT("revoked"))->HasField(Player))) return C.Fail(TEXT("not_member"));
-			const int64 Count = Int(*Obj(*S, TEXT("visits")), Node);
-			C.Output->SetBoolField(TEXT("value"), Count > 0);
-			C.Output->SetNumberField(TEXT("count"), Count);
-			return true;
-		}
-		auto& Heard = Ensure(Ensure(State, TEXT("heard")), Player);
-		if (Op == ESpeech::Times)
-		{
-			const auto* Entry = Obj(Heard, MemoryKey(State, Str(A, TEXT("key"))));
-			C.Output->SetNumberField(TEXT("count"), Entry ? Int(*Entry, TEXT("count")) : 0);
-			return true;
-		}
-		auto& Announcements = Ensure(Ensure(State, TEXT("announcements")), Player);
-		FString Occurrence = Str(A, TEXT("occurrence"));
-		if (A.HasField(TEXT("session")) && (Op == ESpeech::Deliver || Op == ESpeech::Replay))
-		{
-			const FString Session = Str(A, TEXT("session"));
-			const auto* S = Obj(Sessions(C), Session);
-			const auto* Member = S ? Obj(*Obj(*S, TEXT("members")), Player) : nullptr;
-			const FString Membership = Str(A, TEXT("membership"));
-			const int64 Step = Int(A, TEXT("step"), -1);
-			if (!Member || Membership != Str(*Member, TEXT("membership")) || Step < 1 ||
-				(Obj(*S, TEXT("revoked")) && Obj(*S, TEXT("revoked"))->HasField(Player))) return C.Fail(TEXT("not_member"));
-			Occurrence = Session + TEXT("|") + Membership + TEXT("|") + LexToString(Step);
-			if (Op == ESpeech::Deliver)
-			{
-				if (!ProviderAvailable(*S)) return C.Fail(TEXT("dialogue_suspended"));
-				if (Step != Int(*S, TEXT("step")) || Str(*S, TEXT("phase")) != TEXT("waiting")) return C.Fail(TEXT("unknown_line"));
-				const auto* Frozen = Obj(*Member, TEXT("speech"));
-				const auto& N = *Obj(*Obj(*S, TEXT("nodes")), Str(*S, TEXT("node")));
-				if (!Frozen || !Id(Str(*Frozen, TEXT("text")))) return C.Fail(TEXT("invalid_line"));
-				if (!Announcements.HasField(Occurrence))
-				{
-					auto Record = Clone(*Frozen);
-					Record->SetStringField(TEXT("key"), Str(N, TEXT("memory"), Str(*Frozen, TEXT("text"))));
-					Record->SetNumberField(TEXT("cap"), Int(N, TEXT("cap"), MAX_int32));
-					Record->SetNumberField(TEXT("cooldown"), Int(N, TEXT("cooldown")));
-					Announcements.SetObjectField(Occurrence, Record);
-				}
-			}
-		}
-		else if (!Id(Occurrence)) return C.Fail(TEXT("invalid_occurrence"));
-		if (Op == ESpeech::Replay)
-		{
-			const auto* Past = Obj(Announcements, Occurrence);
-			if (!Past || !Bool(*Past, TEXT("delivered"))) return C.Fail(TEXT("unknown_line"));
-			return Caption(C, *Past, Str(A, TEXT("culture"), TEXT("en")), *C.Output);
-		}
-		if (Op == ESpeech::Say)
-		{
-			FString Words = Str(A, TEXT("text"));
-			const FString Key = Str(A, TEXT("key"), Words);
-			if (!IdList(A, TEXT("variants")) || !OptionalIntegers(A, {TEXT("cap")}, 1, MAX_int32) ||
-				!OptionalIntegers(A, {TEXT("cooldown")}, 0, MAX_int32) || !OptionalFields(A, EJson::Object, {TEXT("texts"), TEXT("by_role")}))
-				return C.Fail(TEXT("invalid_line"));
-			const auto& Variants = Arr(A, TEXT("variants"));
-			if (!Variants.IsEmpty())
-			{
-				if (!Id(Key) || Variants.Num() > 64) return C.Fail(TEXT("invalid_line"));
-				auto& Shuffle = Ensure(Ensure(Ensure(State, TEXT("shuffle")), Player), Key);
-				FValues Deck = Arr(Shuffle, TEXT("deck"));
-				if (!Shuffle.HasField(TEXT("original")) ||
-					!FJsonValue::CompareEqual(*A.Values[TEXT("variants")], *Shuffle.Values[TEXT("original")])) Deck.Reset();
-				if (Deck.IsEmpty()) Deck = Variants;
-				Shuffle.SetArrayField(TEXT("original"), Variants);
-				if (!Shuffle.HasField(TEXT("seed"))) Shuffle.SetNumberField(TEXT("seed"), Int(A, TEXT("seed")));
-				if (!DrawLine(Shuffle, Deck, Shuffle, TEXT("previous"), Words)) return C.Fail(TEXT("invalid_line"));
-				Shuffle.SetArrayField(TEXT("deck"), Deck);
-			}
-			const int64 Duration = Int(A, TEXT("cooldown"));
-			if (!Id(Key) || !Id(Words) || Announcements.HasField(Occurrence) || Duration < 0 || Duration > MAX_int32)
-				return C.Fail(TEXT("invalid_line"));
-			auto& Record = Ensure(Announcements, Occurrence);
-			Record.SetStringField(TEXT("key"), Key);
-			auto Context = Clone(A);
-			Context->SetStringField(TEXT("text"), Words);
-			if (!SelectText(C, *Context, A, Player, Record)) return false;
-			Record.SetNumberField(TEXT("cooldown"), Duration);
-			Record.SetNumberField(TEXT("cap"), Int(A, TEXT("cap"), MAX_int32));
-		}
-		if (!Obj(Announcements, Occurrence)) return C.Fail(TEXT("unknown_line"));
-		auto& Line = Ensure(Announcements, Occurrence);
-		auto& Memory = Ensure(Heard, MemoryKey(State, Str(Line, TEXT("key"))));
-		if (Bool(Line, TEXT("delivered")) || C.Now < Int(Memory, TEXT("next")) || Int(Memory, TEXT("count")) >= Int(Line, TEXT("cap")))
-			return C.Fail(TEXT("line_unavailable"));
-		if (Op == ESpeech::Deliver)
-		{
-			Line.SetBoolField(TEXT("delivered"), true);
-			Memory.SetNumberField(TEXT("next"), C.Now + Int(Line, TEXT("cooldown")));
-			Memory.SetNumberField(TEXT("count"), Int(Memory, TEXT("count")) + 1);
-			FJsonObject Payload;
-			Payload.SetStringField(TEXT("actor"), Player);
-			Payload.SetStringField(TEXT("subject"), Str(Line, TEXT("key")));
-			Payload.SetStringField(TEXT("occurrence"), Occurrence);
-			C.Emit(TEXT("dialogue_heard"), Payload);
-		}
+		auto& C = T.C;
+		const auto* S = FindTalk(*C.Root, T.Key);
+		if (S && MemberOf(*S, C.Issuer)) return View(C, T.Key, CultureOf(A));
 		C.Output = MakeShared<FJsonObject>();
-		return Caption(C, Line, Str(A, TEXT("culture"), TEXT("en")), *C.Output);
-	}
-
-	static FValues Available(FESGContext& C, FJsonObject& S, const FJsonObject& N, const FString& Player, const FJsonObject& M)
-	{
-		FValues Result;
-		if (!CanDecide(S, N, Player, M)) return Result;
-		const auto& Nodes = Ensure(S, TEXT("nodes"));
-		for (const auto& Edge : Arr(N, TEXT("options")))
-			if (Eligible(C, *Obj(Nodes, Edge->AsString()), Player)) Result.Add(Edge);
-		return Result;
-	}
-
-	static bool SameMenu(const FJsonObject& Member, const FValues& Current)
-	{
-		if (!Member.HasField(TEXT("edges"))) return true; // Legacy waiting sessions had no offer snapshot.
-		const auto& Prior = Arr(Member, TEXT("edges"));
-		if (Prior.Num() != Current.Num()) return false;
-		for (int32 I = 0; I < Prior.Num(); ++I)
-			if (Prior[I]->AsString() != Current[I]->AsString()) return false;
+		C.Output->SetStringField(TEXT("session"), T.Key);
+		C.Output->SetStringField(TEXT("phase"), TEXT("left"));
 		return true;
 	}
 
-	static bool Snapshot(FESGContext& C, FJsonObject& S, const FJsonObject& N, bool bFresh, bool bValidate, bool& Changed)
+	static bool Admit(FTalk& T, const FString& Player, const FJsonObject& Data, bool bReplace)
 	{
-		for (const auto& Pair : Ensure(S, TEXT("members")).Values)
-		{
-			auto& Member = *Pair.Value->AsObject();
-			const auto Edges = Available(C, S, N, Pair.Key, Member);
-			if (!SameMenu(Member, Edges))
+		auto& C = T.C;
+		const bool bListens = Bool(Data, TEXT("observer"));
+		if (!Id(Player) || !OptionalIds(Data, {TEXT("role"), TEXT("membership")}) || !IdList(Data, TEXT("roles")) || !OptionalFields(Data, EJson::Boolean, {TEXT("observer")}))
+			return C.Fail(TEXT("invalid_membership"));
+		if (!bListens)
+			if (const FString Other = SpeaksIn(C, Player, T.Key); !Other.IsEmpty())
 			{
-				if (bValidate) return C.Fail(TEXT("stale_offer"));
-				Member.RemoveField(TEXT("vote"));
-				Changed = true;
+				// Leave the other talk as its own policy says. It may refuse, for example during a sale.
+				FTalk Earlier(C, Other);
+				FString Refusal;
+				// Nobody walks out of a talk whose own step opens this one.
+				if (Str(Earlier.Row(), TEXT("phase")) == TEXT("moving") || !bReplace || !C.Attempt([&] { return Play(Earlier, [&] { return Depart(Earlier, Player, TEXT("replaced")); }); }, Refusal)) return C.Fail(TEXT("already_speaking"));
 			}
-			if (bValidate) continue;
-			Member.SetArrayField(TEXT("edges"), Edges);
-			if (bFresh || !Member.HasField(TEXT("speech")))
-			{
-				auto Frozen = MakeShared<FJsonObject>();
-				if (!SelectText(C, S, N, Pair.Key, *Frozen)) return false;
-				Member.SetObjectField(TEXT("speech"), Frozen);
-			}
-		}
-		return C.Error.IsEmpty();
-	}
-
-	static bool Walk(FESGContext& C, FJsonObject& S, FString Key)
-	{
-		S.SetStringField(TEXT("phase"), TEXT("moving"));
-		auto& Nodes = Ensure(S, TEXT("nodes"));
-		auto& Memory = Ensure(S, TEXT("visits"));
-		for (int32 Hop = 0; Hop < 64; ++Hop)
-		{
-			const FJsonObject* N = Obj(Nodes, Key);
-			if (!N) return C.Fail(TEXT("missing_node"));
-			S.SetStringField(TEXT("node"), Key);
-			S.SetNumberField(TEXT("step"), Int(S, TEXT("step")) + 1);
-			Memory.SetNumberField(Key, Int(Memory, Key) + 1);
-			const FString Type = Str(*N, TEXT("type"));
-			const FString Next = Str(*N, TEXT("next"));
-			const FString Leader = Str(S, TEXT("leader"));
-			if (Type == TEXT("line"))
-			{
-				if (!Arr(*N, TEXT("options")).IsEmpty() && !HasAnswer(C, S, *N))
-				{
-					if (!N->HasField(TEXT("empty"))) return Close(C, S, TEXT("no_choices"));
-					Key = Str(*N, TEXT("empty"));
-					continue;
-				}
-				Refresh(S);
-				S.SetStringField(TEXT("phase"), TEXT("waiting"));
-				const int64 Timeout = Int(*N, TEXT("timeout"));
-				S.SetNumberField(TEXT("ends_at"), Timeout > 0 ? C.Now + Timeout : 0);
-				const auto& Variants = Arr(*N, TEXT("variants"));
-				FString Words = Str(*N, TEXT("text"));
-				if (!Variants.IsEmpty())
-				{
-					auto& Decks = Ensure(S, TEXT("decks"));
-					FValues Deck = Arr(Decks, Key);
-					if (Deck.IsEmpty()) Deck = Variants;
-					if (!DrawLine(S, Deck, Ensure(S, TEXT("previous")), Key, Words)) return C.Fail(TEXT("invalid_text"));
-					Decks.SetArrayField(Key, Deck);
-				}
-				S.SetStringField(TEXT("text"), Words);
-				bool Changed = false;
-				return Snapshot(C, S, *N, true, false, Changed);
-			}
-			if (Type == TEXT("end"))
-			{
-				if (Arr(S, TEXT("frames")).IsEmpty()) return Close(C, S, Str(*N, TEXT("outcome"), Key), Bool(*N, TEXT("complete")));
-				if (!Return(C, S, *N, Key)) return false;
-				continue;
-			}
-			if (Type == TEXT("roll") || Type == TEXT("check"))
-			{
-				bool bPassed = false;
-				if (Type == TEXT("roll"))
-				{
-					const int32 Die = Draw(S, 20) + 1;
-					const int64 Bonus = Int(*N, TEXT("bonus")), Threshold = Int(*N, TEXT("threshold"), 10);
-					bPassed = Die + Bonus >= Threshold;
-					auto& Roll = Ensure(Ensure(S, TEXT("rolls")), LexToString(Int(S, TEXT("step"))));
-					Roll.SetStringField(TEXT("session"), Str(S, TEXT("session")));
-					Roll.SetStringField(TEXT("actor"), Leader);
-					Roll.SetStringField(TEXT("subject"), Key);
-					Roll.SetNumberField(TEXT("step"), Int(S, TEXT("step")));
-					Roll.SetNumberField(TEXT("die"), Die);
-					Roll.SetNumberField(TEXT("bonus"), Bonus);
-					Roll.SetNumberField(TEXT("threshold"), Threshold);
-					Roll.SetBoolField(TEXT("passed"), bPassed);
-					if (N->HasField(TEXT("save_as"))) Ensure(S, TEXT("locals")).SetNumberField(Str(*N, TEXT("save_as")), Die);
-					C.Emit(TEXT("dialogue_rolled"), Roll);
-				}
-				else if (N->HasField(TEXT("tests")))
-				{
-					Key = Str(*N, TEXT("no"));
-					if (!Route(C, S, *N, TEXT("tests"), Key)) return false;
-					continue;
-				}
-				else bPassed = Eligible(C, *N, Leader);
-				Key = Str(*N, bPassed ? TEXT("yes") : TEXT("no"));
-				continue;
-			}
-			if (Type == TEXT("call"))
-			{
-				if (!Enter(C, S, *N)) return false;
-				Key = Str(*N, TEXT("entry"));
-				continue;
-			}
-			if (Type == TEXT("step"))
-			{
-				// A business route requires evidence now. A plan failure always aborts the move.
-				bool bAllowed = true;
-				if (N->HasField(TEXT("when")))
-				{
-					if (!C.Run(TEXT("rule_evaluate"), *N)) return false;
-					const FString Answer = Str(*C.Output, TEXT("answer"));
-					if (Answer == TEXT("unknown")) return C.Fail(TEXT("unknown"));
-					bAllowed = Answer == TEXT("true");
-				}
-				else if (N->HasField(TEXT("guard"))) bAllowed = Eligible(C, *N, Leader);
-				if (!bAllowed)
-				{
-					if (!N->HasField(TEXT("refused"))) return C.Fail(TEXT("step_refused"));
-					Key = Str(*N, TEXT("refused"));
-					continue;
-				}
-				if (N->HasField(TEXT("service")))
-				{
-					if (!Id(Str(*N, TEXT("service"))) || !Id(Str(*N, TEXT("operation")))) return C.Fail(TEXT("invalid_service"));
-					S.SetStringField(TEXT("phase"), TEXT("service"));
-					S.RemoveField(TEXT("dispatch"));
-					S.RemoveField(TEXT("receipt"));
-					S.SetNumberField(TEXT("service_revision"), Int(S, TEXT("service_revision")) + 1);
-					S.SetStringField(TEXT("operation"), Str(*N, TEXT("operation")));
-					return true;
-				}
-				for (const auto& V : Arr(*N, TEXT("actions")))
-				{
-					if (V->Type != EJson::Object) return C.Fail(TEXT("invalid_plan"));
-					const auto Plan = Clone(*V->AsObject());
-					if (!BindLocals(C, S, *Plan) || !C.Run(Str(*Plan, TEXT("do")), *Plan)) return false;
-					if (!ProviderAvailable(S)) return C.Fail(TEXT("dialogue_suspended"));
-				}
-			}
-			Key = Next;
-		}
-		return C.Fail(TEXT("dialogue_hop_limit"));
-	}
-
-	static bool Resolve(FESGContext& C, FJsonObject& S, const FJsonObject& Node, const FString& Answer, bool bExpired)
-	{
-		const FString Leader = Str(S, TEXT("leader"));
-		const FString Mode = Str(Node, TEXT("decides"), TEXT("leader"));
-		auto& Members = Ensure(S, TEXT("members"));
-		auto& Nodes = Ensure(S, TEXT("nodes"));
-		TMap<FString, int32> Counts;
-		TMap<FString, int64> Earliest;
-		bool bWaiting = false;
-		const auto& Options = Arr(Node, TEXT("options"));
-		for (auto& Pair : Members.Values)
-		{
-			auto& M = *Pair.Value->AsObject();
-			if (!CanDecide(S, Node, Pair.Key, M)) continue;
-			bool bCanVote = false, bValid = false;
-			const FString Vote = !Answer.IsEmpty() && Pair.Key == C.Issuer ? Answer : Str(M, TEXT("vote"));
-			for (const auto& V : Options)
-			{
-				const FString Edge = V->AsString();
-				if (Eligible(C, *Obj(Nodes, Edge), Pair.Key))
-				{
-					bCanVote = true;
-					bValid |= Vote == Edge;
-				}
-			}
-			if (Pair.Key == C.Issuer && !Answer.IsEmpty() && !bValid) return C.Fail(TEXT("choice_unavailable"));
-			if (bValid)
-			{
-				M.SetStringField(TEXT("vote"), Vote);
-				++Counts.FindOrAdd(Vote);
-				int64& Joined = Earliest.FindOrAdd(Vote, MAX_int64);
-				Joined = Leader == Pair.Key ? 0 : FMath::Min(Joined, Int(M, TEXT("joined")));
-			}
-			else
-			{
-				M.RemoveField(TEXT("vote"));
-				bWaiting |= bCanVote;
-			}
-		}
-		if (!bExpired && bWaiting && (Mode == TEXT("vote") || Counts.IsEmpty())) return true;
-		FString Winner;
-		for (const auto& Pair : Counts)
-			if (Winner.IsEmpty() || Pair.Value > Counts[Winner] ||
-				(Pair.Value == Counts[Winner] && Earliest[Pair.Key] < Earliest[Winner])) Winner = Pair.Key;
-		if (!Winner.IsEmpty())
-		{
-			const auto* Price = Obj(*Obj(Nodes, Winner), TEXT("price"));
-			if (Price)
-			{
-				const auto* Payer = Obj(Members, Str(*Price, TEXT("payer")));
-				if (!Payer || Bool(*Payer, TEXT("observer")) || Int(*Payer, TEXT("joined_at")) >= Int(S, TEXT("step")))
-					return Close(C, S, TEXT("payer_unavailable"));
-				// A ballot authorizes a proposal only. The payer gets a new, private prompt.
-				S.SetStringField(TEXT("phase"), TEXT("confirming"));
-				S.SetStringField(TEXT("proposal"), Winner);
-				Refresh(S);
-				return true;
-			}
-			Event(C, S, TEXT("dialogue_option_selected"), Leader, Winner);
-			return Walk(C, S, Winner);
-		}
-		const FString Fallback = Str(Node, bExpired ? TEXT("late") : TEXT("empty"));
-		if (bExpired && Node.HasField(TEXT("late_guard")))
-		{
-			FJsonObject Test;
-			Test.SetField(TEXT("guard"), Node.Values[TEXT("late_guard")]);
-			if (!Eligible(C, Test, Leader)) return Close(C, S, TEXT("timeout"));
-		}
-		return Fallback.IsEmpty() ? Close(C, S, bExpired ? TEXT("timeout") : TEXT("no_choices")) : Walk(C, S, Fallback);
-	}
-
-	static bool View(FESGContext& C, FJsonObject& S, const FString& Culture = TEXT("en"))
-	{
-		const auto* M = Obj(Ensure(S, TEXT("members")), C.Issuer);
-		if (!M || (Obj(S, TEXT("revoked")) && Obj(S, TEXT("revoked"))->HasField(C.Issuer))) return C.Fail(TEXT("not_member"));
-		auto Result = MakeShared<FJsonObject>();
-		Result->SetStringField(TEXT("membership"), Str(*M, TEXT("membership")));
-		const FString Saved = Str(S, TEXT("phase"));
-		const FString Phase = Saved != TEXT("closed") && !ProviderAvailable(S) ? TEXT("suspended") : Saved;
-		Result->SetNumberField(TEXT("service_revision"), Int(S, TEXT("service_revision")));
-		for (const TCHAR* Field : { TEXT("session"), TEXT("phase"), TEXT("step"), TEXT("offer"), TEXT("graph_version"), TEXT("outcome") })
-			if (S.HasField(Field)) Result->SetField(Field, S.Values[Field]);
-		Result->SetStringField(TEXT("phase"), Phase);
-		if (Phase == TEXT("waiting"))
-		{
-			Result->SetStringField(TEXT("text"), Str(S, TEXT("text")));
-			if (const auto* SpeechView = Obj(*M, TEXT("speech")))
-				if (!Caption(C, *SpeechView, Culture, *Result)) return false;
-			Result->SetNumberField(TEXT("ends_at"), Int(S, TEXT("ends_at")));
-			const auto& Nodes = Ensure(S, TEXT("nodes"));
-			const auto& Node = *Obj(Nodes, Str(S, TEXT("node")));
-			FValues Options;
-			if (CanDecide(S, Node, C.Issuer, *M))
-			{
-				const auto Current = Available(C, S, Node, C.Issuer, *M);
-				const bool bFresh = SameMenu(*M, Current);
-				Result->SetBoolField(TEXT("needs_refresh"), !bFresh);
-				if (bFresh && M->HasField(TEXT("vote"))) Result->SetStringField(TEXT("vote"), Str(*M, TEXT("vote")));
-				for (const auto& Edge : Current)
-				{
-					if (!bFresh) break;
-					const auto& O = *Obj(Nodes, Edge->AsString());
-					auto Option = MakeShared<FJsonObject>();
-					Option->SetStringField(TEXT("edge"), Edge->AsString());
-					Option->SetStringField(TEXT("button"), Str(O, TEXT("button")));
-					Options.Add(MakeShared<FJsonValueObject>(Option));
-				}
-			}
-			Result->SetArrayField(TEXT("options"), Options);
-		}
-		if (Phase == TEXT("confirming"))
-		{
-			const auto& Proposal = *Obj(Ensure(S, TEXT("nodes")), Str(S, TEXT("proposal")));
-			const auto& Price = *Obj(Proposal, TEXT("price"));
-			if (Str(Price, TEXT("payer")) == C.Issuer)
-			{
-				Result->SetStringField(TEXT("button"), Str(Proposal, TEXT("button")));
-				Result->SetStringField(TEXT("key"), Str(Price, TEXT("key")));
-				Result->SetNumberField(TEXT("amount"), Int(Price, TEXT("amount")));
-			}
-		}
-		if ((Saved == TEXT("settled") || Saved == TEXT("closed") ||
-			(Saved == TEXT("suspended") && Str(S, TEXT("held")) == TEXT("settled"))) && S.HasField(TEXT("receipt")) &&
-			Str(S, TEXT("leader")) == C.Issuer && Str(S, TEXT("receipt_for"), Str(*M, TEXT("membership"))) == Str(*M, TEXT("membership")))
-			Result->SetStringField(TEXT("receipt"), Str(S, TEXT("receipt")));
-		C.Output = Result;
-		return C.Error.IsEmpty();
-	}
-
-	static bool Admit(FESGContext& C, FJsonObject& S, const FString& Player, const FJsonObject& Data)
-	{
+		auto& S = T.Row();
 		auto& Members = Ensure(S, TEXT("members"));
 		auto& Used = Ensure(S, TEXT("admissions"));
-		const FString Key = Str(Data, TEXT("membership"));
-		if (!Id(Player) || !Id(Key) || Members.HasField(Player) || Used.HasField(Key) || Used.Values.Num() >= 128 ||
-			!OptionalIds(Data, {TEXT("role")}) || !OptionalFields(Data, EJson::Boolean, {TEXT("observer")}))
-			return C.Fail(TEXT("invalid_membership"));
-		if (!Bool(Data, TEXT("observer")))
+		const int64 Order = Int(S, TEXT("joins"), Used.Values.Num()) + 1;
+		FString Key = Str(Data, TEXT("membership"));
+		if (Key.IsEmpty())
+			for (int64 Number = Order; Key.IsEmpty() || Used.HasField(Key); ++Number) Key = FString::Printf(TEXT("m%lld"), Number);
+		if (Members.HasField(Player) || Used.HasField(Key) || Members.Values.Num() >= MaxMembers) return C.Fail(TEXT("invalid_membership"));
+		Used.SetNumberField(Key, Order);
+		S.SetNumberField(TEXT("joins"), Order);
+		while (Used.Values.Num() > 256)
 		{
-			for (const auto& Pair : Sessions(C).Values)
-			{
-				const auto& Other = *Pair.Value->AsObject();
-				if (&Other == &S || Str(Other, TEXT("phase")) == TEXT("closed")) continue;
-				const auto* Roster = Obj(Other, TEXT("members"));
-				const auto* Existing = Roster ? Obj(*Roster, Player) : nullptr;
-				if (Existing && !Bool(*Existing, TEXT("observer"))) return C.Fail(TEXT("already_speaking"));
-			}
+			// Names of members who left long ago. A present one always keeps its own.
+			FString Oldest;
+			int64 First = MAX_int64;
+			for (const auto& Pair : Used.Values)
+				if (const int64 At = Int(Used, Pair.Key); At < First)
+				{
+					bool bHeld = false;
+					for (const auto& M : Members.Values) bHeld |= Str(*M.Value->AsObject(), TEXT("membership")) == Pair.Key;
+					if (bHeld) continue;
+					Oldest = Pair.Key;
+					First = At;
+				}
+			Used.RemoveField(Oldest);
 		}
-		Used.SetStringField(Key, Player);
 		auto& M = Ensure(Members, Player);
 		M.SetStringField(TEXT("membership"), Key);
-		M.SetNumberField(TEXT("joined"), Used.Values.Num());
-		M.SetNumberField(TEXT("joined_at"), Int(S, TEXT("step")));
-		M.SetBoolField(TEXT("observer"), Bool(Data, TEXT("observer")));
-		if (Data.HasField(TEXT("role"))) M.SetStringField(TEXT("role"), Str(Data, TEXT("role")));
-		Event(C, S, TEXT("dialogue_started"), Player, Key);
+		M.SetNumberField(TEXT("joined"), Order);
+		M.SetNumberField(TEXT("joined_at"), Str(S, TEXT("arrivals")) == TEXT("now") ? 0 : Int(S, TEXT("step")));
+		M.SetBoolField(TEXT("observer"), bListens);
+		M.SetNumberField(TEXT("offer"), Int(S, TEXT("offer")));
+		for (const TCHAR* Field : {TEXT("role"), TEXT("roles")}) if (const auto V = Data.TryGetField(Field)) M.SetField(Field, V);
+		Announce(T, TEXT("dialogue_started"), Player, Key);
 		return true;
+	}
+
+	static bool ValidPolicies(const FJsonObject& A)
+	{
+		const auto* Leaving = Obj(A, TEXT("leaving"));
+		if (A.HasField(TEXT("leaving")) && !Leaving) return false;
+		if (Leaving)
+			for (const auto& Pair : Leaving->Values)
+			{
+				const FString Policy = Str(*Leaving, Pair.Key);
+				if (!Id(Pair.Key) || (Policy != TEXT("transfer") && Policy != TEXT("suspend") && Policy != TEXT("end") && Policy != TEXT("refuse") && Policy != TEXT("wait"))) return false;
+			}
+		if (const auto* Speakers = Obj(A, TEXT("speakers")))
+			for (const auto& Pair : Speakers->Values)
+			{
+				const auto* Bound = World::AsRow(Pair.Value);
+				const FString Loss = Bound ? Str(*Bound, TEXT("on_loss"), TEXT("end")) : FString();
+				if (!Id(Pair.Key) || !Bound || !OptionalIds(*Bound, {TEXT("id"), TEXT("on_loss")}) || !OptionalIntegers(*Bound, {TEXT("generation")}, 0) || !OptionalFields(*Bound, EJson::Boolean, {TEXT("main")}) ||
+					(Loss != TEXT("end") && Loss != TEXT("suspend") && Loss != TEXT("wait") && Loss != TEXT("continue"))) return false;
+			}
+		else if (A.HasField(TEXT("speakers"))) return false;
+		for (const TCHAR* Field : {TEXT("start_by"), TEXT("join_by")})
+			if (const FString Who = Str(A, Field, TEXT("host")); Who != TEXT("host") && Who != TEXT("players") && Who != TEXT("listeners")) return false;
+		const FString Load = Str(A, TEXT("after_load"), TEXT("continue")), Arrivals = Str(A, TEXT("arrivals"), TEXT("next"));
+		return OptionalIds(A, {TEXT("after_load"), TEXT("arrivals"), TEXT("group"), TEXT("start_by"), TEXT("join_by")}) &&
+			(Load == TEXT("continue") || Load == TEXT("end")) && (Arrivals == TEXT("next") || Arrivals == TEXT("now"));
+	}
+	bool ValidSettings(const FJsonObject& A) { return ValidPolicies(A); }
+
+	/** Roles decide who pays and who may answer. A player's own request takes only those that the author leaves open. */
+	static bool MayTakeRoles(FESGContext& C, const FJsonObject& A, const FJsonObject* Published)
+	{
+		TArray<FString> Wanted;
+		if (A.HasField(TEXT("role"))) Wanted.Add(Str(A, TEXT("role")));
+		for (const auto& V : Arr(A, TEXT("roles"))) Wanted.Add(V ? V->AsString() : FString());
+		static const FValues None;
+		const auto& Open = Published ? Arr(*Published, TEXT("open_roles")) : None;
+		for (const FString& Role : Wanted)
+			if (!Open.ContainsByPredicate([&](const FValue& V) { return V->AsString() == Role; }))
+			{
+				C.Where = TEXT("role");
+				return C.Fail(TEXT("dialogue_authority"));
+			}
+		return true;
+	}
+
+	/** What a player may say about a talk that the player opens: which one, at which of its entries, with what values and
+	 * in front of whom, where the author leaves that open. The other members, the version, the policies and the dice
+	 * belong to the host and the author. */
+	static bool MayStart(FESGContext& C, const FJsonObject& A, const FJsonObject* Published)
+	{
+		if (!Published) return C.Fail(TEXT("invalid_dialogue"));
+		if (Str(*Published, TEXT("start_by")) != TEXT("players")) return C.Fail(TEXT("dialogue_authority"));
+		for (const TCHAR* Field : {TEXT("members"), TEXT("leaving"), TEXT("seed"), TEXT("after_load"), TEXT("arrivals"), TEXT("join_by"), TEXT("provider"), TEXT("provider_version"), TEXT("graph_version"), TEXT("version")})
+			if (A.HasField(Field))
+			{
+				C.Where = Field;
+				return C.Fail(TEXT("dialogue_authority"));
+			}
+		const auto* Slots = Obj(*Published, TEXT("speakers"));
+		if (const auto* Speakers = Obj(A, TEXT("speakers")))
+			for (const auto& Pair : Speakers->Values)
+				if (const auto* Bound = World::AsRow(Pair.Value))
+				{
+					// Limits are kept for a character. Whoever could put another name there would begin all of them anew.
+					const auto* Slot = Slots ? Obj(*Slots, Pair.Key) : nullptr;
+					for (const auto& Part : Bound->Values)
+						if (!Slot || (Part.Key != TEXT("generation") && (Part.Key != TEXT("id") || Slot->HasField(TEXT("id")))))
+						{
+							C.Where = TEXT("speakers.") + Pair.Key;
+							return C.Fail(TEXT("dialogue_authority"));
+						}
+				}
+		if (A.HasField(TEXT("group")))
+		{
+			// The memory of a group belongs to its members.
+			const auto* Rules = Obj(*C.Root, TEXT("rules"));
+			const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
+			const auto* Group = Groups ? Obj(*Groups, Str(A, TEXT("group"))) : nullptr;
+			if (!Group || !Group->HasField(C.Issuer))
+			{
+				C.Where = TEXT("group");
+				return C.Fail(TEXT("dialogue_authority"));
+			}
+		}
+		return MayTakeRoles(C, A, Published);
 	}
 
 	static bool Start(FESGContext& C, const FJsonObject& A)
 	{
-		const FString Session = Str(A, TEXT("session"));
-		const FString Policy = Str(A, TEXT("after_load"), TEXT("continue"));
-		if (C.bResolvedIntent || (Policy != TEXT("continue") && Policy != TEXT("end")) ||
-			!OptionalIds(A, {TEXT("after_load"), TEXT("provider")}) ||
-			!OptionalFields(A, EJson::Boolean, {TEXT("generated")}) ||
-			(A.HasField(TEXT("generator_inputs")) && !Bool(A, TEXT("generated"))) ||
-			A.HasField(TEXT("provider")) != A.HasField(TEXT("provider_version")) ||
-			!OptionalIntegers(A, {TEXT("provider_version"), TEXT("graph_version")}, 1, MAX_int32)) return C.Fail(TEXT("invalid_dialogue"));
-		auto& State = Sessions(C);
-		if (!Id(Session) || State.HasField(Session) || Bool(A, TEXT("observer")) ||
-			!OptionalFields(A, EJson::Object, {TEXT("texts"), TEXT("args")}) || !OptionalFields(A, EJson::Array, {TEXT("members")}))
-			return C.Fail(TEXT("invalid_dialogue"));
+		const FString Session = Str(A, TEXT("session")), Name = Str(A, TEXT("dialogue"));
+		const auto* Published = Name.IsEmpty() ? nullptr : Definition(*C.Root, Name, Int(A, TEXT("version")));
+		if (A.HasField(TEXT("dialogue")) && !Published) return C.Fail(TEXT("missing_dialogue"));
+		if (C.bResolvedIntent && !MayStart(C, A, Published)) return false;
+		if (!Id(Session) || FindTalk(*C.Root, Session) || Bool(A, TEXT("observer")) || !ValidPolicies(A) ||
+			!OptionalIds(A, {TEXT("provider"), TEXT("entry")}) || !OptionalFields(A, EJson::Boolean, {TEXT("generated"), TEXT("replace")}) ||
+			(A.HasField(TEXT("generator_inputs")) && !Bool(A, TEXT("generated"))) || (Published && (A.HasField(TEXT("nodes")) || A.HasField(TEXT("texts")) || Bool(A, TEXT("generated")))) ||
+			A.HasField(TEXT("provider")) != A.HasField(TEXT("provider_version")) || !OptionalIntegers(A, {TEXT("seed")}) ||
+			!OptionalIntegers(A, {TEXT("provider_version"), TEXT("graph_version"), TEXT("version")}, 1, MAX_int32) ||
+			!OptionalFields(A, EJson::Object, {TEXT("texts"), TEXT("args")}) || !OptionalFields(A, EJson::Array, {TEXT("members")})) return C.Fail(TEXT("invalid_dialogue"));
 		TSharedPtr<FJsonObject> Generated;
 		FString Contract;
 		if (Bool(A, TEXT("generated")) && !Generate(C, A, Generated, Contract)) return false;
-		const FJsonObject& Definition = Generated ? *Generated : A;
-		const FString Entry = Str(Definition, TEXT("entry"), TEXT("start"));
-		const auto* Nodes = Obj(Definition, TEXT("nodes"));
-		if (!Nodes || Nodes->Values.Num() > 512) return C.Fail(TEXT("invalid_dialogue"));
-		auto Compiled = Clone(*Nodes);
-		if (!PrepareGraph(*Compiled) || !Graph(*Compiled, Entry)) return C.Fail(TEXT("invalid_dialogue"));
-		auto& S = Ensure(State, Session);
-		S.SetStringField(TEXT("session"), Session);
-		S.SetStringField(TEXT("entry"), Entry);
-		S.SetStringField(TEXT("after_load"), Policy);
-		S.SetNumberField(TEXT("graph_version"), Int(Definition, TEXT("graph_version"), 1));
-		if (Generated)
+		const FJsonObject& D = Published ? *Published : Generated ? *Generated : A;
+		const FString Wanted = Str(A, TEXT("entry"), Published ? FString() : Str(D, TEXT("entry")));
+		TSharedPtr<FJsonObject> Compiled;
+		if (!Published)
 		{
-			S.SetStringField(TEXT("generator_contract"), Contract);
-			if (!BindProviders(S, *Compiled)) return C.Fail(TEXT("missing_provider"));
+			if (!Accept(C, D, Wanted))
+			{
+				// The generator is fine. An action that its graph needs is not installed.
+				if (Generated && C.Error.StartsWith(TEXT("missing_handler_"))) C.Error = TEXT("missing_provider");
+				return false;
+			}
+			Compiled = Clone(*Obj(D, TEXT("nodes")));
+			PrepareGraph(*Compiled);
 		}
-		if (A.HasField(TEXT("provider")))
+		// Better no talk than one that is held in its middle, because the dialogue that it calls is another one by now.
+		for (const auto& Pair : (Compiled ? Compiled.Get() : Obj(D, TEXT("nodes")))->Values)
+			if (FString Field; const TCHAR* Problem = CallProblem(C, *Pair.Value->AsObject(), Field))
+			{
+				C.Where = TEXT("nodes.") + Pair.Key + TEXT(".") + Field;
+				return C.Fail(Problem);
+			}
+		FTalk T(C, Session);
 		{
-			S.SetStringField(TEXT("provider"), Str(A, TEXT("provider")));
-			S.SetNumberField(TEXT("provider_version"), Int(A, TEXT("provider_version")));
+			auto& S = T.Row();
+			S.SetStringField(TEXT("session"), Session);
+			S.SetStringField(TEXT("phase"), TEXT("moving"));
+			for (const TCHAR* Field : {TEXT("after_load"), TEXT("arrivals"), TEXT("group"), TEXT("join_by")})
+				if (const auto V = A.HasField(Field) ? A.TryGetField(Field) : D.TryGetField(Field)) S.SetField(Field, V);
+			if (!S.HasField(TEXT("after_load"))) S.SetStringField(TEXT("after_load"), TEXT("continue"));
+			// The definition names the policies and the cast. The start binds real people and may change a policy.
+			for (const TCHAR* Field : {TEXT("leaving"), TEXT("speakers")})
+				for (const auto* From : {&D, &A})
+					if (const auto* Rows = Obj(*From, Field))
+						for (const auto& Pair : Rows->Values)
+							if (const auto* Bound = World::AsRow(Pair.Value))
+							{
+								auto& Slot = Ensure(Ensure(S, Field), Pair.Key);
+								for (const auto& Part : Bound->Values) Slot.SetField(Part.Key, Part.Value);
+							}
+							else Ensure(S, Field).SetField(Pair.Key, Pair.Value);
+			if (Published)
+			{
+				S.SetStringField(TEXT("dialogue"), Name);
+				S.SetStringField(TEXT("first"), Name);
+				S.SetNumberField(TEXT("version"), Int(D, TEXT("version")));
+			}
+			else
+			{
+				S.SetNumberField(TEXT("graph_version"), Int(D, TEXT("graph_version"), 1));
+				S.SetObjectField(TEXT("nodes"), Compiled);
+				if (const auto* Texts = Obj(D, TEXT("texts"))) S.SetObjectField(TEXT("texts"), Clone(*Texts));
+			}
+			if (Generated)
+			{
+				S.SetStringField(TEXT("generator_contract"), Contract);
+				if (!BindProviders(S, *Compiled)) return C.Fail(TEXT("missing_provider"));
+			}
+			if (A.HasField(TEXT("provider")))
+			{
+				S.SetStringField(TEXT("provider"), Str(A, TEXT("provider")));
+				S.SetNumberField(TEXT("provider_version"), Int(A, TEXT("provider_version")));
+			}
+			S.SetNumberField(TEXT("step"), 0);
+			S.SetNumberField(TEXT("offer"), 0);
+			S.SetStringField(TEXT("leader"), C.Issuer);
+			S.SetNumberField(TEXT("seed"), FreshMark(C, A));
+			S.SetBoolField(TEXT("seeded"), A.HasField(TEXT("seed")));
+			S.SetStringField(TEXT("opened"), Opening::Session(C));
+			S.SetStringField(TEXT("host"), Opening::Host(C));
 		}
-		S.SetNumberField(TEXT("offer"), 0);
-		S.SetStringField(TEXT("leader"), C.Issuer);
-		S.SetNumberField(TEXT("seed"), Int(A, TEXT("seed")));
-		S.SetObjectField(TEXT("nodes"), Compiled);
-		if (const auto* Texts = Obj(Definition, TEXT("texts"))) S.SetObjectField(TEXT("texts"), Clone(*Texts));
-		if (!BindArguments(C, S, *Obj(*Compiled, Entry), A)) return false;
-		if (!Admit(C, S, C.Issuer, A)) return false;
+		// Everybody has a seat before the entry is chosen, because an entry may ask for a role.
+		if (!Admit(T, C.Issuer, A, Bool(A, TEXT("replace")))) return false;
 		for (const auto& V : Arr(A, TEXT("members")))
 		{
-			if (V->Type != EJson::Object) return C.Fail(TEXT("invalid_member"));
-			if (!Admit(C, S, Str(*V->AsObject(), TEXT("player")), *V->AsObject())) return false;
+			if (!World::AsRow(V)) return C.Fail(TEXT("invalid_member"));
+			if (!Admit(T, Str(*V->AsObject(), TEXT("player")), *V->AsObject(), Bool(A, TEXT("replace")))) return false;
 		}
-		return Walk(C, S, Entry) && View(C, S, Str(A, TEXT("culture"), TEXT("en")));
+		FString Entry;
+		if (!PickEntry(T, T.Nodes(), Wanted, C.bResolvedIntent ? EEntry::Player : EEntry::Host, Entry)) return false;
+		T.Row().SetStringField(TEXT("entry"), Entry);
+		if (!BindArguments(T, *Obj(T.Nodes(), Entry), Obj(A, TEXT("args")))) return false;
+		// A surprise on the way to the first line holds the talk like a later one. dialogue_restore begins it again.
+		return Play(T, [&] { return Turn(T, Entry, C.Issuer); }) && View(C, Session, CultureOf(A));
 	}
 
-	// Reopening never walks back through a paid step. Only a host may attest to a generator,
-	// remap a saved definition or revoke a participant after their access changes.
-	static bool Recover(FESGContext& C, const FJsonObject& A)
+	// Offer: the exact offer on the screen of the asker. Place: the seat and the position of the talk. Seat: the seat
+	// alone. Host: the position, as a host knows it. An answer is fenced most, a departure least.
+	enum class EFence : uint8 { Offer, Place, Seat, Host };
+
+	static bool Admitted(FTalk& T, const FJsonObject& A, EFence Fence)
 	{
-		if (C.bResolvedIntent) return C.Fail(TEXT("dialogue_authority"));
-		auto& State = Sessions(C);
-		const FString Key = Str(A, TEXT("session"));
-		if (!Obj(State, Key)) return C.Fail(TEXT("missing_session"));
-		auto& S = Ensure(State, Key);
-		const FString Phase = Str(S, TEXT("phase"));
-		const bool Revoke = C.Operation == TEXT("dialogue_revoke");
-		if (Phase == TEXT("moving") || (!Revoke && Phase == TEXT("closed"))) return C.Fail(TEXT("session_closed"));
-		if (Int(A, TEXT("step"), -1) != Int(S, TEXT("step")) || Int(A, TEXT("offer"), -1) != Int(S, TEXT("offer")) ||
-			Int(A, TEXT("service_revision"), -1) != Int(S, TEXT("service_revision"))) return C.Fail(TEXT("stale_offer"));
-		const FString Prior = Phase == TEXT("suspended") ? Str(S, TEXT("held")) : Phase;
-		if (Revoke)
+		auto& C = T.C;
+		const auto* S = FindTalk(*C.Root, T.Key);
+		if (!S) return C.Fail(TEXT("missing_session"));
+		const FString Phase = Str(*S, TEXT("phase"));
+		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		if (C.bResolvedIntent && (Fence == EFence::Host || Fence == EFence::Place)) return C.Fail(TEXT("dialogue_authority"));
+		if (C.bResolvedIntent && Fence == EFence::Offer && !A.HasTypedField<EJson::Number>(TEXT("service_revision"))) return C.Fail(TEXT("stale_offer"));
+		if (Fence != EFence::Host && IsRevoked(*S, C.Issuer)) return C.Fail(TEXT("not_member"));
+		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
+		if (Fence != EFence::Seat && (Phase == TEXT("suspended") || S->HasField(TEXT("close_after")) || !ProviderAvailable(*S))) return C.Fail(TEXT("dialogue_suspended"));
+		if (Fence != EFence::Host)
 		{
-			const FString Player = Str(A, TEXT("player"));
-			const auto* Member = Obj(Ensure(S, TEXT("members")), Player);
-			auto& Revoked = Ensure(S, TEXT("revoked"));
-			if (!Member || Revoked.HasField(Player) || Str(A, TEXT("membership")) != Str(*Member, TEXT("membership")))
-				return C.Fail(TEXT("not_member"));
-			Revoked.SetBoolField(Player, true);
-			if (Phase == TEXT("closed")) return true;
+			const auto* M = MemberOf(*S, C.Issuer);
+			if (!M || Str(*M, TEXT("membership")) != Str(A, TEXT("membership"))) return C.Fail(TEXT("stale_offer"));
+			if (Fence == EFence::Seat) return true;
+			if (Fence == EFence::Offer && Int(A, TEXT("offer"), -1) != OfferOf(*S, *M)) return C.Fail(TEXT("stale_offer"));
 		}
-		if (Revoke || Str(S, TEXT("after_load")) == TEXT("end") || S.HasField(TEXT("close_after")))
+		return (Int(A, TEXT("step"), -1) == Int(*S, TEXT("step")) && Int(A, TEXT("service_revision")) == Int(*S, TEXT("service_revision"))) || C.Fail(TEXT("stale_offer"));
+	}
+
+	static bool IsLine(const FString& Phase) { return Phase == TEXT("waiting") || Phase == TEXT("confirming"); }
+
+	static bool Choose(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		if (!Admitted(T, A, EFence::Offer)) return false;
+		const FString Edge = Str(A, TEXT("edge")), Phase = Str(T.Row(), TEXT("phase"));
+		return Play(T, [&]
 		{
-			const FString Outcome = Revoke ? TEXT("revoked") : Str(S, TEXT("close_after"), TEXT("after_load"));
-			if (Prior == TEXT("reconciling"))
+			bool bTaken = false;
+			if (IsLine(Phase) && !TakeInterrupt(T, bTaken)) return false;
+			if (bTaken) return true;
+			if (Phase == TEXT("confirming")) return C.Fail(TEXT("confirmation_unavailable"));
+			if (Phase != TEXT("waiting")) return C.Fail(TEXT("dialogue_busy"));
+			if (!PausedBy(T.Row()).IsEmpty()) return C.Fail(TEXT("speaker_lost"));
+			if (IsExpired(C, T.Row()) || !CanDecide(T.Row(), *T.Node(), C.Issuer, *MemberOf(T.Row(), C.Issuer)) || !Id(Edge)) return C.Fail(TEXT("choice_unavailable"));
+			const int64 Seen = OfferOf(T.Row(), *MemberOf(T.Row(), C.Issuer));
+			// The own offer has to be true now. What changed for others is no reason to refuse this answer.
+			const bool bStands = OfferStands(T, C.Issuer);
+			if (!bStands && !Publish(T, false)) return false;
+			if (OfferOf(T.Row(), *MemberOf(T.Row(), C.Issuer)) != Seen) return C.Fail(TEXT("stale_offer"));
+			if (!Arr(*MemberOf(T.Row(), C.Issuer), TEXT("edges")).ContainsByPredicate([&](const FValue& V) { return V->AsString() == Edge; })) return C.Fail(TEXT("choice_unavailable"));
+			Ensure(Ensure(T.Row(), TEXT("members")), C.Issuer).SetStringField(TEXT("vote"), Edge);
+			if (Str(*T.Node(), TEXT("decides")) != TEXT("vote")) return Settle(T, C.Issuer);
+			// Only the last ballot decides, and only then everybody else's offer has to be exact as well. A menu of
+			// somebody that empties meanwhile is found by the alarm.
+			if (bStands && SomebodyThinks(T)) return true;
+			return (!bStands || Publish(T, false)) && Settle(T, C.Issuer);
+		}) && Answer(T, A);
+	}
+
+	static bool Confirm(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		if (!Admitted(T, A, EFence::Offer)) return false;
+		const FString Phase = Str(T.Row(), TEXT("phase"));
+		return Play(T, [&]
+		{
+			bool bTaken = false;
+			if (IsLine(Phase) && !TakeInterrupt(T, bTaken)) return false;
+			if (bTaken) return true;
+			const FString Edge = Str(T.Row(), TEXT("proposal"));
+			const auto* Option = Phase == TEXT("confirming") ? Obj(T.Nodes(), Edge) : nullptr;
+			const auto* Price = Option ? Obj(*Option, TEXT("price")) : nullptr;
+			if (!Price || C.Issuer != Resolve(T.Row(), Str(*Price, TEXT("payer"))) || !A.HasTypedField<EJson::Boolean>(TEXT("accept"))) return C.Fail(TEXT("confirmation_unavailable"));
+			if (!PausedBy(T.Row()).IsEmpty()) return C.Fail(TEXT("speaker_lost"));
+			// Time decides before a consent does.
+			if (IsExpired(C, T.Row())) return C.Fail(TEXT("choice_unavailable"));
+			// Price, payer and the option itself have to be what the group agreed to.
+			const auto Terms = ReadTerms(C, T.Row(), T.Nodes(), *T.Node());
+			const auto* Term = Obj(*Terms.Prices, Edge);
+			if (!ProposalStands(C, T.Row(), T.Nodes(), *T.Node(), Terms)) return C.Fail(TEXT("stale_offer"));
+			if (!Bool(A, TEXT("accept"))) return Option->HasField(TEXT("declined")) ? Turn(T, Str(*Option, TEXT("declined")), C.Issuer) : BackToMenu(T);
+			if (const int64 Amount = Int(*Term, TEXT("amount")))
 			{
-				S.SetStringField(TEXT("phase"), Prior);
-				S.SetStringField(TEXT("close_after"), Outcome);
-				C.Output->SetBoolField(TEXT("reconcile"), true);
-				return true;
+				FJsonObject Debit;
+				Debit.SetStringField(TEXT("key"), FactOf(*Term));
+				Debit.SetNumberField(TEXT("amount"), -Amount);
+				if (!C.Run(TEXT("rule_change"), Debit)) return false;
 			}
-			return Close(C, S, Outcome);
-		}
-		if (!OptionalFields(A, EJson::Boolean, {TEXT("compatible")})) return C.Fail(TEXT("invalid_migration"));
-		const bool bAttest = !S.HasField(TEXT("generator_contract")) || A.HasField(TEXT("provider")) || A.HasField(TEXT("provider_version"));
-		const bool bMissing = !ProviderAvailable(S) || (bAttest && S.HasField(TEXT("provider")) &&
-			(Str(A, TEXT("provider")) != Str(S, TEXT("provider")) || Int(A, TEXT("provider_version")) != Int(S, TEXT("provider_version"))));
-		const auto* Pinned = Obj(S, TEXT("nodes"));
-		const auto Copy = Pinned ? Clone(*Pinned) : MakeShared<FJsonObject>();
-		const bool bInvalid = !PrepareGraph(*Copy) || !Graph(*Copy, Str(S, TEXT("entry"), TEXT("start"))) || !CompatibleFrames(S, *Copy);
-		if (bMissing || bInvalid || !Bool(A, TEXT("compatible"), true))
+			return Take(T, Edge, C.Issuer);
+		}) && Answer(T, A);
+	}
+
+	static bool Continue(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		if (!Admitted(T, A, EFence::Offer)) return false;
+		const FString Phase = Str(T.Row(), TEXT("phase"));
+		return Play(T, [&]
 		{
-			S.SetStringField(TEXT("held"), Prior);
-			S.SetStringField(TEXT("phase"), TEXT("suspended"));
-			C.Output->SetStringField(TEXT("phase"), TEXT("suspended"));
-			C.Output->SetStringField(TEXT("reason"), bMissing ? TEXT("missing_provider") :
-				(bInvalid ? TEXT("invalid_frame") : TEXT("incompatible_graph")));
-			return true;
-		}
-		const int64 Version = Int(S, TEXT("graph_version"), 1);
-		const bool Migrate = A.HasField(TEXT("node_map")) || A.HasField(TEXT("text_map")) ||
-			A.HasField(TEXT("speaker_map")) || A.HasField(TEXT("memory_map"));
-		if (Migrate)
-		{
-			const int64 New = Int(A, TEXT("graph_version"));
-			if (New <= Version || New > MAX_int32 || Prior == TEXT("reconciling") ||
-				!RenamePinned(S, A, C.State(TEXT("dialogue"))) ||
-				!CompatibleFrames(S, Ensure(S, TEXT("nodes"))) ||
-				!Graph(Ensure(S, TEXT("nodes")), Str(S, TEXT("entry"), TEXT("start")))) return C.Fail(TEXT("invalid_migration"));
-			S.SetNumberField(TEXT("graph_version"), New);
-		}
-		else if (A.HasField(TEXT("graph_version")) && Int(A, TEXT("graph_version")) != Version)
-			return C.Fail(TEXT("invalid_migration"));
-		S.SetStringField(TEXT("phase"), Prior);
-		S.RemoveField(TEXT("held"));
-		bool Changed = false;
-		if (Prior == TEXT("waiting") || Prior == TEXT("confirming"))
-		{
-			const auto* N = Obj(Ensure(S, TEXT("nodes")), Str(S, TEXT("node")));
-			if (!N || !Snapshot(C, S, *N, false, false, Changed)) return C.Fail(TEXT("invalid_migration"));
-			if (Changed && Prior == TEXT("confirming"))
-			{
-				S.SetStringField(TEXT("phase"), TEXT("waiting"));
-				S.RemoveField(TEXT("proposal"));
-			}
-		}
-		if (Changed || Migrate) S.SetNumberField(TEXT("offer"), Int(S, TEXT("offer")) + 1);
-		C.Output = MakeShared<FJsonObject>();
-		for (const TCHAR* Field : {TEXT("phase"), TEXT("offer"), TEXT("graph_version")})
-			if (S.HasField(Field)) C.Output->SetField(Field, S.Values[Field]);
+			bool bTaken = false;
+			if (IsLine(Phase) && !TakeInterrupt(T, bTaken)) return false;
+			if (bTaken) return true;
+			if (Phase == TEXT("confirming")) return C.Fail(TEXT("confirmation_unavailable"));
+			const auto* N = T.Node();
+			if (!N) return T.Break(TEXT("missing_node"));
+			if (Phase == TEXT("settled") && Str(T.Row(), TEXT("leader")) == C.Issuer) return ReadResult(T);
+			if (Phase != TEXT("waiting")) return C.Fail(TEXT("dialogue_busy"));
+			if (!PausedBy(T.Row()).IsEmpty()) return C.Fail(TEXT("speaker_lost"));
+			const auto& M = *MemberOf(T.Row(), C.Issuer);
+			if (IsExpired(C, T.Row()) || Bool(M, TEXT("observer")) || Int(M, TEXT("joined_at")) >= Int(T.Row(), TEXT("step"))) return C.Fail(TEXT("choice_unavailable"));
+			if (!CanDecide(T.Row(), *N, C.Issuer, M) || !Arr(*N, TEXT("options")).IsEmpty()) return C.Fail(TEXT("cannot_continue"));
+			// Going on is an answer too, where the author says which words matter.
+			if (N->HasField(TEXT("terms")) && !OfferStands(T, C.Issuer)) return C.Fail(TEXT("stale_offer"));
+			Ensure(Ensure(T.Row(), TEXT("members")), C.Issuer).SetStringField(TEXT("vote"), TEXT("continue"));
+			return Settle(T, C.Issuer);
+		}) && Answer(T, A);
+	}
+
+	/** What a departure means now: the step of a service first, then the talk, then the usual. */
+	static FString LeavingPolicy(const FTalk& T, const FString& Cause, bool bService)
+	{
+		const auto& S = T.Row();
+		const auto* N = bService ? T.Node() : nullptr;
+		// Whoever begins another talk walks out of this one.
+		const FString Usual = Cause == TEXT("replaced") ? TEXT("left") : Cause;
+		for (const FString& Named : {Cause, Usual})
+			for (const auto* Row : {N, &S})
+				if (const auto* Leaving = Row ? Obj(*Row, TEXT("leaving")) : nullptr)
+					if (Leaving->HasField(Named)) return Str(*Leaving, Named);
+		return bService && Cause != TEXT("revoked") ? TEXT("refuse") : TEXT("transfer");
+	}
+
+	/** Go on for those who are here. That the way of the group is refused now, or that its graph has a mistake, is no
+	 * reason to keep somebody from leaving or from coming back. What is still to do is found by the alarm. */
+	static bool GoOn(FTalk& T)
+	{
+		FString Refusal;
+		if (T.C.Attempt([&] { return Look(T); }, Refusal) || !T.bBroken) return true;
+		T.bBroken = false;
+		Suspend(T, Refusal, true);
 		return true;
 	}
 
-	enum class EMove { View, Join, Choose, Continue, Leave, Timeout, Refresh, Transfer, Resume, Confirm, Sync, Dispatch, Reconcile };
-	template<EMove Move>
-	static bool Act(FESGContext& C, const FJsonObject& A)
+	/** Rest until this player joins again. */
+	static bool RestFor(FTalk& T, const FString& Player)
 	{
-		auto& State = Sessions(C);
-		const FString Key = Str(A, TEXT("session"));
-		if (!Obj(State, Key)) return C.Fail(TEXT("missing_session"));
-		auto& S = Ensure(State, Key);
-		const bool bSettlement = (Move == EMove::Resume || Move == EMove::Reconcile) &&
-			Str(S, TEXT("phase")) == TEXT("suspended") && Str(S, TEXT("held")) == TEXT("reconciling");
-		const FString Phase = bSettlement ? TEXT("reconciling") : Str(S, TEXT("phase"));
-		const FString Culture = Str(A, TEXT("culture"), TEXT("en"));
-		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
-		if (C.bResolvedIntent && Move != EMove::View && Move != EMove::Choose && Move != EMove::Confirm &&
-			Move != EMove::Continue && Move != EMove::Leave) return C.Fail(TEXT("dialogue_authority"));
-		if (C.bResolvedIntent && Move != EMove::View && !A.HasTypedField<EJson::Number>(TEXT("service_revision")))
-			return C.Fail(TEXT("stale_offer"));
-		if (Move != EMove::Resume && Move != EMove::Reconcile && Obj(S, TEXT("revoked")) &&
-			Obj(S, TEXT("revoked"))->HasField(C.Issuer)) return C.Fail(TEXT("not_member"));
-		if (Move == EMove::View)
+		T.Row().SetStringField(TEXT("stepped_away"), Player);
+		Suspend(T, TEXT("away"));
+		return true;
+	}
+
+	bool Depart(FTalk& T, const FString& Player, const FString& Cause)
+	{
+		auto& C = T.C;
+		const FString Phase = Str(T.Row(), TEXT("phase")), Held = Phase == TEXT("suspended") ? Str(T.Row(), TEXT("held")) : Phase;
+		const bool bLeads = Str(T.Row(), TEXT("leader")) == Player, bPays = Held == TEXT("reconciling"), bService = Held == TEXT("service") || bPays;
+		FString Policy = LeavingPolicy(T, Cause, bService);
+		// Whoever may not come back is not waited for, and no author decides whether the host may take an access away.
+		if (Cause == TEXT("revoked") && Policy != TEXT("end")) Policy = TEXT("transfer");
+		if (Policy == TEXT("wait"))
 		{
-			const auto* Viewer = Obj(Ensure(S, TEXT("members")), C.Issuer);
-			if (A.HasField(TEXT("membership")) && (!Viewer || Str(*Viewer, TEXT("membership")) != Str(A, TEXT("membership"))))
-				return C.Fail(TEXT("not_member"));
-			return View(C, S, Culture);
+			// The seat stays free for this player, for example until a lost connection is back. So does the ballot.
+			Ensure(Ensure(T.Row(), TEXT("members")), Player).SetBoolField(TEXT("away"), true);
+			return GoOn(T);
 		}
-		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
-		if (Phase == TEXT("suspended") || ((S.HasField(TEXT("close_after")) || !ProviderAvailable(S)) &&
-			!((Move == EMove::Resume || Move == EMove::Reconcile) && Phase == TEXT("reconciling"))))
-			return C.Fail(TEXT("dialogue_suspended"));
-		if (Move == EMove::Join)
+		// Nobody may walk away from a payment whose result is not known yet.
+		if (bPays && (bLeads || BuyerOf(T.Row()) == Player)) return C.Fail(TEXT("service_busy"));
+		if (bLeads && Policy == TEXT("refuse")) return C.Fail(bService ? TEXT("service_busy") : TEXT("leave_refused"));
+		if (bLeads && Policy == TEXT("suspend") && Phase != TEXT("suspended")) return RestFor(T, Player);
+		// A talk that rests with something to hand over keeps it for the player, however often the player leaves.
+		if (bLeads && Phase == TEXT("suspended") && Held == TEXT("settled") && Cause != TEXT("revoked") && Heir(T.Row()).IsEmpty()) return true;
+		if (bLeads && Phase == TEXT("settled"))
 		{
-			const auto* Present = Obj(Ensure(S, TEXT("members")), C.Issuer);
-			if (Present && Str(*Present, TEXT("membership")) == Str(A, TEXT("membership"))) return View(C, S, Culture);
-			if (!Admit(C, S, C.Issuer, A)) return false;
-			if (Phase == TEXT("waiting"))
+			// Whoever leaves at the receipt has read it. What follows from the deal comes first, so nothing is lost.
+			FString Refusal;
+			if (C.Attempt([&]
 			{
-				const auto& Line = *Obj(Ensure(S, TEXT("nodes")), Str(S, TEXT("node")));
-				auto& Joined = Ensure(Ensure(S, TEXT("members")), C.Issuer);
-				Joined.SetArrayField(TEXT("edges"), FValues{});
-				if (!SelectText(C, S, Line, C.Issuer, Ensure(Joined, TEXT("speech")))) return false;
-			}
-			return View(C, S, Culture);
-		}
-		auto& Members = Ensure(S, TEXT("members"));
-		const auto* M = Obj(Members, C.Issuer);
-		const bool bHost = Move == EMove::Timeout || Move == EMove::Refresh || Move == EMove::Resume ||
-			Move == EMove::Sync || Move == EMove::Dispatch || Move == EMove::Reconcile;
-		if ((!bHost && (!M || Str(*M, TEXT("membership")) != Str(A, TEXT("membership")))) ||
-			Int(A, TEXT("step"), -1) != Int(S, TEXT("step")) || Int(A, TEXT("offer"), -1) != Int(S, TEXT("offer")) ||
-			Int(A, TEXT("service_revision")) != Int(S, TEXT("service_revision"))) return C.Fail(TEXT("stale_offer"));
-		const bool bLeader = Str(S, TEXT("leader")) == C.Issuer;
-		const auto* At = Obj(Ensure(S, TEXT("nodes")), Str(S, TEXT("node")));
-		if (!At) return C.Fail(TEXT("invalid_dialogue"));
-		const auto& Node = *At;
-		const bool bExpired = Int(S, TEXT("ends_at")) > 0 && C.Now >= Int(S, TEXT("ends_at"));
-		bool Changed = false;
-		if (Phase == TEXT("waiting") || Phase == TEXT("confirming"))
-		{
-			FString Redirect;
-			if (Node.HasField(TEXT("interrupt")) && Eligible(C, Node, Str(S, TEXT("leader")))) Redirect = Str(Node, TEXT("interrupt"));
-			if (!Route(C, S, Node, TEXT("interrupts"), Redirect)) return false;
-			if (!Redirect.IsEmpty())
+				return ReadResult(T) && (Str(T.Row(), TEXT("phase")) == TEXT("closed") || Depart(T, Player, Cause));
+			}, Refusal)) return true;
+			const bool bFault = T.bBroken;
+			T.bBroken = false;
+			// It cannot be handed over now. Another member can try again. Without one the talk waits for the player, or for
+			// the host if the player may not come back.
+			if (bFault || (Heir(T.Row()).IsEmpty() && Cause == TEXT("revoked")))
 			{
-				if (!Walk(C, S, Redirect)) return false;
-				C.Output = MakeShared<FJsonObject>();
-				return !M || View(C, S, Culture);
-			}
-		}
-		if (Phase == TEXT("confirming"))
-		{
-			const FString Edge = Str(S, TEXT("proposal"));
-			const auto& Option = *Obj(Ensure(S, TEXT("nodes")), Edge);
-			const auto& Price = *Obj(Option, TEXT("price"));
-			if (Move == EMove::Refresh || Move == EMove::Sync)
-			{
-				if (!Snapshot(C, S, Node, Move == EMove::Refresh, false, Changed)) return false;
-				if (Move == EMove::Sync && !Changed) return true;
-				S.SetStringField(TEXT("phase"), TEXT("waiting"));
-				Refresh(S);
-				return Resolve(C, S, Node, {}, bExpired);
-			}
-			if (Move == EMove::Leave) return Close(C, S, TEXT("left"));
-			if (Move != EMove::Confirm || C.Issuer != Str(Price, TEXT("payer")) ||
-				!A.HasTypedField<EJson::Boolean>(TEXT("accept"))) return C.Fail(TEXT("confirmation_unavailable"));
-			if (!Bool(A, TEXT("accept"))) return Close(C, S, TEXT("declined")) && View(C, S, Culture);
-			if (!Snapshot(C, S, Node, false, true, Changed) || !Eligible(C, Option, C.Issuer)) return C.Fail(TEXT("choice_unavailable"));
-			FJsonObject Debit;
-			Debit.SetStringField(TEXT("key"), Str(Price, TEXT("key")));
-			Debit.SetNumberField(TEXT("amount"), -Int(Price, TEXT("amount")));
-			if (!C.Run(TEXT("rule_change"), Debit)) return false;
-			Event(C, S, TEXT("dialogue_option_selected"), C.Issuer, Edge);
-			return Walk(C, S, Edge) && View(C, S, Culture);
-		}
-		if (Move == EMove::Confirm) return C.Fail(TEXT("confirmation_unavailable"));
-		if (Phase == TEXT("waiting") && bExpired && (Move == EMove::Transfer || Move == EMove::Leave))
-			return C.Fail(TEXT("choice_unavailable"));
-		if (Move == EMove::Transfer)
-		{
-			const FString Target = Str(A, TEXT("to"));
-			const auto* Successor = Obj(Members, Target);
-			if (!bLeader || !Successor || Bool(*Successor, TEXT("observer")) || Target == C.Issuer ||
-				(Phase != TEXT("waiting") && Phase != TEXT("service")))
-				return C.Fail(TEXT("transfer_denied"));
-			S.SetStringField(TEXT("leader"), Target);
-			Ensure(Members, Target).SetNumberField(TEXT("joined_at"), 0);
-			if (Phase == TEXT("service")) S.SetNumberField(TEXT("service_revision"), Int(S, TEXT("service_revision")) + 1);
-			Refresh(S);
-			if (Phase == TEXT("waiting") && (!Snapshot(C, S, Node, false, false, Changed) ||
-				(!Arr(Node, TEXT("options")).IsEmpty() && !Resolve(C, S, Node, {}, false)))) return false;
-			return View(C, S, Culture);
-		}
-		if (Move == EMove::Resume || Move == EMove::Dispatch || Move == EMove::Reconcile)
-		{
-			if (Str(A, TEXT("operation")) != Str(S, TEXT("operation")) || Str(A, TEXT("service")) != Str(Node, TEXT("service")))
-				return C.Fail(TEXT("invalid_service"));
-			const bool bExternal = Bool(Node, TEXT("external"));
-			const FString Dispatch = Str(A, TEXT("dispatch"));
-			if (Move == EMove::Dispatch)
-			{
-				auto& Used = Ensure(S, TEXT("dispatches"));
-				if (!bExternal || Phase != TEXT("service") || !Id(Dispatch) || Used.HasField(Dispatch) || Used.Values.Num() >= 128)
-					return C.Fail(TEXT("invalid_service"));
-				Used.SetNumberField(Dispatch, Int(S, TEXT("service_revision")));
-				S.SetStringField(TEXT("dispatch"), Dispatch);
-				S.SetStringField(TEXT("phase"), TEXT("reconciling"));
+				Suspend(T, Refusal, bFault);
 				return true;
 			}
-			if (bExternal && (Phase != TEXT("reconciling") || Dispatch != Str(S, TEXT("dispatch"))))
-				return C.Fail(TEXT("invalid_service"));
-			if (Move == EMove::Reconcile)
+			if (Heir(T.Row()).IsEmpty()) return RestFor(T, Player);
+		}
+		if (bLeads && Policy == TEXT("end")) return Close(T, Cause);
+		const bool bWaitedFor = Phase == TEXT("suspended") && Str(T.Row(), TEXT("stepped_away")) == Player;
+		if (!Remove(T, Player, Cause)) return false;
+		if (Str(T.Row(), TEXT("phase")) == TEXT("closed")) return true;
+		// The one for whom the talk rests does not come back.
+		if (bWaitedFor && !Awake(T, true)) return false;
+		return GoOn(T);
+	}
+
+	static bool Leave(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		const FString Cause = Str(A, TEXT("cause"), TEXT("left"));
+		if (!Admitted(T, A, EFence::Seat)) return false;
+		if (!Id(Cause) || Cause == TEXT("revoked") || Cause == TEXT("replaced")) return C.Fail(TEXT("invalid_cause"));
+		// A lost connection or a distance is something that the host sees. A player only walks away.
+		if (C.bResolvedIntent && Cause != TEXT("left")) return C.Fail(TEXT("dialogue_authority"));
+		if (!Play(T, [&] { return Depart(T, C.Issuer, Cause); })) return false;
+		C.Output = MakeShared<FJsonObject>();
+		return true;
+	}
+
+	static bool Transfer(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		if (!Admitted(T, A, EFence::Place)) return false;
+		const FString To = Str(A, TEXT("to")), Phase = Str(T.Row(), TEXT("phase"));
+		const auto* Next = MemberOf(T.Row(), To);
+		if (Str(T.Row(), TEXT("leader")) != C.Issuer || To == C.Issuer || !Next || Bool(*Next, TEXT("observer")) || Bool(*Next, TEXT("away")) || IsRevoked(T.Row(), To) ||
+			(!IsLine(Phase) && Phase != TEXT("service"))) return C.Fail(TEXT("transfer_denied"));
+		return Play(T, [&]
+		{
+			SetLeader(T, To);
+			bool bTaken = false;
+			if (IsLine(Phase) && !TakeInterrupt(T, bTaken)) return false;
+			return bTaken || (Renew(T) && Look(T));
+		}) && Answer(T, A);
+	}
+
+	static bool Join(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		const auto* Found = FindTalk(*C.Root, T.Key);
+		if (!Found) return C.Fail(TEXT("missing_session"));
+		const FString Phase = Str(*Found, TEXT("phase"));
+		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		const auto* Present = MemberOf(*Found, C.Issuer);
+		const bool bReturns = Present && Str(*Present, TEXT("membership")) == Str(A, TEXT("membership"));
+		const FString By = Str(*Found, TEXT("join_by"), TEXT("host"));
+		if (C.bResolvedIntent && !bReturns)
+		{
+			if (By == TEXT("host")) return C.Fail(TEXT("dialogue_authority"));
+			if (!MayTakeRoles(C, A, Found->HasField(TEXT("first")) ? Definition(*C.Root, Str(*Found, TEXT("first"))) : nullptr)) return false;
+		}
+		if (IsRevoked(*Found, C.Issuer)) return C.Fail(TEXT("not_member"));
+		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
+		if (bReturns)
+		{
+			const bool bAway = Bool(*Present, TEXT("away")), bResumes = Phase == TEXT("suspended") && Str(*Found, TEXT("stepped_away")) == C.Issuer;
+			if (!bAway && !bResumes) return View(C, T.Key, CultureOf(A));
+			if (const FString Other = SpeaksIn(C, C.Issuer, T.Key); !Other.IsEmpty()) return C.Fail(TEXT("already_speaking"));
+			return Play(T, [&]
+			{
+				Ensure(Ensure(T.Row(), TEXT("members")), C.Issuer).RemoveField(TEXT("away"));
+				return (!bResumes || Awake(T, false)) && GoOn(T);
+			}) && Answer(T, A);
+		}
+		if (Phase == TEXT("suspended") || Found->HasField(TEXT("close_after")) || !ProviderAvailable(*Found)) return C.Fail(TEXT("dialogue_suspended"));
+		auto Seat = Clone(A);
+		if (C.bResolvedIntent && By == TEXT("listeners")) Seat->SetBoolField(TEXT("observer"), true);
+		return Play(T, [&]
+		{
+			if (!Admit(T, C.Issuer, *Seat, Bool(A, TEXT("replace")))) return false;
+			// A new arrival gets the present line without a new offer for the others. While a payer is asked, the
+			// terms on the table must stay as they are.
+			return Str(T.Row(), TEXT("phase")) != TEXT("waiting") || Publish(T, false);
+		}) && Answer(T, A);
+	}
+
+	/** Answer what the asker sees now, by the number of the button. The host needs no copy of the offer: a decision
+	 * that names its view was compared with that view inside this same transaction. */
+	static bool AnswerShown(FESGContext& C, const FJsonObject& A)
+	{
+		const FString Key = Str(A, TEXT("session")), Kind = Str(A, TEXT("answer"));
+		const auto* S = FindTalk(*C.Root, Key);
+		if (!S) return C.Fail(TEXT("missing_session"));
+		if (Str(*S, TEXT("phase")) == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		if (!View(C, Key, CultureOf(A))) return false;
+		const TSharedRef<FJsonObject> Shown = C.Output;
+		C.Output = MakeShared<FJsonObject>();
+		if (!Shown->HasField(TEXT("membership"))) return C.Fail(TEXT("not_member"));
+		FJsonObject Move;
+		for (const TCHAR* Field : {TEXT("session"), TEXT("membership"), TEXT("step"), TEXT("offer"), TEXT("service_revision")}) Move.SetField(Field, Shown->TryGetField(Field));
+		if (Kind == TEXT("leave")) return C.Run(TEXT("dialogue_leave"), Move);
+		if (A.HasField(TEXT("culture"))) Move.SetField(TEXT("culture"), A.TryGetField(TEXT("culture")));
+		if (Kind == TEXT("continue")) return C.Run(TEXT("dialogue_continue"), Move);
+		if (Kind == TEXT("accept") || Kind == TEXT("decline"))
+		{
+			Move.SetBoolField(TEXT("accept"), Kind == TEXT("accept"));
+			return C.Run(TEXT("dialogue_confirm"), Move);
+		}
+		if (Kind != TEXT("choose")) return C.Fail(TEXT("invalid_argument_answer"));
+		const auto& Options = Arr(*Shown, TEXT("options"));
+		const int64 Selection = Int(A, TEXT("selection"), -1);
+		if (Selection < 0 || Selection >= Options.Num()) return C.Fail(TEXT("choice_unavailable"));
+		const auto& Option = *Options[static_cast<int32>(Selection)]->AsObject();
+		// A locked button counts, so that the numbers are those on the screen. It cannot be pressed.
+		if (Option.HasField(TEXT("locked"))) return C.Fail(TEXT("choice_unavailable"));
+		Move.SetField(TEXT("edge"), Option.TryGetField(TEXT("edge")));
+		return C.Run(TEXT("dialogue_choose"), Move);
+	}
+
+	/** A number that a present member or the talk itself carries. Hosts know one of them. */
+	static bool KnownOffer(const FJsonObject& S, const FJsonObject& A)
+	{
+		if (!A.HasField(TEXT("offer"))) return true;
+		const int64 Offer = Int(A, TEXT("offer"), -1);
+		if (Offer == Int(S, TEXT("offer"))) return true;
+		for (const auto& Pair : Obj(S, TEXT("members"))->Values) if (Offer == OfferOf(S, *Pair.Value->AsObject())) return true;
+		return false;
+	}
+
+	/** The clock, a refresh and a sync of the host. They return nothing, because what they start may be private. */
+	enum class EHost : uint8 { Timeout, Refresh, Sync };
+	template<EHost Move>
+	static bool Tend(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		if (!Admitted(T, A, EFence::Host)) return false;
+		// A deadline belongs to the line, not to one of its offers.
+		if (Move != EHost::Timeout && !KnownOffer(T.Row(), A)) return C.Fail(TEXT("stale_offer"));
+		const FString Phase = Str(T.Row(), TEXT("phase"));
+		const bool bTimed = Move == EHost::Timeout && Phase == TEXT("service") && EndsAt(T.Row()) > 0;
+		if (!IsLine(Phase) && !bTimed) return C.Fail(TEXT("dialogue_busy"));
+		if (!Play(T, [&]
+		{
+			bool bTaken = false;
+			if (IsLine(Phase) && !TakeInterrupt(T, bTaken)) return false;
+			if (bTaken) return true;
+			if (Move == EHost::Timeout && !IsExpired(C, T.Row())) return C.Fail(TEXT("too_early"));
+			return Move != EHost::Refresh || IsExpired(C, T.Row()) ? Look(T) : BackToMenu(T);
+		})) return false;
+		C.Output = MakeShared<FJsonObject>();
+		return true;
+	}
+
+	enum class EService : uint8 { Resume, Dispatch, Reconcile };
+	template<EService Move>
+	static bool Serve(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		const auto* Found = FindTalk(*C.Root, T.Key);
+		if (!Found) return C.Fail(TEXT("missing_session"));
+		if (C.bResolvedIntent) return C.Fail(TEXT("dialogue_authority"));
+		// A payment on its way is settled even while the talk itself is held.
+		const bool bHeld = Move != EService::Dispatch && Str(*Found, TEXT("phase")) == TEXT("suspended") && Str(*Found, TEXT("held")) == TEXT("reconciling");
+		const FString Phase = bHeld ? FString(TEXT("reconciling")) : Str(*Found, TEXT("phase"));
+		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
+		const bool bUnready = Found->HasField(TEXT("close_after")) || !ProviderAvailable(*Found);
+		if (Phase == TEXT("suspended") || (bUnready && (Move == EService::Dispatch || Phase != TEXT("reconciling")))) return C.Fail(TEXT("dialogue_suspended"));
+		if (Int(A, TEXT("step"), -1) != Int(*Found, TEXT("step")) || !KnownOffer(*Found, A) || Int(A, TEXT("service_revision")) != Int(*Found, TEXT("service_revision"))) return C.Fail(TEXT("stale_offer"));
+		const auto* At = T.Node();
+		if (!At) return C.Fail(TEXT("invalid_dialogue"));
+		const auto Held = Clone(*At);
+		const auto& N = *Held;
+		if (Str(A, TEXT("operation")) != Str(*Found, TEXT("operation")) || Str(A, TEXT("service")) != Str(N, TEXT("service")) || (N.HasField(TEXT("owner")) && Str(A, TEXT("owner")) != Str(N, TEXT("owner"))))
+			return C.Fail(TEXT("invalid_service"));
+		const bool bExternal = Bool(N, TEXT("external"));
+		const FString Dispatch = Str(A, TEXT("dispatch"));
+		// Time decides at the deadline, also if the alarm comes late.
+		if (Phase == TEXT("service") && IsExpired(C, *Found)) return C.Fail(TEXT("too_late"));
+		if (Move == EService::Dispatch)
+		{
+			Adopt(T);
+			auto& S = T.Row();
+			auto& Used = Ensure(S, TEXT("dispatches"));
+			if (!bExternal || Phase != TEXT("service") || !Id(Dispatch) || Used.HasField(Dispatch) || Used.Values.Num() >= 128) return C.Fail(TEXT("invalid_service"));
+			Used.SetNumberField(Dispatch, Int(S, TEXT("service_revision")));
+			S.SetStringField(TEXT("dispatch"), Dispatch);
+			S.SetStringField(TEXT("phase"), TEXT("reconciling"));
+			// From here on the deal belongs to the present leader, whoever leads when the result is known.
+			const FString Leader = Str(S, TEXT("leader"));
+			auto& Buyer = Ensure(S, TEXT("buyer"));
+			Buyer.SetStringField(TEXT("player"), Leader);
+			Buyer.SetStringField(TEXT("membership"), Str(*MemberOf(S, Leader), TEXT("membership")));
+			// Only the service knows the result, so no clock may decide it. The deadline waits for the case that nothing happened.
+			S.SetNumberField(TEXT("kept_ends_at"), EndsAt(S));
+			S.SetNumberField(TEXT("ends_at"), 0);
+			return true;
+		}
+		if (bExternal && (Phase != TEXT("reconciling") || Dispatch != Str(*Found, TEXT("dispatch")))) return C.Fail(TEXT("invalid_service"));
+		return Play(T, [&]
+		{
+			auto& S = T.Row();
+			const TCHAR* Place = bHeld ? TEXT("held") : TEXT("phase");
+			if (Move == EService::Reconcile)
 			{
 				if (!bExternal || !Bool(A, TEXT("not_applied")) || A.HasField(TEXT("receipt"))) return C.Fail(TEXT("invalid_service"));
-				if (S.HasField(TEXT("close_after"))) return Close(C, S, Str(S, TEXT("close_after")));
-				S.SetStringField(bSettlement ? TEXT("held") : TEXT("phase"), TEXT("service"));
+				if (S.HasField(TEXT("close_after"))) return Close(T, Str(S, TEXT("close_after")));
+				S.SetStringField(Place, TEXT("service"));
 				S.SetNumberField(TEXT("service_revision"), Int(S, TEXT("service_revision")) + 1);
-				S.RemoveField(TEXT("dispatch"));
-				Refresh(S);
-				return true;
+				for (const TCHAR* Field : {TEXT("dispatch"), TEXT("buyer")}) S.RemoveField(Field);
+				RestoreClock(S);
+				if (!Renew(T) || bHeld) return C.Error.IsEmpty();
+				const FString Leader = Str(T.Row(), TEXT("leader"));
+				return IsRevoked(T.Row(), Leader) ? Depart(T, Leader, TEXT("revoked")) : MindSpeakers(T);
 			}
-			if ((!bExternal && Phase != TEXT("service")) || !Id(Str(A, TEXT("receipt")))) return C.Fail(TEXT("invalid_service"));
-			S.SetStringField(TEXT("receipt"), Str(A, TEXT("receipt")));
-			S.SetStringField(TEXT("receipt_for"), Str(*Obj(Members, Str(S, TEXT("leader"))), TEXT("membership")));
-			S.SetStringField(bSettlement ? TEXT("held") : TEXT("phase"), TEXT("settled"));
-			if (S.HasField(TEXT("close_after"))) return Close(C, S, Str(S, TEXT("close_after")));
-			return true;
-		}
-		if (Move == EMove::Leave)
-		{
-			if (bLeader && Phase != TEXT("waiting")) return C.Fail(TEXT("service_busy"));
-			Members.RemoveField(C.Issuer);
-			Event(C, S, TEXT("dialogue_ended"), C.Issuer, TEXT("left"));
-			if (bLeader)
+			const bool bRefused = Bool(A, TEXT("refused"));
+			if ((!bExternal && Phase != TEXT("service")) || bRefused == A.HasField(TEXT("receipt")) || (!bRefused && !Id(Str(A, TEXT("receipt")))) || !OptionalIds(A, {TEXT("reason")})) return C.Fail(TEXT("invalid_service"));
+			const auto* Values = Obj(A, TEXT("values"));
+			if (!Matches(bRefused && !Values ? nullptr : Obj(N, TEXT("returns")), Values, false)) return C.Fail(TEXT("invalid_return"));
+			if (Values) for (const auto& Pair : Values->Values) Ensure(S, TEXT("locals")).SetField(Pair.Key, Pair.Value);
+			const FString Buyer = BuyerOf(S);
+			const auto* Deal = Obj(S, TEXT("buyer"));
+			const auto* Seat = Deal ? Deal : MemberOf(S, Buyer);
+			const FString Membership = Seat ? Str(*Seat, TEXT("membership")) : FString();
+			auto& Known = Ensure(S, TEXT("buyer"));
+			Known.SetStringField(TEXT("player"), Buyer);
+			Known.SetStringField(TEXT("membership"), Membership);
+			S.SetStringField(TEXT("result"), bRefused ? TEXT("refused") : TEXT("settled"));
+			if (A.HasField(TEXT("reason"))) S.SetField(TEXT("reason"), A.TryGetField(TEXT("reason")));
+			if (!bRefused)
 			{
-				FString Successor;
-				int64 First = MAX_int64;
-				for (const auto& Pair : Members.Values)
-				{
-					const auto& Member = *Pair.Value->AsObject();
-					if (!Bool(Member, TEXT("observer")) && Int(Member, TEXT("joined")) < First)
-					{
-						Successor = Pair.Key;
-						First = Int(Member, TEXT("joined"));
-					}
-				}
-				if (Successor.IsEmpty()) return Close(C, S, TEXT("left"));
-				S.SetStringField(TEXT("leader"), Successor);
-				Ensure(Members, Successor).SetNumberField(TEXT("joined_at"), 0);
+				S.SetStringField(TEXT("receipt"), Str(A, TEXT("receipt")));
+				S.SetStringField(TEXT("receipt_for"), Membership);
+				// Every sale of the talk keeps its receipt for the one who made it.
+				auto& Kept = Ensure(Ensure(S, TEXT("receipts")), LexToString(Int(S, TEXT("step"))));
+				Kept.SetStringField(TEXT("player"), Buyer);
+				Kept.SetStringField(TEXT("membership"), Membership);
+				Kept.SetStringField(TEXT("service"), Str(N, TEXT("service")));
+				Kept.SetStringField(TEXT("operation"), Str(N, TEXT("operation")));
+				Kept.SetStringField(TEXT("receipt"), Str(A, TEXT("receipt")));
+				Kept.SetNumberField(TEXT("at"), C.Now);
 			}
-			if (Phase == TEXT("waiting")) S.SetNumberField(TEXT("offer"), Int(S, TEXT("offer")) + 1);
-			if (Phase == TEXT("waiting") && !Snapshot(C, S, Node, false, false, Changed)) return false;
-			return Phase != TEXT("waiting") || Arr(Node, TEXT("options")).IsEmpty() || Resolve(C, S, Node, {}, false);
-		}
-		if (Phase == TEXT("settled") && Move == EMove::Continue && bLeader)
-			return Walk(C, S, Str(Node, TEXT("next"))) && View(C, S, Culture);
-		if (Phase != TEXT("waiting")) return C.Fail(TEXT("dialogue_busy"));
-		if (Move == EMove::Timeout || Move == EMove::Refresh || Move == EMove::Sync)
-		{
-			if (bExpired) return Resolve(C, S, Node, {}, true);
-			if (Move == EMove::Timeout) return C.Fail(TEXT("too_early"));
-			if (!Snapshot(C, S, Node, Move == EMove::Refresh, false, Changed)) return false;
-			if (Move == EMove::Sync)
+			// A buyer who was let go while the talk was held may speak elsewhere by now. Then somebody else reads the result
+			// for the group.
+			const FString Leader = Str(S, TEXT("leader")), Next = Heir(S);
+			const bool bBusy = !bHeld && !SpeaksIn(C, Leader, T.Key).IsEmpty();
+			if (bBusy && !Next.IsEmpty())
 			{
-				if (!Changed) return true;
-				S.SetNumberField(TEXT("offer"), Int(S, TEXT("offer")) + 1);
+				Ensure(Ensure(S, TEXT("members")), Leader).SetBoolField(TEXT("observer"), true);
+				SetLeader(T, Next);
 			}
-			else Refresh(S);
-			return Arr(Node, TEXT("options")).IsEmpty() || Resolve(C, S, Node, {}, false);
-		}
-		if (bExpired || Bool(*M, TEXT("observer")) || Int(*M, TEXT("joined_at")) >= Int(S, TEXT("step")))
-			return C.Fail(TEXT("choice_unavailable"));
-		if (Move == EMove::Continue)
-		{
-			if (!bLeader || !Arr(Node, TEXT("options")).IsEmpty()) return C.Fail(TEXT("cannot_continue"));
-			return Walk(C, S, Str(Node, TEXT("next"))) && View(C, S, Culture);
-		}
-		if ((!bLeader && Str(Node, TEXT("decides"), TEXT("leader")) == TEXT("leader")) || !Id(Str(A, TEXT("edge"))))
-			return C.Fail(TEXT("choice_unavailable"));
-		if (Move != EMove::Choose || !Snapshot(C, S, Node, false, true, Changed)) return C.Fail(TEXT("stale_offer"));
-		return Resolve(C, S, Node, Str(A, TEXT("edge")), false) && View(C, S, Culture);
+			S.SetStringField(Place, TEXT("settled"));
+			S.SetNumberField(TEXT("ends_at"), 0);
+			S.RemoveField(TEXT("kept_ends_at"));
+			if (S.HasField(TEXT("close_after"))) return Close(T, Str(S, TEXT("close_after")));
+			if (bHeld) return true;
+			if (IsRevoked(S, Str(S, TEXT("leader")))) return Depart(T, Str(S, TEXT("leader")), TEXT("revoked"));
+			if (bBusy && Next.IsEmpty()) return RestFor(T, Leader);
+			// The service may have shown its own result. The talk goes straight on then.
+			return Bool(N, TEXT("acknowledge"), true) || ReadResult(T);
+		});
 	}
 
-	// Internal transitions can run a final guard or nested command. They must never return its private output.
-	template<EMove Move>
-	static bool Transition(FESGContext& C, const FJsonObject& A)
+	/** Host work that ends or holds a talk from outside. */
+	static bool Halt(FESGContext& C, const FJsonObject& A)
 	{
-		if (!Act<Move>(C, A)) return false;
+		FTalk T(C, Str(A, TEXT("session")));
+		const auto* Found = FindTalk(*C.Root, T.Key);
+		if (C.bResolvedIntent) return C.Fail(TEXT("dialogue_authority"));
+		if (!Found) return C.Fail(TEXT("missing_session"));
+		const FString Phase = Str(*Found, TEXT("phase")), Held = Phase == TEXT("suspended") ? Str(*Found, TEXT("held")) : Phase;
+		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
+		if (A.HasField(TEXT("step")) && Int(A, TEXT("step"), -1) != Int(*Found, TEXT("step"))) return C.Fail(TEXT("stale_offer"));
+		if (C.Operation == TEXT("dialogue_suspend"))
+		{
+			const FString Reason = Str(A, TEXT("reason"), TEXT("host"));
+			if (!Id(Reason)) return C.Fail(TEXT("invalid_reason"));
+			if (Phase == TEXT("suspended")) return true;
+			return Play(T, [&] { Suspend(T, Reason); return true; });
+		}
+		const FString Outcome = Str(A, TEXT("outcome"), TEXT("cancelled"));
+		if (!Id(Outcome)) return C.Fail(TEXT("invalid_outcome"));
+		if (Held == TEXT("reconciling"))
+		{
+			// The payment decides first. Then the talk ends with this outcome.
+			auto& S = T.Row();
+			S.SetStringField(TEXT("phase"), Held);
+			S.SetStringField(TEXT("close_after"), Outcome);
+			C.Output->SetBoolField(TEXT("reconcile"), true);
+			return true;
+		}
+		const FString Policy = Bool(A, TEXT("force")) ? FString(TEXT("end")) : LeavingPolicy(T, TEXT("cancel"), Held == TEXT("service") || Held == TEXT("settled"));
+		return Play(T, [&]
+		{
+			if (Policy == TEXT("suspend") && Phase != TEXT("suspended"))
+			{
+				Suspend(T, TEXT("cancelled"));
+				return true;
+			}
+			const auto* Leaving = Obj(T.Row(), TEXT("leaving"));
+			const auto* Own = T.Node() ? Obj(*T.Node(), TEXT("leaving")) : nullptr;
+			// A plain cancel ends the talk. Only an author can refuse it.
+			if (Policy == TEXT("refuse") && ((Leaving && Leaving->HasField(TEXT("cancel"))) || (Own && Own->HasField(TEXT("cancel"))))) return C.Fail(TEXT("service_busy"));
+			return Close(T, Outcome);
+		});
+	}
+
+	/** The actor behind a speaker is gone, or a new one takes its place. */
+	static bool ReplaceSpeaker(FESGContext& C, const FJsonObject& A)
+	{
+		FTalk T(C, Str(A, TEXT("session")));
+		const auto* Found = FindTalk(*C.Root, T.Key);
+		if (C.bResolvedIntent) return C.Fail(TEXT("dialogue_authority"));
+		if (!Found) return C.Fail(TEXT("missing_session"));
+		const FString Phase = Str(*Found, TEXT("phase")), Slot = Str(A, TEXT("speaker"));
+		if (Phase == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
+		if (Phase == TEXT("closed")) return C.Fail(TEXT("session_closed"));
+		if (!Id(Slot) || !OptionalIds(A, {TEXT("id")}) || !OptionalIntegers(A, {TEXT("generation")}, 0) || !OptionalFields(A, EJson::Boolean, {TEXT("lost")})) return C.Fail(TEXT("invalid_speaker"));
+		const auto* Speakers = Obj(*Found, TEXT("speakers"));
+		const auto* Known = Speakers ? Obj(*Speakers, Slot) : nullptr;
+		if (Bool(A, TEXT("lost")))
+		{
+			// A report about an actor that was replaced meanwhile says nothing about the present one.
+			if (!Known || (A.HasField(TEXT("generation")) && Int(A, TEXT("generation")) != Int(*Known, TEXT("generation"), -1)) || (A.HasField(TEXT("id")) && Str(A, TEXT("id")) != Str(*Known, TEXT("id")))) return C.Fail(TEXT("stale_speaker"));
+			if (Bool(*Known, TEXT("lost"))) return true;
+			return Play(T, [&]
+			{
+				Ensure(Ensure(T.Row(), TEXT("speakers")), Slot).SetBoolField(TEXT("lost"), true);
+				// A payment on its way is settled, a result on the table is read, and a held talk stays held. The loss counts
+				// as soon as the talk waits for somebody again.
+				return MindSpeakers(T);
+			});
+		}
+		// The same person in a new body, or somebody else for good. A number that was used before is an old actor.
+		const bool bSame = Known && (!A.HasField(TEXT("id")) || Str(A, TEXT("id")) == Str(*Known, TEXT("id")));
+		if (bSame && Known->HasField(TEXT("generation")) && Int(A, TEXT("generation"), -1) <= Int(*Known, TEXT("generation"))) return C.Fail(TEXT("stale_speaker"));
+		if (!Known && !A.HasField(TEXT("id"))) return C.Fail(TEXT("invalid_speaker"));
+		return Play(T, [&]
+		{
+			auto& S = T.Row();
+			auto& Bound = Ensure(Ensure(S, TEXT("speakers")), Slot);
+			// Somebody else counts bodies of their own.
+			for (const TCHAR* Field : {TEXT("lost"), TEXT("generation")}) Bound.RemoveField(Field);
+			for (const TCHAR* Field : {TEXT("id"), TEXT("generation")}) if (const auto V = A.TryGetField(Field)) Bound.SetField(Field, V);
+			if (Phase != TEXT("suspended") || Str(S, TEXT("held_reason")) != TEXT("speaker_lost")) return true;
+			return Awake(T, true) && GoOn(T);
+		});
+	}
+
+	/** Everything that became due by itself, one talk after the other: deadlines, interrupts and offers that are no
+	 * longer true. A talk that cannot go on now waits longer each time and is finally held for the host. */
+	static bool Advance(FESGContext& C, const FJsonObject& A)
+	{
+		if (C.bResolvedIntent) return C.Fail(TEXT("dialogue_authority"));
+		const int64 Limit = Int(A, TEXT("limit"), 16);
+		if (Limit < 1 || Limit > 128) return C.Fail(TEXT("invalid_limit"));
+		TArray<TPair<int64, FString>> Due;
+		if (const auto* State = Obj(*C.Root, TEXT("dialogue")))
+			if (const auto* Sessions = Obj(*State, TEXT("sessions")))
+				for (const auto& Pair : Sessions->Values)
+					if (const int64 At = DueOf(C, *Pair.Value->AsObject()); At >= 0 && At <= C.Now) Due.Add({At, Pair.Key});
+		Due.Sort([](const auto& L, const auto& R) { return L.Key != R.Key ? L.Key < R.Key : L.Value.Compare(R.Value, ESearchCase::CaseSensitive) < 0; });
+		int32 Done = 0;
+		bool bMore = false;
+		for (const auto& Next : Due)
+		{
+			if (Done >= Limit) { bMore = true; break; }
+			// The steps of an earlier talk may have settled or closed this one.
+			const auto* State = Obj(*C.Root, TEXT("dialogue"));
+			const auto* Sessions = State ? Obj(*State, TEXT("sessions")) : nullptr;
+			const auto* Known = Sessions ? Obj(*Sessions, Next.Value) : nullptr;
+			if (const int64 At = Known ? DueOf(C, *Known) : -1; At < 0 || At > C.Now) continue;
+			FTalk T(C, Next.Value);
+			T.bAlone = !Done;
+			FString Refusal;
+			if (!C.Attempt([&] { return Play(T, [&] { return Look(T); }); }, Refusal))
+			{
+				// Nothing is wrong with the talk. The page is full, or effects that are due come first.
+				if (IsNotNow(Refusal, T.bAlone)) { bMore = true; break; }
+				const auto* Before = Obj(T.Row(), TEXT("retry"));
+				const int64 Tries = (Before ? Int(*Before, TEXT("tries")) : 0) + 1;
+				if (Tries > 8) Suspend(T, Refusal, true);
+				else
+				{
+					auto& Retry = Ensure(T.Row(), TEXT("retry"));
+					Retry.SetNumberField(TEXT("tries"), Tries);
+					Retry.SetNumberField(TEXT("until"), C.Now + 1000 * (int64(1) << Tries));
+					Retry.SetStringField(TEXT("reason"), Refusal);
+				}
+			}
+			else if (const auto* Open = FindTalk(*C.Root, Next.Value); Open && Open->HasField(TEXT("retry"))) T.Row().RemoveField(TEXT("retry"));
+			++Done;
+		}
+		// Loose lines that nobody can hear any more. They take a page of their own if this one is full.
+		int32 Dropped = 0;
+		if (FString Refusal; !bMore && !C.Attempt([&] { Dropped = SweepLines(C, Limit - Done, bMore); return C.Error.IsEmpty(); }, Refusal))
+		{
+			Dropped = 0;
+			bMore = true;
+		}
+		Done += Dropped;
 		C.Output = MakeShared<FJsonObject>();
-		return true;
+		C.Output->SetNumberField(TEXT("count"), Done);
+		C.Output->SetBoolField(TEXT("more"), bMore);
+		return C.Error.IsEmpty();
 	}
 }
 
 void RegisterESGDialogue()
 {
 	using namespace ESG::Dialogue;
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_start"), &Start);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_restore"), &Recover);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_revoke"), &Recover);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_view"), &Act<EMove::View>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_choose"), &Act<EMove::Choose>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_confirm"), &Act<EMove::Confirm>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_continue"), &Act<EMove::Continue>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_leave"), &Transition<EMove::Leave>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_join"), &Act<EMove::Join>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_timeout"), &Transition<EMove::Timeout>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_refresh"), &Transition<EMove::Refresh>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_transfer"), &Act<EMove::Transfer>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_resume"), &Act<EMove::Resume>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_dispatch"), &Act<EMove::Dispatch>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_reconcile"), &Act<EMove::Reconcile>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_sync"), &Transition<EMove::Sync>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_replay"), &Speech<ESpeech::Replay>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_say_line"), &Speech<ESpeech::Say>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_deliver"), &Speech<ESpeech::Deliver>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_times"), &Speech<ESpeech::Times>);
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_visited"), &Speech<ESpeech::Visited>);
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_start"), &Start, TEXT("session:id membership:id? dialogue:id? version:count? entry:id? role:id? roles:ids? observer:bool? members:array? seed:int? args:object? nodes:object? texts:object? graph_version:count? speakers:object? leaving:object? arrivals:next|now? after_load:continue|end? group:id? join_by:host|players|listeners? provider:id? provider_version:count? generated:bool? generator_inputs:object? replace:bool? culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_choose"), &Choose, TEXT("session:id membership:id step:int offer:int edge:id service_revision:int? culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_confirm"), &Confirm, TEXT("session:id membership:id step:int offer:int accept:bool service_revision:int? culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_continue"), &Continue, TEXT("session:id membership:id step:int offer:int service_revision:int? culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_leave"), &Leave, TEXT("session:id membership:id step:int? offer:int? service_revision:int? cause:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_join"), &Join, TEXT("session:id membership:id? role:id? roles:ids? observer:bool? replace:bool? culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_answer"), &AnswerShown, TEXT("session:id answer:choose|continue|accept|decline|leave selection:int? culture:id? > session:id? phase:id? membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_transfer"), &Transfer, TEXT("host session:id membership:id step:int offer:int? service_revision:int? to:id culture:id? > session:id phase:id membership:id? dialogue:id? step:int? offer:int? service_revision:int? graph_version:int? outcome:id? leads:bool? observer:bool? text:text? speaker:id? words:object? shows:object? localized:text? ends_at:int? decides:id? needs_refresh:bool? vote:id? options:array? can_continue:bool? paused:id? waits_for:id? button:id? key:id? amount:int? affordable:bool? service:id? operation:id? owner:id? result:id? reason:id? speakers:object? said:object? roll:object? receipts:object? receipt:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_timeout"), &Tend<EHost::Timeout>, TEXT("host session:id step:int offer:int? service_revision:int?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_refresh"), &Tend<EHost::Refresh>, TEXT("host session:id step:int offer:int? service_revision:int?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_sync"), &Tend<EHost::Sync>, TEXT("host session:id step:int offer:int? service_revision:int?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_resume"), &Serve<EService::Resume>, TEXT("host session:id step:int offer:int? service_revision:int service:id operation:id owner:id? dispatch:id? receipt:id? refused:bool? reason:id? values:object?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_dispatch"), &Serve<EService::Dispatch>, TEXT("host session:id step:int offer:int? service_revision:int service:id operation:id owner:id? dispatch:id"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_reconcile"), &Serve<EService::Reconcile>, TEXT("host session:id step:int offer:int? service_revision:int service:id operation:id owner:id? dispatch:id not_applied:bool"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_end"), &Halt, TEXT("host session:id step:int? outcome:id? force:bool? > reconcile:bool?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_suspend"), &Halt, TEXT("host session:id step:int? reason:id?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_speaker"), &ReplaceSpeaker, TEXT("host session:id speaker:id id:id? generation:int? lost:bool?"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_advance"), &Advance, TEXT("host limit:count? > count:int more:bool"));
+	RegisterESGDialogueSpeech();
+	RegisterESGDialogueCatalog();
+	RegisterESGDialogueRestore();
+	RegisterESGDialogueRename();
+	RegisterESGDialoguePortable();
+	RegisterESGDialogueViews();
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDialogueTest, "UnrealExtendedSQLGameplay.Dialogue.Basics",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
-
-bool FESGDialogueTest::RunTest(const FString&)
-{
-	using namespace ESG;
-	FESGContext C;
-	C.Issuer = TEXT("ada");
-	C.Scope = TEXT("crew");
-	C.Request = TEXT("test");
-	auto Run = [&](const TCHAR* Name, const TCHAR* Args) { C.Error.Reset(); return C.Run(Name, *Parse(Args)); };
-	if (!TestTrue(TEXT("Start a vote"), Run(TEXT("dialogue_start"), TEXT(R"({
-		"session":"crossing","membership":"a","members":[{"player":"bo","membership":"b"}],
-		"nodes":{"start":{"type":"start","next":"fare"},
-			"fare":{"type":"line","text":"price","decides":"vote","options":["pay","walk"],"timeout":100},
-			"pay":{"type":"option","button":"buy","next":"trade"},
-			"walk":{"type":"option","button":"leave","next":"end"},
-			"trade":{"type":"step","service":"shop","operation":"ticket","next":"end"},
-			"end":{"type":"end","outcome":"journey","complete":true}}
-	})")))) return false;
-	TestTrue(TEXT("Leader approval"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"crossing","membership":"a","step":2,"offer":1,"edge":"pay"})")));
-	C.Issuer = TEXT("bo");
-	TestFalse(TEXT("Reject borrowed membership"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"crossing","membership":"a","step":2,"offer":1,"edge":"pay"})")));
-	TestTrue(TEXT("Tie goes to leader"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"crossing","membership":"b","step":2,"offer":1,"edge":"walk"})")));
-	TestEqual(TEXT("Service started"), Str(*C.Output, TEXT("phase")), FString(TEXT("service")));
-	C.Issuer = TEXT("ada");
-	TestTrue(TEXT("Transfer"), Run(TEXT("dialogue_transfer"), TEXT(R"({"session":"crossing","membership":"a","step":4,"offer":1,"service_revision":1,"to":"bo"})")));
-	TestFalse(TEXT("Reject stale owner"), Run(TEXT("dialogue_resume"), TEXT(R"({"session":"crossing","step":4,"offer":1,"service_revision":1,"service":"shop","operation":"ticket","receipt":"paid"})")));
-	TestTrue(TEXT("Resume"), Run(TEXT("dialogue_resume"), TEXT(R"({"session":"crossing","step":4,"offer":2,"service_revision":2,"service":"shop","operation":"ticket","receipt":"paid"})")));
-	C.Issuer = TEXT("bo");
-	TestTrue(TEXT("Read receipt"), Run(TEXT("dialogue_view"), TEXT(R"({"session":"crossing"})")));
-	TestEqual(TEXT("Frozen receipt"), Str(*C.Output, TEXT("receipt")), FString(TEXT("paid")));
-	TestTrue(TEXT("Acknowledge"), Run(TEXT("dialogue_continue"), TEXT(R"({"session":"crossing","membership":"b","step":4,"offer":2,"service_revision":2})")));
-	TestFalse(TEXT("Already closed"), Run(TEXT("dialogue_continue"), TEXT(R"({"session":"crossing","membership":"b","step":4,"offer":2,"service_revision":2})")));
-	TestFalse(TEXT("Reject silent loops"), Run(TEXT("dialogue_start"), TEXT(R"({"session":"cycle","membership":"x","nodes":{"start":{"type":"start","next":"start"}}})")));
-	TestTrue(TEXT("Ambient line"), Run(TEXT("dialogue_say_line"), TEXT(R"({"occurrence":"welcome_1","text":"welcome","cooldown":5})")));
-	TestTrue(TEXT("Read listener history"), Run(TEXT("dialogue_times"), TEXT(R"({"key":"welcome"})")));
-	TestEqual(TEXT("Preview does not count"), Int(*C.Output, TEXT("count")), int64(0));
-	TestTrue(TEXT("Mark once"), Run(TEXT("dialogue_deliver"), TEXT(R"({"occurrence":"welcome_1"})")));
-	TestFalse(TEXT("Drop repeated callback"), Run(TEXT("dialogue_deliver"), TEXT(R"({"occurrence":"welcome_1"})")));
-	TestTrue(TEXT("Read committed history"), Run(TEXT("dialogue_times"), TEXT(R"({"key":"welcome"})")));
-	TestEqual(TEXT("One line delivered"), Int(*C.Output, TEXT("count")), int64(1));
-	TestTrue(TEXT("Wait after a call, check and roll"), Run(TEXT("dialogue_start"), TEXT(R"({
-		"session":"road","membership":"b2","nodes":{
-			"start":{"type":"start","next":"call"},
-			"call":{"type":"call","entry":"test","next":"now"},
-			"test":{"type":"check","guard":{"key":"trust","min":1},"yes":"return","no":"roll"},
-			"roll":{"type":"roll","yes":"return","no":"return"},
-			"return":{"type":"end"},
-			"now":{"type":"line","variants":["hi","hello"],"next":"success","timeout":100,"late":"gone"},
-			"success":{"type":"end"},"gone":{"type":"end"}
-		}})")));
-	C.Now = 100;
-	const TCHAR* Late = TEXT(R"({"session":"road","membership":"b2","step":6,"offer":1})");
-	TestFalse(TEXT("Reject at deadline"), Run(TEXT("dialogue_continue"), Late));
-	TestTrue(TEXT("Timer wins"), Run(TEXT("dialogue_timeout"), Late));
-	TestTrue(TEXT("Read outcome"), Run(TEXT("dialogue_view"), TEXT(R"({"session":"road"})")));
-	TestEqual(TEXT("Follow late edge"), Str(*C.Output, TEXT("outcome")), FString(TEXT("gone")));
-	TestTrue(TEXT("Begin leader handoff"), Run(TEXT("dialogue_start"), TEXT(R"({
-		"session":"relay","membership":"b3","members":[{"player":"ada","membership":"a3"},{"player":"cam","membership":"c3"}],
-		"nodes":{"start":{"type":"start","next":"line"},
-			"line":{"type":"line","options":["go"]},"go":{"type":"option","button":"go","next":"open"},
-			"open":{"type":"line","decides":"anyone","options":["take"]},
-			"take":{"type":"option","button":"take","next":"closed"},
-			"closed":{"type":"line","options":["hidden"],"empty":"finish"},
-			"hidden":{"type":"option","button":"hidden","only":"dee","next":"finish"},"finish":{"type":"end"}}
-	})")));
-	C.Issuer = TEXT("cam");
-	TestFalse(TEXT("Leader only"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"relay","membership":"c3","offer":1,"step":2,"edge":"go"})")));
-	C.Issuer = TEXT("bo");
-	TestTrue(TEXT("Departed leader"), Run(TEXT("dialogue_leave"), TEXT(R"({"session":"relay","membership":"b3","offer":1,"step":2})")));
-	C.Issuer = TEXT("ada");
-	TestTrue(TEXT("First remaining member takes control"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"relay","membership":"a3","offer":2,"step":2,"edge":"go"})")));
-	C.Issuer = TEXT("cam");
-	TestTrue(TEXT("Anyone can answer"), Run(TEXT("dialogue_choose"), TEXT(R"({"session":"relay","membership":"c3","offer":3,"step":4,"edge":"take"})")));
-	TestEqual(TEXT("No visible options uses empty exit"), Str(*C.Output, TEXT("outcome")), FString(TEXT("finish")));
-	TestTrue(TEXT("Schedule interrupt"), Run(TEXT("dialogue_start"), TEXT(R"({
-		"session":"alarm","membership":"c4","nodes":{"start":{"type":"start","next":"line"},
-			"line":{"type":"line","next":"end","timeout":1,"guard":{"key":"alarm"},"interrupt":"exit"},
-			"end":{"type":"end"},"exit":{"type":"end"}}})")));
-	C.Now = 101;
-	TestTrue(TEXT("Set alarm"), Run(TEXT("rule_fact"), TEXT(R"({"key":"alarm","value":1})")));
-	TestTrue(TEXT("Interrupt at exact deadline"), Run(TEXT("dialogue_timeout"), TEXT(R"({"session":"alarm","offer":1,"step":2})")));
-	TestTrue(TEXT("Read alarm"), Run(TEXT("dialogue_view"), TEXT(R"({"session":"alarm"})")));
-	TestEqual(TEXT("Interrupt wins"), Str(*C.Output, TEXT("outcome")), FString(TEXT("exit")));
-	TestFalse(TEXT("Stale alarm"), Run(TEXT("dialogue_timeout"), TEXT(R"({"session":"alarm","offer":1,"step":2})")));
-	return true;
-}
-#endif

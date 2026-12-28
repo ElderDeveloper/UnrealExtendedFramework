@@ -44,20 +44,24 @@ namespace ESG
 		}
 		FGuid Project(uint64 Ticket, const FESQLResult& Result)
 		{
-			if (Generation!=Ticket || !Result.IsSuccess() || Result.Rows.Num()!=1 || !Permitted()) return {};
-			const auto& Row=Result.Rows[0];
+			if (Generation!=Ticket || !Result.IsSuccess() || Result.Rows.IsEmpty() || !Permitted()) return {};
 			const auto Db=Session.Pin();
-			TSharedPtr<FJsonObject> Record;
-			if (!Db || Row.Num()!=3 || Row[0].IntegerValue!=2 || !Decode(Row[1].TextValue,Record)) return {};
-			const auto* Saved=Obj(*Record,TEXT("v"));
-			if (!Saved || Str(*Saved,TEXT("run"))!=Run || Int(*Saved,TEXT("epoch"))<=0) return {};
 			FESGContext C;
 			C.Scope=Scope;
 			C.Issuer=Issuer;
 			C.Authority=Db;
-			C.Now=Row[2].IntegerValue;
 			C.bResolvedIntent=true;
-			Ensure(C.State(TEXT("scenarios")),TEXT("runs")).SetField(Run,Record->TryGetField(TEXT("v")));
+			// The head of the run, its members and what their view is made of.
+			for (const auto& Row : Result.Rows)
+			{
+				TSharedPtr<FJsonObject> Record;
+				if (!Db || Row.Num()!=5 || Row[0].IntegerValue!=1 || !Decode(Row[4].TextValue,Record) || !Obj(*Record,TEXT("v"))) return {};
+				C.Now=Row[1].IntegerValue;
+				Ensure(C.State(TEXT("scenarios")),Row[2].TextValue).SetField(Row[3].TextValue,Record->TryGetField(TEXT("v")));
+			}
+			const auto* Runs=Obj(C.State(TEXT("scenarios")),TEXT("runs"));
+			const auto* Saved=Runs ? Obj(*Runs,Run) : nullptr;
+			if (!Saved || Str(*Saved,TEXT("run"))!=Run || Int(*Saved,TEXT("epoch"))<=0) return {};
 			FJsonObject A;
 			A.SetStringField(TEXT("run"),Run);
 			A.SetStringField(TEXT("authority"),ScenarioAuthority(Db.ToSharedRef()));
@@ -101,9 +105,9 @@ namespace ESG
 		State->Clear();
 		State->bReading=true;
 		FESQLStatement Q;
-		Q.Sql=TEXT("SELECT m.version,r.body,s.clock_ms FROM rule_scope s JOIN rule_state m ON m.scope=s.scope ")
-			TEXT("JOIN rule_record r ON r.scope=s.scope AND r.module=m.module WHERE s.scope=:scope ")
-			TEXT("AND m.module='scenarios' AND r.family='runs' AND r.entity=:run");
+		Q.Sql=TEXT("SELECT m.version BETWEEN 2 AND 3,s.clock_ms,r.family,r.entity,r.body FROM rule_scope s JOIN rule_state m ON m.scope=s.scope ")
+			TEXT("JOIN rule_record r ON r.scope=s.scope AND r.module=m.module WHERE s.scope=:scope AND m.module='scenarios' ")
+			TEXT("AND ((r.family IN ('runs','plans') AND r.entity=:run) OR (r.family='members' AND r.entity>:run||'/' AND r.entity<:run||'0'))");
 		Q.Parameters.Add(TEXT("scope"),FESQLValue::Text(State->Scope));
 		Q.Parameters.Add(TEXT("run"),FESQLValue::Text(State->Run));
 		Db->Read(MoveTemp(Q),[Weak=State.ToWeakPtr(),Ticket=State->Generation,Ready=MoveTemp(Ready)](FESQLResult Result)

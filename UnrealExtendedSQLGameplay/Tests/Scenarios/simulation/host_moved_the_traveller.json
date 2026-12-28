@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_resource", "resource": "gate", "capacity": 1, "generation": 1}, {"do": "simulation_resource", "resource": "gate2", "capacity": 1, "generation": 1}, {"do": "simulation_ticket", "ticket": "one", "costs": {"gate": 1}, "generations": {"gate": 1}, "wait": 100, "ttl": 100, "holder": "ann"}, {"do": "simulation_advance"}, {"do": "simulation_travel", "agent": "ann", "generation": 1, "token": 1, "ticket": "one", "fence": 1, "route_revision": 1, "duration": 50, "goal": {"x": 500, "y": 0, "z": 0}, "complete": true, "verified": true, "origin": {"x": 0, "y": 0, "z": 0}}]}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "simulation_arrive", "agent": "ann", "generation": 1, "token": 2, "segment": 1, "ticket": "one", "fence": 1, "route_revision": 1, "generations": {"gate": 1}, "verified": true, "complete": true}, "expect": "ok"},
+    {"at": 51, "plan": {"do": "simulation_lease", "ticket": "one", "action": "release", "fence": 1, "holder": "ann"}, "expect": "ok"},
+    {"at": 60, "plan": {"do": [{"do": "simulation_ticket", "ticket": "two", "costs": {"gate2": 1}, "generations": {"gate2": 1}, "wait": 100, "ttl": 100, "holder": "ann"}, {"do": "simulation_advance"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_travel", "agent": "ann", "generation": 1, "token": 3, "ticket": "two", "fence": 2, "route_revision": 1, "duration": 10, "goal": {"x": 900, "y": 0, "z": 0}, "complete": true, "verified": true, "origin": {"x": 100, "y": 0, "z": 0}}, "expect": "ok", "out": {"origin": {"x": 100}}}
+  ]
+}

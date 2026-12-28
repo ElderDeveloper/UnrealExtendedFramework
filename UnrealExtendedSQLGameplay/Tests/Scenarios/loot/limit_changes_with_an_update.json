@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","seed":42,"table":"chest"},"expect":"ok","out":{"options":[{"entry":"coin"},{"entry":"ring"}]}},
+  {"plan":{"do":"loot_roll","roll":"b","seed":42,"table":"chest"},"expect":"ok","out":{"options":[{"entry":"coin"}]}},
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":2},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c","seed":42,"table":"chest"},"expect":"ok","out":{"options":[{"entry":"coin"},{"entry":"ring"}]}},
+  {"plan":{"do":"loot_times","group":"ring","scope":"world","table":"chest"},"expect":"ok","out":{"issued":2}},
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":9,"limit_by":"units","count":3},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d","seed":42,"table":"chest"},"expect":"ok","out":{"options":[{"entry":"coin"},{"entry":"ring"}]}},
+  {"plan":{"do":"loot_roll","roll":"e","seed":42,"table":"chest"},"expect":"ok","out":{"options":[{"entry":"coin"},{"entry":"ring"}]}},
+  {"plan":{"do":"loot_times","group":"ring","scope":"world","table":"chest"},"expect":"ok","out":{"issued":8}}
+]}

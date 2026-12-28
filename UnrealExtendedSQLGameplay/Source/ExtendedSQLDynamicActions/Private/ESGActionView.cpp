@@ -29,7 +29,7 @@ void FESGActionView::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 		CASE json_extract(r.body,'$.v.phase') WHEN 'active' THEN 1 WHEN 'completed' THEN 2
 			WHEN 'cancelled' THEN 3 WHEN 'released' THEN 4 ELSE 0 END AS phase
 		FROM rule_scope s JOIN rule_record r USING(scope) JOIN rule_state h USING(scope,module)
-		WHERE s.scope=:scope AND r.module='dynamic_actions' AND h.version=2 AND r.family='activations'
+		WHERE s.scope=:scope AND r.module='dynamic_actions' AND h.version BETWEEN 2 AND 3 AND r.family IN ('activations','closed')
 		AND r.entity=:activation AND json_extract(r.body,'$.v.activation')=:activation
 		AND json_extract(r.body,'$.v.issuer')=:issuer
 		AND json_type(r.body,'$.v.revision')='integer' AND json_type(r.body,'$.v.ordinal')='integer'
@@ -55,7 +55,7 @@ void FESGActionView::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 
 bool FESGActionMirror::Bind(FGuid Grant)
 {
-	if (!Grant.IsValid() || Grant==Retired) return false;
+	if (!Grant.IsValid() || Retired.Contains(Grant)) return false;
 	if (Active==Grant) return true;
 	Revoke(Active);
 	Active=Grant;
@@ -65,8 +65,11 @@ bool FESGActionMirror::Bind(FGuid Grant)
 void FESGActionMirror::Revoke(FGuid Grant)
 {
 	if (!Active.IsValid() || Active!=Grant) return;
+	auto Ended=MoveTemp(Retired);
 	*this={};
-	Retired=Grant;
+	if (Ended.Num()>=64) Ended.RemoveAt(0);
+	Ended.Add(Grant);
+	Retired=MoveTemp(Ended);
 }
 
 bool FESGActionMirror::Correct(FGuid Grant, int64 Revision, int64 Sequence)

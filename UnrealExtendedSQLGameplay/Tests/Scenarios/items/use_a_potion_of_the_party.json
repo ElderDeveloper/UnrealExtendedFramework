@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "potion", "max_stack": 9, "use": [{"do": "rule_change", "key": "health", "amount": 5}, {"do": "rule_change", "owner": "@use.owner", "key": "mana", "amount": 3}]}, {"do": "item_container_add", "container": "chest", "shared": true, "owner": "party"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "potion", "to": "bag", "count": 2, "stack": "own"}, {"do": "item_open", "container": "chest", "verified": true, "ttl": 1000}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "potion", "to": "chest", "count": 2, "stack": "ours", "verified": true, "access": {"chest": 1}}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "ours", "verified": true, "access": {"chest": 1}}, "expect": "ok"},
+  {"out": {"value": 5}, "plan": {"do": "rule_read", "key": "health"}, "expect": "ok"},
+  {"out": {"value": 3}, "plan": {"do": "rule_read", "key": "mana"}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "own"}, "expect": "ok", "as": "alarm"},
+  {"out": {"value": 10}, "plan": {"do": "rule_read", "key": "health"}, "expect": "ok"},
+  {"out": {"value": 6}, "plan": {"do": "rule_read", "key": "mana"}, "expect": "ok"}
+ ]
+}

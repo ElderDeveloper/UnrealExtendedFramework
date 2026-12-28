@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 9, "owner": "alice"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy", "go"]}, "buy": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "@leader", "key": "gold", "amount": 5, "timeout": 5000}}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok", "at": 1000},
+    {"plan": {"do": "dialogue_confirm", "session": "s", "membership": "a", "step": 2, "offer": 2, "accept": true}, "expect": "choice_unavailable", "at": 6000},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "offer": 3, "ends_at": 0}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy", "go"]}, "buy": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "@leader", "key": "gold", "amount": 5, "timeout": 5000}, "declined": "sad"}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "sad": {"type": "end", "outcome": "sad"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "t", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 11000},
+    {"plan": {"do": "dialogue_view", "session": "t"}, "expect": "ok", "out": {"outcome": "sad"}},
+    {"plan": {"do": "dialogue_start", "session": "u", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy", "go"], "timeout": 1000, "late": "late"}, "buy": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "@leader", "key": "gold", "amount": 5, "timeout": 5000}}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "late": {"type": "end", "outcome": "late"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "u", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok", "at": 11999},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 12000},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 16999},
+    {"plan": {"do": "dialogue_view", "session": "u"}, "expect": "ok", "out": {"outcome": "late"}}
+  ]
+}

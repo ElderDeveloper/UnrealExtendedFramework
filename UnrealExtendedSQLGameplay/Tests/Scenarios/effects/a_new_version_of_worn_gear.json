@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0},"hp":{"kind":"pool","amount":100}}},{"do":"item_container_add","owner":"a","container":"gear","role":"gear"},{"do":"item_container_add","owner":"a","container":"bag"},{"do":"effect_define","effect":"haste","lifetime":"endless","stacking":{"by":"source"},"while_active":[{"attribute":"speed","amount":5}]},{"do":"item_define","item":"ring","gives":[{"effect":"haste","in":["gear"]}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"item_give","item":"ring","to":"gear","stack":"r1"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":5}},
+  {"at":0,"plan":{"do":"effect_define","effect":"haste","lifetime":"endless","stacking":{"by":"source"},"labels":["x"]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_migrate","effect":"haste"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
+  {"at":0,"plan":{"do":"item_move","stack":"r1","from":"gear","to":"bag"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
+  {"at":0,"plan":{"do":"item_move","stack":"r1","from":"bag","to":"gear"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
+  {"at":0,"plan":{"do":"rule_open","session":"b"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}}
+]}

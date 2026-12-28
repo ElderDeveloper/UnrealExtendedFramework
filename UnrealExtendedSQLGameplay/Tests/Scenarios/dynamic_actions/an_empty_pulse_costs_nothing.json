@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "turret", "revision": 0, "definition": {"targets": true, "target_empty": "skip", "pulses": 3, "interval": 100, "burst": {"reserve": [{"do": "rule_change", "key": "shells", "amount": -1}], "release": [{"do": "rule_change", "key": "shells", "amount": 1}]}, "cooldown": {"ms": 1000, "from": "pulse"}, "cues": {"flash": {"on": "pulse"}}, "root": {"id": "hit", "type": "action", "params": {"do": "rule_change", "key": "hurt", "owner": "$target", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "shells", "value": 5}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "turret", "activation": "a"}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "shells", "is": 2}, "expect": "true"},
+    {"plan": {"do": "dynamic_settle_pulse", "activation": "a", "ordinal": 1, "candidates": {}}, "expect": "ok", "out": {"phase": "active", "settled": 1}},
+    {"ask": {"ask": "rule_read", "key": "shells", "is": 3}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_cue", "is": 0}, "expect": "true"},
+    {"at": 100, "plan": {"do": "dynamic_settle_pulse", "activation": "a", "ordinal": 2, "candidates": {"wolf": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "shells", "is": 3}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "hurt", "is": 1, "owner": "wolf"}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_cue", "is": 1}, "expect": "true"},
+    {"at": 200, "plan": {"do": "dynamic_settle_pulse", "activation": "a", "ordinal": 3, "candidates": {}}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "shells", "is": 4}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_pulse_settled", "is": 2, "filter": {"targets": 0}}, "expect": "true"},
+    {"at": 1099, "plan": {"do": "dynamic_start", "action": "turret", "activation": "b"}, "expect": "on_cooldown"},
+    {"at": 1100, "plan": {"do": "dynamic_start", "action": "turret", "activation": "b"}, "expect": "ok"}
+  ]
+}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":2},{"do":"director_start","source":"gate"}]},"expect":"ok"},
+  {"plan":{"do":"director_reserve_group","source":"gate","revision":1,"group":"crew","members":[{"entry":"pet","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"optional":true},{"entry":"boss","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1}},{"entry":"cook","subject":"guard","sites":{"s3":{"safe":true}},"costs":{"room":1},"optional":true},{"entry":"bard","subject":"guard","sites":{"s4":{"safe":true}},"costs":{"room":1},"optional":true}]},"expect":"ok","out":{"members":{"boss":"s2","pet":"s1"},"left_out":{"cook":"capacity_exceeded","bard":"capacity_exceeded"}}},
+  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":2}},
+  {"plan":{"do":"director_reserve_group","source":"gate","revision":1,"group":"more","members":[{"entry":"x","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"optional":true}]},"expect":"group_too_small"},
+  {"at":1,"plan":{"do":"director_set_capacity","bucket":"room","capacity":9},"expect":"ok"},
+  {"plan":{"do":"director_reserve_group","source":"gate","revision":1,"group":"more","members":[{"entry":"x","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"optional":true},{"entry":"y","subject":"guard","sites":{"s5":{"safe":true}},"costs":{"room":1},"optional":true}],"minimum":2},"expect":"group_too_small"},
+  {"plan":{"do":"director_reserve_group","source":"gate","revision":1,"group":"more","members":[{"entry":"x","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"optional":true},{"entry":"y","subject":"guard","sites":{"s5":{"safe":true}},"costs":{"room":1},"optional":true}],"minimum":1},"expect":"ok","out":{"members":{"y":"s5"},"left_out":{"x":"no_safe_destination"}}}
+]}

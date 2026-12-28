@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "twice", "event": "bell", "revision": 0, "holder": "scope", "count": 2, "within": 15000, "actions": [{"do": "rule_change", "owner": "box", "key": "twice", "amount": 1}]}, "expect": "ok"},
+    {"at": 0, "plan": {"do": "rule_schedule", "job": "clock", "due": 1000, "actions": [{"do": "rule_emit", "event": "bell"}]}, "expect": "ok"},
+    {"as": "ada", "at": 20000, "do": [{"do": "rule_emit", "event": "bell"}], "expect": "ok"},
+    {"as": "alarm", "at": 20000, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 20000, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "twice", "is": 0}, "expect": "true"}
+  ]
+}

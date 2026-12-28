@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"health":{"kind":"pool","amount":100,"maximum":100},"armor":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"ar","lifetime":"endless","alters":[{"attribute":"health","plus":{"attribute":"armor","times":-1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"d1","seconds":5,"period":1,"on_tick":[{"attribute":"health","amount":-10},{"attribute":"armor","amount":4},{"attribute":"health","amount":-10}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"d2","seconds":5,"period":1,"on_tick":[{"attribute":"health","amount":-10}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":78}}
+]}

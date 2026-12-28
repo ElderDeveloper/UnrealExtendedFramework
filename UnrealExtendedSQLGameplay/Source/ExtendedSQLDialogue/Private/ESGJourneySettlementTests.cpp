@@ -279,7 +279,8 @@ static bool Play(FAutomationTestBase& Test, const FContract& C, bool Cut, FRow& 
 	const auto Waiting=P.Send(TEXT("waiting"),10,C.Bind(TEXT(R"({"do":"dialogue_start","session":"contract","membership":"a",
 		"members":[{"player":"bo","membership":"b"}],"seed":812,"provider":"journey_offer","provider_version":1,
 		"generated":true,"generator_inputs":{"lot":"batch","buyer":"@buyer"}})")));
-	FRandomStream ExpectedDraw(812);
+	// An authored seed is mixed once, so that neighbouring seeds give unrelated draws.
+	FRandomStream ExpectedDraw(static_cast<int32>(World::Draw(TEXT("dialogue|812"),MAX_int32)));
 	const FString Words=ExpectedDraw.RandHelper(2)==0 ? TEXT("queue_one") : TEXT("queue_two");
 	if (!Test.TestTrue(TEXT("Buyer waiting"),Str(*Waiting,TEXT("phase"))==TEXT("waiting") && Int(*Waiting,TEXT("offer"))==1 &&
 		Str(*Waiting,TEXT("text"))==Words)) return false;
@@ -306,7 +307,7 @@ static bool Play(FAutomationTestBase& Test, const FContract& C, bool Cut, FRow& 
 		if (!Handle.IsValid()) return false;
 	}
 	const auto Restored=P.Send(TEXT("resume_queue"),32,TEXT(R"({"do":"dialogue_restore","session":"contract","step":2,"offer":1,"service_revision":0})"));
-	if (!Test.TestTrue(TEXT("No extra draw on resume"),Str(*Restored,TEXT("phase"))==TEXT("waiting") && Calls==1)) return false;
+	if (!Test.TestTrue(TEXT("No extra draw on resume"),Str(*Restored,TEXT("phase"))==TEXT("waiting") && Calls==ESG::Tests::Calls(1))) return false;
 	const auto Ticket=P.Send(TEXT("order"),40,TakeOrder);
 	if (!Test.TestTrue(TEXT("Order awaiting settlement"),Str(*Ticket,TEXT("phase"))==TEXT("service") && Int(*Ticket,TEXT("service_revision"))==1)) return false;
 	P.Send(TEXT("handoff"),45,TEXT(R"({"do":"dialogue_transfer","session":"contract","step":3,"offer":1,"service_revision":1,"membership":"a","to":"bo"})"));
@@ -406,7 +407,7 @@ static bool Play(FAutomationTestBase& Test, const FContract& C, bool Cut, FRow& 
 		{"ask":"item_count","from":"shelf","item":"@item","provenance":"crafted","is":0}
 	]},"do":"item_count","from":"delivery","stack":"batch","item":"@item","provenance":"crafted",
 	"traits":{"crafter":"alice","lot":"batch"}})")));
-	if (!Test.TestTrue(TEXT("Exact delivery"),Int(*Final,TEXT("count"))==1 && Calls==1)) return false;
+	if (!Test.TestTrue(TEXT("Exact delivery"),Int(*Final,TEXT("count"))==1 && Calls==ESG::Tests::Calls(1))) return false;
 	Facts.SetNumberField(TEXT("delivered"),Int(*Final,TEXT("count")));
 	Facts.SetNumberField(TEXT("vouchers"),3);
 	Facts.SetNumberField(TEXT("buyer_funds"),0);

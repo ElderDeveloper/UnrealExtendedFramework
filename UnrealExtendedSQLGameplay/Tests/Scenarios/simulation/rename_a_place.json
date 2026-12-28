@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "simulation_resource", "resource": "yard", "capacity": 1}, {"do": "simulation_ticket", "ticket": "a", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 500}, {"do": "simulation_ticket", "ticket": "b", "holder": "bob", "costs": {"gate": 1}, "wait": 500, "ttl": 100}, {"do": "simulation_advance"}, {"do": "simulation_travel", "agent": "ann", "ticket": "a", "route_revision": 1, "duration": 50, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 50, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true}, {"do": "rule_trigger", "trigger": "close", "event": "night", "revision": 0, "holder": "scope", "actions": [{"do": "simulation_resource", "resource": "gate", "capacity": 0}]}]}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "simulation_rename", "kind": "resource", "from": "gate", "to": "yard"}, "expect": "name_taken"},
+    {"plan": {"do": "simulation_rename", "kind": "resource", "from": "gate", "to": "north_gate"}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "gate"}, "expect": "unknown_handle"},
+    {"plan": {"do": "simulation_capacity", "resource": "north_gate"}, "expect": "ok", "out": {"used": 1, "waiting": 1}},
+    {"at": 50, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "a"}, "expect": "ok", "out": {"state": "occupied", "costs": {"north_gate": 1}}},
+    {"at": 60, "plan": {"do": "simulation_lease", "ticket": "a", "action": "release", "fence": 1, "holder": "ann"}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "b"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"at": 70, "plan": {"do": "rule_emit", "event": "night"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "north_gate"}, "expect": "ok", "out": {"capacity": 0}},
+    {"at": 80, "plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1}, "expect": "ok"}
+  ]
+}

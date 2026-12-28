@@ -1,0 +1,11 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"secret","lifetime":"endless","labels":["marked"],"seen_by":"server","shows":[{"cue":"glow","lasts":true}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"secret"},"expect":"ok"},
+  {"at":0,"ask":{"ask":"effect_stacks","owner":"a","effect":"secret","at_least":1},"expect":"unknown","visible":[{"ask":"effect_stacks","owner":"a","effect":"secret","at_least":1}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_labels","owner":"a","label":"marked"},"expect":"unknown","visible":[{"ask":"effect_labels","owner":"a","label":"marked"}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_stacks","owner":"a","effect":"secret","at_least":1},"expect":"unknown","visible":[],"as":"eve"},
+  {"at":0,"plan":{"do":"effect_cues","owner":"a","generation":1},"expect":"ok","out":{"count":0},"as":"a"},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","lifetime":"endless","seen_by":"nobody"},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","lifetime":"endless","seen_by":5},"expect":"*"}
+]}

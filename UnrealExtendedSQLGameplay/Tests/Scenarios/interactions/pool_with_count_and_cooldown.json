@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "pond", "state": "ready", "verbs": {"fish": {"state": "ready", "parallel": true, "limits": [{"pool": "fishing", "count": 2}, {"pool": "fishing", "cooldown": 10}], "actions": [{"do": "rule_change", "key": "fish", "amount": 1}]}}, "capacity": 4}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "c0", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fish"}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_input", "activation": "c1", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fish"}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "interaction_input", "activation": "c2", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fish"}, "expect": "*"},
+    {"at": 30, "plan": {"do": "interaction_input", "activation": "c3", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fish"}, "expect": "*"},
+    {"plan": {"do": "rule_read", "key": "fish"}, "expect": "ok", "out": {"value": 2}}
+  ]
+}

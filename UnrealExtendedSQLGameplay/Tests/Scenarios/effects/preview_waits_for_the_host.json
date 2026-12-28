@@ -1,0 +1,5 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"strike","calculates":[{"name":"hit","call":"strike_value","version":1,"outputs":{"damage":"number"}}],"on_tick":[{"attribute":"hp","amount":{"call":"hit","out":"damage"}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"strike"},"attributes":["hp"]},"expect":"ok","out":{"value":false,"status":"unavailable","unknown":["hit"]}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"strike"},"expect":"missing_calculation"}
+]}

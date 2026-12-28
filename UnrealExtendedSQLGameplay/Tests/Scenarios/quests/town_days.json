@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_calendar", "clock": "town", "to": 0, "revision": 0, "period": 10}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "gear", "quest_id": "gear", "steps": [{"quest_step_id": "sell", "event": "sale", "target": 2}], "clock": "town", "first_invalid_day": 2, "repeats": "after_failure"}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "rule_emit", "event": "sale"}, "expect": "ok"},
+    {"at": 6, "plan": {"do": "rule_calendar", "clock": "town", "to": 19, "revision": 1}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "quest_advance", "run": "gear"}, "expect": "ok", "out": {"status": "active"}},
+    {"at": 1001, "plan": {"do": "rule_calendar", "clock": "town", "to": 25, "revision": 2}, "expect": "ok"},
+    {"at": 1002, "plan": {"do": "rule_emit", "event": "sale"}, "expect": "ok"},
+    {"at": 1003, "plan": {"do": "quest_advance", "run": "gear"}, "expect": "ok", "out": {"status": "failed", "reason": "deadline", "steps": {"sell": {"count": 1}}}},
+    {"plan": {"do": "quest_start", "run": "late", "quest_id": "late", "steps": [{"quest_step_id": "x", "event": "go"}], "clock": "town", "first_invalid_day": 2}, "expect": "deadline_passed"},
+    {"plan": {"do": "quest_start", "run": "d1", "quest_id": "daily", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "once_per": {"clock": "town"}}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "d1"}, "expect": "ok"},
+    {"at": 9000, "plan": {"do": "quest_start", "run": "d2", "quest_id": "daily", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "once_per": {"clock": "town"}}, "expect": "quest_cooldown"},
+    {"at": 9001, "plan": {"do": "rule_calendar", "clock": "town", "to": 30, "revision": 3}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "d2", "quest_id": "daily", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "once_per": {"clock": "town"}}, "expect": "ok"}
+  ]
+}

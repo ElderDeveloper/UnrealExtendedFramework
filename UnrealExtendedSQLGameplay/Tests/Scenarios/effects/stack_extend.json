@@ -1,0 +1,19 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":1000,"maximum":1000},"speed":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"x","seconds":4,"stacking":{"again":"extend","extend_to":6},"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"x"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_apply","owner":"a","effect":"x"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"remaining":6000}},
+  {"at":1500,"plan":{"do":"effect_apply","owner":"a","effect":"x"},"expect":"ok"},
+  {"at":1500,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"remaining":6000}},
+  {"at":6000,"plan":{"do":"effect_apply","owner":"a","effect":"x"},"expect":"ok"},
+  {"at":6000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"remaining":5500}},
+  {"at":6000,"plan":{"do":"effect_define","effect":"bad","seconds":4,"stacking":{"again":"extend"}},"expect":"*"},
+  {"at":6000,"plan":{"do":"effect_define","effect":"bad","seconds":4,"stacking":{"again":"extend","extend_to":3}},"expect":"*"},
+  {"at":6000,"plan":{"do":"effect_define","effect":"bad","lifetime":"endless","stacking":{"again":"extend","extend_to":3}},"expect":"*"},
+  {"at":6000,"plan":{"do":"effect_define","effect":"fine","seconds":4,"stacking":{"again":"extend","extend_to":4}},"expect":"ok"},
+  {"at":6000,"plan":{"do":"effect_define","effect":"kp","seconds":4,"stacking":{"again":"keep"}},"expect":"ok"},
+  {"at":6000,"plan":{"do":"effect_apply","owner":"a","effect":"kp"},"expect":"ok"},
+  {"at":8000,"plan":{"do":"effect_apply","owner":"a","effect":"kp"},"expect":"ok"},
+  {"at":8000,"plan":{"do":"effect_find","owner":"a","effect":"kp"},"expect":"ok","out":{"remaining":2000,"count":1}}
+]}

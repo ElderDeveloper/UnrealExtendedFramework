@@ -122,6 +122,6 @@ bool UESGWorldFacts::UnbindGameplayFact(UObject* WorldContextObject, const FStri
 
 void RegisterESGWorldFacts()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_world"), &ESG::Facts::World);
-	FESGContext::Register(TEXT("rules"), TEXT("rule_now"), &ESG::Facts::Now);
+	FESGContext::Register(TEXT("rules"), TEXT("rule_world"), &ESG::Facts::World, TEXT("live name:id version:count target:id > value:number?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_now"), &ESG::Facts::Now, TEXT("live > value:int"));
 }

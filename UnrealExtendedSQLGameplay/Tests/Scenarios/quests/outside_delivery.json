@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r1", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rewards": [{"reward_id": "mail", "actions": [{"do": "rule_enqueue", "delivery": "$claim", "payload": {"skin": "gold"}}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r1"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "r1", "reward_id": "mail"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_dispatch", "delivery": "claim_d191f10f6cd7ef87"}, "expect": "ok", "out": {"status": "sending", "attempt": 1}},
+    {"plan": {"do": "rule_ambiguous", "delivery": "claim_d191f10f6cd7ef87", "attempt": 1}, "expect": "ok", "out": {"status": "unresolved"}},
+    {"plan": {"do": "rule_dispatch", "delivery": "claim_d191f10f6cd7ef87"}, "expect": "reconcile_first"},
+    {"plan": {"do": "quest_claim", "run": "r1", "reward_id": "mail"}, "expect": "claim_unavailable", "no_peek": true},
+    {"plan": {"do": "rule_reconcile", "delivery": "claim_d191f10f6cd7ef87", "attempt": 1, "delivered": true, "evidence": "store_77"}, "expect": "ok", "out": {"status": "sent"}},
+    {"plan": {"do": "quest_rewards", "run": "r1"}, "expect": "ok", "out": {"count": 0, "claims": {"mail": true}}},
+    {"plan": {"do": "quest_start", "run": "r2", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rewards": [{"reward_id": "mail", "actions": [{"do": "rule_enqueue", "delivery": "$claim", "payload": {"skin": "gold"}}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r2"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "r2", "reward_id": "mail"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_delivery", "delivery": "claim_d191f10f6cd7ef87"}, "expect": "ok", "out": {"status": "sent"}}
+  ]
+}

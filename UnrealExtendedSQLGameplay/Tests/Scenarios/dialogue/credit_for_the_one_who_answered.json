@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "hello", "decides": "anyone", "options": ["a"]}, "a": {"type": "option", "button": "nice_to_meet_you", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "smile", "amount": 1}], "next": "x"}, "x": {"type": "end", "outcome": "met_keeper", "complete": true}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "session_closed"},
+    {"plan": {"do": "rule_count", "event": "dialogue_completed", "filter": {"actor": "bo"}}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_count", "event": "dialogue_option_selected", "filter": {"actor": "bo"}}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_read", "key": "smile", "owner": "bo"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "met_keeper", "event": "completed"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "key": "met_keeper", "event": "completed"}, "expect": "ok", "out": {"count": 0}}
+  ]
+}

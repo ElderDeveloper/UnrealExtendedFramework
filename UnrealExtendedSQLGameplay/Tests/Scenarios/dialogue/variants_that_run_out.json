@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["one", "two"], "picks": "sequence", "after": "stop", "next": "l", "fallback": "nothing_new"}}}, "expect": "ok", "out": {"text": "one"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"text": "two"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 2}, "expect": "ok", "out": {"text": "nothing_new"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 3}, "expect": "ok", "out": {"text": "nothing_new"}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["one", "two"], "picks": "sequence", "after": "stop", "next": "l"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "b", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "b", "step": 3, "offer": 2}, "expect": "ok", "out": {"text": "two"}}
+  ]
+}

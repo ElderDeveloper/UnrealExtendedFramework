@@ -1,0 +1,7 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 1000}}, "audience": {"alice": "clerk"}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_offer": "offer_0000000000000000", "hold_offer": "offer_3a98_4d52ddf3e6527d68", "tap": "price", "hold": "take"}, "expect": "stale_offer"}
+  ]
+}

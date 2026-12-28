@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},{"do":"effect_define","effect":"hexblade","seconds":{"level":2},"period":1,"needs":{"chance":0.5},"on_tick":[{"attribute":"hp","amount":-3},{"attribute":"hp","amount":{"given":"power","times":-1}},{"attribute":"hp","amount":{"random":[1,2]}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"hexblade","level":3},"attributes":["hp"]},"expect":"ok","out":{"value":true,"duration_ms":6000,"period_ms":1000,"chance":0.5,"stack":"first","unknown":["power","random"],"limits":{"hp":{"before":100,"limit":100}}}},
+  {"at":0,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}},
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"strike","on_tick":[{"attribute":"hp","amount":-25},{"attribute":"hp","amount":-90,"not_below":10}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"strike"},"attributes":["hp"]},"expect":"ok","out":{"value":true,"values":{"hp":10},"stack":"none"}},
+  {"at":0,"plan":{"do":"effect_try","plan":{"do":"effect_apply","owner":"a","effect":"strike"},"attributes":["hp"]},"expect":"ok","out":{"values":{"hp":10}}},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"nothing"}},"expect":"ok","out":{"value":false,"status":"unknown_effect"}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":100}}
+]}

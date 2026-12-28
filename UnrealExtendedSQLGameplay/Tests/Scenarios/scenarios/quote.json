@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "quote": 1, "admission": [{"do": "rule_change", "key": "fee", "amount": -5}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "quote": 1}, {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 2, "quote": 1}, {"do": "rule_fact", "key": "fee", "value": 3}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_requote", "run": "run", "roster": 2, "quote": 1, "admission": [{"do": "rule_change", "key": "fee", "amount": -3}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_requote", "run": "run", "roster": 2, "quote": 1}, "expect": "stale_quote"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 2, "quote": 1}, "expect": "stale_quote"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 2, "quote": 2}, "expect": "not_ready"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 2, "quote": 1}, "expect": "stale_quote"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 2, "quote": 2}, "expect": "ok"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 2, "quote": 2}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "fee"}, "expect": "ok", "out": {"value": 0}},
+    {"as": "host", "plan": {"do": "scenario_requote", "run": "run", "roster": 2, "quote": 2}, "expect": "stale_quote"}
+  ]
+}

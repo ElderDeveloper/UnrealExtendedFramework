@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":10},{"do":"progression_open","track":"talents","nodes":{"a":{"entry":true,"price":10}}},{"do":"progression_buy","track":"talents","revision":0,"path":["a"],"total":10,"expires":9000000000000}]},"expect":"ok"},
+  {"plan":{"do":"progression_open","track":"talents","of":"alice","nodes":{"a":{"entry":true,"price":10}}},"expect":"invalid_track","as":"host"},
+  {"ask":{"ask":"progression_rank","track":"talents","node":"a","is":1},"expect":"true"}
+]}

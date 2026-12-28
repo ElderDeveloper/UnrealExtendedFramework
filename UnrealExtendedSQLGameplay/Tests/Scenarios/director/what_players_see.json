@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"raid","marker":"tent","warning":10},{"do":"director_start","source":"secret","visible":"host"}]},"expect":"ok"},
+  {"as":"ada","plan":{"do":"director_view","source":"raid"},"expect":"not_visible","guest":true},
+  {"plan":{"do":"director_publish","source":"raid","visibility":0,"viewers":{"ada":"participant","bo":"spectator"}},"expect":"ok","out":{"visibility":1}},
+  {"plan":{"do":"director_publish","source":"raid","visibility":0,"viewers":{}},"expect":"stale_view"},
+  {"at":1,"plan":{"do":"director_trigger","source":"raid","occurrence":"a"},"expect":"ok"},
+  {"as":"ada","plan":{"do":"director_view","source":"raid","visibility":1},"expect":"ok","out":{"live":0,"marker":"tent","due":11,"value":"open"},"guest":true},
+  {"as":"ada","plan":{"do":"director_encounters"},"expect":"ok","out":{"encounters":{"raid":{"role":"participant","due":11}}},"guest":true},
+  {"as":"bo","plan":{"do":"director_encounters"},"expect":"ok","out":{"encounters":{"raid":{"role":"spectator","live":0}}},"guest":true},
+  {"as":"zoe","plan":{"do":"director_encounters"},"expect":"ok","out":{"encounters":{}},"guest":true},
+  {"as":"zoe","plan":{"do":"director_read","source":"raid"},"expect":"not_visible","guest":true},
+  {"as":"ada","plan":{"do":"director_ready","source":"secret"},"expect":"private","guest":true},
+  {"at":2,"plan":{"do":"director_stop","source":"raid","revision":1},"expect":"ok"},
+  {"as":"ada","plan":{"do":"director_encounters"},"expect":"ok","out":{"encounters":{}},"guest":true}
+]}

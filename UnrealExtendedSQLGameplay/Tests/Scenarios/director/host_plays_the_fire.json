@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":4},{"do":"director_start","source":"fair","warning":5,"marker":"tent"}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_trigger","source":"fair","occurrence":"a","payload":{"weather":"rain"}},"expect":"ok"},
+  {"at":5,"plan":{"do":"director_reserve","source":"fair","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"fire":"fire_1"},"expect":"not_due"},
+  {"at":6,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1,"next":-1}},
+  {"plan":{"do":"director_warnings","due":true},"expect":"ok","out":{"warnings":{"fair/fire_1":{"due":6,"told":true,"runs":false}}}},
+  {"plan":{"do":"director_reserve","source":"fair","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"fire":"fire_1"},"expect":"ok","out":{"cause":"a","warning":{"context":{"payload":{"weather":"rain"}}}}},
+  {"plan":{"do":"director_pending"},"expect":"ok","out":{"count":1,"entries":{"a":{"payload":{"weather":"rain"},"fire":"fire_1","destination":"s1"}}}},
+  {"plan":{"do":"director_reserve","source":"fair","revision":1,"entry":"b","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1},"fire":"fire_1"},"expect":"not_due"}
+]}

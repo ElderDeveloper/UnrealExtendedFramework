@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "shop", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["gift", "bye", "joke"]}, "gift": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "listener"}, "bye": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "m"}, "x": {"type": "end"}, "joke": {"type": "option", "button": "joke", "next": "m", "cap": 1}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "shop"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "gift"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 5, "offer": 2, "edge": "joke"}, "expect": "ok", "out": {"options": [{"edge": "bye"}]}},
+    {"plan": {"do": "dialogue_times", "dialogue": "shop", "node": "gift", "event": "answered"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "shop", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["present", "bye", "pun"]}, "present": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "listener"}, "bye": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "m"}, "x": {"type": "end"}, "pun": {"type": "option", "button": "joke", "next": "m", "cap": 1}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 7, "service_revision": 0, "graph_version": 2, "node_map": {"gift": "present", "joke": "pun"}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"graph_version": 2, "options": [{"edge": "bye"}]}},
+    {"plan": {"do": "dialogue_times", "dialogue": "shop", "node": "present", "event": "answered"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "shop"}, "expect": "ok", "out": {"options": [{"edge": "bye"}, {"edge": "pun"}]}}
+  ]
+}

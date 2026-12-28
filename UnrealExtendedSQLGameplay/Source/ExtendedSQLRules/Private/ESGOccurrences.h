@@ -13,6 +13,6 @@ namespace ESG
 
 		void Include(FESQLStatement& Query);
 		bool Capture(FESQLResult& Read);
-		bool Append(const FString& Scope, FESQLCommand& Batch, const FESQLLimits& Limits) const;
+		bool Append(const FString& Scope, int64 Revision, FESQLCommand& Batch, const FESQLLimits& Limits) const;
 	};
 }

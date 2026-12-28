@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "slow", "revision": 0, "definition": {"warmup": 400, "root": {"id": "s", "type": "action", "params": {"do": "rule_change", "key": "slow", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "beam", "revision": 0, "definition": {"input": {"conflict": "queue", "buffer_ms": 900, "hold": true}, "root": {"id": "b", "type": "action", "params": {"do": "rule_change", "key": "beam", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "jab", "revision": 0, "definition": {"input": {"conflict": "queue", "buffer_ms": 900}, "root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "jab", "amount": 1}}}}, "expect": "ok"},
+    {"at": 0, "plan": {"do": "dynamic_start", "action": "slow", "activation": "a", "sequence": 1, "input_slot": "fire", "input_generation": 1}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "beam", "activation": "b", "sequence": 2, "held_until": 5000, "input_slot": "fire", "input_generation": 1}, "expect": "ok", "out": {"outcome": "queued"}},
+    {"at": 200, "plan": {"do": "dynamic_release", "slot": "fire", "input_generation": 1, "sequence": 3}, "expect": "ok", "out": {"activation": "b", "outcome": "dropped"}},
+    {"at": 400, "plan": {"do": "dynamic_settle_pulse", "activation": "a", "ordinal": 1, "input_generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "b"}, "expect": "activation_unavailable"},
+    {"at": 500, "plan": {"do": "dynamic_start", "action": "slow", "activation": "c", "sequence": 4, "input_slot": "fire", "input_generation": 1}, "expect": "ok"},
+    {"at": 600, "plan": {"do": "dynamic_start", "action": "jab", "activation": "d", "sequence": 5, "held_until": 5000, "input_slot": "fire", "input_generation": 1}, "expect": "ok"},
+    {"at": 700, "plan": {"do": "dynamic_release", "slot": "fire", "input_generation": 1, "sequence": 6}, "expect": "ok", "out": {"outcome": "queued"}},
+    {"at": 900, "plan": {"do": "dynamic_settle_pulse", "activation": "c", "ordinal": 1, "input_generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "d"}, "expect": "ok", "out": {"phase": "active"}}
+  ]
+}

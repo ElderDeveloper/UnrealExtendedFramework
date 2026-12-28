@@ -1,0 +1,8 @@
+{"about":"A step that only the host may do is refused when the plan of a guest puts it aside, not when it is due.","steps":[
+  {"plan":{"do":"loot_source","source":"vault","players":["alice"]},"expect":"ok"},
+  {"plan":{"do":"rule_schedule","job":"refill","due":50,"actions":[{"do":"loot_restock","source":"vault","generation":1,"revision":1}]},"expect":"host_only","guest":true},
+  {"plan":{"do":"rule_schedule","job":"refill","due":50,"actions":[{"do":"loot_restock","source":"vault","generation":1,"revision":1}]},"expect":"ok"},
+  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"source":"vault","generation":1,"seed":42},"expect":"denied"},
+  {"plan":{"do":"loot_roll","roll":"a","entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"source":"vault","generation":2,"seed":42},"expect":"ok"}
+]}

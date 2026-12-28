@@ -271,24 +271,42 @@ bool FESGItemGrantPolicySQL::RunTest(const FString&)
 		{"stack":"beta","from":"pack","to":"jewelry","slot_name":"left"}]})"));
 	TestEqual(TEXT("Restored pair"),DB.Send(TEXT("restored_pair"),List).Output,Projection.Output);
 	const auto Unequip=TEXT(R"({"do":"item_move","stack":"alpha","from":"jewelry","to":"pack"})");
+	const auto Bonus=[&](const TCHAR* Key) { return Int(*Parse(DB.Send(Key,Speed).Output),TEXT("amount")); };
+	const auto Problems=[&](const TCHAR* Key) { return Arr(*Parse(DB.Send(Key,Repair).Output),TEXT("problems")); };
 	// Simulate a save whose catalog predates the publication rule.
-	if (!ReopenWith(DB,{TEXT("UPDATE rule_record SET body=json_remove(body,'$.v.stacking.numbers') ")
-		TEXT("WHERE module='effects' AND scope='test_world' AND family='catalog' AND entity='light'")})) return false;
+	const TArray<FString> OldCatalog={TEXT("UPDATE rule_record SET body=json_remove(body,'$.v.stacking.numbers') ")
+		TEXT("WHERE module='effects' AND scope='test_world' AND family='catalog' AND entity='light'")};
+	if (!ReopenWith(DB,OldCatalog)) return false;
 	DB.Send(TEXT("legacy"),Unequip,0,TEXT("incompatible_grant"));
-	TestEqual(TEXT("Rejected transfer leaves both bonuses"),Int(*Parse(DB.Send(TEXT("both"),Speed).Output),TEXT("amount")),int64(120));
+	TestEqual(TEXT("Rejected transfer leaves both bonuses"),Bonus(TEXT("both")),int64(120));
+	// The definition that the project publishes now decides, also for rings that were put on before.
 	DB.Send(TEXT("restore"),Valid);
 	DB.Send(TEXT("unequip"),Unequip);
 	if (!DB.Reopen()) return false;
-	TestEqual(TEXT("Removing one leaves the other"),Int(*Parse(DB.Send(TEXT("after"),Speed).Output),TEXT("amount")),int64(110));
+	TestEqual(TEXT("Removing one leaves the other"),Bonus(TEXT("after")),int64(110));
 	const auto Last=Parse(DB.Send(TEXT("one"),List).Output);
 	TestTrue(TEXT("The surviving ring kept its source"),Arr(*Last,TEXT("grants")).Num()==1 &&
 		Str(*Arr(*Last,TEXT("grants"))[0]->AsObject(),TEXT("source"))==TEXT("beta"));
-	if (!ReopenWith(DB,{TEXT("UPDATE rule_record SET body=json_remove(body,'$.v.program.stacking.numbers') ")
+
+	// A row of a former release carries its own definition. This one let two items share an effect.
+	if (!ReopenWith(DB,{TEXT("UPDATE rule_record SET body=json_set(body,'$.v.program',json('{\"effect\":\"light\",\"lifetime\":\"endless\",\"stacking\":{\"max\":2},\"while_active\":[{\"attribute\":\"speed\",\"amount\":10}]}')) ")
 		TEXT("WHERE module='effects' AND scope='test_world' AND family='live' AND json_extract(body,'$.v.source')='beta'")})) return false;
-	DB.Send(TEXT("bad_pin"),Repair,0,TEXT("incompatible_grant"));
-	if (!ReopenWith(DB,{TEXT("UPDATE rule_record SET body=json_set(body,'$.v.program.stacking.numbers','each') ")
-		TEXT("WHERE module='effects' AND scope='test_world' AND family='live' AND json_extract(body,'$.v.source')='beta'")})) return false;
-	DB.Send(TEXT("recovered"),Repair);
+	const auto TakeOff=TEXT(R"({"do":"item_move","stack":"beta","from":"jewelry","to":"pack"})");
+	DB.Send(TEXT("stuck"),TakeOff,0,TEXT("incompatible_grant"));
+	TestTrue(TEXT("The repair brings it to the present definition"),Problems(TEXT("follow")).IsEmpty());
+	TestEqual(TEXT("Without a gap"),Bonus(TEXT("followed")),int64(110));
+	DB.Send(TEXT("off"),TakeOff);
+	TestEqual(TEXT("Now it comes off"),Bonus(TEXT("bare")),int64(100));
+	DB.Send(TEXT("on"),TEXT(R"({"do":"item_move","stack":"beta","from":"pack","to":"jewelry","slot_name":"left"})"));
+
+	// Without a fit definition the stack is named. It neither changes nor stops the others.
+	if (!ReopenWith(DB,OldCatalog)) return false;
+	const auto Damaged=Problems(TEXT("bad_catalog"));
+	TestTrue(TEXT("The damaged grant is reported"),Damaged.Num()==1 && Str(*Damaged[0]->AsObject(),TEXT("stack"))==TEXT("beta") &&
+		Str(*Damaged[0]->AsObject(),TEXT("reason"))==TEXT("incompatible_grant"));
+	TestEqual(TEXT("And still gives its bonus"),Bonus(TEXT("damaged")),int64(110));
+	DB.Send(TEXT("restore_again"),Valid);
+	TestTrue(TEXT("It recovers with its definition"),Problems(TEXT("recovered")).IsEmpty());
 	FESGRequest Viewer;
 	Viewer.Scope=TEXT("test_world");
 	Viewer.Issuer=TEXT("alice");

@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "press", "revision": 0, "definition": {"scope": "object", "root": {"id": "c", "type": "periodic", "params": {"frequency": 3}, "children": [{"id": "rare", "type": "action", "params": {"do": "rule_change", "key": "rare", "amount": 1}}, {"id": "plain", "type": "action", "params": {"do": "rule_change", "key": "plain", "amount": 1}}]}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_scope_bind", "scope": "object", "holder": "lathe", "scope_generation": 0, "owner": "alice", "transfer": "rebind"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "press", "activation": "a", "immediate": true, "holder": "lathe", "scope_generation": 1}, "expect": "ok"},
+    {"plan": {"do": "rule_usage"}, "expect": "ok", "out": {"families": {"dynamic_actions/memory": 1}}},
+    {"plan": {"do": "dynamic_transfer_scope", "scope": "object", "holder": "lathe", "scope_generation": 1, "owner": "bob"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_forget", "owner": "alice"}, "expect": "ok"},
+    {"ask": {"ask": "rule_usage", "field": "families.dynamic_actions/memory", "at_least": 1}, "expect": "unknown"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "ticket", "value": 1}, {"do": "scenario_create", "run": "run", "seats": 2, "compensation": [{"do": "rule_change", "key": "posted", "amount": 1}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1, "owner": "alice"}], "release": [{"do": "rule_change", "key": "ticket", "amount": 1, "owner": "alice"}]}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 2, "abort": true}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"plan": {"do": "rule_read", "key": "ticket"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

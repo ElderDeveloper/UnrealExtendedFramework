@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_register_event", "type": "delivery", "version": 1, "producer": "rules", "unit": "pieces", "subject_kind": "item", "credit": "actor", "fields": {}}, {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "first", "ordinal": 0, "quantity": 4, "delta": 4, "subject": "bar", "payload": {}}, {"do": "rule_schedule", "job": "later", "due": 10, "actions": [{"do": "rule_emit", "event": "used", "item": "bar"}, {"do": "rule_emit", "event": "list", "items": ["bar", "ore"], "by_name": {"bar": 1}}]}, {"do": "rule_trigger", "trigger": "seen", "event": "used", "revision": 0, "filter": {"item": "bar"}, "actions": [{"do": "rule_change", "key": "seen", "amount": 1}]}, {"do": "rule_trigger", "trigger": "sold", "event": "rule_noted", "revision": 0, "repeat": "always", "filter": {"type": "delivery", "subject": "bar"}, "actions": [{"do": "rule_change", "key": "sold", "amount": 1}]}, {"do": "rule_trigger", "trigger": "early", "event": "kept", "revision": 0, "filter": {"item": "bar"}, "actions": [{"do": "rule_change", "key": "early", "amount": 1}]}, {"do": "rule_emit", "event": "kept", "item": "bar"}]}, "expect": "ok", "at": 0},
+    {"guest": true, "plan": {"do": "rule_rename", "kind": "item", "from": "bar", "to": "ingot"}, "expect": "host_only"},
+    {"plan": {"do": "rule_rename", "kind": "item", "from": "bar", "to": "bar"}, "expect": "invalid_rename"},
+    {"plan": {"do": "rule_rename", "kind": "item", "from": "bar", "to": "ingot"}, "expect": "ok", "out": {"count": 7}},
+    {"plan": {"do": "rule_rename", "kind": "item", "from": "bar", "to": "ingot"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 10, "plan": {"do": "rule_wake", "limit": 8}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "used", "filter": {"item": "ingot"}, "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "list", "filter": {"items": ["ingot", "ore"], "by_name": {"bar": 1}}, "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "seen", "is": 1}, "expect": "true"},
+    {"plan": {"do": "rule_total", "type": "delivery", "version": 1, "unit": "pieces", "select": "one", "subject": "ingot", "measure": "quantity"}, "expect": "ok", "out": {"value": 4}},
+    {"plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "second", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "ingot", "payload": {}}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "sold", "is": 1}, "expect": "true"},
+    {"plan": {"do": "rule_total", "type": "delivery", "version": 1, "unit": "pieces", "select": "one", "subject": "ingot", "measure": "quantity"}, "expect": "ok", "out": {"value": 5}},
+    {"ask": {"ask": "rule_read", "key": "early", "is": 1}, "expect": "true"}
+  ]
+}

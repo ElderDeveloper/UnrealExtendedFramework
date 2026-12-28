@@ -1,0 +1,23 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "ticket", "value": 1, "owner": "alice"}, {"do": "rule_fact", "key": "ticket", "value": 1, "owner": "bob"}, {"do": "rule_fact", "key": "ticket", "value": 1, "owner": "carl"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "compensation": [{"do": "rule_change", "key": "room", "amount": -1, "owner": "store"}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1}], "release": [{"do": "rule_change", "key": "ticket", "amount": 1}]}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1}], "release": [{"do": "rule_change", "key": "ticket", "amount": 1}]}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "c", "roster": 3, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1}], "release": [{"do": "rule_change", "key": "ticket", "amount": 1}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_cancel", "run": "run", "limit": 1}, "expect": "ok", "out": {"state": "cancelling"}},
+    {"at": 1, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 2001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 6001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 14001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 30001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 62001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 126001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 254001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 510001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"at": 1022001, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_read", "key": "ticket", "owner": "alice"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "rule_read", "key": "ticket", "owner": "bob"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "rule_read", "key": "ticket", "owner": "carl"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

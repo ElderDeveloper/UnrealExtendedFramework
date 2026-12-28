@@ -1,0 +1,21 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"b","attributes":{"power":{"amount":1}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w1","lifetime":"endless","reacts":{"immune_to":[{"changes":["speed"]},{"least_level":10},{"sources":["evil"]},{"kinds":["trap"]},{"origins":["b"]},{"effects":["named"]},{"origin_labels":{"any":["marked"]}},{"labels":{"all":["x","y"]}},{"tags":{"none":["ok"],"any":["maybe"]}}]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n1","seconds":1,"while_active":[{"attribute":"speed","amount":1}]},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n2","seconds":1,"level":10},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n2","seconds":1,"level":9},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n3","seconds":1,"source":"evil"},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n3","seconds":1,"source":"good"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n4","seconds":1,"source_kind":"trap"},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n5","seconds":1,"origin":"b"},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"named","seconds":1},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n6","seconds":1,"labels":["x"]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n7","seconds":1,"labels":["x","y"]},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n8","seconds":1,"tags":["maybe"]},"expect":"immune"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n9","seconds":1,"tags":["maybe","ok"]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"c","attributes":{"power":{"amount":1}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"c","effect":"mk","seconds":5,"labels":["marked"]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n10","seconds":1,"origin":"c"},"expect":"immune"},
+  {"at":6000,"plan":{"do":"effect_apply","owner":"a","effect":"n10","seconds":1,"origin":"c"},"expect":"ok"}
+]}

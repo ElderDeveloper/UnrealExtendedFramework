@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "inn", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "tale", "speaker": "host_", "per": "speaker", "cap": 1, "memory": "tale", "next": "x"}, "x": {"type": "end"}}, "speakers": {"host_": {"id": "npc_3"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "inn", "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2, "listener": "alice"}, "expect": "ok", "out": {"counted": true}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "session": "s", "membership": "b", "step": 2, "listener": "bo"}, "expect": "ok", "out": {"counted": true}},
+    {"plan": {"do": "dialogue_times", "key": "tale", "per": "speaker", "speaker": "npc_3"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_count", "event": "dialogue_heard"}, "expect": "ok", "out": {"count": 2}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_leave", "session": "s", "membership": "b"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "inn"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "session": "t", "membership": "a", "step": 2, "listener": "alice"}, "expect": "ok", "out": {"counted": false}}
+  ]
+}

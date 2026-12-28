@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"item_define","item":"gold","max_stack":1000},{"do":"item_define","item":"sword","max_stack":1},{"do":"item_define","item":"arrow","max_stack":100},{"do":"item_container_add","container":"bag","owner":"alice","slots":9}]},"expect":"ok"},
+  {"plan":{"do":"loot_source","source":"s","players":["alice"]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","seed":42,"entries":[{"id":"blade","actions":[{"do":"item_give","item":"sword","to":"nowhere"}],"chance":1}],"source":"s","generation":1,"defer":true},"expect":"ok"},
+  {"plan":{"do":"loot_take","roll":"a","revision":1,"generation":1},"expect":"*"},
+  {"at":900,"plan":{"do":"loot_cancel","roll":"a","reason":"lost_bag"},"expect":"ok"},
+  {"plan":{"do":"loot_restock","source":"s","generation":1,"revision":1,"players":["alice"]},"expect":"ok"}
+]}

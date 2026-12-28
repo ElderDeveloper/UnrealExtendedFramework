@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"x","actions":[{"do":"rule_change","key":"x","amount":1}],"chance":1e-07,"help_after":5,"group":"luck"}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"b","entries":[{"id":"y","actions":[{"do":"rule_change","key":"y","amount":1}],"chance":1e-07,"help_after":5,"group":"luck"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"r1","seed":42,"table":"a"},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"r2","seed":42,"table":"b"},"expect":"ok"},
+  {"plan":{"do":"loot_rename","kind":"group","from":"luck","to":"fate"},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"fate"},"expect":"ok","out":{"misses":2}},
+  {"plan":{"do":"loot_roll","roll":"r3","seed":42,"table":"b"},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"fate"},"expect":"ok","out":{"misses":3}},
+  {"plan":{"do":"loot_rename","kind":"group","from":"fate","to":"fate"},"expect":"invalid_rename"}
+]}

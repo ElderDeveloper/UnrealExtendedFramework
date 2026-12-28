@@ -52,11 +52,13 @@ def audit(path):
         rows = db.execute("SELECT family,entity,body FROM rule_record WHERE scope='depot' AND module='simulation'")
         records = {(family, key): json.loads(body)["v"] for family, key, body in rows}
         balance = records["production", "tray"]
+        # The receipts of a stream lie in pages of their own, so the row of the tray does not grow.
+        receipts = {k: v for (family, key), page in records.items() if family == "receipts" and key.startswith("tray|")
+                    for k, v in page.items()}
         grants = records["audience", "train"]
         if (balance["balance"] != 11 or balance["pending"] or not balance["closed"]
                 or balance["applied"] != 2 or balance["admitted"] != 2 or balance["journal"]
-                or set(balance["receipts"]) != {"first", "delivery", "tail", "end"}
-                or balance["receipts"]["delivery"]["delivered"] != 4
+                or set(receipts) != {"first", "delivery", "tail", "end"} or receipts["delivery"]["delivered"] != 4
                 or records["credits", "crew"]["packages"] != 4):
             raise RuntimeError("Expected 4 delivered, 11 retained, no outstanding deposit")
         if grants["revision"] != 3 or grants["viewers"]:
@@ -106,6 +108,9 @@ def audit_transfer(net):
     returned = kept["rules", "transfers", "pilot"]
     paid = visited["scenarios", "stakes", "race"]
     claim = kept["rules", "transfer_claims", "pilot/race"]
+    # Home notes the time as well, so that the claim can leave with the cleaning one day.
+    if not isinstance(claim.pop("settled_at", None), int):
+        raise RuntimeError("The refund has no time")
     projected = json.loads(json.loads(destination["export"]["output"])["payload"])
     if (active["status"] != "fenced" or returned["status"] != "home" or returned["checkpoint"] != 2
             or active["records"] != projected or returned["records"] != projected or projected["refund"] != claim

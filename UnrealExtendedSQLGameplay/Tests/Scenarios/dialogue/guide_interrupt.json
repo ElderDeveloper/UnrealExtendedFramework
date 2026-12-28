@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "nice_weather", "next": "bye", "timeout": 20000, "late": "bye", "interrupts": [{"priority": 1, "when": {"ask": "rule_read", "key": "alarm", "owner": "town", "is": 1}, "to": "run"}]}, "bye": {"type": "end"}, "run": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "alarm", "value": 1, "owner": "town"}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "run"}}
+  ]
+}

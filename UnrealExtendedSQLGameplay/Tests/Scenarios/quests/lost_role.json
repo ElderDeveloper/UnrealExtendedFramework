@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r_wait", "quest_id": "wait", "steps": [{"quest_step_id": "escort", "event": "arrived", "subject_role": "guard"}], "roles": {"guard": "ivo"}, "replaceable": ["guard"], "on_loss": {"guard": "wait"}, "candidates": {"guard": ["ivo", "una"]}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r_replace", "quest_id": "replace", "steps": [{"quest_step_id": "escort", "event": "arrived", "subject_role": "guard"}], "roles": {"guard": "ivo"}, "replaceable": ["guard"], "on_loss": {"guard": "replace"}, "candidates": {"guard": ["ivo", "una"]}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r_fail", "quest_id": "fail", "steps": [{"quest_step_id": "escort", "event": "arrived", "subject_role": "guard"}], "roles": {"guard": "ivo"}, "replaceable": ["guard"], "on_loss": {"guard": "fail"}, "candidates": {"guard": ["ivo", "una"]}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r_skip", "quest_id": "skip", "steps": [{"quest_step_id": "escort", "event": "arrived", "subject_role": "guard"}], "roles": {"guard": "ivo"}, "replaceable": ["guard"], "on_loss": {"guard": "skip"}, "candidates": {"guard": ["ivo", "una"]}}, "expect": "ok"},
+    {"plan": {"do": "quest_change", "run": "r_wait", "revision": 1, "lost": ["guard"]}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "quest_change", "run": "r_replace", "revision": 1, "lost": ["guard"]}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "quest_change", "run": "r_fail", "revision": 1, "lost": ["guard"]}, "expect": "ok", "out": {"status": "failed"}},
+    {"plan": {"do": "quest_change", "run": "r_skip", "revision": 1, "lost": ["guard"]}, "expect": "ok", "out": {"status": "failed"}},
+    {"plan": {"do": "quest_view", "run": "r_fail"}, "expect": "ok", "out": {"reason": "role_lost"}},
+    {"plan": {"do": "quest_view", "run": "r_skip"}, "expect": "ok", "out": {"reason": "impossible"}},
+    {"plan": {"do": "rule_emit", "event": "arrived", "subject": "una"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r_replace"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_advance", "run": "r_wait"}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "quest_change", "run": "r_wait", "revision": 3, "roles": {"guard": "pia"}}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "arrived", "subject": "pia"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r_wait"}, "expect": "ok", "out": {"status": "done"}}
+  ]
+}

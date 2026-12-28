@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"use": {"state": "ready"}}, "audience": {"alice": "a"}}, {"do": "interaction_register", "object": "shelf", "state": "ready", "verbs": {}}, {"do": "interaction_register", "object": "free", "state": "ready", "verbs": {"use": {"state": "ready", "hold": 5, "ttl": 10}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_register", "object": "mine", "state": "ready", "verbs": {}}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_resource", "resource": "r", "capacity": 1}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_bind", "object": "box", "generation": 1, "revision": 1, "binding": 1, "part": "x", "part_binding": 0, "provider": "p"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_delegate", "object": "box", "generation": 1, "revision": 1, "principal": "alice", "performer": "bob", "assignment": "t", "version": 0}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_access", "object": "box", "generation": 1, "revision": 1, "access_revision": 1, "viewer": "eve", "role": "a"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_rebind", "object": "box", "generation": 1, "revision": 1, "binding": 1}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "interaction_recover"}, "expect": "host_only", "guest": true},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "h", "verb": "use", "object": "free", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_expire", "attempt": "h", "fence": 1}, "expect": "stale_claim", "guest": true},
+    {"as": "bob", "plan": {"do": "interaction_expire", "attempt": "h", "fence": 1}, "expect": "ok", "guest": true},
+    {"plan": {"do": "interaction_attach", "object": "box", "generation": 1, "revision": 1, "support": "shelf", "support_generation": 1, "support_revision": 1, "verified": true}, "expect": "ok", "guest": true},
+    {"plan": {"do": "interaction_retire", "object": "free", "generation": 1, "revision": 1}, "expect": "ok", "guest": true}
+  ]
+}

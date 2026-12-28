@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "weight": 2}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "box", "max_weight": 1, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "o"}]}, "expect": "ok"},
+  {"out": {"value": false, "reason": "too_heavy", "line": 0}, "plan": {"do": "item_plan_move", "gesture": "quick", "stack": "o", "revision": 1, "to": "box", "explain": true, "from": "bag"}, "expect": "ok"},
+  {"plan": {"do": "item_plan_move", "gesture": "quick", "stack": "o", "revision": 1, "to": "box", "from": "bag"}, "expect": "too_heavy"}
+ ]
+}

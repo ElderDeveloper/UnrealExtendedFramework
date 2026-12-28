@@ -1,0 +1,13 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "wand", "fields": {"charges": {"type": "int", "min": 0, "max": 3}}, "charges": {"field": "charges"}, "use": [{"do": "rule_change", "key": "sparks", "amount": 1}]}, {"do": "item_define", "item": "match", "fields": {"charges": {"type": "int", "min": 0}}, "charges": {"field": "charges", "empty": "consume"}, "use": [{"do": "rule_change", "key": "flames", "amount": 1}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "wand", "to": "bag", "stack": "w", "state": {"charges": 2}}, {"do": "item_give", "item": "match", "to": "bag", "stack": "m", "state": {"charges": 1}}]}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "w", "from": "bag", "revision": 1}, "expect": "ok"},
+  {"out": {"count": 1, "state": {"charges": 1}}, "plan": {"do": "item_inspect", "stack": "w"}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "w"}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "w"}, "expect": "no_charges"},
+  {"out": {"value": 2}, "plan": {"do": "rule_read", "key": "sparks"}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "m"}, "expect": "ok"},
+  {"plan": {"do": "item_inspect", "stack": "m"}, "expect": "missing"},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"}
+ ]
+}

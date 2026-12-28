@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"crown","actions":[{"do":"rule_change","key":"crown","amount":1}],"chance":1e-07,"help_after":9},{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1e-07,"scope":"world","most_times":1},{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1e-07,"group":"gems"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"crown"},"expect":"ok","out":{"misses":1}},
+  {"ask":{"ask":"loot_times","group":"crown","field":"misses","is":1},"expect":"true"},
+  {"plan":{"do":"loot_times","group":"ring","scope":"world"},"expect":"ok","out":{"misses":0,"issued":0}},
+  {"plan":{"do":"loot_times","group":"gems"},"expect":"ok","out":{"misses":1}},
+  {"plan":{"do":"loot_define","table":"vault","entries":[{"id":"crown","actions":[{"do":"rule_change","key":"crown","amount":1}],"chance":1e-07,"help_after":9}]},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"crown"},"expect":"table_required"},
+  {"plan":{"do":"loot_times","group":"crown","table":"chest"},"expect":"ok","out":{"misses":1}},
+  {"plan":{"do":"loot_times","group":"crown","table":"vault"},"expect":"ok","out":{"misses":0}},
+  {"plan":{"do":"loot_times","group":"nothing"},"expect":"ok","out":{"issued":0}},
+  {"plan":{"do":"loot_roll","roll":"b","entries":[{"id":"crown","actions":[{"do":"rule_change","key":"crown","amount":1}],"chance":1}],"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"crown"},"expect":"ok","out":{"issued":1}}
+]}

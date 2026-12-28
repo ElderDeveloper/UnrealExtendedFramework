@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "door", "revision": 0, "state": "shut", "states": ["shut", "open"], "parts": ["knob"], "overridable": ["hold"], "verbs": {"open": {"part": "knob", "state": "shut", "next": "open", "hold": 10}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "interaction_register", "object": "hatch", "state": "shut", "verbs": {"push": {"state": "shut", "hold": 5}}, "states": ["shut"], "capacity": 4}, {"do": "interaction_begin", "attempt": "p", "verb": "push", "object": "hatch", "generation": 1, "revision": 1, "binding": 1, "verified": true}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "hatch", "definition": "door", "overrides": {"open": {"hold": 25, "prompt": "heavy_door"}}}, "expect": "ok", "out": {"definition_revision": 1}},
+    {"as": "host", "plan": {"do": "interaction_outcome", "attempt": "p"}, "expect": "ok", "out": {"status": "cancelled"}},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "hatch"}, "expect": "ok", "out": {"definition": "door", "capacity": 1, "used": 0}},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "hatch", "generation": 1, "revision": 2, "binding": 1, "part": "knob", "part_binding": 0, "provider": "mesh_1"}, "expect": "ok"},
+    {"plan": {"do": "interaction_explain", "verb": "open", "object": "hatch", "part": "knob", "part_binding": 1, "provider": "mesh_1", "verified": true, "reachable": true, "sight": true, "route": true}, "expect": "ok", "out": {"answer": "yes", "checks": {"bound": "yes"}}},
+    {"plan": {"do": "interaction_offers", "object": "hatch", "part": "knob", "part_binding": 1, "provider": "mesh_1", "verified": true, "reachable": true, "sight": true, "route": true}, "expect": "ok", "out": {"hold": {"verb": "open", "prompt": "heavy_door", "duration": 25}}},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "hatch", "verbs": {"push": {"state": "shut"}}}, "expect": "shared_definition"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "hatch", "overrides": {"open": {"next": "shut"}}}, "expect": "invalid_definition"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "hatch", "definition": "window"}, "expect": "missing_definition"},
+    {"as": "host", "plan": {"do": "interaction_register", "object": "sign", "state": "on", "verbs": {"read": {"state": "on"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "sign", "kind": "placed", "parts": ["board"], "verbs": {"read": {"state": "on", "part": "board"}}}, "expect": "ok", "out": {"definition_revision": 2}}
+  ]
+}

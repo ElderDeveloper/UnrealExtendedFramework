@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"hp": {"kind": "pool", "amount": 1000, "maximum": 1000}}}, {"do": "effect_define", "effect": "burn", "seconds": 60, "period_ms": 10, "on_tick": [{"attribute": "hp", "amount": -1}]}, {"do": "effect_define", "effect": "drink", "seconds": 1, "period": 1, "at_once": true, "on_tick": [{"attribute": "hp", "amount": 5}]}, {"do": "effect_apply", "owner": "alice", "effect": "burn"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "timeout": 500, "late": "t", "next": "x"}, "t": {"type": "step", "actions": [{"do": "effect_apply", "owner": "alice", "effect": "drink"}], "next": "after"}, "after": {"type": "line", "text": "better", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0, "more": true}, "at": 1000},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "step": 2, "text": "hi"}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0, "more": true}},
+    {"as": "alarm", "plan": {"do": "effect_advance", "limit": 64}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "effect_advance", "limit": 64}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1, "more": false}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "text": "better"}}
+  ]
+}

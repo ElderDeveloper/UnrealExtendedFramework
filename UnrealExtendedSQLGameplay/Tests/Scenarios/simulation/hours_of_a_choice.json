@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 1, "due": 0, "duration": 10, "routine": [{"early": {"from": 0, "until": 10}, "late": {"from": 20}}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "early", "due": 10}]}},
+    {"at": 10, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "waiting", "due": 20}]}},
+    {"at": 20, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "late", "due": 30}]}}
+  ]
+}

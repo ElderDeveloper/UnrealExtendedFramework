@@ -43,20 +43,32 @@ public:
 	FESGActionDispatcher(TSharedRef<FESQLSession> Session, FString Scope, FString Issuer,
 		TSharedRef<FESGActionFrameBudget> FrameBudget);
 
+	/** Look again from the start. A head that nobody has submitted yet is read again too. */
 	void Wake();
 	bool Peek(FESGActionHead& Out) const;
 
 	/** Start at most one read or checked branch. When Peek returns a head,
 	 * supply the durable request ID, a fresh target generation (0 if unlocked)
 	 * and a receipt handler. A submitted operation delivers exactly one reply.
-	 * After a nonterminal reply retry the same ID. A terminal refusal or failed
-	 * read pauses work until Wake. Idle and FrameFull never query the database. */
+	 * After a nonterminal reply retry the same ID. A reaction with a terminal
+	 * refusal stays queued, and the other actions of the player go on. Blocked
+	 * means that only such reactions are left, or that a read failed. Wake tries
+	 * them again. Idle, Blocked and FrameFull never query the database. */
 	EESGActionSlice Pump(int64 Now, FString Request={}, int64 CurrentTargetGeneration=0,
 		TFunction<void(FESGActionDelivery)> Reply={});
+
+	/** Leave the current head for the next Wake and look at the other actions. False while it is in flight. */
+	bool Skip();
+
+	/** Drop the current head for good and say why. Reply as in Pump. */
+	EESGActionSlice Discard(int64 Now, FString Request, const FString& Reason, TFunction<void(FESGActionDelivery)> Reply);
 private:
+	EESGActionSlice Send(int64 Now, FString Request, FString Plan, int32 Visits, TFunction<void(FESGActionDelivery)> Reply);
 	TWeakPtr<FESQLSession> Database;
 	FString WorldScope, Player, RetryRequest;
 	TSharedRef<FESGActionFrameBudget> Budget;
 	TOptional<FESGActionHead> Ready;
-	bool bBusy=false, bScan=true, bBlocked=false;
+	/** Heads up to this sequence had their turn since the last Wake. */
+	int64 After=0;
+	bool bBusy=false, bScan=true, bBlocked=false, bLeft=false;
 };

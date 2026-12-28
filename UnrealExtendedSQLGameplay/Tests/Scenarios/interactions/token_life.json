@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "desk", "state": "ready", "verbs": {"open": {"state": "ready"}}, "audience": {"alice": "clerk"}, "offer_ttl": 15000}, "expect": "ok"},
+    {"at": 14990, "plan": {"do": "interaction_offers", "object": "desk"}, "expect": "ok", "out": {"tap": {"expires": 15000}}},
+    {"at": 15040, "plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "desk", "generation": 1, "revision": 1, "binding": 1, "verified": true, "offer": "offer_3a98_6f67ad23ddbf319f"}, "expect": "ok"}
+  ]
+}

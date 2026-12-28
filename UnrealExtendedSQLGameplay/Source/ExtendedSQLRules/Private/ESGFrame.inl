@@ -2,22 +2,15 @@
 // Included by ESGPlan.cpp in namespace ESG. An optional projection is a read
 // optimization only. Unsupported shapes go through the complete plan evaluator.
 
-// Shutdown waits for already executing module code. Jobs which have not
-// entered the projection yet fall back when a provider is replaced or unloaded.
-static FRWLock ProjectionLock;
-static uint64 ProjectionGeneration = 0;
 static FFrameProjection PoolProjection;
 static bool (*AdvanceProjection)(const FJsonObject&) = nullptr;
 
-static FAdvanceOwners AdvanceOwners = nullptr;
-
-void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&), FAdvanceOwners PickOwners)
+void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject&))
 {
 	check(IsInGameThread());
 	FWriteScopeLock Lock(ProjectionLock);
 	++ProjectionGeneration;
 	AdvanceProjection = CanAdvance;
-	AdvanceOwners = CanAdvance ? PickOwners : nullptr;
 }
 
 void SetAttributeFrameProjection(FFrameProjection Projection)
@@ -32,26 +25,39 @@ struct FFrameDraft
 {
 	FESQLCommand Batch;
 	FESGResult Settlement;
+	/** Set by a complete settlement on shared rows. A pool frame only knows its events. */
+	Storage::FScopePtr Before, After;
 	bool bPrepared = false;
+	/** The rows had moved on when the worker looked. */
+	bool bStale = false;
 };
 
 
 void FOperation::ReadProjection(TSharedRef<FESQLSession> Session, FESQLStatement Query,
-	TSharedRef<FFrameDraft> Draft, TFunction<void(const FESQLResult&)> Prepare)
+	TSharedRef<FFrameDraft> Draft, TFunction<void(const FESQLResult&)> Prepare, bool (FOperation::*Again)(TSharedRef<FESQLSession>))
 {
-	Session->ReadProjected(MoveTemp(Query), MoveTemp(Prepare), [Self=AsShared(),Draft](FESQLResult Data)
+	++Projections;
+	Session->ReadProjected(MoveTemp(Query), MoveTemp(Prepare), [Self=AsShared(),Draft,Again](FESQLResult Data)
 	{
 		++Self->Cost.Reads;
 		Self->Cost.ReadSteps+=Data.Steps;
-		if (!Data.IsSuccess() || !Draft->bPrepared) return Self->Begin();
+		const int64 Tip=Self->Lane->Revision();
+		const bool bReady=Data.IsSuccess() && Draft->bPrepared;
+		// Plans that were submitted meanwhile come first. Prepare the same work after them.
+		if (Data.IsSuccess() && (Draft->bStale || (bReady && Tip>=0 && Tip!=Draft->Settlement.Revision-1)) && Self->Projections<4)
+		{
+			const auto Db=Self->Database.Pin();
+			if (Db && Db->IsOpen() && ((*Self).*Again)(Db.ToSharedRef())) return;
+		}
+		if (!bReady || (Tip>=0 && Tip!=Draft->Settlement.Revision-1)) return Self->Begin();
 		Self->Cost.bProjected=true;
-		Self->Commit(MoveTemp(Draft->Batch),MoveTemp(Draft->Settlement));
+		Self->Commit(MoveTemp(Draft->Batch),MoveTemp(Draft->Settlement),Draft->Before,Draft->After);
 	});
 }
 
 bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 {
-	if (!AdvanceProjection || R.Resolve || R.bPreview || R.Input.Len()>256 ||
+	if (!AdvanceProjection || R.Resolve || R.bPreview || R.Input.Len()>256 || (Lane->Tip && !Opening::IsReady(*Lane->Tip->Root)) ||
 		!R.Input.Contains(TEXT("effect_advance"),ESearchCase::CaseSensitive)) return false;
 	TSharedPtr<FJsonObject> Plan;
 	if (!Decode(R.Input,Plan) || !Str(*Plan,TEXT("do")).Equals(TEXT("effect_advance"),ESearchCase::CaseSensitive) ||
@@ -61,31 +67,36 @@ bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 	if (!Dispatch.Capture(TEXT("rule_plan"),TEXT("rules")) ||
 		!Dispatch.Capture(TEXT("effect_advance"),TEXT("effects")) ||
 		!Dispatch.Capture(TEXT("attribute_modify"),TEXT("attributes"))) return false;
+	Dispatch.FollowUps = FollowUps();
 	Input = Plan;
 	Canonical = LexToString(R.ExpectedRevision) + TEXT("/") + Json(*Plan);
+	// The rows of the last plan are immutable, so the worker can settle on them directly.
+	// Only a scope that nobody has used yet reads its rows here.
+	const Storage::FScopePtr Tip = Catch() ? Lane->Tip : nullptr;
 	FESQLStatement Query;
-	Query.Sql = Storage::SnapshotSql(true);
+	Query.Sql = Storage::SnapshotSql(true,!Tip);
 	Query.Parameters = Keys(R);
 	auto Draft = MakeShared<FFrameDraft>();
-	auto Prepare = [Self=AsShared(), Draft, Limits=Session->GetLimits(), Epoch=ProjectionGeneration,
+	auto Prepare = [Self=AsShared(), Draft, Tip, Limits=Session->GetLimits(), Epoch=ProjectionGeneration,
 		Dispatch=MoveTemp(Dispatch)](const FESQLResult& Data) mutable
 	{
 		FReadScopeLock Lock(ProjectionLock);
 		if (Epoch!=ProjectionGeneration || !AdvanceProjection || !PoolProjection.Prepare) return;
 		const double Start = Self->R.bTrace ? FPlatformTime::Seconds() : 0.;
-		Storage::FImage Image;
-		if (!Image.DecodeRows(Data,nullptr,AdvanceOwners,Self->R.Now) || Self->R.Now<Image.Clock ||
-			(Self->R.ExpectedRevision>=0 && Self->R.ExpectedRevision!=Image.Revision) ||
-			!AdvanceProjection(*Image.Root)) return;
-		// Only the plan wrapper appends and trims history. Neither of the
-		// permitted handlers can edit an earlier event.
-		if (const auto* Rules=Obj(*Image.Root,TEXT("rules"))) Image.OriginalSequence=Int(*Rules,TEXT("seq"));
+		if (Tip && (Data.Rows.Num()!=1 || Data.Rows[0].Num()!=10 || Data.Rows[0][0].IntegerValue!=1)) return; // A stored answer.
+		if (Tip && Data.Rows[0][5].IntegerValue!=Tip->Revision) { Draft->bStale=true; return; }
+		const auto Before = Tip ? Tip : Storage::DecodeScope(Data);
+		if (!Before || Self->R.Now<Before->Clock || !Opening::IsReady(*Before->Root) ||
+			(Self->R.ExpectedRevision>=0 && Self->R.ExpectedRevision!=Before->Revision) ||
+			!AdvanceProjection(*Before->Root)) return;
 		// No authority handle, custom actions, guest resolver or project readers.
-		// The detached image and the normal receipt writer stay on this worker.
+		// The shared rows stay as they are and the normal receipt writer runs on this worker.
 		FESQLCommand Extra;
-		Draft->Settlement = EvaluateFor(Self->R,*Self->Input,Image.Root,{},&Extra,nullptr,&Dispatch);
+		TSharedPtr<FJsonObject> Changed;
+		Draft->Settlement = EvaluateFor(Self->R,*Self->Input,*Before->Root,Changed,{},&Extra,nullptr,&Dispatch,nullptr,Self->Entropy);
 		if (Dispatch.bUnsupported || !Draft->Settlement.bAccepted || !Extra.Statements.IsEmpty() ||
-			!Self->WriteImage(Image,Draft->Settlement,Draft->Batch,Extra,Limits).IsEmpty()) return;
+			!Self->WriteScope(*Before,Changed,Draft->Settlement,Draft->Batch,Extra,Limits,Draft->After).IsEmpty()) return;
+		Draft->Before = Before;
 		if (Self->R.bTrace)
 		{
 			Self->Measure(Draft->Batch);
@@ -93,16 +104,27 @@ bool FOperation::TryAdvance(TSharedRef<FESQLSession> Session)
 		}
 		Draft->bPrepared=true;
 	};
-	ReadProjection(Session,MoveTemp(Query),Draft,MoveTemp(Prepare));
+	ReadProjection(Session,MoveTemp(Query),Draft,MoveTemp(Prepare),&FOperation::TryAdvance);
 	return true;
 }
 
 bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 {
 	const auto Projection = PoolProjection;
-	if (!Projection.Select || !Projection.Prepare || R.Resolve || R.bPreview ||
+	if (!Projection.Select || !Projection.Prepare || R.Resolve || R.bPreview || (Lane->Tip && !Opening::IsReady(*Lane->Tip->Root)) ||
 		!R.Input.Contains(TEXT("attribute_settle"),ESearchCase::CaseSensitive) ||
 		OwnerOf(TEXT("attribute_settle")) != TEXT("attributes") || !SafeDepth(R.Input)) return false;
+	// Work that follows a new amount belongs to the evaluator. Ask who cares about these owners before going around it.
+	TArray<bool (*)(const FJsonObject&, const FString&)> Cares;
+	for (const auto& Entry : FollowUps())
+	{
+		if (!Entry.Value.Watches.ContainsByPredicate([](const FString& Watched) { return Watched == TEXT("attributes") || Watched == TEXT("rules") || Watched == TEXT("*"); })) continue;
+		if (!Entry.Value.Concerns || !Lane->Tip) return false;
+		Cares.Add(Entry.Value.Concerns);
+	}
+	// The rows know the followers also when frames have settled since. A frame changes nothing but amounts.
+	const Storage::FScopePtr Known = Cares.Num() ? Lane->Tip : nullptr;
+	if (Known) Lane->bUsed = true;
 	const auto Limits = Session->GetLimits();
 	if (Limits.MaxStatements < 7 || R.Input.Len() > Limits.MaxValueBytes / 3) return false;
 	// The first row fences both occupancy and revision. Count all omitted bytes,
@@ -118,7 +140,8 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  SELECT 1 FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request)
  AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='readers')
  AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='attributes' AND family='owners')
- AND EXISTS(SELECT 1 FROM rule_state WHERE scope=:scope AND module='attributes' AND version=2 AND json_type(body,'$.owners')='object')
+ AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='sessions' AND entity='current' AND json_extract(body,'$.v.status')='opening')
+ AND EXISTS(SELECT 1 FROM rule_state WHERE scope=:scope AND module='attributes' AND version BETWEEN 2 AND 3 AND json_type(body,'$.owners')='object')
 ), sizes AS (
  SELECT count(*) AS n,sum(octet_length(body)+octet_length(module)+octet_length(family)+octet_length(entity))+count(*)*27 AS b,max(octet_length(body)) AS largest,
   0 AS events,0 AS first_seq,0 AS last_seq FROM rule_record WHERE scope=:scope
@@ -132,21 +155,23 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  FROM rule_event WHERE scope=:scope
 ), budget AS (SELECT sum(n) AS row_count,sum(b) AS bytes,max(largest) AS largest,
  sum(events) AS kept,max(first_seq) AS oldest,max(last_seq) AS latest FROM sizes)
- SELECT -1,revision,clock_ms,coalesce(r.body,'{}'),row_count,bytes,largest,kept,oldest,latest,coalesce(r.version,2),0
+ SELECT -1,revision,clock_ms,coalesce(r.body,'{}'),row_count,bytes,largest,kept,oldest,latest,coalesce(r.version,3),0
  FROM active CROSS JOIN budget LEFT JOIN rule_state r ON r.scope=:scope AND r.module='rules'
  UNION ALL )SQL");
 	Q.Sql += Projection.Select();
 	// Consume the natural json_each order without a temporary sort. Preparation
 	// checks the header and every index. Any different order uses the full plan.
 	auto Draft = MakeShared<FFrameDraft>();
-	auto Prepare = [Self=AsShared(), Draft, Limits, Projection, Epoch=ProjectionGeneration](const FESQLResult& Data)
+	auto Prepare = [Self=AsShared(), Draft, Limits, Projection, Known, Cares, Epoch=ProjectionGeneration](const FESQLResult& Data)
 	{
 		FReadScopeLock Lock(ProjectionLock);
 		if (Epoch!=ProjectionGeneration) return;
+		for (int32 I=1; Known && I<Data.Rows.Num(); ++I)
+			for (const auto Care : Cares) if (Data.Rows[I].Num()>1 && Care(*Known->Root,Data.Rows[I][1].TextValue)) return;
 		const double StartedAt=Self->R.bTrace ? FPlatformTime::Seconds() : 0;
 		if (Data.Rows.Num() < 2 || Data.Rows.Num() > 129) return;
 		const auto& Head = Data.Rows[0];
-		if (Head.Num()!=12 || Head[0].IntegerValue!=-1 || Head[10].IntegerValue!=2) return;
+		if (Head.Num()!=12 || Head[0].IntegerValue!=-1 || Head[10].IntegerValue<Storage::OldestLayout || Head[10].IntegerValue>Storage::NewestLayout) return;
 		const auto& Request = Self->R;
 		const int64 Before=Head[1].IntegerValue, Stamp=Head[2].IntegerValue;
 		if (Before < 1 || Before >= 9007199254740991LL || Stamp < 0 || Stamp > Request.Now ||
@@ -229,7 +254,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Batch.DebugName=TEXT("gameplay_frame");
 		Batch.bFullSync=true;
 		Self->Fence(Batch, Result, Limits, Before, Stamp);
-		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',2,:body) ")
+		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',3,:body) ")
 			TEXT("ON CONFLICT(scope,module) DO UPDATE SET body=excluded.body"),
 			{{TEXT("body"),FESQLValue::Text(Header)}});
 		for (auto* Update : {&Write,&OwnerWrite})
@@ -246,7 +271,7 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 			TEXT("SELECT :scope,:start+key,'attribute_changed',:at,value FROM json_each(:events)"),
 			{{TEXT("start"),FESQLValue::Integer(Seq+1)}, {TEXT("at"),FESQLValue::Integer(Request.Now)},
 				{TEXT("events"),FESQLValue::Text(MoveTemp(Events))}},Count);
-		if (!Self->Receipt(Batch, Result, Limits)) return;
+		if (!Self->R.bTransient && !Self->Receipt(Batch, Result, Limits)) return;
 		if (Request.bTrace)
 		{
 			Self->Measure(Batch);
@@ -254,6 +279,6 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		}
 		Draft->bPrepared=true;
 	};
-	ReadProjection(Session,MoveTemp(Q),Draft,MoveTemp(Prepare));
+	ReadProjection(Session,MoveTemp(Q),Draft,MoveTemp(Prepare),&FOperation::TryFrame);
 	return true;
 }

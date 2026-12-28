@@ -176,7 +176,8 @@ bool FESGSharedAttributeWatchTest::RunTest(const FString&)
 	A.Send(TEXT("damage"),TEXT(R"({"do":"attribute_change","owner":"wolf_0","attribute":"health","amount":-4})"));
 	const auto Sample = A.Db->GetTraceSample();
 	const int64 Delta = Public[0]->GetSharedReadSteps()-Steps;
-	TestTrue(TEXT("one plan read, write and shared page"),Sample.Completed-Before==3 && Delta>0);
+	// -ESGVerifyImages reads every commit back, so only an ordinary run can count the round trips.
+	TestTrue(TEXT("one plan read, write and shared page"),(Tests::IsStrict() || Sample.Completed-Before==3) && Delta>0);
 	TestTrue(TEXT("sibling revoked during delivery"), Personal[0]->ReadOwner().Sequence==2 && Personal[0]->ReadOwner().Amounts.IsEmpty());
 	TestTrue(TEXT("one changed public owner"), Public[0]->ReadOwner().Sequence==2 && Public[0]->ReadAmount(TEXT("health"),Value) &&
 		Value==96 && Public[299]->ReadOwner().Sequence==1 && Personal[1]->ReadOwner().Sequence==1);

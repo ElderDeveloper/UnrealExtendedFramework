@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "e", "refused": "no_sale"}, "e": {"type": "end", "outcome": "sold"}, "no_sale": {"type": "end", "outcome": "walked"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "refused": true, "reason": "sold_out"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "settled", "result": "refused", "reason": "sold_out", "can_continue": true}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 0, "service_revision": 1}, "expect": "ok", "out": {"outcome": "walked"}},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "e"}, "e": {"type": "end", "outcome": "sold"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "t", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "refused": true}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "b", "step": 2, "offer": 0, "service_revision": 1}, "expect": "ok", "out": {"outcome": "refused"}}
+  ]
+}

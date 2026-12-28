@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max_health":{"minimum":1,"travels":"replace"},"health":{"kind":"pool","cap_id":"max_health","when_cap_changes":"keep_share","travels":"replace"}},"sets":{"hero":{"amounts":{"max_health":100}}}},{"do":"attribute_add","owner":"ada","set":"hero"}]},"expect":"ok"},
+  {"plan":{"do":"attribute_carry","owner":"ada","values":{"max_health":120,"health":90}},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"max_health","is":120},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"health","is":90},"expect":"true"},
+  {"plan":{"do":"attribute_amount","owner":"ada","attribute":"health"},"expect":"ok"}
+]}

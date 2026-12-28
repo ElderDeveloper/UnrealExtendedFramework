@@ -1,205 +1,185 @@
 # Scenarios
 
-Enable `scenarios`. A one-seat time trial can use the following host-authored plan. Readiness binds to the roster revision, so a join invalidates earlier approvals.
+Enable `scenarios`. The module runs missions, matches, dungeons, races and tournaments: who takes part, in which phase the run is, what the members carry, who won, and what is paid at the end. It needs only Rules. Your project spawns the world, moves the pawns and reports what happened.
 
 ```json
 {"do":[
-  {"do":"scenario_create","run":"trial","seats":1,"quorum":1,"version":1,"trial_ms":60000},
-  {"do":"scenario_join","run":"trial","participant":"runner","roster":1},
-  {"do":"scenario_ready","run":"trial","participant":"runner","roster":2},
-  {"do":"scenario_start","run":"trial","roster":2,"sequence":40}
+  {"do":"scenario_define","definition":"raid","revision":0,"seats":4,"first":"scout","income":[{"do":"rule_change","key":"gold","amount":10}],
+   "phases":{
+     "scout":{"branches":{"east":1,"west":2},"required":1,"duration":600000,
+              "edges":[{"id":"found","to":"boss"},{"id":"too_late","on":"expired","end":"failure"}]},
+     "boss":{"branches":{"defeated":3},"edges":[{"id":"won","end":"success"},{"id":"lost","on":"failure","end":"failure"}]}}},
+  {"do":"scenario_create","run":"run_1","definition":"raid"},
+  {"do":"scenario_join","run":"run_1","participant":"pilot","roster":1},
+  {"do":"scenario_ready","run":"run_1","participant":"pilot","roster":2},
+  {"do":"scenario_start","run":"run_1","roster":2},
+  {"do":"scenario_evidence","run":"run_1","fork":"scout","branch":"east","attempt":1,"cause":1,"success":true}
 ]}
 ```
 
-After the host verifies the runner crossed the finish, submit a second request at the authoritative world time.
+The run is now in the phase `boss`. When the boss falls, or after three failed attempts, the run ends and the next wake of the alarm settles it.
+
+## Definitions
+
+A run keeps the definition that it was created with, even when `scenario_define` replaces it later. `scenario_create` can also carry every field itself, without a shared definition.
+
+| Field | Meaning |
+| --- | --- |
+| `seats`, `quorum`, `teams` | Places, members needed to begin, and teams such as `{"red":{"max":4,"min":2}}`. |
+| `admission`, `cleanup`, `income`, `rollover`, `compensation`, `resumed` | Steps at the start, at the end, only on success, last on success, when a lobby is cancelled, and after a checkpoint was loaded. |
+| `phases`, `first` | The phases and the one that opens at the start. |
+| `exit` | What the way out needs: `{"forks":["find","record"],"required":3,"credit":true}`. |
+| `providers` | Systems that must be there in this version, by name or by what they offer, for example `{"quest":4}`. See [Providers](#providers). |
+| `trial_ms` | A race against the clock for one seat. End it with `scenario_finish_trial`. |
+| `destination`, `load_ms`, `first_ms`, `home` | Travel before the start, its time limits, and where members go afterwards. |
+| `late_phase` | Members may join during the run, in this phase. |
+| `quote` | A revision of the price that every member has to agree to. |
+| `grace_ms`, `reopen_ms`, `hold_ms`, `return_ms` | How long a seat waits after a lost connection (30 seconds), after the world was opened (5 minutes) and in the lobby, and how long a way home stays open (7 days). |
+| `last_member`, `empty_ms` | What happens when nobody is left: `wait` (the default), end when all have left (`empty`), or also when all are down (`down`). A crew that got out through the exit has won. |
+| `team_short` | A team below its minimum: `wait`, `forfeit` that team, or `fail` the run. |
+| `offline` | After the world was opened the clocks `run`, or `pause` until the first member is back. |
+| `roster_visible`, `progress_visible` | Whom and which phases a member sees: `all`, the own `team` with shared phases (the default), or only what is for `self`. |
+
+A definition that gets another ID names the old one with `was`. Running runs and the plans of other features follow. `scenario_inspect` without a run lists the definitions with the `revision` that `scenario_define` asks for. A definition that content of another feature still names cannot be closed.
+
+Mistakes are found when the definition is stored, with their place: unknown steps, arguments, names and fields, a step without a required argument, an edge to nowhere, a loop without an end, places that do not suffice, an exit that names no phase, or teams that need more members than there are seats. `unreachable` in the answer lists phases that nothing leads to. A project action (`custom_…`) has to be installed when a run is created.
+
+Steps can name `@run.id`, `@run.epoch`, `@run.leader`, `@run.leader_player`, and where they exist `@run.fork`, `@run.phase`, `@run.visit`, `@run.sequence`, `@run.participant`, `@run.player`, `@run.lot`, `@run.asset`, `@run.count`, `@run.amount`, `@run.choice`, `@run.winner`. A step of a definition that names no owner means the member who acts, or the leader when the host or the alarm runs it. When nobody is connected any more it is the one who led last. A reward, a tournament or a phase inside a step has names of its own for its steps, such as `@run.player` for each recipient.
+
+## Lobby, travel and start
+
+`scenario_join` takes a seat, `scenario_ready` agrees to the present roster and quote, and `scenario_start` begins. Every change of the roster needs new consent. What a seat reserves (`reserve`) comes back with its `release` steps when the player leaves, when the hold runs out or when the run is cancelled. `scenario_cancel` closes a lobby in pages, so 64 seats are no problem. A full bag keeps its own refund open and stops nobody else. A lobby that everybody has left is cancelled, unless its definition says `"last_member":"wait"`.
+
+With a `destination` call `scenario_prepare`, stream the level, and report each player with `scenario_arrive`. The loading clock is yours: pass `elapsed` milliseconds that also run while the game is paused. `scenario_start` begins when all have arrived, or at the limit with a quorum. Without one the run is cancelled and everything is given back. A seat is kept while the crew is loading, also when the travel drops the connection. Whoever is still loading when the others begin may arrive later or turn back. A member who joins a running mission with `"loading":true` stands only after `scenario_arrive`.
+
+A spectator (`"role":"spectator"`) needs no seat and no consent, can come at any time, and can only look.
+
+## Members
+
+`scenario_member` changes one member: `fall`, `revive`, `disconnect`, `reconnect`, `forfeit`, `extract`, `withdraw`, `team`, `lead`. The host reports falls and connections. A guest may only reconnect, extract, withdraw and hand over the own lead. A connection that does not return in time forfeits by itself. In the lobby only `team`, `lead`, `disconnect` and `reconnect` are possible. After a final result the same player needs a new participant ID.
+
+## Phases
+
+A phase is a set of `branches` with a number of attempts each. It succeeds when `required` branches succeeded, and fails as soon as that is impossible. Each entry is a new fork, `scout`, then `scout_2`, up to `visits`. Report results with `scenario_evidence`: branch, attempt, success and `cause`, your sequence number of the moment when it happened. A late report counts if its cause and `at` lie before the deadline.
+
+* Edges leave a phase on `success`, `failure`, `expired` or `any`, or as soon as one `branch` is done. The one with the earliest cause wins, then the lowest `priority`, then the ID. `when` is a condition, `actions` are its steps, and it leads `to` a phase or to an `end`. A `chance` in the condition is drawn once for each visit.
+* A result stands as soon as the evidence is certain. The steps that follow and the next phase happen together. If one of them is refused, for example because a bag is full, `phase_waiting` tells why, and the alarm tries again.
+* If no edge passes, the phase does `otherwise`: `fail`, `wait` for `scenario_advance`, or a phase.
+* If several systems report results, name them in `waits_for` and let each one tell with `scenario_cursor` how far it has reported: `through` a sequence and `at` a time. The run decides nothing that an earlier report could still change.
+* `phase_waiting` also tells that a provider is missing or has not reported, that a condition has no answer yet, or that no edge passes. `scenario_advance` looks at it again.
+* When the time is over the alarm closes the phase. `drain` leaves some milliseconds for late reports. The host can do the same with `seal`, `timeout` and `drained`.
+* `needs` and `sites` choose a place for every branch, with tags, scores, alternatives and room. The choice follows the `seed` and is stored.
+* With `"scope":"member"` or `"team"` everybody has to do it. Each member or team has a copy of the branches, and the evidence names it with `participant` or `team`. The phase succeeds when all have succeeded, or as many as `subjects` says. `on_success` and `on_failure` then run for each one, with `@run.participant`, `@run.player` or `@run.team`. The steps of an edge run once. Whoever leaves no longer counts, and whoever joins gets a copy too.
+* The second visit of `wave` is the fork `wave_2`. Another phase cannot have that name.
+
+Without `phases` open each fork yourself with `scenario_fork`. It has the same fields and runs `on_success` or `on_failure`. With `"auto":true` the alarm closes it when its time is over, otherwise the host does.
+
+`scenario_pause` stops every clock of a run: phases, rounds, offers, a trial, and the time to come back after a lost connection. `scenario_seal` ends the input at a sequence, and `scenario_settle` then waits until every provider has reported up to it.
+
+## Providers
+
+A provider is a system that a run depends on, such as quests, spawns or a bank. The host installs it once per world with `scenario_provider`:
 
 ```json
-{"do":"scenario_finish_trial","run":"trial","participant":"runner","life":1,"finish":true}
+{"do":"scenario_provider","provider":"raid_spawns","version":3,"capabilities":{"spawns":2},
+ "on_checkpoint":[{"do":"rule_change","key":"saved","amount":1}],
+ "on_restore":[{"do":"rule_change","key":"loaded","amount":1}],
+ "on_end":[{"do":"rule_change","key":"finished","amount":1}]}
 ```
 
-This path only needs Rules and Scenarios. A finish at exactly 60000 milliseconds succeeds. A later finish closes the trial with a loss. The response includes `elapsed` and `success`. Omit `trial_ms` for a conventional run.
+A definition asks for the provider or for something that it offers: `"providers":{"spawns":2}`. So another project can bring its own system without a change of the definition. A run cannot start while one is missing, and nothing is paid. If one gets lost later (`"missing":true`), the run waits with its decisions until it or a replacement is back.
 
-* Creation pins a definition including optional admission actions. Join checks the authenticated character, participant ID, seat capacity and expected roster. Optional reserve actions commit with admission to the roster. Start requires a ready party and a quorum of non-spectators. The project supplies the trusted definition, catalog digest, actor evidence, provider capabilities, elapsed loading clock and verified arrivals.
-* A fork names its branches and their maximum attempts. A success counts once. A failed attempt advances to the next allowed number. Set the inclusive cutoff with `scenario_evidence` carrying seal and cause. Deliver timely evidence with run, fork, branch, attempt, success and its original cause sequence. Set timeout and drained to close unresolved work only once providers have caught up. Use a fresh fork ID for a repeat phase.
-* `scenario_checkpoint` records the current fork state. Pass resume and its number to restore it under a fresh epoch. Include that epoch in subsequent commands. Unfinished attempts rewind. Terminal branch decisions and resolved forks survive, including a fork created after the checkpoint if it already contains a terminal decision. Repeated evidence fails with `stale_attempt` or `stale_phase`, so a completed fork cannot emit a second `phase_resolved`. Put any branch payment in the same Rules plan as the successful evidence. Consumers that process the event asynchronously must deduplicate delivery by the original run and fork IDs. Economic outcomes and participant identities stay outside the rewind. Use the SQL world generation to restore all state together.
-* `scenario_member` requires participant and life. Supported actions are fall, revive, disconnect with grace, reconnect, forfeit after grace, extract with a verified gate and withdraw. `scenario_lot` records a provider lot ID, asset, participant and count. Extraction marks held lots claimable. `scenario_settle` seals one result after rounds close. A failed run forfeits remaining cargo and preserves prior extractions. Pair provider transfers with the same plan.
+* `on_checkpoint` and `on_restore` belong to the checkpoint. If one is refused, so is the checkpoint. After a resume the providers go back first, then `resumed` runs.
+* `on_end` runs once when the run is over, also after a cancellation, and always last. Stop or take back what is still open. `@run.state` is `closed` or `cancelled`. A provider that is missing at that moment is not told.
+* A step without an owner means the `owner` of the provider, by default the provider itself.
+* `cost` tells how many steps its longest list takes, if that is more than the list shows. A run whose end needs more than 160 steps with all its providers does not start.
 
-## Authority and visibility
+## Checkpoints and new versions
 
-Pass a `seed`, optional team capacities such as `"teams":{"sea":2,"land":1}`, and a safe `late_phase` on creation. Players joining a team provide its ID. A spectator joins without a team. At most 64 active seats and 256 historical admissions are supported. Joining after start requires the configured safe phase and a host-provided sequence after the start. The project verifies the current phase and event position. An active or disconnected admission retains its seat until resolution. A returning player after forfeit needs a fresh participant ID.
+`scenario_checkpoint` stores the open phases. With `resume` and the `number` it returns to them: open attempts begin again and get back the time they had left. The answer has a new `epoch`. Name it in every later command. Commands of the time before are refused.
 
-Use `scenario_member` with action `team`, a new team and the expected roster for a host-authorized team change. Team, connection and final disposition changes advance the roster. Losing the leader elects the next eligible member in admission order. Disconnect revokes the active view immediately. Reconnect checks the player, life and grace deadline. A spectator can view the run but cannot take cargo, stake, fall, revive or extract.
+* What was won stays won. A phase that was lost since the checkpoint opens again if the run has not gone on from it. So a crew gets another try at the last boss, and an end that this loss or the last member has caused is taken back.
+* A phase that the run entered after the checkpoint begins again with all of its time.
+* Every list of steps runs once for a phase, also in a second try. Nothing is paid twice.
 
-* `scenario_read` returns shared state, the issuer's latest connected admission and the IDs and life states of current teammates. A final participant loses the live view. Personal claims remain tied to the original owner.
-* `scenario_active` and `scenario_can_extract` return a boolean `value`. For extraction supply the participant, life, host-verified gate and the `roster`, `inventory` and `objectives` counters returned by the view. Repeat the same counters on `scenario_member` with action `extract`. These counters are required for resolved guest intents and runs with an exit policy. Also bind the outer request's expected scope revision when checking provider state.
-* Recheck disclosure on every replay, disconnect or team change. Compare a captured personal `scenario_read` response with a fresh read through `ESG::ScenarioViewCurrent` before sending a delayed projection. Use a fresh request ID for that check. Pass an empty current view if access was denied. A session-bound run includes a separate public projection ID that changes on each restore even when both copies have the same epoch. Drop obsolete buffered data, replace the recipient's view and revoke old routes in the host transport. Never expose the raw scenario settlement, provider payloads, session authority or host events to guests.
+To move a run to a new version pass `to_version`, with `rename` for branches, `phases` for phase names, `adopt` to take the present shared definition, and `extend_ms` for more time. With `adopt` the run keeps its seed and the fields that `scenario_create` gave it beside the definition.
 
-### Revocable personal views
+## Cargo
 
-Use [FScenarioViewTransfer](../Source/ExtendedSQLScenarios/Public/ESGScenarioAuthority.h) on the host game thread with the SQL session, scope, run, issuer and a policy that rechecks the authenticated connection. The session must track `rule_scope`. `Refresh` performs one indexed read of the scenario record and applies `scenario_read` to that snapshot. A failed or superseded projection returns an invalid grant. A valid grant is a transient ID for this transfer. It discloses no writer authority. Keep at most one pending read per transfer.
+`scenario_lot` records what a member carries, with its origin, its owner and the one who benefits. `scenario_move_lot` splits, merges, packs, equips, consumes, transfers and recovers, with the `inventory` revision of the run. A rescuer carries the goods, and they still belong to the one who lost them. A trade, or loot that your rules allow, gives them away with `"gains":"receiver"`. `scenario_craft` turns parts of lots into a new one that remembers its origins.
 
-* Call `Next` with the grant, authenticated issuer, sequential byte offset and a limit of 1–16,384 bytes. Send the UTF-8 pieces in order through the project's reliable route. The overall projection is limited to 64 KiB. A refusal clears the outgoing buffer. Discard incomplete data on the receiver when replacing or revoking a transfer.
-* A scope commit, a new refresh, a closed session or a failed connection policy invalidates pending delivery. Call `Revoke` immediately on route or identity changes. Even unrelated scope writes invalidate the grant, so batch dependent changes before requesting a projection. Use a new transfer on each restored session. Confirm application with `Confirm` once, after the recipient acknowledges the full projection. Hold dependent replies until then.
-* For resolved participant intents, pin `roster` and `connection` from the approved view on `scenario_member` and `scenario_finish_trial` in addition to the life number and any exit revisions. Reconnection uses the reserved seat's previous connection number and current host roster. A resolved `scenario_stake` also requires current life, connection, roster and round revision. Checkpoint, opening, locking, settling and voiding rounds require host operations.
+When a member leaves through the exit, cargo becomes `claimable`, borrowed things `return_due` and temporary ones end. Personal gear in the hands of a comrade becomes `claimable` for its owner, whatever happens to the comrade. Hand them over with `scenario_claim_lot` and `scenario_return_lot`, each once, in the plan that fills the bag. After a fall `scenario_reveal` shows what was lost.
 
-On the owning client use `ESG::FScenarioViewReceiver` for a single authenticated channel. Start it with `Begin` on each ordered grant, supplying an increasing offer serial, the run and verified player ID. A replacement clears the previous data. Forward each ordered chunk to `Append`. The receiver accepts at most 16 KiB per chunk and 64 KiB in total. It validates the complete UTF-8 payload, member identity and projection shape, then waits for the host. Send the final acknowledgement and call `Apply` only after the server accepts `Confirm`. A rejection, change of audience or disconnect calls `Revoke`. Read `Current` only while that grant remains active. The [network probe](../Tests/Network.md) exercises two mid-transfer changes with a real guest.
+A character who visits another world takes such goods and open prizes home if the project uses [declared travel](Transfer.md#declare-what-travels). They wait there in a finished run, `visit_…`, and are claimed in the same way. Rewards of `scenario_entitle` stay in the world where they were earned, because their steps belong to it. Collect them before the way home.
 
-[ViewTransferSQL](../Source/ExtendedSQLScenarios/Private/ESGScenarioRoundsTests.cpp) changes teams during a 13-byte transfer, rejects a stale application acknowledgement, reconnects under a replacement connection and restores a single managed slot twice. The test runs the guest resolver and transfer in process. It leaves network framing, login verification and travel callbacks with the project's transport.
+## Rewards
 
-## Hold seats and travel
+`scenario_entitle` decides who gets a reward at the moment it is earned. By default it goes to everybody who stands, and at the end of a run, for example in `income`, to everybody who made it out. `among` can be `standing`, `present`, `extracted` or `all`. Use `recipients`, `team`, or `cause` to leave out those who came later. A late member can have a `credit` list for earlier rewards. `share` can be `each`, `split` or `draw`, and `once` names a reward that a character gets only one time in this world.
 
-Creation can pin a destination, a quote revision and a hard loading limit. For example, use `"destination":"shore","quote":1,"load_ms":30000,"first_ms":4000`. Include the current quote in join, consent and preparation. The host may change the admission actions with `scenario_requote` using the current roster and quote. This advances the quote and requires fresh consent. A seat with travel reservations supplies matching `reserve` and `release` action arrays. Give the payment owner explicitly, since a different host issuer may later release that seat.
+The steps run at once for each recipient. If one bag is full that reward stays due, and its player takes it later with `scenario_collect`. In a large crew the last ones get theirs with the next wake of the alarm. With `offers` the player chooses one, until `ttl` runs out and `fallback` is taken.
 
-```json
-{"do":"scenario_prepare","run":"survey","roster":3,"quote":1,"sequence":40,
- "destination":"shore","elapsed":5000,"providers":{"travel":2}}
-```
+## Tournaments
 
-Only stream after preparation commits. The host passes monotonically increasing elapsed milliseconds independently of simulation time. The hard deadline begins at preparation even with no replies. The first eligible arrival can shorten the wait. The preparation response supplies the generation and deadline. In a session-bound run, also supply the current authority and epoch.
+`scenario_bracket` makes a `single` elimination with byes, a `round_robin`, a `graph` of your own matches, or an `open` one that you fill with `scenario_pair`. A slot is a seed or a place of an earlier match, `"seed:1"` or `"semi_1:2"`, so double elimination and heats with several runners work the same way. Report with `scenario_match`: `scores`, `winner` or `places`, and the `attempt` that was played. A void game is played again under the next attempt. `best_of`, `points`, `draw_points`, `tie_order`, `low_wins` and `third_place` set the rules. With more than two entrants a `winner` needs `scores` for the other places. A tie is refused where one of the two places leads somewhere, so name `places` then. More than 64 matches that become ready at once are announced by one `matches_ready`. `scenario_withdraw_entrant` gives open matches to the others.
 
-```json
-{"do":"scenario_arrive","run":"survey","participant":"pilot","generation":1,
- "destination":"shore","connection":1,"elapsed":6000}
-```
+## Rounds with stakes
 
-Only the current authenticated connection can arrive. A reconnect advances its connection number. A departure through `scenario_depart` releases its hold and updates the roster. Use the current roster on `scenario_start` with the same destination, generation and elapsed clock. Start succeeds when everyone required has arrived, or at the deadline with a ready quorum. No quorum at the deadline or an explicit `abort` cancels the run and releases the holds and any configured compensation together. Replaying the answer cannot repeat compensation.
+`scenario_open_round` names a currency, a cutoff and limits. `scenario_stake` places a stake of up to 1,000,000 and pays it in the same plan (`payment`), or asks an external bank through the outbox of Rules (`provider`, `version`). A payment that arrives late goes back. `scenario_settle_round` divides the pool among the winners, `scenario_void_round` returns everything, and `scenario_claim` pays each share once, also after the run is closed. The round locks at its cutoff by itself. If the crew rules end a run, its open rounds are void.
 
-Late arrivals after release require a verified `safe` point and an entry sequence after the start. Until then the member cannot play, fall, extract, acquire cargo or stake. A direct start without travel remains available when creation omitted a destination.
+For an external bank bind the run to the open session: pass `authority` from `ESG::ScenarioAuthority` on every command, send what `ESG::ScenarioDispatches` hands you, and answer with `scenario_reconcile`. After a reopen or a restored save look the payment up first. Nothing is sent twice.
 
-## Reserve sites and join branches
+## The end
 
-Pin a visit bound at creation, for example `"loops":{"survey":2}`. Use a fresh fork ID for each visit. A phase defaults to one visit, and one run supports at most 128 forks. Branch counts are attempt limits from 1 to 32. A fork has up to 32 branches and 128 eligible site records.
+A run ends by an edge, by its crew rules or by `scenario_settle`, which has to name `success`. The result never changes afterwards.
 
-```json
-{"do":"scenario_fork","run":"survey","fork":"visit_a","phase":"survey","sequence":40,
- "duration":10000,"branches":{"east":1,"north":1,"west":2},"required":2,
- "needs":{"east":{"tags":["land"]},"north":{"tags":["water"]},"west":{"tags":["ore"],"alternate":["ruin"]}},
- "sites":{"dock":{"tags":["land","water"],"cells":["coast"],"score":9},
-          "meadow":{"tags":["land"]},"arch":{"tags":["ruin"]}},
- "on_success":[{"do":"rule_change","key":"gates","amount":1}]}
-```
+* With `scenario_settle` members, cleanup, income, your own `actions` and the calendar happen in one transaction. If one step is refused nothing has happened. With `"skip":true`, also for `scenario_cancel`, only the refused steps are left out, and the answer names the first reason in each list.
+* A run that has found its end by itself is closed by the alarm. A list that is refused, for example because the bag of the leader is full, stays `owed`, is tried again and holds up nobody. Give items with `scenario_entitle` in `income`. Then every member has an own reward that can wait.
+* `scenario_summary` tells each member the result, and `scenario_return` confirms the way home.
 
-Site requirements are optional per branch. Mark excluded sites `blocked`. Each required branch needs every tag or an explicit alternate tag set. The bounded search prefers primary sites, descending score and then stable IDs. Use `shuffle:true` in a requirement for a seeded tie draw on its own fork and branch. Set `checks` between 1 and 2048, default 512. Site capacity defaults to one. Footprint cells are exclusive across open forks in the run. A failed assignment rolls back the fork. Committed choices, alternate flags and draws persist on the branches until the join. The project coordinates any claims shared by different runs.
+To write a save without the running mission, prepare a copy with `scenario_prepare_save` and add it with `ESG::ScenarioSaveCopy`. In the copy the run is over. If its phases have already decided the end, it ends like that. Otherwise it is lost: cargo is gone, and earlier extractions stay. Open rounds are void. Seats, cleanup, income and the steps of the providers stay due and run when the copy is played. The running world is not touched. For two runs in one save ask with `bTransient`, because an ordinary request raises the revision that the first answer depends on.
 
-An optional duration starts at fork creation in world milliseconds. Seal no earlier than that deadline using the last eligible host input sequence. Late reports can cite an eligible cause through this inclusive boundary. A timeout must show `drained` through the seal. The host merges provider results in source order and supplies this high-water mark. A revision on evidence fences competing transitions. Completion or impossible quorum cancels remaining siblings, releases the fork's claims and executes the matching `on_success` or `on_failure` actions once. A failed action leaves the fork open.
+## Views
 
-## Trace cargo through a rescue
+| Question | Content |
+| --- | --- |
+| `scenario_run_view` (`run`) | The own run: roster, progress, own cargo, open rewards, the way out. |
+| `scenario_runs_view` | Every run with a seat of this player, and all goods, rewards, stakes and ways home that are still open. |
+| `scenario_rounds_view` (`run`) | Rounds with the own stakes. |
+| `scenario_bracket_view` (`run`, `bracket`) | Matches and the table. |
+| `scenario_inspect` | Everything about a run, or a list of all runs, for the host and its tools. |
 
-Use at most 256 provider lot references in one run. Each lot pins its asset, origin, quantity, original player, current participant, beneficiary and restriction. A borrowed lot needs an explicit `original` lender. A container has a count of one.
+The first four are for clients. A player who left or lost the connection sees only the own seat and claims. Conditions can ask `scenario_active`, `scenario_can_extract` and `scenario_lot_status`. They need no epoch.
 
-```json
-{"do":[
-  {"do":"scenario_lot","run":"survey","participant":"pilot","lot":"samples","asset":"ore","count":6},
-  {"do":"scenario_move_lot","run":"survey","participant":"pilot","lot":"samples","inventory":2,
-   "action":"split","new_lot":"take","count":2},
-  {"do":"scenario_lot","run":"survey","participant":"pilot","lot":"bag","asset":"satchel",
-   "kind":"personal","container":true,"count":1},
-  {"do":"scenario_move_lot","run":"survey","participant":"pilot","lot":"samples","inventory":4,
-   "action":"pack","parent":"bag"}
-]}
-```
+`FScenarioViewTransfer` and `FScenarioViewReceiver` in [ESGScenarioAuthority.h](../Source/ExtendedSQLScenarios/Public/ESGScenarioAuthority.h) send `scenario_read` over a route of your own, in parts and with a confirmation. New projects use the views.
 
-Pass the current inventory revision to every move. The supported actions are split, pack, unpack, consume, transfer and recover. Transfers and recoveries use `to` and move all nested children while retaining each beneficiary. Chains cannot exceed 16 links or contain cycles. Recovery requires a fallen custodian and a standing recipient. Consume only a whole ordinary cargo lot. Split first for partial use. Keep different origins separate through provider merges or crafting. The scenario ledger refuses unrecognized moves. Put the inventory provider's actual changes in the same Rules plan.
+## What happens by itself
 
-On a fall, the host may name eligible ordinary lots in `losses` and supply an `award` reference. The draw, eligible counts, lost lots and life number commit with the participant's state and action list. A revive advances the life number. A run stores up to 64 falls per admission. The original player uses `scenario_reveal` with run, participant and life to read a result and mark it seen without paying again.
+The alarm ends expired phases, holds and lost connections, goes on from finished phases, locks rounds, hands over rewards, takes the fallback of an offer, continues a cancellation and settles finished runs. Work that fails ten times stops, is reported as `scenario_stalled` and by `rule_open`, and starts again with `scenario_retry`. Steps that apply effects have to wait while [effects of an earlier moment](EffectsHost.md) are still due. That is no failed try. A command of the host answers `alarm_first` then and can be sent again as it is. With `"forfeit":true` it gives up what nobody can pay or take: refunds of seats, steps that are owed and ways home.
 
-| Lot kind | On extraction | On withdrawal or abandonment |
-| --- | --- | --- |
-| cargo | claimable for the beneficiary | forfeited |
-| personal or permanent | retained | retained |
-| temporary | revoked | revoked |
-| borrowed | return due to the lender | return due to the lender |
+When another host opens a world, members count as disconnected until they return, and loading begins again under a new generation. New definitions during play change nothing of this. A run bound to a session gets the new writer and a new epoch. A run whose [provider](#providers) is missing waits with its decisions.
 
-Use `scenario_lot_status` for an authorized disposition and count. The custodian can inspect held cargo. Personal receipts remain available to the beneficiary. The receipt key is scoped by run and lot. Transfers to the external inventory or a lender remain the provider's responsibility.
+A closed run leaves with `rule_prune` after nobody has a claim on it any more. A way home that nobody takes ends after `return_ms`. In a run that lasts as long as the world, finished rounds, rewards, goods and members leave in the same way, and only the last phases stay.
 
-## Publish a private abandonment
+Events: `scenario_started`, `scenario_prepared`, `scenario_ending`, `scenario_sealed`, `scenario_paused`, `scenario_settled`, `scenario_cancelled`, `scenario_returned`, `scenario_stalled`, `scenario_fallen`, `scenario_revived`, `participant_resolved`, `phase_entered`, `phase_waiting`, `phase_resolved`, `phase_subject_resolved`, `phase_left`, `checkpoint_resumed`, `cargo_moved`, `cargo_crafted`, `cargo_claimed`, `scenario_awarded`, `scenario_collected`, `scenario_award_lapsed`, `scenario_goods_arrived`, `round_settled`, `scenario_dispatch_ready`, `match_ready`, `matches_ready`, `match_resolved`, `bracket_resolved`.
 
-After the flush barrier submit a trusted `scenario_prepare_save` with run and optional return destination. Resolve open rounds first. It produces a host-only receipt containing the original run and the resolved abandoned copy. It dispatches no providers, grants no income and advances no day.
+## Coming from version 0.5
 
-```cpp
-FESQLSlot Candidate = Slot;
-if (ESG::ScenarioSaveCopy(Candidate, Prepared))
-{
-    Session->SaveSlot(Candidate, {}, OnSaved);
-}
-```
+Saves open and go on, with their members, phases, cargo, stakes and checkpoints. What a project will notice:
 
-Use [ESGScenarioAuthority.h](../Source/ExtendedSQLScenarios/Public/ESGScenarioAuthority.h). Keep this transform on an SQL-only slot. It checks the scope revision and the original record before replacing the run on the private generation. A stale preparation fails publication. Prepare a fresh copy after any new commit. Only the save callback confirms publication. For additional provider tables include their prebound cleanup writes in the same slot transform. This helper only replaces the scenario record. The live run keeps its original ownership.
+* When another host opens the world every member counts as disconnected, and `roster` rises by one. Send `reconnect` for each player who is back, or `scenario_arrive` while the crew is loading. Until then the commands of this player are refused. Version 0.5 did not notice a restart.
+* Finished runs stay as they are until `rule_prune`. Their goods count as handed over, because version 0.5 did it in the plan of the extraction. A project that did it later opens such claims with `scenario_retry` and `"claims":true`.
+* `scenario_settle` needs `success` and answers with the result and the numbers of the run, not with its whole record. `scenario_create` answers with the numbers too. Ask `scenario_inspect` for the rest.
+* The commands of a round answer without `entrants` and `stakes`. `scenario_inspect` lists them for the host, `scenario_rounds_view` the own ones for a player.
+* `scenario_prepare_save` lists the changed rows, each with `before` and `after`. Give the answer to `ESG::ScenarioSaveCopy` as it is.
+* An end that a full bag or a missing item holds up is decided all the same. Look at `owed` instead of waiting for the run to close.
 
-## Close and recover
+## Decisions for your project
 
-An exit policy such as `"exit":{"forks":["find","record"],"credit":true,"required":3}` awards one preview point for an accessible gate. `scenario_can_extract` returns `completed` and `required`. Revalidate the gate and revisions on acceptance. Earlier extractions survive the crew's final disposition.
+* `cause` must rise with the game. Use the input sequence or the server tick, not the time a report arrives.
+* The host reports results in the order in which it learns them. Use `waits_for` only if two systems can report the same phase.
+* `last_member` is `wait` by default, so an empty run stays open until you settle it.
+* A phase that nobody can enter, for example because its `on_enter` is refused, does not lose the evidence that led to it. The run waits until it works, or until you settle it.
+* Everything a member carries out is only a claim. Decide whether your exit plan claims it at once or a screen does it later.
+* A run holds 1,024 admissions, 256 phases that are open or still asked for, 256 lots that somebody carries, 256 rounds and 2,048 rewards at one time.
 
-Define `cleanup`, `income` and `rollover` action arrays and an optional `home` destination on creation. Settlement resolves the remaining members and runs cleanup first. Use this phase for accepted Director transfers and released reservations. Success runs income before the settlement request's actions and then rollover. A failed transfer or provider write rolls back the entire transition. For return travel use `scenario_summary` as the original participant and consume the pending travel using `scenario_return` with the participant and destination. If recovery actions fail the return remains pending. Retrying travel never invokes settlement again.
-
-[Route tests](../Source/ExtendedSQLScenarios/Private/ESGScenarioRouteTests.cpp) cover a Rules-only trial, a silent loading barrier, stale arrival, safe late admission, bounded assignments, retry and delayed evidence. [Cargo tests](../Source/ExtendedSQLScenarios/Private/ESGScenarioCargoTests.cpp) use a managed SQL-only slot, two falls, nested custody, prior-generation retention, partial extraction and the separate live return. They also test a failed survivor handoff, successful retry, income before calendar rollover and one absent guest recovery.
-
-## Independent rounds
-
-Open up to 64 draws per run. `scenario_open_round` takes run, round, asset and an exclusive cutoff in world milliseconds. It freezes eligible entrants. Set `limit` up to 128 and `per_member` at or below that limit. A void draw can be repeated with the next `attempt` under the same round name. Attempt defaults to 1. Include it on later operations. Use `scenario_round_status` for the current revision and public accounting. Pass `revision` when racing a reservation, lock or final settlement.
-
-1. `scenario_stake` binds one globally unique stake ID and debit ID in this world scope to the participant, amount and choice. Amounts are positive whole units up to one million. A local `payment` action list runs atomically. Without payment the stake stays pending. Use `scenario_cancel_debit` with stake and debit to invalidate a pending reservation while preserving its eventual refund.
-2. A host managing its own payment channel calls `scenario_confirm_debit` with stake, debit, participant, amount and `paid`. For a managed outbox use the flow below. A failed debit pays nothing. A confirmation at the cutoff, after cancellation or after settlement creates a personal refund on the original draw.
-3. `scenario_lock_round` closes intake at the cutoff. `scenario_settle_round` may also close and settle in one step. Supply `winner` or a distinct `winners` array. Only paid winning stakes share the pool. The host can supply `fee_bps` from 0 to 10000 and a sponsor contribution up to one million with checked `funding` actions at opening. The fee rounds down on the held pool only. Split the remaining pool plus sponsor by winning amount, round down per stake and retain the remainder. Unpaid tied entrants receive nothing. A losing paid stake records a zero claim.
-4. `scenario_void_round` or `"void":true` on settlement refunds held amounts. A funded draw also requires `refund_funding` actions. Each draw balances `total + sponsor = claims + retained + fee + sponsor_refund`. Late money adds the same `late_refunds` amount to both sides. The host owns any posting of fees and retained funds.
-5. `scenario_claim_status` returns only the original player's disposition, amount and delivery status. `scenario_claim` checks issuer, stake, asset and amount against a due claim. The host constructs the exact local payment actions. A failed payment rolls back, leaving the claim due. Closing the run preserves unresolved payments and earned claims.
-
-## External payments and recovery
-
-Use [ESGScenarioAuthority.h](../Source/ExtendedSQLScenarios/Public/ESGScenarioAuthority.h) for a session-bound run. Obtain `ESG::ScenarioAuthority(Session)` once per open SQL session and inject this private ID as `authority` into every scenario operation, starting with create. This is mandatory for the managed outbox. After reopening or restoring a copy, issue host-only `scenario_rebind` with the fresh authority, run and saved epoch. Use its new epoch thereafter. Two restores can have equal epochs but their live authority IDs differ. Keep one active writer in the project. A session token only fences commands in its own database.
-
-The following examples omit the injected authority and epoch.
-
-```json
-{"do":"scenario_stake","run":"league","round":"race","participant":"pilot","stake":"ticket","debit":"charge_ticket","amount":10,"choice":"red","provider":"bank","version":3}
-```
-
-```json
-{"do":"scenario_dispatch","stake":"ticket","delivery":"charge_ticket","direction":"charge","provider":"bank","version":3}
-```
-
-Submit each stage through Rules. Call `ESG::ScenarioDispatches(Session, Result, Send)` once on the host for a dispatch result. The callback receives only fresh committed dispatch events. Previews, replays and old sessions cannot authorize a send. The external service must deduplicate by delivery key or support authoritative status lookup. Preserve that key through recovery. Avoid calling the underlying Rules outbox operations directly for these entries.
-
-```json
-{"do":"scenario_reconcile","stake":"ticket","delivery":"charge_ticket","direction":"charge","provider":"bank","version":3,"dispatch":1,"result":"paid","evidence":"bank_debit"}
-```
-
-Use the dispatch attempt returned by dispatch or the host's `rule_delivery` lookup. The draw number remains in `attempt`. Report `unknown` to suspend ambiguous work. A definitive answer requires a provider evidence ID. A `paid` result completes the operation. A debit can be `rejected`. Only a confirmed `missing` answer permits a new send with the same key. A restored pending operation requires lookup first, even if its saved attempt is zero. A cancelled debit confirmed missing closes without a new send.
-
-To pay an earned claim externally, call `scenario_queue_claim` as the original player with stake, asset, amount, a unique delivery ID, provider and version. Use the same dispatch and reconciliation flow with direction `credit`. The queued claim blocks a simultaneous local payout.
-
-## Resume after an upgrade
-
-At creation, pin required provider versions with `"providers":{"quest":4}` and permit regeneration only for the intended categories, for example `"regenerate":{"scenery":true}`. The only supported categories are scenery and population. On resume the host supplies the currently available provider versions. A missing or incompatible version returns `provider_unavailable` and leaves the checkpoint untouched. Reconcile the provider and use a fresh request ID.
-
-```json
-{"do":"scenario_checkpoint","run":"voyage","epoch":1,"number":1,"resume":true,
- "providers":{"quest":4},"to_version":2,"rename":{"survey":{"bay":"cove"}},
- "regenerate":{"scenery":true}}
-```
-
-An optional migration advances the definition version and renames branch labels on both the stored checkpoint and the restored fork. Targets must be fresh. Fork and consequence identities stay fixed. The result gives refreshed forks, epoch and requested generation counters. Rebuild approved scenery or populations in the host provider using these counters after commit. Identity, entry charges and rewards stay intact. A repeat restore uses the upgraded labels and requires the current epoch.
-
-A surviving terminal branch also retains its evidence sequence. The restored fork rejects a seal below that sequence with `stale_boundary`, including when other branches are still open. This keeps the input boundary consistent with irreversible payments outside the checkpoint.
-
-[Checkpoint tests](../Source/ExtendedSQLScenarios/Private/ESGScenariosTests.cpp) include two durable resumes, missing providers, a renamed parallel objective and a single entry cost. [Round and authority tests](../Source/ExtendedSQLScenarios/Private/ESGScenarioRoundsTests.cpp) run under `UnrealExtendedSQLGameplay.Scenarios`. `RoundEscrow` races two independent debits and two terminal decisions, checks ties, fees and zero payouts, and recovers blocked credit after a void. `RestoredDelivery` deletes request history in disposable fixtures, reopens the live database and restores two SQL copies captured before external payment. A simulated bank callback checks that exactly one debit and one credit dispatch. `RosterAuthority` races the last seat and exercises team changes, leader replacement, reconnection, life and exit revisions. These tests cover SQL authority and recovery within one process. Qualify real provider authentication and live guest revocation separately.
-
-## Private release comparison
-
-Run the [catalog adapter](../Tools/world_fixture.py) from the plugin directory against the trusted project SQL scripts. It reads them into an isolated in-memory database. Choose a new private output path outside the project and plugin. Keep the generated fixture, traces and test databases out of releases.
-
-```powershell
-python -B Tools/world_fixture.py ../../../SQL/Database "$env:TEMP/World.json"
-```
-
-Run [`UnrealExtendedSQLGameplay.Scenarios.ProjectWorld`](../Source/ExtendedSQLScenarios/Private/ESGScenarioProjectTests.cpp) and [`UnrealExtendedSQLGameplay.Simulation.ProjectTown`](Simulation.md#private-town-and-live-freight) in the isolated Unreal host. Add `-ESGWorldFixture=<absolute path to World.json>` and `-ESGWorldTrace=<absolute path to WorldTrace.json>` to the host command line. Without a fixture the two tests report a skip in their messages. The town test appends `.town.json` to the trace path. After both tests pass, check the two private archives together.
-
-```powershell
-python -B Tools/verify_world.py ../../../SQL/Database "$env:TEMP/WorldTrace.json"
-```
-
-The survey binds all 13 card rows to 12 quests. It selects one allowed site tag per card and adds the deployment constraint for a location-specific card. It removes one required site, proves failure without an alternate, then supplies a fallback. A spectator shares earned credit under this fixture's policy. A late member earns credit from admission onward. The second run reverses candidate insertion order and reopens at marked decisions. Both runs must preserve the same site assignments, recorded draws, recipients and terminal events across a branch rename and an attempted duplicate award.
-
-The city cases use the 16 release definitions, including six pools, four house games and six games without a stake. The adapter reads entry cost, seat limit, timing, configured ante and payout parameters. For each paid game it selects one winning outcome, funds the liability, leaves a tied nonpayer unpaid and records the earlier prize. Another heat closes with a debit outstanding. The participant disconnects, the heat is voided, and the test blocks then recovers both refunds. Every request runs once in the reference and again in the interrupted pass. A lost response must recover the original receipt with no fresh events. The [archive check](../Tools/verify_world.py) also rebuilds each player's balances from event order and compares stake, sponsor, fee, entry and wallet totals.
-
-This adapter tests the selected rules and consequences using host-owned plans. It does not run the project's encounter actors, minigame UI, random draw engine or native save loader. Project adapters still decide who receives credit and which game outcome is valid.
+Follow a complete mission in [Expedition](Expedition.md). The cases in `Tests/Scenarios/scenarios` show every operation without a map.

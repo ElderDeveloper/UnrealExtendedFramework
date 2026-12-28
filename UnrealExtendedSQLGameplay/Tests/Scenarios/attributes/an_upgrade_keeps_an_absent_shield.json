@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":"attribute_add","owner":"w","attributes":{"hp":{"kind":"pool","amount":5,"absorbed_by":"ward"}}},"expect":"ok"},
+  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":-1},"expect":"ok"},
+  {"plan":{"do":"attribute_sync","owner":"w","generation":1,"owner_revision":2,"set":"wolf","schema":1,"fold":2,"from":0,"version":1,"attributes":{"hp":{"kind":"pool","amount":5,"absorbed_by":"ward"}}},"expect":"ok","out":{"changed":true,"version":1}},
+  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"hp","is":4},"expect":"true"}
+]}

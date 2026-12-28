@@ -26,7 +26,7 @@ bool FESGEffectMomentsSQL::RunTest(const FString&)
 			{"on":"ended","effect":"point","first":true,"about":"leave"}
 		]}
 	]})")).bAccepted) return false;
-	TArray<FString> Observed, Children;
+	TArray<FString> Observed;
 	auto Collect = [&](const FESGResult& Result)
 	{
 		for (const auto& Entry : Result.Events)
@@ -34,16 +34,17 @@ bool FESGEffectMomentsSQL::RunTest(const FString&)
 			const auto& Event = *Entry->AsObject();
 			if (Str(Event,TEXT("event")) != TEXT("effect_child_queued")) continue;
 			Observed.Add(Str(Event,TEXT("about"),Str(Event,TEXT("moment"))));
-			Children.Add(FString::Printf(TEXT(R"({"do":"effect_dispatch","child":"%s"})"),*Str(Event,TEXT("child"))));
 		}
 	};
 	const auto Apply=TEXT(R"({"do":"effect_apply","owner":"alice","effect":"ward"})");
 	Collect(T.Send(TEXT("first"),Apply));
-	Collect(T.Send(TEXT("stacked"),Apply));
+	const auto Second=T.Send(TEXT("stacked"),Apply);
+	Collect(Second);
+	const FString Ward=Str(*Parse(Second.Output),TEXT("handle"));
 	Collect(T.Send(TEXT("overflow"),Apply));
 	Collect(T.Send(TEXT("loss"),TEXT(R"({"do":"effect_hit","owner":"alice","attribute":"health","amount":-1})")));
-	Collect(T.Send(TEXT("hold"),TEXT(R"({"do":"effect_stop","owner":"alice","handle":"effect_2","revision":2})")));
-	Collect(T.Send(TEXT("back"),TEXT(R"({"do":"effect_keep","owner":"alice","handle":"effect_2","revision":3})")));
+	Collect(T.Send(TEXT("hold"),*FString::Printf(TEXT(R"({"do":"effect_stop","owner":"alice","handle":"%s","revision":2})"),*Ward)));
+	Collect(T.Send(TEXT("back"),*FString::Printf(TEXT(R"({"do":"effect_keep","owner":"alice","handle":"%s","revision":3})"),*Ward)));
 	Collect(T.Send(TEXT("remove"),TEXT(R"({"do":"effect_remove","owner":"alice","handle":"effect_1","revision":3})")));
 	if (!T.Reopen()) return false;
 	Collect(T.Send(TEXT("over"),TEXT(R"({"do":"effect_advance"})"),10));
@@ -51,10 +52,9 @@ bool FESGEffectMomentsSQL::RunTest(const FString&)
 	const FString Expected = TEXT("applied enter first applied stacked full altered held resumed lost removed ended ticked over ended leave");
 	if (!TestEqual(TEXT("Twelve moments and group boundary filters"),FString::Join(Observed,TEXT(" ")),Expected)) return false;
 	if (!T.Reopen()) return false;
-	const auto Body = FString::Printf(TEXT(R"({"do":[%s]})"),*FString::Join(Children,TEXT(",")));
-	if (!T.Send(TEXT("dispatch"),*Body,10).bAccepted) return false;
-	TestTrue(TEXT("No duplicate batch"),T.Send(TEXT("dispatch"),*Body,10).bReplay);
-	T.Send(TEXT("duplicate"),*Children[0],10,TEXT("settled"));
+	// Every command delivered what the one before it had started. The end of the time took its children along.
+	TestEqual(TEXT("Nothing is left to do"),Int(*Parse(T.Send(TEXT("quiet"),TEXT(R"({"do":"effect_alarm"})"),10).Output),TEXT("next")),int64(-1));
+	T.Send(TEXT("duplicate"),TEXT(R"({"do":"effect_dispatch","child":"child_1"})"),10,TEXT("settled"));
 	const auto Read = TEXT(R"({"do":"attribute_amount","owner":"alice","attribute":"score"})");
 	TestEqual(TEXT("All children paid once"),Int(*Parse(T.Send(TEXT("points"),Read,10).Output),TEXT("amount")),int64(16));
 

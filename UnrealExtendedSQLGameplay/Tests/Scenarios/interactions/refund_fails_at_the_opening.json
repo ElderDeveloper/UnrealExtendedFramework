@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "first"}, "expect": "ok", "out": {"more": false}},
+    {"plan": {"do": "interaction_register", "object": "lock", "state": "ready", "verbs": {"pick": {"state": "ready", "hold": 10, "ttl": 20000, "refund": [{"do": "rule_emit", "event": "Pick returned"}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "pick", "object": "lock", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 100, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}},
+    {"at": 101, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}},
+    {"at": 102, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}},
+    {"at": 103, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}},
+    {"at": 104, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}},
+    {"at": 110, "as": "host", "plan": {"do": "rule_open", "session": "second", "limit": 32}, "expect": "ok", "out": {"more": false, "status": "open"}},
+    {"at": 120, "plan": {"do": "rule_change", "key": "gold", "amount": 1}, "expect": "ok"}
+  ]
+}

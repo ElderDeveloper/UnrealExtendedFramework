@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_schedule", "agent": "bob", "duration": 10, "due": 1, "duty": "sweep"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "shifts": [{"from": 5, "until": 5, "duty": "x"}]}, "expect": "bad_shift"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "shifts": [{"duty": "Bad Id"}]}, "expect": "bad_shift"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "duty": "Bad Id"}, "expect": "bad_schedule"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "post": null}, "expect": "bad_schedule"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "routine": [{"x": {"weight": -1}}]}, "expect": "bad_duty"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "routine": [{"x": {"wieght": 1}}]}, "expect": "bad_duty"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "step_ids": ["a", "b", "c"]}, "expect": "bad_routine"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "order": ["sleep"]}, "expect": "bad_order"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "shifts": ["night"]}, "expect": "unknown_definition"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "until": 0}, "expect": "bad_schedule"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "routine": [{"x": {"when": {"ask": "wether"}}}]}, "expect": "unknown_question"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "wake_on": [{"event": "rain", "fliter": {}}]}, "expect": "bad_schedule"},
+    {"at": 1, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "bob", "duty": "sweep"}]}}
+  ]
+}

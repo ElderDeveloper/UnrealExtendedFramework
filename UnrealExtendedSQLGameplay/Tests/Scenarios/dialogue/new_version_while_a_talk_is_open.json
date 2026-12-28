@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "old", "next": "x"}, "x": {"type": "end", "outcome": "old_end"}}, "version": 3}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "dialogue": "chat", "membership": "a"}, "expect": "ok", "out": {"text": "old", "graph_version": 3}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "old", "next": "x"}, "x": {"type": "end", "outcome": "old_end"}}, "version": 3}, "expect": "ok", "out": {"changed": false}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "new", "next": "x"}, "x": {"type": "end", "outcome": "new_end"}}, "version": 3}, "expect": "version_conflict"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "new", "next": "x"}, "x": {"type": "end", "outcome": "new_end"}}, "version": 2}, "expect": "stale_version"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "new", "next": "x"}, "x": {"type": "end", "outcome": "new_end"}}}, "expect": "ok", "out": {"version": 4, "changed": true}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "dialogue": "chat", "membership": "b"}, "expect": "ok", "out": {"text": "new", "graph_version": 4}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "old", "graph_version": 3}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"outcome": "old_end"}},
+    {"plan": {"do": "dialogue_start", "session": "u", "dialogue": "chat", "membership": "c", "version": 3}, "expect": "missing_dialogue"},
+    {"as": "host", "plan": {"do": "dialogue_forget", "dialogue": "chat"}, "expect": "dialogue_in_use"},
+    {"as": "bo", "plan": {"do": "dialogue_continue", "session": "t", "membership": "b", "step": 2, "offer": 1}, "expect": "ok", "out": {"outcome": "new_end"}},
+    {"as": "host", "plan": {"do": "dialogue_forget", "dialogue": "chat"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "v", "dialogue": "chat", "membership": "d"}, "expect": "missing_dialogue"}
+  ]
+}

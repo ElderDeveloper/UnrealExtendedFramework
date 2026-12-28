@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 5}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy"]}, "buy": {"type": "option", "button": "boat", "next": "x", "price": {"payer": "alice", "key": "gold", "amount": 5}, "declined": "sad"}, "x": {"type": "end", "outcome": "sold"}, "sad": {"type": "line", "text": "what_a_pity", "next": "y"}, "y": {"type": "end", "outcome": "walked"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_confirm", "session": "s", "membership": "a", "step": 2, "offer": 2, "accept": false}, "expect": "ok", "out": {"text": "what_a_pity"}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

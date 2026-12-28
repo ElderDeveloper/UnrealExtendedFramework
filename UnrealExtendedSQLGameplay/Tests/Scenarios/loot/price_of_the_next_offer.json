@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"talents","entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"weight":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"weight":1},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"weight":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","table":"talents","choose":1,"offer_size":2,"reroll":{"price":[{"do":"item_tkae","item":"coin"}]},"seed":42},"expect":"*"},
+  {"plan":{"do":"loot_roll","roll":"o","table":"talents","choose":1,"offer_size":2,"reroll":{"price":[{"do":"rule_change","key":"coins"}]},"seed":42},"expect":"missing_argument_amount"},
+  {"plan":{"do":"rule_change","key":"coins","amount":5},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","table":"talents","choose":1,"offer_size":2,"reroll":{"price":[{"do":"rule_change","key":"coins","amount":-3}],"limit":2},"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_view","roll":"o"},"expect":"ok","out":{"reroll":{"left":2}},"guest":true},
+  {"plan":{"do":"loot_reroll","roll":"o","revision":1},"expect":"ok","out":{"remaining":1},"guest":true},
+  {"ask":{"ask":"rule_read","key":"coins","is":2},"expect":"true"}
+]}

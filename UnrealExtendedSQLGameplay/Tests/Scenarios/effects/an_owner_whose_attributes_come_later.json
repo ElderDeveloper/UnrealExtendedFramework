@@ -1,0 +1,16 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"cursed","seconds":60,"stacking":{"by":"target","max":3},"labels":["cursed"]},{"do":"effect_define","effect":"brave","lifetime":"endless","while_active":[{"attribute":"power","amount":3}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"npc","effect":"cursed"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_label_add","owner":"npc","label":"guest"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"npc","use":"wave","cooldown_ms":30000},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"npc","effect":"brave"},"expect":"*"},
+  {"at":10000,"plan":{"do":[{"do":"attribute_add","owner":"npc","attributes":{"power":{"amount":1}}},{"do":"effect_apply","owner":"npc","effect":"brave"}]},"expect":"ok"},
+  {"at":10000,"plan":{"do":"effect_apply","owner":"npc","effect":"cursed"},"expect":"ok","out":{"stacks":2}},
+  {"at":10000,"plan":{"do":"effect_labels","owner":"npc","label":"guest"},"expect":"ok","out":{"present":true}},
+  {"at":10000,"plan":{"do":"effect_ready","owner":"npc","use":"wave"},"expect":"ok","out":{"status":"resting","remaining":20000}},
+  {"at":10000,"plan":{"do":"rule_open","session":"s2","limit":32},"expect":"ok"},
+  {"at":20000,"plan":{"do":"effect_find","owner":"npc","effect":"cursed"},"expect":"ok","out":{"count":2}},
+  {"at":20000,"plan":{"do":"attribute_amount","owner":"npc","attribute":"power"},"expect":"ok","out":{"amount":4}},
+  {"at":20000,"plan":{"do":"effect_retire","owner":"npc","generation":1},"expect":"ok"},
+  {"at":20000,"plan":{"do":"effect_find","owner":"npc"},"expect":"ok","out":{"count":0}}
+]}

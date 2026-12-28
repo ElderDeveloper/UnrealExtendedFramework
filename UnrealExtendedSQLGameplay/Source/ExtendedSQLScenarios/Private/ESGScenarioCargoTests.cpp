@@ -5,23 +5,25 @@
 #include "ESGSQLFixture.h"
 #include "Misc/ScopeExit.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGScenarioCargo,TEXT("UnrealExtendedSQLGameplay.Scenarios.PrivateAbandonment"),
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
-bool FESGScenarioCargo::RunTest(const FString&)
+namespace ESG::Scenarios::Tests
 {
-	using namespace ESG;
-	const auto Root = FPaths::Combine(FPlatformProcess::UserTempDir(),TEXT("ESG-Cargo-")+FGuid::NewGuid().ToString());
-	if (!IFileManager::Get().MakeDirectory(*Root,true)) return false;
-	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Root,false,true); };
+/** A managed world in a folder of its own, for tests that save a changed copy and open it. */
+struct FManagedWorld
+{
+	FAutomationTestBase& Test;
+	FString Root = FPaths::Combine(FPlatformProcess::UserTempDir(),TEXT("ESG-Cargo-")+FGuid::NewGuid().ToString());
 	FESQLSlot Slot{Root / TEXT("private")};
 	FESQLWorldPlan Plan;
-	Plan.ProfileId = TEXT("gameplay");
-	Plan.Releases = Releases();
 	FESQLGeneration Prior;
-	auto Status = Slot.Prepare(Plan,Prior);
-	if (!TestTrue(TEXT("Prepare managed slot ")+Status.Message,Status.IsSuccess())) return false;
-	ESG::Tests::FSQLFixture Live(*this), Copy(*this);
-	auto Open = [&](ESG::Tests::FSQLFixture& Target,const FString& File)
+	ESG::Tests::FSQLFixture Live;
+
+	explicit FManagedWorld(FAutomationTestBase& InTest) : Test(InTest), Live(InTest) {}
+	~FManagedWorld()
+	{
+		if (Live.Db) Live.Db->Close();
+		IFileManager::Get().DeleteDirectory(*Root,false,true);
+	}
+	bool Open(ESG::Tests::FSQLFixture& Target,const FString& File)
 	{
 		FESQLProfile Profile;
 		Profile.Id = Plan.ProfileId;
@@ -31,9 +33,46 @@ bool FESGScenarioCargo::RunTest(const FString&)
 		Profile.Limits.MaxReadSteps = 600000;
 		Profile.Tracked = {TEXT("rule_scope")};
 		const auto Result = FESQLSession::Open(Profile,Target.Db);
-		return TestTrue(TEXT("Open managed snapshot ")+Result.Message,Result.IsSuccess());
-	};
-	if (!Open(Live,Prior.Path)) return false;
+		return Test.TestTrue(TEXT("Open managed snapshot ")+Result.Message,Result.IsSuccess());
+	}
+	bool Begin()
+	{
+		if (!IFileManager::Get().MakeDirectory(*Root,true)) return false;
+		Plan.ProfileId = TEXT("gameplay");
+		Plan.Releases = Releases();
+		const auto Status = Slot.Prepare(Plan,Prior);
+		return Test.TestTrue(TEXT("Prepare managed slot ")+Status.Message,Status.IsSuccess()) && Open(Live,Prior.Path);
+	}
+	bool Save(const FESGResult& Prepared)
+	{
+		FESQLSlot Target = Slot;
+		if (!Test.TestTrue(TEXT("Bind abandonment"),ScenarioSaveCopy(Target,Prepared))) return false;
+		auto Answer = MakeShared<TOptional<FESQLResult>>();
+		Live.Db->SaveSlot(Target,{},[Answer](FESQLResult R,FESQLGeneration){ *Answer = MoveTemp(R); });
+		const auto Until = FPlatformTime::Seconds()+15;
+		while (!Answer->IsSet() && FPlatformTime::Seconds()<Until)
+		{
+			Live.Db->Update();
+			FPlatformProcess::SleepNoStats(.001f);
+		}
+		if (!Test.TestTrue(TEXT("Save callback received"),Answer->IsSet())) return false;
+		if (!Answer->GetValue().IsSuccess()) Test.AddInfo(Answer->GetValue().Message);
+		return Answer->GetValue().IsSuccess();
+	}
+};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGScenarioCargo,TEXT("UnrealExtendedSQLGameplay.Scenarios.PrivateAbandonment"),
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FESGScenarioCargo::RunTest(const FString&)
+{
+	using namespace ESG;
+	ESG::Scenarios::Tests::FManagedWorld Managed(*this);
+	ESG::Tests::FSQLFixture Copy(*this);
+	auto& Live = Managed.Live;
+	auto& Slot = Managed.Slot;
+	const auto& Prior = Managed.Prior;
+	if (!Managed.Begin()) return false;
 	Live.Db->WatchTable(TEXT("rule_scope"),[&Live](int64,TConstArrayView<FESQLDelta>){ ++Live.Notifications; });
 	Live.Send(TEXT("first"),TEXT(R"({"do":[
 		{"do":"scenario_create","run":"survey","seats":2,"home":"town","seed":22,
@@ -84,31 +123,15 @@ bool FESGScenarioCargo::RunTest(const FString&)
 	const TCHAR* Make = TEXT(R"({"do":"scenario_prepare_save","run":"survey","destination":"town"})");
 	const auto Stale = Live.Send(TEXT("prepare_old"),Make,6);
 	Live.Send(TEXT("advance"),TEXT(R"({"do":"rule_change","key":"changed","amount":1})"),6);
-	auto Save = [&](const FESGResult& Prepared)
-	{
-		FESQLSlot Target = Slot;
-		if (!TestTrue(TEXT("Bind abandonment"),ScenarioSaveCopy(Target,Prepared))) return false;
-		auto Answer = MakeShared<TOptional<FESQLResult>>();
-		Live.Db->SaveSlot(Target,{},[Answer](FESQLResult R,FESQLGeneration){ *Answer = MoveTemp(R); });
-		const auto Until = FPlatformTime::Seconds()+15;
-		while (!Answer->IsSet() && FPlatformTime::Seconds()<Until)
-		{
-			Live.Db->Update();
-			FPlatformProcess::SleepNoStats(.001f);
-		}
-		if (!TestTrue(TEXT("Save callback received"),Answer->IsSet())) return false;
-		if (!Answer->GetValue().IsSuccess()) AddInfo(Answer->GetValue().Message);
-		return Answer->GetValue().IsSuccess();
-	};
-	TestFalse(TEXT("Stale transform fails"),Save(Stale));
+	TestFalse(TEXT("Stale transform fails"),Managed.Save(Stale));
 	FESQLGeneration Latest;
 	TestTrue(TEXT("Failed copy keeps prior verified file"),Slot.Latest(Latest).IsSuccess() && Latest.Path==Prior.Path);
 	const auto Prepared = Live.Send(TEXT("prepare_new"),Make,6);
 	const auto Notifications = Live.Notifications;
-	if (!TestTrue(TEXT("Publish isolated copy"),Prepared.Events.IsEmpty() && Save(Prepared) &&
+	if (!TestTrue(TEXT("Publish isolated copy"),Prepared.Events.IsEmpty() && Managed.Save(Prepared) &&
 		Slot.Latest(Latest).IsSuccess() && Latest.Number>Prior.Number)) return false;
 	TestEqual(TEXT("No change feed from save transform"),Live.Notifications,Notifications);
-	if (!Open(Copy,Latest.Path)) return false;
+	if (!Managed.Open(Copy,Latest.Path)) return false;
 	auto Check = [&](ESG::Tests::FSQLFixture& DB,const TCHAR* Lot,const TCHAR* State,int64 Count)
 	{
 		const auto Body = FString::Printf(TEXT(R"({"do":"scenario_lot_status","run":"survey","lot":"%s"})"),Lot);
@@ -119,7 +142,8 @@ bool FESGScenarioCargo::RunTest(const FString&)
 	};
 	Check(Copy,TEXT("take"),TEXT("claimable"),2);
 	Check(Copy,TEXT("samples"),TEXT("forfeited"),4);
-	Check(Copy,TEXT("bag"),TEXT("retained"),1);
+	// The mate had recovered the bag of the pilot. It goes back to the pilot.
+	Check(Copy,TEXT("bag"),TEXT("claimable"),1);
 	Check(Copy,TEXT("loan"),TEXT("return_due"),1);
 	Check(Copy,TEXT("fragile"),TEXT("lost"),1);
 	Copy.Send(TEXT("private"),TEXT(R"({"when":[{"ask":"rule_fact","key":"income","is":0},{"ask":"rule_fact","key":"day","is":0}],
@@ -127,10 +151,95 @@ bool FESGScenarioCargo::RunTest(const FString&)
 	Live.Send(TEXT("settle"),TEXT(R"({"do":"scenario_settle","run":"survey","success":true})"),7);
 	Check(Live,TEXT("take"),TEXT("claimable"),2);
 	Check(Live,TEXT("samples"),TEXT("claimable"),4);
-	Check(Live,TEXT("bag"),TEXT("retained"),1);
+	Check(Live,TEXT("bag"),TEXT("claimable"),1);
 	Check(Live,TEXT("loan"),TEXT("return_due"),1);
 	Live.Send(TEXT("live"),TEXT(R"({"when":[{"ask":"rule_fact","key":"income","is":3},{"ask":"rule_fact","key":"day","is":1},
 		{"ask":"rule_fact","key":"markers","is":1}],"do":"scenario_summary","run":"survey","participant":"pilot"})"),7);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGScenarioSavedRounds,TEXT("UnrealExtendedSQLGameplay.Scenarios.SavedRounds"),
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FESGScenarioSavedRounds::RunTest(const FString&)
+{
+	using namespace ESG;
+	ESG::Scenarios::Tests::FManagedWorld Managed(*this);
+	ESG::Tests::FSQLFixture Copy(*this);
+	auto& Live = Managed.Live;
+	if (!Managed.Begin()) return false;
+	Live.Send(TEXT("start"),TEXT(R"({"do":[
+		{"do":"rule_change","key":"gold","amount":50},{"do":"rule_change","key":"ticket","amount":1},{"do":"rule_change","owner":"house","key":"gold","amount":7},
+		{"do":"scenario_create","run":"cup","home":"town"},{"do":"scenario_join","run":"cup","participant":"pilot","roster":1},
+		{"do":"scenario_ready","run":"cup","participant":"pilot","roster":2},{"do":"scenario_start","run":"cup","roster":2},
+		{"do":"scenario_open_round","run":"cup","round":"heat","asset":"gold","cutoff":100,"sponsor":7,"funding":[{"do":"rule_change","owner":"house","key":"gold","amount":-7}]},
+		{"do":"scenario_stake","run":"cup","round":"heat","participant":"pilot","stake":"bet","debit":"pay","amount":10,"choice":"red","payment":[{"do":"rule_change","key":"gold","amount":-10}]},
+		{"do":"scenario_create","run":"port","destination":"dock","compensation":[{"do":"rule_change","key":"sorry","amount":1}]},
+		{"do":"scenario_join","run":"port","participant":"guest","roster":1,"reserve":[{"do":"rule_change","key":"ticket","amount":-1}],"release":[{"do":"rule_change","key":"ticket","amount":1}]},
+		{"do":"scenario_ready","run":"port","participant":"guest","roster":2},{"do":"scenario_prepare","run":"port","roster":2,"destination":"dock","elapsed":0}
+	]})"));
+	// Give up one run after the other, each in its own save. The second save contains the live first run.
+	const auto Read = [&](ESG::Tests::FSQLFixture& Target,const TCHAR* Key,const TCHAR* Fact) { return Int(*Parse(Target.Send(Key,*FString::Printf(TEXT(R"({"do":"rule_read","key":"%s"})"),Fact),25).Output),TEXT("value")); };
+	FESQLGeneration Latest;
+	if (!Managed.Save(Live.Send(TEXT("give_up_cup"),TEXT(R"({"do":"scenario_prepare_save","run":"cup","destination":"town"})"),10)) || !Managed.Slot.Latest(Latest).IsSuccess() || !Managed.Open(Copy,Latest.Path)) return false;
+	const auto Bet = Parse(Copy.Send(TEXT("bet"),TEXT(R"({"do":"scenario_claim_status","stake":"bet"})"),20).Output);
+	TestTrue(TEXT("The stake comes back in the copy"),Str(*Bet,TEXT("state"))==TEXT("refund_due") && Int(*Bet,TEXT("claim"))==10);
+	Copy.Send(TEXT("claim"),TEXT(R"({"do":"scenario_claim","stake":"bet","asset":"gold","amount":10,"payment":[{"do":"rule_change","key":"gold","amount":10}]})"),20);
+	TestEqual(TEXT("All of the money again"),Read(Copy,TEXT("purse"),TEXT("gold")),int64(50));
+	Copy.Send(TEXT("sponsor"),TEXT(R"({"do":"scenario_refund_sponsor","run":"cup","round":"heat","refund_funding":[{"do":"rule_change","owner":"house","key":"gold","amount":7}]})"),25);
+	Copy.Send(TEXT("twice"),TEXT(R"({"do":"scenario_refund_sponsor","run":"cup","round":"heat","refund_funding":[{"do":"rule_change","owner":"house","key":"gold","amount":7}]})"),25,TEXT("claim_unavailable"));
+	const auto Ended = Parse(Copy.Send(TEXT("view"),TEXT(R"({"do":"scenario_run_view","run":"cup"})"),25).Output);
+	TestEqual(TEXT("The run is over in the copy"),Str(*Ended,TEXT("state")),FString(TEXT("closed")));
+	Copy.Db->Close();
+	Copy.Db.Reset();
+	const auto Going = Parse(Live.Send(TEXT("going"),TEXT(R"({"do":"scenario_run_view","run":"cup"})"),25).Output);
+	TestEqual(TEXT("The live run goes on"),Str(*Going,TEXT("state")),FString(TEXT("active")));
+	// Nobody had arrived yet. The first wake of the copy gives the seat back and compensates once.
+	if (!Managed.Save(Live.Send(TEXT("give_up_port"),TEXT(R"({"do":"scenario_prepare_save","run":"port"})"),25)) || !Managed.Slot.Latest(Latest).IsSuccess() || !Managed.Open(Copy,Latest.Path)) return false;
+	TestEqual(TEXT("Still reserved in the file"),Read(Copy,TEXT("before"),TEXT("ticket")),int64(0));
+	Copy.Send(TEXT("wake"),TEXT(R"({"do":"scenario_recover"})"),25);
+	TestTrue(TEXT("Ticket and compensation"),Read(Copy,TEXT("after"),TEXT("ticket"))==1 && Read(Copy,TEXT("sorry"),TEXT("sorry"))==1);
+	Copy.Send(TEXT("again"),TEXT(R"({"do":"scenario_recover"})"),25);
+	TestEqual(TEXT("Only once"),Read(Copy,TEXT("sorry_again"),TEXT("sorry")),int64(1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGScenarioSavedVictory,TEXT("UnrealExtendedSQLGameplay.Scenarios.SavedVictory"),
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FESGScenarioSavedVictory::RunTest(const FString&)
+{
+	using namespace ESG;
+	ESG::Scenarios::Tests::FManagedWorld Managed(*this);
+	ESG::Tests::FSQLFixture Copy(*this);
+	auto& Live = Managed.Live;
+	if (!Managed.Begin()) return false;
+	// A world of many evenings. The copy may not look at all of its records.
+	for (int32 Page = 0; Page < 16; ++Page)
+	{
+		FString Steps;
+		for (int32 I = 0; I < 64; ++I) Steps += FString::Printf(TEXT("%s{\"do\":\"scenario_define\",\"definition\":\"mission_%d_%d\",\"revision\":0}"),I ? TEXT(",") : TEXT(""),Page,I);
+		Live.Send(*FString::Printf(TEXT("history_%d"),Page),*(TEXT("{\"do\":[")+Steps+TEXT("]}")));
+	}
+	FString Cargo;
+	for (int32 I = 0; I < 40; ++I) Cargo += FString::Printf(TEXT(",{\"do\":\"scenario_lot\",\"run\":\"dive\",\"lot\":\"pearl_%d\",\"asset\":\"pearl\",\"count\":3,\"participant\":\"pilot\"}"),I);
+	Live.Send(TEXT("dive"),*(FString(TEXT(R"({"do":[
+		{"do":"scenario_create","run":"dive","home":"town","first":"reef","phases":{"reef":{"branches":{"chest":1},"edges":[{"id":"found","end":"success"}]}},
+		 "admission":[{"do":"rule_change","key":"lens","amount":1}],"cleanup":[{"do":"rule_change","key":"lens","amount":-1}],"income":[{"do":"rule_change","key":"gold","amount":3}]},
+		{"do":"scenario_join","run":"dive","participant":"pilot","roster":1},{"do":"scenario_ready","run":"dive","participant":"pilot","roster":2},{"do":"scenario_start","run":"dive","roster":2})"))+Cargo+TEXT("]}")));
+	Live.Send(TEXT("found"),TEXT(R"({"do":"scenario_evidence","run":"dive","fork":"reef","branch":"chest","attempt":1,"cause":1,"success":true})"),10);
+	FESQLGeneration Latest;
+	if (!TestTrue(TEXT("The copy fits into the budget of a slot"),Managed.Save(Live.Send(TEXT("copy"),TEXT(R"({"do":"scenario_prepare_save","run":"dive","destination":"town"})"),10))) ||
+		!Managed.Slot.Latest(Latest).IsSuccess() || !Managed.Open(Copy,Latest.Path)) return false;
+	int64 Clock = 20;
+	const auto Read = [&](const TCHAR* Key,const TCHAR* Fact) { return Int(*Parse(Copy.Send(Key,*FString::Printf(TEXT(R"({"do":"rule_read","key":"%s"})"),Fact),Clock).Output),TEXT("value"),-1); };
+	const auto Result = Parse(Copy.Send(TEXT("result"),TEXT(R"({"do":"scenario_summary","run":"dive","participant":"pilot"})"),20).Output);
+	TestTrue(TEXT("The victory is in the save"),Bool(*Result,TEXT("success")) && Str(*Result,TEXT("state"))==TEXT("extracted"));
+	const auto Goods = Parse(Copy.Send(TEXT("goods"),TEXT(R"({"do":"scenario_runs_view"})"),20).Output);
+	TestTrue(TEXT("So are the pearls"),Obj(*Goods,TEXT("lots")) && Obj(*Goods,TEXT("lots"))->Values.Num()==40);
+	TestTrue(TEXT("Steps have not run yet"),Read(TEXT("lens_before"),TEXT("lens"))==1 && Read(TEXT("gold_before"),TEXT("gold"))==0);
+	Copy.Send(TEXT("wake"),TEXT(R"({"do":"scenario_recover"})"),20,TEXT(""),TEXT("host"));
+	Clock = 5000;
+	Copy.Send(TEXT("again"),TEXT(R"({"do":"scenario_recover"})"),Clock,TEXT(""),TEXT("host"));
+	TestTrue(TEXT("The first wake returns the lens and pays once"),Read(TEXT("lens_after"),TEXT("lens"))==0 && Read(TEXT("gold_after"),TEXT("gold"))==3);
 	return true;
 }
 

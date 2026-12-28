@@ -168,7 +168,7 @@ bool FESGAttributesBondsSQL::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Second scope uses opposite insertion order"), Int(*Out,TEXT("amount"),-999)==40);
 	R.Scope=TEXT("test_world");
 	Step(TEXT("step_16"), TEXT("{\"do\":\"attribute_relation\",\"relation\":\"bond\",\"first\":\"merchant\",\"second\":\"alice\"}"), 300);
-	TestTrue(TEXT("First scope unchanged"), Int(*Out,TEXT("amount"),-999)==56);
+	TestTrue(TEXT("First scope keeps its bond, three periods later"), Int(*Out,TEXT("amount"),-999)==50);
 	return true;
 }
 
@@ -215,8 +215,8 @@ bool FESGAttributesWritersSQL::RunTest(const FString& Parameters)
 		return C.Run(TEXT("attribute_rebind"), A);
 	})) return false;
 	Step(TEXT("step_1"), TEXT("{\"do\":\"attribute_add\",\"owner\":\"alice\",\"attributes\":{\"permit\":{\"writer\":\"domain_owned\",\"provider\":\"fixture_shop\",\"amount\":0},\"gas\":{\"writer\":\"external\",\"provider\":\"fixture_shop\"},\"shown\":{\"formula\":{\"attribute\":\"gas\",\"times\":2}}}}"));
-	Step(TEXT("step_2"), TEXT("{\"do\":\"attribute_change\",\"owner\":\"alice\",\"attribute\":\"permit\",\"amount\":1,\"provider\":\"fixture_shop\"}"), 0, TEXT("protected"));
-	Step(TEXT("step_3"), TEXT("{\"do\":\"attribute_settle\",\"steps\":[{\"do\":\"attribute_change\",\"owner\":\"alice\",\"attribute\":\"permit\",\"amount\":1,\"provider\":\"fixture_shop\"}]}"), 0, TEXT("protected"));
+	Step(TEXT("step_2"), TEXT("{\"do\":\"attribute_change\",\"owner\":\"alice\",\"attribute\":\"permit\",\"amount\":1,\"provider\":\"fixture_shop\"}"), 0, TEXT("unknown_argument_provider"));
+	Step(TEXT("step_3"), TEXT("{\"do\":\"attribute_settle\",\"steps\":[{\"do\":\"attribute_change\",\"owner\":\"alice\",\"attribute\":\"permit\",\"amount\":1,\"provider\":\"fixture_shop\"}]}"), 0, TEXT("unknown_argument_provider"));
 	Step(TEXT("step_4"), TEXT("{\"do\":\"attribute_modify\",\"owner\":\"alice\",\"source\":\"forged\",\"parts\":[{\"attribute\":\"permit\",\"key\":\"bad\",\"op\":\"add\",\"amount\":10}]}"), 0, TEXT("protected"));
 	Step(TEXT("step_5"), TEXT("{\"do\":\"attribute_add\",\"owner\":\"bob\",\"attributes\":{\"hp\":{\"kind\":\"pool\",\"cap_id\":\"permit\"},\"permit\":{\"writer\":\"domain_owned\",\"provider\":\"fixture_shop\",\"amount\":2}}}"), 0, TEXT("invalid_cap"));
 	Step(TEXT("step_6"), TEXT("{\"do\":\"rule_fact\",\"key\":\"coins\",\"value\":5}"));

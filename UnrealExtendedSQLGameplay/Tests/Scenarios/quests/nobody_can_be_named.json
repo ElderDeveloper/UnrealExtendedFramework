@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "ada", "rewards": [{"reward_id": "w", "allocation": "contributors", "split": 10, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "coins", "amount": "$share"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go", "actorless": true}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unassigned": {"a/w": {}}}},
+    {"plan": {"do": "quest_assign_reward", "run": "a", "reward_id": "w", "recipient": "bo"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "a", "reward_id": "w"}, "expect": "ok", "as": "bo", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "coins", "owner": "bo"}, "expect": "ok", "out": {"value": 10}},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "x", "event": "go", "target": 2}], "owner": "ada", "rewards": [{"reward_id": "w", "allocation": "contributors", "split": 10, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "coins", "amount": "$share"}]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_set_step", "run": "b", "quest_step_id": "x", "status": "done"}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unassigned": {"b/w": {}}}},
+    {"plan": {"do": "quest_forfeit_reward", "run": "b", "reward_id": "w"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "x", "event": "go", "target": 2}], "owner": "ada", "rewards": [{"reward_id": "w", "allocation": "contributors", "split": 10, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "coins", "amount": "$share"}]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_set_step", "run": "c", "quest_step_id": "x", "status": "done", "actor": "cy"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "c", "reward_id": "w"}, "expect": "ok", "as": "cy", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "coins", "owner": "cy"}, "expect": "ok", "out": {"value": 10}},
+    {"plan": {"do": "quest_start", "run": "d", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "ada", "rewards": [{"reward_id": "w", "allocation": "contributors", "split": 10, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "coins", "amount": "$share"}], "minimum": 5}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"owed": 0}},
+    {"plan": {"do": "quest_start", "run": "e", "quest_id": "e", "steps": [{"quest_step_id": "h", "duration": 10, "when_over": "done"}], "owner": "ada", "rewards": [{"reward_id": "w", "allocation": "contributors", "split": 10, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "coins", "amount": "$share"}]}]}, "expect": "missing_beneficiary"},
+    {"plan": {"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "f", "quest_id": "f", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "crew", "holder": "group", "rewards": [{"reward_id": "m", "allocation": "members", "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_group", "group": "crew", "member": "ada", "joined": false}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok", "as": "zed"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unassigned": {"f/m": {}}}}
+  ]
+}

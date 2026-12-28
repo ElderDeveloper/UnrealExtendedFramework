@@ -1,8 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGEffectAlarm.h"
+#include "ESGEffectTestTools.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "ESGSQLFixture.h"
 
 namespace ESG::Tests::Effects
 {
@@ -12,10 +11,10 @@ namespace ESG::Tests::Effects
 	{
 		FESQLCommand Fault;
 		auto& Drop=Fault.Statements.AddDefaulted_GetRef();
-		Drop.Sql=TEXT("DELETE FROM rule_record WHERE scope='test_world' AND module='effects' AND family IN ('groups','watches','retry_queue')");
+		Drop.Sql=TEXT("DELETE FROM rule_record WHERE scope='test_world' AND module='effects' AND family IN ('groups','watches','owners')");
 		Drop.ExpectedChanges=ExpectedRows;
 		auto& Head=Fault.Statements.AddDefaulted_GetRef();
-		Head.Sql=TEXT("UPDATE rule_state SET body=json_set(json_remove(body,'$.retry_head'),'$.wake_at',-1) ")
+		Head.Sql=TEXT("UPDATE rule_state SET body=json_set(body,'$.wake_at',-1) ")
 			TEXT("WHERE scope='test_world' AND module='effects'");
 		Head.ExpectedChanges=1;
 		auto Reply=MakeShared<FESQLResult>();
@@ -31,8 +30,10 @@ namespace ESG::Tests::Effects
 			SELECT count(*) FROM rule_record r WHERE r.scope='test_world' AND r.module='effects' AND (
 				(r.family='groups' AND r.entity='ada/1/ward' AND json_extract(r.body,'$.v.members[0]')='effect_1'
 					AND json_extract(r.body,'$.v.members[1]')='effect_2')
-				OR (r.family='watches' AND r.entity IN ('ada','bob') AND json_extract(r.body,'$.v.members.effect_1')=1
+				OR (r.family='watches' AND r.entity='bob' AND json_extract(r.body,'$.v.members.effect_1')=1
 					AND json_extract(r.body,'$.v.members.effect_2')=1)
+				OR (r.family='owners' AND r.entity='ada' AND json_extract(r.body,'$.v.members.effect_1')=1
+					AND json_extract(r.body,'$.v.members.effect_2')=2 AND json_extract(r.body,'$.v.due')=510)
 				OR (r.family='live' AND r.entity IN ('effect_1','effect_2') AND json_extract(r.body,'$.v.group')='ada/1/ward'
 					AND json_extract(r.body,'$.v.generation')=1 AND json_extract(r.body,'$.v.end')=510))
 		)SQL");
@@ -100,19 +101,16 @@ bool FESGEffectProductionRecords::RunTest(const FString&)
 	const auto Health=TEXT(R"({"do":"attribute_amount","owner":"ada","attribute":"health"})");
 	TestEqual(TEXT("Refusal rolls back earlier hit"),Int(*Parse(T.Send(TEXT("health"),Health,10).Output),TEXT("amount")),int64(87));
 	T.Send(TEXT("republish"),TEXT(R"({"do":"effect_define","effect":"draw","on_tick":[{"attribute":"health","amount":20}]})"),10);
-	if (!Tests::Effects::LoseIndexes(T,3)) return false;
+	if (!Tests::Effects::LoseIndexes(T,4)) return false;
 	TestTrue(TEXT("New definition cannot reroll a refused request"),T.Send(TEXT("draw"),Draw,10,TEXT("chance")).bReplay);
 	auto Alarm=FESGEffectAlarm::Start(T.Db.ToSharedRef(),R.Scope,TEXT("scheduler"));
 	if (!Alarm) return false;
-	T.Drain();
-	if (!TestEqual(TEXT("Restore from pinned member deadlines"),Alarm->NextDue(),int64(510)) || !Tests::Effects::Indexed(T)) return false;
+	if (!Tests::Effects::DueAt(T,TEXT("Restore from member deadlines"),*Alarm,510) || !Tests::Effects::Indexed(T)) return false;
 	T.Send(TEXT("provider"),TEXT(R"({"do":"attribute_change","owner":"bob","attribute":"power","amount":2})"),10);
 	const auto Armor=TEXT(R"({"do":"attribute_amount","owner":"ada","attribute":"armor"})");
 	TestEqual(TEXT("Restored source watch follows provider"),Int(*Parse(T.Send(TEXT("armor"),Armor,10).Output),TEXT("amount")),int64(6));
 	if (!T.Db->SetWorldTimeUs(510000)) return false;
-	T.Db->Update();
-	T.Drain();
-	TestEqual(TEXT("Group finished"),Alarm->NextDue(),int64(-1));
+	Tests::Effects::DueAt(T,TEXT("Group finished"),*Alarm,-1);
 	Alarm->Stop();
 	TestEqual(TEXT("No contribution survived expiration"),Int(*Parse(T.Send(TEXT("gone"),Armor,510).Output),TEXT("amount")),int64(0));
 	T.Send(TEXT("retire"),TEXT(R"({"do":"attribute_remove","owner":"ada","generation":1})"),510);
@@ -124,6 +122,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGEffectQueueRecovery,TEXT("UnrealExtendedSQL
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FESGEffectQueueRecovery::RunTest(const FString&)
 {
+	// The small budget refuses the plan on purpose, and the core tells the host about it.
+	AddExpectedMessagePlain(TEXT("does not fit into one commit"),ELogVerbosity::Warning,EAutomationExpectedMessageFlags::Contains,1);
 	using namespace ESG;
 	Tests::FSQLFixture T(*this);
 	T.Profile.Limits=FESQLLimits();
@@ -167,15 +167,14 @@ bool FESGEffectQueueRecovery::RunTest(const FString&)
 		Result.Cost.WriteSteps>1300 && Result.Cost.WriteSteps<=T.Profile.Limits.MaxCommandSteps &&
 		Result.Cost.Statements<=T.Profile.Limits.MaxStatements)) return false;
 	TestEqual(TEXT("Children still pending"),Read(TEXT("hits")),int64(48));
-	if (!Tests::Effects::LoseIndexes(T,1)) return false;
+	if (!Tests::Effects::LoseIndexes(T,0)) return false;
 	auto Alarm=FESGEffectAlarm::Start(T.Db.ToSharedRef(),R.Scope,TEXT("scheduler"));
 	if (!Alarm) return false;
-	T.Drain();
-	TestTrue(TEXT("Only the runnable child woke"),!Alarm->IsStopped() && Alarm->NextDue()==-1 && Read(TEXT("point"))==49);
+	const int32 Quiet=T.Notifications;
+	Tests::Effects::Until(T,TEXT("The alarm found the child"),[&] { return T.Notifications>Quiet+1 && Alarm->NextDue()==-1; });
+	TestTrue(TEXT("Only the runnable child woke"),!Alarm->IsStopped() && Read(TEXT("point"))==49);
 	Alarm->Stop();
-	const auto Done=Parse(T.Send(TEXT("delivered"),Job,10).Output);
-	TestTrue(TEXT("Delivery checkpoint"),Str(*Done,TEXT("status"))==TEXT("delivered") && Int(*Done,TEXT("attempts"))==1 &&
-		Int(*Done,TEXT("completed"))==10);
+	TestEqual(TEXT("A delivered child leaves no row"),Str(*Parse(T.Send(TEXT("delivered"),Job,10).Output),TEXT("status")),FString(TEXT("settled")));
 	T.Send(TEXT("again"),TEXT(R"({"do":"effect_dispatch","child":"child_2"})"),10,TEXT("settled"));
 	T.Send(TEXT("capture"),TEXT(R"({"do":"effect_dispatch","child":"child_1","inputs":{"fixed":55,"gap":2}})"),10,TEXT("invalid_capture"));
 	T.Send(TEXT("after_gap"),TEXT(R"({"do":"effect_dispatch","child":"child_1","inputs":{"gap":2,"spare":30}})"),10,TEXT("invalid_capture"));
@@ -198,7 +197,7 @@ bool FESGEffectQueueRecovery::RunTest(const FString&)
 		FESGContext Guest;
 		Guest.bResolvedIntent=true;
 		TestTrue(TEXT("No private queue or decision control through an intent"),!Guest.Run(Op,*Parse(Dispatch)) &&
-			Guest.Error==TEXT("access_denied"));
+			Guest.Error==TEXT("host_only"));
 	}
 	AddInfo(FString::Printf(TEXT("QueueRecoverySQL targets=1 entries=49 write_steps=%lld statements=%d"),
 		Result.Cost.WriteSteps,Result.Cost.Statements));

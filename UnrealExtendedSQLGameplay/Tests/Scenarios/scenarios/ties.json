@@ -1,0 +1,29 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "usual", "kind": "round_robin", "entrants": ["a", "b", "c"]}, "expect": "ok", "out": {"matches": 3, "ready": ["r1_1", "r2_1", "r3_1"]}},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "usual", "match": "r1_1", "attempt": 1, "scores": {"b": 2, "c": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "usual", "match": "r2_1", "attempt": 1, "scores": {"a": 0, "c": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "usual", "match": "r3_1", "attempt": 1, "scores": {"a": 3, "b": 1}}, "expect": "ok"},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "usual"}, "expect": "ok", "out": {"state": "finished", "places": ["a", "c", "b"], "standings": {"a": {"points": 3, "won": 1, "lost": 1, "scored": 3, "against": 2}, "b": {"points": 3, "scored": 3, "against": 4}, "c": {"points": 3, "scored": 2, "against": 2}}}},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "scorers", "kind": "round_robin", "entrants": ["a", "b", "c"], "points": [2, 0], "tie_order": ["points", "scored"]}, "expect": "ok", "out": {"matches": 3, "ready": ["r1_1", "r2_1", "r3_1"]}},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "scorers", "match": "r1_1", "attempt": 1, "scores": {"b": 2, "c": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "scorers", "match": "r2_1", "attempt": 1, "scores": {"a": 0, "c": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "scorers", "match": "r3_1", "attempt": 1, "scores": {"a": 3, "b": 1}}, "expect": "ok"},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "scorers"}, "expect": "ok", "out": {"places": ["a", "b", "c"], "standings": {"b": {"points": 2}}}},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "walls", "kind": "round_robin", "entrants": ["c", "a", "b"], "tie_order": ["points", "against"]}, "expect": "ok", "out": {"matches": 3, "ready": ["r1_1", "r2_1", "r3_1"]}},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "walls", "match": "r1_1", "attempt": 1, "scores": {"a": 3, "b": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "walls", "match": "r2_1", "attempt": 1, "scores": {"c": 1, "b": 2}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "walls", "match": "r3_1", "attempt": 1, "scores": {"c": 1, "a": 0}}, "expect": "ok"},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "walls"}, "expect": "ok", "out": {"places": ["c", "a", "b"]}},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "draws", "kind": "round_robin", "entrants": ["a", "b", "c"], "points": [5, 1], "draw_points": 2}, "expect": "ok", "out": {"matches": 3, "ready": ["r1_1", "r2_1", "r3_1"]}},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "draws", "match": "r1_1", "attempt": 1, "scores": {"b": 0, "c": 1}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "draws", "match": "r2_1", "attempt": 1, "scores": {"a": 2, "c": 0}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "draws", "match": "r3_1", "attempt": 1, "scores": {"a": 1, "b": 1}}, "expect": "ok"},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "draws"}, "expect": "ok", "out": {"places": ["a", "c", "b"], "standings": {"a": {"points": 7, "drawn": 1}, "c": {"points": 6, "drawn": 0}, "b": {"points": 3, "drawn": 1, "lost": 1}}}},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "lots", "entrants": ["a", "b", "c", "d"], "shuffle": true}, "expect": "ok", "out": {"matches": 3, "state": "open"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "bad", "entrants": ["a", "b"], "tie_order": ["luck"]}, "expect": "invalid_bracket"},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "bad", "entrants": ["a", "b"], "points": [-1]}, "expect": "invalid_bracket"}
+  ]
+}

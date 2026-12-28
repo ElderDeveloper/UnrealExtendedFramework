@@ -41,7 +41,7 @@ bool FESGDialogueCatalogReplay::RunTest(const FString&)
 		FESGContext C;
 		C.Issuer=TEXT("alice");
 		if (!TestTrue(TEXT("Unresolved catalog references never select fallback"),
-			!C.Run(TEXT("dialogue_start"),*FailClosed) && C.Error==TEXT("unknown_question"))) return false;
+			!C.Run(TEXT("dialogue_start"),*FailClosed) && C.Error==TEXT("unknown"))) return false;
 		++Blocked;
 	}
 	// Draw every tagged and fallback group independently, including review-only
@@ -123,10 +123,13 @@ bool FESGDialogueCatalogReplay::RunTest(const FString&)
 				auto Command=Clone(*View);
 				for (const auto* Field : {TEXT("step"),TEXT("offer"),TEXT("service_revision")})
 					Command->SetNumberField(Field,Int(*Current,Field));
+				// The host speaks for the talk, not for a seat in it.
+				auto HostMove=Clone(*Command);
+				HostMove->RemoveField(TEXT("membership"));
 				if (Expected->HasField(TEXT("operation")))
 				{
 					if (!TestEqual(TEXT("Host handoff"),Str(*Current,TEXT("phase")),FString(TEXT("service")))) return false;
-					auto Resume=Clone(*Command);
+					auto Resume=Clone(*HostMove);
 					Resume->SetStringField(TEXT("do"),TEXT("dialogue_resume"));
 					Resume->SetStringField(TEXT("service"),TEXT("adapter"));
 					Resume->SetStringField(TEXT("operation"),Str(*Expected,TEXT("operation")));
@@ -145,7 +148,7 @@ bool FESGDialogueCatalogReplay::RunTest(const FString&)
 					{
 						const auto Before=FPlatformTime::Seconds();
 						if (!DB.Reopen()) return false;
-						auto Restore=Clone(*Command);
+						auto Restore=Clone(*HostMove);
 						Restore->SetStringField(TEXT("do"),TEXT("dialogue_restore"));
 						Send(*Restore);
 						auto Rejoined=Send(*Observer,TEXT("guest"));
@@ -164,7 +167,9 @@ bool FESGDialogueCatalogReplay::RunTest(const FString&)
 					auto Visit=Parse(TEXT(R"({"do":"dialogue_visited","session":"talk"})"));
 					Visit->SetStringField(TEXT("node"),Str(*Expected,TEXT("node")));
 					TestEqual(TEXT("Expected source node reached once"), Int(*Send(*Visit),TEXT("count")),int64(1));
-					const auto& Menu=Arr(*Current,TEXT("options"));
+					// A locked button is on the screen with its reason, but it is no way out.
+					auto Menu=Arr(*Current,TEXT("options"));
+					Menu.RemoveAll([](const auto& Option){ return Option->AsObject()->HasField(TEXT("locked")); });
 					const auto& Options=Arr(*Expected,TEXT("options"));
 					if (!TestEqual(TEXT("Visible source button count"),Menu.Num(),Options.Num())) return false;
 					for (int32 J=0; J<Menu.Num(); ++J)

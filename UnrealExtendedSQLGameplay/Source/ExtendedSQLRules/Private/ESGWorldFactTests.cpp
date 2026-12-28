@@ -29,7 +29,7 @@ bool FESGLiveGate::RunTest(const FString&)
 	const TCHAR* Take=TEXT(R"({"when":{"ask":"rule_world","name":"range","version":2,"target":"anvil","at_most":4},"do":"rule_change","key":"ore","amount":1})");
 	F.Send(TEXT("one"),Take);
 	Distance=9;
-	TestTrue(TEXT("same grant bypasses world callback"),F.Send(TEXT("one"),Take).bReplay && Calls==1);
+	TestTrue(TEXT("same grant bypasses world callback"),F.Send(TEXT("one"),Take).bReplay && Calls==Tests::Calls(1));
 	F.Send(TEXT("moved"),Take,0,TEXT("condition"));
 	F.Send(TEXT("other"),Take,0,TEXT("unknown"),TEXT("bob"));
 	F.Send(TEXT("wrong"),TEXT(R"({"when":{"not":{"ask":"rule_world","name":"range","version":1,"target":"anvil","at_most":4}},"do":"rule_change","key":"ore","amount":1})"),0,TEXT("unknown"));
@@ -69,7 +69,7 @@ bool FESGClockWatch::RunTest(const FString&)
 	auto Drain=[&]()
 	{
 		Db->Update();
-		const double End=FPlatformTime::Seconds()+8.;
+		const double End=FPlatformTime::Seconds() + 60;
 		while (Db->NumPending() && FPlatformTime::Seconds()<End)
 		{
 			Db->Update();

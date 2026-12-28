@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "options": ["x"]}, "x": {"type": "option", "button": "bx", "next": "n"}, "n": {"type": "line", "text": "next", "decides": "vote", "options": ["y", "z"]}, "y": {"type": "option", "button": "by", "next": "ey"}, "z": {"type": "option", "button": "bz", "next": "ez"}, "ey": {"type": "end", "outcome": "y"}, "ez": {"type": "end", "outcome": "z"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "dan", "plan": {"do": "dialogue_join", "session": "s", "membership": "d"}, "expect": "ok", "out": {"options": []}},
+    {"as": "dan", "plan": {"do": "dialogue_choose", "session": "s", "membership": "d", "step": 2, "offer": 1, "edge": "x"}, "expect": "choice_unavailable"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok", "out": {"phase": "waiting", "text": "next"}},
+    {"as": "dan", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"options": [{"edge": "y"}, {"edge": "z"}]}},
+    {"as": "dan", "plan": {"do": "dialogue_choose", "session": "s", "membership": "d", "step": 4, "offer": 2, "edge": "z"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 4, "offer": 2, "edge": "y"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 4, "offer": 2, "edge": "z"}, "expect": "ok", "out": {"outcome": "z"}}
+  ]
+}

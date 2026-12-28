@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "fare", "value": 5, "owner": "dock"}, {"do": "rule_fact", "key": "gold", "value": 1}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "fare", "words": {"fare": {"key": "fare", "owner": "dock"}, "gold": {"key": "gold"}}, "terms": ["fare"], "decides": "vote", "options": ["pay"]}, "pay": {"type": "option", "button": "boat", "next": "x"}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "pay"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 9}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"needs_refresh": false, "vote": "pay", "words": {"gold": 1}}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "fare", "value": 7, "owner": "dock"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"needs_refresh": true, "options": []}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"words": {"fare": 7, "gold": 9}, "offer": 2}},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "pay"}, "expect": "stale_offer"},
+    {"plan": {"do": "rule_count", "event": "dialogue_revised"}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

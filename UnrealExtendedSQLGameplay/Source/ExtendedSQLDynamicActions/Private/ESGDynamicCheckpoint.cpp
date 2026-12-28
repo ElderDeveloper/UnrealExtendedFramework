@@ -7,41 +7,55 @@ namespace ESG::Dynamic
 	static bool Checkpoint(FESGContext& C,const FJsonObject& A)
 	{
 		// Never expose a live ammunition balance as a gameplay payment guard.
-		if (C.bResolvedIntent || C.VisibleQuestions || C.Caller!=TEXT("rules") || C.CallingFeature!=TEXT("rules"))
+		if (C.bResolvedIntent || C.VisibleQuestions || C.Caller!=TEXT("rules") || C.CallingFeature!=TEXT("rules") || C.IsProviderReentry())
 			return C.Fail(TEXT("access_denied"));
 		const FString Resource=Str(A,TEXT("resource")), Source=Str(A,TEXT("source"));
-		auto& Stored=Ensure(C.State(TEXT("dynamic_actions")),TEXT("checkpoints"));
 		const auto Key=C.Issuer+TEXT("|")+Resource;
 		if (!Id(Resource)) return C.Fail(TEXT("invalid_resource"));
-		const auto* Current=Obj(Stored,Key);
+		const auto* Module=Obj(*C.Root,TEXT("dynamic_actions"));
+		const auto* Rows=Module ? Obj(*Module,TEXT("checkpoints")) : nullptr;
+		const auto* Current=Rows ? Obj(*Rows,Key) : nullptr;
+		const bool bClosed=Current && Current->HasField(TEXT("closed_at"));
 		if (C.Operation==TEXT("dynamic_checkpoint_read"))
 		{
-			if (!Current) return C.Fail(TEXT("missing_resource"));
+			if (!Current || bClosed) return C.Fail(TEXT("missing_resource"));
 			C.Output=Clone(*Current);
+			return true;
+		}
+		if (C.Operation==TEXT("dynamic_checkpoint_close"))
+		{
+			// The generation stays for a while, so a late write of the old source cannot reach the next one.
+			if (!Current || bClosed || Str(*Current,TEXT("source"))!=Source || Int(*Current,TEXT("generation"))!=Int(A,TEXT("generation")) ||
+				Int(*Current,TEXT("revision"))!=Int(A,TEXT("revision"),-1)) return C.Fail(TEXT("stale_source"));
+			auto& Last=Ensure(Ensure(C.State(TEXT("dynamic_actions")),TEXT("checkpoints")),Key);
+			Last.SetNumberField(TEXT("closed_at"),C.Now);
+			C.Output=Clone(Last);
 			return true;
 		}
 		if (!Id(Source) || Int(A,TEXT("units"),-1)<0 || Int(A,TEXT("revision"),-1)<0 ||
 			!OptionalIds(A,{TEXT("handoff")}) || Str(A,TEXT("handoff"))==Source) return C.Fail(TEXT("invalid_resource"));
 		if (C.Operation==TEXT("dynamic_checkpoint_bind"))
 		{
-			if (Current || Int(A,TEXT("window_ms"))<1 || Int(A,TEXT("window_ms"))>60000 || A.HasField(TEXT("handoff")))
+			if ((Current && !bClosed) || Int(A,TEXT("window_ms"))<1 || Int(A,TEXT("window_ms"))>60000 || A.HasField(TEXT("handoff")))
 				return C.Fail(TEXT("invalid_binding"));
-			auto& Initial=Ensure(Stored,Key);
+			const int64 Before=Current ? Int(*Current,TEXT("generation")) : 0;
+			auto& Initial=Ensure(Ensure(C.State(TEXT("dynamic_actions")),TEXT("checkpoints")),Key);
+			Initial.Values.Reset();
 			Initial.SetStringField(TEXT("resource"),Resource);
 			Initial.SetStringField(TEXT("scope"),C.Scope);
 			Initial.SetStringField(TEXT("issuer"),C.Issuer);
 			Initial.SetNumberField(TEXT("window_ms"),Int(A,TEXT("window_ms")));
-			Initial.SetNumberField(TEXT("generation"),1);
+			Initial.SetNumberField(TEXT("generation"),Before+1);
 		}
 		else
 		{
-			if (!Current || Str(*Current,TEXT("source"))!=Source || Int(*Current,TEXT("generation"))!=Int(A,TEXT("generation")))
+			if (!Current || bClosed || Str(*Current,TEXT("source"))!=Source || Int(*Current,TEXT("generation"))!=Int(A,TEXT("generation")))
 				return C.Fail(TEXT("stale_source"));
 			if (Int(A,TEXT("base"),-1)!=Int(*Current,TEXT("revision")) || Int(A,TEXT("revision"))<Int(*Current,TEXT("revision")) ||
 				(Int(A,TEXT("revision"))==Int(*Current,TEXT("revision")) && (!A.HasField(TEXT("handoff")) || Int(A,TEXT("units"))!=Int(*Current,TEXT("units")))))
 				return C.Fail(TEXT("stale_checkpoint"));
 		}
-		auto& Next=Ensure(Stored,Key);
+		auto& Next=Ensure(Ensure(C.State(TEXT("dynamic_actions")),TEXT("checkpoints")),Key);
 		if (A.HasField(TEXT("handoff"))) Next.SetNumberField(TEXT("generation"),Int(Next,TEXT("generation"))+1);
 		Next.SetStringField(TEXT("source"),Str(A,TEXT("handoff"),Source));
 		Next.SetNumberField(TEXT("units"),Int(A,TEXT("units")));
@@ -54,9 +68,10 @@ namespace ESG::Dynamic
 
 void RegisterESGDynamicCheckpoint()
 {
-	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_bind"), &ESG::Dynamic::Checkpoint);
-	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_write"), &ESG::Dynamic::Checkpoint);
-	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_read"), &ESG::Dynamic::Checkpoint);
+	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_bind"), &ESG::Dynamic::Checkpoint, TEXT("host resource:id source:id units:int revision:int window_ms:count handoff:any? > resource:id source:id units:int revision:int generation:int window_ms:int"));
+	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_write"), &ESG::Dynamic::Checkpoint, TEXT("host resource:id source:id units:int generation:int base:int revision:int handoff:id? > resource:id source:id units:int revision:int generation:int"));
+	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_read"), &ESG::Dynamic::Checkpoint, TEXT("host resource:id > resource:id source:id units:int revision:int generation:int window_ms:int"));
+	FESGContext::Register(TEXT("dynamic_actions"), TEXT("dynamic_checkpoint_close"), &ESG::Dynamic::Checkpoint, TEXT("host resource:id source:id generation:int revision:int > resource:id closed_at:int"));
 }
 
 TSharedPtr<FESGDynamicCheckpoint> FESGDynamicCheckpoint::Restore(const FESGResult& Result)

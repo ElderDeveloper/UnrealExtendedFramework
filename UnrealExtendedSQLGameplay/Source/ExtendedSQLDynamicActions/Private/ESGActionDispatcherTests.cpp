@@ -205,6 +205,9 @@ namespace ESG::Tests
 			}
 			if (Phase==3)
 			{
+				// The refused reaction does not stop the search for others. There is none here.
+				if (Dispatcher->Pump(Phase)!=EState::Reading) return false;
+				DB.Drain();
 				if (Dispatcher->Pump(Phase)!=EState::Blocked) return false;
 				Dispatcher->Wake();
 				if (!Scan(TEXT("fox"))) return false;

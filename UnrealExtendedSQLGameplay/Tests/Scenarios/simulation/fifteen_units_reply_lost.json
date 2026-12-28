@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_production", "resource": "tray", "generation": 1, "action": "open", "unit": "parts", "balance": 10}, {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "append", "operation": "a", "amount": 3}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w", "amount": 4, "applied": 0, "through": 1, "recipient": "bob", "space": true}, "expect": "ok", "out": {"balance": 9, "pending": 0, "applied": 1, "delivered": 4}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "append", "operation": "b", "amount": 2}, "expect": "ok", "out": {"balance": 9, "pending": 2, "display": 11}},
+    {"at": 2, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w", "amount": 4, "applied": 0, "through": 1, "recipient": "bob", "space": true}, "expect": "ok", "out": {"delivered": 4}},
+    {"at": 3, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "close", "operation": "c", "applied": 1}, "expect": "ok", "out": {"balance": 11, "pending": 0, "closed": true}},
+    {"at": 4, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "pickup", "operation": "p", "applied": 2, "recipient": "bob", "space": false}, "expect": "transfer_blocked"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "inspect"}, "expect": "ok", "out": {"balance": 11, "closed": true, "retired": false}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "append", "operation": "late", "amount": 1}, "expect": "production_blocked"},
+    {"at": 5, "plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "pickup", "operation": "p", "applied": 2, "recipient": "bob", "space": true}, "expect": "ok", "out": {"delivered": 11, "balance": 0, "retired": true}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "pickup", "operation": "p", "applied": 2, "recipient": "bob", "space": true}, "expect": "ok", "out": {"delivered": 11}},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "pickup", "operation": "p2", "applied": 2, "recipient": "bob", "space": true}, "expect": "retired"},
+    {"at": 6, "plan": {"do": "simulation_production", "resource": "tray", "generation": 2, "action": "open", "unit": "parts", "balance": 1}, "expect": "ok"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 1, "action": "withdraw", "operation": "w", "amount": 4, "applied": 0, "through": 1, "recipient": "bob", "space": true}, "expect": "stale_generation"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "generation": 2, "action": "append", "operation": "a", "amount": 3}, "expect": "ok", "out": {"pending": 3, "balance": 1}}
+  ]
+}

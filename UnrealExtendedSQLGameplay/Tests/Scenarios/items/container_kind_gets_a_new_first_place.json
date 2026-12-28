@@ -1,0 +1,10 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sword", "tags": ["weapon"]}, {"do": "item_container_define", "kind": "gear", "revision": 0, "role": "equipment", "slot_names": [{"name": "main_hand", "accepts": ["weapon"]}, {"name": "off_hand", "accepts": ["weapon"]}]}, {"do": "item_container_add", "container": "worn", "kind": "gear", "owner": "alice"}, {"do": "item_give", "item": "sword", "to": "worn", "slot_name": "main_hand", "stack": "s"}]}, "expect": "ok"},
+  {"out": {"problems": []}, "plan": {"do": "item_container_define", "kind": "gear", "revision": 1, "role": "equipment", "slot_names": [{"name": "head", "accepts": ["helmet"]}, {"name": "back"}, {"name": "main_hand", "accepts": ["weapon"]}, {"name": "off_hand", "accepts": ["weapon"]}], "explain": true}, "expect": "ok"},
+  {"plan": {"do": "item_container_define", "kind": "gear", "revision": 1, "role": "equipment", "slot_names": [{"name": "head", "accepts": ["helmet"]}, {"name": "back"}, {"name": "main_hand", "accepts": ["weapon"]}, {"name": "off_hand", "accepts": ["weapon"]}]}, "expect": "ok"},
+  {"out": {"slot": 2}, "plan": {"do": "item_inspect", "stack": "s"}, "expect": "ok"},
+  {"plan": {"do": "item_container_define", "kind": "gear", "revision": 2, "role": "equipment", "slot_names": [{"name": "head", "accepts": ["helmet"]}, {"name": "any_hand", "accepts": ["weapon"]}]}, "expect": "ok"},
+  {"out": {"slot": 1}, "plan": {"do": "item_inspect", "stack": "s"}, "expect": "ok"}
+ ]
+}

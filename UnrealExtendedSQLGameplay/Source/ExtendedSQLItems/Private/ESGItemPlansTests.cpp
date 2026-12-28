@@ -101,6 +101,9 @@ bool FESGItemBlueprintPlans::RunTest(const FString&)
 	FString Reason;
 	TestTrue(TEXT("Failing duplicate line"),!P::CheckItemMoves({Move,Move},FailingLine,Reason) &&
 		FailingLine==1 && Reason==TEXT("duplicate_stack"));
+	auto Part=Move;
+	Part.Count=1;
+	TestTrue(TEXT("A part and then the rest"),!P::MoveStacks({Part,Move}).IsEmpty());
 	TestTrue(TEXT("Missing destination slot"),P::PreviewTransfer(EESGItemGesture::Drag,Move,{}).IsEmpty());
 	TestTrue(TEXT("No reach"),P::WithItemAccess(P::MoveStacks({Move}),false,{}).IsEmpty());
 	TMap<FString,int64> Lease;

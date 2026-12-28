@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"item_define","item":"gold","max_stack":1000},{"do":"item_define","item":"sword","max_stack":1},{"do":"item_define","item":"arrow","max_stack":100},{"do":"item_container_add","container":"bag","owner":"alice","slots":9}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"item_container_add","container":"pouch","owner":"alice","slots":1},{"do":"item_container_add","container":"safe","owner":"bob","slots":3},{"do":"item_give","item":"sword","to":"pouch"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"drop","seed":42,"entries":[{"id":"blade","actions":[{"do":"item_give","item":"sword","to":"pouch"}],"chance":1}],"defer":true},"expect":"ok"},
+  {"plan":{"do":"loot_take","roll":"drop","revision":1},"expect":"no_room"},
+  {"plan":{"do":"loot_take","roll":"drop","revision":1,"to":"safe"},"expect":"*","guest":true},
+  {"plan":{"do":"loot_take","roll":"drop","revision":1,"to":"bag"},"expect":"ok","guest":true},
+  {"ask":{"ask":"item_count","from":"bag","item":"sword","is":1},"expect":"true"}
+]}

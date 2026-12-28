@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},{"do":"attribute_add","owner":"bow","attributes":{"power":{"amount":10}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"hp","amount":{"attribute":"power","of":"source","when":"start","times":-1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"ward","lifetime":"endless","reacts":{"immune_to":[{"kinds":["arrow"]}]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_prepare","preparation":"p1","ttl":1000,"effect":"arrow","owner":"a","generation":1,"source":"bow","source_generation":2,"source_kind":"arrow","grant":"g"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_impact","preparation":"p1"},"expect":"immune"}
+]}

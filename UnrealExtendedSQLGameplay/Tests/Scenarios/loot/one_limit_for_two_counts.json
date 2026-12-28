@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"scope":"world"}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"b","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"scope":"world"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a1","table":"a","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a2","table":"a","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"b1","table":"b","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"held","table":"b","defer":true,"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_publish","tables":{"a":{"entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"scope":"world","most_times":5}]},"b":{"entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"scope":"world","most_times":5}]}}},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"gem","scope":"world"},"expect":"ok","out":{"issued":3,"reserved":1}},
+  {"plan":{"do":"loot_take","roll":"held","revision":1},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a3","table":"a","seed":42},"expect":"ok","out":{"options":[{"entry":"gem"}]}},
+  {"plan":{"do":"loot_roll","roll":"a4","table":"a","seed":42},"expect":"ok","out":{"options":[]}},
+  {"plan":{"do":"loot_times","group":"gem","scope":"world"},"expect":"ok","out":{"issued":5,"reserved":0}},
+  {"ask":{"ask":"rule_read","key":"gem","is":5},"expect":"true"}
+]}

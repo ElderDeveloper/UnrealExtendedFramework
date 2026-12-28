@@ -1,0 +1,16 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "pole", "width": 3, "rotate": true}, {"do": "item_define", "item": "dot"}, {"do": "item_container_add", "container": "g", "slots": 9, "columns": 3, "owner": "alice"}, {"do": "item_give", "item": "pole", "to": "g", "stack": "p", "slot": 0, "turn": true}]}, "expect": "ok"},
+  {"out": {"cells": [0, 3, 6]}, "plan": {"do": "item_inspect", "stack": "p"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "pole", "to": "g", "stack": "q", "slot": 1}, "expect": "no_room"},
+  {"plan": {"do": "item_give", "item": "pole", "to": "g", "stack": "q", "slot": 1, "turn": true}, "expect": "ok"},
+  {"out": {"cells": [1, 4, 7]}, "plan": {"do": "item_inspect", "stack": "q"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "dot", "to": "g", "stack": "d"}, "expect": "ok"},
+  {"out": {"cells": [2]}, "plan": {"do": "item_inspect", "stack": "d"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "p", "from": "g", "to": "g", "slot": 6}, {"stack": "q", "from": "g", "to": "g", "slot": 0}]}, "expect": "no_room"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "p", "from": "g", "to": "g", "slot": 6}, {"stack": "q", "from": "g", "to": "g", "slot": 3}]}, "expect": "ok"},
+  {"out": {"cells": [6, 7, 8]}, "plan": {"do": "item_inspect", "stack": "p"}, "expect": "ok"},
+  {"out": {"cells": [3, 4, 5]}, "plan": {"do": "item_inspect", "stack": "q"}, "expect": "ok"},
+  {"plan": {"do": "item_tidy", "container": "g"}, "expect": "ok"}
+ ]
+}

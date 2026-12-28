@@ -1,0 +1,15 @@
+{
+  "about": "An action is called like a word that another feature uses for itself. Its new name leaves that word alone.",
+  "steps": [
+    {"plan": {"do": "dynamic_define", "action": "resume", "revision": 0, "definition": {"root": {"type": "action", "id": "h", "params": {"do": "rule_change", "key": "held", "amount": 1}}}}, "expect": "ok", "at": 0},
+    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"health": {"kind": "pool", "amount": 30, "maximum": 100}}}, "expect": "ok", "at": 0},
+    {"plan": {"do": "effect_apply", "owner": "alice", "effect": "chill", "seconds": 3, "period": 1, "final_tick": "expiry_first", "on_tick": [{"attribute": "health", "amount": -3}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": [{"do": "effect_schedule", "owner": "alice", "handle": "effect_1", "revision": 1, "action": "freeze", "due": 1500, "reason": "cutscene"}, {"do": "effect_schedule", "owner": "alice", "handle": "effect_1", "revision": 1, "action": "resume", "due": 2500, "reason": "cutscene"}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "dynamic_rename", "action": "resume", "to": "go_on"}, "expect": "ok", "at": 0},
+    {"plan": {"do": "effect_advance"}, "expect": "ok", "at": 3500},
+    {"plan": {"do": "effect_find", "owner": "alice"}, "expect": "ok", "at": 3500, "out": {"count": 1}},
+    {"plan": {"do": "effect_advance"}, "expect": "ok", "at": 6000},
+    {"plan": {"do": "attribute_amount", "owner": "alice", "attribute": "health"}, "expect": "ok", "at": 6000, "out": {"amount": 24}},
+    {"plan": {"do": "effect_find", "owner": "alice"}, "expect": "ok", "at": 6000, "out": {"count": 0}}
+  ]
+}

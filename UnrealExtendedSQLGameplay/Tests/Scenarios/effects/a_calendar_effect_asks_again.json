@@ -1,0 +1,13 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"rule_calendar","clock":"days","to":0,"period":86400000},{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"plague","clock":"days","duration_ms":9,"period_ms":1,"on_tick":[{"attribute":"hp","amount":{"given":"dmg"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"plague"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"rule_calendar","clock":"days","revision":1,"to":1},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"blocked":true}},
+  {"at":1000,"plan":{"do":"effect_capture","owner":"a","handle":"effect_1","generation":1,"revision":1,"due":1,"ordinal":0,"failure":"busy"},"expect":"ok"},
+  {"at":1200,"plan":{"do":"effect_advance"},"expect":"ok","events":["effect_capture_due"]},
+  {"at":1200,"plan":{"do":"effect_alarm"},"expect":"ok","out":{"more":false}},
+  {"at":5000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":5000,"plan":{"do":"effect_alarm"},"expect":"ok","out":{"more":false}}
+]}

@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_fact", "key": "calm", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "u", "quest_id": "u", "steps": [{"quest_step_id": "x", "done_when": {"ask": "rule_read", "key": "calm", "is": 1}, "fail_when": {"ask": "item_count", "from": "nowhere", "item": "ore", "at_least": 1}}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "u"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unanswered": {"u/x": {}}}},
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_container_add", "container": "nowhere", "owner": "alice", "slots": 2}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "u"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

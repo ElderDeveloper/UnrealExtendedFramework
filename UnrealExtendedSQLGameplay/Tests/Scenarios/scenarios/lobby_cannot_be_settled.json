@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": false}, "expect": "inactive_run"},
+    {"plan": {"do": "scenario_cancel", "run": "run"}, "expect": "ok", "out": {"state": "cancelled"}}
+  ]
+}

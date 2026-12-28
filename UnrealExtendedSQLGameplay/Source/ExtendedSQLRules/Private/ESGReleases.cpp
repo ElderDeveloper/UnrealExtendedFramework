@@ -73,7 +73,7 @@ WHERE f.type='object' AND (s.module!='rules' OR f.key NOT IN ('history','facts')
 )SQL");
 	Split.CheckSql = TEXT(R"SQL(SELECT s.scope FROM rule_state s
 LEFT JOIN rule_scope r ON r.scope=s.scope
-WHERE s.version<>2 OR r.revision IS NULL OR r.revision<=0 OR json_type(s.body)<>'object' OR
+WHERE s.version NOT IN (2,3) OR r.revision IS NULL OR r.revision<=0 OR json_type(s.body)<>'object' OR
 (s.module='rules' AND (
  COALESCE(json_type(s.body,'$.history'),'object')<>'object' OR
  COALESCE(json_type(s.body,'$.facts'),'object')<>'object' OR

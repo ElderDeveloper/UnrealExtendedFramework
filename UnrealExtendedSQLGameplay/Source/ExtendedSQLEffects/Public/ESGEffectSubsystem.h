@@ -1,11 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #pragma once
-#include "Messages/EFMessageSubsystem.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ESGEffectSubsystem.generated.h"
-
-class FESGEffectAlarm;
-struct FESQLSessionEvent;
 
 /** Only explicit profile/scope pairs participate. Each runs on the session's own world clock. */
 USTRUCT()
@@ -20,7 +16,8 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectBinding
 	FString Issuer = TEXT("effect_alarm");
 };
 
-/** Game-instance lifecycle for configured host alarms. Close detaches, Ready reinstalls. */
+/** The former names of the alarm nodes. They start the one alarm of a scope, the same as Watch Gameplay Scope.
+ * New projects use that node directly. */
 UCLASS(Config=Game)
 class EXTENDEDSQLEFFECTS_API UESGEffectSubsystem final : public UGameInstanceSubsystem
 {
@@ -28,12 +25,13 @@ class EXTENDEDSQLEFFECTS_API UESGEffectSubsystem final : public UGameInstanceSub
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
-	virtual void Deinitialize() override;
 
-	/** Register before opening a profile or attach to an already open profile. */
+	/** Register before opening a profile or attach to an already open profile. False when the scope is watched under
+	 * another issuer already. That alarm serves Effects as well. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Effects")
 	bool WatchEffects(const FString& Profile, const FString& Scope, const FString& Issuer);
 
+	/** Stops the alarm of the scope, for every feature. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Effects")
 	void UnwatchEffects(const FString& Profile, const FString& Scope);
 
@@ -43,10 +41,4 @@ public:
 private:
 	UPROPERTY(Config)
 	TArray<FESGEffectBinding> Bindings;
-	TMap<FString,FESGEffectBinding> Registered;
-	TMap<FString,TSharedPtr<FESGEffectAlarm>> Alarms;
-	FEFMessageListenerHandle ReadyListener, ClosedListener;
-	void Ready(FGameplayTag Channel, const FESQLSessionEvent& Event);
-	void Closed(FGameplayTag Channel, const FESQLSessionEvent& Event);
-	bool Attach(const FString& Key, const FESGEffectBinding& Binding);
 };

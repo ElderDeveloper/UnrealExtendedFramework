@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "low", "value": 5}, {"do": "rule_fact", "key": "high", "value": 3}, {"do": "rule_fact", "key": "gold", "value": 4}, {"do": "rule_schedule", "job": "window", "duration": 10, "ready_when": {"ask": "rule_read", "key": "gold", "at_least": {"ask": "rule_read", "key": "low"}, "at_most": {"ask": "rule_read", "key": "high"}}, "actions": [{"do": "rule_change", "key": "sold", "amount": 1}]}, {"do": "rule_schedule", "job": "bread", "duration": 10, "actions": [{"do": "rule_change", "key": "bread", "amount": 1}]}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 20},
+    {"ask": {"ask": "rule_read", "key": "bread", "is": 1}, "expect": "true", "at": 20},
+    {"plan": {"do": "rule_line", "job": "window"}, "expect": "ok", "at": 20, "out": {"status": "ready"}}
+  ]
+}

@@ -44,7 +44,7 @@ namespace ESG::Items
 
 	void FChestView::Invalidate(int64 NewRevision)
 	{
-		if (!Lease || NewRevision<=Floor || NewRevision<=Revision) return;
+		if (!Lease || NewRevision<=Floor) return;
 		Floor=NewRevision;
 		ClearPages();
 	}
@@ -95,11 +95,11 @@ namespace ESG::Items
 			return false;
 		}
 		const auto Page=Parse(Answer.Output);
-		const int64 Seen=Int(*Page,TEXT("revision"),-1);
+		const int64 Seen=Int(*Page,TEXT("revision"),-1), Latest=Int(*Page,TEXT("view_revision"),Seen);
 		const auto& Incoming=Arr(*Page,TEXT("rows"));
 		const int64 NextOffset=Rows.Values.Num()+Incoming.Num();
 		const int64 Total=Int(*Page,TEXT("count"),-1);
-		if (Seen<Floor || (Revision>=0 && Seen!=Revision) || Str(*Page,TEXT("root"))!=RootID ||
+		if (Latest<Floor || (Revision>=0 && Seen!=Revision) || Str(*Page,TEXT("root"))!=RootID ||
 			Str(*Page,TEXT("container"))!=Bag || Int(*Page,TEXT("generation"))!=Lease || Int(*Page,TEXT("offset"),-1)!=Rows.Values.Num() ||
 			!Page->HasTypedField<EJson::Array>(TEXT("rows")) || Incoming.Num()>64 || Total<NextOffset ||
 			(Total>NextOffset && (Incoming.IsEmpty() || Int(*Page,TEXT("next"))!=NextOffset)))
@@ -114,7 +114,8 @@ namespace ESG::Items
 			if (!Id(Key) || Rows.HasField(Key)) { ClearPages(); return false; }
 			Rows.SetField(Key,V);
 		}
-		Floor=Revision=Seen;
+		Revision=Seen;
+		Floor=Latest;
 		Complete=NextOffset==Total;
 		return true;
 	}

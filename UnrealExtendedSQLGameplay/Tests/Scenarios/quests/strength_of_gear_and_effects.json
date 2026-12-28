@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 5}}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "fit", "quest_id": "fit", "steps": [{"quest_step_id": "fit", "measure": {"ask": "attribute_amount", "owner": "alice", "attribute": "strength"}, "target": 8}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "weak", "quest_id": "weak", "steps": [{"quest_step_id": "x", "event": "never", "fail_when": {"ask": "attribute_amount", "owner": "alice", "attribute": "strength", "at_least": 14}}]}, "expect": "ok"},
+    {"plan": {"do": "attribute_modify", "owner": "alice", "source": "ring", "parts": [{"key": "a", "attribute": "strength", "op": "add", "amount": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 0}},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "fit"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}},
+    {"at": 7, "plan": {"do": "effect_apply", "owner": "alice", "effect": "rage", "lifetime": "endless", "while_active": [{"attribute": "strength", "amount": 5}]}, "expect": "ok"},
+    {"at": 9, "plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 7}},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "weak"}, "expect": "ok", "out": {"value": "failed"}}
+  ]
+}

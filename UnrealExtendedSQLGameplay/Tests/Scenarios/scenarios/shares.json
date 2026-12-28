@@ -1,0 +1,29 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 5, "late_phase": "camp"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 2}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "cook", "roster": 3}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "mate", "roster": 4}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_ready", "run": "run", "participant": "cook", "roster": 4}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 4}, {"do": "scenario_start", "run": "run", "roster": 4}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "raffle", "share": "draw", "winners": 2, "amount": 5, "actions": [{"do": "rule_change", "key": "prizes", "amount": 1, "owner": "all"}, {"do": "rule_change", "key": "gold", "amount": "@run.amount", "owner": "pot"}]}, "expect": "ok", "out": {"due": 0}, "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "prizes", "owner": "all"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "pot"}, "expect": "ok", "out": {"value": 10}},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "raffle", "actions": []}, "expect": "already_awarded"},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "other", "winners": 2}, "expect": "invalid_award"},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "dig", "slot": "bonus", "contributors": ["mate"], "deliver": "claim", "amount": 3, "actions": [{"do": "rule_change", "key": "gems", "amount": "@run.amount"}]}, "expect": "ok", "out": {"recipients": ["pilot", "mate", "cook"], "due": 3}, "events": ["scenario_awarded"]},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"awards": {"dig/bonus": {"contributed": true, "amount": 3}}}},
+    {"as": "bob", "plan": {"do": "scenario_collect", "run": "run", "occurrence": "dig"}, "expect": "claim_unavailable"},
+    {"as": "bob", "plan": {"do": "scenario_collect", "run": "run", "occurrence": "dig", "slot": "bonus"}, "expect": "ok", "out": {"state": "delivered", "slot": "bonus", "amount": 3}, "guest": true},
+    {"as": "bob", "plan": {"do": "rule_read", "key": "gems"}, "expect": "ok", "out": {"value": 3}},
+    {"plan": {"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"x": 1}}, "expect": "ok"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "gate", "branch": "x", "cause": 1, "success": true, "attempt": 1}, "expect": "ok"},
+    {"as": "dora", "plan": {"do": "scenario_join", "run": "run", "participant": "late", "roster": 4, "phase": "camp", "sequence": 5, "credit": ["gate"]}, "expect": "ok"},
+    {"as": "erin", "plan": {"do": "scenario_join", "run": "run", "participant": "later", "roster": 5, "phase": "camp", "sequence": 6}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "opened", "phase": "gate", "cause": 1, "actions": [{"do": "rule_change", "key": "honour", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot", "mate", "cook", "late"]}},
+    {"as": "dora", "plan": {"do": "rule_read", "key": "honour"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "erin", "plan": {"do": "rule_read", "key": "honour"}, "expect": "ok", "out": {"value": 0}},
+    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "again", "cause": 1, "recipients": ["later"]}, "expect": "ineligible_member"}
+  ]
+}

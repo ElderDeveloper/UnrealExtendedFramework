@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "x", "state": "ready", "verbs": {}, "generation": 9007199254740991}, "expect": "invalid_object"},
+    {"plan": {"do": "interaction_register", "object": "y", "state": "ready", "verbs": {"u": {"state": "ready", "ttl": 2147483647, "max_ttl": 2147483647, "hold": 2147483646}}, "generation": 2147483647}, "expect": "ok"},
+    {"at": 9007197107257344, "plan": {"do": "interaction_begin", "attempt": "a", "verb": "u", "object": "y", "generation": 2147483647, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 9007199254740991, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_expire", "attempt": "a", "fence": 1}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "b", "verb": "u", "object": "y", "generation": 2147483647, "revision": 1, "binding": 1, "verified": true}, "expect": "ok", "out": {"ready": 9007199254740991, "expiry": 9007199254740991}}
+  ]
+}

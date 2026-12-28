@@ -70,7 +70,10 @@ bool FESGDynamicActionsLiveCatalogTest::RunTest(const FString&)
 	DB.Send(TEXT("stale"), TEXT(R"({"do":"dynamic_start","action":"pick","activation":"early","input_revision":2})"), 0, TEXT("build_changed"));
 	DB.Send(TEXT("first"), TEXT(R"({"do":"dynamic_start","action":"pick","activation":"early","input_revision":3})"));
 	Check(TEXT("compiled"), 1, true);
+	// What a use costs says nothing about the graph, neither as a fact nor as the units of a live checkpoint.
 	DB.Send(TEXT("checkpoint"), TEXT(R"({"do":"rule_fact","key":"ammo","value":3})"));
+	DB.Send(TEXT("bind"), TEXT(R"({"do":"dynamic_checkpoint_bind","resource":"ammo","source":"tool","revision":7,"window_ms":100,"units":13})"));
+	DB.Send(TEXT("flush"), TEXT(R"({"do":"dynamic_checkpoint_write","resource":"ammo","source":"tool","generation":1,"base":7,"revision":8,"units":12})"));
 	DB.Send(TEXT("unused"), TEXT(R"({"do":"dynamic_set_source","source":"other","revision":0,"grants":{"dash":9}})"));
 	if (!DB.Reopen()) return false;
 	DB.Send(TEXT("again"), TEXT(R"({"do":"dynamic_start","action":"pick","activation":"again","immediate":true,"ordinal":1})"));

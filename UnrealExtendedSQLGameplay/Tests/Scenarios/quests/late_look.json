@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "stock", "done_when": {"ask": "rule_read", "key": "ore", "at_least": 3}}], "deadline": 10}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "rule_fact", "key": "ore", "value": 3}, "expect": "ok"},
+    {"at": 11, "plan": {"do": "quest_advance", "run": "c"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_start", "run": "d", "quest_id": "d", "steps": [{"quest_step_id": "stock", "done_when": {"ask": "rule_read", "key": "tin", "at_least": 3}}], "deadline": 30}, "expect": "ok"},
+    {"at": 31, "plan": {"do": "rule_fact", "key": "tin", "value": 3}, "expect": "ok"},
+    {"at": 32, "plan": {"do": "quest_advance", "run": "d"}, "expect": "ok", "out": {"status": "failed", "reason": "deadline"}},
+    {"plan": {"do": "quest_start", "run": "e", "quest_id": "e", "steps": [{"quest_step_id": "stock", "measure": {"key": "coal"}, "target": 3}], "deadline": 50}, "expect": "ok"},
+    {"at": 40, "plan": {"do": "rule_fact", "key": "coal", "value": 4}, "expect": "ok"},
+    {"at": 51, "plan": {"do": "rule_fact", "key": "coal", "value": 0}, "expect": "ok"},
+    {"at": 52, "plan": {"do": "quest_advance", "run": "e"}, "expect": "ok", "out": {"status": "done"}}
+  ]
+}

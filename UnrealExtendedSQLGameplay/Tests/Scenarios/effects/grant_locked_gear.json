@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":9,"maximum":9}}},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"item_container_add","owner":"a","container":"gear","role":"gear"},{"do":"item_container_add","owner":"a","container":"bag"},{"do":"effect_define","effect":"fx","lifetime":"endless","stacking":{"by":"source"},"while_active":[{"attribute":"speed","amount":1}]},{"do":"item_define","item":"ring","gives":[{"effect":"fx","in":["gear"]}]},{"do":"item_give","item":"ring","to":"gear","stack":"r"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"b","effect":"drain","seconds":5,"period":1,"on_tick":[{"attribute":"mana","amount":-1},{"attribute":"hp","amount":-1}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"item_move","stack":"r","from":"gear","to":"bag"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_retire","owner":"b","generation":2},"expect":"ok"},
+  {"at":1000,"plan":{"do":"item_move","stack":"r","from":"gear","to":"bag"},"expect":"moved_on"}
+]}

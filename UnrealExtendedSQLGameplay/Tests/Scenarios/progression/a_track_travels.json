@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":10}},"metrics":{"xp":[{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":10,"expires":9000000000000},{"do":"progression_grant","track":"t","revision":1,"source":"tea","node":"a","until":100},{"do":"progression_add","track":"t","revision":2,"metric":"xp","amount":6,"occurrence":"o"}]},"expect":"ok"},
+  {"at":40,"ask":{"ask":"progression_export","track":"t","field":"revision","is":3},"expect":"true"},
+  {"plan":{"do":[{"do":"progression_open","track":"far","nodes":{"a":{"entry":true,"price":10}},"metrics":{"xp":[{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},{"do":"progression_import","track":"far","revision":0,"transfer":"trip_1","data":{"ranks":{"a":{"bought":[{"paid":10}],"granted":{"tea":{"count":1,"left":60}}}},"meters":{"xp":{"current":6,"peak":6,"pending":{"5":{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}}}}}}]},"expect":"ok"},
+  {"ask":{"ask":"progression_rank","track":"far","node":"a","basis":"owned","is":1},"expect":"true"},
+  {"at":99,"ask":{"ask":"progression_rank","track":"far","node":"a","basis":"effective","is":1},"expect":"true"},
+  {"plan":{"do":"progression_claim","track":"far","revision":1,"metric":"xp","at":5},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"tip","is":1},"expect":"true"},
+  {"plan":{"do":"progression_reset","track":"far","revision":2,"remove":["a"],"net":10},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gold","is":100},"expect":"true"}
+]}

@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_relation_define","relation":"trust","tiers":[{"id":"warm","enter":50,"exit":45}],"decay":{"every_ms":100,"amount":2,"toward":0}},{"do":"attribute_relation_change","relation":"trust","first":"npc","second":"alice","amount":53,"cause":"flower"}]},"expect":"ok"},
+  {"at":499,"plan":{"do":"attribute_advance"},"expect":"ok","out":{"count":0,"next":500}},
+  {"ask":{"ask":"attribute_relation","relation":"trust","first":"npc","second":"alice","field":"tier","is":"warm"},"expect":"true"},
+  {"at":500,"plan":{"do":"attribute_advance"},"expect":"ok","out":{"count":1,"next":-1}},
+  {"ask":{"ask":"rule_count","event":"attribute_tier_changed","filter":{"tier":"none","tier_before":"warm","cause":"decay"},"is":1},"expect":"true"},
+  {"at":900000,"plan":{"do":"attribute_relation","relation":"trust","first":"npc","second":"alice"},"expect":"ok","out":{"amount":0,"tier":"none"}}
+]}

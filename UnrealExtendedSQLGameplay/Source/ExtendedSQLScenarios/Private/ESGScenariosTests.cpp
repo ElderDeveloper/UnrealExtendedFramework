@@ -105,13 +105,20 @@ bool FESGScenariosCheckpointRecovery::RunTest(const FString&)
 	using namespace ESG;
 	ESG::Tests::FSQLFixture SQL(*this);
 	if (!SQL.Open()) return false;
+	// Nobody pays before every required provider is there.
+	SQL.Send(TEXT("no_provider"), TEXT(R"({"do":[
+		{"do":"rule_change","key":"tickets","amount":1},
+		{"do":"scenario_create","run":"voyage","providers":{"quest":4},"admission":[{"do":"rule_change","key":"tickets","amount":-1}]},
+		{"do":"scenario_join","run":"voyage","participant":"pilot","roster":1},
+		{"do":"scenario_ready","run":"voyage","participant":"pilot","roster":2},
+		{"do":"scenario_start","run":"voyage","roster":2}]})"), 0, TEXT("provider_unavailable"));
 	SQL.Send(TEXT("initial"), TEXT(R"({"do":[
 		{"do":"rule_change","key":"tickets","amount":1},
 		{"do":"scenario_create","run":"voyage","version":1,"providers":{"quest":4},"regenerate":{"scenery":true},
 		 "admission":[{"do":"rule_change","key":"tickets","amount":-1}]},
 		{"do":"scenario_join","run":"voyage","participant":"pilot","roster":1},
 		{"do":"scenario_ready","run":"voyage","participant":"pilot","roster":2},
-		{"do":"scenario_start","run":"voyage","roster":2},
+		{"do":"scenario_start","run":"voyage","roster":2,"providers":{"quest":4}},
 		{"do":"scenario_fork","run":"voyage","fork":"survey","branches":{"pier":1,"bay":2}},
 		{"do":"scenario_checkpoint","run":"voyage"},
 		{"do":"scenario_evidence","run":"voyage","fork":"survey","branch":"pier","cause":2,"attempt":1,"success":true},

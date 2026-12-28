@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "desk", "post": "desk", "duration": 10}]}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 1000, "duty": "desk", "post": "desk"}, "expect": "ok"},
+    {"at": 9, "plan": {"do": "simulation_assign_duty", "agent": "bob", "duty": "desk", "post": "desk", "duration": 10}, "expect": "post_taken"},
+    {"at": 10, "plan": {"do": "simulation_assign_duty", "agent": "bob", "duty": "desk", "post": "desk", "duration": 10}, "expect": "ok", "out": {"post": "desk"}},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"post": ""}},
+    {"at": 20, "plan": {"do": "simulation_offer", "job": "crate", "duty": "load", "duration": 5}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "bob", "offers": {"crate": {"reachable": true}}}, "expect": "ok", "out": {"job": "crate"}}
+  ]
+}

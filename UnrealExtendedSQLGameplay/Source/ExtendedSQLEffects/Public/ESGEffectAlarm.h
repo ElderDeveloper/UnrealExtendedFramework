@@ -2,11 +2,14 @@
 #pragma once
 #include "ESGPlan.h"
 
-/** One host wake per scope. Keep this object alive from world-ready to close.
- * The SQL session owns world time. No frame tick is registered separately. */
+class FESGAlarm;
+
+/** The alarm of a scope, seen from Effects. FESGAlarm drives every feature of the scope, so use either one of them, not
+ * both. Keep this object alive from world-ready to close. */
 class EXTENDEDSQLEFFECTS_API FESGEffectAlarm : public TSharedFromThis<FESGEffectAlarm>
 {
 public:
+	/** Notify receives the settled pages and the failures of Effects. */
 	static TSharedPtr<FESGEffectAlarm> Start(TSharedRef<FESQLSession> Session, const FString& Scope,
 		const FString& Issuer, TFunction<void(const FESGResult&)> Notify = {});
 	/** Try the original request first (including receipt replay), drain only
@@ -16,17 +19,9 @@ public:
 		TFunction<void(FESGResult)> Reply);
 	~FESGEffectAlarm();
 	void Stop();
-	int64 NextDue() const { return Deadline; }
-	bool IsStopped() const { return !Watch; }
+	/** The next deadline of the scope in world milliseconds, or -1. */
+	int64 NextDue() const;
+	bool IsStopped() const;
 private:
-	void Update();
-	void Receive(FESGResult Result);
-	TWeakPtr<FESQLSession> Database;
-	FESGRequest Request;
-	TFunction<void(const FESGResult&)> Callback;
-	FDelegateHandle Pulse;
-	int64 Watch = 0, Deadline = -1;
-	int32 Attempts = 0, PageSize = 8;
-	double RetryAt = 0.;
-	bool bDirty = true, bBusy = false, bClockReady = false, bRestoring = true;
+	TSharedPtr<FESGAlarm> Shared;
 };

@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"fair","pool":{"a":1,"b":1,"c":1},"draws":2,"pool_mode":"live","replacement":false,"seed":3},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"fair","occurrence":"o0"},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_trigger","source":"fair","occurrence":"o1"},"expect":"ok"},
+  {"at":2,"plan":{"do":"director_trigger","source":"fair","occurrence":"o2"},"expect":"ok"},
+  {"at":3,"plan":{"do":"director_trigger","source":"fair","occurrence":"o3"},"expect":"ok"},
+  {"at":4,"plan":{"do":"director_trigger","source":"fair","occurrence":"o4"},"expect":"ok"},
+  {"at":5,"plan":{"do":"director_trigger","source":"fair","occurrence":"o5"},"expect":"ok"},
+  {"at":6,"plan":{"do":"director_trigger","source":"fair","occurrence":"o6"},"expect":"ok"},
+  {"at":7,"plan":{"do":"director_trigger","source":"fair","occurrence":"o7"},"expect":"ok"},
+  {"plan":{"do":"director_warnings"},"expect":"ok"}
+]}

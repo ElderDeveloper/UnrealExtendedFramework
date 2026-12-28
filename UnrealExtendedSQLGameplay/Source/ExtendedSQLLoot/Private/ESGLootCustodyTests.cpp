@@ -51,7 +51,9 @@ bool FESGLootFrozenUpgradeTest::RunTest(const FString&)
 	const auto Earlier = DB.Send(TEXT("again"), TEXT(R"({"do":"loot_open","roll":"replacement","source":"chest","generation":1})"));
 	TestEqual(TEXT("Compact source remains consumed"), Str(*Parse(Earlier.Output),TEXT("roll")), FString(TEXT("old")));
 	DB.Send(TEXT("next"), TEXT(R"({"do":"loot_restock","source":"chest","generation":1,"revision":1,"players":["alice"]})"));
-	DB.Send(TEXT("stale_generation"), Read, 0, TEXT("denied"), TEXT("bo"));
+	// The chest is filled again. What bo has got from it stays readable for bo alone.
+	TestEqual(TEXT("The recipient keeps the receipt"), Arr(*Parse(DB.Send(TEXT("own_receipt"), Read, 0, TEXT(""), TEXT("bo")).Output),TEXT("outcomes")).Num(), 1);
+	DB.Send(TEXT("stale_generation"), Read, 0, TEXT("denied"), TEXT("cy"));
 	DB.Send(TEXT("new_open"), TEXT(R"({"do":"loot_open","table":"treasure","roll":"fresh","generation":2,"source":"chest","seed":1})"));
 	TestEqual(TEXT("Fresh stock uses current terms"), Int(*Parse(DB.Send(TEXT("balance"), TEXT(R"({"do":"rule_read","key":"gold"})")).Output),TEXT("value")), int64(100));
 	return true;
@@ -99,7 +101,10 @@ bool FESGLootLostConfirmationTest::RunTest(const FString&)
 	TestTrue(TEXT("Sent once, payload retired"), Str(*Done,TEXT("status"))==TEXT("paid") && !Done->HasField(TEXT("payload")));
 	const auto Final = Parse(DB.Send(TEXT("counter"),TEXT(R"({"do":"loot_times","scope":"world","group":"token"})"),32).Output);
 	TestTrue(TEXT("Reservation converted once"),Int(*Final,TEXT("reserved"))==0 && Int(*Final,TEXT("issued"))==4);
-	DB.Send(TEXT("private"),TEXT(R"({"do":"loot_receipt","roll":"parcel","generation":1})"),32,TEXT("denied"),TEXT("bo"));
+	// The access to the chest is gone, but not the proof of what came from it.
+	const TCHAR* Proof = TEXT(R"({"do":"loot_receipt","roll":"parcel","generation":1})");
+	TestEqual(TEXT("The recipient still reads it"),Arr(*Parse(DB.Send(TEXT("own"),Proof,32,TEXT(""),TEXT("bo")).Output),TEXT("outcomes")).Num(),1);
+	TestFalse(TEXT("Nobody else learns the content"),Parse(DB.Send(TEXT("private"),Proof,32).Output)->HasField(TEXT("outcomes")));
 	DB.Send(TEXT("unnamed"), TEXT(R"({"do":"loot_roll","roll":"missing","seed":42,"defer":true,"entries":[
 		{"id":"token","chance":1,"actions":[{"do":"loot_external","grant":"voucher"}]}]})"),32,TEXT("mixed_delivery"));
 	DB.Send(TEXT("mixed"), TEXT(R"({"do":"loot_roll","roll":"mixed","provider":"mailer","seed":42,"defer":true,"entries":[
@@ -190,16 +195,16 @@ bool FESGLootAffixGuardsTest::RunTest(const FString&)
 	Tests::FSQLFixture DB(*this);
 	if (!DB.Open()) return false;
 	const TCHAR* Prefix = TEXT(R"({"do":"loot_define","table":"prefix","entries":[
-		{"id":"hidden","weight":1,"eligible":false,"only_when":{"ask":"missing"},"actions":[]},
+		{"id":"hidden","weight":1,"eligible":false,"only_when":{"ask":"rule_scalar","key":"missing","is":1},"actions":[]},
 		{"id":"bright","weight":1,"only_when":{"ask":"rule_read","key":"smith","is":1},"actions":[]}]})");
 	DB.Send(TEXT("prefix"),Prefix);
 	DB.Send(TEXT("suffix"),TEXT(R"({"do":"loot_define","table":"suffix","entries":[
 		{"id":"bold","weight":1,"only_when":{"ask":"rule_read","key":"mage","is":1},"actions":[]}]})"));
 	DB.Send(TEXT("rank"),TEXT(R"({"do":[{"do":"rule_fact","key":"smith","value":1},{"do":"rule_fact","key":"mage","value":1}]})"));
 	const TCHAR* Reward = TEXT(R"({"do":"loot_roll","roll":"smithing","seed":7,"defer":true,"entries":[
-		{"id":"disabled","chance":1,"eligible":false,"only_when":{"ask":"missing"},"actions":[{"do":"rule_change","key":"hidden","amount":1}]},
+		{"id":"disabled","chance":1,"eligible":false,"only_when":{"ask":"rule_scalar","key":"missing","is":1},"actions":[{"do":"rule_change","key":"hidden","amount":1}]},
 		{"id":"gear","chance":1,"affixes":{"table":"prefix"},"actions":[
-			{"do":"rule_change","key":"forged","amount":1,"traits":[{"table":"suffix"}]}]}]})");
+			{"do":"rule_change","key":"forged","amount":1},{"do":"rule_emit","event":"forged","traits":[{"table":"suffix"}]}]}]})");
 	const auto Rolled = Parse(DB.Send(TEXT("roll"),Reward).Output);
 	TestEqual(TEXT("Only active result"),Arr(*Rolled,TEXT("options")).Num(),1);
 	if (!DB.Reopen()) return false;
@@ -222,8 +227,10 @@ bool FESGLootAffixGuardsTest::RunTest(const FString&)
 	auto Plan = Parse(TEXT(R"({"roll":"check","seed":1,"entries":[
 		{"id":"medal","chance":1,"only_when":{"ask":"rule_read","key":"private","is":0},
 		"actions":[{"do":"rule_change","key":"medals","amount":1}]}]})"));
-	TestFalse(TEXT("Restricted question stays unknown"),Guest.Run(TEXT("loot_roll"),*Plan));
-	TestEqual(TEXT("Hidden subject"),Guest.Error,FString(TEXT("eligibility_unknown")));
+	// The condition was written by the host, so it may read what the guest may not ask.
+	TestTrue(TEXT("The question of the author is answered"),Guest.Run(TEXT("loot_roll"),*Plan) && Arr(*Guest.Output,TEXT("options")).Num()==1);
+	const auto Same = Parse(TEXT(R"({"when":{"ask":"rule_read","key":"private","is":0}})"));
+	TestTrue(TEXT("The question of the guest stays unknown"),Guest.Run(TEXT("rule_evaluate"),*Same) && Str(*Guest.Output,TEXT("answer"))==TEXT("unknown"));
 	return true;
 }
 #endif

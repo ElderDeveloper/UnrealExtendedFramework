@@ -1,0 +1,23 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "scenario_provider", "provider": "town", "version": 1, "on_end": [{"do": "rule_change", "key": "stock", "amount": -1}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"t": 1}, "edges": [{"id": "won", "end": "success"}, {"id": "late", "on": "failure", "end": "failure"}]}}, "home": "town", "cleanup": [{"do": "rule_change", "key": "scanner", "amount": 1, "owner": "store"}], "income": [{"do": "rule_change", "key": "gold", "amount": 5}, {"do": "rule_change", "key": "ticket", "amount": -1}], "providers": {"town": 1}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "t", "cause": 1, "success": true, "attempt": 1}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1, "blocked": 0}, "events": ["scenario_settled"]},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"state": "closed", "success": true, "claims": true, "owed": ["income", "on_end/town"], "retry": {"reason": "insufficient"}}},
+    {"plan": {"do": "rule_read", "key": "scanner", "owner": "store"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "scenario_return", "run": "run", "participant": "pilot", "destination": "town"}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "ticket", "value": 1}, "expect": "ok"},
+    {"at": 5000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_read", "key": "ticket"}, "expect": "ok", "out": {"value": 0}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"owed": ["on_end/town"]}},
+    {"at": 20000, "as": "host", "plan": {"do": "rule_prune", "before": 20000, "feature": "scenarios"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"state": "closed"}},
+    {"as": "host", "plan": {"do": "scenario_retry", "run": "run", "forfeit": true}, "expect": "ok", "out": {"count": 2}},
+    {"as": "host", "plan": {"do": "rule_prune", "before": 20000, "feature": "scenarios"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "unknown_run"}
+  ]
+}

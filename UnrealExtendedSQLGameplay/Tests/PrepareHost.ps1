@@ -59,6 +59,12 @@ $target = Join-Path $Destination 'Plugins/UnrealExtendedSQLGameplay'
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 Copy-Part "$root/UnrealExtendedSQLGameplay.uplugin" $target
 Copy-Part "$root/Source" $target
+# The cases that UnrealExtendedSQLGameplay.Played runs, and rows of former releases for the tests that open them.
+foreach ($data in @('Scenarios','Records')) {
+    if (-not (Test-Path -LiteralPath "$root/Tests/$data")) { continue }
+    New-Item -ItemType Directory -Path "$target/Tests" -Force | Out-Null
+    Copy-Part "$root/Tests/$data" "$target/Tests"
+}
 # The editor window reads its styles, fonts and the example from the plugin.
 Copy-Part "$root/Resources" $target
 Copy-Part "$root/Samples" $target
@@ -120,7 +126,7 @@ $rules | Set-Content -LiteralPath $build -Encoding utf8
 $source | Set-Content -LiteralPath $main -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ESGCheck.cpp') -Destination (Join-Path $probe 'Private/ESGCheck.cpp') -Force
 Copy-Item -LiteralPath (Join-Path $root 'Source/ExtendedSQLRules/Private/ESGExpeditionSurvey.h') -Destination (Join-Path $probe 'Private') -Force
-foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGInventoryProbe.inl', 'ESGNarrativeProbe.inl', 'ESGWorldProbe.inl', 'ESGWorldTransfer.inl', 'ESGLaneProbe.inl', 'ESGExpeditionProbe.inl', 'ESGBudgetProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
+foreach ($file in @('ESGNetProbe.h', 'ESGNetProbe.cpp', 'ESGChestProbe.inl', 'ESGInventoryProbe.inl', 'ESGNarrativeProbe.inl', 'ESGWorldProbe.inl', 'ESGWorldTransfer.inl', 'ESGLaneProbe.inl', 'ESGViewProbe.inl', 'ESGExpeditionProbe.inl', 'ESGBudgetProbe.inl', 'ESGAttributeProbe.inl', 'ESGEffectProbe.inl', 'ESGActionProbe.inl', 'ESGScenarioProbe.inl')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $probe 'Private') -Force
 }
 $expected = ($Features | Where-Object { $_ -ne 'rules' } | ForEach-Object { 'TEXT("' + $_ + '"),' }) -join "`n"

@@ -8,7 +8,8 @@ namespace ESG::Items
 	/** One host-side paged projection for an authenticated shared container lease.
 	 * Pass a current reach/permission check to Bind. Use weak captures for actors.
 	 * On a revoke or identity change call Close before sending anything else.
-	 * Notify invalidations even when a page is still waiting for delivery. */
+	 * Notify invalidations even when a page is still waiting for delivery. Pass the view_revision of any committed
+	 * move. One that did not touch this chest only makes the view load its pages again. */
 	class EXTENDEDSQLITEMS_API FChestView
 	{
 	public:

@@ -12,6 +12,8 @@ struct EXTENDEDSQLDIALOGUE_API FESGDialogueTraceInput
 	FString Plan;
 	/** Set for project queries whose answers require a connected engine. */
 	bool bNeedsEngine = false;
+	/** Set for a decision of a player's client. It then runs inside the limits of a guest, as in play. */
+	bool bGuest = false;
 };
 
 /** Private diagnostics. Never replicate the complete trace to any participant. */

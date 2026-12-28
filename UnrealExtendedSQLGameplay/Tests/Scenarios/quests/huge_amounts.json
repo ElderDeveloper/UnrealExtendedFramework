@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "sale", "counts": "amounts", "target": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "sale", "amount": 3000000000}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "done", "steps": {"x": {"count": 1000}}}},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "x", "event": "sale", "counts": "sum", "count_key": "profit", "target": 1000, "floor": -50}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "sale", "profit": -3000000000}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "active", "steps": {"x": {"count": -50}}}},
+    {"plan": {"do": "rule_emit", "event": "sale", "profit": 1049}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"steps": {"x": {"count": 999}}}},
+    {"plan": {"do": "rule_emit", "event": "sale", "profit": 9}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "done"}}
+  ]
+}

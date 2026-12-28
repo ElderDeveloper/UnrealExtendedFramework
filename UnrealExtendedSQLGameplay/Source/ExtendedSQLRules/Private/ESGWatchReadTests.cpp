@@ -30,26 +30,33 @@ bool FESGIndexedWatchTest::RunTest(const FString&)
 		{"ask":"rule_read","fact":"power","is":9},{"not":{"ask":"rule_read","key":"missing","is":1}},
 		{"ask":"rule_now","is":5}]})"));
 	auto Small = Read(Storage::WatchQuery(Scope,Issuer,*Query));
-	auto Whole = Read(Storage::WatchQuery(Scope,Issuer,*Parse(TEXT(R"({"ask":"rule_count","event":"fact_changed","is":202})"))));
+	const auto Counting = Parse(TEXT(R"({"ask":"rule_count","event":"fact_changed","is":202})"));
+	bool bPartial = true;
+	auto Broad = Read(Storage::WatchQuery(Scope,Issuer,*Counting,&bPartial));
+	FESQLStatement Complete;
+	Complete.Sql = Storage::SnapshotSql(false);
+	Complete.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
+	auto Whole = Read(MoveTemp(Complete));
 	auto Clock = Read(Storage::WatchQuery(Scope,Issuer,*Parse(TEXT(R"({"ask":"rule_now","is":5})"))));
 	AddInfo(FString::Printf(TEXT("Watch rows=%d steps=%lld full_rows=%d full_steps=%lld clock_rows=%d"),
 		Small->Rows.Num(),Small->Steps,Whole->Rows.Num(),Whole->Steps,Clock->Rows.Num()));
 	TestEqual(TEXT("time alone"),Clock->Rows.Num(),1);
+	TestTrue(TEXT("a broad condition only confirms the revision"),!bPartial && Broad->Rows.Num()==1);
 	TestEqual(TEXT("two distinct facts and two header rows"),Small->Rows.Num(),4);
 	TestEqual(TEXT("history and all facts"),Whole->Rows.Num(),406);
 	TestTrue(TEXT("indexed reads"),Small->Steps > 0 && Small->Steps * 5 < Whole->Steps);
 	for (const auto& Sample : {Small,Whole})
 	{
-		Storage::FImage Image;
-		if (!TestTrue(TEXT("decode snapshot"),Image.DecodeRows(*Sample))) return false;
+		const auto Image = Storage::DecodeScope(*Sample);
+		if (!TestTrue(TEXT("decode snapshot"),Image.IsValid())) return false;
 		FESGContext C;
 		C.Issuer = Issuer;
 		C.Scope = Scope;
-		C.Root = Image.Root;
-		C.Now = Image.Clock;
+		C.Root = Share(*Image->Root);
+		C.Now = Image->Clock;
 		FJsonObject Q;
 		Q.SetObjectField(TEXT("when"),Query);
-		TestTrue(TEXT("same decision on both images"),Image.Revision == 1 && C.Run(TEXT("rule_evaluate"),Q)
+		TestTrue(TEXT("same decision on both images"),Image->Revision == 1 && C.Run(TEXT("rule_evaluate"),Q)
 			&& Str(*C.Output,TEXT("answer")) == TEXT("true"));
 	}
 	return true;

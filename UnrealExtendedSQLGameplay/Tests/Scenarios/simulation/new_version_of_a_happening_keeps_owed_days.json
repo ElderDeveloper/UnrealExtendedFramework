@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "scene", "id": "song", "spec": {"program": [{"step": "act", "actions": [{"do": "rule_change", "key": "songs", "amount": 1}]}]}}, {"do": "simulation_define", "kind": "happening", "id": "market", "spec": {"every": 1000, "from": 1000, "missed": "replay", "scenes": {"song": {}}, "cast": {"singer": {"person": "kim"}}, "cooldown": 1}, "version": 1}, {"do": "simulation_happening", "happening": "market"}]}, "expect": "ok"},
+    {"at": 5500, "plan": {"do": "simulation_define", "kind": "happening", "id": "market", "spec": {"every": 1000, "from": 1000, "missed": "replay", "scenes": {"song": {}}, "cast": {"singer": {"person": "kim"}}, "cooldown": 2}, "version": 2}, "expect": "ok"},
+    {"plan": {"do": "rule_open", "session": "next", "catalog": "v2"}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "songs"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

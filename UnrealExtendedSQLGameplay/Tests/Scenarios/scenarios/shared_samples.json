@@ -1,0 +1,29 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "home": "town", "income": [{"do": "rule_change", "key": "income", "amount": 3}], "rollover": [{"do": "rule_change", "key": "day", "amount": 1}]}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "mate", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 3}, {"do": "scenario_start", "run": "run", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "samples", "asset": "ore", "count": 6}, {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "samples", "inventory": 2, "action": "split", "new_lot": "take", "count": 2}, {"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "pack", "asset": "satchel", "count": 1, "kind": "personal", "container": true}, {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "samples", "inventory": 4, "action": "pack", "parent": "pack"}, {"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "lens", "asset": "ore", "count": 1, "kind": "borrowed", "original": "museum"}, {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "lens", "inventory": 6, "action": "pack", "parent": "pack"}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "pack", "inventory": 7, "action": "transfer", "to": "pilot"}, "expect": "invalid_holder"},
+    {"plan": {"do": "scenario_move_lot", "run": "run", "participant": "pilot", "lot": "pack", "inventory": 7, "action": "transfer", "to": "mate"}, "expect": "ok", "out": {"inventory": 8}},
+    {"as": "bob", "plan": {"do": "scenario_lot_status", "run": "run", "lot": "samples"}, "expect": "ok", "out": {"state": "held", "count": 4}},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "lot": "samples"}, "expect": "ok", "out": {"state": "held"}},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": true}, "expect": "ok"},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "lot": "take"}, "expect": "ok", "out": {"state": "claimable", "count": 2}},
+    {"as": "bob", "plan": {"do": "scenario_lot_status", "run": "run", "lot": "take"}, "expect": "lot_unavailable"},
+    {"plan": {"do": "scenario_prepare_save", "run": "run", "destination": "town"}, "expect": "ok", "out": {"run": "run", "scope": "test_world"}},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "ok", "key": "settle"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "ok", "key": "settle"},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "lot": "samples"}, "expect": "ok", "out": {"state": "claimable", "count": 4, "origin": "samples"}},
+    {"plan": {"do": "rule_read", "key": "income"}, "expect": "ok", "out": {"value": 3}},
+    {"plan": {"do": "rule_read", "key": "day"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "scenario_summary", "run": "run", "participant": "pilot"}, "expect": "ok", "out": {"success": true, "state": "extracted", "travel": {"pending": true, "recovery": false}}},
+    {"as": "bob", "plan": {"do": "scenario_summary", "run": "run", "participant": "pilot"}, "expect": "not_member"},
+    {"plan": {"do": "scenario_return", "run": "run", "participant": "pilot", "destination": "town", "actions": [{"do": "rule_change", "key": "home", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_return", "run": "run", "participant": "pilot", "destination": "town", "actions": [{"do": "rule_change", "key": "home", "amount": 1}]}, "expect": "stale_arrival"},
+    {"plan": {"do": "rule_read", "key": "home"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "day"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

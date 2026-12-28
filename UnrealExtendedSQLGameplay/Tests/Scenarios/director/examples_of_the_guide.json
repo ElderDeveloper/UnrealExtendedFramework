@@ -1,0 +1,17 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"venue","capacity":1},{"do":"director_start","source":"gate_a","threshold":3},{"do":"director_trigger","source":"gate_a","occurrence":"opening","amount":3},{"do":"director_reserve","source":"gate_a","revision":1,"fire":"fire_1","entry":"visitor","subject":"resident","costs":{"venue":1},"sites":{"square":{"score":10,"safe":true},"hall":{"score":5,"safe":true}}}]},"expect":"ok","out":{"destination":"square","state":"pending"}},
+  {"plan":{"do":"director_confirm","source":"gate_a","entry":"visitor","generation":1,"delivery":1,"destination":"square","safe":true,"binding":"resident_4"},"expect":"ok","out":{"state":"live"}},
+  {"plan":{"do":"director_define","definition":"patrol","revision":0,"threshold":2},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"gate_b","base":"patrol","replace":{"night":{"intensity":1500},"storm":{"warning":3000}}},"expect":"ok","out":{"intensity":1500}},
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"field","capacity":9},{"do":"director_start","source":"siege"}]},"expect":"ok"},
+  {"plan":{"do":"director_reserve_group","source":"siege","revision":1,"group":"squad","minimum":2,"members":[{"entry":"captain","subject":"captain","sites":{"hill":{"safe":true}},"costs":{"field":2}},{"entry":"archer","subject":"archer","sites":{"tower":{"safe":true}},"costs":{"field":1},"optional":true}]},"expect":"ok","out":{"members":{"captain":"hill","archer":"tower"}}},
+  {"plan":{"do":"director_start","source":"danger","seed":3},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"danger","bucket":"field","participant":"ada","occurrence":"refill_7","target":4.2,"mix":{"archer":{"subject":"archer","weight":3.7,"cost":2,"cap":3},"wolf":{"subject":"wolf","weight":1,"cost":1}}},"expect":"ok","out":{"target":4.2,"used":3,"intensity":1000}},
+  {"plan":{"do":"director_start","source":"fair","session":"spring","provider":"residents","version":2},"expect":"ok"},
+  {"plan":{"do":"director_restore","source":"fair","previous":"spring","session":"summer","revision":1,"provider":"residents","version":2},"expect":"ok","out":{"session":"summer","suspended":false}},
+  {"plan":{"do":"director_publish","source":"fair","visibility":1,"viewers":{"ada":"participant","bo":"spectator"},"session":"summer"},"expect":"ok","out":{"visibility":2}},
+  {"plan":{"do":"loot_define","table":"wolf","entries":[{"id":"fang","chance":1,"actions":[{"do":"rule_change","key":"fangs","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"woods","rewards":{"slain":[{"do":"loot_roll","roll":"@event.life","table":"wolf"}]}},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"woods","revision":1,"entry":"w1","subject":"wolf","sites":{"den":{"safe":true}},"costs":{"field":1}},{"do":"director_confirm","source":"woods","entry":"w1","generation":1,"delivery":1,"destination":"den","safe":true,"binding":"wolf_1"},{"do":"director_retire","source":"woods","entry":"w1","generation":1,"delivery":1,"outcome":"slain","by":"ada"}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"fangs","is":1,"owner":"ada"},"expect":"true"}
+]}

@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "price", "value": 10, "owner": "desk"}, {"do": "rule_fact", "key": "price_rev", "value": 1, "owner": "desk"}, {"do": "interaction_register", "object": "desk", "state": "ready", "verbs": {"edit": {"state": "ready", "parallel": true, "session_ttl": 1000, "session_actions": {"set_price": []}}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "e1", "edge": "press", "object": "desk", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "edit"}, "expect": "ok", "out": {"fence": 2}},
+    {"plan": {"when": [{"ask": "rule_read", "owner": "desk", "key": "price_rev", "is": 1}], "do": [{"do": "interaction_session", "attempt": "e1", "fence": 2, "sequence": 1, "action": "set_price", "verified": true}, {"do": "rule_fact", "key": "price", "value": 25, "owner": "desk", "min": 1, "max": 100}, {"do": "rule_change", "key": "price_rev", "amount": 1, "owner": "desk"}]}, "expect": "ok"},
+    {"plan": {"when": [{"ask": "rule_read", "owner": "desk", "key": "price_rev", "is": 1}], "do": [{"do": "interaction_session", "attempt": "e1", "fence": 2, "sequence": 2, "action": "set_price", "verified": true}, {"do": "rule_fact", "key": "price", "value": 30, "owner": "desk", "min": 1, "max": 100}, {"do": "rule_change", "key": "price_rev", "amount": 1, "owner": "desk"}]}, "expect": "condition"},
+    {"plan": {"when": [{"ask": "rule_read", "owner": "desk", "key": "price_rev", "is": 2}], "do": [{"do": "interaction_session", "attempt": "e1", "fence": 2, "sequence": 2, "action": "set_price", "verified": true}, {"do": "rule_fact", "key": "price", "value": 101, "owner": "desk", "min": 1, "max": 100}, {"do": "rule_change", "key": "price_rev", "amount": 1, "owner": "desk"}]}, "expect": "limit"},
+    {"plan": {"when": [{"ask": "rule_read", "owner": "desk", "key": "price_rev", "is": 2}], "do": [{"do": "interaction_session", "attempt": "e1", "fence": 2, "sequence": 1, "action": "set_price", "verified": true}, {"do": "rule_fact", "key": "price", "value": 30, "owner": "desk", "min": 1, "max": 100}, {"do": "rule_change", "key": "price_rev", "amount": 1, "owner": "desk"}]}, "expect": "invalid_followup"},
+    {"plan": {"do": "interaction_session", "attempt": "e1", "fence": 2, "close": true}, "expect": "ok"},
+    {"plan": {"when": [{"ask": "rule_read", "owner": "desk", "key": "price_rev", "is": 2}], "do": [{"do": "interaction_session", "attempt": "e1", "fence": 2, "sequence": 2, "action": "set_price", "verified": true}, {"do": "rule_fact", "key": "price", "value": 30, "owner": "desk", "min": 1, "max": 100}, {"do": "rule_change", "key": "price_rev", "amount": 1, "owner": "desk"}]}, "expect": "stale_session"},
+    {"plan": {"do": "rule_read", "key": "price", "owner": "desk"}, "expect": "ok", "out": {"value": 25}}
+  ]
+}

@@ -1,0 +1,11 @@
+{"about":"Without a time to grow back only a habitat remembers what is gone. An ordinary source uses the place again.","steps":[
+  {"plan":{"do":"director_start","source":"shop","space":"town"},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"wood","space":"forest","lifetime":"rebuildable"},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"shop","revision":1,"entry":"s1","subject":"ore","sites":{"vein":{"safe":true}}},{"do":"director_confirm","source":"shop","entry":"s1","generation":1,"delivery":1,"destination":"vein","safe":true,"binding":"b_s1"}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_retire","source":"shop","entry":"s1","generation":1,"delivery":1,"outcome":"harvested"},"expect":"ok"},
+  {"at":2,"plan":{"do":[{"do":"director_reserve","source":"shop","revision":1,"entry":"s2","subject":"ore","sites":{"vein":{"safe":true}}},{"do":"director_confirm","source":"shop","entry":"s2","generation":1,"delivery":1,"destination":"vein","safe":true,"binding":"b_s2"}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"w1","subject":"ore","sites":{"vein":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"w1","generation":1,"delivery":1,"destination":"vein","safe":true,"binding":"b_w1"}]},"expect":"ok"},
+  {"at":3,"plan":{"do":"director_retire","source":"wood","entry":"w1","generation":1,"delivery":1,"outcome":"harvested"},"expect":"ok"},
+  {"at":4,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"w2","subject":"ore","sites":{"vein":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"w2","generation":1,"delivery":1,"destination":"vein","safe":true,"binding":"b_w2"}]},"expect":"no_safe_destination"},
+  {"plan":{"do":"director_read","entry":"s2"},"expect":"ok","out":{"state":"live"}}
+]}

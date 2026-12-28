@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "meet", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "speaker": "smith", "next": "x"}, "x": {"type": "end", "outcome": "met", "complete": true, "cap": 1, "per": "relationship"}}, "speakers": {"smith": {"id": "npc_7"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "meet"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "meet"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "a", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "rule_count", "event": "dialogue_completed"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_times", "dialogue": "meet", "node": "x", "event": "completed", "per": "relationship", "speaker": "npc_7"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "u", "membership": "b", "dialogue": "meet"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_continue", "session": "u", "membership": "b", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "rule_count", "event": "dialogue_completed"}, "expect": "ok", "out": {"count": 2}}
+  ]
+}

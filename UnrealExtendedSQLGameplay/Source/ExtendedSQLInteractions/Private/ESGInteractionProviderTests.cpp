@@ -139,8 +139,9 @@ bool FESGInteractionPartsSQL::RunTest(const FString&)
 	Finish->SetBoolField(TEXT("sight"),true);
 	SQL.Send(TEXT("revoke"),TEXT(R"({"do":"interaction_delegate","object":"vault","revision":1,"generation":1,"principal":"alice","version":1})"),3);
 	SQL.Send(TEXT("restore"),TEXT(R"({"do":"interaction_delegate","object":"vault","revision":1,"generation":1,"principal":"alice","performer":"helper","assignment":"task","version":2})"),3);
-	SQL.Send(TEXT("stale"),*Json(*Finish),3,TEXT("stale_offer"));
-	SQL.Send(TEXT("free"),TEXT(R"({"do":"interaction_cancel","attempt":"first","fence":1})"),3);
+	// The hold ended with the first change of the assignment.
+	SQL.Send(TEXT("stale"),*Json(*Finish),3,TEXT("stale_claim"));
+	SQL.Send(TEXT("free"),TEXT(R"({"do":"interaction_cancel","attempt":"first","fence":1})"),3,TEXT("stale_claim"));
 	Start->SetStringField(TEXT("attempt"),TEXT("second"));
 	SQL.Send(TEXT("stale_token"),*Json(*Start),3,TEXT("stale_offer"));
 	const auto Fresh = Parse(SQL.Send(TEXT("refresh"),*Json(Args),3).Output);
@@ -161,7 +162,8 @@ bool FESGInteractionPartsSQL::RunTest(const FString&)
 	SQL.Send(TEXT("replace"),TEXT(R"({"do":"interaction_bind","object":"vault","generation":1,"binding":1,"revision":2,"part":"handle","part_binding":2,"provider":"replacement"})"),6);
 	if (!SQL.Reopen()) return false;
 	SQL.Send(TEXT("old_trace"),*Json(Args),7,TEXT("invalid_evidence"));
-	SQL.Send(TEXT("old_outcome"),TEXT(R"({"do":"interaction_outcome","attempt":"second"})"),7,TEXT("unknown_attempt"));
+	const auto Kept = Parse(SQL.Send(TEXT("old_outcome"),TEXT(R"({"do":"interaction_outcome","attempt":"second"})"),7).Output);
+	TestTrue(TEXT("A replaced endpoint does not hide the answer from its owner"),Str(*Kept,TEXT("status"))==TEXT("committed") && Str(*Kept,TEXT("result"))==TEXT("open"));
 	const auto After = Parse(SQL.Send(TEXT("restored"),Read,7,TEXT(""),TEXT("bob")).Output);
 	TestTrue(TEXT("State stays, stale cue goes"),Str(*After,TEXT("state"))==TEXT("open") && !After->HasField(TEXT("cue")));
 	return true;

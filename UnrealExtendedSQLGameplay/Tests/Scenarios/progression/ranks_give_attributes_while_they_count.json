@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":10}}},{"do":"progression_open","track":"t","nodes":{"power":{"entry":true,"price":10,"cap":3,"gives":[{"attribute":"atk","amount":5}]},"rage":{"entry":true,"gives":[{"attribute":"atk","op":"multiply","amount":2}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["power","power"],"total":20,"expires":9000000000000},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":20},"expect":"true"},
+  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"tea","node":"rage","until":100},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":40},"expect":"true"},
+  {"plan":{"do":"progression_grant","track":"t","revision":2,"source":"salt","node":"power","count":3,"until":50},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":50},"expect":"true"},
+  {"at":50,"plan":{"do":"progression_advance"},"expect":"ok","out":{"count":1,"next":100}},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":40},"expect":"true"},
+  {"ask":{"ask":"rule_count","event":"rank_source_ended","filter":{"source":"salt"},"is":1},"expect":"true"},
+  {"at":100,"plan":{"do":"progression_advance"},"expect":"ok","out":{"next":-1}},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":20},"expect":"true"},
+  {"plan":{"do":"progression_reset","track":"t","revision":3,"remove":["power"],"net":20},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":10},"expect":"true"}
+]}

@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r1", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "deadline": 5, "repeats": "always", "on_fail": [{"do": "rule_change", "key": "gold", "amount": -3}]}, "expect": "ok"},
+    {"at": 6, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "r1"}, "expect": "ok", "out": {"status": "failed", "failure_pending": true}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"owed": 1, "penalties": {"r1": {"owner": "alice", "tries": 1}}}},
+    {"at": 7, "plan": {"do": "quest_start", "run": "r2", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "unpaid_failure"},
+    {"plan": {"do": "quest_can_start", "quest_id": "job"}, "expect": "ok", "out": {"value": false, "reason": "unpaid_failure"}},
+    {"at": 8, "plan": {"do": "rule_change", "key": "gold", "amount": 5}, "expect": "ok"},
+    {"at": 9, "plan": {"do": "quest_settle"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 2006, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "quest_view", "run": "r1"}, "expect": "ok", "out": {"failure_pending": false}},
+    {"at": 2007, "plan": {"do": "quest_settle_failure", "run": "r1"}, "expect": "no_obligation"},
+    {"plan": {"do": "quest_start", "run": "r2", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"}
+  ]
+}

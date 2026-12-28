@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"ask": "dialogue_times", "key": "greet", "is": 0}, "to": "first"}], "no": "again"}, "first": {"type": "line", "text": "welcome", "memory": "greet", "next": "e"}, "again": {"type": "line", "text": "you_again", "memory": "greet", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "welcome"}},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 3}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"ask": "dialogue_times", "key": "greet", "is": 0}, "to": "first"}], "no": "again"}, "first": {"type": "line", "text": "welcome", "memory": "greet", "next": "e"}, "again": {"type": "line", "text": "you_again", "memory": "greet", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "you_again"}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "u", "membership": "z", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"ask": "dialogue_times", "key": "greet", "is": 0}, "to": "first"}], "no": "again"}, "first": {"type": "line", "text": "welcome", "memory": "greet", "next": "e"}, "again": {"type": "line", "text": "you_again", "memory": "greet", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "welcome"}}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "seat", "state": "ready", "verbs": {"sit": {"state": "ready", "parallel": true, "session_ttl": 600000, "session_actions": {"wave": []}, "transferable": true}}}, {"do": "interaction_register", "object": "bell", "state": "ready", "verbs": {"ring": {"state": "ready", "parallel": true}}}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "press_1", "edge": "press", "object": "bell", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "ring"}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "press_1", "edge": "press", "object": "seat", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "sit"}, "expect": "ok", "out": {"fence": 3}},
+    {"plan": {"do": "interaction_transfer", "attempt": "press_1", "fence": 3, "to": "bob"}, "expect": "ok"}
+  ]
+}

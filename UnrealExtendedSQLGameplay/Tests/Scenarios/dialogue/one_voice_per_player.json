@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s1", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "s2", "membership": "b2", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}}, "expect": "already_speaking"},
+    {"as": "cara", "plan": {"do": "dialogue_start", "session": "s3", "membership": "c", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_join", "session": "s3", "membership": "b3"}, "expect": "already_speaking"},
+    {"as": "bo", "plan": {"do": "dialogue_join", "session": "s3", "membership": "b3", "observer": true}, "expect": "ok", "out": {"options": [], "observer": true}},
+    {"plan": {"do": "dialogue_continue", "session": "s1", "membership": "a", "step": 2, "offer": 1}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "s4", "membership": "b4", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok"}
+  ]
+}

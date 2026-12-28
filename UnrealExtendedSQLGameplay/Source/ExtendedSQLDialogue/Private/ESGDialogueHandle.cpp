@@ -19,9 +19,11 @@ bool FESGDialogueHandle::Publish(const FString& Scope, const FString& Player, in
 	for (const auto& Item : Arr(View, TEXT("options")))
 	{
 		if (Item->Type != EJson::Object) return false;
-		const FString Edge = Str(*Item->AsObject(), TEXT("edge"));
+		const auto& Option = *Item->AsObject();
+		const FString Edge = Str(Option, TEXT("edge"));
 		if (!Id(Edge) || Edges.Contains(Edge) || Edges.Num() >= 32) return false;
-		Edges.Add(Edge);
+		// A locked option keeps its place in the list, so that the numbers of the buttons fit. Nobody can press it.
+		Edges.Add(Option.HasField(TEXT("locked")) ? FString() : Edge);
 	}
 	bConfirm = Phase == TEXT("confirming") && View.HasField(TEXT("button"));
 	WorldScope = Scope;
@@ -41,7 +43,7 @@ FString FESGDialogueHandle::Resolve(const FString& Scope, const FString& Player,
 	Plan.SetNumberField(TEXT("step"), Step);
 	Plan.SetNumberField(TEXT("offer"), Offer);
 	Plan.SetNumberField(TEXT("service_revision"), Service);
-	if (Intent.Verb == TEXT("dialogue_choose") && Edges.IsValidIndex(Intent.Selection))
+	if (Intent.Verb == TEXT("dialogue_choose") && Edges.IsValidIndex(Intent.Selection) && !Edges[Intent.Selection].IsEmpty())
 		Plan.SetStringField(TEXT("edge"), Edges[Intent.Selection]);
 	else if (Intent.Verb == TEXT("dialogue_confirm") && bConfirm && Intent.Selection <= 1)
 		Plan.SetBoolField(TEXT("accept"), Intent.Selection == 1);

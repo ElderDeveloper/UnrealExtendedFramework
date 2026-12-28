@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "dig", "revision": 0, "definition": {"root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "ore", "amount": 1}}, "modifiers": {"one": {"ops": [{"op": "stat", "target": {"id": "d"}, "value": 1}]}, "two": {"ops": [{"op": "stat", "target": {"id": "d"}, "value": 2}]}, "five": {"ops": [{"op": "stat", "target": {"id": "d"}, "value": 5}]}, "lost": {"ops": [{"op": "stat", "target": {"id": "nowhere"}, "value": 1}]}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_draft", "draft": "level_two", "actions": ["dig"], "pool": {"one": 5, "two": 3, "five": 1, "lost": 99}, "rerolls": 1}, "expect": "ok", "out": {"choices": {"one": {"effect": "changed"}, "two": {"effect": "changed"}, "five": {"effect": "changed"}}}, "no_peek": true},
+    {"plan": {"do": "dynamic_pick", "draft": "level_two", "choice": "lost"}, "expect": "invalid_choice", "guest": true},
+    {"as": "bob", "plan": {"do": "dynamic_pick", "draft": "level_two", "choice": "one"}, "expect": "draft_unavailable"},
+    {"plan": {"do": "dynamic_reroll", "draft": "level_two"}, "expect": "ok", "guest": true, "no_peek": true},
+    {"plan": {"do": "dynamic_reroll", "draft": "level_two"}, "expect": "no_rerolls"},
+    {"plan": {"do": "dynamic_pick", "draft": "level_two", "choice": "five"}, "expect": "ok", "guest": true},
+    {"plan": {"do": "dynamic_pick", "draft": "level_two", "choice": "one"}, "expect": "draft_unavailable"},
+    {"plan": {"do": "dynamic_start", "action": "dig", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "ore", "is": 6}, "expect": "true"},
+    {"plan": {"do": "dynamic_draft", "draft": "level_two", "actions": ["dig"], "pool": {"one": 1}}, "expect": "draft_exists"},
+    {"plan": {"do": "dynamic_draft", "draft": "empty", "actions": ["dig"], "pool": {"lost": 1}}, "expect": "nothing_to_offer"}
+  ]
+}

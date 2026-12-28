@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "egg", "lasts": 10}, {"do": "item_container_add", "container": "pack", "owner": "alice"}, {"do": "item_give", "item": "egg", "to": "pack", "stack": "x"}, {"do": "item_give", "item": "egg", "to": "pack", "stack": "y"}]}, "expect": "ok"},
+  {"plan": {"do": "item_expire"}, "expect": "ok", "at": 10},
+  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "pack"}, "expect": "ok", "at": 10}
+ ]
+}

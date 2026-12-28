@@ -1,0 +1,15 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":1000,"maximum":1000},"speed":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"n","lifetime":"endless","tags":["c"],"stacking":{"max":4,"numbers":"each","leaves_first":"newest"},"while_active":[{"attribute":"speed","amount":{"level":1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"o","lifetime":"endless","tags":["c"],"stacking":{"max":4,"numbers":"each"},"while_active":[{"attribute":"speed","amount":{"level":1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"n","level":1},{"do":"effect_apply","owner":"a","effect":"n","level":10},{"do":"effect_apply","owner":"a","effect":"n","level":100}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"w","reacts":{"removes":[{"tags":{"any":["c"]},"stacks":1}]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":11}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"o","level":1},{"do":"effect_apply","owner":"a","effect":"o","level":10},{"do":"effect_apply","owner":"a","effect":"o","level":100}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":110}}
+]}

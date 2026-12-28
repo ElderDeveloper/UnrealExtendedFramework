@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"attack":{},"luck":{}},"sets":{"warrior":{"amounts":{"attack":10,"luck":1}}}},{"do":"attribute_add","owner":"hero","set":"warrior","amounts":{"luck":5}}]},"expect":"ok"},
+  {"plan":{"do":"attribute_define","version":2,"definitions":{"luck":{"retired":true}},"sets":{"warrior":{"amounts":{"attack":12}}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"next"},"expect":"ok"},
+  {"plan":{"do":"attribute_amount","owner":"hero","attribute":"attack"},"expect":"ok","out":{"amount":12}}
+]}

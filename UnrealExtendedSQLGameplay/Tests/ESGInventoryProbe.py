@@ -121,16 +121,17 @@ def audit(path, data, results):
             return {(who, key): json.loads(body) for who, key, body in db.execute(
                 "SELECT issuer,request,outcome FROM rule_receipt WHERE scope=?", (scope,))}
         def idle(scope):
-            bank = rows(scope, "interactions", "bank")
-            need(bank["leases"] == {} and not any(v.get("used") for v in bank["buckets"].values()), "Leaked lease")
-            need(all(v["closed"] for v in rows(scope, "interactions", "activations").values()), "Dangling press")
+            # A use has a row of its own only while it is open. Its places and its key belong to that row.
+            need(rows(scope, "interactions", "attempts") == {}, "Leaked lease")
+        def outcomes(scope):
+            return {v["attempt"]: v for own in rows(scope, "interactions", "outcomes").values() for v in own["last"]}
         idle("leaves")
         actions = replies("leaves")
         need(actions["alice", "late"]["reason"] == "closed_input" and
              actions["keeper", "check"]["reason"] == "resource_busy", "Late release altered the successor")
         doors = rows("leaves", "interactions", "instances")
         need(doors["left"]["binding"] == 2 and doors["right"]["binding"] == 1, "Door replacement")
-        attempts = rows("leaves", "interactions", "attempts")
+        attempts = outcomes("leaves")
         need(set(attempts) == {"keeper_left", "successor"} and attempts["keeper_left"]["fence"] == 1 and
              attempts["successor"]["fence"] == 2, "Door claim generation")
         for i in range(6):
@@ -151,7 +152,7 @@ def audit(path, data, results):
             idle(scope)
             obj = rows(scope, "interactions", "instances")[data["object"]]
             need((obj["cycle"], obj["revision"], obj["state"]) == (2, 4, "locked"), "Incorrect restock")
-            attempts = rows(scope, "interactions", "attempts")
+            attempts = outcomes(scope)
             need(set(attempts) == {"open", "take", "refill"} and
                  all(a["status"] == "committed" for a in attempts.values()), "Orphaned attempt")
             events = [json.loads(v) for v, in db.execute(

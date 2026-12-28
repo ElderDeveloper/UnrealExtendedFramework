@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 3456000000, "plan": {"do": "simulation_interval", "interval": "press", "to": 3456000000, "from": 3455999000, "denominator": 1000}, "expect": "ok", "out": {"units": 1}},
+    {"plan": {"do": "simulation_interval", "interval": "press2", "to": 3456000000, "from": 3455997000, "timeline": [{"to": 3456000000, "denominator": 1000}]}, "expect": "ok", "out": {"units": 3, "closed": true}},
+    {"plan": {"do": "simulation_interval", "interval": "press3", "to": 1000, "from": 0, "timeline": [{"to": 1000, "denominator": 1000}]}, "expect": "ok", "out": {"units": 1}}
+  ]
+}

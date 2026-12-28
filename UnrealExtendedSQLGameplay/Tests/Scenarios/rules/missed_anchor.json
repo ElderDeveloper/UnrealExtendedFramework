@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_schedule", "job": "day", "duration": 10, "actions": [{"do": "rule_change", "key": "gift", "amount": 1}], "units": 100, "interval": 10, "anchor": "completion"}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_wake", "limit": 32}, "expect": "ok", "at": 95},
+    {"ask": {"ask": "rule_read", "key": "gift", "is": 1}, "expect": "true"},
+    {"plan": {"do": "rule_line", "job": "day"}, "expect": "ok", "at": 95, "out": {"due": 105}}
+  ]
+}

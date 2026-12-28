@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "one"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "open", "value": 1, "owner": "town"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["go"]}, "go": {"type": "option", "button": "go", "next": "x", "guard": {"key": "open", "owner": "town"}}, "x": {"type": "end", "outcome": "through"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "open", "value": 0, "owner": "town"}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "two"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "no_choices"}}
+  ]
+}

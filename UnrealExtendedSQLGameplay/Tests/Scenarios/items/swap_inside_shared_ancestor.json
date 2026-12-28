@@ -1,0 +1,10 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack"}, {"do": "item_define", "item": "iron", "weight": 4}, {"do": "item_define", "item": "wool", "weight": 1}, {"do": "item_container_add", "container": "root", "max_weight": 9, "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "root", "stack": "s1"}, {"do": "item_give", "item": "sack", "to": "root", "stack": "s2"}, {"do": "item_container_add", "container": "p1", "parent": "s1", "max_weight": 4}, {"do": "item_container_add", "container": "p2", "parent": "s2", "max_weight": 4}, {"do": "item_give", "item": "iron", "to": "p1", "stack": "i"}, {"do": "item_give", "item": "wool", "to": "p2", "stack": "w"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "i", "from": "p1", "to": "p2"}, {"stack": "w", "from": "p2", "to": "p1"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "i", "from": "p2", "to": "p1"}, "expect": "too_heavy"},
+  {"plan": {"do": "item_give", "item": "iron", "to": "root", "stack": "i2"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "iron", "to": "root"}, "expect": "too_heavy"},
+  {"plan": {"do": "item_container_set", "container": "root", "max_weight": 8}, "expect": "too_heavy"}
+ ]
+}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":50},{"do":"director_start","source":"gate"}]},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":40000,"cost":1}}},"expect":"invalid_member"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":-1,"cost":1}}},"expect":"invalid_member"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":30000,"cost":1}}},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":0,"cost":1}}},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":1,"cost":1,"min":3,"max":2}}},"expect":"invalid_member"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"mix":{"rare":{"subject":"rare","weight":1,"cost":1},"common":{"subject":"common","weight":1,"cost":1,"chance":1000001}}},"expect":"invalid_member"}
+]}

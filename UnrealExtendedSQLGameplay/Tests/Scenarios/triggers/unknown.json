@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "dusk", "event": "knock", "revision": 0, "count": 2, "repeat": "always", "actions": [{"do": "rule_change", "key": "dusk", "amount": 1}], "count_when": {"ask": "rule_world", "name": "dark", "version": 1, "target": "hall", "is": 1}}, "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "ada", "at": 2, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "ada", "at": 3, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_trigger_read", "trigger": "dusk", "holder": "ada"}, "expect": "ok", "out": {"value": 0, "count": 0, "waiting": 3}}
+  ]
+}

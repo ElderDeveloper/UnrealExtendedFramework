@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"fair","interval":30,"duration":100,"actions":{"any":[{"do":"rule_change","key":"gold","amount":1}]}},"expect":"ok"},
+  {"at":150,"plan":{"do":"director_advance","source":"fair","revision":1},"expect":"ok","out":{"fires":3,"state":"closed"}},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gold","is":3},"expect":"true"}
+]}

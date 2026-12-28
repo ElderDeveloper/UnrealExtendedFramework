@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "hit", "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "hit", "actorless": true}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_claim", "run": "r", "reward_id": "m"}, "expect": "claim_unavailable", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unassigned": {"r/m": {"earned": 2}}}},
+    {"plan": {"do": "quest_assign_reward", "run": "r", "reward_id": "m", "recipient": "bo"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "quest_assign_reward", "run": "r", "reward_id": "m", "recipient": "bo"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "r", "reward_id": "m"}, "expect": "claim_unavailable", "no_peek": true},
+    {"plan": {"do": "quest_claim", "run": "r", "reward_id": "m"}, "expect": "ok", "as": "bo", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "bo"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "x", "event": "hit", "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "hit", "actor": "Bob The Great"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_forfeit_reward", "run": "s", "reward_id": "m"}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"owed": 0}}
+  ]
+}

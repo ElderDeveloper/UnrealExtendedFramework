@@ -95,7 +95,14 @@ bool RunEffects500(FFixture& T, FChecks& Checks, FSample Record)
 		if (!Inspect(Extra,false,Before)) return false;
 		auto Alarm=FESGEffectAlarm::Start(T.Db.ToSharedRef(),TEXT("test_world"),TEXT("scheduler"));
 		if (!Checks.TestTrue(TEXT("Restore population alarm"),Alarm.IsValid())) return false;
-		T.Drain();
+		// It opens the scope and reads it before it knows a deadline. Then it has to be quiet.
+		const double Patience=FPlatformTime::Seconds()+10;
+		for (int32 Calm=0; Calm<20 && FPlatformTime::Seconds()<Patience;)
+		{
+			T.Db->Update();
+			Calm=Alarm->NextDue()>=0 && !T.Db->NumPending() ? Calm+1 : 0;
+			FPlatformProcess::SleepNoStats(.001f);
+		}
 		const int64 Due=Alarm->NextDue();
 		if (!Checks.TestEqual(TEXT("Earliest restored deadline"),Due,StartMs+3000)) return false;
 		FESGRequest Wake;

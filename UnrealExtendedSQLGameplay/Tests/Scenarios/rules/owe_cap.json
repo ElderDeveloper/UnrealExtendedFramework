@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_obligation", "debt": "arrears", "owner": "shop", "beneficiary": "crew", "asset": "gold", "balance": 30, "due": 5, "priority": 1}, {"do": "rule_obligation", "debt": "loan", "owner": "shop", "beneficiary": "bank", "asset": "gold", "balance": 50, "due": 10, "priority": 2, "cap": 10}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_quote_settlement", "owner": "shop", "asset": "gold", "income": "day1", "gross": 100}, "expect": "ok", "at": 20, "out": {"net": 60, "payments": {"arrears": 30, "loan": 10}}},
+    {"plan": {"do": "rule_settle", "owner": "shop", "asset": "gold", "income": "day1", "gross": 100}, "expect": "ok", "at": 20, "out": {"net": 60, "payments": {"arrears": 30, "loan": 10}}},
+    {"plan": {"do": "rule_settle", "owner": "shop", "asset": "gold", "income": "day2", "gross": 500}, "expect": "ok", "at": 30},
+    {"plan": {"do": "rule_settle", "owner": "shop", "asset": "gold", "income": "day1", "gross": 100}, "expect": "ok", "at": 40, "out": {"net": 60, "payments": {"arrears": 30, "loan": 10}}},
+    {"plan": {"do": "rule_settle", "owner": "shop", "asset": "gold", "income": "day1", "gross": 101}, "expect": "income_conflict", "at": 40}
+  ]
+}

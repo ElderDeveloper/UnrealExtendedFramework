@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"fair","pool":{"music":1},"pool_mode":"live","actions":{"musik":[{"do":"rule_change","key":"songs","amount":1}]}},"expect":"unknown_child"},
+  {"plan":{"do":"director_start","source":"fair","pool":{"music":1},"pool_mode":"live","actions":{"music":[{"do":"rule_change","key":"songs","amount":1}]}},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"fair","occurrence":"a"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1}},
+  {"ask":{"ask":"rule_read","key":"songs","is":1},"expect":"true"},
+  {"plan":{"do":"director_start","source":"gate","pool":{"music":1},"pool_mode":"live","actions":{"any":[{"do":"rule_change","key":"songs","amount":1}]}},"expect":"ok"}
+]}

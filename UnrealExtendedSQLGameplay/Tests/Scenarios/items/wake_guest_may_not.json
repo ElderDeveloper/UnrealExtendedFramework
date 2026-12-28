@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"guest": true, "plan": {"do": "item_wake"}, "expect": "host_only"},
+  {"guest": true, "plan": {"do": "item_define", "item": "ore"}, "expect": "host_only"},
+  {"guest": true, "plan": {"do": "item_due"}, "expect": "host_only"},
+  {"guest": true, "plan": {"do": "item_reconcile_grants"}, "expect": "host_only"}
+ ]
+}

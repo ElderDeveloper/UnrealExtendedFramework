@@ -168,8 +168,10 @@ bool FESGDynamicAuthorityProofTest::RunTest(const FString&)
 		R.Input=TEXT("{}");
 		R.Resolve=[Plan=Parse(Body)](const FJsonObject&,const FJsonObject&)->TSharedPtr<FJsonObject>{return Plan;};
 		auto Reply=DB.Run(R);
+		// A press may not carry what only the host decides. Every other operation here belongs to the host as a whole.
+		const TCHAR* Denied=Str(*Parse(Body),TEXT("do"))==TEXT("dynamic_start") ? TEXT("access_denied") : TEXT("host_only");
 		TestTrue(FString(Key)+TEXT(" ")+Reply.Reason,Reply.bTerminal && Reply.bAccepted==bAllowed &&
-			(bAllowed || Reply.Reason==TEXT("access_denied")));
+			(bAllowed || Reply.Reason==Denied));
 		return Reply;
 	};
 	const auto Publish=TEXT(R"({"do":"dynamic_define","action":"spin","revision":0,"definition":{

@@ -1,0 +1,6 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"sp","seconds":9,"period":1,"seed":3,"on_tick":[{"attribute":"hp","amount":-1}],"shows":[{"cue":"c","on":"ticked","amount":{"random":[0,1000]}}]},"expect":"ok"},
+  {"at":3000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":3000,"plan":{"do":"effect_cues","owner":"a","generation":1,"after":0},"expect":"ok","as":"a","out":{"count":0,"impacts":[{"cue":"c","strength":368.64593633651873},{"cue":"c","strength":139.7903780778382},{"cue":"c","strength":233.05626591505862}]}}
+]}

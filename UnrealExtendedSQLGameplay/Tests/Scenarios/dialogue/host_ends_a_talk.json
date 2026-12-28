@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "options": ["y", "n"], "decides": "vote", "timeout": 100, "late": "e"}, "y": {"type": "option", "button": "yes", "next": "e"}, "n": {"type": "option", "button": "no", "next": "e"}, "e": {"type": "end", "outcome": "ok"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "s", "step": 3}, "expect": "stale_offer"},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "s", "step": 2, "outcome": "town_closed"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "town_closed"}},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "s"}, "expect": "session_closed"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "t", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "external": true, "next": "e"}, "e": {"type": "end", "outcome": "ok"}}, "leaving": {"cancel": "refuse"}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "t"}, "expect": "service_busy"},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "t", "force": true}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "t"}, "expect": "ok", "out": {"outcome": "cancelled"}},
+    {"plan": {"do": "dialogue_start", "session": "w", "membership": "u", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "external": true, "next": "e"}, "e": {"type": "end", "outcome": "ok"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_dispatch", "session": "w", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "dispatch": "d1"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "w"}, "expect": "ok", "out": {"reconcile": true}},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "w", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r", "dispatch": "d1"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "w"}, "expect": "ok", "out": {"outcome": "cancelled", "receipt": "r"}}
+  ]
+}

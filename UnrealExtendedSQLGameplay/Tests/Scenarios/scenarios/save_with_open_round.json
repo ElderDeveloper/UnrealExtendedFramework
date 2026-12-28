@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_open_round", "run": "run", "round": "heat", "asset": "gold", "cutoff": 20}, {"do": "scenario_stake", "run": "run", "round": "heat", "participant": "pilot", "stake": "one", "debit": "d1", "amount": 10, "choice": "red"}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_prepare_save", "run": "run"}, "expect": "ok"}
+  ]
+}

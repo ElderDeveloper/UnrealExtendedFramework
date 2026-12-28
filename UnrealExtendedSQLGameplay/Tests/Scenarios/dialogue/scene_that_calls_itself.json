@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "l", "next": "x"}, "l": {"type": "line", "text": "again", "next": "c2"}, "c2": {"type": "call", "entry": "l", "next": "back"}, "back": {"type": "end"}, "x": {"type": "end", "outcome": "out"}}}, "expect": "recursive_call"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "l", "next": "x"}, "l": {"type": "line", "text": "again", "next": "c2"}, "c2": {"type": "call", "entry": "l", "next": "back", "limit": 2, "refused": "back"}, "back": {"type": "end"}, "x": {"type": "end", "outcome": "out"}}}, "expect": "ok", "out": {"text": "again"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 1}, "expect": "ok", "out": {"text": "again"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 5, "offer": 2}, "expect": "ok", "out": {"text": "again"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 7, "offer": 3}, "expect": "ok", "out": {"outcome": "out"}}
+  ]
+}

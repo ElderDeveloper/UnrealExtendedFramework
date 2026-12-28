@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":9},{"do":"director_start","source":"gate"},{"do":"director_start","source":"hall"}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"e0","subject":"guard","sites":{"s0":{"safe":true}},"costs":{"room":1},"participant":"bo"},{"do":"director_reserve","source":"gate","revision":1,"entry":"e1","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1},"participant":"ada"},{"do":"director_reserve","source":"gate","revision":1,"entry":"e2","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1},"participant":"bo"},{"do":"director_reserve","source":"hall","revision":1,"entry":"e3","subject":"guard","sites":{"s3":{"safe":true}},"costs":{"room":1},"participant":"ada"},{"do":"director_reserve","source":"hall","revision":1,"entry":"e4","subject":"guard","sites":{"s4":{"safe":true}},"costs":{"room":1},"participant":"bo"}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_confirm","source":"gate","entry":"e0","generation":1,"delivery":1,"destination":"s0","safe":true,"binding":"p0"},{"do":"director_dispatch","source":"gate","entry":"e1","generation":1,"delivery":1,"destination":"s1","safe":true}]},"expect":"ok"},
+  {"plan":{"do":"director_pending"},"expect":"ok","out":{"count":5,"due":-1,"entries":{"e0":{"state":"live","binding":"p0"},"e1":{"state":"dispatching"}}}},
+  {"plan":{"do":"director_pending","limit":2},"expect":"ok","out":{"count":2,"next":"e1"}},
+  {"plan":{"do":"director_pending","limit":2,"after":"e1"},"expect":"ok","out":{"count":2,"next":"e3"}},
+  {"plan":{"do":"director_pending","state":"dispatching"},"expect":"ok","out":{"count":1}},
+  {"plan":{"do":"director_pending","source":"hall","participant":"ada"},"expect":"ok","out":{"count":1,"entries":{"e3":{"participant":"ada"}}}},
+  {"plan":{"do":"director_sources"},"expect":"ok","out":{"count":2,"sources":{"gate":{"state":"open"}}}},
+  {"plan":{"do":"director_sources","limit":1},"expect":"ok","out":{"count":1,"next":"gate"}},
+  {"plan":{"do":"director_sources","state":"closed"},"expect":"ok","out":{"count":0}},
+  {"plan":{"do":"director_pending"},"expect":"host_only","guest":true}
+]}

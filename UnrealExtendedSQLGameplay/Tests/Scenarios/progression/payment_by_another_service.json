@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":10},"b":{"entry":true,"price":5}},"payment":"external"},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":10,"expires":9000000000000},"expect":"ok","out":{"order":1},"no_peek":true},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":0},"expect":"true"},
+  {"plan":{"do":"progression_order","track":"t","order":1,"state":"reserved"},"expect":"ok","out":{"outcome":"capture"}},
+  {"plan":{"do":"progression_order","track":"t","order":1,"state":"reserved"},"expect":"invalid_order"},
+  {"plan":{"do":"progression_order","track":"t","order":1,"state":"captured"},"expect":"ok","out":{"outcome":"bought"}},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":1},"expect":"true"},
+  {"plan":{"do":"progression_order","track":"t","order":1,"state":"captured"},"expect":"unknown_order"},
+  {"plan":{"do":"progression_buy","track":"t","revision":3,"path":["b"],"total":5,"expires":9000000000000},"expect":"ok","no_peek":true},
+  {"plan":{"do":"progression_order","track":"t","order":2,"state":"refused"},"expect":"ok","out":{"outcome":"refused"}},
+  {"ask":{"ask":"progression_rank","track":"t","node":"b","basis":"owned","is":0},"expect":"true"},
+  {"plan":{"do":"progression_buy","track":"t","revision":5,"path":["b"],"total":5,"expires":9000000000000},"expect":"ok","no_peek":true},
+  {"plan":{"do":[{"do":"progression_order","track":"t","order":3,"state":"reserved"},{"do":"progression_grant","track":"t","revision":7,"source":"g","node":"b"}]},"expect":"ok"},
+  {"plan":{"do":"progression_order","track":"t","order":3,"state":"captured"},"expect":"ok","out":{"outcome":"compensate"}}
+]}

@@ -114,6 +114,7 @@ def challenge(rows):
     add("finish", *(step for i, card in enumerate(names[1:], 1)
                     for step in report(card, i, ["alice", "bob", "carol"], 2)), restart=True)
     add("resolve", action("scenario_settle", run="survey", epoch=2, success=True), restart=True)
+    add("review", action("scenario_inspect", run="survey"))
     for actor in ("alice", "bob", "carol"):
         add(actor, action("rule_read", owner=actor, key="earned"), expect={"value": len(cards) - (actor == "carol")})
     add("one", action("rule_read", key="completed"), expect={"value": 1})

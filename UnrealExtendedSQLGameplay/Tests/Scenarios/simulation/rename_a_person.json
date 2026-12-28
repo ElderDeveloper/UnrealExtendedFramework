@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "seed": 3}, {"do": "simulation_register", "agent": "ben"}, {"do": "simulation_schedule", "agent": "ann", "duration": 100, "due": 0, "duty": "sweep", "wake_on": [{"event": "bell", "interrupt": true}], "shifts": [{"duty": "run", "when": {"ask": "rule_read", "key": "fire", "is": 1}, "priority": 5}]}, {"do": "simulation_resource", "resource": "desk", "capacity": 1}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"desk": 1}, "wait": 900, "ttl": 900}, {"do": "simulation_advance"}, {"do": "simulation_publish", "agent": "ann", "revision": 0, "viewers": {"gil": "member"}}, {"do": "rule_trigger", "trigger": "pay", "event": "payday", "revision": 0, "holder": "scope", "actions": [{"do": "simulation_offer", "job": "extra", "duty": "dig", "duration": 5}, {"do": "simulation_need", "agent": "ann", "need": "joy", "value": 3}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_rename", "kind": "agent", "from": "ann", "to": "ben"}, "expect": "name_taken"},
+    {"plan": {"do": "simulation_rename", "kind": "agent", "from": "ann", "to": "anna"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "unknown_handle"},
+    {"plan": {"do": "simulation_read", "agent": "anna"}, "expect": "ok", "out": {"duty": "sweep", "agent": "anna", "generation": 1}},
+    {"plan": {"do": "simulation_read", "ticket": "t"}, "expect": "ok", "out": {"holder": "anna"}},
+    {"plan": {"do": "simulation_lease", "ticket": "t", "action": "arrive", "fence": 1, "holder": "anna", "verified": true}, "expect": "ok", "out": {"state": "occupied"}},
+    {"as": "gil", "guest": true, "plan": {"do": "simulation_work_state", "agent": "anna"}, "expect": "ok", "out": {"value": "sweep"}},
+    {"at": 20, "plan": {"do": [{"do": "rule_fact", "key": "fire", "value": 1}, {"do": "rule_emit", "event": "bell"}, {"do": "rule_emit", "event": "payday"}]}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "anna"}, "expect": "ok", "out": {"duty": "run", "needs": {"joy": {"value": 3}}}},
+    {"at": 21, "plan": {"do": "simulation_rename", "kind": "agent", "from": "ann", "to": "anna"}, "expect": "ok", "out": {"count": 0}},
+    {"at": 130, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "anna"}, "expect": "ok", "out": {"duty": "run", "due": 220}}
+  ]
+}

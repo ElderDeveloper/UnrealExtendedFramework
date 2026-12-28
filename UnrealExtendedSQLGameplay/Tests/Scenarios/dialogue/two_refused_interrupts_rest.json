@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a1"], "interrupts": [{"priority": 1, "when": {"ask": "rule_read", "key": "alarm", "is": 1}, "to": "t1"}, {"priority": 2, "when": {"ask": "rule_read", "key": "alarm", "is": 1}, "to": "t2"}]}, "a1": {"type": "option", "button": "go", "next": "x"}, "t1": {"type": "step", "actions": [{"do": "rule_change", "key": "gold", "amount": -5}], "next": "x"}, "t2": {"type": "step", "actions": [{"do": "rule_change", "key": "silver", "amount": -5}], "next": "x"}, "x": {"type": "end", "outcome": "done"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "alarm", "value": 1, "owner": "alice"}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}, "at": 10},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 20},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 40},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 2009},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "options": [{"edge": "a1"}]}},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "silver", "value": 5, "owner": "alice"}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 2010},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "done"}},
+    {"plan": {"do": "rule_read", "key": "silver"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

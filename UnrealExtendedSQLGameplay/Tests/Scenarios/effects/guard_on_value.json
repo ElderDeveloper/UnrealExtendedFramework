@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"fame":{"amount":10}}},{"do":"attribute_add","owner":"z","attributes":{"pierce":{"amount":2}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"g","lifetime":"endless","alters":[{"attribute":"fame","on":"loss","times":0.5}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"a","attribute":"fame","amount":-4},"expect":"ok","out":{"base":8,"applied":-2}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"sl","origin":"z","on_tick":[{"attribute":"fame","op":"set","amount":0}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"fame"},"expect":"ok","out":{"amount":4}}
+]}

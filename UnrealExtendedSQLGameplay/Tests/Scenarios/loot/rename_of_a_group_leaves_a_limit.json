@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"vault","entries":[{"id":"ring","chance":1,"most_times":1,"scope":"world","actions":[{"do":"rule_change","key":"royal","amount":1}]}]},{"do":"loot_define","table":"chest","entries":[{"id":"band","chance":1,"group":"ring","actions":[{"do":"rule_change","key":"tin","amount":1}]}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"v1","table":"vault","seed":42},"expect":"ok","out":{"options":[{"entry":"ring"}]}},
+  {"plan":{"do":"loot_rename","kind":"group","from":"ring","to":"bands"}},
+  {"as":"bob","plan":{"do":"loot_roll","roll":"v2","table":"vault","seed":42},"expect":"ok","out":{"options":[]}}
+]}

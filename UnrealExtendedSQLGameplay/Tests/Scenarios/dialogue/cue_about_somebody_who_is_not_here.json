@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "shows": {"face": "@leader", "behind": "@healer", "voice": "hi_1"}, "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"phase": "waiting", "shows": {"face": "alice", "voice": "hi_1"}}}
+  ]
+}

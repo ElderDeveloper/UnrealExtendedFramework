@@ -92,6 +92,7 @@ bool FESGPageRollback::RunTest(const FString&)
 	Unit->SetArrayField(TEXT("units"),{MakeShared<FJsonValueObject>(Clone(Atomic))});
 	Unit->SetNumberField(TEXT("total"),1);
 	R.Input=Json(*Unit);
+	AddExpectedMessagePlain(TEXT("does not fit into one commit"),ELogVerbosity::Warning,EAutomationExpectedMessageFlags::Contains,1);
 	const auto Refused=F.Run(R);
 	TestTrue(TEXT("oversize indivisible unit ") + Refused.Reason, !Refused.bTerminal && Refused.Reason==TEXT("plan_too_large") &&
 		F.Notifications==0 && Tests::ConsistentPage(F,0,0));

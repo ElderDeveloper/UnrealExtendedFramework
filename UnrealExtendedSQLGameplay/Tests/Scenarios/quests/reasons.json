@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "late", "quest_id": "late", "steps": [{"quest_step_id": "x", "event": "go"}], "deadline": 5}, "expect": "ok"},
+    {"at": 6, "plan": {"do": "quest_advance", "run": "late"}, "expect": "ok", "out": {"status": "failed", "reason": "deadline", "blocking": ["x"]}},
+    {"plan": {"do": "quest_start", "run": "shut", "quest_id": "shut", "steps": [{"quest_step_id": "a", "event": "go", "closes": ["b"]}, {"quest_step_id": "b", "event": "stop"}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "shut"}, "expect": "ok", "out": {"status": "failed", "reason": "impossible", "blocking": ["b"]}},
+    {"plan": {"do": "quest_start", "run": "host", "quest_id": "host", "steps": [{"quest_step_id": "x", "event": "go"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_fail", "run": "host", "reason": "npc_died"}, "expect": "ok", "out": {"reason": "npc_died"}}
+  ]
+}

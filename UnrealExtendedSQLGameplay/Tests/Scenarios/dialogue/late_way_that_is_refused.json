@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a"], "timeout": 10, "late": "t"}, "a": {"type": "option", "button": "go", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gold", "amount": -5}], "next": "x"}, "x": {"type": "end", "outcome": "done"}}}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}, "at": 10},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "timeout"}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

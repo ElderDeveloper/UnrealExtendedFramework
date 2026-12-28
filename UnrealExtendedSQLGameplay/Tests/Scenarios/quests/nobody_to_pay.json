@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "members"}]}, "expect": "nobody_to_pay"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "shared"}]}, "expect": "nobody_to_pay"},
+    {"plan": {"do": "quest_start", "run": "d", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": "$share"}]}]}, "expect": "invalid_reward"},
+    {"plan": {"do": "quest_start", "run": "e", "quest_id": "e", "steps": [{"quest_step_id": "x", "event": "go"}], "members": ["bo"], "rewards": [{"reward_id": "m", "allocation": "shared", "chooser": "cy", "choices": {"a": {"actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}}}]}, "expect": "nobody_to_pay"}
+  ]
+}

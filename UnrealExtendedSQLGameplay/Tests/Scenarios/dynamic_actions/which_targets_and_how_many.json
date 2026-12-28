@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_start", "action": "a", "activation": "ids", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_limit": 2}, "candidates": {"cat": 1, "ann": 1, "bob": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "ann"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "bob"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "cat"}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "order", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_limit": 1, "target_sort": "order"}, "candidates": {"ann": {"generation": 1, "order": 3}, "cat": {"generation": 1, "order": 1}}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "cat"}, "expect": "true"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "a", "activation": "keep", "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_limit": 1, "target_sort": "newest", "target_keep": true, "pulses": 2}, "candidates": {"dan": 1}}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "dynamic_settle_pulse", "activation": "keep", "ordinal": 1, "candidates": {"dan": 1, "eve": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "eve"}, "expect": "true"},
+    {"at": 300, "plan": {"do": "dynamic_settle_pulse", "activation": "keep", "ordinal": 2, "candidates": {"dan": 1, "eve": 1, "fox": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 2, "owner": "eve"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "fox"}, "expect": "true"},
+    {"at": 400, "plan": {"do": "dynamic_start", "action": "a", "activation": "closed", "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_set": "snapshot", "pulses": 2}, "candidates": {"gus": 1, "hal": 4}}, "expect": "ok"},
+    {"at": 500, "plan": {"do": "dynamic_settle_pulse", "activation": "closed", "ordinal": 1, "candidates": {"gus": 1, "hal": 4, "ivy": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "ivy"}, "expect": "true"},
+    {"at": 600, "plan": {"do": "dynamic_settle_pulse", "activation": "closed", "ordinal": 2, "candidates": {"gus": 1, "hal": 5, "ivy": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 2, "owner": "gus"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "hal"}, "expect": "true"},
+    {"at": 700, "plan": {"do": "dynamic_start", "action": "a", "activation": "fit", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}, "target_age_ms": 50}, "candidates": {"jon": {"generation": 1, "at": 640}, "kim": {"generation": 1, "at": 690}, "leo": {"generation": 1, "eligible": false}}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "jon"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 1, "owner": "kim"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "leo"}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "future", "immediate": true, "definition": {"targets": true, "root": {"id": "heal", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 1}}}, "candidates": {"jon": {"generation": 1, "at": 701}}}, "expect": "invalid_target"}
+  ]
+}

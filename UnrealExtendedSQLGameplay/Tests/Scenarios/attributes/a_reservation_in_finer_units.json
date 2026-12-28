@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"mana":{"kind":"pool","whole":true}},"sets":{"mage":{"amounts":{"mana":10}}}},{"do":"attribute_add","owner":"m","set":"mage"},{"do":"attribute_hold","owner":"m","hold":"cast","attribute":"mana","amount":4}]},"expect":"ok"},
+  {"plan":{"do":"attribute_define","version":2,"definitions":{"mana":{"kind":"pool","scale":10}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"next"},"expect":"ok"},
+  {"plan":{"do":"attribute_spend","owner":"m","hold":"cast"},"expect":"ok"},
+  {"plan":{"do":"attribute_amount","owner":"m","attribute":"mana"},"expect":"ok","out":{"amount":6}}
+]}

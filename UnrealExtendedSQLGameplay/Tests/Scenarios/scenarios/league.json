@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "lg", "kind": "round_robin", "entrants": ["ada", "bob", "cat", "dan"]}, "expect": "ok", "out": {"matches": 6}},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "lg"}, "expect": "ok", "out": {"matches": {"r1_1": {"entrants": ["ada", "dan"]}, "r1_2": {"entrants": ["bob", "cat"]}, "r2_1": {"entrants": ["ada", "cat"]}}}},
+    {"as": "host", "plan": {"do": [{"do": "scenario_match", "run": "run", "bracket": "lg", "match": "r1_1", "attempt": 1, "scores": {"ada": 0, "dan": 2}}, {"do": "scenario_match", "run": "run", "bracket": "lg", "match": "r1_2", "attempt": 1, "scores": {"bob": 1, "cat": 1}}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "lg"}, "expect": "ok", "out": {"standings": {"dan": {"rank": 1, "points": 3}, "bob": {"points": 1, "rank": 2}, "cat": {"points": 1, "rank": 3}, "ada": {"rank": 4, "against": 2}}}},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "lg", "match": "r2_1", "attempt": 1, "scores": {"ada": 3, "cat": 0}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_withdraw_entrant", "run": "run", "bracket": "lg", "entrant": "dan"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_withdraw_entrant", "run": "run", "bracket": "lg", "entrant": "dan"}, "expect": "no_entrants"},
+    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "lg", "match": "r3_1", "attempt": 1, "scores": {"ada": 0, "bob": 5}}, "expect": "ok", "out": {"state": "finished"}},
+    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "lg"}, "expect": "ok", "out": {"standings": {"bob": {"rank": 1, "points": 7, "won": 2}, "cat": {"points": 4}, "dan": {"points": 3, "lost": 2}}}}
+  ]
+}

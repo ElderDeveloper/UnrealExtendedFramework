@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "barks", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hurry", "speaker": "guard", "next": "x", "timeout": 1000, "late": "x", "interrupts": [{"priority": 1, "when": {"ask": "rule_read", "key": "alarm", "is": 1}, "to": "x"}]}, "m": {"type": "line", "text": "menu", "options": ["o"], "empty": "x", "decides": "vote"}, "o": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end"}, "second": {"type": "start", "next": "m", "priority": 2}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o_l", "dialogue": "barks", "line": "l", "listener": "ada"}, "expect": "ok", "out": {"text": "hurry"}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o_m", "dialogue": "barks", "line": "m", "listener": "ada"}, "expect": "ok", "out": {"text": "menu"}}
+  ]
+}

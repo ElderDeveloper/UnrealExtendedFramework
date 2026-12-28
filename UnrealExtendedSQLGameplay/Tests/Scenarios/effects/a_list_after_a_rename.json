@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"power":{"amount":10},"n":{"amount":0}}},{"do":"attribute_add","owner":"b","attributes":{"power":{"amount":10},"n":{"amount":0}}},{"do":"effect_define","effect":"tired","on_tick":[{"attribute":"n","amount":1}]},{"do":"effect_define","effect":"might","seconds":600,"stacking":{"by":"source"},"while_active":[{"attribute":"power","amount":2}],"starts":[{"on":"removed","effect":"tired"}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_grants","source":"banner","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"grant":"might","effect":"might","level":2}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_find","owner":"a"}},
+  {"at":5000,"plan":{"do":"effect_rename","effect":"might","to":"power_up"},"expect":"ok"},
+  {"at":5000,"plan":{"do":"effect_grants","source":"banner","revision":2,"recipients":[{"owner":"a","generation":1},{"owner":"b","generation":2}],"grants":[{"grant":"might","effect":"power_up","level":2}]},"expect":"ok"},
+  {"at":5000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":5000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"handle":"effect_1","remaining":595000}},
+  {"at":5000,"plan":{"do":"attribute_amount","owner":"a","attribute":"n"},"expect":"ok","out":{"amount":0}}
+]}

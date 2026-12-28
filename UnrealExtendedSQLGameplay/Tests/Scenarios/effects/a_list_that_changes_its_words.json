@@ -1,0 +1,12 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"power":{"amount":10}}},{"do":"effect_define","effect":"aura","lifetime":"endless","stacking":{"by":"source"},"while_active":[{"attribute":"power","amount":{"given":"x"}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_grants","source":"b","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"aura","inputs":{"x":1},"labels":["calm"]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":11}},
+  {"at":1000,"plan":{"do":"effect_grants","source":"b","revision":2,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"aura","inputs":{"x":4},"labels":["brave"],"tags":["holy"]}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":14}},
+  {"at":1000,"plan":{"do":"effect_labels","owner":"a","label":"calm"},"expect":"ok","out":{"present":false}},
+  {"at":1000,"plan":{"do":"effect_labels","owner":"a","label":"brave"},"expect":"ok","out":{"present":true}},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a","query":{"tags":{"any":["holy"]}}},"expect":"ok","out":{"count":1,"handle":"effect_1","revision":2}},
+  {"at":2000,"plan":{"do":"effect_grants","source":"b","revision":3,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"aura","inputs":{"x":4},"origin":"a"}]},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":1,"handle":"effect_2"}}
+]}

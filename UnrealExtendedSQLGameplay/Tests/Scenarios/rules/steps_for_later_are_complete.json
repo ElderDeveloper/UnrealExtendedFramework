@@ -1,0 +1,9 @@
+{
+  "about": "What a stored step needs is missed when it is stored, not when it runs.",
+  "steps": [
+    {"plan": {"do": "rule_schedule", "job": "tax", "duration": 10, "actions": [{"do": "rule_change", "key": "gold"}]}, "expect": "missing_argument_amount", "at": 0},
+    {"plan": {"do": "rule_trigger", "trigger": "t", "event": "knock", "revision": 0, "actions": [{"when": {"ask": "rule_read", "key": "gold", "at_least": 1}, "then": [{"do": "rule_emit", "item": "coin"}]}]}, "expect": "missing_argument_event"},
+    {"plan": {"do": "rule_change", "key": "gold"}, "expect": "invalid_amount"},
+    {"plan": {"do": "rule_schedule", "job": "tax", "duration": 10, "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}, "expect": "ok"}
+  ]
+}

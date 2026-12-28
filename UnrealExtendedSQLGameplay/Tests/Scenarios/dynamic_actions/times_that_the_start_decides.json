@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_fact", "key": "cd", "value": 5000}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "nova", "revision": 0, "definition": {"samples": {"cd": {"type": "integer", "question": {"ask": "rule_read", "key": "cd"}}}, "cooldown": {"ms": {"sample": "cd"}}, "root": {"id": "n", "type": "action", "params": {"do": "rule_change", "key": "nova", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "nova", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"at": 4999, "plan": {"do": "dynamic_start", "action": "nova", "activation": "b", "immediate": true}, "expect": "on_cooldown"},
+    {"at": 5000, "plan": {"do": "dynamic_start", "action": "nova", "activation": "b", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "dash", "revision": 0, "definition": {"inputs": {"r": {"type": "integer", "default": 4000}}, "charges": {"max": 1, "recharge_ms": {"input": "r"}}, "root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "dash", "amount": 1}}}}, "expect": "ok"},
+    {"at": 5010, "plan": {"do": "dynamic_start", "action": "dash", "activation": "c", "immediate": true}, "expect": "ok"},
+    {"at": 9009, "plan": {"do": "dynamic_start", "action": "dash", "activation": "d", "immediate": true}, "expect": "no_charges"},
+    {"plan": {"do": "dynamic_view", "actions": ["dash"]}, "expect": "ok", "out": {"ready": {"dash": {"full_at": 9010, "recharge_ms": 4000}}}},
+    {"at": 9010, "plan": {"do": "dynamic_start", "action": "dash", "activation": "d", "immediate": true}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "reel", "revision": 0, "definition": {"inputs": {"r": {"type": "integer", "default": 400}}, "hold": {"on_release": "linger", "linger_ms": {"input": "r"}}, "pulses": 9, "interval": 100, "root": {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "reel", "amount": 1}}}}, "expect": "ok"},
+    {"at": 10000, "plan": {"do": "dynamic_start", "action": "reel", "activation": "e", "sequence": 1, "held_until": 12000, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 10050, "plan": {"do": "dynamic_release", "activation": "e", "sequence": 2, "input_generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_pending", "action": "reel"}, "expect": "ok", "out": {"activations": {"e": {"wake": 10450}}}},
+    {"plan": {"do": "dynamic_define", "action": "jab", "revision": 0, "definition": {"inputs": {"w": {"type": "integer", "default": 250}}, "root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "jab", "amount": 1}}, "follow_ups": {"combo": {"action": "hook", "closes_ms": {"input": "w"}}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "hook", "revision": 0, "definition": {"input": {"follow_only": true}, "root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "hook", "amount": 1}}}}, "expect": "ok"},
+    {"at": 11000, "plan": {"do": "dynamic_start", "action": "jab", "activation": "f", "immediate": true}, "expect": "ok"},
+    {"at": 11249, "plan": {"do": "dynamic_start", "action": "hook", "activation": "g", "immediate": true}, "expect": "ok"},
+    {"at": 12000, "plan": {"do": "dynamic_start", "action": "jab", "activation": "h", "immediate": true}, "expect": "ok"},
+    {"at": 12250, "plan": {"do": "dynamic_start", "action": "hook", "activation": "i", "immediate": true}, "expect": "no_window"}
+  ]
+}

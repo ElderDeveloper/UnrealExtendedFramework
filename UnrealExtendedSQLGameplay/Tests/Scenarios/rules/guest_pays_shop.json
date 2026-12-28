@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"do": [{"do": "rule_fact_define", "key": "gold", "revision": 0, "visible": "holder"}, {"do": "rule_fact_define", "key": "suspicion", "revision": 0, "visible": "host"}, {"do": "rule_change", "owner": "ada", "key": "gold", "amount": 10}, {"do": "rule_change", "owner": "shop", "key": "lamps", "amount": 3}], "expect": "ok"},
+    {"as": "ada", "at": 1, "guest": true, "do": [{"do": "rule_change", "key": "gold", "amount": -4}, {"do": "rule_change", "owner": "shop", "key": "gold", "amount": 4}], "expect": "ok"},
+    {"as": "ada", "at": 2, "guest": true, "do": [{"do": "rule_change", "key": "suspicion", "amount": 1}], "expect": "ok"},
+    {"as": "ada", "at": 3, "guest": true, "do": [{"do": "rule_word", "owner": "shop", "key": "last_customer", "value": "ada"}], "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "shop", "key": "gold", "is": 4}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "gold", "is": 6}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "suspicion", "is": 1}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "owner": "bo", "key": "gold", "value": 10}, {"do": "rule_fact", "owner": "ada", "key": "sword", "value": 1}]}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_quote", "quote": "deal", "revision": 0, "expires": 100, "parties": ["ada", "bo"], "hold": [{"do": "rule_change", "owner": "bo", "key": "gold", "amount": -4}, {"do": "rule_change", "owner": "bo", "key": "held", "amount": 4}], "release": [{"do": "rule_change", "owner": "bo", "key": "held", "amount": -4}, {"do": "rule_change", "owner": "bo", "key": "gold", "amount": 4}], "settle": [{"do": "rule_change", "owner": "bo", "key": "held", "amount": -4}, {"do": "rule_change", "owner": "ada", "key": "gold", "amount": 4}, {"do": "rule_change", "owner": "ada", "key": "sword", "amount": -1}, {"do": "rule_change", "owner": "bo", "key": "sword", "amount": 1}]}, "expect": "ok", "out": {"revision": 1, "status": "open"}},
+    {"as": "ada", "plan": {"do": "rule_consent", "quote": "deal", "revision": 1}, "expect": "ok"},
+    {"as": "ada", "plan": {"do": "rule_consent", "quote": "deal", "revision": 1, "accept": false}, "expect": "ok", "out": {"status": "open"}},
+    {"as": "bo", "plan": {"do": "rule_consent", "quote": "deal", "revision": 1}, "expect": "ok", "out": {"status": "open"}},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "gold", "is": 6}, "expect": "true"},
+    {"as": "eve", "plan": {"do": "rule_cancel_quote", "quote": "deal", "revision": 1}, "expect": "not_party"},
+    {"as": "ada", "at": 20, "plan": {"do": "rule_cancel_quote", "quote": "deal", "revision": 1}, "guest": true, "expect": "ok", "out": {"status": "cancelled"}},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "gold", "is": 10}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "held", "is": 0}, "expect": "true"},
+    {"as": "ada", "plan": {"do": "rule_consent", "quote": "deal", "revision": 1}, "expect": "stale_quote"},
+    {"as": "ada", "plan": {"do": "rule_cancel_quote", "quote": "deal", "revision": 1}, "expect": "stale_quote"},
+    {"at": 200, "plan": {"do": "rule_wake"}, "expect": "ok", "out": {"count": 0}},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "gold", "is": 10}, "expect": "true"}
+  ]
+}

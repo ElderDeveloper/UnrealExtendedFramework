@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["y", "n"], "decides": "vote"}, "y": {"type": "option", "button": "yes", "next": "x"}, "n": {"type": "option", "button": "no", "next": "x2"}, "x": {"type": "end", "outcome": "yes"}, "x2": {"type": "end", "outcome": "no"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cy", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_suspend", "session": "s"}, "expect": "ok"},
+    {"as": "cy", "plan": {"do": "dialogue_leave", "session": "s", "membership": "c"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "service_revision": 0}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "yes"}}
+  ]
+}

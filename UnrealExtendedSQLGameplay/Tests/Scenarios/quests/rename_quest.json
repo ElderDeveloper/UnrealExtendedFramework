@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "old", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "a"}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_prune", "before": 1}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "old", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"},
+    {"plan": {"do": "quest_rename", "quest_id": "old", "to": "new"}, "expect": "ok", "out": {"count": 2, "more": false}},
+    {"plan": {"do": "quest_status", "quest_id": "new"}, "expect": "ok", "out": {"value": "active", "done": 1, "runs": 2}},
+    {"plan": {"do": "quest_status", "quest_id": "old"}, "expect": "ok", "out": {"value": "none"}},
+    {"plan": {"do": "quest_rename", "quest_id": "new", "to": "new2"}, "expect": "host_only", "guest": true}
+  ]
+}

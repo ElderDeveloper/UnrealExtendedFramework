@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 4}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "have", "done_when": {"ask": "item_count", "from": "bag", "item": "ore", "at_least": 3}}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "k", "quest_id": "k", "steps": [{"quest_step_id": "keep", "duration": 100, "when_over": "done", "fail_when": {"ask": "item_count", "from": "bag", "item": "ore", "at_least": 5}}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "item_give", "item": "ore", "count": 3, "to": "bag"}, "expect": "ok"},
+    {"at": 11, "plan": {"do": "item_take", "item": "ore", "count": 1, "from": "bag"}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "item_give", "item": "ore", "count": 3, "to": "bag"}, "expect": "ok"},
+    {"at": 60, "plan": {"do": "item_take", "item": "ore", "count": 3, "from": "bag"}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "run": "k"}, "expect": "ok", "out": {"value": "failed"}}
+  ]
+}

@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_open","track":"old","nodes":{},"metrics":{"xp":[{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},{"do":"progression_add","track":"old","revision":0,"metric":"xp","amount":7,"occurrence":"o"},{"do":"rule_schedule","job":"later","due":50,"actions":[{"do":"progression_claim","track":"old","revision":1,"metric":"xp","at":5}]}]},"expect":"ok"},
+  {"plan":{"do":"progression_rename","track":"old","to":"new"},"expect":"ok","out":{"count":1}},
+  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"tip","is":1},"expect":"true"}
+]}

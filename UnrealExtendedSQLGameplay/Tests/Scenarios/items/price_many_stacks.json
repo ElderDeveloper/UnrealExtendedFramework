@@ -1,0 +1,10 @@
+{
+ "memory_only": true,
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "potion", "tags": ["drink"]}, {"do": "item_container_add", "container": "cellar", "owner": "alice"}, {"do": "item_give", "item": "potion", "to": "cellar", "count": 440}]}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "cellar", "price": [{"tag": "drink"}, {"item": "potion"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "potion", "to": "cellar", "count": 120}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "cellar", "price": [{"tag": "drink"}, {"item": "potion"}]}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "cellar", "price": [{"tag": "drink", "count": 2}]}, "expect": "ok"}
+ ]
+}

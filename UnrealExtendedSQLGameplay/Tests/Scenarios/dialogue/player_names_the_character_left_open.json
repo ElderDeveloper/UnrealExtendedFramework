@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "guards", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "halt", "speaker": "guard", "next": "x"}, "x": {"type": "end"}}, "start_by": "players", "speakers": {"guard": {"on_loss": "wait"}}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "s", "membership": "b", "dialogue": "guards", "speakers": {"guard": {"id": "npc_12", "generation": 2}}}, "expect": "ok", "out": {"speakers": {"guard": {"id": "npc_12", "generation": 2}}}, "guest": true}
+  ]
+}

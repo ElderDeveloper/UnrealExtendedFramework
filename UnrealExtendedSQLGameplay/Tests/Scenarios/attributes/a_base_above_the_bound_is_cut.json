@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"h","attributes":{"str":{"amount":5,"maximum":10,"travels":"replace"}}},{"do":"attribute_carry","owner":"h","values":{"str":15}}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"h","attribute":"str","is":10},"expect":"true"},
+  {"plan":{"do":"attribute_change","owner":"h","attribute":"str","amount":-3},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"h","attribute":"str","is":7},"expect":"true"}
+]}

@@ -1,0 +1,15 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_define", "item": "sword"}, {"do": "item_define", "item": "potion", "max_stack": 20}, {"do": "item_container_add", "container": "bag", "travels": true, "slots": 30, "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "travels": true, "slots": 30, "owner": "bob"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 10, "cost": 50, "stack": "ore_a"}, {"do": "item_give", "item": "potion", "to": "bag", "count": 6, "stack": "pot_a"}, {"do": "item_give", "item": "sword", "to": "bag", "stack": "sword_a"}, {"do": "item_give", "item": "ore", "to": "bobs", "count": 5, "cost": 10, "stack": "ore_b"}, {"do": "item_give", "item": "potion", "to": "bobs", "count": 2, "stack": "pot_b"}]}, "expect": "ok"},
+  {"plan": {"do": "item_carry_out", "owner": "alice", "keep": true, "trip": "trip_a"}, "expect": "ok", "as": "host"},
+  {"plan": {"do": "item_carry_out", "owner": "bob", "keep": true, "trip": "trip_b"}, "expect": "ok", "as": "host"},
+  {"out": {}, "plan": {"do": "item_carry_in", "owner": "alice", "home": true, "cancelled": true, "trip": "trip_a", "bags": {"bag": {"slots": 30, "travels": true}}, "stacks": {"item_ore_a": {"stack": "ore_a", "item": "ore", "count": 10, "quality": 0, "slot": 1, "bag": "bag", "lots": [{"birth": 2, "units": 10, "end": 10, "cost": 50}]}, "item_pot_a": {"stack": "pot_a", "item": "potion", "count": 6, "quality": 0, "slot": 3, "bag": "bag", "lots": [{"birth": 4, "units": 6, "end": 6}]}, "item_sword_a": {"stack": "sword_a", "item": "sword", "count": 1, "quality": 0, "slot": 5, "bag": "bag", "lots": [{"birth": 6, "units": 1, "end": 1}]}}}, "expect": "ok", "as": "host"},
+  {"out": {"void": 10}, "plan": {"do": "item_carry_in", "owner": "bob", "home": true, "trip": "trip_b", "bags": {"bobs": {"slots": 30, "travels": true}}, "stacks": {"item_ore_b": {"stack": "ore_b", "item": "ore", "count": 9, "quality": 0, "slot": 0, "bag": "bobs", "lots": [{"birth": 11, "units": 5, "end": 5, "cost": 10}, {"birth": 5, "units": 10, "end": 4, "cost": 50, "mark": "trip_a/item_ore_a"}]}, "item_pot_b": {"stack": "pot_b", "item": "potion", "count": 8, "quality": 0, "slot": 1, "bag": "bobs", "lots": [{"birth": 9, "units": 2, "end": 2}, {"birth": 7, "units": 6, "end": 6, "mark": "trip_a/item_pot_a"}]}}}, "expect": "ok", "as": "host"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": []}, "expect": "ok", "as": "host"},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag", "item": "sword"}, "expect": "ok"},
+  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bobs", "item": "potion"}, "expect": "ok", "as": "bob"},
+  {"out": {"count": 5}, "plan": {"do": "item_count", "from": "bobs", "item": "ore"}, "expect": "ok", "as": "bob"},
+  {"out": {"count": 6}, "plan": {"do": "item_count", "from": "bag", "item": "potion"}, "expect": "ok"},
+  {"out": {"count": 10}, "plan": {"do": "item_count", "from": "bag", "item": "ore"}, "expect": "ok"}
+ ]
+}

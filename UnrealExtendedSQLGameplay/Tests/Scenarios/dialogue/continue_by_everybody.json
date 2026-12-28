@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "ready", "decides": "vote", "next": "x"}, "x": {"type": "end", "outcome": "go"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cara", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"phase": "waiting", "vote": "continue", "can_continue": false}},
+    {"as": "bo", "plan": {"do": "dialogue_continue", "session": "s", "membership": "b", "step": 2, "offer": 1}, "expect": "ok", "out": {"phase": "waiting"}},
+    {"as": "cara", "plan": {"do": "dialogue_leave", "session": "s", "membership": "c"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "go"}}
+  ]
+}

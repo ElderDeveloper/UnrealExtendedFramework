@@ -10,11 +10,16 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "UnrealExtendedSQL" / "Tools"))
 from esql_source import compile_tree, name, parse, read_tree, require
+from operations import operations as declared_operations
 
 # The editor entry describes the module of the Unreal Editor. It cannot enter runtime closure.
 NUMBERS = {"items": 1, "attributes": 2, "effects": 3, "dialogue": 4, "quests": 5, "loot": 6,
            "rules": 7, "editor": 8, "progression": 9, "dynamic_actions": 10, "director": 11,
            "interactions": 12, "scenarios": 13, "simulation": 14}
+
+
+# Raise it together with ESG::CheckCatalog when operations change their meaning.
+CATALOG = 4
 
 
 def encode(obj):
@@ -67,6 +72,7 @@ def queries():
 def manifests():
     registry = {"editor": dict(id="editor", number=8, runtime=False, version=1, status="editor_only",
                                module="ExtendedSQLGameplayEditor")}
+    declared, events = declared_operations()
     actions = {}
     for mod in json.loads((ROOT / "UnrealExtendedSQLGameplay.uplugin").read_text())["Modules"]:
         module = mod["Name"]
@@ -91,15 +97,18 @@ def manifests():
         if feature == "effects":
             deps.append("attributes")
         registry[feature] = dict(id=feature, number=NUMBERS[feature], runtime=True, module=module,
-            version=3, catalog_version=3, depends_on=deps, operations=sorted(verbs), literal_events=sorted(signals),
+            version=CATALOG, catalog_version=CATALOG, depends_on=deps, operations=sorted(verbs),
+            literal_events=sorted(signals), events=sorted(e for e, spec in events.items() if spec["feature"] == feature),
+            views=sorted(v for v in verbs if declared[v]["view"]),
+            declarations={v: {k: declared[v][k] for k in ("live", "open", "arguments", "answer")}
+                          for v in sorted(verbs) if declared[v]["declared"]},
             state=dict(table="rule_record", key=feature, header="rule_state", writer=module, clock="world_ms",
-                       durability="transaction", visibility="host", export="deny", schema=2,
+                       durability="transaction", visibility="host", export="deny", schema=3,
                        recovery="reopen", migration="split_records_v2", downgrade="refuse"),
             limits=dict(depth=16, events_per_plan=256, calls_per_plan=256))
-    allowlist = (ROOT / "Source/ExtendedSQLRules/Private/ESGExtensions.cpp").read_text(encoding="utf-8")
-    body = allowlist.split("TSet<FString> Allowed = {", 1)[1].split("};", 1)[0]
-    questions = set(re.findall(r'TEXT\("(\w+)"\)', body)) | {"rule_fact"}
-    require(questions <= actions.keys(), f"Question without a provider {sorted(questions - actions.keys())}")
+        if subjects := {e: spec["subject"] for e, spec in sorted(events.items()) if spec["feature"] == feature and spec["subject"]}:
+            registry[feature]["event_subjects"] = subjects
+    questions = {q for q, spec in declared.items() if spec["question"]} | {"rule_fact"}
     for feature in registry.values():
         if feature["runtime"]:
             feature["questions"] = sorted(questions.intersection(feature["operations"]))
@@ -116,14 +125,6 @@ def manifests():
     registry["rules"]["state"]["additional_relations"].update({
         "attribute_owner": ["scope", "owner"], "attribute_value": ["scope", "owner", "field"],
         "attribute_source": ["scope", "owner", "provider", "source"]})
-    # These are keyed families in rule_record, not additional physical tables.
-    registry["items"]["state"].update(catalog_revision="catalog_revision",
-                                       record_families=["catalog", "containers", "stacks"])
-    registry["quests"]["state"].update(run_family="runs", legacy_run_keys="preserve")
-    registry["effects"]["state"].update(
-        record_families=["catalog", "live", "groups", "watches", "queue", "retry_queue", "controls"],
-        settlement="rule_receipt", index_recovery="FESGEffectAlarm")
-    registry["dynamic_actions"]["state"].update(activation_family="activations", deferred_queue="outbox")
     registry["rules"]["world_release"] = 4
     require(set(registry) == set(NUMBERS), "Module map differs from descriptor")
     return registry
@@ -181,6 +182,18 @@ def schema():
             "FString ESG::Storage::AttributeSchema()", {"attribute_owner", "attribute_value", "attribute_source"})}
 
 
+def session_limits():
+    """The budgets of ESG::SetSessionLimits, which the sandbox and the tests use."""
+    code = (ROOT / "Source/ExtendedSQLRules/Private/ESGPlan.cpp").read_text(encoding="utf-8")
+    block = code.split("void SetSessionLimits(", 1)[1].split("\n\t}", 1)[0]
+    constants = dict(re.findall(r"constexpr int32 (\w+) = (\d+);", code))
+    limits = dict(re.findall(r"Limits\.(\w+) = (\w+);", block))
+    names = dict(MaxStatements="max_statements", MaxRows="max_rows", MaxReadSteps="read_steps",
+                 MaxCommandSteps="command_steps", ReadTimeoutMs="read_timeout_ms")
+    require(limits.keys() == names.keys(), "Unexpected limits of a session")
+    return {names[k]: int(constants.get(v, v)) for k, v in sorted(limits.items())}
+
+
 def compose(features, identity="gameplay"):
     registry = manifests()
     keys = ordered(features, registry)
@@ -188,7 +201,7 @@ def compose(features, identity="gameplay"):
     profile = dict(id=name(identity), format=1, databases={
         "catalog": {"storage": "image", "tables": ["rule_feature"]},
         "world": {"storage": "durable", "tables": sorted(tables), "attach": ["catalog"]}},
-        tracked=["world.rule_scope"], resident=[{"table": "catalog.rule_feature"}], budgets=dict(max_statements=32, max_rows=8192, read_steps=600000))
+        tracked=["world.rule_scope"], resident=[{"table": "catalog.rule_feature"}], budgets=session_limits())
     files = {"profile.json": encode(profile),
              "schema/rule_feature.sql": "CREATE TABLE rule_feature(id TEXT PRIMARY KEY, version INTEGER NOT NULL, operations TEXT NOT NULL) STRICT, WITHOUT ROWID;\n",
              "rows/rule_feature.rows.sql": "".join(

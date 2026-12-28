@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_fact", "key": "mana", "value": 9}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 1, "owner": "ann"}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 1, "owner": "cat"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "each", "immediate": true, "definition": {"targets": true, "target_failure": "each", "target_costs": [{"do": "rule_change", "key": "mana", "amount": -1}], "root": {"id": "give", "type": "sequence", "children": [{"id": "room", "type": "action", "params": {"do": "rule_change", "key": "room", "owner": "$target", "amount": -1}}, {"id": "gift", "type": "action", "params": {"do": "rule_change", "key": "gift", "owner": "$target", "amount": 1}}]}}, "candidates": {"ann": 1, "bob": 1, "cat": 1}}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "mana", "is": 7}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "gift", "is": 1, "owner": "ann"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "gift", "is": 0, "owner": "bob"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "gift", "is": 1, "owner": "cat"}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "a", "activation": "none", "immediate": true, "definition": {"targets": true, "target_failure": "each", "target_costs": [{"do": "rule_change", "key": "mana", "amount": -1}], "root": {"id": "room", "type": "action", "params": {"do": "rule_change", "key": "room", "owner": "$target", "amount": -1}}}, "candidates": {"ann": 1, "bob": 1}}, "expect": "insufficient"},
+    {"ask": {"ask": "rule_read", "key": "mana", "is": 7}, "expect": "true"}
+  ]
+}

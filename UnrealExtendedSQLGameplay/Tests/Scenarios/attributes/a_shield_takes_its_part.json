@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"w","attributes":{"hp":{"kind":"pool","amount":50,"maximum":50,"absorbed_by":"ward"},"ward":{"kind":"pool","amount":10,"commands":["gain","spend"]}}},{"do":"attribute_change","owner":"w","attribute":"hp","amount":-5}]},"expect":"ok"},
+  {"plan":{"do":"attribute_change","owner":"w","attribute":"ward","amount":-1},"expect":"protected"},
+  {"plan":{"do":"attribute_amount","owner":"w","attribute":"ward"},"expect":"ok"}
+]}

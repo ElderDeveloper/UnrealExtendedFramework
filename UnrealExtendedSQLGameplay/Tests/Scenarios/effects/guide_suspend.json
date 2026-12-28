@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100},"speed":{"amount":0}}},{"do":"effect_apply","owner":"wolf","effect":"x0","seconds":9,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_apply","owner":"wolf","effect":"x1","seconds":9,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_apply","owner":"wolf","effect":"x2","seconds":9,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_apply","owner":"wolf","effect":"x3","seconds":9,"while_active":[{"attribute":"speed","amount":1}]}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"effect_amend","owner":"wolf","handle":"effect_4","revision":1,"level":2},"expect":"ok"},
+  {"at":2,"plan":{"do":"effect_suspend","owner":"wolf","handle":"effect_4","revision":2,"recovery":"lost_4"},"expect":"ok","out":{"status":"suspended"}},
+  {"at":2,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"speed"},"expect":"ok","out":{"amount":3}},
+  {"at":3,"plan":{"do":"effect_recover","owner":"wolf","recovery":"lost_4","revision":1},"expect":"ok","out":{"status":"recovered"}},
+  {"at":3,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"speed"},"expect":"ok","out":{"amount":4}},
+  {"at":3,"plan":{"do":"effect_find","owner":"wolf","handle":"effect_4"},"expect":"ok","out":{"remaining":8998}}
+]}

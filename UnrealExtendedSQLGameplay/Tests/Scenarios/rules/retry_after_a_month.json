@@ -1,0 +1,11 @@
+{
+  "about": "A retry is planned for a month later.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_schedule", "job": "rent", "duration": 10, "retry_after": 2592000000, "retries": 1, "actions": [{"do": "rule_change", "key": "rent", "amount": -5, "owner": "box"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 10, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "rule_line", "job": "rent"}, "expect": "ok", "out": {"due": 2592000010}},
+    {"at": 2592000000, "plan": {"do": "rule_fact", "owner": "box", "key": "rent", "value": 5}, "expect": "ok"},
+    {"as": "alarm", "at": 2592000010, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "rent", "is": 0}, "expect": "true"}
+  ]
+}

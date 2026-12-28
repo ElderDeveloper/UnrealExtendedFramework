@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "s1", "state": "ready", "verbs": {"browse": {"state": "ready", "parallel": true, "session_ttl": 600000, "session_actions": {"buy": [{"do": "rule_change", "key": "gold", "amount": -5}, {"do": "rule_change", "key": "gold", "amount": 5, "owner": "@use.recipient"}]}, "recipient": "owner"}}, "owner": "olga"}, {"do": "rule_fact", "key": "gold", "value": 100}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "s1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "browse"}, "expect": "ok", "out": {"status": "session", "fence": 2}},
+    {"at": 10, "as": "host", "plan": {"do": "interaction_owner", "object": "s1", "owner": "nina"}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "interaction_session", "attempt": "a", "fence": 2, "sequence": 1, "action": "buy", "verified": true}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "olga"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "nina"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

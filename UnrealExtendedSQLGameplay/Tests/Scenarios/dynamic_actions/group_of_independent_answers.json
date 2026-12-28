@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "inspect", "revision": 0, "definition": {"root": {"id": "inspect", "type": "sequence", "children": [{"id": "both", "type": "group", "params": {"mode": "independent", "ms": 1000}, "children": [{"id": "weigh", "type": "wait", "params": {"slot": "weigh", "provider": "scale", "result": "mass"}, "children": [{"id": "mass", "type": "action", "params": {"do": "rule_change", "key": "mass", "amount": "$read:mass"}}]}, {"id": "scan", "type": "wait", "params": {"slot": "scan", "provider": "lens", "result": "cracks"}, "children": [{"id": "cracks", "type": "action", "params": {"do": "rule_change", "key": "cracks", "amount": "$read:cracks"}}]}, {"id": "ship", "type": "action", "params": {"do": "rule_change", "key": "shipped", "amount": 1}, "on": "done"}, {"id": "refund", "type": "action", "params": {"do": "rule_change", "key": "refunds", "amount": 1}, "on": "timeout"}]}]}}}, "expect": "ok"},
+    {"at": 0, "plan": {"do": "dynamic_start", "action": "inspect", "activation": "a", "immediate": true}, "expect": "ok", "out": {"waiting": true}},
+    {"at": 10, "plan": {"do": "dynamic_resume", "activation": "a", "slot": "scan", "provider": "lens", "answer": 2}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "cracks", "is": 2}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "shipped", "is": 0}, "expect": "true"},
+    {"at": 11, "plan": {"do": "dynamic_resume", "activation": "a", "slot": "scan", "provider": "lens", "answer": 2}, "expect": "stale_callback"},
+    {"at": 20, "plan": {"do": "dynamic_resume", "activation": "a", "slot": "weigh", "provider": "scale", "answer": 7}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "mass", "is": 7}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "cracks", "is": 2}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "shipped", "is": 1}, "expect": "true"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "inspect", "activation": "b", "immediate": true}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "dynamic_resume", "activation": "b", "slot": "weigh", "provider": "scale", "answer": 1}, "expect": "ok"},
+    {"at": 1100, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 1}},
+    {"ask": {"ask": "rule_read", "key": "mass", "is": 8}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "refunds", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "shipped", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "b"}, "expect": "ok", "out": {"phase": "completed"}}
+  ]
+}

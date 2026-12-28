@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"xp":{"levels":[{"at":1,"to":"all"}]}}},"expect":"invalid_curve"},
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"xp":{"levels":[{"at":1}],"repeat":{"every":2,"to":"all"}}}},"expect":"invalid_curve"},
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"collections":{"fish":{"sets":{"river":{"entries":["eel"],"actions":[{"do":"rule_change","key":"tip","amount":1}],"to":"all"}}}}},"expect":"invalid_collection_award"},
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"xp":{"levels":[{"at":1,"to":"each"}],"repeat":{"every":2,"to":"holder","actions":[{"do":"rule_change","key":"tip","amount":1}]}}}},"expect":"ok"}
+]}

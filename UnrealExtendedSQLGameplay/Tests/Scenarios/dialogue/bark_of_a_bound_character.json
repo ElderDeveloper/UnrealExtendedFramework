@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "smithy", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "tale", "speaker": "smith", "memory": "tale", "per": "speaker", "cap": 1, "next": "x"}, "x": {"type": "end"}}, "speakers": {"smith": {"id": "npc_7"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "smithy"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2, "listener": "alice"}, "expect": "ok", "out": {"counted": true}},
+    {"plan": {"do": "dialogue_times", "key": "tale", "per": "speaker", "speaker": "npc_7"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "dialogue": "smithy", "line": "l", "listener": "bo"}, "expect": "line_unavailable"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "dialogue": "smithy", "line": "l", "listener": "bo", "speakers": {"smith": {"id": "npc_8"}}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {"o2": {"speaker_id": "npc_8"}}}}
+  ]
+}

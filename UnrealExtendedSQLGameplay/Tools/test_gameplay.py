@@ -236,6 +236,11 @@ class GameplaySource(unittest.TestCase):
     def test_native_test_discovery(self):
         from verify_automation import inventory, verify
         cases = inventory()
+        # One name in full, one from the macro of its module, one from a macro in a header and one played file.
+        for name in ("Rules.PageRollback", "Attributes.ACheckNamesTheFieldAndThePath",
+                     "DynamicActions.StepConditions", "Played.dialogue.step_with_the_rights_of_a_player"):
+            self.assertIn("UnrealExtendedSQLGameplay." + name, cases)
+        self.assertFalse([key for key in cases if key.endswith(".") or key == "UnrealExtendedSQLGameplay.Played"])
         tests = [dict(fullTestPath=key, state="Success", entries=[]) for key in cases]
         report = dict(tests=tests, succeeded=len(cases), failed=0, succeededWithWarnings=0, notRun=0, inProcess=0)
         self.assertEqual(verify(report, require_fixtures=True)["gameplay_executed"], len(cases))
@@ -259,7 +264,7 @@ class GameplaySource(unittest.TestCase):
     def test_hidden_branches_and_thresholds(self):
         from plancheck import audit
         registry = game.manifests()
-        grant = dict(do="item_give", item="ore")
+        grant = dict(do="item_give", item="ore", to="bag")
         bound = dict(ask="rule_read", key="guard", plus=2)
         check = dict(ask="rule_read", key="trust", at_least=bound)
         branch = {"when": {"not": check}, "then": [grant], "else": []}
@@ -299,6 +304,8 @@ class GameplaySource(unittest.TestCase):
                 n = game.create(source, features, "probe")
                 self.assertEqual(n, len(set(features) | {"rules"} | ({"attributes"} if "effects" in features else set())))
                 self.assertEqual(n, game.check(source))
+                self.assertEqual(json.loads((source / "profile.json").read_text())["budgets"], {
+                    "command_steps": 1000000, "max_rows": 8192, "max_statements": 256, "read_steps": 600000, "read_timeout_ms": 1000})
                 with self.assertRaises(ValueError):
                     game.create(source, features, "probe")
                 (source / "schema/rule_scope.sql").write_text("CREATE TABLE other(id INTEGER);")
@@ -378,7 +385,7 @@ class GameplaySource(unittest.TestCase):
             registry = game.manifests()
             with closing(sqlite3.connect((folder / "Catalog.db").as_uri()+"?mode=ro", uri=True)) as db:
                 rows = db.execute("SELECT id, version, operations FROM rule_feature ORDER BY id").fetchall()
-                self.assertEqual(rows, [(k, 3, ",".join(registry[k]["operations"]))
+                self.assertEqual(rows, [(k, game.CATALOG, ",".join(registry[k]["operations"]))
                                         for k in ("attributes", "effects", "rules")])
 
     def test_invalid(self):

@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}]}}, "income": [{"do": "rule_change", "key": "gold", "amount": 10, "owner": "alice"}]}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "scenario_evidence", "run": "run", "fork": "p", "branch": "a", "attempt": 1, "cause": 1, "success": true}, {"do": "scenario_settle", "run": "run", "success": true}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 10}},
+    {"as": "host", "plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "inactive_run"},
+    {"at": 5, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"as": "host", "plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 10}}
+  ]
+}

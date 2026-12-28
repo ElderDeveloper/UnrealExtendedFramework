@@ -1,0 +1,3 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"gem","chance":1,"only_when":{"chance":0.5},"actions":[{"do":"rule_change","key":"gem","amount":1}]},{"id":"coin","chance":1,"actions":[{"do":"rule_change","key":"coin","amount":1}]}]},"expect":"chance_needs_roll"}
+]}

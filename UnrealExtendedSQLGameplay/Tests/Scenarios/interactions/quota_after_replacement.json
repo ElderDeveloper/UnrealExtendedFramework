@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "shrine", "state": "ready", "verbs": {"pray": {"state": "ready", "quota": 1, "actions": [{"do": "rule_change", "key": "boons", "amount": 1}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "shrine", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "pray"}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "shrine", "generation": 1, "revision": 2, "binding": 1, "verified": true, "tap": "pray"}, "expect": "quota_exhausted"},
+    {"plan": {"do": [{"do": "interaction_retire", "object": "shrine", "generation": 1, "revision": 2}, {"do": "interaction_retire", "object": "shrine", "generation": 1, "revision": 3, "custody_resolved": true}, {"do": "interaction_register", "object": "shrine", "state": "ready", "verbs": {"pray": {"state": "ready", "quota": 1, "actions": [{"do": "rule_change", "key": "boons", "amount": 1}]}}, "generation": 2}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "shrine", "generation": 2, "revision": 1, "binding": 1, "verified": true, "tap": "pray"}, "expect": "quota_exhausted"}
+  ]
+}

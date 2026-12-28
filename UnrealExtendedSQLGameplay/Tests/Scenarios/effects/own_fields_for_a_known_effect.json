@@ -1,0 +1,6 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":0}}},{"do":"effect_define","effect":"burn","seconds":5,"while_active":[{"attribute":"speed","amount":1}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"burn","seconds":30,"while_active":[{"attribute":"speed","amount":7}]},"expect":"known_effect"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"burn","seconds":5,"while_active":[{"attribute":"speed","amount":1}],"labels":["hot"]},"expect":"ok","out":{"remaining":5000}},
+  {"at":0,"plan":{"do":"effect_labels","owner":"a","label":"hot"},"expect":"ok","out":{"present":true}}
+]}

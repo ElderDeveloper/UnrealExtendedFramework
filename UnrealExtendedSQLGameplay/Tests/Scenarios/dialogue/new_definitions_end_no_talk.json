@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "one", "catalog": "v1", "host": "evening"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}, "after_load": "end"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "listener": "alice", "text": "horn", "key": "horn"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "first", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "second", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "second", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "third", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "h", "membership": "b", "dialogue": "first"}, "expect": "ok", "out": {"phase": "suspended"}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "third", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "two", "catalog": "v2", "host": "evening"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting"}},
+    {"plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {"o1": {"text": "horn"}}}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "h"}, "expect": "ok", "out": {"phase": "waiting", "text": "hello"}},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "three", "catalog": "v2", "host": "morning"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "after_load"}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o1", "listener": "alice"}, "expect": "unknown_line"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "h"}, "expect": "ok", "out": {"phase": "waiting"}}
+  ]
+}

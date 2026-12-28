@@ -1,0 +1,26 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"use": {"state": "ready", "hold": 5, "ttl": 100}}, "owner": "bob"}, {"do": "interaction_begin", "attempt": "a", "verb": "use", "object": "box", "generation": 1, "revision": 1, "binding": 1, "verified": true}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_define", "definition": "x", "revision": 0, "state": "ready", "verbs": {}}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_update", "object": "box", "verbs": {}}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_set", "object": "box", "state": "ready"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_owner", "object": "box", "owner": "alice"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_timer", "object": "box", "drop": true}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_shift", "object": "box", "generation": 1}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_revalidate", "object": "box", "generation": 1, "footing": 1, "verdict": "valid"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_evacuate", "object": "box", "generation": 1, "actions": []}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_refund", "owed": "alice/a/1"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_recover"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_group_reset", "group": "g"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_focus", "viewers": [{"holder": "bob", "object": "box"}]}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_inspect", "object": "box"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_leave", "holder": "bob"}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_uses_view"}, "expect": "ok", "out": {"uses": {"a": {"status": "open"}}}, "guest": true},
+    {"as": "bob", "plan": {"do": "interaction_uses_view"}, "expect": "ok", "out": {"uses": {}}, "guest": true},
+    {"as": "bob", "plan": {"do": "interaction_outcome", "attempt": "a"}, "expect": "*", "guest": true},
+    {"as": "bob", "plan": {"do": "interaction_cancel", "attempt": "a", "fence": 1}, "expect": "*", "guest": true},
+    {"at": 6, "as": "bob", "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "*", "guest": true},
+    {"plan": {"do": "interaction_read", "object": "box"}, "expect": "ok", "out": {"state": "ready", "revision": 1}}
+  ]
+}

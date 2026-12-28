@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sword"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "sword", "to": "bag", "bound": "bob"}, "expect": "bound"},
+  {"plan": {"do": "item_give", "item": "sword", "to": "bobs", "stack": "s", "bound": "bob"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "s", "from": "bobs", "to": "bag"}, "expect": "bound"}
+ ]
+}

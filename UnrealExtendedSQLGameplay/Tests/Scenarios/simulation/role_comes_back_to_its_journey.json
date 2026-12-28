@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "cab", "capacity": 1}, {"do": "simulation_scene", "scene": "s", "within": 600000, "roles": {"driver": {"ann": true}}, "program": [{"step": "travel", "role": "driver", "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 100, "y": 0, "z": 0}, "duration": 10000, "costs": {"cab": 1}, "wait": 60000, "ttl": 90000}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 4000, "plan": {"do": "simulation_signal", "scene": "s", "role": "driver", "member": "ann", "interrupt": true}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "simulation_signal", "scene": "s", "role": "driver", "member": "ann", "resume": true, "eligible": true}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 20000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "scene": "s"}, "expect": "ok", "out": {"state": "answered"}}
+  ]
+}

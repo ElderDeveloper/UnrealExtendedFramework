@@ -1,0 +1,17 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"door","cooldown":10,"during_cooldown":"count","actions":{"any":[{"do":"rule_change","owner":"@event.participant","key":"visits","amount":1}]}},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"door","occurrence":"o1","payload":{"participant":"ada"}},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_trigger","source":"door","occurrence":"o2","payload":{"participant":"bo"}},"expect":"ok"},
+  {"at":2,"plan":{"do":"director_trigger","source":"door","occurrence":"o3","payload":{"participant":"cy"}},"expect":"ok"},
+  {"at":3,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":10,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":20,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":30,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"visits","is":1,"owner":"ada"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"visits","is":1,"owner":"bo"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"visits","is":1,"owner":"cy"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"visits","is":2,"owner":"cy"},"expect":"false"}
+]}

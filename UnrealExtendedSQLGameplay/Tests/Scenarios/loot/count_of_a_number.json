@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":"loot_roll","roll":"one","seed":42,"entries":[{"id":"coins","actions":[{"do":"rule_change","key":"coins","amount":1}],"chance":1,"count":5}]},"expect":"ok","out":{"options":[{"count":5}]}},
+  {"ask":{"ask":"rule_read","key":"coins","is":5},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"two","seed":42,"entries":[{"id":"coins","actions":[{"do":"rule_change","key":"bronze","amount":{"roll":[3,3]}}],"chance":1,"count":5}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"bronze","is":15},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"three","seed":42,"entries":[{"id":"coins","actions":[{"do":"rule_change","key":"once","amount":1,"use_count":false}],"chance":1,"count":5}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"once","is":1},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"four","seed":42,"entries":[{"id":"fact","actions":[{"do":"rule_fact","key":"fame","add":2}],"chance":1,"count":4}]},"expect":"ok"},
+  {"plan":{"do":"rule_fact","key":"fame","add":0},"expect":"ok","out":{"value":8}}
+]}

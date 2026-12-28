@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Hello there", "de": "Guten Tag"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "chat"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2, "listener": "alice"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_forget", "dialogue": "chat"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_history", "session": "s", "culture": "de"}, "expect": "ok", "out": {"lines": {"a|2": {"localized": "Guten Tag"}}}},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "chat"}, "expect": "missing_dialogue"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Good day"}}, "version": 1}, "expect": "version_conflict"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Good day"}}}, "expect": "ok", "out": {"version": 2}},
+    {"plan": {"do": "dialogue_history", "session": "s"}, "expect": "ok", "out": {"lines": {"a|2": {"localized": "Hello there"}}}},
+    {"as": "host", "plan": {"do": "dialogue_forget", "dialogue": "chat"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_prune", "feature": "dialogue", "before": 10}, "expect": "ok", "at": 20},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Good day"}}}, "expect": "ok", "out": {"version": 1}}
+  ]
+}

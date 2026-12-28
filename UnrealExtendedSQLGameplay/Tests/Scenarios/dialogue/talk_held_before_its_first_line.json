@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "one"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "coin", "amount": 1}, {"do": "rule_change", "key": "gold", "amount": 1, "owner": "@stranger"}], "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end", "outcome": "fine"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok", "out": {"phase": "suspended", "step": 0}},
+    {"plan": {"do": "rule_read", "key": "coin"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_count", "event": "dialogue_suspended", "filter": {"subject": "unbound_role_stranger"}}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 0, "offer": 0}, "expect": "dialogue_suspended"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "suspended"}},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "z", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "options": ["y", "n"], "decides": "vote", "timeout": 100, "late": "e"}, "y": {"type": "option", "button": "yes", "next": "e"}, "n": {"type": "option", "button": "no", "next": "e"}, "e": {"type": "end", "outcome": "ok"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "two"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_list", "phase": "suspended"}, "expect": "ok", "out": {"talks": {"s": {"held": "moving", "leader": "bo"}}}},
+    {"as": "host", "plan": {"do": "dialogue_end", "session": "s"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "cancelled"}}
+  ]
+}

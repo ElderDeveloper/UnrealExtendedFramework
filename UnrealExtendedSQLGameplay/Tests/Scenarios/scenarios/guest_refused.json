@@ -1,0 +1,33 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_open_round", "run": "run", "round": "heat", "cutoff": 100, "asset": "gold"}, {"do": "scenario_bracket", "run": "run", "bracket": "cup", "entrants": ["a", "b"]}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_define", "definition": "x", "revision": 0}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_provider", "provider": "quest", "version": 1}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_recover"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_retry", "run": "run"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_cancel", "run": "run"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_seal", "run": "run", "sequence": 5}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_pause", "run": "run", "paused": true}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_cursor", "run": "run", "provider": "quest", "through": 1}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_advance", "run": "run"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_entitle", "run": "run", "occurrence": "gift", "actions": [{"do": "rule_change", "key": "gold", "amount": 5}]}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_refund_sponsor", "run": "run", "round": "heat", "refund_funding": [{"do": "rule_change", "key": "gold", "amount": 5}]}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_bracket", "run": "run", "bracket": "mine", "entrants": ["a", "b"]}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_pair", "run": "run", "bracket": "cup", "complete": true}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_match", "run": "run", "bracket": "cup", "match": "final", "attempt": 1, "winner": "a"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_withdraw_entrant", "run": "run", "bracket": "cup", "entrant": "a"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_inspect", "run": "run"}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "skip": true}, "expect": "*", "guest": true},
+    {"plan": {"do": "scenario_craft", "run": "run", "participant": "pilot", "inventory": 1, "inputs": {"x": 1}, "new_lot": "y", "asset": "gem", "count": 1}, "expect": "*", "guest": true},
+    {"plan": {"do": "scenario_create", "run": "mine"}, "expect": "*", "guest": true},
+    {"plan": {"do": "scenario_fork", "run": "run", "fork": "mine", "branches": {"x": 1}}, "expect": "*", "guest": true},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "mine", "branch": "x", "cause": 1, "success": true, "attempt": 1}, "expect": "*", "guest": true},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "not_member", "guest": true},
+    {"as": "bob", "plan": {"do": "scenario_collect", "run": "run", "occurrence": "gift"}, "expect": "claim_unavailable", "guest": true},
+    {"as": "bob", "plan": {"do": "scenario_runs_view"}, "expect": "ok", "out": {"runs": {}, "lots": {}, "awards": {}, "stakes": {}, "returns": {}}, "guest": true},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"state": "active"}, "guest": true},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

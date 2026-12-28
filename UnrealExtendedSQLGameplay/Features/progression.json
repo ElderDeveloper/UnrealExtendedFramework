@@ -1,8 +1,4316 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "progression_add": {
+      "answer": [
+        {
+          "name": "current",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "metric",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "occurrence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "occurred_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_advance": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_assign": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "spenders",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "holder",
+            "all"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "wallet_cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reset_fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_buy": {
+      "answer": [
+        {
+          "name": "path",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "totals",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "expires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "path",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "totals",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "expires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "start",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "alternatives",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "benefits",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "blocked_step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_cancel": {
+      "answer": [
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_check": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "node",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "where",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "unreachable",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "path",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "nodes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "node",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "wallet_cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reset_fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "metrics",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "collections",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "track",
+            "holder"
+          ],
+          "name": "prices",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "weights",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "price_policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price_policy_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "refuse",
+            "suspend"
+          ],
+          "name": "when_stranded",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_claim": {
+      "answer": [
+        {
+          "name": "left",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "metric",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "collection",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "set",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "known",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "sightings",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "variants",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "awards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "left",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "lost",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_close": {
+      "answer": [
+        {
+          "name": "closed",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quiet",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_complete": {
+      "answer": [
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "refuse",
+            "convert",
+            "convert_all",
+            "wait",
+            "substitute"
+          ],
+          "name": "at_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "pay",
+            "reserve",
+            "defer",
+            "record_zero"
+          ],
+          "name": "refund_policy",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "instead",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_discover": {
+      "answer": [
+        {
+          "name": "sightings",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "entries",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "collection",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "known",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sightings",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "variants",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "awards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_export": {
+      "answer": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "tree",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "data",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_grant": {
+      "answer": [
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "refuse",
+            "convert",
+            "convert_all",
+            "wait",
+            "substitute"
+          ],
+          "name": "at_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "pay",
+            "reserve",
+            "defer",
+            "record_zero"
+          ],
+          "name": "refund_policy",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "instead",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "price_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "price_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_guide_view": {
+      "answer": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "collections",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "collection",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_import": {
+      "answer": [
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "data",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "transfer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quiet",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "refuse",
+            "refund"
+          ],
+          "name": "over_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "tree",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_knowledge": {
+      "answer": [
+        {
+          "name": "known",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "sightings",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "variants",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "awards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "collection",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_meter": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "metric",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "current",
+            "peak",
+            "total",
+            "level",
+            "available"
+          ],
+          "name": "basis",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_migrate": {
+      "answer": [
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "tree",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "renames",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "nodes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "removed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "refuse",
+            "refund"
+          ],
+          "name": "over_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "refuse",
+            "refund",
+            "keep"
+          ],
+          "name": "stranded",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "wallet_cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reset_fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "metrics",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "collections",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "track",
+            "holder"
+          ],
+          "name": "prices",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "weights",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "price_policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price_policy_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "refuse",
+            "suspend"
+          ],
+          "name": "when_stranded",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_open": {
+      "answer": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "unreachable",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "nodes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "tree",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "spenders",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "holder",
+            "all"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "wallet",
+            "external"
+          ],
+          "name": "payment",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "wallet_cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reset_fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paid_before",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "metrics",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "collections",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "track",
+            "holder"
+          ],
+          "name": "prices",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "weights",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "price_policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price_policy_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "refuse",
+            "suspend"
+          ],
+          "name": "when_stranded",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_order": {
+      "answer": [
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "order",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "delivery",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "reserved",
+            "captured",
+            "refused"
+          ],
+          "name": "state",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "payer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "path",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "totals",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "expires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_pause": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_prestige": {
+      "answer": [
+        {
+          "name": "retired_paid",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "carry",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "carry_metrics",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "retire_paid",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_preview_grant": {
+      "answer": [
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "price_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "price_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "refuse",
+            "convert",
+            "convert_all",
+            "wait",
+            "substitute"
+          ],
+          "name": "at_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "pay",
+            "reserve",
+            "defer",
+            "record_zero"
+          ],
+          "name": "refund_policy",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "instead",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_preview_reset": {
+      "answer": [
+        {
+          "name": "net",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "removed",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "fee",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "nets",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "stranded_ranks",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "fits",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "remove",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "cascade",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "refuse",
+            "cascade",
+            "keep"
+          ],
+          "name": "stranded",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_quote": {
+      "answer": [
+        {
+          "name": "path",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "expires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "start",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "totals",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "alternatives",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "benefits",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "blocked_step",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "path",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "budget",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "affordable_only",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "record",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "simulate",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_rank": {
+      "answer": [
+        {
+          "name": "rank",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purchased",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owned",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "effective",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "temporary",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "refresh_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "source_status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pending_refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "owned",
+            "purchased",
+            "effective"
+          ],
+          "name": "basis",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "progression_refund": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchased",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "temporary",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "refresh_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "source_status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pending_refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "followed",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_reprice": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "increase",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rank_step",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_research": {
+      "answer": [
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "node",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "auto",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "free",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "refund",
+            "forfeit"
+          ],
+          "name": "cancel",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_reset": {
+      "answer": [
+        {
+          "name": "net",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "removed",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "fee",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "nets",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "stranded_ranks",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "remove",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "cascade",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "refuse",
+            "cascade",
+            "keep"
+          ],
+          "name": "stranded",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "net",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "nets",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "removed",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stranded_ranks",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "balance_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "affordable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "fits",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_resume": {
+      "answer": [
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_retry_grant": {
+      "answer": [
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchased",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "temporary",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "refresh_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "source_status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pending_refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_revoke": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "rank",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchased",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "temporary",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "refresh_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "source_status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pending_refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "purchases",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "owned_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owned_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_before",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "effective_after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after_expiry",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_rollover": {
+      "answer": [
+        {
+          "name": "next",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "season",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "closed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "season",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_rush": {
+      "answer": [
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_season": {
+      "answer": [
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "metric",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_spend": {
+      "answer": [
+        {
+          "name": "current",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "metric",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "current",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "peak",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "needed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "starts_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_travel": {
+      "answer": [
+        {
+          "name": "away",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "away",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_tree": {
+      "answer": [
+        {
+          "name": "tree",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "published",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "tree",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "nodes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "parts",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "wallet_cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reset_fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "metrics",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "collections",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "track",
+            "holder"
+          ],
+          "name": "prices",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "weights",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "price_policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price_policy_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "refuse",
+            "suspend"
+          ],
+          "name": "when_stranded",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "renames",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "removed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "progression_view": {
+      "answer": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "nodes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "meters",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "season",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "season_ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "research",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "refunds",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "track",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "nodes",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "event_subjects": {
+    "discovery_added": "discovery",
+    "rank_changed": "talent",
+    "rank_gives_nothing": "talent",
+    "rank_repriced": "talent",
+    "rank_source_changed": "talent",
+    "rank_source_ended": "talent",
+    "rank_sources_ended": "track",
+    "ranks_changed": "track",
+    "track_closed": "track",
+    "track_imported": "track",
+    "track_migrated": "track",
+    "track_prestiged": "track",
+    "track_stuck": "track",
+    "variant_added": "discovery"
+  },
+  "events": [
+    "claim_settled",
+    "discovery_added",
+    "milestone_reached",
+    "order_placed",
+    "order_settled",
+    "progress_spent",
+    "rank_changed",
+    "rank_gives_nothing",
+    "rank_repriced",
+    "rank_source_changed",
+    "rank_source_ended",
+    "rank_sources_ended",
+    "ranks_changed",
+    "refund_deferred",
+    "research_cancelled",
+    "research_changed",
+    "research_finished",
+    "research_ready",
+    "research_started",
+    "season_closed",
+    "track_closed",
+    "track_imported",
+    "track_migrated",
+    "track_prestiged",
+    "track_stuck",
+    "variant_added"
   ],
   "id": "progression",
   "limits": {
@@ -15,34 +4323,58 @@
   "number": 9,
   "operations": [
     "progression_add",
+    "progression_advance",
+    "progression_assign",
     "progression_buy",
     "progression_cancel",
+    "progression_check",
     "progression_claim",
+    "progression_close",
     "progression_complete",
     "progression_discover",
+    "progression_export",
     "progression_grant",
+    "progression_guide_view",
+    "progression_import",
     "progression_knowledge",
+    "progression_meter",
     "progression_migrate",
     "progression_open",
+    "progression_order",
+    "progression_pause",
     "progression_prestige",
     "progression_preview_grant",
     "progression_preview_reset",
     "progression_quote",
     "progression_rank",
     "progression_refund",
+    "progression_rename",
     "progression_reprice",
     "progression_research",
     "progression_reset",
+    "progression_resume",
     "progression_retry_grant",
     "progression_revoke",
     "progression_rollover",
-    "progression_season"
+    "progression_rush",
+    "progression_season",
+    "progression_spend",
+    "progression_travel",
+    "progression_tree",
+    "progression_view"
   ],
   "questions": [
+    "progression_check",
+    "progression_export",
+    "progression_guide_view",
     "progression_knowledge",
+    "progression_meter",
     "progression_preview_grant",
+    "progression_preview_reset",
+    "progression_quote",
     "progression_rank",
-    "progression_season"
+    "progression_season",
+    "progression_view"
   ],
   "runtime": true,
   "state": {
@@ -54,10 +4386,14 @@
     "key": "progression",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLProgression"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "progression_guide_view",
+    "progression_view"
+  ]
 }

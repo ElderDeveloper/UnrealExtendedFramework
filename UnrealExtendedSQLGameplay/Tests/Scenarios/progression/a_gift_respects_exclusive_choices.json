@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"fire":{"entry":true,"price":5,"excludes":["ice"]},"ice":{"entry":true,"price":5}}},{"do":"progression_buy","track":"t","revision":0,"path":["fire"],"total":5,"expires":9000000000000}]},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"gift","node":"ice"},"expect":"rank_conflict"},
+  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"gift","node":"ice","refund_policy":"record_zero"},"expect":"ok","out":{"outcome":"zero"}},
+  {"plan":{"do":"progression_migrate","track":"t","revision":2,"catalog_version":2,"renames":{},"nodes":{"fire":{"entry":true,"price":5,"excludes":["ice"]},"ice":{"entry":true,"price":5}}},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":3,"source":"gift","node":"ice"},"expect":"invalid_source"},
+  {"plan":{"do":"progression_reset","track":"t","revision":3,"remove":["fire"],"net":5},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":4,"source":"gift2","node":"ice"},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":5,"path":["fire"],"total":5,"expires":9000000000000},"expect":"rank_blocked"}
+]}

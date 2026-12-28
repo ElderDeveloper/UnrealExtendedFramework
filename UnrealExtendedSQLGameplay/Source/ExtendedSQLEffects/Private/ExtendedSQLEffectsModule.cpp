@@ -4,10 +4,10 @@
 #include "Modules/ModuleManager.h"
 
 void RegisterESGEffects();
+void UnregisterESGEffects();
 namespace ESGEffects
 {
 	bool CanAdvanceInWorker(const FJsonObject& State);
-	bool PickAdvanceOwners(const FJsonObject& State, int64 Now, TSet<FString>& Owners);
 }
 
 class FExtendedSQLEffectsModule final : public IModuleInterface
@@ -16,13 +16,13 @@ public:
 	void StartupModule() override
 	{
 		RegisterESGEffects();
-		ESG::SetAdvanceProjection(&ESGEffects::CanAdvanceInWorker,&ESGEffects::PickAdvanceOwners);
+		ESG::SetAdvanceProjection(&ESGEffects::CanAdvanceInWorker);
 	}
 
 	void ShutdownModule() override
 	{
 		ESG::SetAdvanceProjection(nullptr);
-		FESGContext::Unregister(TEXT("effects"));
+		UnregisterESGEffects();
 	}
 };
 

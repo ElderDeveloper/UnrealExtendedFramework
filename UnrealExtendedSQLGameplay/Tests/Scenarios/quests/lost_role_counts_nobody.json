@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "arrived", "subject_role": "guard"}, {"quest_step_id": "y", "event": "talked", "subject": "$guard", "optional": true}, {"quest_step_id": "z", "done_when": {"ask": "rule_read", "owner": "$guard", "key": "home", "is": 1}, "optional": true}], "roles": {"guard": "ivo"}, "replaceable": ["guard"], "rewards": [{"reward_id": "r", "actions": [{"do": "rule_change", "owner": "$guard", "key": "fame", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_change", "run": "q", "revision": 1, "lost": ["guard"]}, "expect": "ok", "out": {"lost": ["guard"]}},
+    {"plan": {"do": "rule_emit", "event": "arrived", "subject": "ivo"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "talked", "subject": "ivo"}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "home", "value": 1, "owner": "ivo"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"status": "active", "steps": {"x": {"count": 0, "reason": "role_lost"}, "y": {"count": 0}, "z": {"status": "open"}}}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"lost": {"q/guard": {"person": "ivo"}}, "unanswered": {"q/z": {"reason": "role_lost"}}}},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "out": {"journal": {"q": {"steps": {"x": {"reason": "role_lost"}}}}}},
+    {"plan": {"do": "quest_change", "run": "q", "revision": 3, "roles": {"guard": "una"}}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "arrived", "subject": "ivo"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "rule_emit", "event": "arrived", "subject": "una"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_claim", "run": "q", "reward_id": "r"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "fame", "owner": "una"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

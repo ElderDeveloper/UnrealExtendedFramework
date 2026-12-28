@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "routine": [{"key": {}, "rest": {"weight": 0}}]}, {"do": "simulation_offer", "job": "j", "duty": "key", "duration": 5, "auto": true, "actions": [{"do": "rule_each", "members": ["x", "y"], "steps": [{"do": "rule_change", "key": "pay", "amount": 1}]}]}, {"do": "simulation_assign_job", "agent": "bob", "offers": {"j": {"reachable": true}}}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "duty", "from": "key", "to": "lock"}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "pay"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "lock"}},
+    {"plan": {"do": "simulation_read", "job": "j"}, "expect": "ok", "out": {"state": "completed", "duty": "lock"}}
+  ]
+}

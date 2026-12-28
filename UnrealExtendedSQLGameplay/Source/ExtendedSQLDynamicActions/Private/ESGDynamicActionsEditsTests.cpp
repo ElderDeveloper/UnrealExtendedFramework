@@ -81,6 +81,9 @@ bool FESGDynamicActionsGrowthCapsTest::RunTest(const FString&)
 	Chain.SetArrayField(TEXT("ops"), Ops);
 	Check(TEXT("mask"), TEXT("capped"));
 	Ops[0]->AsObject()->SetNumberField(TEXT("chance"), 1.);
+	// The reaction already happens every time. More stacks cannot make it more frequent.
+	Check(TEXT("frequency"), TEXT("capped"));
+	Ops[0]->AsObject()->SetNumberField(TEXT("frequency"), 1.);
 	Check(TEXT("same"), TEXT("masked"));
 	Chain.SetObjectField(TEXT("applies"), Parse(TEXT(R"({"id":"absent"})")));
 	Check(TEXT("ineligible"), TEXT("ineligible"));

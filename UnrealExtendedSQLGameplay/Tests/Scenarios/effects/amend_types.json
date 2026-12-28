@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10},"score":{"amount":0},"armor":{"amount":5}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w","seconds":9,"level":2,"while_active":[{"attribute":"speed","amount":{"level":1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"level":null},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"level":"3"},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"copies":0},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"copies":-2},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"copies":1.5},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"inputs":[]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"inputs":{"x":"5"}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"strength":null},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1,"seconds":5},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":1},"expect":"*"}
+]}

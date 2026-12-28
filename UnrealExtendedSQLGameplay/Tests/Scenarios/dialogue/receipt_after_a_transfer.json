@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "l"}, "l": {"type": "line", "text": "thanks", "next": "e"}, "e": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"receipt": "r1"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 0, "service_revision": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_transfer", "session": "s", "membership": "a", "step": 3, "offer": 1, "to": "bo", "service_revision": 1}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_continue", "session": "s", "membership": "b", "step": 3, "offer": 2, "service_revision": 1}, "expect": "ok", "out": {"phase": "closed"}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"receipt": "r1"}}
+  ]
+}

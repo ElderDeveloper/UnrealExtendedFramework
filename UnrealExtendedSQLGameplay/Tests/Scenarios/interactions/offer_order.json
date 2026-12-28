@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "o1", "state": "ready", "verbs": {"b": {"state": "ready"}, "a": {"state": "ready"}, "c": {"state": "ready", "order": 1}}}, {"do": "interaction_register", "object": "o2", "state": "ready", "verbs": {"a": {"state": "ready", "order": 2}, "b": {"state": "ready", "order": 1}}}, {"do": "interaction_register", "object": "o3", "state": "ready", "verbs": {"a": {"state": "ready", "order": 1}, "b": {"state": "ready", "order": 2, "priority": 1}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "o1"}, "expect": "ok", "out": {"tap": {"verb": "a"}}},
+    {"plan": {"do": "interaction_offers", "object": "o2"}, "expect": "ok", "out": {"tap": {"verb": "b"}}},
+    {"plan": {"do": "interaction_offers", "object": "o3"}, "expect": "ok", "out": {"tap": {"verb": "b"}}}
+  ]
+}

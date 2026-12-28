@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 4, "teams": {"red": {"max": 2, "min": 2}, "blue": {"max": 2, "min": 1}}, "team_short": "forfeit", "last_member": "empty"}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "team": "red"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "team": "red"}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "c", "roster": 3, "team": "blue"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 4}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_ready", "run": "run", "participant": "c", "roster": 4}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 4}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 4}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "disconnect", "life": 1, "grace": 100}, "expect": "ok"},
+    {"at": 100, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"members": {"a": {"state": "forfeited"}, "b": {"state": "forfeited"}, "c": {"state": "standing"}}}}
+  ]
+}

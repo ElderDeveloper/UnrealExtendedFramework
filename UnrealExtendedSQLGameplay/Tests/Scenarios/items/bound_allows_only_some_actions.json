@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "tool", "stays": "container", "slotless": true, "allows": ["pin", "upgrade"]}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "chest", "owner": "alice"}, {"do": "item_give", "item": "tool", "to": "bag", "stack": "t"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "t", "from": "bag", "to": "chest"}, "expect": "not_allowed"},
+  {"plan": {"do": "item_take", "from": "bag", "item": "tool"}, "expect": "missing"},
+  {"plan": {"do": "item_job_start", "job": "j", "stacks": ["t"], "output": {"item": "bar", "to": "bag"}}, "expect": "not_allowed"},
+  {"plan": {"do": "item_hold", "hold": "h", "stacks": ["t"]}, "expect": "not_allowed"},
+  {"plan": {"do": "item_pin", "pin": "one", "stack": "t"}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "u", "upgrade": {"stack": "t", "revision": 1, "quality": 1}}, "expect": "ok"}
+ ]
+}

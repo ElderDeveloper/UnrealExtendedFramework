@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 10, "plan": {"do": "quest_start", "run": "d1", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rest": 100}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "quest_start", "run": "d2", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rest": 100}, "expect": "quest_already_taken"},
+    {"at": 30, "plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"at": 90, "plan": {"do": "quest_advance", "run": "d1"}, "expect": "ok"},
+    {"at": 129, "plan": {"do": "quest_start", "run": "d2", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "quest_cooldown"},
+    {"plan": {"do": "quest_can_start", "quest_id": "d"}, "expect": "ok", "out": {"value": false, "reason": "quest_cooldown", "next_at": 130}},
+    {"at": 130, "plan": {"do": "quest_start", "run": "d2", "quest_id": "d", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"}
+  ]
+}

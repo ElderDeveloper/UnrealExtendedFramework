@@ -1,10 +1,15 @@
 # Upgrading saved attributes
 
-Use `attribute_sync` from a trusted host plan at a loading barrier. Authorize the destination set, establish the provider registry and pause normal writes first. A successful sync retains the owner generation and advances its revision once. It suppresses normal hit, loss and reward events. The host can preview the complete plan with `ESG::Submit` and `bPreview=true`.
+Two ways lead saved owners to new definitions.
 
-## Changing a set
+* **Sets of the catalog.** `attribute_define` with a higher `version` says what changed. Every owner that was added with `set` follows when the world opens. This is the normal way, see [Sets](Attributes.md#sets).
+* **`attribute_sync`** moves one owner with exact instructions. Use it for owners that were added without a set, for sets that come from somewhere else, and when the definition is missing.
 
-This example starts from a generation-one owner at revision four with attack, max_health, health and obsolete. Its previously unversioned set becomes version one.
+Both keep the owner, its generation, its bonuses and what it has earned. Neither reports hits, losses or rewards. Try the plan with `bPreview=true` first.
+
+## Move one owner
+
+The owner is at revision 4 and holds attack, max_health, health and obsolete.
 
 ```json
 {
@@ -15,38 +20,41 @@ This example starts from a generation-one owner at revision four with attack, ma
     "power":{"amount":120},
     "max_health":{"amount":200},
     "health":{"kind":"pool","minimum":30,"scale":10,"cap_id":"max_health","when_cap_changes":"keep_share"},
-    "sentinel":{"amount":-1,"whole":true},
-    "zero":{"amount":0}
+    "luck":{"amount":-1,"whole":true}
   }
 }
 ```
 
-* Supply the complete held set, even when it is empty. Omitted fields require an explicit old-name `retire` entry or a unique `rename` destination. New keys receive their declared initial values. Projection, dependency, shield, selector and cap validation uses the same admission path as `attribute_add`.
-* Open values preserve the saved base minus the original default. A base of 115 against an original 100 becomes 135 against a new default of 120. Reversible sources apply afterward. If an old save lacks the original default, supply a trusted `originals` object keyed by the old name. Missing evidence fails with `unknown_default`.
-* Reversible sources keep their namespaces, member IDs and order. The upgrade renames surviving targets and removes the terms of retired keys. A surviving source targeting a protected field fails. Settle any affected frozen effect programs before retiring or renaming keys they use. Existing compatible grants and their handles remain in place.
-* Pools keep their amount or share according to the destination policy. The solver uses the old resolved bounds, including the old minimum. 25 in [0,100] becomes 72.5 in [30,200] with `keep_share`. Scaled pools rebuild integer units. The final fold recomputes dependent formulas in order.
-* Supply successive versions beginning with `from:0`. Use schema 1 and fold 2. A different intent at the same destination version fails with `upgrade_conflict`. Reopening with the identical intent returns `changed:false` without a second fold. A fresh request rechecks provider registration. An exact receipt replay only returns the original decision.
-* For a first application the current `owner_revision` is mandatory. A concurrent change invalidates the upgrade. Reread the held values and submit the reviewed plan with a new request key. Across owners that must migrate together, use one ordered Rules action list. SQLite rolls back the list on any failure. For larger migrations, build and validate a private world before switching the active profile. The action does not manage profile switching or pause normal gameplay itself.
+* Send everything that the owner shall hold. What is missing must be in `retire` or `rename`, otherwise the plan is refused. New attributes start at their default.
+* A value keeps the difference to its old default: 115 with a default of 100 becomes 135 with a default of 120. If an old save does not know the default, send it in `originals`, by old name. Without it the answer is `unknown_default`.
+* A pool keeps its amount or its share, as its new definition says. 25 of 0 to 100 becomes 72.5 of 30 to 200 with `keep_share`.
+* A value may become a derived one. Back again it starts at its default.
+* Bonuses keep their source, key and order. Those of a retired attribute leave. Settle frozen effects first that still use a name you retire.
+* A reservation follows its pool to a new name and into the units of a new `scale`. If all its pools retire, it ends with `attribute_released`.
+* Versions rise by one, starting with `from:0`. Schema is 1, fold is 2. The same request again answers `changed:false`, a different one for the same version `upgrade_conflict`.
+* The first application needs the current `owner_revision`. If somebody was faster, read again. The next request may hold the whole answer of the last one.
 
-## Missing definitions and providers
+Several owners that must move together go into one plan. For a very large world, build and check a copy first and switch the profile then.
 
-If the set is missing, omit `attributes` and send `missing:true` with its identity, generation, source and target versions, fold, schema and observed owner revision. This moves the saved fields into quarantine and clears the visible set. Reads, writes and removal return `missing_set`. The same missing-set report is idempotent. Once the set returns, send the original target version with its definitions and the owner revision returned by the quarantine decision. Restoring an empty set requires explicit retirements.
+## When a definition is missing
 
-Protected fields require the host's provider contract. For example, `{"writer":"external","provider":"meter","provider_version":2}` requires `"providers":{"meter":{"version":2,"action":"meter_confirm"}}` on the sync request. The registered operation must belong to that provider. The host supplies its authoritative version. Moving a field to a different writer or provider requires `transfer_from`, keyed by old field name, containing the old provider or writer. Unit, pool-kind or formula-kind changes need an explicit conversion outside this command. Domain-owned amounts transfer as absolute values and must fit the new bounds. A changed external provider or version increments the binding, resets revision and keeps live readers unavailable until a confirmed update. Callbacks using an earlier binding fail.
+A mod is gone, or a file did not load. Leave out `attributes` and send `missing:true` with the rest. The owner is put aside: reading, changing and removing it answers `missing_set`, its effects pause, whoever reads from it has no number, and all other owners go on. Reservations can still be released, and sources taken back. When the set is back, send the same target version with its attributes and the owner revision from that answer. If it never comes back, the host gives the owner up with `attribute_remove` and `discard:true`.
 
-## Moving world Fame
+## Values of another system
 
-Before retiring player Fame fields, issue a single host action like this one.
+A field with a provider needs the present contract in the request, for example `"providers":{"meter":{"version":2,"action":"meter_confirm"}}` for `{"writer":"external","provider":"meter","provider_version":2}`. The action must belong to that provider. To give a field another writer or provider, name the old one in `transfer_from`, under the old or the new name of the field. A changed external provider or version starts a new binding: the value and its readers are unavailable until the next confirmation, and answers for the old binding are refused.
+
+A pool cannot become a value, and a unit cannot change. Convert such numbers with your own plan.
+
+## Fame of the players becomes Fame of the shop
 
 ```json
 {"do":"attribute_fame_migrate","migration":"fame_world","version":1,
  "shop":"shop","players":["alice","bob"]}
 ```
 
-The action compares player bases to the shop base. It raises the shop only to a higher positive base and emits one `shop_fame_changed` on increase. A shop at 15 receives 20 for player bases of 12 and 20 even when a modifier displays 35. A durable migration ID records the decision, including an unchanged balance. Reusing that ID with different inputs fails. Set `character_import:true` to skip the world operation entirely.
+The shop gets the highest base among its own and those of the players, once per `migration`, and emits `shop_fame_changed` if it rises. Bonuses do not count: a player with 12 who shows 35 brings 12. Send `character_import:true` for a character that joins another world, then nothing happens.
 
-## Verification
+## Tests
 
-[SQL automation](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeTests.cpp) exercises rollback after a later failing action, preview and reopen, defaults and share conversion, source removal, quarantined and empty sets, provider replacement, stale callbacks, one-time Fame and health scaling. These tests use disposable databases.
-
-[The optional catalog comparison](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeProjectTests.cpp) accepts `-ESGAttributeDefs=<absolute JSON path>`. The private JSON contains `mapping` from original spelling to flat names and `sets` from each set ID to present numeric values under their original names. Extract non-null numeric columns and expand non-null numeric groups. Reject duplicate original names during extraction. Preserve empty objects, zeroes and negative sentinels. The test checks the mapped values, held membership and second sync of each owner in memory. The reference fixture has 841 sets, 9 numeric columns, 71 keys from 9 JSON groups and 7,575 present values. Without that command-line argument the catalog comparison logs a skip. No project database, game module or private fixture ships with the plugin.
+[ESGAttributeUpgradeTests](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeTests.cpp) covers refusal in the middle, preview, reopening, missing sets and providers. With `-ESGAttributeDefs=<file>` the [catalog comparison](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeProjectTests.cpp) moves every set of your own project in memory and compares each value. The file holds `mapping` from original to flat names, and `sets` with the numbers of each set under their original names. Without it the test reports a skip.

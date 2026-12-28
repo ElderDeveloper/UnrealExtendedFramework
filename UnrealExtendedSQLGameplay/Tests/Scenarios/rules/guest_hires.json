@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"do": [{"do": "rule_group", "group": "staff", "member": "npc_3", "joined": true}, {"do": "rule_change", "owner": "ada", "key": "gold", "amount": 10}], "expect": "ok"},
+    {"as": "ada", "at": 1, "guest": true, "do": [{"do": "rule_change", "key": "gold", "amount": -4}, {"do": "rule_group", "group": "staff", "member": "npc_7", "joined": true}], "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "gold", "is": 6}, "expect": "true"},
+    {"ask": {"ask": "rule_members", "group": "staff", "member": "npc_7", "is": 1}, "expect": "true"}
+  ]
+}

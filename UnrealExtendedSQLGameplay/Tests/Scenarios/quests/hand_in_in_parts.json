@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_fact", "key": "ore", "value": 5}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "t", "quest_id": "t", "steps": [{"quest_step_id": "give", "measure": {"key": "ore"}, "target": 3, "hand_in": [{"do": "rule_change", "key": "ore", "amount": -3}], "rewards": [{"reward_id": "wage", "allocation": "contributors", "split": 30, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": "$share"}]}]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_hand_in", "run": "t", "quest_step_id": "give", "revision": 1, "attempt": 1}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_claim", "run": "t", "reward_id": "wage"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 30}},
+    {"plan": {"do": "rule_read", "key": "ore", "owner": "alice"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "quest_start", "run": "p", "quest_id": "p", "steps": [{"quest_step_id": "give", "measure": {"key": "ore", "owner": "store"}, "target": 5, "partial": true, "hand_in": [{"do": "rule_change", "owner": "store", "key": "ore", "amount": "$taken"}, {"do": "rule_change", "owner": "ship", "key": "ore", "amount": "$count"}], "rewards": [{"reward_id": "wage", "allocation": "contributors", "split": 30, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": "$share"}]}]}], "owner": "crew", "members": ["alice", "bo"], "members_act": true}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "ore", "value": 2, "owner": "store"}, "expect": "ok"},
+    {"plan": {"do": "quest_hand_in", "run": "p", "quest_step_id": "give", "revision": 1, "attempt": 1}, "expect": "insufficient"},
+    {"plan": {"do": "quest_hand_in", "run": "p", "quest_step_id": "give", "revision": 1, "attempt": 1, "count": 2}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_wait", "run": "p", "quest_step_id": "give"}, "expect": "quest_private", "as": "cy"},
+    {"plan": {"do": "rule_fact", "key": "ore", "value": 9, "owner": "store"}, "expect": "ok"},
+    {"plan": {"do": "quest_hand_in", "run": "p", "quest_step_id": "give", "revision": 2, "attempt": 1, "count": 9}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "ore", "owner": "ship"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "quest_rewards", "run": "p"}, "expect": "ok", "out": {"shares": {"wage": 18}}},
+    {"plan": {"do": "quest_rewards", "run": "p"}, "expect": "ok", "as": "bo", "out": {"shares": {"wage": 12}}}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_register", "agent": "driver_7"}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_duty", "agent": "driver_7", "duty": "freight_shift"}, "expect": "ok", "out": {"duty": "freight_shift", "token": 2}},
+    {"at": 5, "plan": {"do": "simulation_assign_duty", "agent": "driver_7", "duty": "rest", "token": 1}, "expect": "stale_wake"}
+  ]
+}

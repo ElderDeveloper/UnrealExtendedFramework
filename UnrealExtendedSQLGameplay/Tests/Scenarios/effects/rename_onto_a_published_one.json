@@ -1,0 +1,11 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"haste","seconds":9,"stacking":{"max":3,"numbers":"each"},"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_define","effect":"swiftness","seconds":9,"stacking":{"max":3,"numbers":"each"},"while_active":[{"attribute":"speed","amount":5}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"haste"},{"do":"effect_apply","owner":"a","effect":"haste"}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"effect_rename","effect":"haste","to":"swiftness"},"expect":"ok"},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}},
+  {"at":1,"plan":{"do":"effect_find","owner":"a","effect":"swiftness"},"expect":"ok","out":{"count":2,"remaining":8999}},
+  {"at":1,"plan":{"do":"effect_migrate","effect":"swiftness"},"expect":"ok","out":{"count":1}},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":9000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":9000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}}
+]}

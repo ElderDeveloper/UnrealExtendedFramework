@@ -1,0 +1,16 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "gun", "fields": {"ammo": {"type": "int", "min": 0, "max": 6, "default": 6}, "wear": {"type": "real", "min": 0, "max": 1, "step": 0.01}, "name": {"type": "text"}}}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "gun", "to": "bag", "stack": "gun", "state": {"wear": 0}}]}, "expect": "ok"},
+  {"out": {"state": {"ammo": 6, "wear": 0}}, "plan": {"do": "item_inspect", "stack": "gun"}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 1, "add": {"ammo": -5, "wear": 0.1}, "set": {"name": "Old Betsy"}}, "expect": "ok"},
+  {"out": {"state": {"ammo": 1, "wear": 0.1, "name": "Old Betsy"}}, "plan": {"do": "item_inspect", "stack": "gun"}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 2, "add": {"ammo": -2}}, "expect": "out_of_range"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 2, "set": {"ammo": 1.5}}, "expect": "invalid_state"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 2, "set": {"mag": 3}}, "expect": "undeclared_field"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 2, "clear": ["name"]}, "expect": "ok"},
+  {"out": {"state": {"ammo": 1, "wear": 0.1}}, "plan": {"do": "item_inspect", "stack": "gun"}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 2, "add": {"ammo": -1}}, "expect": "changed_already"},
+  {"plan": {"do": "item_give", "item": "gun", "to": "bag", "state": {"ammo": 9}}, "expect": "out_of_range"},
+  {"plan": {"do": "item_give", "item": "gun", "to": "bag", "state": {"color": "red"}}, "expect": "undeclared_field"}
+ ]
+}

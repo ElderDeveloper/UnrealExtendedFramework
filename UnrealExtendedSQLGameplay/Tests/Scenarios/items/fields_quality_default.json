@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "blade", "fields": {"quality": {"type": "int", "min": 0, "max": 5, "default": 2}}}, {"do": "item_define", "item": "gem", "fields": {"quality": {"type": "int", "min": 1, "max": 5}}}, {"do": "item_container_add", "container": "bag", "owner": "alice"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "blade", "to": "bag", "stack": "b"}, "expect": "ok"},
+  {"out": {"quality": 2}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "gem", "to": "bag", "stack": "g"}, "expect": "ok"},
+  {"out": {"quality": 1}, "plan": {"do": "item_inspect", "stack": "g"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "blade", "to": "bag", "stack": "c", "quality": 0}, "expect": "ok"},
+  {"out": {"quality": 0}, "plan": {"do": "item_inspect", "stack": "c"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "blade", "to": "bag", "quality": 6}, "expect": "out_of_range"}
+ ]
+}

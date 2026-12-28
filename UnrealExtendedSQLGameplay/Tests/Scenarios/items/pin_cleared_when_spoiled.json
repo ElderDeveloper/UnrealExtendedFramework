@@ -1,0 +1,6 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "fish", "lasts": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "fish", "to": "bag", "stack": "f"}, {"do": "item_pin", "pin": "q", "stack": "f"}]}, "expect": "ok"},
+  {"plan": {"do": "item_pin", "pin": "q"}, "expect": "ok", "at": 60}
+ ]
+}

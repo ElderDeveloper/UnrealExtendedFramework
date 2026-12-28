@@ -22,4 +22,7 @@ struct EXTENDEDSQLDYNAMICACTIONS_API FESGActionHead
 	/** Build a single checked dispatch. Pass a fresh target generation from the
 	 * world for a locked target. An empty string means do not submit. */
 	FString Plan(int64 CurrentTargetGeneration = 0) const;
+
+	/** Drop this reaction for good, for example when its target is gone. The next one of the action follows. */
+	FString Discard(const FString& Reason) const;
 };

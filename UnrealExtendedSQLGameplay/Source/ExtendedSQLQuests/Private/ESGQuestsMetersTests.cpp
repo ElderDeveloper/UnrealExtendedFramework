@@ -74,10 +74,12 @@ bool FESGQuestsPersonalClockTest::RunTest(const FString&)
 		"steps":[{"quest_step_id":"hold","duration":10,"when_over":"done"}]})"));
 	DB.Send(TEXT("pause"), TEXT(R"({"do":"quest_pause","run":"gate","revision":1})"), 3);
 	if (!DB.Reopen()) return false;
-	DB.Send(TEXT("old_alarm"), TEXT(R"({"do":"quest_advance","run":"gate","quest_step_id":"hold","due":10,"attempt":1})"), 100, TEXT("stale_attempt"));
+	const auto Early = Parse(DB.Send(TEXT("old_alarm"), TEXT(R"({"do":"quest_advance","run":"gate","quest_step_id":"hold","due":10,"attempt":1})"), 100).Output);
+	TestTrue(TEXT("A timer of the paused attempt has nothing to do"), Bool(*Early, TEXT("stale")) && Int(*Early, TEXT("revision")) == 2);
 	const auto Resume = Parse(DB.Send(TEXT("resume"), TEXT(R"({"do":"quest_resume","run":"gate","revision":2})"), 103).Output);
 	TestEqual(TEXT("Timer shifted by exactly 100"), Int(*Resume, TEXT("deadline")), int64(110));
-	DB.Send(TEXT("stale"), TEXT(R"({"do":"quest_advance","run":"gate","quest_step_id":"hold","due":10,"attempt":1})"), 110, TEXT("stale_attempt"));
+	const auto Stale = Parse(DB.Send(TEXT("stale"), TEXT(R"({"do":"quest_advance","run":"gate","quest_step_id":"hold","due":10,"attempt":1})"), 110).Output);
+	TestTrue(TEXT("A timer with the old time neither fails nor settles"), Bool(*Stale, TEXT("stale")) && Str(*Stale, TEXT("status")) == TEXT("active"));
 	const auto Open = DB.Send(TEXT("at"), TEXT(R"({"do":"quest_advance","run":"gate"})"), 110);
 	TestEqual(TEXT("Final instant still open"), Str(*Parse(Open.Output), TEXT("status")), FString(TEXT("active")));
 	const auto Done = DB.Send(TEXT("after"), TEXT(R"({"do":"quest_advance","run":"gate","quest_step_id":"hold","due":110,"attempt":1})"), 111);

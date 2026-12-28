@@ -1,5 +1,5 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGSQLFixture.h"
+#include "ESGSimulationTestKit.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -67,6 +67,47 @@ bool FESGSimulationBlockedRoutineTest::RunTest(const FString&)
 	TestEqual(TEXT("Strictly later tick"), Int(*Reply, TEXT("due")), int64(20));
 	DB.Send(TEXT("early"), TEXT(R"({"do":"simulation_assign_duty","agent":"idle","generation":1,"token":2,"duty":"run"})"), 19, TEXT("not_due"));
 	DB.Send(TEXT("now"), TEXT(R"({"do":"simulation_assign_duty","agent":"idle","generation":1,"token":2,"duty":"run"})"), 20);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGSimulationWeightsTest, "UnrealExtendedSQLGameplay.Simulation.WeightsDecideTheShare",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGSimulationWeightsTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	// Two and three parts of five, and a rare step that succeeds one time in four. The second town has other residents,
+	// who draw for themselves, and somebody who asks for explanations all the time.
+	const int32 Days = Simulation::Kit::Rounds(4000, 200);
+	TArray<FString> Traces;
+	for (const bool bCrowded : {false, true})
+	{
+		Simulation::Kit::FTown T(*this);
+		if (bCrowded) T.Do(TEXT(R"({"do":[{"do":"simulation_register","agent":"aaa","seed":8},{"do":"simulation_schedule","agent":"aaa","duration":1,"routine":[{"x":{},"y":{}}]}]})"));
+		T.Do(TEXT(R"({"do":[{"do":"simulation_register","agent":"ann","seed":5},{"do":"simulation_schedule","agent":"ann","duration":1,"step_ids":["share","luck"],
+			"routine":[{"three":{"weight":3},"two":{"weight":2}},{"rare":{"chance":250000}}]}]})"));
+		FString Trace, Last;
+		int32 Two = 0, Three = 0, Rare = 0, Tried = 0;
+		for (int32 At = 0; At < Days; ++At)
+		{
+			T.Repeat(TEXT(R"({"do":"simulation_tick","limit":8})"), At);
+			if (bCrowded && At % 16 == 0) T.Repeat(TEXT(R"({"do":"simulation_explain","agent":"ann"})"), At);
+			const FJsonObject& Ann = T.Row(TEXT("agents"), TEXT("ann"));
+			const FJsonObject& Why = *Obj(Ann, TEXT("decision"));
+			const FString Duty = Str(Ann, TEXT("duty"));
+			Trace += Duty.Left(2);
+			// After the step with two alternatives comes the rare one. If it fails, the first one has its turn again.
+			Tried += Last == TEXT("two") || Last == TEXT("three");
+			Last = Duty;
+			if (Duty == TEXT("rare")) { ++Rare; continue; }
+			++(Duty == TEXT("two") ? Two : Three);
+			// In the order of the names: a draw of 0, 1 or 2 is "three", 3 or 4 is "two".
+			if (Int(Why, TEXT("total")) != 5 || (Int(Why, TEXT("draw")) < 3) != (Duty == TEXT("three"))) { AddError(Json(Ann)); return false; }
+		}
+		Traces.Add(Trace);
+		const double Share = double(Two) / FMath::Max(1, Two + Three), Luck = double(Rare) / FMath::Max(1, Tried);
+		TestTrue(FString::Printf(TEXT("Two of five: %.3f, one of four: %.3f of %d"), Share, Luck, Tried), FMath::Abs(Share - .4) < (Days < 4000 ? .12 : .03) && FMath::Abs(Luck - .25) < (Days < 4000 ? .12 : .03));
+	}
+	TestTrue(TEXT("Nobody else takes a draw away"), Traces[0] == Traces[1]);
 	return true;
 }
 #endif

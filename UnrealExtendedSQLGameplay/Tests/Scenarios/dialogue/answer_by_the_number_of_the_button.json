@@ -1,0 +1,25 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 3, "owner": "bo"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "options": ["w", "a", "b", "c"]}, "w": {"type": "option", "button": "fly", "next": "x", "guard": {"key": "wings"}, "locked": "no_wings"}, "a": {"type": "option", "button": "go", "next": "l"}, "b": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "bo", "key": "gold", "amount": 2}}, "c": {"type": "option", "button": "hidden", "next": "x", "only": "cara"}, "l": {"type": "line", "text": "on_the_way", "next": "x"}, "x": {"type": "end", "outcome": "there"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"options": [{"edge": "w", "locked": "no_wings"}, {"edge": "a"}, {"edge": "b"}]}},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 0}, "expect": "choice_unavailable", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 3}, "expect": "choice_unavailable", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": -1}, "expect": "choice_unavailable", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose"}, "expect": "choice_unavailable", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "continue"}, "expect": "cannot_continue", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "accept"}, "expect": "confirmation_unavailable", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 2}, "expect": "ok", "out": {"vote": "b"}, "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 2}, "expect": "ok", "out": {"phase": "confirming", "amount": 2}, "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "accept"}, "expect": "confirmation_unavailable", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_answer", "session": "s", "answer": "decline"}, "expect": "ok", "out": {"phase": "waiting"}, "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 1}, "expect": "ok", "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 1}, "expect": "ok", "out": {"text": "on_the_way"}, "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_answer", "session": "s", "answer": "leave"}, "expect": "ok", "out": {}, "guest": true},
+    {"as": "bo", "plan": {"do": "dialogue_answer", "session": "s", "answer": "leave"}, "expect": "not_member", "guest": true},
+    {"as": "eve", "plan": {"do": "dialogue_answer", "session": "s", "answer": "choose", "selection": 0}, "expect": "not_member", "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "t", "answer": "leave"}, "expect": "missing_session"},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "continue", "culture": "fr"}, "expect": "ok", "out": {"outcome": "there"}, "guest": true},
+    {"plan": {"do": "dialogue_answer", "session": "s", "answer": "leave"}, "expect": "session_closed"}
+  ]
+}

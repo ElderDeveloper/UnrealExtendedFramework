@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "part"}, {"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "part", "to": "bag", "stack": "p", "quality": 0}, {"do": "item_give", "item": "ore", "to": "bag", "count": 20}]}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "a", "stack": "p", "deadline": 9, "requires": 3, "fee": {"from": "bag", "item": "ore"}}, "expect": "ok"},
+  {"out": {"status": "success"}, "plan": {"do": "item_attempt_end", "attempt": "a", "score": 3, "draw": 0}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "b", "stack": "p", "deadline": 9, "requires": 3, "failure": "damage", "fee": {"from": "bag", "item": "ore"}}, "expect": "ok"},
+  {"out": {"status": "damaged", "reason": "score"}, "plan": {"do": "item_attempt_end", "attempt": "b", "score": 2.99, "draw": 0}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "c", "stack": "p", "deadline": 9, "requires": 3, "failure": "damage", "fee": {"from": "bag", "item": "ore"}}, "expect": "ok"},
+  {"out": {"status": "damaged"}, "plan": {"do": "item_attempt_end", "attempt": "c", "score": 0, "draw": 0}, "expect": "ok"},
+  {"out": {"quality": 0}, "plan": {"do": "item_inspect", "stack": "p"}, "expect": "ok"}
+ ]
+}

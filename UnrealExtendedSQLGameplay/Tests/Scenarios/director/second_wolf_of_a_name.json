@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"wolf","entries":[{"id":"pelt","chance":1,"actions":[{"do":"rule_change","key":"pelt","amount":1}]}]},{"do":"director_start","source":"wood","keep":"none","rewards":{"slain":[{"do":"loot_roll","roll":"@event.life","table":"wolf"}]}}]},"expect":"ok"},
+  {"at":1,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"wolf_1","subject":"guard","sites":{"s1":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body","binding_generation":1}]},"expect":"ok"},
+  {"at":2,"plan":{"do":"director_retire","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"outcome":"slain","by":"ada"},"expect":"ok","out":{"rewarded":true}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":1,"owner":"ada"},"expect":"true"},
+  {"at":11,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"wolf_1","subject":"guard","sites":{"s1":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body","binding_generation":2}]},"expect":"ok"},
+  {"at":12,"plan":{"do":"director_retire","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"outcome":"slain","by":"ada"},"expect":"ok","out":{"rewarded":true}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":2,"owner":"ada"},"expect":"true"},
+  {"at":21,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"wolf_1","subject":"guard","sites":{"s1":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body","binding_generation":3}]},"expect":"ok"},
+  {"at":22,"plan":{"do":"director_retire","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"outcome":"slain","by":"ada"},"expect":"ok","out":{"rewarded":true}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":3,"owner":"ada"},"expect":"true"}
+]}

@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok","out":{"options":[{"entry":"coin"}]}},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok","out":{"duplicate":true,"status":"paid","options":[{"entry":"coin"}]}},
+  {"ask":{"ask":"rule_read","key":"coin","is":1},"expect":"true"},
+  {"plan":{"do":"loot_source","source":"vault","players":["alice"]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"b","table":"chest","source":"vault","generation":1,"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c","table":"chest","source":"vault","generation":1,"seed":42},"expect":"ok","out":{"duplicate":true,"roll":"b"}},
+  {"plan":{"do":"loot_roll","roll":"o","table":"chest","choose":1,"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","table":"chest","choose":1,"seed":42},"expect":"ok","out":{"duplicate":true,"status":"open"}},
+  {"at":1000,"plan":{"do":"rule_prune","before":500},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"d","table":"chest","source":"vault","generation":1,"seed":42},"expect":"ok","out":{"duplicate":true,"status":"closed"}},
+  {"ask":{"ask":"rule_read","key":"coin","is":2},"expect":"true"}
+]}

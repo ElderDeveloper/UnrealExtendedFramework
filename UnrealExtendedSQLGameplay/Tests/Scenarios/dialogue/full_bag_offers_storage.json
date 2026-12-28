@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 1}, {"do": "item_define", "item": "ticket", "max_stack": 1}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 1}, {"do": "item_give", "item": "ore", "count": 1, "to": "bag"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "ask"}, "ask": {"type": "line", "text": "offer", "next": "grant"}, "grant": {"type": "step", "actions": [{"do": "item_give", "item": "ticket", "count": 1, "to": "bag"}], "next": "done", "when": {"ask": "item_room", "item": "ticket", "to": "bag", "at_least": 1}, "refused": "store"}, "store": {"type": "line", "text": "no_room", "options": ["detour"]}, "detour": {"type": "option", "button": "go_around", "next": "away"}, "away": {"type": "end", "outcome": "walked"}, "done": {"type": "end", "outcome": "crossed"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"text": "no_room", "phase": "waiting"}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 4, "offer": 2, "edge": "detour"}, "expect": "ok", "out": {"outcome": "walked"}},
+    {"plan": {"do": "item_count", "item": "ticket", "from": "bag"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "item_take", "item": "ore", "count": 1, "from": "bag"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "ask"}, "ask": {"type": "line", "text": "offer", "next": "grant"}, "grant": {"type": "step", "actions": [{"do": "item_give", "item": "ticket", "count": 1, "to": "bag"}], "next": "done", "when": {"ask": "item_room", "item": "ticket", "to": "bag", "at_least": 1}, "refused": "store"}, "store": {"type": "line", "text": "no_room", "options": ["detour"]}, "detour": {"type": "option", "button": "go_around", "next": "away"}, "away": {"type": "end", "outcome": "walked"}, "done": {"type": "end", "outcome": "crossed"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "b", "step": 2, "offer": 1}, "expect": "ok", "out": {"outcome": "crossed"}},
+    {"plan": {"do": "item_count", "item": "ticket", "from": "bag"}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

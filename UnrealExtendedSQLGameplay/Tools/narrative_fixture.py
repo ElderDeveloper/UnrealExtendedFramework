@@ -176,7 +176,9 @@ def dialogue(data, audit):
             graph, translations, facts, fact_map = {}, {}, {}, {}
             def condition(key, terms):
                 if key in missing:
-                    return {"ask": "unmapped_reference"}
+                    # A question that is valid but that nobody answers. The page can be installed, and this way is
+                    # refused when somebody reaches it, instead of falling through to another one.
+                    return {"ask": "rule_world", "name": "unmapped_reference", "version": 1, "target": "quest", "at_least": 1}
                 clauses = []
                 for chip in terms:
                     tag, choices = test(key, chip)
@@ -204,6 +206,23 @@ def dialogue(data, audit):
                     graph[fallback] = {"type": "end", "outcome": fallback}
                 row.update(tests=tests, no=fallback)
 
+            def speech(key, slot):
+                """Every tagged group with its conditions. The runtime picks the group with the most chips that
+                match, as the source prescribes, and the expected route below picks it independently."""
+                rows, ranked = [], sorted(groups[key, slot].items(), key=lambda pair: -len(json.loads(pair[0])))
+                for tags, ids in ranked:
+                    terms = json.loads(tags)
+                    when = {"when": [condition(key, [term]) for term in terms]} if terms else {}
+                    rows += [dict(text=t, **when) if when else t for t in ids]
+                    translations.update(render(ids))
+                if not rows:
+                    return {}
+                line = {"variants": rows, "picks": "best"}
+                # The tags of these groups cover every answer. The runtime still asks for something to fall back to.
+                if json.loads(ranked[-1][0]):
+                    line["fallback"] = ranked[-1][1][0]
+                return line
+
             for key in sorted(flow):
                 row, details, links = nodes[key], specs[key], outgoing[key]
                 kind = row["kind"]
@@ -216,10 +235,7 @@ def dialogue(data, audit):
                     if key in missing:
                         refusals.append({"origin": key, "when": node["tests"][0]["when"]})
                 elif kind == "line":
-                    ids = candidates(key, "line")
-                    if ids:
-                        node["variants"] = ids
-                        translations.update(render(ids))
+                    node.update(speech(key, "line"))
                     if row["speaker"]:
                         node["speaker"] = snake(row["speaker"])
                     if interrupts[key]:
@@ -230,10 +246,7 @@ def dialogue(data, audit):
                             terms = chips(edge)
                             if not terms:
                                 continue
-                            clause = condition(key, terms)
-                            only, = clause["is"]
-                            # The authored menu uses one equality guard per gated button.
-                            graph.setdefault(edge["to_node"], {})["guard"] = {"key": clause["key"], "min": only, "max": only}
+                            graph.setdefault(edge["to_node"], {})["when"] = condition(key, terms)
                     elif len(links) == 1 and not chips(links[0]):
                         node["next"] = links[0]["to_node"]
                     else:
@@ -248,6 +261,11 @@ def dialogue(data, audit):
                         if not ids or not catalog[ids[0]]["en"]:
                             raise ValueError("Empty reachable button " + key)
                         node["button"] = ids[0]
+                        translations.update(render(ids))
+                        for slot in ("says", "locked"):
+                            if groups[key, slot]:
+                                node[slot] = next(iter(groups[key, slot].values()))[0]
+                                translations.update(render([node[slot]]))
                         if "move" in details:
                             if ("move", details["move"]) not in vocab:
                                 raise ValueError("Unknown service move " + key)
@@ -314,16 +332,19 @@ def dialogue(data, audit):
                          "edge_status": edges, "texts": raw_texts, "answer_profiles": profiles, "libraries": libraries,
                          "groups": bindings, "limitations": ["Fixed host answer profile per entry",
                              "Unbound lines tested as text groups only", "Placeholder values are samples",
-                             "Spoken replies and lock reasons are retained in the audit only",
+                             "The first spoken reply and lock reason stand for their groups",
                              "No service, encounter, or speaker actor is contacted"],
                          "source_rows": {n: data[n] for n in TABLES[:9]}}
     return {"pages": pages, "libraries": libraries, "captions": captions, "groups": variants,
             "refusals": refusals, "diagnostics": len(problems)}
 
 
+# Event names of a project that a gameplay module uses for a report of its own. An authored plan cannot send those,
+# so the project's event gets another name here.
+OWN_NAME = {"dialogue_ended": "talk_finished"}
 EVENTS = {
-    "complete_dialogue_event": ["dialogue_ended"], "complete_fixed_customer_sale": ["item_sold"],
-    "talk_to_npc": ["npc_talked", "dialogue_ended"], "enter_rift": ["rift_entered"],
+    "complete_dialogue_event": ["talk_finished"], "complete_fixed_customer_sale": ["item_sold"],
+    "talk_to_npc": ["npc_talked", "talk_finished"], "enter_rift": ["rift_entered"],
     "stock_shelf": ["shelf_stocked"], "kill_named_enemy": ["enemy_killed"],
     "prepare_item_for_sale": ["item_prepared_for_sale", "merchandise_created"],
     "complete_shop_transaction": ["item_sold"], "sell_item": ["item_sold"],
@@ -345,7 +366,7 @@ def translate_step(o, c):
     kind = o["objective_type"]
     primary = c.get("event_type_id")
     events = ([primary] if primary else []) + c.get("event_type_ids", []) + EVENTS.get(kind, [])
-    events = list(dict.fromkeys(events))
+    events = list(dict.fromkeys(OWN_NAME.get(name, name) for name in events))
     if not events or c.get("progress_per_event", 1) != 1:
         raise ValueError(f"Missing event projection for {kind}/{o['objective_id']}")
     fields = {k: v for k, v in c.items() if k in EXACT}
@@ -422,7 +443,7 @@ def quests(data, audit):
                 stats["string_config"] += 1
             step, unresolved = translate_step(o, c)
             if c.get("after_event_type"):
-                opening = {"quest_step_id": "gate_" + step["quest_step_id"], "event": c["after_event_type"],
+                opening = {"quest_step_id": "gate_" + step["quest_step_id"], "event": OWN_NAME.get(c["after_event_type"], c["after_event_type"]),
                            "filter": {"subject": c["after_event_subject"]}, "target": 1,
                            "needs": [], "hidden": True}
                 steps.append(opening)

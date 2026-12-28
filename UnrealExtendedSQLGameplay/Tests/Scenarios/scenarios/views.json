@@ -1,0 +1,25 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "teams": {"red": 2, "blue": 1}}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "team": "red"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "team": "red"}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "c", "roster": 3, "team": "blue"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 4}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_ready", "run": "run", "participant": "c", "roster": 4}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"members": {"a": {"ready": false}, "b": {"ready": true}}, "teams": {"red": 2, "blue": 1}}},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "a", "roster": 4}, {"do": "scenario_start", "run": "run", "roster": 4}, {"do": "scenario_fork", "run": "run", "fork": "open", "branches": {"x": 1}}, {"do": "scenario_fork", "run": "run", "fork": "reds", "branches": {"x": 1}, "scope": "team", "team": "red"}, {"do": "scenario_fork", "run": "run", "fork": "own", "branches": {"x": 1}, "scope": "member", "participant": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "reds", "branch": "x", "cause": 1, "success": true, "attempt": 1, "team": "blue"}, "expect": "wrong_scope"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "own", "branch": "x", "cause": 1, "success": true, "attempt": 1, "participant": "a"}, "expect": "wrong_scope"},
+    {"as": "dora", "plan": {"do": "scenario_join", "run": "run", "participant": "eye", "roster": 4, "role": "spectator"}, "expect": "ok"},
+    {"as": "dora", "plan": {"do": "scenario_runs_view"}, "expect": "ok", "out": {"runs": {"run": {"role": "spectator"}}}},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "eye", "action": "fall", "life": 1}, "expect": "spectator_only"},
+    {"as": "erin", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "not_member"},
+    {"as": "erin", "plan": {"do": "scenario_rounds_view", "run": "run"}, "expect": "not_member", "guest": true},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "disconnect", "life": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"me": {"connected": false}}},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"leader": "b", "members": {"a": {"connected": false}}}},
+    {"as": "carl", "plan": {"do": "scenario_member", "run": "run", "participant": "b", "action": "lead", "life": 1, "to": "c", "roster": 6, "connection": 1}, "expect": "wrong_player", "guest": true},
+    {"as": "bob", "plan": {"do": "scenario_member", "run": "run", "participant": "b", "action": "lead", "life": 1, "to": "c", "roster": 6, "connection": 1}, "expect": "ok", "guest": true},
+    {"as": "carl", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"leader": "c"}}
+  ]
+}

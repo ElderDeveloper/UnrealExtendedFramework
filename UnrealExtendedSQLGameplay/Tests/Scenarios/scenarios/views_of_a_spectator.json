@@ -1,0 +1,16 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "teams": {"red": 1, "blue": 1}}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "team": "red"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "team": "blue"}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_join", "run": "run", "participant": "eye", "roster": 3, "role": "spectator"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 4}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 4}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 4}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"t": 1}, "needs": {"t": {}}, "sites": {"cave": {"cells": ["x"]}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_fork", "run": "run", "fork": "red_gate", "scope": "team", "team": "red", "branches": {"t": 1}}, "expect": "ok"},
+    {"as": "carl", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "guest": true},
+    {"as": "bob", "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "guest": true},
+    {"as": "carl", "plan": {"do": "scenario_runs_view"}, "expect": "ok", "guest": true}
+  ]
+}

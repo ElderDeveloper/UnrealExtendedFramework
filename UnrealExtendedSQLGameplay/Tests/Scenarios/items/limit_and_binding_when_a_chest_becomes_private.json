@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "relic", "most_owned": 1}, {"do": "item_define", "item": "seal", "bind": true}, {"do": "item_container_add", "container": "chest", "shared": true, "owner": "alice"}, {"do": "item_open", "container": "chest", "verified": true, "ttl": 1000}, {"do": "item_give", "item": "relic", "to": "chest", "count": 3, "verified": true, "access": {"chest": 1}}, {"do": "item_give", "item": "seal", "to": "chest", "verified": true, "access": {"chest": 1}, "stack": "seal"}]}, "expect": "ok"},
+  {"plan": {"do": "item_container_set", "container": "chest", "shared": false, "verified": true, "access": {"chest": 1}}, "expect": "too_many"},
+  {"plan": {"do": "item_take", "from": "chest", "item": "relic", "count": 2, "verified": true, "access": {"chest": 1}}, "expect": "ok"},
+  {"guest": true, "plan": {"do": "item_container_set", "container": "chest", "shared": false}, "expect": "access_expired"},
+  {"plan": {"do": "item_container_set", "container": "chest", "shared": false}, "expect": "ok"},
+  {"out": {"bound": "alice"}, "plan": {"do": "item_inspect", "stack": "seal"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "relic", "to": "chest"}, "expect": "too_many"}
+ ]
+}

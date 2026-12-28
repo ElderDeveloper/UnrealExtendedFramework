@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "dig", "spec": {}}, {"do": "simulation_define", "kind": "profile", "id": "miner", "version": 1, "spec": {"role": "miner", "schedule": {"duration": 1000, "shifts": [{"duty": "dig", "priority": 1}], "routine": [{"dig": {}}]}}}, {"do": "simulation_register", "agent": "max", "profile": "miner"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 500, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "mine", "spec": {}}, {"do": "simulation_define", "kind": "profile", "id": "miner", "version": 2, "rename": {"dig": "mine"}, "spec": {"role": "miner", "schedule": {"duration": 1000, "shifts": [{"duty": "mine", "priority": 1}], "routine": [{"mine": {}}]}}}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_upgrade", "agent": "max"}, "expect": "ok", "out": {"duty": "mine"}},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "max"}, "expect": "ok", "out": {"duty": "mine"}}
+  ]
+}

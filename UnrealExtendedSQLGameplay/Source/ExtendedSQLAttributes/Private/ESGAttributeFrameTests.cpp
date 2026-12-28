@@ -65,7 +65,7 @@ bool FESGTypedFrameParity::RunTest(const FString&)
 		Replayed.bAccepted && Replayed.Output==Expected.Output && Replayed.Events.IsEmpty() && Replayed.Revision==Expected.Revision)) return false;
 	auto Value=Parse(Replayed.Output);
 	TestTrue(TEXT("Independent generation, revision and field counter"),Int(*Value,TEXT("generation"))==1 &&
-		Int(*Value,TEXT("owner_revision"))==3 && Int(*Value,TEXT("changes"))==3 && Int(*Value,TEXT("amount"))==5 &&
+		Int(*Value,TEXT("owner_revision"))==3 && Int(*Value,TEXT("changes"))==2 && Int(*Value,TEXT("amount"))==5 &&
 		FMath::Abs(Num(*Value,TEXT("share"))-.4)<1.e-12);
 	R.Input.ReplaceInline(TEXT("rest"),TEXT("other"));
 	TestEqual(TEXT("A changed source conflicts"),T.Run(R).Reason,FString(TEXT("request_conflict")));

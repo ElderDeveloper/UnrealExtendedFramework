@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "c", "lasts": 10}, {"do": "item_define", "item": "b", "lasts": 10, "turns_into": "c"}, {"do": "item_define", "item": "a", "lasts": 10, "turns_into": "b"}, {"do": "item_container_add", "container": "pack", "owner": "alice"}, {"do": "item_give", "item": "a", "to": "pack", "stack": "x"}]}, "expect": "ok"},
+  {"plan": {"do": "item_expire", "stack": "x"}, "expect": "ok", "at": 100},
+  {"out": {"item": "b", "expires": 20}, "plan": {"do": "item_inspect", "stack": "stack_1"}, "expect": "ok", "at": 100},
+  {"plan": {"do": "item_expire", "stack": "stack_1"}, "expect": "ok", "at": 100},
+  {"out": {"item": "c", "expires": 30}, "plan": {"do": "item_inspect", "stack": "stack_2"}, "expect": "ok", "at": 100},
+  {"plan": {"do": "item_expire", "stack": "stack_2"}, "expect": "ok", "at": 100},
+  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "pack"}, "expect": "ok", "at": 100}
+ ]
+}

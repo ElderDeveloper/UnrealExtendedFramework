@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"greet": {"type": "start", "next": "hello", "role": "guest", "priority": 2}, "shop": {"type": "start", "next": "wares", "role": "trader", "priority": 1}, "hello": {"type": "line", "text": "hello", "next": "bye"}, "wares": {"type": "line", "text": "wares", "next": "bye"}, "bye": {"type": "end"}}, "role": "guest"}, "expect": "ok", "out": {"text": "hello"}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"greet": {"type": "start", "next": "hello", "priority": 2}, "shop": {"type": "start", "next": "wares", "role": "trader", "priority": 1}, "hello": {"type": "line", "text": "hello", "next": "bye"}, "wares": {"type": "line", "text": "wares", "next": "bye"}, "bye": {"type": "end"}}, "role": "trader"}, "expect": "ok", "out": {"text": "wares"}},
+    {"as": "cara", "plan": {"do": "dialogue_start", "session": "u", "membership": "c", "nodes": {"late": {"type": "start", "next": "wares", "priority": 1, "when": {"ask": "rule_read", "key": "hour", "at_least": 20}}, "day": {"type": "start", "next": "hello", "priority": 5}, "hello": {"type": "line", "text": "hello", "next": "bye"}, "wares": {"type": "line", "text": "wares", "next": "bye"}, "bye": {"type": "end"}}}, "expect": "ok", "out": {"text": "hello"}},
+    {"as": "dan", "plan": {"do": "dialogue_start", "session": "v", "membership": "d", "nodes": {"only": {"type": "start", "next": "bye", "role": "trader"}, "bye": {"type": "end"}}}, "expect": "no_entry"},
+    {"as": "dan", "plan": {"do": "dialogue_start", "session": "w", "membership": "d", "nodes": {"only": {"type": "start", "next": "bye", "needs": ["ferryman"]}, "bye": {"type": "end"}}}, "expect": "unbound_role_ferryman"},
+    {"as": "dan", "plan": {"do": "dialogue_start", "session": "w", "membership": "d", "nodes": {"only": {"type": "start", "next": "bye", "needs": ["ferryman"]}, "bye": {"type": "end", "outcome": "met"}}, "speakers": {"ferryman": {"id": "npc_7", "generation": 1}}}, "expect": "ok", "out": {"outcome": "met"}},
+    {"as": "eve", "plan": {"do": "dialogue_start", "session": "x", "membership": "e", "nodes": {"a": {"type": "start", "next": "bye"}, "b": {"type": "start", "next": "bye"}, "bye": {"type": "end"}}}, "expect": "invalid_dialogue"}
+  ]
+}

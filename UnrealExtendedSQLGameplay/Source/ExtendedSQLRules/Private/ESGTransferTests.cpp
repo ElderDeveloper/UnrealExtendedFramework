@@ -74,7 +74,8 @@ bool FESGLiveTransferTest::RunTest(const FString& Parameters)
 	Other.Player = TEXT("bob");
 	Other.Character = TEXT("sailor");
 	Other.Payload = T.Payload.Replace(TEXT("pilot"), TEXT("sailor"));
-	TestEqual(TEXT("Collision isolated"), SubmitStep(Other).Reason, FString(TEXT("invalid_projection")));
+	const auto Second = SubmitStep(Other);
+	TestTrue(TEXT("A second tool stays in the luggage"), Second.bAccepted && Arr(*Parse(Second.Output), TEXT("left_out")).Num() == 1);
 	T.Writer = Int(*Parse(Admission.Output), TEXT("writer"));
 	T.Sequence = 1;
 	T.Stage = EStage::Visit;
@@ -218,6 +219,7 @@ bool FESGTwoFileTransferTest::RunTest(const FString& Parameters)
 		R.Issuer = T.Player;
 		R.Request = Key;
 		R.Input = Plan;
+		R.Now = T.Now;
 		R.bPreview = Preview;
 		const auto Result = Db.Run(R);
 		TestTrue(Key + TEXT(" ") + Result.Reason, Result.bAccepted);
@@ -333,6 +335,15 @@ bool FESGTwoFileTransferTest::RunTest(const FString& Parameters)
 
 	// A new trip can carry the original paid claim again. Receipt replay alone
 	// cannot protect this case because every request and both writer epochs changed.
+	// The payment is remembered as long as the claim travels, whatever the host has cleaned.
+	Local(Home, TEXT("space_again"), TEXT(R"({"do":"rule_fact","key":"space","value":1})"));
+	FESGRequest Clean;
+	Clean.Scope = TEXT("home");
+	Clean.Issuer = TEXT("host");
+	Clean.Request = TEXT("clean");
+	Clean.Now = T.Now = 1000;
+	Clean.Input = TEXT(R"({"do":"rule_prune","before":900})");
+	TestTrue(TEXT("Clean home"), Home.Run(Clean).bAccepted);
 	T.Stage = EStage::Depart;
 	T.TransferId = TEXT("next_trip");
 	T.Writer = T.Sequence = 0;
@@ -359,7 +370,7 @@ bool FESGTwoFileTransferTest::RunTest(const FString& Parameters)
 	T.Writer = NextWriter;
 	T.Request = TEXT("return_again");
 	TestTrue(TEXT("Previously settled claim follows the character"), Step(T).bAccepted);
-	TestEqual(TEXT("Only blocked and successful first settlement prepared"), Settlements, 2);
+	TestEqual(TEXT("Only blocked and successful first settlement prepared"), Settlements, Tests::Calls(2));
 	Verify(Home, TEXT("wallet"), 20);
 	return true;
 }

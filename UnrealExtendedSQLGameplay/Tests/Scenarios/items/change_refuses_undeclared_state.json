@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "gun"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "gun", "to": "bag", "stack": "gun", "state": {"ammo": 6, "wear": 0}}]}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "gun", "revision": 1, "quality": 1, "state": {"ammo": 5, "wear": 1}}, "expect": "*"},
+  {"out": {"state": {"ammo": 6, "wear": 0}}, "plan": {"do": "item_inspect", "stack": "gun"}, "expect": "ok"}
+ ]
+}

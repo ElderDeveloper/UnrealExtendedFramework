@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_define", "item": "bar", "lasts": 9, "turns_into": "ore"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "o", "count": 2}, {"do": "item_recipe", "recipe": "r", "revision": 0, "route": "f", "lane": "l", "price": [{"any": ["ore"]}], "output": {"item": "bar"}}, {"do": "item_job_start", "job": "j", "stacks": [{"stack": "o", "count": 1}], "output": {"item": "ore", "to": "bag"}}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "ore", "renamed": "iron_ore"}]}, "expect": "ok"},
+  {"out": {"item": "iron_ore"}, "plan": {"do": "item_inspect", "stack": "o"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ore", "to": "bag"}, "expect": "not_known"},
+  {"plan": {"do": "item_job_complete", "job": "j"}, "expect": "ok"},
+  {"plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok"},
+  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bag", "item": "iron_ore"}, "expect": "ok"},
+  {"out": {"value": true}, "plan": {"do": "item_job_quote", "recipe": "r", "route": "f", "to": "bag", "from": "bag"}, "expect": "ok"}
+ ]
+}

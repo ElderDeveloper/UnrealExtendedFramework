@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "memory": "hi", "next": "l"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_times", "key": "hi"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "hi"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "cara", "plan": {"do": "dialogue_times", "key": "hi"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "bo", "plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {}}},
+    {"as": "bo", "plan": {"do": "dialogue_history"}, "expect": "ok", "out": {"lines": {}}},
+    {"as": "cara", "plan": {"do": "dialogue_talks"}, "expect": "ok", "out": {"talks": {}}},
+    {"as": "host", "plan": {"do": "dialogue_memory", "player": "bo", "keys": ["hi"]}, "expect": "ok", "out": {"memory": {}}},
+    {"as": "host", "ask": {"ask": "rule_usage", "field": "families", "is": {"dialogue/sessions": 1, "dialogue/begun": 1, "rules/history": 1}}, "expect": "true"}
+  ]
+}

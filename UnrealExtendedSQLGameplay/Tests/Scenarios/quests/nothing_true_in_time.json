@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 4}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "have", "done_when": {"ask": "item_count", "from": "bag", "item": "ore", "at_least": 3}}], "deadline": 100}, "expect": "ok"},
+    {"at": 90, "plan": {"do": "item_give", "item": "ore", "count": 2, "to": "bag"}, "expect": "ok"},
+    {"at": 101, "plan": {"do": "item_give", "item": "ore", "count": 1, "to": "bag"}, "expect": "ok"},
+    {"at": 150, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "failed"}}
+  ]
+}

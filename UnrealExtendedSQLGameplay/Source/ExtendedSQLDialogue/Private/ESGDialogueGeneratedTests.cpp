@@ -24,7 +24,7 @@ bool FESGDialogueGeneratedRecoveryTest::RunTest(const FString&)
 		if (Str(Inputs, TEXT("place")) != TEXT("docks")) return {};
 		return TEXT(R"({"graph_version":3,"texts":{"welcome":{"en":"Board now"}},"nodes":{
 			"start":{"type":"start","next":"check"},
-			"check":{"type":"step","actions":[{"do":"rule_change","key":"tickets","amount":1}],"next":"board"},
+			"check":{"type":"step","actions":[{"when":{"ask":"rule_read","key":"tickets","at_most":0},"then":[{"do":"rule_change","key":"tickets","amount":1}]}],"next":"board"},
 			"board":{"type":"call","entry":"show","next":"done"},
 			"show":{"type":"line","text":"welcome","memory":"warning","next":"return"},
 			"return":{"type":"end"},
@@ -68,7 +68,7 @@ bool FESGDialogueGeneratedRecoveryTest::RunTest(const FString&)
 	TestEqual(TEXT("Renamed continuation completed"), Str(*Parse(Crossed.Output), TEXT("outcome")), FString(TEXT("aboard")));
 	const auto Tickets = DB.Send(TEXT("count"), TEXT(R"({"do":"rule_read","key":"tickets"})"));
 	TestEqual(TEXT("No duplicate charge"), Int(*Parse(Tickets.Output), TEXT("value")), int64(1));
-	TestEqual(TEXT("No graph rebuild on replay or migration"), Calls, 1);
+	TestEqual(TEXT("No graph rebuild on replay or migration"), Calls, Tests::Calls(1));
 	return true;
 }
 
@@ -160,12 +160,14 @@ bool FESGDialogueGeneratedContractTest::RunTest(const FString&)
 	FESGDialogueProvider::Unregister(Provider, Handle);
 	const TCHAR* Request = TEXT(R"({"do":"dialogue_start","session":"new","membership":"b","generated":true,
 		"provider":"fixture_system","provider_version":1})");
-	Handle = FESGDialogueProvider::Register(Provider, 1, TEXT("system"), [&](const FJsonObject& Inputs)
+	// Every call replaces the provider by an equal one. The graph then belongs to nobody.
+	TFunction<FString(const FJsonObject&)> Swap = [&](const FJsonObject& Inputs)
 	{
 		FESGDialogueProvider::Unregister(Provider, Handle);
-		Handle = FESGDialogueProvider::Register(Provider, 1, TEXT("system"), Supplier);
+		Handle = FESGDialogueProvider::Register(Provider, 1, TEXT("system"), Swap);
 		return Supplier(Inputs);
-	});
+	};
+	Handle = FESGDialogueProvider::Register(Provider, 1, TEXT("system"), Swap);
 	DB.Send(TEXT("switch"), Request, 0, TEXT("missing_provider"));
 	TestTrue(TEXT("New binding remains live"), Handle.IsValid());
 	FESGDialogueProvider::Unregister(Provider, Handle);

@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "tap", "revision": 0, "definition": {"root": {"id": "t", "type": "action", "params": {"do": "rule_change", "key": "taps", "amount": 1}}}}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "dynamic_start", "action": "tap", "activation": "a1", "immediate": true, "sequence": 1, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "dynamic_start", "action": "tap", "activation": "a2", "immediate": true, "sequence": 2, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "dynamic_start", "action": "tap", "activation": "a3", "immediate": true, "sequence": 3, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 4, "plan": {"do": "dynamic_start", "action": "tap", "activation": "a4", "immediate": true, "sequence": 4, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "dynamic_start", "action": "tap", "activation": "a5", "immediate": true, "sequence": 5, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "tap", "activation": "b1", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 1}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "dynamic_start", "action": "tap", "activation": "b2", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 2}, "expect": "ok"},
+    {"at": 300, "plan": {"do": "dynamic_start", "action": "tap", "activation": "b3", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 3}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "taps", "is": 8}, "expect": "true"},
+    {"plan": {"do": "dynamic_start", "action": "tap", "activation": "late", "immediate": true, "sequence": 9, "input_slot": "main", "input_generation": 1}, "expect": "stale_input"},
+    {"plan": {"do": "dynamic_start", "action": "tap", "activation": "again", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 3}, "expect": "stale_input"},
+    {"plan": {"do": "dynamic_view"}, "expect": "ok", "out": {"slots": {"main": {"generation": 2, "sequence": 3}}}}
+  ]
+}

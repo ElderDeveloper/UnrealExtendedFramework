@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "u", "quest_id": "u", "steps": [{"quest_step_id": "left", "event": "go_left", "closes": ["right"]}, {"quest_step_id": "right", "event": "go_right", "closes": ["left"]}, {"quest_step_id": "end", "event": "end", "needs": ["left", "right"], "needs_count": 1}], "needs_steps": 2, "on_fail": [{"do": "rule_change", "key": "fine", "amount": -1}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go_left"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "u"}, "expect": "ok"},
+    {"plan": {"do": "quest_upgrade", "run": "u", "revision": 2, "version": 2, "steps": [{"quest_step_id": "left", "event": "go_left", "closes": ["right"]}, {"quest_step_id": "right", "event": "go_right", "closes": ["left"]}, {"quest_step_id": "end", "event": "end", "needs": ["left", "right"], "needs_count": 1}, {"quest_step_id": "extra", "event": "bonus", "optional": true}]}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "quest_upgrade", "run": "u", "revision": 3, "version": 3, "steps": [{"quest_step_id": "left", "event": "go_left", "closes": ["right"]}, {"quest_step_id": "right", "event": "go_right", "closes": ["left"]}, {"quest_step_id": "end", "event": "end", "needs": ["left", "right"], "needs_count": 1}], "needs_steps": 3, "remove": ["extra"]}, "expect": "impossible_quest"},
+    {"plan": {"do": "quest_upgrade", "run": "u", "revision": 3, "version": 3, "steps": [{"quest_step_id": "left", "event": "go_left", "closes": ["right"]}, {"quest_step_id": "right", "event": "go_right"}, {"quest_step_id": "end", "event": "end", "needs": ["left", "right"], "needs_count": 1}], "needs_steps": 3, "remove": ["extra"]}, "expect": "impossible_upgrade"},
+    {"plan": {"do": "quest_view", "run": "u"}, "expect": "ok", "out": {"status": "active", "version": 2}}
+  ]
+}

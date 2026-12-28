@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "chest", "when_earned": [{"do": "rule_fact", "owner": "$recipient", "key": "found", "value": 5}], "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "q"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "found", "owner": "alice"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_fact", "key": "found", "value": 7}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "q", "reward_id": "chest"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "found", "owner": "alice"}, "expect": "ok", "out": {"value": 7}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

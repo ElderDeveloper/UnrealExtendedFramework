@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, {"do": "rule_group", "group": "crew", "member": "bo", "joined": true}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "one", "quest_id": "gear", "steps": [{"quest_step_id": "sell", "event": "sale", "contributors": "members_at_event", "target": 10, "rewards": [{"reward_id": "last", "actions": [{"do": "rule_change", "key": "gold", "amount": 100}], "allocation": "credited"}]}], "owner": "crew", "holder": "group", "repeats": "always"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}, {"do": "rule_emit", "event": "sale"}]}, "expect": "ok", "as": "ada"},
+    {"plan": {"do": "rule_emit", "event": "sale"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "rule_group", "group": "crew", "member": "bo", "joined": false}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_start", "run": "two", "quest_id": "gear", "steps": [{"quest_step_id": "sell", "event": "sale", "target": 10}], "owner": "crew", "holder": "group"}, "expect": "ok"},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "as": "bo", "out": {"journal": {"one": {"claims": {"last": false}}}}, "guest": true},
+    {"plan": {"do": "quest_claims"}, "expect": "ok", "as": "bo", "out": {"claims": {"one": {"rewards": {"last": {"step": "sell", "open": true}}}}}, "guest": true},
+    {"plan": {"do": "quest_status", "run": "one"}, "expect": "quest_private", "as": "bo", "guest": true},
+    {"plan": {"do": "quest_claim", "run": "one", "reward_id": "last"}, "expect": "claim_unavailable", "as": "ada", "no_peek": true},
+    {"plan": {"do": "quest_claim", "run": "one", "reward_id": "last"}, "expect": "ok", "as": "bo", "no_peek": true, "guest": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "bo"}, "expect": "ok", "out": {"value": 100}},
+    {"plan": {"do": "quest_explain", "run": "one"}, "expect": "quest_private", "as": "bo", "guest": true}
+  ]
+}

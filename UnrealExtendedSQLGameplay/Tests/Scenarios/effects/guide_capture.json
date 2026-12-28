@@ -1,0 +1,6 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"alice","attributes":{"health":{"kind":"pool","amount":100}}},{"do":"effect_apply","owner":"alice","effect":"mist","duration_ms":1000,"period_ms":500,"on_tick":[{"attribute":"health","amount":{"given":"damage"}}]}]},"expect":"ok"},
+  {"at":500,"plan":{"do":"effect_advance"},"expect":"ok","out":{"parked":1}},
+  {"at":600,"plan":{"do":"effect_capture","owner":"alice","handle":"effect_1","generation":1,"revision":1,"due":500,"ordinal":0,"inputs":{"damage":-5}},"expect":"ok"},
+  {"at":600,"plan":{"do":"attribute_amount","owner":"alice","attribute":"health"},"expect":"ok","out":{"amount":95}}
+]}

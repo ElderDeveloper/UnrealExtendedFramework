@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 8, "plan": {"do": "simulation_interval", "interval": "one", "to": 8, "denominator": 3, "from": 0}, "expect": "ok", "out": {"units": 2, "carry": 2}},
+    {"plan": {"do": "simulation_interval", "interval": "two", "to": 2, "denominator": 3, "from": 0}, "expect": "ok", "out": {"units": 0, "carry": 2}},
+    {"plan": {"do": "simulation_interval", "interval": "two", "to": 5, "denominator": 3, "from": 2}, "expect": "ok", "out": {"units": 1, "carry": 2}},
+    {"plan": {"do": "simulation_interval", "interval": "two", "to": 8, "denominator": 3, "from": 5}, "expect": "ok", "out": {"units": 2, "carry": 2}},
+    {"plan": {"do": "simulation_interval", "interval": "two", "to": 8, "denominator": 3, "from": 5}, "expect": "cursor_changed"},
+    {"at": 10, "plan": {"do": "simulation_interval", "interval": "two", "to": 10, "denominator": 3, "from": 9}, "expect": "cursor_changed"},
+    {"plan": {"do": "simulation_interval", "interval": "two", "to": 9, "denominator": 4, "from": 8}, "expect": "carry_conversion_required"},
+    {"plan": {"do": "simulation_interval", "interval": "three", "to": 5, "rate": 1, "denominator": 3, "from": 0}, "expect": "ok", "out": {"units": 1, "carry": 2}},
+    {"plan": {"do": "simulation_interval", "interval": "three", "to": 8, "rate": 2, "denominator": 3, "from": 5}, "expect": "ok", "out": {"units": 3, "carry": 2}}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_schedule", "agent": "ann", "duration": 60000, "shifts": [{"duty": "greet", "from": 1000000, "until": 2000000}], "wake_on": [{"event": "activity_changed", "filter": {"agent": "bob"}}]}, {"do": "simulation_schedule", "agent": "bob", "duration": 60000, "shifts": [{"duty": "greet", "from": 1000000, "until": 2000000}], "wake_on": [{"event": "activity_changed", "filter": {"agent": "ann"}}]}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok", "out": {"count": 0, "value": 60010}},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok", "out": {"count": 0, "more": false}}
+  ]
+}

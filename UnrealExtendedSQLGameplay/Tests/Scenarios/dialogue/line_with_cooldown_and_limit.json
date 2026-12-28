@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "text": "mind_the_step", "cooldown": 10, "cap": 2}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_times", "key": "mind_the_step"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o1"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "text": "mind_the_step", "cooldown": 10, "cap": 2}, "expect": "line_unavailable", "at": 9},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "text": "mind_the_step", "cooldown": 10, "cap": 2}, "expect": "ok", "at": 10},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "text": "mind_the_step", "cooldown": 10, "cap": 2}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o2"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o3"}, "expect": "line_unavailable", "at": 30},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o2"}, "expect": "line_unavailable"},
+    {"as": "host", "plan": {"do": "dialogue_times", "key": "mind_the_step"}, "expect": "ok", "out": {"count": 2}}
+  ]
+}

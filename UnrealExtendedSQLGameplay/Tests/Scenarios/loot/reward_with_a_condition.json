@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_change","key":"knows","amount":0}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"one","seed":42,"entries":[{"id":"book","actions":[{"when":{"ask":"rule_read","key":"knows","is":1},"then":[{"do":"rule_change","key":"known","amount":1}],"else":[{"do":"rule_change","key":"new","amount":1},{"do":"rule_change","key":"knows","amount":1}]}],"chance":1}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"new","is":1},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"two","seed":42,"entries":[{"id":"book","actions":[{"when":{"ask":"rule_read","key":"knows","is":1},"then":[{"do":"rule_change","key":"known","amount":1}],"else":[{"do":"rule_change","key":"new","amount":1},{"do":"rule_change","key":"knows","amount":1}]}],"chance":1}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"known","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"new","is":1},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"three","seed":42,"entries":[{"id":"a","actions":[{"when":{"ask":"rule_read","key":"knows","is":1},"then":[{"do":"rule_change","key":"known","amount":1}],"else":[{"do":"rule_change","key":"new","amount":1},{"do":"rule_change","key":"knows","amount":1}],"do":"rule_branch"}],"chance":1}]},"expect":"invalid_entry"},
+  {"plan":{"do":"loot_roll","roll":"four","seed":42,"entries":[{"id":"a","actions":[{"when":{"ask":"rule_read","key":"knows","is":1},"else":[{"do":"rule_change","key":"gold","amount":1}]}],"chance":1}]},"expect":"invalid_entry"}
+]}

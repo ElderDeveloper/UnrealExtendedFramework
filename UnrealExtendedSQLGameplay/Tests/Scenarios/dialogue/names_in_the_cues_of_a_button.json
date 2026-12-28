@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["g"]}, "g": {"type": "option", "button": "go", "next": "l", "says": "ok", "shows": {"face": "@leader", "behind": "@healer"}}, "l": {"type": "line", "text": "then", "next": "x"}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok", "out": {"options": [{"shows": {"face": "alice"}}]}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "g"}, "expect": "ok", "out": {"said": {"shows": {"face": "alice"}}}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"said": {"shows": {"face": "alice"}}}}
+  ]
+}

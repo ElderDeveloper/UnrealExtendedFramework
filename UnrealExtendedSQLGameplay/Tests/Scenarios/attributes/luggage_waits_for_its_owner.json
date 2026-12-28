@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max_ammo":{"whole":true,"travels":"replace"},"ammo":{"kind":"pool","whole":true,"cap_id":"max_ammo","when_cap_changes":"keep_share","travels":"replace"}},"sets":{"hero":{"amounts":{"max_ammo":200}}}},{"do":"attribute_carry","owner":"ada","values":{"max_ammo":100,"ammo":90}},{"do":"attribute_add","owner":"ada","set":"hero"}]},"expect":"ok"},
+  {"plan":{"do":"attribute_amount","owner":"ada","attribute":"ammo"},"expect":"ok","out":{"amount":90}}
+]}

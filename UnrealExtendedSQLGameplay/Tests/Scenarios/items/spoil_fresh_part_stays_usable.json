@@ -1,0 +1,15 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "mush"}, {"do": "item_define", "item": "berry", "max_stack": 10, "lasts": 100, "turns_into": "mush"}, {"do": "item_container_add", "container": "bag", "slots": 1, "owner": "alice"}, {"do": "item_give", "item": "berry", "to": "bag", "stack": "b", "count": 2}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "berry", "to": "bag", "count": 3}, "expect": "ok", "at": 50},
+  {"out": {"count": 5, "expires": 100}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok", "at": 50},
+  {"plan": {"do": "item_expire", "stack": "b"}, "expect": "no_room", "at": 100},
+  {"out": {"count": 5, "available": 3}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok", "at": 100},
+  {"plan": {"do": "item_take", "from": "bag", "item": "berry", "count": 4}, "expect": "missing", "at": 100},
+  {"plan": {"do": "item_take", "from": "bag", "item": "berry", "count": 3}, "expect": "ok", "at": 100},
+  {"out": {"count": 2, "usable": 0}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok", "at": 100},
+  {"plan": {"do": "item_container_set", "container": "bag", "slots": 2}, "expect": "ok", "at": 101},
+  {"plan": {"do": "item_expire", "stack": "b"}, "expect": "ok", "at": 101},
+  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bag", "item": "mush"}, "expect": "ok", "at": 101}
+ ]
+}

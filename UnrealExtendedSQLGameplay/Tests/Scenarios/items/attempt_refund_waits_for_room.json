@@ -1,0 +1,15 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "part"}, {"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_define", "item": "seal"}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_container_add", "container": "tray", "slots": 4, "owner": "alice"}, {"do": "item_give", "item": "part", "to": "bag", "stack": "blade", "quality": 1}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "lot", "count": 5, "cost": 17}, {"do": "item_give", "item": "seal", "to": "bag", "stack": "ward", "cost": 4}]}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "a", "stack": "blade", "deadline": 100, "fee": {"from": "bag", "item": "ore", "count": 5}, "protection": {"from": "bag", "item": "seal"}}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "disconnect": true}, "expect": "ok"},
+  {"plan": {"do": [{"do": "item_define", "item": "rock"}, {"do": "item_give", "item": "rock", "to": "bag"}, {"do": "item_give", "item": "rock", "to": "bag"}, {"do": "item_give", "item": "rock", "to": "bag", "stack": "last"}]}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "refund": true}, "expect": "no_room"},
+  {"out": {"status": "refund_due"}, "plan": {"do": "item_attempt_status", "attempt": "a"}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "item": "rock", "count": 2}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "refund": true}, "expect": "ok"},
+  {"out": {"count": 5, "cost": 17}, "plan": {"do": "item_inspect", "stack": "lot"}, "expect": "ok"},
+  {"out": {"cost": 4}, "plan": {"do": "item_inspect", "stack": "ward"}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "refund": true}, "expect": "settled"}
+ ]
+}

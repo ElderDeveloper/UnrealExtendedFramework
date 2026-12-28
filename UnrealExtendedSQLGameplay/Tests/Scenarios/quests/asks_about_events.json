@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "twice", "done_when": {"ask": "rule_count", "event": "bell", "filter": {"subject": "tower"}, "at_least": 2}, "duration": 100}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "bell", "subject": "tower"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_emit", "event": "bell", "subject": "gate"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_emit", "event": "noise"}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 101}},
+    {"at": 50, "plan": {"do": "rule_emit", "event": "bell", "subject": "tower"}, "expect": "ok"},
+    {"at": 90, "plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 50}},
+    {"at": 500, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_start", "run": "p", "quest_id": "p", "steps": [{"quest_step_id": "quiet", "done_when": {"ask": "rule_count", "event": "bell", "after": 8, "at_most": 1}, "duration": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_status", "run": "p"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_start", "run": "late", "quest_id": "late", "steps": [{"quest_step_id": "thrice", "done_when": {"ask": "rule_count", "event": "bell", "at_least": 4}, "duration": 100}]}, "expect": "ok"},
+    {"at": 700, "plan": {"do": "rule_emit", "event": "bell"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "late"}, "expect": "ok", "out": {"status": "failed", "steps": {"thrice": {"reason": "missed"}}}},
+    {"plan": {"do": "quest_start", "run": "chest", "quest_id": "chest", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "late", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "automatic": true, "ready_when": {"ask": "rule_count", "event": "bell", "at_least": 5}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 750, "plan": {"do": "rule_emit", "event": "bell"}, "expect": "ok"},
+    {"at": 1700, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

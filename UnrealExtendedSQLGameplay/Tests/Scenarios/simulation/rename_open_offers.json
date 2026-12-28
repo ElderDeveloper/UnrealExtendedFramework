@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "a"}, {"do": "simulation_offer", "job": "j", "duty": "old", "duration": 1}, {"do": "simulation_upgrade", "jobs": true, "rename": {"old": "new"}}]}, "expect": "ok", "out": {"changed": 1}},
+    {"at": 2, "plan": {"do": "simulation_assign_job", "agent": "a", "offers": {"j": {"reachable": true}}}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "a"}, "expect": "ok", "out": {"duty": "new"}}
+  ]
+}

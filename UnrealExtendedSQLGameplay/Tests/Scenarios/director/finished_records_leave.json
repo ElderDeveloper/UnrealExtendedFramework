@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"gate"}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve_group","source":"gate","revision":1,"group":"g0","members":[{"entry":"e0","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}}]},{"do":"director_confirm_group","source":"gate","group":"g0","members":{"e0":{"generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body0"}}},{"do":"director_retire","source":"gate","entry":"e0","generation":1,"delivery":1,"outcome":"slain","outcome_id":"o0"}]},"expect":"ok"},
+  {"at":100,"plan":{"do":[{"do":"director_reserve_group","source":"gate","revision":1,"group":"g1","members":[{"entry":"e1","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}}]},{"do":"director_confirm_group","source":"gate","group":"g1","members":{"e1":{"generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body1"}}},{"do":"director_retire","source":"gate","entry":"e1","generation":1,"delivery":1,"outcome":"slain","outcome_id":"o1"}]},"expect":"ok"},
+  {"at":200,"plan":{"do":[{"do":"director_reserve_group","source":"gate","revision":1,"group":"g2","members":[{"entry":"e2","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}}]},{"do":"director_confirm_group","source":"gate","group":"g2","members":{"e2":{"generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body2"}}},{"do":"director_retire","source":"gate","entry":"e2","generation":1,"delivery":1,"outcome":"slain","outcome_id":"o2"}]},"expect":"ok"},
+  {"at":300,"plan":{"do":[{"do":"director_reserve_group","source":"gate","revision":1,"group":"g3","members":[{"entry":"e3","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}}]},{"do":"director_confirm_group","source":"gate","group":"g3","members":{"e3":{"generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"body3"}}},{"do":"director_retire","source":"gate","entry":"e3","generation":1,"delivery":1,"outcome":"slain","outcome_id":"o3"}]},"expect":"ok"},
+  {"at":350,"plan":{"do":"director_trigger","source":"gate","occurrence":"t1"},"expect":"ok"},
+  {"at":400,"plan":{"do":"rule_prune","before":250},"expect":"ok"},
+  {"plan":{"do":"director_read","entry":"e1"},"expect":"unknown_handle"},
+  {"plan":{"do":"director_read","entry":"e3"},"expect":"ok","out":{"outcome":"slain"}},
+  {"plan":{"do":"director_stop","source":"gate","revision":1},"expect":"ok"},
+  {"at":500,"plan":{"do":"director_start","source":"gate"},"expect":"invalid_source"},
+  {"plan":{"do":"rule_prune","before":450},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"gate"},"expect":"ok"},
+  {"plan":{"do":"director_reserve","source":"gate","revision":1,"entry":"e1","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}},"expect":"ok"}
+]}

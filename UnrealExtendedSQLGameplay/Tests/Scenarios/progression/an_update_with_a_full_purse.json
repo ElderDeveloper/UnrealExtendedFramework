@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_tree","tree":"k","version":1,"wallet_cap":100,"nodes":{"a":{"entry":true,"price":10},"b":{"entry":true,"price":10}}},{"do":"progression_open","track":"t","tree":"k"},{"do":"progression_buy","track":"t","revision":0,"path":["b"],"total":10,"expires":9000000000000},{"do":"rule_fact","key":"gold","value":100}]},"expect":"ok"},
+  {"plan":{"do":"progression_tree","tree":"k","version":2,"wallet_cap":100,"removed":{"b":"refund"},"nodes":{"a":{"entry":true,"price":10}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
+  {"plan":{"do":"progression_rank","track":"t","node":"a"},"expect":"ok","out":{"catalog_version":2}}
+]}

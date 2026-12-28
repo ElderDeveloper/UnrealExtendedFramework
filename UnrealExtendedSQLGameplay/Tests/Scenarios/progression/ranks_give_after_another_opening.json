@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":10}}},{"do":"progression_open","track":"t","nodes":{"power":{"entry":true,"price":10,"cap":3,"gives":[{"attribute":"atk","amount":5}],"on_buy":[{"do":"attribute_modify","owner":"alice","source":"oath","parts":[{"key":"k","attribute":"atk","op":"add","amount":1}]}]}}},{"do":"progression_buy","track":"t","revision":0,"path":["power"],"total":10,"expires":9000000000000}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":16},"expect":"true"},
+  {"plan":{"do":"rule_open","session":"second"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":16},"expect":"true"},
+  {"plan":{"do":"attribute_modify","owner":"alice","source":"oath","parts":[]},"expect":"ok","out":{"removed":true}},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":15},"expect":"true"},
+  {"plan":{"do":"attribute_modify","owner":"alice","source":"t_0_1","parts":[]},"expect":"ok","out":{"removed":false}},
+  {"plan":{"do":"progression_reset","track":"t","revision":1,"remove":["power"],"net":10},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":10},"expect":"true"}
+]}

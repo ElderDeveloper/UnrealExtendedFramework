@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "s1"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "offline": "pause", "first": "p", "phases": {"p": {"branches": {"a": 1}, "duration": 1000, "edges": [{"id": "won", "end": "success"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"at": 100, "as": "host", "plan": {"do": "rule_open", "session": "s2"}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"state": "active"}},
+    {"at": 400100, "plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "reconnect", "life": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"progress": {"p": {"deadline": 401000}}}}
+  ]
+}

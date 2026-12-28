@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 1000}}, "capacity": 4}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_input", "activation": "p_tap", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "price", "hold": "take"}, {"do": "interaction_input", "activation": "p_tap", "edge": "cancel", "verified": true}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "price", "hold": "take"}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "p", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "price"}}
+  ]
+}

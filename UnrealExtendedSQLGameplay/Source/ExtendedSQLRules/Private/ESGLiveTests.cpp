@@ -88,9 +88,12 @@ bool FESGLiveFrameTest::RunTest(const FString&)
 		++Deliveries;
 		TestTrue(TEXT("Frame preserves both edits in order"), Reply.bAccepted && Reply.Events.Num() == 3 &&
 			ESG::Int(*Reply.Events[0]->AsObject(), TEXT("value")) == 9 && ESG::Int(*Reply.Events[1]->AsObject(), TEXT("value")) == 7);
-		Writer->OnSettled.Remove(Handle);
-		Writer->Set(A, 6, 2);
-		Writer->BeginBarrier(2);
+		// Unsubscribing frees this lambda with everything that it holds. What is still needed lies on the stack.
+		FESGLive& Live = *Writer;
+		const FESGLiveHandle Ada = A;
+		Live.OnSettled.Remove(Handle);
+		Live.Set(Ada, 6, 2);
+		Live.BeginBarrier(2);
 	});
 	Writer->Tick(1);
 	Fixture.Drain();

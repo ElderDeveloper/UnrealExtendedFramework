@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "jab", "revision": 0, "definition": {"root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "jab", "amount": 1}}, "follow_ups": {"combo": {"action": "hook", "slot": "left", "closes_ms": 1000}}}}, "expect": "ok"},
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "kick", "revision": 0, "definition": {"root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "kick", "amount": 1}}, "follow_ups": {"combo": {"action": "sweep", "slot": "right", "closes_ms": 1000}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "hook", "revision": 0, "definition": {"input": {"follow_only": true}, "root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "hook", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "sweep", "revision": 0, "definition": {"input": {"follow_only": true}, "root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "sweep", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "jab", "activation": "a", "immediate": true, "input_slot": "left", "input_generation": 1, "sequence": 1}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "kick", "activation": "b", "immediate": true, "input_slot": "right", "input_generation": 1, "sequence": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_view"}, "expect": "ok", "out": {"windows": {"jab|combo": {"window": "combo", "action": "hook"}, "kick|combo": {"window": "combo", "action": "sweep"}}}},
+    {"at": 200, "plan": {"do": "dynamic_start", "action": "hook", "activation": "c", "immediate": true, "input_slot": "left", "input_generation": 1, "sequence": 2, "follow": "combo"}, "expect": "ok"},
+    {"at": 300, "plan": {"do": "dynamic_start", "action": "sweep", "activation": "d", "immediate": true, "input_slot": "right", "input_generation": 1, "sequence": 2}, "expect": "ok", "out": {"outcome": "followed"}}
+  ]
+}

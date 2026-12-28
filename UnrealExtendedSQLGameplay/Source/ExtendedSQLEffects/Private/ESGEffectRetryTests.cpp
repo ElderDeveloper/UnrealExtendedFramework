@@ -1,8 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGEffectAlarm.h"
+#include "ESGEffectTestTools.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "ESGSQLFixture.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGEffectChildRetrySQL,TEXT("UnrealExtendedSQLGameplay.Effects.ChildRetrySQL"),
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -41,12 +40,9 @@ bool FESGEffectChildRetrySQL::RunTest(const FString&)
 	if (!T.Reopen()) return false;
 	auto Alarm=FESGEffectAlarm::Start(T.Db.ToSharedRef(),TEXT("test_world"),TEXT("scheduler"));
 	if (!Alarm) return false;
-	T.Drain();
-	if (!TestEqual(TEXT("Only the queued child is due"),Alarm->NextDue(),int64(700))) return false;
+	if (!Tests::Effects::DueAt(T,TEXT("Only the queued child is due"),*Alarm,700)) return false;
 	if (!T.Db->SetWorldTimeUs(700000)) return false;
-	T.Db->Update();
-	T.Drain();
-	TestEqual(TEXT("Exhaustion disarms that deadline"),Alarm->NextDue(),int64(-1));
+	Tests::Effects::DueAt(T,TEXT("Exhaustion disarms that deadline"),*Alarm,-1);
 	Alarm->Stop();
 	const auto Spent=Parse(T.Send(TEXT("spent"),Status,700).Output);
 	TestTrue(TEXT("Four attempts, diagnostic retained"),Int(*Spent,TEXT("attempts"))==4 &&

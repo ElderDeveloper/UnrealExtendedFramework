@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "e", "timeout": 50, "late": "slow", "owner": "desk_1"}, "e": {"type": "end", "outcome": "sold"}, "slow": {"type": "end", "outcome": "too_slow"}}}, "expect": "ok", "out": {"phase": "service", "ends_at": 50, "owner": "desk_1"}},
+    {"as": "host", "plan": {"do": "dialogue_resume", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "receipt": "r1"}, "expect": "invalid_service", "at": 10},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 50},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "too_slow"}},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "e", "timeout": 50, "external": true}, "e": {"type": "end", "outcome": "sold"}}}, "expect": "ok", "at": 100},
+    {"as": "host", "plan": {"do": "dialogue_dispatch", "session": "t", "step": 2, "service_revision": 1, "service": "shop", "operation": "ticket", "dispatch": "d1"}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 900},
+    {"plan": {"do": "dialogue_view", "session": "t"}, "expect": "ok", "out": {"phase": "reconciling"}}
+  ]
+}

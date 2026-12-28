@@ -28,10 +28,15 @@ bool FESGRebuildTrack::RunTest(const FString&)
 	DB.Send(TEXT("downgrade"),*Plan.Replace(TEXT("\"catalog_version\":2"),TEXT("\"catalog_version\":1")),1,TEXT("invalid_catalog_version"));
 	if (!DB.Reopen()) return false;
 	const auto Upgraded = DB.Send(TEXT("apply"),*Plan,2);
-	TestTrue(TEXT("only catalog change"),Upgraded.Events.Num()==1 && Int(*Parse(Upgraded.Output),TEXT("catalog_version"))==2);
+	// Three talents got other names, which filters elsewhere follow. Nobody won, lost or paid anything.
+	TArray<FString> Told;
+	for (const auto& V : Upgraded.Events) Told.Add(Str(*V->AsObject(),TEXT("event")));
+	Told.Sort();
+	TestEqual(TEXT("only catalog change"),FString::Join(Told,TEXT(" ")) + TEXT(" ") + LexToString(Int(*Parse(Upgraded.Output),TEXT("catalog_version"))),
+		FString(TEXT("content_renamed content_renamed content_renamed track_migrated 2")));
 	if (!DB.Reopen()) return false;
 	TestTrue(TEXT("recover lost upgrade"),DB.Send(TEXT("apply"),*Plan,3).bReplay);
-	DB.Send(TEXT("old"),TEXT(R"({"do":"progression_rank","track":"craft","node":"pot"})"),3,TEXT("unknown_rank"));
+	DB.Send(TEXT("old"),TEXT(R"({"do":"progression_rank","track":"craft","node":"pot"})"),3); // A saved plan may still say pot.
 	DB.Send(TEXT("finish"),TEXT(R"({"do":"progression_complete","track":"craft","source":"study","revision":3})"),20);
 	DB.Send(TEXT("support"),TEXT(R"({"do":"progression_reset","track":"craft","revision":4,"remove":["ore"],"net":10})"),21,TEXT("stranded_rank"));
 	DB.Send(TEXT("refund"),TEXT(R"({"do":"progression_reset","track":"craft","revision":4,"remove":["ore"],"cascade":true,"net":22})"),21);

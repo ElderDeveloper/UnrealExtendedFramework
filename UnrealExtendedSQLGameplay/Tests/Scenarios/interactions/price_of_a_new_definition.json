@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_define", "definition": "stall", "revision": 0, "state": "ready", "verbs": {"buy": {"state": "ready", "parallel": true, "args": ["price"], "actions": [{"do": "rule_change", "key": "gold", "amount": "@-use.value.price"}]}}, "values": {"price": 5}, "types": {"price": "integer"}, "public": ["price"], "offer_ttl": 1000}, {"do": "interaction_register", "object": "s1", "definition": "stall"}, {"do": "rule_fact", "key": "gold", "value": 100}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "s1"}, "expect": "ok", "out": {"revision": 1, "tap": {"args": {"price": 5}, "offer": "offer_3e8_f1ba368a506e8e53"}}},
+    {"at": 10, "as": "host", "plan": {"do": "interaction_define", "definition": "stall", "revision": 1, "state": "ready", "verbs": {"buy": {"state": "ready", "parallel": true, "args": ["price"], "actions": [{"do": "rule_change", "key": "gold", "amount": "@-use.value.price"}]}}, "values": {"price": 50}, "types": {"price": "integer"}, "public": ["price"], "offer_ttl": 1000}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "s1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap_offer": "offer_3e8_f1ba368a506e8e53", "tap": "buy"}, "expect": "stale_offer"},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 100}}
+  ]
+}

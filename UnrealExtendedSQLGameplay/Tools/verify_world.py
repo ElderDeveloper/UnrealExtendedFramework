@@ -50,7 +50,7 @@ def competition(case, rows):
     require(count["scenario_settled"] == 1, f"{label} settlement count")
     if case["kind"] == "survey":
         start = outcomes["assign"]["branches"]
-        end = outcomes["resolve"]["forks"]["qualifiers"]["branches"]
+        end = outcomes["review"]["forks"]["qualifiers"]["branches"]
         require(len(start) == len(end) == len(case["bindings"]) == 13, "Survey coverage")
         require(len({v["site"] for v in start.values()}) == len(start), "Survey shared site")
         require(count["phase_resolved"] == count["checkpoint_resumed"] == 1, "Survey duplicate reward")

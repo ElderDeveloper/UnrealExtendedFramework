@@ -1,0 +1,13 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "rule_calendar", "clock": "town", "to": 7}, {"do": "item_define", "item": "bread", "max_stack": 9, "lasts": 100}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "bread", "to": "bag", "stack": "b"}]}, "expect": "ok"},
+  {"out": {"expires": 100}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "bread", "lasts": 3, "clock": "town"}]}, "expect": "ok", "at": 50},
+  {"out": {"expires": 10, "clock": "town"}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok", "at": 50},
+  {"no_peek": true, "out": {"count": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 200},
+  {"plan": {"do": "item_migrate", "revision": 1, "updates": [{"item": "bread", "lasts": 40, "clear": ["clock"]}]}, "expect": "ok", "at": 200},
+  {"out": {"expires": 240}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok", "at": 200},
+  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 240},
+  {"plan": {"do": "item_inspect", "stack": "b"}, "expect": "missing", "at": 240}
+ ]
+}

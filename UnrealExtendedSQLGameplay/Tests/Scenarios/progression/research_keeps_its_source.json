@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true},"b":{"entry":true}}},{"do":"progression_research","track":"t","revision":0,"node":"a","source":"s","cost":100,"duration":10}]},"expect":"ok","out":{"due":10}},
+  {"at":5,"plan":{"do":"progression_grant","track":"t","revision":1,"node":"b","source":"s"},"expect":"invalid_source"},
+  {"plan":{"do":"progression_research","track":"t","revision":1,"node":"b","source":"s","duration":5},"expect":"invalid_research"},
+  {"at":10,"plan":{"do":"progression_cancel","track":"t","revision":1,"source":"s"},"expect":"research_unavailable"},
+  {"plan":{"do":"progression_complete","track":"t","revision":1,"source":"s"},"expect":"ok","out":{"outcome":"granted"}},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_count","event":"research_finished","filter":{"subject":"s"},"is":1},"expect":"true"},
+  {"plan":{"do":"progression_complete","track":"t","revision":2,"source":"s"},"expect":"research_unavailable"}
+]}

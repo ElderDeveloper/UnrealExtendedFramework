@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "ask_all", "revision": 0, "definition": {"targets": true, "root": {"id": "w", "type": "wait", "params": {"slot": "vote", "result": "points"}, "children": [{"id": "p", "type": "action", "params": {"do": "rule_change", "key": "points", "owner": "$target", "amount": "$read:points"}}]}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "ask_all", "activation": "a", "immediate": true, "candidates": {"ann": 1, "bob": 2}}, "expect": "ok", "out": {"waiting": true}},
+    {"plan": {"do": "dynamic_resume", "activation": "a", "slot": "vote", "answer": 4, "candidates": {"ann": 1, "bob": 2}}, "expect": "ambiguous_slot"},
+    {"plan": {"do": "dynamic_pending"}, "expect": "ok", "out": {"activations": {"a": {"branches": {"1": {"slot": "vote", "target": "ann", "target_generation": 1}, "2": {"slot": "vote", "target": "bob", "target_generation": 2}}}}}},
+    {"plan": {"do": "dynamic_resume", "activation": "a", "slot": "vote", "generation": 2, "answer": 4}, "expect": "stale_callback"},
+    {"plan": {"do": "dynamic_resume", "activation": "a", "slot": "vote", "generation": 2, "answer": 4, "candidates": {"bob": 3}}, "expect": "stale_callback"},
+    {"plan": {"do": "dynamic_resume", "activation": "a", "slot": "vote", "generation": 2, "answer": 4, "candidates": {"bob": 2}}, "expect": "ok", "out": {"phase": "active"}},
+    {"ask": {"ask": "rule_read", "key": "points", "is": 4, "owner": "bob"}, "expect": "true"},
+    {"plan": {"do": "dynamic_resume", "activation": "a", "slot": "vote", "answer": 1, "candidates": {"ann": 1}}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "points", "is": 1, "owner": "ann"}, "expect": "true"}
+  ]
+}

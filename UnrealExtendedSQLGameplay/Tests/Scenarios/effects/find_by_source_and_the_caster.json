@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"hp":{"kind":"pool","amount":10}}},{"do":"attribute_add","owner":"wolf","attributes":{"hp":{"kind":"pool","amount":10}}},{"do":"effect_define","effect":"mark","seconds":9}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"ada","effect":"mark","origin":"ada","source":"ada"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"wolf","effect":"mark","origin":"ada","source":"ada"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_find","source":"ada"},"expect":"ok","out":{"count":2}},
+  {"at":0,"plan":{"do":"effect_find","query":{"origins":["ada"]}},"expect":"ok","out":{"count":2}}
+]}

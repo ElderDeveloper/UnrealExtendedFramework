@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"alice","attributes":{"level":{"amount":4}}},{"do":"attribute_add","owner":"pet","attributes":{"cap":{"formula":{"of":"master","attribute":"level","times":10}},"hp":{"kind":"pool","cap_id":"cap","when_cap_changes":"keep_share"}},"links":{"master":"alice"}}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"hp","is":40},"expect":"true"},
+  {"plan":{"do":"attribute_change","owner":"alice","attribute":"level","amount":1},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"hp","is":50},"expect":"true"},
+  {"plan":{"do":"attribute_change","owner":"pet","attribute":"hp","amount":-25},"expect":"ok"},
+  {"plan":{"do":"attribute_remove","owner":"alice"},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"cap","is":50},"expect":"unknown"},
+  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"hp","is":25},"expect":"true"},
+  {"plan":{"do":[{"do":"attribute_add","owner":"bob","attributes":{"level":{"amount":2}}},{"do":"attribute_owner_set","owner":"pet","links":{"master":"bob"}}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"hp","is":10},"expect":"true"},
+  {"plan":{"do":[{"do":"attribute_add","owner":"x","attributes":{"v":{"formula":{"of":"y","attribute":"v"}}}},{"do":"attribute_add","owner":"z","attributes":{"v":{"formula":{"of":"y","attribute":"v"}}},"links":{"y":"x"}}]},"expect":"ok"},
+  {"plan":{"do":"attribute_owner_set","owner":"x","links":{"y":"z"}},"expect":"bad_dependency"}
+]}

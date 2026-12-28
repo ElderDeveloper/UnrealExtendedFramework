@@ -1,0 +1,19 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_container_add", "container": "store", "owner": "keeper", "slots": 2, "shared": true}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 4}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_register", "object": "chest", "state": "empty", "verbs": {"fill": {"state": "empty", "next": "full", "restock": true, "actions": [{"do": "item_give", "item": "ore", "count": 2, "to": "bag", "stack": "@use.lot_{cycle}"}, {"do": "rule_change", "key": "@use.uses_{verb}", "amount": 1}]}, "open": {"state": "full", "next": "empty", "inputs": {"count": {"type": "integer", "min": 1, "max": 2}}, "actions": [{"do": "rule_change", "key": "opened", "amount": 1, "as": "first"}, {"do": "rule_change", "key": "copy", "amount": "@use.first.value"}, {"do": "rule_change", "key": "last", "amount": "@use.last.value"}, {"do": "item_take", "item": "ore", "count": "@use.args.count", "from": "bag"}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "f1", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fill"}, "expect": "ok", "out": {"cycle": 2}},
+    {"plan": {"do": "interaction_input", "activation": "o1", "edge": "press", "object": "chest", "generation": 1, "revision": 2, "binding": 1, "verified": true, "args": {"count": 3}, "tap": "open"}, "expect": "invalid_input"},
+    {"plan": {"do": "interaction_input", "activation": "o1", "edge": "press", "object": "chest", "generation": 1, "revision": 2, "binding": 1, "verified": true, "args": {"count": 1}, "tap": "open"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "opened"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "copy"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "last"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "uses_fill"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "interaction_register", "object": "bad", "state": "ready", "verbs": {"use": {"state": "ready", "actions": [{"do": "no_such_thing"}]}}}, "expect": "missing_handler_no_such_thing"},
+    {"plan": {"do": "interaction_register", "object": "bad", "state": "ready", "verbs": {"use": {"state": "ready", "actions": [{"do": "rule_change", "key": "a", "amont": 1}]}}}, "expect": "unknown_argument_amont"},
+    {"plan": {"do": "interaction_register", "object": "bad", "state": "ready", "verbs": {"use": {"state": "ready", "cooldwon": 5}}}, "expect": "unknown_argument_cooldwon"},
+    {"plan": {"do": "interaction_register", "object": "odd", "state": "ready", "verbs": {"use": {"state": "ready", "_note": "a note of the author", "actions": [{"do": "rule_change", "key": "a", "amount": 1}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_register", "object": "bad", "state": "ready", "verbs": {"use": {"state": "ready", "actions": [{"do": "rule_change", "key": "a", "amount": 1, "owner": "@use.nobody"}]}}}, "expect": "unknown_term_nobody"}
+  ]
+}

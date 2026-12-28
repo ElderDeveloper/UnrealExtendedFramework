@@ -6,7 +6,7 @@ public class ExtendedSQLDialogue : ModuleRules
 	public ExtendedSQLDialogue(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PrivateDependencyModuleNames.Add("ExtendedSQL");
+		PrivateDependencyModuleNames.AddRange(new[] { "ExtendedFoundation", "ExtendedSQL" });
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Json", "ExtendedSQLRules" });
 	}
 }

@@ -1,0 +1,10 @@
+{
+  "about": "A name that starts with an underline is a note of the author and ignored.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_define", "name": "custom_bounty", "version": 1, "params": {"coins": "int"}, "actions": [{"do": "rule_change", "key": "gold", "amount": "$coins"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"when": {"chance": 1, "_why": "always"}, "do": [{"do": "rule_change", "key": "luck", "amount": 1, "owner": "box"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "custom_bounty", "version": 1, "coins": 3, "_why": "a gift"}, "expect": "ok"},
+    {"at": 1, "plan": {"do": [{"do": "rule_emit", "event": "knock", "_why": "for the author"}]}},
+    {"ask": {"ask": "rule_count", "event": "knock", "filter": {"_why": "for the author"}, "is": 0}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "world", "holder": "world", "rewards": [{"reward_id": "treasure", "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": 50}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "world"}, "expect": "ok", "out": {"value": 50}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"owed": 0}}
+  ]
+}

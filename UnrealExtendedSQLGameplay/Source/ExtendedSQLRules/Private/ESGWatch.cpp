@@ -4,6 +4,7 @@
 
 #include "Engine/World.h"
 #include "ESGContext.h"
+#include "ESGExtensions.h"
 #include "ESGStorage.h"
 
 UESGWatch* UESGWatch::WatchRule(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
@@ -72,7 +73,7 @@ bool UESGWatch::SetGameplayVisibility(const TArray<FString>& ApprovedQuestions)
 				break;
 			}
 			Remaining -= Question.Len();
-			Parsed.Add(ESG::Json(*Value));
+			Parsed.Add(ESG::Json(*ESG::NameIssuerIn(Value.ToSharedRef(),IssuerId)));
 		}
 	}
 	Grants.Reset();
@@ -90,6 +91,8 @@ void UESGWatch::ExecuteAction()
 		FailInvalidArgument(TEXT("A host, valid scope and issuer, and one rule condition are required."));
 		return;
 	}
+	// The first read takes only the facts that the condition names.
+	Predicate = ESG::NameIssuerIn(Predicate.ToSharedRef(),IssuerId);
 	StartScopeWatch();
 }
 
@@ -141,7 +144,29 @@ void UESGWatch::PollClock()
 
 FESQLStatement UESGWatch::Snapshot() const
 {
-	return ESG::Storage::WatchQuery(ScopeId,IssuerId,*Predicate);
+	bool bPartial = false;
+	FESQLStatement Query = ESG::Storage::WatchQuery(ScopeId,IssuerId,*Predicate,&bPartial);
+	if (bReadRows && !bPartial) Query.Sql = ESG::Storage::SnapshotSql(false);
+	return Query;
+}
+
+struct UESGWatch::FRead
+{
+	ESG::Storage::FRecall Known;
+	ESG::Storage::FScopePtr Scope, Kept;
+};
+
+TFunction<void(const FESQLResult&)> UESGWatch::Projector()
+{
+	bool bPartial = false;
+	ESG::Storage::WatchQuery(ScopeId,IssuerId,*Predicate,&bPartial);
+	Loaded = MakeShared<FRead>();
+	if (const auto Session = OwnerSession.Pin(); Session && !bPartial && !bReadRows) Loaded->Known = ESG::Storage::Recall(*Session,ScopeId);
+	return [Out=Loaded](const FESQLResult& Rows)
+	{
+		Out->Scope = ESG::Storage::DecodeScope(Rows);
+		if (Out->Scope) Out->Kept = Out->Known.At(Out->Scope->Revision);
+	};
 }
 
 void UESGScopeWatch::InvalidateSnapshot()
@@ -162,10 +187,12 @@ void UESGScopeWatch::Refresh()
 	// Read revision, time and the required dependencies in one SQLite snapshot.
 	bInvalidated = false;
 	FESQLStatement Query = Snapshot();
-	Ticket = Session->Read(MoveTemp(Query), [Weak = TWeakObjectPtr<UESGScopeWatch>(this)](FESQLResult Result)
+	auto Answer = [Weak = TWeakObjectPtr<UESGScopeWatch>(this)](FESQLResult Result)
 	{
 		if (auto* Node = Weak.Get(); Node && Node->IsActive()) Node->Receive(MoveTemp(Result));
-	});
+	};
+	if (auto Work = Projector()) Ticket = Session->ReadProjected(MoveTemp(Query), MoveTemp(Work), MoveTemp(Answer));
+	else Ticket = Session->Read(MoveTemp(Query), MoveTemp(Answer));
 }
 
 void UESGScopeWatch::Receive(FESQLResult Data)
@@ -190,27 +217,51 @@ void UESGScopeWatch::Receive(FESQLResult Data)
 		FailAction(Data.ToEFResult());
 		return;
 	}
-	if (bInvalidated || Data.Revision < RequiredRevision) return Refresh();
+	// In a scope that changes with every update no read ever comes in time. After a few tries an answer counts for the
+	// revision that it was read at, and the next read follows at once.
+	const bool bLate = Data.Revision < RequiredRevision;
+	if (bInvalidated || (bLate && (!AcceptsLate() || ++Overtaken <= 3))) return Refresh();
+	Overtaken = 0;
 	Publish(Data);
+	if (bLate && IsActive() && !Ticket) Refresh();
 }
 
 void UESGWatch::Publish(const FESQLResult& Data)
 {
 	const auto Session = OwnerSession.Pin();
-	FESGContext Context;
-	Context.Issuer = IssuerId;
-	Context.Scope = ScopeId;
-	ESG::Storage::FImage Image;
-	if (!Image.DecodeRows(Data))
+	const auto Read = MoveTemp(Loaded);
+	Loaded.Reset();
+	ESG::Storage::FScopePtr Image = Read ? Read->Scope : nullptr;
+	if (!Image)
 	{
 		CancelWork();
 		FailInvalidArgument(TEXT("Incompatible gameplay state."));
 		return;
 	}
-	Context.Root = Image.Root;
+	bool bPartial = false;
+	ESG::Storage::WatchQuery(ScopeId,IssuerId,*Predicate,&bPartial);
+	if (!bPartial && !bReadRows && Image->Revision)
+	{
+		// The read confirmed the committed revision. Its rows are usually still in memory.
+		if (Read->Kept)
+		{
+			ESG::Storage::Adopt(*Session,ScopeId,Read->Known,Read->Kept);
+			Image = Read->Kept;
+		}
+		else
+		{
+			bReadRows = true;
+			return Refresh();
+		}
+	}
+	bReadRows = false;
+	FESGContext Context;
+	Context.Issuer = IssuerId;
+	Context.Scope = ScopeId;
+	Context.Root = ESG::Share(*Image->Root);
 	Context.Authority = Session;
-	Context.Now = FMath::Max(Image.Clock,Session->GetWorldTimeUs()/1000);
-	const int64 Revision = Image.Revision;
+	Context.Now = FMath::Max(Image->Clock,Session->GetWorldTimeUs()/1000);
+	const int64 Revision = Image->Revision;
 	if (!IsActive() || (Revision <= DeliveredRevision && !bRefreshLive)) return;
 	bRefreshLive = false;
 	LastClock = Context.Now;

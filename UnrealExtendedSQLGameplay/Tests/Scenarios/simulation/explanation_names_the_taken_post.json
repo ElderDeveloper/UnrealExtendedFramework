@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "serve", "spec": {"post": "desk"}}, {"do": "simulation_define", "kind": "activity", "id": "sweep", "spec": {}}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_assign_duty", "agent": "bob", "duty": "serve", "duration": 100000}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_schedule", "agent": "ann", "duration": 1000, "shifts": [{"duty": "serve", "priority": 5}, {"duty": "sweep", "priority": 1}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "sweep"}},
+    {"plan": {"do": "simulation_explain", "agent": "ann"}, "expect": "ok", "out": {"choice": "sweep", "alternative": "serve", "reason": "post_taken"}}
+  ]
+}

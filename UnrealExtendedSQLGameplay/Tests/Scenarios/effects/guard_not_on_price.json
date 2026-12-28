@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"mana":{"kind":"pool","amount":10,"absorbed_by":"ward","maximum":10},"ward":{"kind":"pool","amount":5,"maximum":5},"top":{"amount":100},"hp":{"kind":"pool","amount":100,"cap_id":"top"}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"g","lifetime":"endless","alters":[{"attribute":"mana","times":0},{"attribute":"hp","times":0}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"a","use":"cast","costs":[{"attribute":"mana","amount":4}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"mana"},"expect":"ok","out":{"amount":6}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"ward"},"expect":"ok","out":{"amount":5}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"shrink","lifetime":"endless","while_active":[{"attribute":"top","amount":-40}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":60}}
+]}

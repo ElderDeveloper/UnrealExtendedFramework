@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["grab", "walk"], "decides": "vote"}, "grab": {"type": "option", "button": "grab", "next": "t"}, "walk": {"type": "option", "button": "walk", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gold", "amount": -5}], "next": "x"}, "x": {"type": "end", "outcome": "done"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cy", "membership": "c"}], "leaving": {"disconnected": "wait"}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "grab"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "grab"}, "expect": "ok"},
+    {"as": "cy", "plan": {"do": "dialogue_leave", "session": "s", "membership": "c", "cause": "disconnected"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "offer": 2}},
+    {"ask": {"ask": "dialogue_view", "session": "s", "field": "vote", "is": "x"}, "expect": "unknown"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 2, "edge": "grab"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 2, "edge": "grab"}, "expect": "insufficient"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 5, "owner": "alice"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 2, "edge": "grab"}, "expect": "ok", "out": {"outcome": "done"}}
+  ]
+}

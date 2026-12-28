@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "a", "event": "go"}, {"quest_step_id": "b", "needs": ["a"], "done_when": null}]}, "expect": "invalid_condition"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "a", "event": "go"}, {"quest_step_id": "b", "needs": ["a"], "done_when": {"ask": "no_such_question", "is": 1}}]}, "expect": "unknown_question"},
+    {"plan": {"do": "quest_start", "run": "m", "quest_id": "m", "steps": [{"quest_step_id": "a", "done_when": {"ask": "rule_read", "key": "k", "is": 1, "all": []}}]}, "expect": "invalid_condition"},
+    {"plan": {"do": "quest_start", "run": "l", "quest_id": "l", "steps": [{"quest_step_id": "a", "done_when": {"chance": 0.5}}]}, "expect": "invalid_condition"},
+    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "a", "event": "go"}, {"quest_step_id": "b", "needs": ["a"], "done_when": {"ask": "quest_status", "run": "c", "at_least": 1}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "c"}, "expect": "ok", "out": {"status": "active", "steps": {"a": {"status": "done"}, "b": {"status": "open", "unknown": "comparison_type"}}}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"unanswered": {"c/b": {"reason": "comparison_type"}}}},
+    {"plan": {"do": "quest_fail", "run": "c", "reason": "broken"}, "expect": "ok", "out": {"status": "failed", "reason": "broken"}}
+  ]
+}

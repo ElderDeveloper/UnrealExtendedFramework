@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["y", "n"], "decides": "vote"}, "y": {"type": "option", "button": "yes", "next": "x"}, "n": {"type": "option", "button": "no", "next": "x2"}, "x": {"type": "end", "outcome": "yes"}, "x2": {"type": "end", "outcome": "no"}}, "members": [{"player": "bo", "membership": "b"}], "speakers": {"npc": {"id": "n1", "generation": 1, "on_loss": "suspend"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "npc", "lost": true, "generation": 1}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "membership": "z", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "npc", "generation": 2}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"observer": true}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting"}}
+  ]
+}

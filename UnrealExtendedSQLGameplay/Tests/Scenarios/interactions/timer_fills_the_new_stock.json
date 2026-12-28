@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "crate", "state": "empty", "verbs": {"take": {"state": "full", "next": "empty", "actions": [{"do": "rule_change", "key": "@use.lot_{cycle}", "amount": -1, "owner": "crate"}]}}, "states": ["full", "empty"], "timers": {"empty": {"after": 100, "next": "full", "restock": true, "actions": [{"do": "rule_change", "key": "@use.lot_{cycle}", "amount": 1, "owner": "@use.object"}]}}}, "expect": "ok"},
+    {"at": 100, "as": "host", "plan": {"do": "interaction_recover", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "interaction_read", "object": "crate"}, "expect": "ok", "out": {"state": "full", "cycle": 2}},
+    {"plan": {"do": "rule_read", "key": "lot_2", "owner": "crate"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "crate", "generation": 1, "revision": 2, "binding": 1, "verified": true, "tap": "take"}, "expect": "ok", "out": {"cycle": 2}},
+    {"plan": {"do": "rule_read", "key": "lot_2", "owner": "crate"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 10}}}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "straw", "weight": 5}, {"do": "item_define", "item": "wreath", "lasts": 50, "turns_into": "straw", "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_define", "item": "fish", "lasts": 60}, {"do": "item_container_add", "container": "gear", "role": "equipment", "max_weight": 3, "owner": "alice"}, {"do": "item_give", "item": "wreath", "to": "gear", "stack": "w"}, {"do": "item_give", "item": "fish", "to": "gear", "stack": "f"}]}, "expect": "ok"},
+  {"plan": {"do": "item_expire", "stack": "w"}, "expect": "too_heavy", "at": 50},
+  {"no_peek": true, "out": {"count": 0, "deferred": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 50},
+  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok", "at": 50},
+  {"out": {"count": 2}, "plan": {"do": "item_due", "kind": "expiry"}, "expect": "ok", "at": 50},
+  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 60},
+  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "gear", "item": "fish"}, "expect": "ok", "at": 60},
+  {"plan": {"do": "item_container_set", "container": "gear", "max_weight": 9}, "expect": "ok", "at": 61},
+  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 61},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "gear", "item": "straw"}, "expect": "ok", "at": 61}
+ ]
+}

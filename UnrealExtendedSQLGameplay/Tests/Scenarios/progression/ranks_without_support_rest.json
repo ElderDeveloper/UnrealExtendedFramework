@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{"a":{"entry":true},"b":{"from":["a"]},"c":{"from":["b"]}},"when_stranded":"suspend"},{"do":"progression_grant","track":"t","revision":0,"source":"pass","node":"a"},{"do":"progression_buy","track":"t","revision":1,"path":["b","c"],"total":0,"expires":9000000000000}]},"expect":"ok"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"c","basis":"effective","is":1},"expect":"true"},
+  {"plan":{"do":"progression_revoke","track":"t","revision":2,"source":"pass"},"expect":"ok"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"c","basis":"owned","is":1},"expect":"true"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"c","basis":"effective","is":0},"expect":"true"},
+  {"ask":{"ask":"rule_count","event":"rank_changed","filter":{"subject":"c","cause":"revoked"},"is":1},"expect":"true"},
+  {"plan":{"do":"progression_buy","track":"t","revision":3,"path":["a"],"total":0,"expires":9000000000000},"expect":"ok"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"c","basis":"effective","is":1},"expect":"true"}
+]}

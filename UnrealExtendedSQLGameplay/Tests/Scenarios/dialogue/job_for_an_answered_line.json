@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "timeout": 100, "late": "late", "options": ["a"]}, "a": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "late": {"type": "end", "outcome": "late"}}}, {"do": "rule_schedule", "job": "t1", "line": "talk", "duration": 100, "actions": [{"do": "dialogue_timeout", "session": "s", "step": 2, "offer": 1}]}, {"do": "rule_schedule", "job": "bread", "line": "oven", "duration": 100, "actions": [{"do": "rule_change", "key": "bread", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok", "at": 50},
+    {"as": "host", "plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 100},
+    {"plan": {"do": "rule_read", "key": "bread"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

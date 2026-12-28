@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "toll", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "toll", "options": ["pay"]}, "pay": {"type": "option", "button": "pay", "next": "x", "price": {"payer": "@payeer", "key": "gold", "amount": 2}}, "x": {"type": "end"}}, "roles": ["payer"]}, "expect": "unknown_role_payeer"},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "by_role": {"smith": {"text": "ho"}}, "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true, "warnings": [{"node": "l", "field": "by_role", "reason": "unknown_role_smith"}]}},
+    {"as": "host", "plan": {"do": "dialogue_check", "roles": ["smith"], "nodes": {"start": {"type": "start", "next": "l", "role": "smth", "needs": ["guard"]}, "l": {"type": "line", "text": "hi", "by_role": {"smith": {"text": "ho"}}, "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "count": 2, "problems": [{"node": "start", "field": "role", "reason": "unknown_role_smth"}, {"node": "start", "field": "needs", "reason": "unknown_role_guard"}]}}
+  ]
+}

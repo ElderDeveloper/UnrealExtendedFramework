@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "shot", "revision": 0, "definition": {"root": {"id": "core", "type": "action", "params": {"do": "rule_change", "key": "x", "amount": 1}}, "modifiers": {"a_fire": {"ops": [{"op": "child", "key": "f", "target": {"id": "core"}, "node": {"id": "burn", "type": "action", "params": {"do": "rule_change", "key": "burn", "amount": 1}}}]}, "b_hotter": {"ops": [{"op": "stat", "match": "exact", "target": {"id": "burn"}, "value": 4}]}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_set_source", "source": "r", "revision": 0, "grants": {"b_hotter": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "shot", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 0}, "expect": "true"},
+    {"plan": {"do": "dynamic_preview", "action": "shot"}, "expect": "ok", "out": {"notes": [{"code": "missed", "modifier": "b_hotter"}], "provenance": {"b_hotter": {"matches": 0}}}},
+    {"plan": {"do": "dynamic_modifiers", "action": "shot"}, "expect": "ok", "out": {"modifiers": {"b_hotter": {"now": "no_match"}}}},
+    {"plan": {"do": "dynamic_set_source", "source": "q", "revision": 0, "grants": {"a_fire": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "shot", "activation": "b", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 5}, "expect": "true"},
+    {"plan": {"do": "dynamic_define", "action": "both", "revision": 0, "definition": {"root": {"id": "s", "type": "sequence", "children": [{"id": "t", "type": "action", "params": {"do": "rule_change", "key": "x", "amount": 1}, "tags": ["tool"]}, {"id": "u", "type": "action", "params": {"do": "rule_change", "key": "x", "amount": 1}, "tags": ["tool"]}]}, "modifiers": {"m": {"ops": [{"op": "stat", "match": "exact", "target": {"tag": "tool"}, "value": 1}]}}}}, "expect": "invalid_stat"}
+  ]
+}

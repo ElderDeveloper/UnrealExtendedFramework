@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "cleanup": [{"do": "rule_change", "key": "cleaned", "amount": 1}, {"do": "rule_change", "key": "room", "amount": -1}], "income": [{"do": "rule_change", "key": "money", "amount": 5}], "rollover": [{"do": "rule_change", "key": "day", "amount": 1}], "home": "town"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_fork", "run": "run", "fork": "open", "branches": {"a": 1}, "on_failure": [{"do": "rule_change", "key": "missed", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "actions": [{"do": "rule_change", "key": "extra", "amount": 1}]}, "expect": "insufficient"},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"state": "active"}},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "actions": [{"do": "rule_change", "key": "extra", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "cleaned"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "money"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_read", "key": "extra"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "day"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "missed"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "open", "branch": "a", "cause": 1, "success": true, "attempt": 1}, "expect": "stale_phase"},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"state": "closed", "success": true}}
+  ]
+}

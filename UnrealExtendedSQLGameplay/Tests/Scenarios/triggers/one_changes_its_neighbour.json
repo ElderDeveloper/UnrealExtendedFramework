@@ -1,0 +1,13 @@
+{
+  "about": "a gives b another plan. Both wait for the same event. b is served once with its new plan.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_trigger", "trigger": "a_one", "event": "knock", "revision": 0, "actions": [{"do": "rule_change", "key": "a", "amount": 1, "owner": "box"}, {"do": "rule_trigger", "trigger": "b_two", "event": "knock", "revision": 1, "actions": [{"do": "rule_change", "key": "b", "amount": 5, "owner": "box"}], "holder": "scope", "repeat": "always"}], "holder": "scope"}, {"do": "rule_trigger", "trigger": "b_two", "event": "knock", "revision": 0, "actions": [{"do": "rule_change", "key": "b", "amount": 1, "owner": "box"}], "holder": "scope", "repeat": "always"}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "plan": {"do": [{"do": "rule_emit", "event": "knock"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "b", "is": 5}, "expect": "true"},
+    {"as": "ada", "at": 2, "plan": {"do": [{"do": "rule_emit", "event": "knock"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "b", "is": 10}, "expect": "true"}
+  ]
+}

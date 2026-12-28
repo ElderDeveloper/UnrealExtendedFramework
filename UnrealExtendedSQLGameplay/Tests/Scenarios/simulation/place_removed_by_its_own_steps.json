@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "gate", "capacity": 2, "unclaim": [{"do": "simulation_resource", "resource": "gate", "remove": true}]}, {"do": "simulation_ticket", "ticket": "a", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "b", "holder": "bob", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "c", "holder": "cat", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}, {"do": "simulation_resource", "resource": "gate", "capacity": 0}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"place": 0, "ticket": 0}}},
+    {"at": 5000, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 6000, "plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1}, "expect": "ok", "out": {"generation": 3}}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "g", "revision": 0, "definition": {"root": {"id": "g", "type": "group", "params": {"mode": "atomic"}, "children": [{"id": "cool", "type": "wait", "params": {"ms": 10}}, {"id": "b", "type": "action", "params": {"do": "rule_change", "key": "b", "amount": 1}}, {"id": "d", "type": "action", "params": {"do": "rule_change", "key": "done", "amount": 1}, "on": "done"}, {"id": "t", "type": "action", "params": {"do": "rule_change", "key": "late", "amount": 1}, "on": "timeout"}]}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "g", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "b", "is": 0}, "expect": "true"},
+    {"as": "alarm", "at": 10, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "done", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "b", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "late", "is": 0}, "expect": "true"}
+  ]
+}

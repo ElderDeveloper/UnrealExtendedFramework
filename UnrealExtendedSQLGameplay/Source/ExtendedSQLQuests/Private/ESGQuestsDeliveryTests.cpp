@@ -21,12 +21,14 @@ bool FESGQuestsAutomaticReceiptTest::RunTest(const FString&)
 	const TCHAR* Crate = TEXT(R"({"do":"quest_claim","run":"mail","reward_id":"crate"})");
 	DB.Send(TEXT("manual"), Badge, 1);
 	if (!DB.Reopen()) return false;
-	DB.Send(TEXT("jobs"), TEXT(R"({"do":"rule_wake","limit":2})"), 10);
+	DB.Send(TEXT("early"), TEXT(R"({"do":"quest_settle"})"), 9);
+	TestFalse(TEXT("Nothing is tried before its time"), Parse(DB.Send(TEXT("peek"), TEXT(R"({"do":"quest_rewards","run":"mail"})"), 9).Output)->HasField(TEXT("blocked")));
+	DB.Send(TEXT("jobs"), TEXT(R"({"do":"quest_settle"})"), 10);
 	const TCHAR* Read = TEXT(R"({"do":"quest_rewards","run":"mail"})");
 	auto Due = Parse(DB.Send(TEXT("rewards"), Read, 10).Output);
 	TestEqual(TEXT("Blocked entitlement retained"), Int(*Due, TEXT("count")), int64(1));
 	TestTrue(TEXT("Known blockage"), Bool(Ensure(*Due, TEXT("blocked")), TEXT("crate")));
-	TestEqual(TEXT("Manual paid before job"), Str(Ensure(*Due, TEXT("receipts")), TEXT("badge")), FString(TEXT("manual")));
+	TestEqual(TEXT("Paid by hand before the automatic delivery"), Str(Ensure(*Due, TEXT("receipts")), TEXT("badge")), FString(TEXT("manual")));
 	DB.Send(TEXT("blocked"), Crate, 10, TEXT("delivery_blocked"));
 	DB.Send(TEXT("room"), TEXT(R"({"do":"rule_fact","key":"space","value":1})"), 11);
 	DB.Send(TEXT("deliver"), Crate, 11);
@@ -61,7 +63,7 @@ bool FESGQuestsChosenGrantTest::RunTest(const FString&)
 	DB.Send(TEXT("choose"), Choose, 0, TEXT(""), TEXT("bo"));
 	if (!DB.Reopen()) return false;
 	DB.Send(TEXT("substitute"), TEXT(R"({"do":"quest_choose_reward","run":"shared","reward_id":"treasure","choice":"silver","revision":3})"), 0, TEXT("choice_unavailable"), TEXT("bo"));
-	DB.Send(TEXT("auto"), TEXT(R"({"do":"rule_wake","limit":1})"), 1);
+	DB.Send(TEXT("auto"), TEXT(R"({"do":"quest_settle"})"), 1);
 	DB.Send(TEXT("racer"), TEXT(R"({"do":"quest_claim","run":"shared","reward_id":"treasure"})"), 1, TEXT("claim_unavailable"), TEXT("bo"));
 	const auto Gold = DB.Send(TEXT("gold"), TEXT(R"({"do":"rule_read","owner":"guild","key":"gold"})"), 1);
 	TestEqual(TEXT("Chosen grant delivered automatically to guild"), Int(*Parse(Gold.Output), TEXT("value")), int64(3));

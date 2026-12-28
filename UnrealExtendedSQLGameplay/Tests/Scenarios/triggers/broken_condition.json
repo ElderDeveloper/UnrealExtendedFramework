@@ -1,0 +1,14 @@
+{
+  "about": "A condition that cannot be answered any more says so once. The event waits until somebody repairs it.",
+  "steps": [
+    {"plan": {"do": "rule_trigger", "trigger": "merry", "event": "knock", "revision": 0, "count_when": {"ask": "rule_read", "key": "gold", "at_least": {"ask": "rule_read", "key": "low"}, "at_most": {"ask": "rule_read", "key": "high"}}, "actions": [{"do": "rule_change", "key": "seen", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_fact", "key": "low", "value": 5}, {"do": "rule_fact", "key": "high", "value": 3}, {"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok", "events": ["trigger_waiting"]},
+    {"as": "alarm", "at": 5000, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok", "events": []},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "seen", "is": 0}, "expect": "true"},
+    {"at": 5000, "plan": {"do": "rule_trigger", "trigger": "merry", "event": "knock", "revision": 1, "actions": [{"do": "rule_change", "key": "seen", "amount": 1}]}, "expect": "ok"},
+    {"as": "ada", "at": 5001, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 5001, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "seen", "is": 1}, "expect": "true"}
+  ]
+}

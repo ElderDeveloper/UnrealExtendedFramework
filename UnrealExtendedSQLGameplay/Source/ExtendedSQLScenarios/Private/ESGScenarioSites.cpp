@@ -61,7 +61,7 @@ struct FSearch
 };
 }
 
-bool PlanSites(FContext& C,FRow& Run,FRow& Fork,const FRow& A)
+bool PlanSites(FContext& C,const FString& Run,const FString& ForkId,FRow& Fork,const FRow& A)
 {
 	const auto* Catalog = Obj(A,TEXT("sites"));
 	const auto* Required = Obj(A,TEXT("needs"));
@@ -81,10 +81,11 @@ bool PlanSites(FContext& C,FRow& Run,FRow& Fork,const FRow& A)
 	Search.Keys = SortedKeys(*Required);
 	// Open forks own their claims until the entire join resolves. Rebuilding
 	// occupancy from their rows makes checkpoint rollback restore the same claims.
-	for (const auto& Pair : Ensure(Run,TEXT("forks")).Values)
+	for (const auto& Key : Run.IsEmpty() ? TArray<FString>() : PartsOf(*C.Root,Part::Forks,Run))
 	{
-		const auto& Other = *AsRow(Pair.Value);
-		if (&Other==&Fork || Str(Other,TEXT("state"))!=TEXT("open")) continue;
+		const auto Known = PartOf(*C.Root,Part::Forks,Run,Key);
+		const auto& Other = *Known;
+		if (Key==ForkId || Str(Other,TEXT("state"))!=TEXT("open")) continue;
 		for (const auto& Branch : Obj(Other,TEXT("branches"))->Values)
 		{
 			const auto& B = *AsRow(Branch.Value);
@@ -93,7 +94,7 @@ bool PlanSites(FContext& C,FRow& Run,FRow& Fork,const FRow& A)
 		}
 	}
 	auto& Branches = Ensure(Fork,TEXT("branches"));
-	const auto Seed = LexToString(Int(Ensure(Run,TEXT("definition")),TEXT("seed")))+TEXT("|")+Str(A,TEXT("fork"));
+	const auto Seed = Run.IsEmpty() ? ForkId : LexToString(Int(*FindRun(*C.Root,Run).Plan,TEXT("seed")))+TEXT("|")+ForkId;
 	for (const auto& Branch : Search.Keys)
 	{
 		const auto* Need = Obj(*Required,Branch);

@@ -117,8 +117,11 @@ bool FESGDialogueReconnectVoteTest::RunTest(const FString&)
 	if (!DB.Reopen()) return false;
 	DB.Send(TEXT("new_join"), Join, 0, TEXT("not_member"), TEXT("bo"));
 	DB.Send(TEXT("removed"), TEXT(R"({"do":"dialogue_view","session":"group"})"), 0, TEXT("not_member"), TEXT("bo"));
+	// The talk goes on for the others. The ballot of the one who left does not count.
 	const auto Other = DB.Send(TEXT("remaining"), TEXT(R"({"do":"dialogue_view","session":"group"})"));
-	TestEqual(TEXT("Closed on revoked participant"), Str(*Parse(Other.Output), TEXT("outcome")), FString(TEXT("revoked")));
+	TestEqual(TEXT("Open for the others"), Str(*Parse(Other.Output), TEXT("phase")), FString(TEXT("waiting")));
+	const auto Last = DB.Send(TEXT("last"), TEXT(R"({"do":"dialogue_choose","session":"group","membership":"a","step":2,"offer":2,"edge":"no"})"));
+	TestEqual(TEXT("Remaining voter decides"), Str(*Parse(Last.Output), TEXT("outcome")), FString(TEXT("end")));
 	return true;
 }
 #endif

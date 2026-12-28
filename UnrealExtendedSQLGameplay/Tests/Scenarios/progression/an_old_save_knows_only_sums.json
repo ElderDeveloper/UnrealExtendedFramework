@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"cap":3,"price":10,"rank_step":1},"b":{"from":["a"],"price":7}},"metrics":{"xp":[{"at":10,"actions":[{"do":"rule_change","key":"tip","amount":1}]},{"at":50,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]},"collections":{"fish":{"seed":["carp"],"thresholds":[{"at":2,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_import","track":"t","revision":0,"transfer":"old_save","data":{"ranks":{"a":{"bought":[{"n":2,"paid":21}],"granted":{"quest_7":1}},"b":{"bought":[{"paid":7}]}},"meters":{"xp":{"current":40}},"knowledge":{"fish":{"entries":{"trout":{"sightings":4}}}}}},"expect":"ok","out":{"changed":true}},
+  {"plan":{"do":"progression_import","track":"t","revision":1,"transfer":"old_save","data":{}},"expect":"ok","out":{"changed":false}},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":3},"expect":"true"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"purchased","is":2},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"tip","is":0},"expect":"true"},
+  {"plan":{"do":"progression_claim","track":"t","revision":2,"metric":"xp","at":10},"expect":"no_claim"},
+  {"plan":{"do":"progression_add","track":"t","revision":2,"metric":"xp","amount":10,"occurrence":"o"},"expect":"ok","out":{"current":50,"pending":1}},
+  {"plan":{"do":"progression_preview_reset","track":"t","remove":[{"node":"a","count":1}]},"expect":"grouped_purchase"},
+  {"plan":{"do":"progression_preview_reset","track":"t","remove":["a","b"]},"expect":"ok","out":{"net":28}},
+  {"plan":{"do":"progression_import","track":"t","revision":3,"transfer":"again","data":{"ranks":{"a":{"bought":[{"paid":1}]}}}},"expect":"import_conflict"},
+  {"plan":{"do":"progression_import","track":"t","revision":3,"transfer":"bad","replace":true,"data":{"ranks":{"a":{"bought":[{"n":4,"paid":1}]}}}},"expect":"rank_over_cap"}
+]}

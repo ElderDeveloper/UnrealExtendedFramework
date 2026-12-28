@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"open": {"state": "ready", "part": "lid"}}, "kind": "placed", "parts": ["lid"]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "box", "generation": 1, "revision": 1, "binding": 1, "part": "lid", "part_binding": 0, "provider": "actor_1"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "box", "parts": ["cover"], "verbs": {"open": {"state": "ready", "part": "cover"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "box", "generation": 1, "revision": 1, "binding": 1, "part": "lid", "part_binding": 1}},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "box", "generation": 1, "revision": 1, "binding": 1, "part": "cover", "part_binding": 0, "provider": "actor_1"}, "expect": "ok"}
+  ]
+}

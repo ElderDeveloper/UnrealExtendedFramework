@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a1", "quest_id": "a1", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "alwys"}, "expect": "*"},
+    {"plan": {"do": "quest_start", "run": "a2", "quest_id": "a2", "steps": [{"quest_step_id": "x", "event": "go"}], "ends": "claimd"}, "expect": "*"},
+    {"plan": {"do": "quest_start", "run": "r1", "quest_id": "r1", "steps": [{"quest_step_id": "x", "event": "go", "duration": 5, "when_over": "don"}]}, "expect": "invalid_step"},
+    {"plan": {"do": "quest_start", "run": "r2", "quest_id": "r2", "steps": [{"quest_step_id": "x", "event": "go", "duration": 5, "when_over": true}]}, "expect": "invalid_step"},
+    {"plan": {"do": "quest_start", "run": "r3", "quest_id": "r3", "steps": [{"quest_step_id": "x", "event": "go", "duration": 5, "if_missed": "skp"}]}, "expect": "invalid_step"},
+    {"plan": {"do": "quest_start", "run": "r4", "quest_id": "r4", "steps": [{"quest_step_id": "x", "event": "go", "counts": "in_order", "sequence": ["a"], "if_wrong": 5}]}, "expect": "invalid_sequence"},
+    {"plan": {"do": "quest_start", "run": "r5", "quest_id": "r5", "steps": [{"quest_step_id": "x", "event": "go", "contributors": "members"}]}, "expect": "invalid_step"},
+    {"plan": {"do": "quest_start", "run": "r6", "quest_id": "r6", "steps": [{"quest_step_id": "x", "event": "go", "targets": 3}]}, "expect": "unknown_argument_targets"},
+    {"plan": {"do": "quest_start", "run": "a3", "quest_id": "a3", "steps": [{"quest_step_id": "x", "event": "go"}], "most_run": 1}, "expect": "unknown_argument_most_run"},
+    {"plan": {"do": "quest_start", "run": "a4", "quest_id": "a4", "steps": [{"quest_step_id": "x", "event": "go", "counts": "sum", "target": 3}]}, "expect": "invalid_step"},
+    {"plan": {"do": "quest_start", "run": "a5", "quest_id": "a5", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "g", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "alocation": "members"}]}, "expect": "unknown_argument_alocation"},
+    {"plan": {"do": "quest_start", "run": "a6", "quest_id": "a6", "steps": [{"quest_step_id": "a", "event": "x", "closes": ["b"]}, {"quest_step_id": "b", "event": "y", "closes": ["a"]}]}, "expect": "impossible_quest"},
+    {"plan": {"do": "quest_start", "run": "a7", "quest_id": "a7", "steps": [{"quest_step_id": "a", "event": "x", "closes": ["b"]}, {"quest_step_id": "b", "event": "y", "closes": ["a"]}, {"quest_step_id": "c", "event": "z", "needs": ["a", "b"], "needs_count": 1}], "needs_steps": 2}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "a8", "quest_id": "a8", "steps": [{"quest_step_id": "x", "event": "go", "data": {"icon": "ore"}, "_note": "for the author"}]}, "expect": "ok"}
+  ]
+}

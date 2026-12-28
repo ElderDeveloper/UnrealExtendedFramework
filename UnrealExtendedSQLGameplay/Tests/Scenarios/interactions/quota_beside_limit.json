@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "chest", "state": "ready", "verbs": {"loot": {"state": "ready", "parallel": true, "quota": 1, "limits": [{"cooldown": 100}], "actions": [{"do": "rule_change", "key": "gold", "amount": 100}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "loot"}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "loot"}, "expect": "*"},
+    {"at": 200, "plan": {"do": "interaction_input", "activation": "c", "edge": "press", "object": "chest", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "loot"}, "expect": "*"},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 100}}
+  ]
+}

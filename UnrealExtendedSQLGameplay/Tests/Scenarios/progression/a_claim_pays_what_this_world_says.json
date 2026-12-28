@@ -1,0 +1,17 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_tree","tree":"hero","version":1,"nodes":{"a":{"entry":true,"also":{"gem":2}}},"metrics":{"xp":{"levels":[{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},"collections":{"fish":{"thresholds":[{"at":1,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}}},{"do":"progression_open","track":"t","tree":"hero"}]},"expect":"ok"},
+  {"plan":{"do":"progression_import","track":"t","revision":0,"transfer":"one","data":{"meters":{"xp":{"current":7,"pending":{"5":{"actions":[{"do":"rule_change","key":"gold","amount":1000}]}}}},"knowledge":{"fish":{"entries":{"eel":{"sightings":1}},"pending":{"1":{"actions":[{"do":"rule_change","key":"gold","amount":1000}]}}}}}},"expect":"ok"},
+  {"plan":{"do":[{"do":"progression_claim","track":"t","revision":1,"metric":"xp","at":5},{"do":"progression_claim","track":"t","revision":2,"collection":"fish","at":1}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"tip","is":2},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"gold","is":0},"expect":"true"},
+  {"plan":{"do":"progression_import","track":"t","revision":3,"transfer":"two","replace":true,"data":{"meters":{"xp":{"current":7,"pending":{"6":{}}}}}},"expect":"no_claim"},
+  {"plan":{"do":"progression_import","track":"t","revision":3,"transfer":"two","replace":true,"data":{"edition":1,"meters":{"xp":{"current":7,"settled":{"5":"x"},"pending":{"6":{}}}}}},"expect":"ok"},
+  {"plan":{"do":"progression_meter","track":"t","metric":"xp"},"expect":"ok","out":{"pending":0}},
+  {"plan":{"do":"progression_claim","track":"t","revision":4,"metric":"xp","at":6},"expect":"no_claim"},
+  {"plan":{"do":"progression_import","track":"t","revision":4,"transfer":"three","data":{"refunds":{"book":{"vip":5}}}},"expect":"unknown_currency"},
+  {"plan":{"do":"progression_import","track":"t","revision":4,"transfer":"three","data":{"edition":1,"refunds":{"book":{"vip":5,"gem":3,"gold":2}}}},"expect":"ok"},
+  {"plan":{"do":"progression_refund","track":"t","revision":5,"source":"book"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gem","is":3},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"vip","is":0},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"gold","is":2},"expect":"true"}
+]}

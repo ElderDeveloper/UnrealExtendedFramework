@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":"attribute_carry","owner":"visitor","values":{"strength":7}},"expect":"ok"},
+  {"at":2000000,"plan":{"do":"rule_prune","before":1000000},"expect":"ok"}
+]}

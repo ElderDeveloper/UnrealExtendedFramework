@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, {"do": "rule_group", "group": "crew", "member": "bo", "joined": true}, {"do": "rule_fact", "key": "ore", "value": 5, "owner": "bo"}, {"do": "rule_fact", "key": "coal", "value": 2, "owner": "crew"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "ore", "measure": {"key": "ore"}, "target": 5, "hand_in": [{"do": "rule_change", "key": "ore", "amount": "$taken"}, {"do": "rule_change", "owner": "depot", "key": "ore", "amount": "$count"}, {"do": "rule_fact", "owner": "$actor", "key": "thanks", "value": 1}]}, {"quest_step_id": "coal", "measure": {"owner": "$owner", "key": "coal"}, "target": 2, "hand_in": [{"do": "rule_change", "owner": "$owner", "key": "coal", "amount": "$taken"}]}], "owner": "crew", "holder": "group"}, "expect": "ok"},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "as": "ada", "out": {"journal": {"q": {"steps": {"ore": {"ready": false}, "coal": {"ready": true}}}}}, "guest": true},
+    {"plan": {"do": "quest_journal"}, "expect": "ok", "as": "bo", "out": {"journal": {"q": {"steps": {"ore": {"ready": true}}}}}, "guest": true},
+    {"plan": {"do": "quest_wait", "run": "q", "quest_step_id": "ore"}, "expect": "ok", "as": "bo", "out": {"value": 5, "ready": true}},
+    {"plan": {"do": "quest_hand_in", "run": "q", "quest_step_id": "ore", "revision": 1, "attempt": 1}, "expect": "insufficient", "as": "ada", "guest": true},
+    {"plan": {"do": "quest_hand_in", "run": "q", "quest_step_id": "ore", "revision": 1, "attempt": 1}, "expect": "ok", "as": "bo", "guest": true},
+    {"plan": {"do": "rule_read", "key": "ore", "owner": "depot"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "rule_read", "key": "ore", "owner": "bo"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "key": "thanks", "owner": "bo"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "quest_hand_in", "run": "q", "quest_step_id": "coal", "revision": 2, "attempt": 1}, "expect": "ok", "as": "ada", "guest": true},
+    {"plan": {"do": "rule_read", "key": "coal", "owner": "crew"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "as": "ada", "out": {"value": "done"}}
+  ]
+}

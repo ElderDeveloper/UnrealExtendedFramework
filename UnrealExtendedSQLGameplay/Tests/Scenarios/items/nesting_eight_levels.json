@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack", "weight": 1}, {"do": "item_define", "item": "coin", "weight": 1, "max_stack": 10}, {"do": "item_container_add", "container": "n0", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "n0", "stack": "s1"}, {"do": "item_container_add", "container": "n1", "parent": "s1"}, {"do": "item_give", "item": "sack", "to": "n1", "stack": "s2"}, {"do": "item_container_add", "container": "n2", "parent": "s2"}, {"do": "item_give", "item": "sack", "to": "n2", "stack": "s3"}, {"do": "item_container_add", "container": "n3", "parent": "s3"}, {"do": "item_give", "item": "sack", "to": "n3", "stack": "s4"}, {"do": "item_container_add", "container": "n4", "parent": "s4"}, {"do": "item_give", "item": "sack", "to": "n4", "stack": "s5"}, {"do": "item_container_add", "container": "n5", "parent": "s5"}, {"do": "item_give", "item": "sack", "to": "n5", "stack": "s6"}, {"do": "item_container_add", "container": "n6", "parent": "s6"}, {"do": "item_give", "item": "sack", "to": "n6", "stack": "s7"}, {"do": "item_container_add", "container": "n7", "parent": "s7"}, {"do": "item_give", "item": "sack", "to": "n7", "stack": "s8"}, {"do": "item_container_add", "container": "n8", "parent": "s8"}, {"do": "item_give", "item": "coin", "to": "n8", "stack": "c", "count": 3}]}, "expect": "ok"},
+  {"out": {"count": 11, "weight": 11}, "plan": {"do": "item_count", "from": "n0"}, "expect": "ok"},
+  {"plan": {"do": [{"do": "item_give", "item": "sack", "to": "n8", "stack": "s9"}]}, "expect": "ok"},
+  {"plan": {"do": "item_container_add", "container": "n9", "parent": "s9"}, "expect": "*"},
+  {"plan": {"do": [{"do": "item_container_add", "container": "m0", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "m0", "stack": "t1"}, {"do": "item_container_add", "container": "m1", "parent": "t1"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "s1", "from": "n0", "to": "m1"}, "expect": "*"},
+  {"out": {"container": "n0"}, "plan": {"do": "item_inspect", "stack": "s1"}, "expect": "ok"}
+ ]
+}

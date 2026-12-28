@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"weight":1,"scope":"world"},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"weight":1}]},"expect":"ok"},
+  {"plan":{"do":"rule_change","key":"coins","amount":9},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","table":"chest","choose":1,"offer_size":2,"reroll":{"currency":"coins","fee":1,"limit":3},"seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"weight":1,"scope":"world","most_times":1},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"weight":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"gem","scope":"world"},"expect":"ok","out":{"reserved":1}},
+  {"plan":{"do":"loot_roll","roll":"p","table":"chest","choose":1,"offer_size":2,"allow_fewer":true,"seed":42},"expect":"ok","out":{"options":[{"entry":"coin"}]}},
+  {"plan":{"do":"loot_reroll","roll":"o","revision":1},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"gem","scope":"world"},"expect":"ok","out":{"reserved":1}},
+  {"plan":{"do":"loot_cancel","roll":"o"},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"gem","scope":"world"},"expect":"ok","out":{"reserved":0,"issued":0}}
+]}

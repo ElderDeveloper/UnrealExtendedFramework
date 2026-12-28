@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "ore", "counts": "amounts", "target": 3}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "ore", "amount": 1.5}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "ore"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "active", "steps": {"x": {"count": 0, "ignored": 2, "ignored_reason": "no_amount", "ignored_seq": 3}}}},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "x", "event": "cargo", "counts": "amounts", "count_key": "tons", "unit": "kilo_100", "scale": 10, "target": 75}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo", "tons": 1.5}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo", "tons": 0.29}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "cargo", "tons": 0.7}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"steps": {"x": {"count": 24}}}},
+    {"plan": {"do": "rule_emit", "event": "cargo", "tons": 5.1}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "done"}}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_define", "kind": "job", "id": "ditch", "spec": {"duty": "dig", "duration": 5, "prioriti": 3}}, "expect": "unknown_argument_prioriti"},
+    {"plan": {"do": "simulation_define", "kind": "job", "id": "ditch", "spec": {"duty": "dig", "duration": 5, "when": {"ask": "rule_read", "owner": "ann", "key": "x", "is": 1}}}, "expect": "invalid_definition"},
+    {"plan": {"do": "simulation_define", "kind": "scene", "id": "talk", "spec": {"cast": {"host": {"rolle": "clerk"}}, "program": [{"step": "wait", "for": 1}]}}, "expect": "bad_cast"},
+    {"plan": {"do": "simulation_define", "kind": "scene", "id": "talk", "spec": {"on_end": [{"do": "rule_change", "key": "x", "amount": 1}], "program": [{"step": "wait", "for": 1}]}}, "expect": "unknown_argument_on_end"},
+    {"plan": {"do": "simulation_define", "kind": "shift", "id": "late", "spec": {"duty": "dig", "utility": "taste"}}, "expect": "bad_shift"},
+    {"plan": {"do": "simulation_define", "kind": "profile", "id": "clerk", "spec": {"schedule": {"duration": 5, "dutty": "dig"}}}, "expect": "unknown_argument_dutty"},
+    {"plan": {"do": "simulation_define", "kind": "profile", "id": "clerk", "spec": {"schedule": {"duration": 5, "shifts": [{"duty": "dig", "from": 5, "until": 5}]}}}, "expect": "bad_shift"},
+    {"plan": {"do": "simulation_offer", "job": "ditch", "duty": "dig", "duration": 5, "skill_by": "nobody"}, "expect": "missing_provider"},
+    {"plan": {"do": "simulation_resource", "resource": "hall", "capacity": 5, "capacity_by": "nobody"}, "expect": "missing_provider"},
+    {"plan": {"do": "simulation_define", "kind": "job", "id": "ditch", "spec": {"duty": "dig", "duration": 5, "priority": 3}}, "expect": "ok"}
+  ]
+}

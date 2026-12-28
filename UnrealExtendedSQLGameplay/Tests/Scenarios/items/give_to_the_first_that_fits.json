@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5, "weight": 1}, {"do": "item_container_add", "container": "a", "slots": 1, "owner": "alice"}, {"do": "item_container_add", "container": "b", "slots": 1, "max_weight": 3, "owner": "alice"}, {"do": "item_container_add", "container": "c", "slots": 2, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "a", "count": 4}]}, "expect": "ok"},
+  {"out": {"container": "c"}, "plan": {"do": "item_give", "item": "ore", "to": "a", "count": 5, "or_to": ["b", "c"]}, "expect": "ok"},
+  {"out": {"count": 5}, "plan": {"do": "item_count", "from": "c"}, "expect": "ok"},
+  {"out": {"count": 4}, "plan": {"do": "item_count", "from": "a"}, "expect": "ok"},
+  {"out": {"container": "a"}, "plan": {"do": "item_give", "item": "ore", "to": "a", "or_to": ["b"]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ore", "to": "a", "count": 9, "or_to": ["b"]}, "expect": "no_place"},
+  {"out": {"container": "c", "count": 5}, "plan": {"do": "item_room", "to": "a", "or_to": ["b", "c"], "item": "ore"}, "expect": "ok"}
+ ]
+}

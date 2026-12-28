@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"door","attributes":{"wood":{"kind":"pool","amount":30}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"door","effect":"bleed","seconds":3,"period":1,"on_tick":[{"attribute":"hp","amount":-1}]},"expect":"unheld"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"door","effect":"fire","seconds":3,"period":1,"on_tick":[{"attribute":"hp","amount":-1},{"attribute":"wood","amount":-5}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok","events":["effect_tick","effect_hit_refused"]},
+  {"at":3000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":3000,"plan":{"do":"attribute_amount","owner":"door","attribute":"wood"},"expect":"ok","out":{"amount":20}}
+]}

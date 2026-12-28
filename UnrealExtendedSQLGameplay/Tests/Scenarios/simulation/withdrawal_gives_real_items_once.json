@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "item_define", "item": "part", "max_stack": 10}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 1}, {"do": "simulation_production", "resource": "tray", "action": "open", "unit": "part", "balance": 20}]}, "expect": "ok"},
+    {"at": 1, "key": "first", "plan": {"do": "simulation_production", "resource": "tray", "action": "withdraw", "operation": "take", "applied": 0, "through": 0, "amount": 4, "recipient": "alice", "actions": [{"do": "item_give", "item": "part", "count": "@amount", "to": "bag"}]}, "expect": "ok", "out": {"delivered": 4, "balance": 16}},
+    {"at": 2, "key": "second", "plan": {"do": "simulation_production", "resource": "tray", "action": "withdraw", "operation": "take", "applied": 0, "through": 0, "amount": 4, "recipient": "alice", "actions": [{"do": "item_give", "item": "part", "count": "@amount", "to": "bag"}]}, "expect": "ok", "out": {"delivered": 4, "balance": 16}},
+    {"ask": {"ask": "item_count", "from": "bag", "item": "part", "at_most": 4}, "expect": "true"},
+    {"at": 3, "plan": {"do": "simulation_production", "resource": "tray", "action": "withdraw", "operation": "more", "applied": 0, "through": 0, "amount": 7, "recipient": "alice", "actions": [{"do": "item_give", "item": "part", "count": "@amount", "to": "bag"}]}, "expect": "*"},
+    {"plan": {"do": "simulation_production", "resource": "tray", "action": "inspect"}, "expect": "ok", "out": {"balance": 16, "credited": 0}}
+  ]
+}

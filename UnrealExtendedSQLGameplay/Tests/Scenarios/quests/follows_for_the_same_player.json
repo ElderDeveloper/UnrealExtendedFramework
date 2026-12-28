@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "begins_for": "event_owner", "quest_id": "second", "version": 1, "steps": [{"quest_step_id": "x", "event": "never"}], "begins": [{"event": "quest_done", "subject": "first"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "first", "steps": [{"quest_step_id": "hold", "duration": 5, "when_over": "done"}], "owner": "ada"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "first", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "bo"}, "expect": "ok"},
+    {"at": 6, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "second"}, "expect": "ok", "as": "ada", "out": {"value": "active"}},
+    {"plan": {"do": "quest_status", "quest_id": "second"}, "expect": "ok", "as": "bo", "out": {"value": "none"}},
+    {"at": 7, "plan": {"do": "rule_emit", "event": "go"}, "expect": "ok", "as": "cy"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "second"}, "expect": "ok", "as": "bo", "out": {"value": "active"}},
+    {"plan": {"do": "quest_status", "quest_id": "second"}, "expect": "ok", "as": "cy", "out": {"value": "none"}}
+  ]
+}

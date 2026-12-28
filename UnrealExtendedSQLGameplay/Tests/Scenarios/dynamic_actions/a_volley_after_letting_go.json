@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "bow", "revision": 0, "definition": {"hold": {"on_release": "complete"}, "pulses": 3, "interval": 100, "auto": true, "costs": [{"do": "rule_change", "key": "arrows", "amount": -1}], "root": {"id": "l", "type": "action", "params": {"do": "rule_change", "key": "shots", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "arrows", "value": 9}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "bow", "activation": "a", "sequence": 1, "held_until": 5000, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 900, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 0}},
+    {"at": 1000, "plan": {"do": "dynamic_release", "activation": "a", "sequence": 2, "input_generation": 1}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "shots", "is": 1}, "expect": "true"},
+    {"as": "alarm", "at": 1100, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 1, "next": 1200}},
+    {"as": "alarm", "at": 1200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "shots", "is": 3}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "completed"}},
+    {"at": 6000, "plan": {"do": "dynamic_start", "action": "bow", "activation": "b", "sequence": 3, "held_until": 9000, "input_slot": "main", "input_generation": 1}, "expect": "ok"}
+  ]
+}

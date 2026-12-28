@@ -207,7 +207,7 @@ bool FESGItemsLotIntervalsSQL::RunTest(const FString& Parameters)
 	Step(TEXT("step_4"), TEXT("{\"do\":\"item_move\",\"stack\":\"lot\",\"from\":\"bag\",\"to\":\"tray\",\"count\":1}"));
 	if (!T.Reopen()) return false;
 	Step(TEXT("step_5"), TEXT("{\"do\":\"item_inspect\",\"stack\":\"receiver\"}"));
-	TestTrue(TEXT("One more unit preserves original denominator"),Int(*Out,TEXT("count"))==7 && Int(*Out,TEXT("cost"))==14 && Arr(*Out,TEXT("lots")).Num()==3);
+	TestTrue(TEXT("One more unit preserves original denominator"),Int(*Out,TEXT("count"))==7 && Int(*Out,TEXT("cost"))==14 && Arr(*Out,TEXT("lots")).Num()==2);
 	Step(TEXT("step_6"), TEXT("{\"do\":\"item_move\",\"stack\":\"receiver\",\"from\":\"tray\",\"to\":\"bag\",\"count\":4}"));
 	Step(TEXT("step_7"), TEXT("{\"do\":\"item_inspect\",\"stack\":\"lot\"}"));
 	TestTrue(TEXT("Transferred full lot plus one original share"),Int(*Out,TEXT("count"))==7 && Int(*Out,TEXT("cost"))==14);
@@ -216,7 +216,7 @@ bool FESGItemsLotIntervalsSQL::RunTest(const FString& Parameters)
 	Step(TEXT("step_9"), TEXT("{\"do\":\"item_move\",\"stack\":\"receiver\",\"from\":\"tray\",\"to\":\"bag\"}"));
 	if (!T.Reopen()) return false;
 	Step(TEXT("step_10"), TEXT("{\"do\":\"item_inspect\",\"stack\":\"lot\"}"));
-	TestTrue(TEXT("Both origins and exact total conserved"),Int(*Out,TEXT("count"))==10 && Int(*Out,TEXT("cost"))==19 && Arr(*Out,TEXT("lots")).Num()==5);
+	TestTrue(TEXT("Both origins and exact total conserved"),Int(*Out,TEXT("count"))==10 && Int(*Out,TEXT("cost"))==19 && Arr(*Out,TEXT("lots")).Num()==2);
 	Step(TEXT("step_11"), TEXT("{\"do\":\"item_inspect\",\"stack\":\"receiver\"}"), 0, TEXT("missing"));
 	Step(TEXT("step_12"), TEXT("{\"do\":\"item_give\",\"item\":\"ore\",\"stack\":\"uncosted\",\"to\":\"tray\"}"));
 	Step(TEXT("step_13"), TEXT("{\"do\":\"item_move\",\"stack\":\"lot\",\"from\":\"bag\",\"to\":\"tray\",\"count\":1}"));

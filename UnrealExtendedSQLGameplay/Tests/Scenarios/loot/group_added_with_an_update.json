@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"crown","chance":1e-07,"help_after":3,"actions":[{"do":"rule_change","key":"crown","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"b","table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c","table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"crown","chance":1e-07,"help_after":3,"group":"royal","actions":[{"do":"rule_change","key":"crown","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"crown","table":"chest"},"expect":"ok","out":{"misses":3}},
+  {"plan":{"do":"loot_roll","roll":"d","table":"chest","seed":42},"expect":"ok","out":{"options":[{"entry":"crown"}]}}
+]}

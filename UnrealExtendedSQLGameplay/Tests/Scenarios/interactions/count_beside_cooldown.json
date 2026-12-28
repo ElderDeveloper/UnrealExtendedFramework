@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "well", "state": "ready", "verbs": {"draw": {"state": "ready", "parallel": true, "cooldown": 1000, "limits": [{"count": 3, "period": 100000}]}}, "capacity": 4}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "draw"}, "expect": "cooldown"}
+  ]
+}

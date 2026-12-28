@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "sleep", "spec": {"needs": {"tired": -6}}}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_need", "agent": "ann", "need": "tired", "value": 50, "max": 100, "rate": 1, "per": 1000}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "sleep", "duration": 1000}]}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_need_value", "agent": "ann", "need": "tired"}, "expect": "ok", "out": {"value": 48, "rate": 1}},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "idle", "logical_at": 1000}}
+  ]
+}

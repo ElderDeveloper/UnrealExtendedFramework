@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"legends","entries":[{"id":"blade","chance":1,"most_times":1,"actions":[{"do":"rule_change","key":"blade","amount":1}]}]},{"do":"loot_define","table":"banner","entries":[{"id":"legend","weight":1e-05,"table":"legends","help_after":2},{"id":"coin","weight":1000000,"actions":[{"do":"rule_change","key":"coin","amount":1}]}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w0","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w1","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w2","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w3","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w4","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w5","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w6","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w7","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w8","table":"banner","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w9","table":"banner","seed":42},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"blade","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"coin","is":9},"expect":"true"}
+]}

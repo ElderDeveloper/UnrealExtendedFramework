@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"do": [{"do": "rule_trigger", "trigger": "tb", "event": "knock", "revision": 0, "holder": "scope", "actions": [{"do": "rule_change", "owner": "box", "key": "tb", "amount": 1}]}, {"do": "rule_trigger", "trigger": "tc", "event": "knock", "revision": 0, "holder": "scope", "actions": [{"do": "rule_change", "owner": "box", "key": "tc", "amount": 1}]}], "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_trigger", "trigger": "ta", "event": "knock", "revision": 0, "holder": "scope", "after": 0, "actions": [{"do": "rule_change", "owner": "box", "key": "ta", "amount": 1}]}, "expect": "ok", "out": {"after": 0}},
+    {"as": "alarm", "at": 4, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 5, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "tb", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "tc", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "ta", "is": 1}, "expect": "true"}
+  ]
+}

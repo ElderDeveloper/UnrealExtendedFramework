@@ -1,0 +1,19 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":5},{"do":"director_start","source":"gate","pool":{"wolf":1},"pool_mode":"live","actions":{"wolf":[{"do":"rule_change","key":"wolves","amount":1},{"do":"director_reserve","source":"@event.source","revision":2,"entry":"cub","subject":"wolf","sites":{"s7":{"safe":true}},"costs":{"room":1}}]},"catalog":3}]},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"wolf","sites":{"s1":{"safe":true}},"costs":{"room":1}},{"do":"director_reserve","source":"gate","revision":1,"entry":"b","subject":"crow","sites":{"s2":{"safe":true}},"costs":{"room":1}}]},"expect":"ok"},
+  {"plan":{"do":"rule_trigger","trigger":"hunt","event":"entry_retired","revision":0,"holder":"scope","filter":{"subject":"wolf"},"count":1,"repeat":"always","actions":[{"do":"rule_change","key":"hunted","amount":1}]},"expect":"ok"},
+  {"plan":{"do":"rule_trigger","trigger":"toy","event":"toy_sold","revision":0,"holder":"scope","filter":{"subject":"wolf"},"count":1,"repeat":"always","actions":[{"do":"rule_change","key":"toys","amount":1}]},"expect":"ok"},
+  {"plan":{"do":"director_migrate","available":["dire_wolf"],"source":"gate","revision":1,"catalog":3,"to_catalog":4,"rename":{"wolf":"dire_wolf"}},"expect":"missing_subject"},
+  {"plan":{"do":"director_migrate","available":["dire_wolf","crow"],"source":"gate","revision":1,"catalog":3,"to_catalog":4,"rename":{"wolf":"dire_wolf"}},"expect":"ok","out":{"revision":2,"catalog":4},"events":["content_renamed"]},
+  {"plan":{"do":"director_read","entry":"a"},"expect":"ok","out":{"subject":"dire_wolf","delivery":2}},
+  {"plan":{"do":"director_read","entry":"b"},"expect":"ok","out":{"subject":"crow","delivery":1}},
+  {"at":1,"plan":{"do":"director_trigger","source":"gate","occurrence":"x"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"stuck":0}},
+  {"ask":{"ask":"rule_read","key":"wolves","is":1},"expect":"true"},
+  {"plan":{"do":"director_read","entry":"cub"},"expect":"ok","out":{"subject":"dire_wolf"}},
+  {"at":2,"plan":{"do":[{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":2,"destination":"s1","safe":true,"binding":"pa"},{"do":"director_retire","source":"gate","entry":"a","generation":1,"delivery":2,"outcome":"slain"},{"do":"rule_emit","event":"toy_sold","subject":"wolf"}]},"expect":"ok"},
+  {"at":3,"plan":{"do":"rule_wake"},"expect":"ok"},
+  {"plan":{"do":"rule_wake"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"hunted","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"toys","is":1},"expect":"true"}
+]}

@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "attributes": {"strength": {"amount": 10}}, "owner": "alice"}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "bow", "tags": ["weapon"], "also_fills": ["off_hand"], "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_define", "item": "sword", "tags": ["weapon"], "gives": [{"effect": "power", "in": ["equipment"]}]}, {"do": "item_define", "item": "shield", "tags": ["shield"]}, {"do": "item_container_add", "container": "pack", "slots": 1, "owner": "alice"}, {"do": "item_container_add", "container": "gear", "role": "equipment", "slot_names": [{"name": "off_hand", "accepts": ["weapon", "shield"]}, {"name": "main_hand", "accepts": ["weapon"]}], "owner": "alice"}, {"do": "item_give", "item": "bow", "to": "pack", "stack": "bow"}, {"do": "item_give", "item": "sword", "to": "gear", "stack": "sword", "slot_name": "main_hand"}, {"do": "item_give", "item": "shield", "to": "gear", "stack": "shield", "slot_name": "off_hand"}, {"do": "item_pin", "stack": "sword", "pin": "one"}]}, "expect": "ok"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "bow", "from": "pack", "to": "gear", "slot_name": "main_hand"}, {"stack": "sword", "from": "gear", "to": "pack"}, {"stack": "shield", "from": "gear", "to": "pack"}]}, "expect": "no_room"},
+  {"out": {"container": "gear"}, "plan": {"do": "item_inspect", "stack": "sword"}, "expect": "ok"},
+  {"out": {"container": "gear"}, "plan": {"do": "item_inspect", "stack": "shield"}, "expect": "ok"},
+  {"out": {"container": "pack"}, "plan": {"do": "item_inspect", "stack": "bow"}, "expect": "ok"},
+  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"value": true, "stack": "sword"}, "plan": {"do": "item_pin_read", "pin": "one"}, "expect": "ok"}
+ ]
+}

@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "tutorial", "quest_id": "tutorial", "steps": [{"quest_step_id": "x", "event": "go"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "w", "quest_id": "war", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "ada", "members": ["ada", "bo"], "share": true}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "p", "quest_id": "secret", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "ada"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 100, "plan": {"do": "rule_prune", "before": 50}, "expect": "ok"},
+    {"ask": {"ask": "quest_status", "run": "tutorial", "is": "done"}, "expect": "true"},
+    {"ask": {"ask": "quest_status", "run": "never", "is": "none"}, "expect": "true"},
+    {"plan": {"do": "quest_status", "quest_id": "war"}, "expect": "ok", "as": "bo", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "quest_id": "war"}, "expect": "ok", "as": "cy", "out": {"value": "none"}},
+    {"plan": {"do": "quest_status", "run": "p"}, "expect": "quest_private", "as": "bo"},
+    {"plan": {"do": "quest_status", "run": "w"}, "expect": "ok", "as": "bo", "out": {"value": "done"}}
+  ]
+}

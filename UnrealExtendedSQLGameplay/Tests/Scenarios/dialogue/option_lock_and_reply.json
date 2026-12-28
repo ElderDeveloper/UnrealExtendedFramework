@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a", "b", "c"]}, "a": {"type": "option", "button": "ask", "next": "x", "says": "i_would_like_to_ask", "words": {"coins": {"key": "gold"}}, "shows": {"icon": "talk"}}, "b": {"type": "option", "button": "smith_only", "next": "x", "guard": {"key": "smith"}, "locked": "needs_a_smith"}, "c": {"type": "option", "button": "secret", "next": "x", "only": "bo", "locked": "never_shown"}, "x": {"type": "line", "text": "answer", "next": "y"}, "y": {"type": "line", "text": "more", "next": "z"}, "z": {"type": "end"}}, "texts": {"menu": {"en": "Well?"}, "ask": {"en": "Ask"}, "i_would_like_to_ask": {"en": "May I ask with {coins} coins?"}, "needs_a_smith": {"en": "Only for smiths"}, "never_shown": {"en": "Not for you"}, "answer": {"en": "Sure"}, "more": {"en": "And so on"}}}, "expect": "ok", "out": {"options": [{"edge": "a", "button": "ask", "localized": "Ask", "shows": {"icon": "talk"}}, {"edge": "b", "button": "smith_only", "locked": "needs_a_smith", "localized_locked": "Only for smiths"}]}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "b"}, "expect": "choice_unavailable"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok", "out": {"text": "answer", "said": {"step": 3, "player": "alice", "text": "i_would_like_to_ask", "localized": "May I ask with 0 coins?"}}},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 3}, "expect": "ok", "out": {"text": "i_would_like_to_ask"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 2}, "expect": "ok", "out": {"text": "more"}},
+    {"plan": {"do": "dialogue_replay", "session": "s", "membership": "a", "step": 3}, "expect": "ok", "out": {"localized": "May I ask with 0 coins?"}}
+  ]
+}

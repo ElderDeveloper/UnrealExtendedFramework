@@ -106,7 +106,7 @@ bool FESGLootSeededForecast::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("Seed 47, %d/%d hits, expected 5/12, absolute tolerance %.3f"), Hits, Total, Tolerance));
 	TestTrue(TEXT("Within 0.5 percentage points of exact hit probability"), FMath::Abs(double(Hits) / Total - 5.0 / 12.0) <= Tolerance);
 	const auto* State = Obj(*C.Root, TEXT("loot"));
-	TestTrue(TEXT("Forecast isolated counters"), State && Obj(*State, TEXT("counters")) && Obj(*State, TEXT("counters"))->Values.IsEmpty());
+	TestTrue(TEXT("Forecast isolated counters"), !State || !Obj(*State, TEXT("counters")));
 	return true;
 }
 #endif

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "t1", "quest_id": "t", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rewards": [{"reward_id": "chest", "actions": [{"do": "loot_roll", "roll": "$recipient", "seed": 7, "entries": [{"id": "one", "chance": 1, "actions": [{"do": "rule_change", "key": "gold", "amount": 3}]}]}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "t1"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "t2", "quest_id": "t", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rewards": [{"reward_id": "chest", "actions": [{"do": "loot_roll", "roll": "$recipient", "seed": 7, "entries": [{"id": "one", "chance": 1, "actions": [{"do": "rule_change", "key": "gold", "amount": 3}]}]}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "t2"}, "expect": "ok"},
+    {"plan": {"do": "quest_claim", "run": "t1", "reward_id": "chest"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_claim", "run": "t2", "reward_id": "chest"}, "expect": "duplicate_grant"},
+    {"plan": {"do": "quest_rewards", "run": "t2"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 3}}
+  ]
+}

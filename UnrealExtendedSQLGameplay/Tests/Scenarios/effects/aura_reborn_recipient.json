@@ -1,0 +1,10 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"power":{"amount":10}}},{"do":"effect_define","effect":"might","lifetime":"endless","while_active":[{"attribute":"power","amount":1}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_grants","source":"aura1","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"might"}]},"expect":"ok","out":{"count":1}},
+  {"at":1,"plan":{"do":"effect_retire","owner":"a","generation":1},"expect":"ok"},
+  {"at":1,"plan":{"do":"attribute_add","owner":"a","attributes":{"power":{"amount":10}}},"expect":"ok"},
+  {"at":2,"plan":{"do":"effect_grants","source":"aura1","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"might"}]},"expect":"ok","out":{"count":1}},
+  {"at":2,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":10}},
+  {"at":3,"plan":{"do":"effect_grants","source":"aura1","revision":2,"recipients":[{"owner":"a","generation":2}],"grants":[{"effect":"might"}]},"expect":"ok","out":{"count":1}},
+  {"at":3,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":11}}
+]}

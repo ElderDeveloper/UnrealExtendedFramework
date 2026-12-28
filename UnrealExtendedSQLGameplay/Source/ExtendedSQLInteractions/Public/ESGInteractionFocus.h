@@ -7,12 +7,13 @@ class FESQLSession;
 
 namespace ESG::Interactions
 {
-	/** Counters for one authority's focus queue. Bytes are UTF-8 offer payloads before transport. */
+	/** Counters for one authority's focus queue. Bytes are UTF-8 offer payloads before transport.
+	 * PeakSteps are the SQL steps of one page. The rows of the scope stay in memory between pages. */
 	struct FFocusStats
 	{
 		int32 Active = 0, PeakActive = 0, PeakPage = 0;
 		int64 Queries = 0, Rows = 0, Bytes = 0, Denials = 0, Discarded = 0;
-		int64 PeakSteps = 0, SourceRows = 0, SourceBytes = 0, Failures = 0, Retries = 0;
+		int64 PeakSteps = 0, Failures = 0, Retries = 0;
 	};
 
 	/** Host game thread. Share one queue per session and scope. No claim or execution rights

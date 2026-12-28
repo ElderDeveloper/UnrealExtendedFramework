@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "anyone", "options": ["a", "b", "c"]}, "a": {"type": "option", "button": "x", "next": "e", "only": ["alice", "@payer"]}, "b": {"type": "option", "button": "y", "next": "e", "only": "@rider"}, "c": {"type": "option", "button": "z", "next": "e", "only": "@leader"}, "e": {"type": "end"}}, "members": [{"player": "bo", "membership": "b", "role": "payer"}, {"player": "cara", "membership": "c", "roles": ["rider", "payer"]}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"options": [{"edge": "a"}, {"edge": "c"}]}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"options": [{"edge": "a"}]}},
+    {"as": "cara", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"options": [{"edge": "b"}]}}
+  ]
+}

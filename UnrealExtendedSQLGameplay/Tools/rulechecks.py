@@ -25,6 +25,17 @@ def _bind(value, args):
     return value
 
 
+def _member(value, name):
+    """One member of a group in a condition. An inner loop keeps a member of its own."""
+    if value == "@member":
+        return name
+    if isinstance(value, list):
+        return [_member(v, name) for v in value]
+    if isinstance(value, dict):
+        return {k: v if k == "each" else _member(v, name) for k, v in value.items()}
+    return value
+
+
 def viewer_coverage(row, bodies, valid_id):
     label, policy = row["id"], row["viewer"]
     where = label + ".viewer"
@@ -59,8 +70,17 @@ def viewer_coverage(row, bodies, valid_id):
                 walk(member, f"{path}[{i}]", depth+1)
             return
         if "ask" not in value:
-            op = next(k for k in ("not", "all", "any") if k in value)
-            if op == "not":
+            op = next(k for k in ("not", "all", "any", "each", "chance") if k in value)
+            if op == "chance":
+                return  # A viewer learns the odds, never the draw.
+            if op == "each":
+                if "group" in value:
+                    # The roster is a question of its own. Its members decide which further questions follow.
+                    walk(dict(ask="rule_members", group=value["group"], field="count"), path + ".group", depth+1)
+                    return
+                for member in value["members"]:
+                    walk(_member(value["each"], member), f"{path}.each[{member}]", depth+1)
+            elif op == "not":
                 walk(value[op], path + ".not", depth+1)
             else:
                 for i, child in enumerate(value[op]):

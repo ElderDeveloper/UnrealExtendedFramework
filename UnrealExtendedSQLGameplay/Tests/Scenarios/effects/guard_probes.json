@@ -1,0 +1,14 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"health":{"kind":"pool","amount":100,"maximum":1000}}},{"do":"attribute_add","owner":"b","attributes":{"health":{"kind":"pool","amount":100,"maximum":1000}}},{"do":"attribute_add","owner":"c","attributes":{"health":{"kind":"pool","amount":100,"maximum":1000}}},{"do":"attribute_add","owner":"d","attributes":{"health":{"kind":"pool","amount":100,"absorbed_by":"shield","maximum":1000},"shield":{"kind":"pool","amount":15,"maximum":100}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"g","lifetime":"endless","alters":[{"attribute":"health","times":0.5,"plus":{"attribute":"pierce","of":"striker"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"a","attribute":"health","amount":-10},"expect":"ok","out":{"amount":90}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"b","effect":"m","lifetime":"endless","alters":[{"attribute":"health","plus":-10}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"b","attribute":"health","amount":0.5,"op":"multiply"},"expect":"ok","out":{"amount":60}},
+  {"at":0,"plan":{"do":"effect_hit","owner":"b","attribute":"health","amount":0.5,"op":"multiply"},"expect":"ok","out":{"amount":40}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"c","effect":"m","lifetime":"endless","alters":[{"attribute":"health","plus":-10}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"c","effect":"twice","on_tick":[{"attribute":"health","op":"multiply","amount":0.5},{"attribute":"health","op":"multiply","amount":0.5}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"c","attribute":"health"},"expect":"ok","out":{"amount":40}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"d","effect":"m","lifetime":"endless","alters":[{"attribute":"health","plus":-10}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"d","attribute":"health","amount":0.5,"op":"multiply"},"expect":"ok","out":{"amount":75,"absorbed":15}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"d","attribute":"shield"},"expect":"ok","out":{"amount":0}}
+]}

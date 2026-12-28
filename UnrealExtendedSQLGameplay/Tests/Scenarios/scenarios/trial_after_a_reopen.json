@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "s1"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "trial_ms": 1000, "offline": "pause"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"at": 10, "as": "host", "plan": {"do": "rule_open", "session": "s2"}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "reconnect", "life": 1}, "expect": "ok"},
+    {"at": 5020, "plan": {"do": "scenario_finish_trial", "run": "run", "participant": "pilot", "life": 1, "finish": true}, "expect": "ok", "out": {"success": true}}
+  ]
+}

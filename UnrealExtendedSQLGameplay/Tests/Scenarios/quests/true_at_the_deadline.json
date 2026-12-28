@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 50}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 4}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "have", "done_when": {"ask": "item_count", "from": "bag", "item": "ore", "at_least": 3}}, {"quest_step_id": "then", "event": "after", "needs": ["have"]}], "needs_steps": 1, "deadline": 100, "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}]}, "expect": "ok"},
+    {"at": 90, "plan": {"do": "item_give", "item": "ore", "count": 3, "to": "bag"}, "expect": "ok"},
+    {"at": 150, "plan": {"do": "item_give", "item": "ore", "count": 1, "to": "bag"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"at": 200, "plan": {"do": "quest_start", "run": "w", "quest_id": "w", "steps": [{"quest_step_id": "t", "done_when": {"ask": "rule_word", "key": "title", "is": "captain"}}], "deadline": 300, "on_fail": [{"do": "rule_change", "key": "gold", "amount": -1, "min": -10}]}, "expect": "ok"},
+    {"at": 290, "plan": {"do": "rule_word", "key": "title", "value": "captain"}, "expect": "ok"},
+    {"at": 350, "plan": {"do": "rule_word", "owner": "bo", "key": "title", "value": "cook"}, "expect": "ok"},
+    {"at": 351, "plan": {"do": "rule_word", "key": "title", "value": "cook"}, "expect": "ok"},
+    {"at": 400, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "w"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

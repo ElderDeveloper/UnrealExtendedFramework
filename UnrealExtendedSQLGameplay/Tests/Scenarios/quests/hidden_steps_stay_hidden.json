@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "look", "event": "searched"}, {"quest_step_id": "butler_did_it", "event": "accused", "needs": ["look"], "hidden": true}, {"quest_step_id": "secret_way", "event": "dig", "needs": ["look"]}], "time_limit": 10, "owner": "ada", "members": ["bo"], "share": true}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "as": "ada", "out": {"blocking": ["look"]}, "guest": true},
+    {"plan": {"do": "quest_explain", "run": "q"}, "expect": "ok", "as": "ada", "out": {"blocking": ["look"]}, "guest": true},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "as": "bo", "out": {"blocking": ["look"]}, "guest": true},
+    {"plan": {"do": "quest_explain", "run": "q"}, "expect": "ok", "as": "bo", "out": {"blocking": ["look"]}, "guest": true},
+    {"plan": {"do": "quest_explain", "run": "q"}, "expect": "ok", "out": {"blocking": ["look", "butler_did_it", "secret_way"]}}
+  ]
+}

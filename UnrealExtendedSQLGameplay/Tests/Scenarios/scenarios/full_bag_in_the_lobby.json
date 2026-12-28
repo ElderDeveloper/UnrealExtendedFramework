@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ticket"}, {"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_container_add", "container": "bag_bob", "owner": "bob", "slots": 1}, {"do": "item_give", "item": "ticket", "to": "bag_bob"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "hold_ms": 1000}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "reserve": [{"do": "item_take", "item": "ticket", "from": "bag_bob"}], "release": [{"do": "item_give", "item": "ticket", "to": "bag_bob"}]}, "expect": "ok"},
+    {"plan": {"do": "item_give", "item": "ore", "to": "bag_bob"}, "expect": "ok"},
+    {"at": 1000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"plan": {"do": "scenario_join", "run": "run", "participant": "a2", "roster": 5}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a2", "roster": 6}, "expect": "ok"},
+    {"at": 1500, "as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"members": {"b": {"final": true}}}},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 6}, "expect": "ok"}
+  ]
+}

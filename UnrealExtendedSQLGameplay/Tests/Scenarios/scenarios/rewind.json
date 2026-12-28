@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "loops": {"gate": 3}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_checkpoint", "run": "run"}, {"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"east": 1}, "on_failure": [{"do": "scenario_checkpoint", "run": "@run.id", "epoch": "@run.epoch", "resume": true, "number": 1}, {"do": "rule_change", "key": "rewound", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "gate", "branch": "east", "cause": 1, "success": false, "attempt": 1}, "expect": "ok", "out": {"fork": "gate", "state": "failed"}},
+    {"plan": {"do": "rule_read", "key": "rewound"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"epoch": 2}},
+    {"plan": {"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"east": 1}, "epoch": 2}, "expect": "duplicate_fork"}
+  ]
+}

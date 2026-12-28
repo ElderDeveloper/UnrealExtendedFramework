@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "serve", "post": "desk", "duration": 100000}]}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_scene", "scene": "s", "within": 600000, "lane": "voice", "roles": {"x": {"ann": true}}, "program": [{"step": "work", "role": "x", "duty": "talk", "for": 500}]}, "expect": "ok"},
+    {"at": 1500, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "serve", "post": "desk", "due": 100000}}
+  ]
+}

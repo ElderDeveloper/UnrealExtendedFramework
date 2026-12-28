@@ -1,0 +1,20 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":204},{"do":"progression_open","track":"t","nodes":{"x":{"entry":true,"cap":2,"price":100,"rank_step":4}},"wallet_cap":300},{"do":"progression_buy","track":"t","revision":0,"path":["x","x"],"total":204,"expires":1000000000000},{"do":"progression_reprice","track":"t","revision":1,"node":"x","price":140},{"do":"rule_fact","key":"gold","value":200}]},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":2,"source":"r1","node":"x","count":2,"at_cap":"convert"},"expect":"refund_blocked"},
+  {"plan":{"do":"progression_preview_grant","track":"t","source":"r1","node":"x","count":2,"at_cap":"convert","refund_policy":"defer"},"expect":"ok","out":{"refund":204,"outcome":"deferred"}},
+  {"plan":{"do":"progression_grant","track":"t","revision":2,"source":"r1","node":"x","count":2,"at_cap":"convert","refund_policy":"defer"},"expect":"ok","out":{"refund":204,"outcome":"deferred"}},
+  {"plan":{"do":"progression_grant","track":"t","revision":3,"source":"r2","node":"x","count":2,"at_cap":"convert","refund_policy":"defer"},"expect":"ok","out":{"outcome":"deferred"}},
+  {"plan":{"do":"rule_fact","key":"gold","value":0},"expect":"ok"},
+  {"plan":{"do":"progression_retry_grant","track":"t","revision":4,"source":"r2"},"expect":"ok","out":{"refund":204,"outcome":"granted"}},
+  {"plan":{"do":"progression_retry_grant","track":"t","revision":5,"source":"r1"},"expect":"conversion_changed"},
+  {"plan":{"do":"rule_read","key":"gold"},"expect":"ok","out":{"value":204}},
+  {"plan":{"do":"progression_preview_reset","track":"t","remove":["x"]},"expect":"*"},
+  {"plan":{"do":"progression_rank","track":"t","node":"x"},"expect":"ok","out":{"owned":2,"purchased":0}},
+  {"plan":{"do":"progression_grant","track":"t","revision":5,"source":"r3","node":"x","at_cap":"convert"},"expect":"rank_cap"},
+  {"plan":{"do":"progression_revoke","track":"t","revision":5,"source":"r2"},"expect":"ok"},
+  {"plan":{"do":"rule_read","key":"gold"},"expect":"ok","out":{"value":204}},
+  {"plan":{"do":"progression_rank","track":"t","node":"x"},"expect":"ok","out":{"owned":0}},
+  {"plan":{"do":"progression_quote","track":"t","node":"x"},"expect":"ok","out":{"total":140}},
+  {"plan":{"do":"progression_revoke","track":"t","revision":6,"source":"r2"},"expect":"unknown_source"},
+  {"plan":{"do":"progression_refund","track":"t","revision":6,"source":"r2"},"expect":"no_refund"}
+]}

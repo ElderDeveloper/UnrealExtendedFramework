@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"pack","lifetime":"endless","needs":{"to_work":{"set":"wolf"}},"while_active":[{"attribute":"speed","amount":3}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}},
+  {"at":1,"plan":{"do":"attribute_sync","owner":"a","generation":1,"set":"wolf","from":0,"version":1,"schema":1,"fold":2,"owner_revision":1,"attributes":{"hp":{"kind":"pool","amount":100},"speed":{"amount":10}}},"expect":"ok"},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":13}}
+]}

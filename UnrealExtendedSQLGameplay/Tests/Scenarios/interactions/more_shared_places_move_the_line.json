@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_define", "definition": "forge", "revision": 0, "state": "ready", "verbs": {"smith": {"state": "ready", "parallel": true, "hold": 1000, "ttl": 50000, "wait": {"timeout": 40000}}}}, {"do": "interaction_register", "object": "anvil", "definition": "forge"}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b", "verb": "smith", "object": "anvil", "generation": 1, "revision": 1, "binding": 1, "verified": true, "wait": true}, "expect": "ok", "out": {"status": "waiting"}},
+    {"at": 10, "as": "host", "plan": {"do": "interaction_define", "definition": "forge", "revision": 1, "state": "ready", "verbs": {"smith": {"state": "ready", "parallel": true, "hold": 1000, "ttl": 50000, "wait": {"timeout": 40000}}}, "capacity": 3}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_outcome", "attempt": "b"}, "expect": "ok", "out": {"status": "open"}}
+  ]
+}

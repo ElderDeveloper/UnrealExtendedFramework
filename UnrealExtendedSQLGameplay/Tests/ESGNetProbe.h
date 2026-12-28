@@ -56,6 +56,7 @@ private:
 	bool bExpeditionReady = false;
 	bool bExpeditionSettled = false;
 	friend struct FESGLaneNet;
+	friend struct FESGViewNet;
 	UFUNCTION(Server, Reliable) void ServerLaneStep(int32 Step);
 	friend struct FESGWorldNet;
 	UFUNCTION(Server, Reliable) void ServerWorldAck(int32 Step);

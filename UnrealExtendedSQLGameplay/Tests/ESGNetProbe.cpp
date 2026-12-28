@@ -88,6 +88,7 @@ void AESGProbeController::ServerNarrativeStep_Implementation(int32) {}
 void AESGProbeController::ClientNarrativeView_Implementation(int32, int64, const FString&) {}
 #endif
 #include "ESGWorldProbe.inl"
+#include "ESGViewProbe.inl"
 #include "ESGLaneProbe.inl"
 #include "ESGExpeditionProbe.inl"
 #if ESG_PROBE_SCENARIOS
@@ -292,6 +293,12 @@ void AESGProbeMode::StartPlay()
 		return Finish(TEXT("build this probe with Attributes"));
 #endif
 	}
+	if (ViewNet.Enabled())
+	{
+		Profile.Tracked = {TEXT("rule_scope")};
+		Profile.Limits.MaxRows = 1024;
+		Profile.Limits.ReadTimeoutMs = 500;
+	}
 	if (InventoryNet.Enabled() || ChestRace.Enabled())
 	{
 		Profile.Limits.MaxRows = 1024; // Full 512-event history plus item rows.
@@ -372,7 +379,7 @@ void AESGProbeController::BindRemote()
 	if (!ESQLProbe::GameplayNet::ConfigureTransport(GetWorld()))
 		return ESQLProbe::GameplayNet::Finish(TEXT("host transport"));
 	++Connections;
-	if (LaneNet.Enabled() || ExpeditionEnabled()) return;
+	if (LaneNet.Enabled() || ViewNet.Enabled() || ExpeditionEnabled()) return;
 #if ESG_PROBE_NARRATIVE
 	if (NarrativeNet.Enabled()) return;
 #endif
@@ -460,6 +467,7 @@ void AESGProbeController::BeginPlay()
 		return ESQLProbe::GameplayNet::Finish(TEXT("guest transport"));
 	if (WorldNet.Enabled()) return ServerWorldAck(0);
 	if (LaneNet.Enabled()) return LaneNet.Client(this);
+	if (ViewNet.Enabled()) return ViewNet.Client(this);
 	if (ExpeditionEnabled()) return ServerExpeditionReady();
 #if ESG_PROBE_NARRATIVE
 	if (NarrativeNet.Enabled()) return NarrativeNet.StartClient(this);

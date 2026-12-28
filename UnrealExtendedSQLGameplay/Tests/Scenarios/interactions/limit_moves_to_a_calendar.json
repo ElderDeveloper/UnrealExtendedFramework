@@ -1,0 +1,12 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "rule_calendar", "clock": "days", "to": 0, "revision": 0, "period": 1}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_define", "definition": "shrine", "revision": 0, "state": "ready", "verbs": {"pray": {"state": "ready", "parallel": true, "limits": [{"name": "daily", "count": 1, "period": 1000000}]}}}, {"do": "interaction_register", "object": "s1", "definition": "shrine"}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "s1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "pray"}, "expect": "ok"},
+    {"at": 20, "as": "host", "plan": {"do": "interaction_define", "definition": "shrine", "revision": 1, "state": "ready", "verbs": {"pray": {"state": "ready", "parallel": true, "limits": [{"name": "daily", "count": 1, "calendar": "days"}]}}}, "expect": "ok"},
+    {"plan": {"do": "rule_calendar", "clock": "days", "to": 5, "revision": 1}, "expect": "ok"},
+    {"plan": {"do": "interaction_usage", "object": "s1", "verb": "pray"}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "s1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "pray"}, "expect": "ok"}
+  ]
+}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","seconds":7,"source":"secret_src","inputs":{"k":1}},"expect":"ok"},
+  {"at":0,"ask":{"ask":"effect_find","owner":"a","field":"handle","is":"effect_1"},"expect":"true","visible":[{"ask":"effect_find","owner":"a","field":"handle","is":"effect_1"}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_left","owner":"a","at_least":7000},"expect":"true","visible":[{"ask":"effect_left","owner":"a","at_least":7000}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_levels","owner":"a","effect":"s","at_least":1},"expect":"unknown","visible":[{"ask":"effect_levels","owner":"a","effect":"s","at_least":1}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_alarm","owner":"a","field":"parked","at_least":0},"expect":"unknown","visible":[{"ask":"effect_alarm","owner":"a","field":"parked","at_least":0}],"as":"eve"},
+  {"at":0,"ask":{"ask":"effect_ready","owner":"a","use":"x","cooldown_ms":1},"expect":"unknown","visible":[{"ask":"effect_ready","owner":"a","use":"x","cooldown_ms":1}],"as":"eve"}
+]}

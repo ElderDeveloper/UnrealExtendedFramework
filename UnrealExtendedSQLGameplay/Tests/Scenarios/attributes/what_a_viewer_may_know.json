@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"hero","attributes":{"cap":{"amount":10,"visible":"holder"},"hp":{"kind":"pool","cap_id":"cap","visible":"all"},"luck":{"amount":3,"visible":"host"}},"player":"alice"},{"do":"attribute_add","owner":"boss","attributes":{"hp":{"kind":"pool","amount":500,"maximum":500,"visible":"holder"},"bar":{"visible":"all","formula":{"attribute":"hp","read":"share"}}},"area":"crypt"},{"do":"rule_group","group":"crypt","member":"bob","joined":true}]},"expect":"ok"},
+  {"plan":{"do":"attribute_view"},"expect":"ok","out":{"owners":{"hero":{"generation":1,"mine":true,"attributes":{"cap":{"available":true,"amount":10},"hp":{"available":true,"amount":10,"limit":10,"share":1,"kind":"pool"}}}},"more":false},"guest":true},
+  {"as":"bob","plan":{"do":"attribute_view"},"expect":"ok","out":{"owners":{"boss":{"generation":2,"attributes":{"bar":{"available":true,"amount":1}}},"hero":{"generation":1,"attributes":{"hp":{"available":true,"amount":10,"kind":"pool"}}}}},"guest":true},
+  {"as":"eve","plan":{"do":"attribute_view","owners":["boss","nobody"]},"expect":"ok","out":{"owners":{},"omitted":true},"guest":true},
+  {"as":"alice","plan":{"do":"attribute_amount","owner":"hero","attribute":"luck"},"expect":"private","guest":true},
+  {"as":"alice","plan":{"do":"attribute_amount","owner":"hero","attribute":"luck"},"expect":"ok"}
+]}

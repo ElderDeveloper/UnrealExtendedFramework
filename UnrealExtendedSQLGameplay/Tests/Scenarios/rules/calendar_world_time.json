@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_calendar", "clock": "days", "to": 0, "period": 10}, "at": 1000, "expect": "ok"},
+    {"plan": {"do": "rule_schedule", "job": "wage", "clock": "days", "duration": 12, "actions": [{"do": "rule_change", "key": "wage", "amount": 3}, {"do": "rule_schedule", "job": "thanks", "duration": 500, "actions": [{"do": "rule_change", "key": "thanks", "amount": 1}]}]}, "at": 1000, "expect": "ok"},
+    {"plan": {"do": "rule_trigger", "trigger": "payday", "event": "fact_changed", "revision": 0, "filter": {"key": "wage", "tick": 12, "clock": "days", "at": 5000}, "actions": [{"do": "rule_change", "key": "seen", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "rule_trigger", "trigger": "dawn", "event": "day_started", "revision": 0, "holder": "scope", "filter": {"tick": 10, "at": 5000}, "actions": [{"do": "rule_change", "key": "dawn", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "rule_calendar", "clock": "days", "revision": 1, "to": 15}, "at": 5000, "expect": "ok", "out": {"cursor": 15, "more": false}},
+    {"as": "alarm", "plan": {"do": "rule_wake", "limit": 8}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "seen", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "dawn", "is": 1}, "expect": "true"},
+    {"plan": {"do": "rule_line", "job": "thanks"}, "expect": "ok", "out": {"due": 5500}},
+    {"as": "alarm", "plan": {"do": "rule_wake"}, "at": 5500, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "thanks", "is": 1}, "expect": "true"}
+  ]
+}

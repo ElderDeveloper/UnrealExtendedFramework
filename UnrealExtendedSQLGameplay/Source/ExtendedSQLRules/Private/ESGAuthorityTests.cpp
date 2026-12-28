@@ -23,7 +23,7 @@ bool FESGAuthorityTest::RunTest(const FString&)
 	R.Scope=TEXT("test_world"); R.Issuer=TEXT("alice"); R.Request=TEXT("forged"); R.Now=2;
 	R.Input=Grant;
 	R.Resolve=[](const FJsonObject& I,const FJsonObject&) -> TSharedPtr<FJsonObject> { return Clone(I); };
-	TestEqual(TEXT("an intent cannot issue a lease"),F.Run(R).Reason,FString(TEXT("permission_denied")));
+	TestEqual(TEXT("an intent cannot issue a lease"),F.Run(R).Reason,FString(TEXT("host_only")));
 	F.Send(TEXT("sale"),Buy,99);
 	if (!F.Reopen()) return false;
 	const auto Expired=F.Send(TEXT("late"),Buy,100,TEXT("permission_expired"));

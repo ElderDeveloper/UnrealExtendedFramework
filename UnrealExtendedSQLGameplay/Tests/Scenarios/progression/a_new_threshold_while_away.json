@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_tree","tree":"book","version":1,"nodes":{},"travels":true,"collections":{"birds":{"thresholds":[{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},"metrics":{"xp":[{"at":5,"actions":[{"do":"rule_change","key":"m","amount":1}]}]}},{"do":"progression_open","track":"t","tree":"book"},{"do":"progression_discover","track":"t","revision":0,"collection":"birds","entry":"crow","occurrence":"a"},{"do":"progression_discover","track":"t","revision":1,"collection":"birds","entry":"owl","occurrence":"b"},{"do":"progression_add","track":"t","revision":2,"metric":"xp","amount":2,"occurrence":"z"}]},"expect":"ok"},
+  {"plan":{"do":"progression_travel","track":"t","away":true},"expect":"ok"},
+  {"plan":{"do":"progression_tree","tree":"book","version":2,"nodes":{},"travels":true,"collections":{"birds":{"thresholds":[{"at":2,"actions":[{"do":"rule_change","key":"tip","amount":1}]},{"at":5,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},"metrics":{"xp":[{"at":2,"actions":[{"do":"rule_change","key":"m","amount":1}]},{"at":5,"actions":[{"do":"rule_change","key":"m","amount":1}]}]}},"expect":"ok"},
+  {"plan":{"do":[{"do":"progression_travel","track":"t","away":false},{"do":"progression_import","track":"t","revision":3,"transfer":"trip1","replace":true,"quiet":true,"data":{"edition":1,"next":1,"meters":{"xp":{"current":2,"peak":2,"total":2}},"knowledge":{"birds":{"entries":{"crow":{"sightings":1},"owl":{"sightings":1}}}}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":4,"metric":"xp","at":2},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":5,"collection":"birds","at":2},"expect":"ok"}
+]}

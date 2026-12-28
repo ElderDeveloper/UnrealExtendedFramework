@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "fare", "words": {"n": 2}, "decides": "vote", "options": ["a", "b"]}, "a": {"type": "option", "button": "go", "next": "x"}, "b": {"type": "option", "button": "stay", "next": "x"}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}], "texts": {"fare": {"en": "{n} {n}|plural(one=coin,other=coins)", "fr": "{n} {n}|plural(one=piece,other=pieces)"}, "go": {"en": "Go"}, "stay": {"en": "Stay", "fr": "Rester"}}}, "expect": "ok", "out": {"localized": "2 coins"}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s", "culture": "fr"}, "expect": "ok", "out": {"localized": "2 pieces", "offer": 1, "vote": "a", "options": [{"edge": "a", "localized": "Go"}, {"edge": "b", "localized": "Rester"}]}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s", "culture": "fr_ca"}, "expect": "ok", "out": {"localized": "2 pieces", "offer": 1}},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a", "culture": "fr"}, "expect": "ok", "out": {"phase": "closed"}}
+  ]
+}

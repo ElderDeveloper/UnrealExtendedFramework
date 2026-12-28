@@ -1,0 +1,7 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"luck":{"amount":0}}},{"do":"item_container_add","owner":"a","container":"bag"},{"do":"effect_define","effect":"luck","lifetime":"endless","while_active":[{"attribute":"luck","amount":5}]},{"do":"item_define","item":"charm","gives":[{"effect":"luck"}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_presence","owner":"a","generation":1,"present":false},"expect":"ok"},
+  {"at":0,"plan":{"do":"item_give","item":"charm","to":"bag","stack":"c1"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_presence","owner":"a","generation":1,"present":true},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"luck"},"expect":"ok","out":{"amount":5}}
+]}

@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"crown","actions":[{"do":"rule_change","key":"crown","amount":1}],"chance":1,"group":"royal"},{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"rule_schedule","job":"feast","due":50,"actions":[{"when":{"ask":"loot_times","group":"royal","scope":"alice","at_least":1},"then":[{"do":"rule_change","key":"cheer","amount":1}],"else":[{"do":"rule_change","key":"sigh","amount":1}]},{"when":{"ask":"loot_times","group":"ring","scope":"world","at_least":1},"then":[{"do":"rule_change","key":"cheer","amount":1}],"else":[{"do":"rule_change","key":"sigh","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_rename","kind":"group","from":"royal","to":"noble"},"expect":"ok"},
+  {"plan":{"do":"loot_rename","kind":"entry","from":"ring","to":"band"},"expect":"ok"},
+  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"cheer","is":2},"expect":"true"}
+]}

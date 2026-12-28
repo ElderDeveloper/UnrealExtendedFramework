@@ -1,0 +1,11 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":1000,"maximum":1000},"speed":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"q","seconds":5,"stacking":{"max":3,"numbers":"each","time":"each","rhythm":"own","only_equal":true},"while_active":[{"attribute":"speed","amount":{"given":"p"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":1}},"expect":"ok"},
+  {"at":100,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":2}},"expect":"different"},
+  {"at":100,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":1}},"expect":"ok"},
+  {"at":100,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":1},"level":2},"expect":"different"},
+  {"at":100,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":1},"copies":2},"expect":"different"},
+  {"at":100,"plan":{"do":"effect_apply","owner":"a","effect":"q","inputs":{"p":1},"source":"s"},"expect":"different"},
+  {"at":100,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}}
+]}

@@ -1,8 +1,3203 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "simulation_advance": {
+      "answer": [
+        {
+          "name": "grants",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "expired",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "eligible",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_agent": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "skill",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "hired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "position",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "retire",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_agent_view": {
+      "answer": [
+        {
+          "name": "agents",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "simulation_arrive": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "duty",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generations",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "segment",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ticket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "route_revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "complete",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_assign_duty": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "duty",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "post",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "logical_at",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "duty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "post",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "routine",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "shifts",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "step_ids",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "interrupt",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "keep_schedule",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_assign_job": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "score",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "alternative",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "alternative_score",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "offers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "safe",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_capacity": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "used",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reserved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "occupied",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "closing",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "geometry",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_census": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pinned",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "removed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "added",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "leaving",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "shortfall",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "deferred",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "rejected",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "role",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pool",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_credit": {
+      "answer": [
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "unit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "expect",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_credit_view": {
+      "answer": [
+        {
+          "name": "credits",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "production",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "intervals",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "simulation_define": {
+      "answer": [
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "profile",
+            "activity",
+            "routine",
+            "shift",
+            "job",
+            "slot",
+            "scene",
+            "happening"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "spec",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "rename",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "retired",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_definition": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "latest",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "retired",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "spec",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "profile",
+            "activity",
+            "routine",
+            "shift",
+            "job",
+            "slot",
+            "scene",
+            "happening"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "id",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_dispatch": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "overdue",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "decisions",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "stalled",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_explain": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "score",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "step",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "total",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "draw",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "alternative",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "alternative_score",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "job",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ordinal",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "logical_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_happen": {
+      "answer": [
+        {
+          "name": "started",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "scene",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "happening",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cast",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_happening": {
+      "answer": [
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "happening",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "start",
+            "stop"
+          ],
+          "name": "action",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_interval": {
+      "answer": [
+        {
+          "name": "interval",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cursor",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "carry",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paid",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "income",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "advanced",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "interval",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rate",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "denominator",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "gross",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "overdue",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "timeline",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "choices": [
+            "aggregate",
+            "exact",
+            "pause"
+          ],
+          "name": "mode",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "continues",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resolve",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_lease": {
+      "answer": [
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "arrive",
+            "renew",
+            "release",
+            "confirm"
+          ],
+          "name": "action",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generations",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "route_revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "claim",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_leave": {
+      "answer": [
+        {
+          "name": "tickets",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "scenes",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "member",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_need": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "need",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "add",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rate",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "per",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "high",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "low",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "interrupt",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visible",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_need_value": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "rate",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "per",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "need",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "simulation_next_duty": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "overdue",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "simulation_offer": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "duty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "skill",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "interruptible",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "auto",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "post",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "path",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "skill_by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "utility",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "cancel",
+            "wait",
+            "ignore"
+          ],
+          "name": "on_blocked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "requires",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "ready_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "compensate",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_pending": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "counts",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "stalled",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "overdue",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "items",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "agent",
+            "wake",
+            "ticket",
+            "place",
+            "job",
+            "scene",
+            "interval",
+            "production",
+            "happening",
+            "steps",
+            "ended"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "simulation_production": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "held",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "display",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "applied",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "admitted",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "balance",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivered",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "closed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "retired",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "credited",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "repeated",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "open",
+            "append",
+            "hold",
+            "release",
+            "flush",
+            "withdraw",
+            "close",
+            "pickup",
+            "inspect"
+          ],
+          "name": "action",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "operation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "balance",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "room",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "keep",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "fold",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "recipient",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "applied",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "producer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "number",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_publish": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "viewers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "member",
+            "spectator"
+          ],
+          "name": "everyone",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "schedule",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_read": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "ticket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scene",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "job",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "resource",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "happening",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "view_ticket",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_register": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "profile",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "skill",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "hired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "agent",
+            "resource",
+            "duty",
+            "post",
+            "job",
+            "profile",
+            "routine",
+            "shift",
+            "slot",
+            "scene",
+            "happening"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "from",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_resolve": {
+      "answer": [
+        {
+          "name": "id",
+          "optional": false,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "agent",
+            "ticket",
+            "place",
+            "job",
+            "scene",
+            "production",
+            "happening",
+            "interval",
+            "steps"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "id",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "choices": [
+            "retry",
+            "drop"
+          ],
+          "name": "action",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_resource": {
+      "answer": [
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "used",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "resource",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "auto",
+            "host"
+          ],
+          "name": "admission",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "revoke",
+            "drain",
+            "requeue"
+          ],
+          "name": "holders",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "redirect",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "known",
+            "unknown"
+          ],
+          "name": "geometry",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "claim",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "unclaim",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "confirm",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "capacity_by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_scene": {
+      "answer": [
+        {
+          "name": "scene",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cast",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "deadline",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "scene",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cast",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "program",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "needs",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "lane",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "overlap",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "cancel",
+            "ignore",
+            "interrupt"
+          ],
+          "name": "on_lost",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "on_done",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_timeout",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_cancel",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_scene_view": {
+      "answer": [
+        {
+          "name": "scenes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "simulation_schedule": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "duty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "post",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "routine",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "shifts",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "step_ids",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "wake_on",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "choices": [
+            "replay",
+            "latest"
+          ],
+          "name": "missed",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "interrupt",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_settings": {
+      "answer": [
+        {
+          "name": "overload",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "overload",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_signal": {
+      "answer": [
+        {
+          "name": "scene",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "scene",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "role_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "timeout",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "cancel",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "interrupt",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resume",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "eligible",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "replacement",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "interrupt_actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_tick": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "overdue",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stalled",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_ticket": {
+      "answer": [
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generations",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "route_revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ready_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "grant_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_ticket_view": {
+      "answer": [
+        {
+          "name": "tickets",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "simulation_travel": {
+      "answer": [
+        {
+          "name": "origin",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "goal",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "start",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "end",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "route_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "segment",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ticket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "route_revision",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "goal",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "origin",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "segment",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "complete",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "partial",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "auto",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "arrive_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "scene",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_upgrade": {
+      "answer": [
+        {
+          "name": "changed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "to_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "rename",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "available",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "jobs",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_wake": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "interrupt",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_work": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "complete",
+            "pause",
+            "resume",
+            "cancel",
+            "abandon"
+          ],
+          "name": "action",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "agent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "safe",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "simulation_work_state": {
+      "answer": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "start",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "end",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "position",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "goal",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "segment",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "view_ticket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sample_ms",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "agent",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "token",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "view_ticket",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "activity_changed",
+    "interval_settled",
+    "production_changed",
+    "scene_resolved",
+    "simulation_boundary",
+    "simulation_credit_taken",
+    "simulation_happening_skipped",
+    "simulation_job_offered",
+    "simulation_job_resolved",
+    "simulation_need_reached",
+    "simulation_place_changed",
+    "simulation_scene_cue",
+    "simulation_stalled",
+    "simulation_ticket_changed"
   ],
   "id": "simulation",
   "limits": {
@@ -10,46 +3205,67 @@
     "depth": 16,
     "events_per_plan": 256
   },
-  "literal_events": [
-    "activity_changed",
-    "interval_settled",
-    "production_changed",
-    "scene_resolved",
-    "simulation_boundary",
-    "simulation_job_resolved"
-  ],
+  "literal_events": [],
   "module": "ExtendedSQLSimulation",
   "number": 14,
   "operations": [
     "simulation_advance",
+    "simulation_agent",
+    "simulation_agent_view",
     "simulation_arrive",
     "simulation_assign_duty",
     "simulation_assign_job",
     "simulation_capacity",
     "simulation_census",
+    "simulation_credit",
+    "simulation_credit_view",
+    "simulation_define",
+    "simulation_definition",
     "simulation_dispatch",
+    "simulation_explain",
+    "simulation_happen",
+    "simulation_happening",
     "simulation_interval",
     "simulation_lease",
+    "simulation_leave",
+    "simulation_need",
+    "simulation_need_value",
     "simulation_next_duty",
     "simulation_offer",
+    "simulation_pending",
     "simulation_production",
     "simulation_publish",
     "simulation_read",
     "simulation_register",
+    "simulation_rename",
+    "simulation_resolve",
     "simulation_resource",
     "simulation_scene",
+    "simulation_scene_view",
     "simulation_schedule",
+    "simulation_settings",
     "simulation_signal",
+    "simulation_tick",
     "simulation_ticket",
+    "simulation_ticket_view",
     "simulation_travel",
     "simulation_upgrade",
+    "simulation_wake",
     "simulation_work",
     "simulation_work_state"
   ],
   "questions": [
+    "simulation_agent_view",
     "simulation_capacity",
+    "simulation_credit_view",
+    "simulation_definition",
+    "simulation_explain",
+    "simulation_need_value",
     "simulation_next_duty",
+    "simulation_pending",
     "simulation_read",
+    "simulation_scene_view",
+    "simulation_ticket_view",
     "simulation_work_state"
   ],
   "runtime": true,
@@ -62,10 +3278,17 @@
     "key": "simulation",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLSimulation"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "simulation_agent_view",
+    "simulation_credit_view",
+    "simulation_scene_view",
+    "simulation_ticket_view",
+    "simulation_work_state"
+  ]
 }

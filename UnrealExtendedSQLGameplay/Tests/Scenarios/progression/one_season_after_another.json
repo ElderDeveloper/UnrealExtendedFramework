@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"season":{"id":"s1","ends_at":100,"late":"reject"},"metrics":{"m":[{"at":2,"actions":[{"do":"rule_change","key":"tip","amount":1}]}]}},"expect":"ok","at":0},
+  {"plan":{"do":"progression_add","track":"t","revision":0,"metric":"m","amount":2,"occurrence":"x","season":"s1","sequence":1,"occurred_at":0},"expect":"ok","at":50},
+  {"plan":{"do":"progression_rollover","track":"t","revision":1,"season":"s1","through":1,"next":{"id":"s2","ends_at":200,"late":"reject"}},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_rollover","track":"t","revision":2,"season":"s2","through":0,"next":{"id":"s3","ends_at":150,"late":"reject"}},"expect":"*","at":1000},
+  {"plan":{"do":"progression_rollover","track":"t","revision":2,"season":"s2","through":0,"next":{"id":"s3","ends_at":300,"late":"reject"}},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_rollover","track":"t","revision":3,"season":"s3","through":0,"next":{"id":"s4","ends_at":5000,"late":"reject"}},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_add","track":"t","revision":4,"metric":"m","amount":2,"occurrence":"x","season":"s4","sequence":1,"occurred_at":900},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_claim","track":"t","revision":5,"metric":"m","season":"s1","at":2},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_claim","track":"t","revision":6,"metric":"m","season":"s4","at":2},"expect":"ok","at":1000},
+  {"plan":{"do":"progression_claim","track":"t","revision":7,"metric":"m","at":2},"expect":"unknown_season","at":1000},
+  {"plan":{"do":"progression_season","track":"t","season":"s1","metric":"m"},"expect":"ok","out":{"closed":true,"pending":0,"peak":2},"at":1000},
+  {"plan":{"do":"progression_add","track":"t","revision":7,"metric":"m","amount":2,"occurrence":"y","season":"s4","sequence":2,"occurred_at":900},"expect":"*","guest":true,"at":1000},
+  {"plan":{"do":"progression_rollover","track":"t","revision":7,"season":"s4","through":1,"next":{"id":"s5","ends_at":9000,"late":"reject"}},"expect":"*","guest":true,"at":6000}
+]}

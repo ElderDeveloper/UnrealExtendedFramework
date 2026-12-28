@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "interaction_register", "object": "well", "state": "ready", "verbs": {"draw": {"state": "ready", "slot": "main", "costs": {"rope": 1}, "wait": {"timeout": 500, "limit": 5, "order": "rank"}, "actions": [{"do": "rule_change", "key": "water", "amount": 1}]}, "hang": {"state": "ready", "slot": "side", "parallel": true, "costs": {"rope": 1}, "session_ttl": 5000, "session_actions": {}}}}, {"do": "interaction_resource", "resource": "rope", "capacity": 1}]}, "expect": "ok"},
+    {"as": "dora", "plan": {"do": "interaction_begin", "attempt": "r", "verb": "hang", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "side"}, "expect": "ok"},
+    {"as": "dora", "plan": {"do": "interaction_commit", "attempt": "r", "fence": 1, "verified": true, "slot": "side"}, "expect": "ok", "out": {"status": "session"}},
+    {"plan": {"do": "interaction_input", "activation": "w1", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "main", "wait": true, "tap": "draw"}, "expect": "ok", "out": {"status": "waiting"}},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "w2", "edge": "press", "object": "well", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "main", "wait": true, "rank": 7, "tap": "draw"}, "expect": "ok", "out": {"status": "waiting"}},
+    {"plan": {"do": "rule_read", "key": "water"}, "expect": "ok", "out": {"value": 0}},
+    {"as": "dora", "plan": {"do": "interaction_leave"}, "expect": "ok", "out": {"closed": 1}},
+    {"as": "bob", "plan": {"do": "interaction_outcome", "attempt": "w2"}, "expect": "ok", "out": {"status": "open"}},
+    {"plan": {"do": "interaction_outcome", "attempt": "w1"}, "expect": "ok", "out": {"status": "waiting"}},
+    {"as": "bob", "plan": {"do": "interaction_commit", "attempt": "w2", "fence": 5, "verified": true, "slot": "main"}, "expect": "ok", "out": {"status": "committed"}},
+    {"as": "bob", "plan": {"do": "rule_read", "key": "water"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "interaction_outcome", "attempt": "w1"}, "expect": "ok", "out": {"status": "open"}},
+    {"plan": {"do": "rule_read", "key": "water"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

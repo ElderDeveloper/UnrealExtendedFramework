@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "bag", "stack": "s"}, {"do": "item_container_add", "container": "in", "parent": "s"}]}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "stack": "s"}, "expect": "missing"},
+  {"plan": {"do": "item_container_remove", "container": "in"}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "stack": "s"}, "expect": "ok"},
+  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"}
+ ]
+}

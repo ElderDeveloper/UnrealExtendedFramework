@@ -1,0 +1,22 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "ticket"}, {"do": "item_define", "item": "rock"}, {"do": "item_container_add", "container": "bag_alice", "owner": "alice", "slots": 1}, {"do": "item_container_add", "container": "bag_bob", "owner": "bob", "slots": 1}, {"do": "item_give", "item": "ticket", "to": "bag_alice"}, {"do": "item_give", "item": "ticket", "to": "bag_bob"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "compensation": [{"do": "rule_change", "key": "sorry", "amount": 1}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "item_take", "item": "ticket", "from": "bag_alice"}], "release": [{"do": "item_give", "item": "ticket", "to": "bag_alice"}]}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "reserve": [{"do": "item_take", "item": "ticket", "from": "bag_bob"}], "release": [{"do": "item_give", "item": "ticket", "to": "bag_bob"}]}, "expect": "ok"},
+    {"plan": {"do": "item_give", "item": "rock", "to": "bag_alice"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_cancel", "run": "run"}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"as": "bob", "plan": {"do": "item_count", "item": "ticket", "from": "bag_bob"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "rule_read", "key": "sorry"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"at": 5, "as": "host", "plan": {"do": "rule_prune", "before": 1, "feature": "scenarios"}, "expect": "ok", "out": {"count": 1, "removed": {"scenarios/members": 1}}},
+    {"plan": {"do": "item_take", "item": "rock", "from": "bag_alice"}, "expect": "ok"},
+    {"at": 5000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "item_count", "item": "ticket", "from": "bag_alice"}, "expect": "ok", "out": {"count": 1}},
+    {"at": 9000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0}},
+    {"plan": {"do": "rule_read", "key": "sorry"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": [{"do": "scenario_create", "run": "two"}, {"do": "scenario_join", "run": "two", "participant": "a", "roster": 1, "reserve": [{"do": "item_take", "item": "ticket", "from": "bag_alice"}], "release": [{"do": "item_give", "item": "ticket", "to": "bag_alice"}]}, {"do": "item_give", "item": "rock", "to": "bag_alice"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "scenario_cancel", "run": "two"}, {"do": "scenario_retry", "run": "two", "forfeit": true}]}, "expect": "ok", "out": {"count": 1}},
+    {"at": 99000, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 0, "blocked": 0}}
+  ]
+}

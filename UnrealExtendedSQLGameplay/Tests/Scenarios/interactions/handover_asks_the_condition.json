@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "cab", "state": "ready", "verbs": {"drive": {"state": "ready", "parallel": true, "session_ttl": 600000, "session_actions": {"wave": []}, "transferable": true, "ready_when": {"ask": "rule_read", "key": "licence", "at_least": 1}, "limits": [{"count": 1}]}}}, {"do": "rule_fact", "key": "licence", "value": 1, "owner": "alice"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "cab", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "drive"}, "expect": "*"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "cab", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "drive"}, "expect": "ok", "out": {"fence": 2}},
+    {"plan": {"do": "interaction_transfer", "attempt": "a", "fence": 2, "to": "bob"}, "expect": "*"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "leader", "options": ["a", "b", "c", "d"]}, "a": {"type": "option", "button": "w", "next": "x", "guard": {"key": "rank"}}, "b": {"type": "option", "button": "x", "next": "x", "when": {"ask": "rule_world", "name": "far", "version": 1, "target": "x", "at_least": 1}}, "c": {"type": "option", "button": "y", "next": "x", "only": "@leader"}, "d": {"type": "option", "button": "z", "next": "x", "price": {"payer": "cara", "key": "gold", "amount": 2}}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_why", "session": "s", "player": "alice"}, "expect": "ok", "out": {"value": true, "options": {"a": {"open": false, "reason": "condition"}, "b": {"open": false, "reason": "unknown"}, "c": {"open": true}, "d": {"open": false, "reason": "payer"}}}},
+    {"as": "host", "plan": {"do": "dialogue_why", "session": "s", "player": "bo"}, "expect": "ok", "out": {"value": false, "reason": "not_leader"}},
+    {"plan": {"do": "dialogue_why", "session": "s"}, "expect": "host_only", "guest": true}
+  ]
+}

@@ -138,7 +138,7 @@ struct FESGAttributeReads : TSharedFromThis<FESGAttributeReads>
 
 	static FString Select(FESQLStatement& Q, const TArray<FString>& Names)
 	{
-		FString Sql = TEXT("SELECT o.owner,CASE WHEN s.version=2 AND json_type(o.body,'$.attributes')='object' THEN o.generation END,")
+		FString Sql = TEXT("SELECT o.owner,CASE WHEN s.version BETWEEN 2 AND 3 AND json_type(o.body,'$.attributes')='object' THEN o.generation END,")
 			TEXT("json_type(o.body,'$.quarantine') IS NOT NULL");
 		// Wide watches and single-row profiles still need exactly one result per
 		// owner. Return only amounts, with enough digits to match the REAL path.

@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "blade", "lasts": 50}, {"do": "item_define", "item": "gem"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "blade", "to": "bag", "stack": "b", "quality": 1}, {"do": "item_give", "item": "gem", "to": "bag", "stack": "g"}]}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "a", "lane": "l", "duration": 60, "stacks": ["g"], "upgrade": {"stack": "b", "revision": 1, "quality": 2}}, "expect": "ok"},
+  {"plan": {"do": "item_job_complete", "job": "a"}, "expect": "ok", "at": 60}
+ ]
+}

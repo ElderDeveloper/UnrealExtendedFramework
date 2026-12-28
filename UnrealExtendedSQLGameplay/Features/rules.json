@@ -3,8 +3,4180 @@
   "catalog_tables": [
     "rule_feature"
   ],
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "rule_alarm": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "held",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "rule_ambiguous": {
+      "answer": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_calendar": {
+      "answer": [
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cursor",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trusted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sample",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "waived",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "requested",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sample",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_cancel": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_cancel_quote": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_carry_facts": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cut",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "facts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "words",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_change": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "before",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_least",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_most",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_check": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "before",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_least",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_most",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_collect": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_command": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "command",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "params",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_consent": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "accept",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_count": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "event",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "filter",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_debt": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "balance",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "beneficiary",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cap",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_debts_view": {
+      "answer": [
+        {
+          "name": "debts",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "rule_define": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "params",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "condition",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_delivery": {
+      "answer": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_dispatch": {
+      "answer": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_each": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "members",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "refused",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "steps",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "only",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "skip_refused",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_emit": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "event",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": true
+    },
+    "rule_enqueue": {
+      "answer": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_evaluate": {
+      "answer": [
+        {
+          "name": "answer",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "when",
+          "optional": false,
+          "type": "condition"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_expire_quote": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_explain": {
+      "answer": [
+        {
+          "name": "answer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "parts",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "when",
+          "optional": false,
+          "type": "condition"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_fact": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "before",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "add",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_least",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at_most",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_fact_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "int",
+            "text"
+          ],
+          "name": "type",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "default",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "writer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "host",
+            "holder",
+            "all"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "versioned",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "replace",
+            "max",
+            "min"
+          ],
+          "name": "travels",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_facts_view": {
+      "answer": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "facts",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_group": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "joined",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_group_close": {
+      "answer": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_group_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "exclusive",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "members",
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_group_view": {
+      "answer": [
+        {
+          "name": "member",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_hurry": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "interval",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "admitted",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "issuer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_jobs_view": {
+      "answer": [
+        {
+          "name": "jobs",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "rule_later": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "interval",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "admitted",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "issuer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "lanes",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "claim",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ready_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "retry_after",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "if_cancelled",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "replay",
+            "latest",
+            "skip"
+          ],
+          "name": "missed",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "cadence",
+            "completion"
+          ],
+          "name": "anchor",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_line": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "job",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "lanes",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "issuer",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "admitted",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cursor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "rule_line_close": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_members": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_note": {
+      "answer": [
+        {
+          "name": "duplicate",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "type",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ordinal",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "delta",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_now": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "rule_obligation": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "beneficiary",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "balance",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cap",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_offers_view": {
+      "answer": [
+        {
+          "name": "offers",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "rule_open": {
+      "answer": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "host",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "new_host",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "done",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "opened_at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "previous",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "feature",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pages",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "problem_count",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "host",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "catalog",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "give_up",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_page": {
+      "answer": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "committed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stream",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_pause": {
+      "answer": [
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lanes",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "used_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_permission": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "permit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "member",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "allow",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_prune": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "removed",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "before",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "feature",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_quote": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "expires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "parties",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "settle",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "release",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "terms",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_quote_settlement": {
+      "answer": [
+        {
+          "name": "income",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "gross",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "net",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payments",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "income",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "gross",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_read": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "before",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fact",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_reader_drop": {
+      "answer": [
+        {
+          "name": "missed",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "reader",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_readers": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "latest",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "oldest",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "readers",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "rule_reconcile": {
+      "answer": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "idempotent",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivered",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_refuse": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "reason",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_register_event": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "type",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "producer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "unit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject_kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "actor",
+            "roster"
+          ],
+          "name": "credit",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "holder",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_repay": {
+      "answer": [
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "left",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "forgiven",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "debt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "forgive",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_require": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "permit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verb",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_resume": {
+      "answer": [
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lanes",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "paused",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "used_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_scalar": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_schedule": {
+      "answer": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "clock",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "interval",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "admitted",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "priority",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "issuer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "lanes",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "line_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "claim",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ready_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "retry_after",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "if_cancelled",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "choices": [
+            "replay",
+            "latest",
+            "skip"
+          ],
+          "name": "missed",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "cadence",
+            "completion"
+          ],
+          "name": "anchor",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_setting": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inherited",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "int",
+            "number",
+            "bool",
+            "text"
+          ],
+          "name": "type",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "default",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "override",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "reset",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "public",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "min",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "max",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "activate_at",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_setting_read": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inherited",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_settings_view": {
+      "answer": [
+        {
+          "name": "settings",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "rule_settle": {
+      "answer": [
+        {
+          "name": "income",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "gross",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "net",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "payments",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "income",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "gross",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_total": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "from_seq",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "type",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "unit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "events",
+            "quantity",
+            "signed"
+          ],
+          "name": "measure",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "none",
+            "one"
+          ],
+          "name": "select",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "subject",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "from_seq",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_totals_view": {
+      "answer": [
+        {
+          "name": "events",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "signed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "subjects",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "type",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_read": {
+      "answer": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "values",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner_type",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_register": {
+      "answer": [
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "owners",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "renames",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_remove": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner_type",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_resolve": {
+      "answer": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "values",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner_type",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "template",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_set": {
+      "answer": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "values",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner_type",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "template",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trait_template": {
+      "answer": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "values",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fields",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trait",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "template",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "parent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "values",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "owner_type",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trigger": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "after",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trigger",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "event",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "actions",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "filter",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "actor",
+            "roster",
+            "scope"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "per",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "distinct",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "order",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "keep",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "once",
+            "always"
+          ],
+          "name": "repeat",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "count_when",
+          "optional": true,
+          "type": "condition"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "holder",
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trigger_read": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "need",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "waiting",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trigger",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "rule_trigger_resolve": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "owed",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_trigger_stop": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "trigger",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_triggers_view": {
+      "answer": [
+        {
+          "name": "triggers",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "rule_usage": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "limit",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "bytes",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "byte_limit",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "families",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "rule_uses": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "places",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "id",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_wake": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_word": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_world": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "number"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    }
+  },
   "depends_on": [],
+  "events": [
+    "chance_drawn",
+    "content_renamed",
+    "day_started",
+    "debt_repaid",
+    "fact_changed",
+    "facts_carried",
+    "group_closed",
+    "income_settled",
+    "job_cancelled",
+    "job_finished",
+    "job_forfeited",
+    "job_ready",
+    "job_skipped",
+    "membership_changed",
+    "quote_cancelled",
+    "quote_expired",
+    "quote_settled",
+    "quote_stuck",
+    "reader_dropped",
+    "records_pruned",
+    "rule_noted",
+    "setting_changed",
+    "transfer_changed",
+    "transfer_left_out",
+    "trigger_crowded",
+    "trigger_fired",
+    "trigger_forfeited",
+    "trigger_lapsed",
+    "trigger_owed",
+    "trigger_skipped",
+    "trigger_waiting",
+    "word_changed",
+    "world_opened"
+  ],
   "id": "rules",
   "limits": {
     "calls_per_plan": 256,
@@ -12,70 +4184,126 @@
     "events_per_plan": 256
   },
   "literal_events": [
+    "chance_drawn",
+    "content_renamed",
     "day_started",
+    "debt_repaid",
     "fact_changed",
+    "facts_carried",
+    "group_closed",
     "income_settled",
     "job_cancelled",
     "job_finished",
+    "job_forfeited",
     "job_ready",
+    "job_skipped",
     "membership_changed",
+    "quote_cancelled",
+    "quote_expired",
     "quote_settled",
+    "quote_stuck",
+    "reader_dropped",
+    "records_pruned",
     "rule_noted",
     "setting_changed",
-    "transfer_changed"
+    "transfer_changed",
+    "transfer_left_out",
+    "trigger_crowded",
+    "trigger_fired",
+    "trigger_forfeited",
+    "trigger_lapsed",
+    "trigger_owed",
+    "trigger_skipped",
+    "trigger_waiting",
+    "word_changed",
+    "world_opened"
   ],
   "module": "ExtendedSQLRules",
   "number": 7,
   "operations": [
+    "rule_alarm",
     "rule_ambiguous",
     "rule_branch",
     "rule_calendar",
     "rule_cancel",
+    "rule_cancel_quote",
+    "rule_carry_facts",
     "rule_change",
     "rule_check",
     "rule_collect",
     "rule_command",
     "rule_consent",
     "rule_count",
+    "rule_debt",
+    "rule_debts_view",
     "rule_define",
     "rule_delivery",
     "rule_dispatch",
+    "rule_each",
     "rule_emit",
     "rule_enqueue",
     "rule_evaluate",
     "rule_expire_quote",
+    "rule_explain",
     "rule_fact",
+    "rule_fact_define",
+    "rule_facts_view",
     "rule_group",
+    "rule_group_close",
+    "rule_group_define",
+    "rule_group_view",
     "rule_hurry",
+    "rule_jobs_view",
     "rule_later",
     "rule_line",
+    "rule_line_close",
+    "rule_members",
     "rule_note",
     "rule_now",
     "rule_obligation",
+    "rule_offers_view",
+    "rule_open",
     "rule_page",
     "rule_pause",
     "rule_permission",
     "rule_plan",
+    "rule_prune",
     "rule_quote",
     "rule_quote_settlement",
     "rule_read",
+    "rule_reader_drop",
+    "rule_readers",
     "rule_reconcile",
+    "rule_refuse",
     "rule_register_event",
+    "rule_rename",
+    "rule_repay",
     "rule_require",
     "rule_resume",
     "rule_scalar",
     "rule_schedule",
     "rule_setting",
     "rule_setting_read",
+    "rule_settings_view",
     "rule_settle",
     "rule_total",
+    "rule_totals_view",
     "rule_trait_read",
     "rule_trait_register",
+    "rule_trait_remove",
     "rule_trait_resolve",
     "rule_trait_set",
     "rule_trait_template",
     "rule_transfer",
+    "rule_trigger",
+    "rule_trigger_read",
+    "rule_trigger_resolve",
+    "rule_trigger_stop",
+    "rule_triggers_view",
+    "rule_usage",
+    "rule_uses",
     "rule_wake",
+    "rule_word",
     "rule_world"
   ],
   "queries": [
@@ -90,16 +4318,32 @@
     "rule_scope_read"
   ],
   "questions": [
+    "rule_alarm",
     "rule_count",
+    "rule_debt",
+    "rule_debts_view",
     "rule_fact",
+    "rule_facts_view",
     "rule_group",
+    "rule_group_view",
+    "rule_jobs_view",
     "rule_line",
+    "rule_members",
     "rule_now",
+    "rule_offers_view",
     "rule_read",
+    "rule_readers",
     "rule_scalar",
     "rule_setting_read",
+    "rule_settings_view",
     "rule_total",
+    "rule_totals_view",
     "rule_trait_read",
+    "rule_trigger_read",
+    "rule_triggers_view",
+    "rule_usage",
+    "rule_uses",
+    "rule_word",
     "rule_world"
   ],
   "runtime": true,
@@ -152,12 +4396,22 @@
     "key": "rules",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLRules"
   },
-  "version": 3,
+  "version": 4,
+  "views": [
+    "rule_debts_view",
+    "rule_facts_view",
+    "rule_group_view",
+    "rule_jobs_view",
+    "rule_offers_view",
+    "rule_settings_view",
+    "rule_totals_view",
+    "rule_triggers_view"
+  ],
   "world_release": 4,
   "world_tables": [
     "attribute_owner",

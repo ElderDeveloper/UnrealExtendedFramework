@@ -1,0 +1,9 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100}}},{"do":"attribute_add","owner":"hunter","attributes":{"health":{"kind":"pool","amount":100}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"prick","tags":["thorn"],"on_tick":[{"attribute":"health","amount":{"given":"back"}}]},{"do":"effect_define","effect":"thorns","lifetime":"endless","alters":[{"attribute":"health","from":{"not":{"tags":{"any":["thorn"]}}}}],"starts":[{"on":"altered","effect":"prick","whom":"striker","inputs":{"back":{"hit":-0.2}}}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"wolf","effect":"thorns"},"expect":"ok"},
+  {"at":1,"plan":{"do":"effect_hit","owner":"wolf","striker":"hunter","attribute":"health","amount":-10},"expect":"ok"},
+  {"at":1,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"hunter","attribute":"health"},"expect":"ok","out":{"amount":98}},
+  {"at":1,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"health"},"expect":"ok","out":{"amount":90}}
+]}

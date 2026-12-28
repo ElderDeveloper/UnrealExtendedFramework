@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "old", "next": "m"}, "m": {"type": "line", "text": "more", "next": "x"}, "x": {"type": "end", "outcome": "old_end"}}, "texts": {"old": {"en": "Old"}, "more": {"en": "More"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "dialogue": "chat", "membership": "a"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "verse"}, "verse": {"type": "line", "text": "fresh", "next": "m"}, "m": {"type": "line", "text": "extra", "next": "x"}, "x": {"type": "end", "outcome": "new_end"}}, "texts": {"fresh": {"en": "Fresh"}, "extra": {"en": "Extra"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 1, "service_revision": 0, "graph_version": 2}, "expect": "invalid_migration"},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 2, "offer": 1, "service_revision": 0, "graph_version": 2, "node_map": {"l": "verse"}, "text_map": {"old": "fresh"}}, "expect": "ok", "out": {"phase": "waiting", "graph_version": 2, "offer": 2}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "fresh", "localized": "Fresh", "graph_version": 2}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 2}, "expect": "ok", "out": {"localized": "Extra"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 3}, "expect": "ok", "out": {"outcome": "new_end"}}
+  ]
+}

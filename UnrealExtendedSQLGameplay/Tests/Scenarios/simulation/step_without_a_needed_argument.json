@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_define", "kind": "job", "id": "dig", "spec": {"duty": "dig", "duration": 10, "actions": [{"do": "rule_change", "key": "gold"}]}}, "expect": "missing_argument_amount"},
+    {"plan": {"do": "simulation_define", "kind": "scene", "id": "song", "spec": {"needs": ["a"], "program": [{"step": "choose", "when": {"ask": "simulation_need_value", "agent": "@a", "at_least": 5}, "then": [{"step": "wait", "for": 1}]}]}}, "expect": "missing_argument_need"},
+    {"plan": {"do": "simulation_define", "kind": "job", "id": "dig", "spec": {"duty": "dig", "duration": 10, "actions": [{"do": "rule_change", "owner": "@agent", "key": "gold", "amount": 1}]}}, "expect": "ok"}
+  ]
+}

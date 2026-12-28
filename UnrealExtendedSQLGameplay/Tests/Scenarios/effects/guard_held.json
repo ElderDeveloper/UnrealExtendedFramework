@@ -1,0 +1,11 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"health":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"sh","lifetime":"endless","stacking":{"max":3,"numbers":"strongest"},"alters":[{"attribute":"health","times":{"level":1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"sh","level":0.5,"strength":1},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"sh","level":0.1,"strength":2},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"a","attribute":"health","amount":-10},"expect":"ok","out":{"guarded":-1}},
+  {"at":0,"plan":{"do":"effect_stop","owner":"a","handle":"effect_2","revision":1,"reason":"x"},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"a","attribute":"health","amount":-10},"expect":"ok","out":{"guarded":-5}},
+  {"at":0,"plan":{"do":"effect_stop","owner":"a","handle":"effect_1","revision":2,"reason":"x","ticks_only":true},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_hit","owner":"a","attribute":"health","amount":-10},"expect":"ok","out":{"guarded":-5}}
+]}

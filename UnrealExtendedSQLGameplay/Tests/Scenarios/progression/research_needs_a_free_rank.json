@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":200},{"do":"progression_open","track":"t","nodes":{"lens":{"entry":true,"price":10},"far":{"from":["lens"]},"c":{"entry":true,"excludes":["lens"]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_research","track":"t","revision":0,"node":"far","source":"s1","cost":10,"duration":5},"expect":"rank_blocked"},
+  {"plan":{"do":"progression_research","track":"t","revision":0,"node":"far","source":"s1","cost":10,"duration":5,"free":true},"expect":"ok"},
+  {"plan":{"do":"progression_research","track":"t","revision":1,"node":"far","source":"s2","duration":5},"expect":"rank_cap"},
+  {"plan":{"do":"progression_buy","track":"t","revision":1,"path":["lens"],"total":10,"expires":9000000000000},"expect":"ok"},
+  {"plan":{"do":"progression_research","track":"t","revision":2,"node":"lens","source":"s3","cost":100,"duration":10},"expect":"rank_cap"},
+  {"plan":{"do":"progression_research","track":"t","revision":2,"node":"c","source":"s3","cost":100,"duration":10},"expect":"rank_conflict"},
+  {"ask":{"ask":"rule_read","key":"gold","is":180},"expect":"true"}
+]}

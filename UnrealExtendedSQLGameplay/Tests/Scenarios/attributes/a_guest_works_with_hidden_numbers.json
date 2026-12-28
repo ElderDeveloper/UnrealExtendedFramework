@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"dragon","attributes":{"rage":{"amount":3,"visible":"host"}}},{"do":"attribute_add","owner":"alice","attributes":{"grit":{"amount":4,"visible":"host"},"max_health":{"formula":{"attribute":"grit","curve":[{"at":0,"value":50},{"at":10,"value":150}]}},"health":{"kind":"pool","cap_id":"max_health"},"fear":{"formula":{"of":"foe","attribute":"rage","times":2}}},"links":{"foe":"dragon"}}]},"expect":"ok"},
+  {"plan":{"do":"attribute_amount","owner":"alice","attribute":"grit"},"expect":"private","guest":true},
+  {"plan":{"do":"attribute_amount","owner":"dragon","attribute":"rage"},"expect":"private","guest":true},
+  {"plan":{"do":[{"do":"attribute_change","owner":"alice","attribute":"grit","amount":1},{"do":"attribute_change","owner":"alice","attribute":"health","amount":-10},{"do":"attribute_change","owner":"dragon","attribute":"rage","amount":2}]},"expect":"ok","guest":true},
+  {"plan":{"do":"attribute_amount","owner":"alice","attribute":"health"},"expect":"ok","out":{"amount":80,"limit":100},"guest":true},
+  {"plan":{"do":"attribute_amount","owner":"alice","attribute":"fear"},"expect":"ok","out":{"amount":10},"guest":true},
+  {"plan":{"do":"attribute_explain","owner":"alice","attribute":"max_health"},"expect":"ok","guest":true}
+]}

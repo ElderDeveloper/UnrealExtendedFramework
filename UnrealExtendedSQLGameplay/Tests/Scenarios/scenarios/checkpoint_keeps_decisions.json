@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "ore1", "asset": "ore", "count": 5}, {"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"a": 2, "b": 1}}, {"do": "scenario_checkpoint", "run": "run"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "ore2", "asset": "ore", "count": 7}, {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "fall", "life": 1, "losses": ["ore1"]}, {"do": "scenario_evidence", "run": "run", "fork": "gate", "branch": "a", "cause": 2, "success": false, "attempt": 1}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_checkpoint", "run": "run", "resume": true, "number": 1}, "expect": "ok", "out": {"epoch": 2, "forks": {"gate": {"branches": {"a": {"attempt": 1}}}}}},
+    {"plan": {"do": "scenario_read", "run": "run", "epoch": 2}, "expect": "ok", "out": {"participant": {"state": "fallen", "life": 1}}},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "epoch": 2, "lot": "ore1"}, "expect": "ok", "out": {"state": "lost"}},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "epoch": 2, "lot": "ore2"}, "expect": "ok", "out": {"state": "held"}},
+    {"plan": {"do": "scenario_checkpoint", "run": "run", "epoch": 2, "resume": true, "number": 2}, "expect": "stale_checkpoint"},
+    {"plan": {"do": "scenario_checkpoint", "run": "run", "epoch": 2}, "expect": "ok", "out": {"number": 2}},
+    {"plan": {"do": "scenario_checkpoint", "run": "run", "epoch": 2, "resume": true, "number": 1}, "expect": "stale_checkpoint"}
+  ]
+}

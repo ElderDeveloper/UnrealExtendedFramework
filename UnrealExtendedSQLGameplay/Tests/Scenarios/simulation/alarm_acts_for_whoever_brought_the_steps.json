@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"as": "boss", "at": 0, "plan": {"do": [{"do": "rule_fact", "key": "open", "value": 1}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"gate": 1}, "wait": 5000, "ttl": 5000, "grant_when": {"ask": "rule_read", "key": "open", "is": 1}, "fallback": [{"do": "rule_change", "key": "missed", "amount": 1}]}, {"do": "simulation_offer", "job": "j", "duty": "dig", "duration": 100, "auto": true, "ready_when": {"ask": "rule_read", "key": "open", "is": 1}, "actions": [{"do": "rule_change", "key": "dug", "amount": 1}]}, {"do": "simulation_scene", "scene": "s", "roles": {"a": {"kim": true}}, "within": 9000, "on_done": [{"do": "rule_change", "key": "sung", "amount": 1}], "program": [{"step": "wait", "for": 50}, {"step": "choose", "when": {"ask": "rule_read", "key": "open", "is": 1}, "then": [{"step": "act", "actions": [{"do": "rule_change", "key": "good", "amount": 1}]}], "else": [{"step": "act", "actions": [{"do": "rule_change", "key": "bad", "amount": 1}]}]}]}]}, "expect": "ok"},
+    {"as": "clock", "plan": {"do": "rule_fact", "key": "open", "value": 0}, "expect": "ok"},
+    {"as": "clock", "plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j": {"reachable": true}}}, "expect": "ok"},
+    {"as": "clock", "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "t"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"as": "clock", "at": 100, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"as": "clock", "at": 5000, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "dug"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "good"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "bad"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "sung"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "boss", "key": "missed"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "clock", "key": "dug"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "clock", "key": "good"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "clock", "key": "bad"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "clock", "key": "sung"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "clock", "key": "missed"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

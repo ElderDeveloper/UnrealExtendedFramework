@@ -1,0 +1,13 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "ship", "state": "ready", "verbs": {}}, {"do": "interaction_register", "object": "chair", "state": "ready", "verbs": {"sit": {"state": "ready", "parallel": true, "session_ttl": 600000, "session_actions": {"wave": []}}}}, {"do": "interaction_attach", "object": "chair", "generation": 1, "revision": 1, "support": "ship", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "chair", "generation": 1, "revision": 2, "binding": 1, "verified": true, "tap": "sit"}, "expect": "ok", "out": {"status": "session", "fence": 2}},
+    {"at": 10, "as": "host", "plan": {"do": "interaction_rebind", "object": "ship", "generation": 1, "revision": 1, "binding": 1, "unbound": true}, "expect": "ok"},
+    {"at": 20, "as": "host", "plan": {"do": "interaction_rebind", "object": "ship", "generation": 1, "revision": 1, "binding": 2}, "expect": "ok"},
+    {"plan": {"do": "interaction_session", "attempt": "a", "fence": 2, "sequence": 1, "action": "wave", "verified": true}},
+    {"as": "host", "plan": {"do": "interaction_recover", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "interaction_occupancy", "object": "chair"}, "expect": "ok", "out": {"used": 0}},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "chair", "generation": 1, "revision": 2, "binding": 1, "verified": true, "tap": "sit"}, "expect": "ok"}
+  ]
+}

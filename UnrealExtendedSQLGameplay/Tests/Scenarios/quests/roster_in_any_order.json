@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "gift", "version": 1, "steps": [{"quest_step_id": "x", "event": "go", "contributors": "owner"}], "begins": [{"event": "feast"}], "begins_for": "roster"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "feast", "roster": ["dora", "cleo", "bob", "ada"]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle", "limit": 1}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle", "limit": 1}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "gift"}, "expect": "ok", "as": "ada", "out": {"value": "active", "runs": 1}},
+    {"plan": {"do": "quest_status", "quest_id": "gift"}, "expect": "ok", "as": "bob", "out": {"value": "active", "runs": 1}},
+    {"plan": {"do": "quest_status", "quest_id": "gift"}, "expect": "ok", "as": "cleo", "out": {"value": "active", "runs": 1}},
+    {"plan": {"do": "quest_status", "quest_id": "gift"}, "expect": "ok", "as": "dora", "out": {"value": "active", "runs": 1}}
+  ]
+}

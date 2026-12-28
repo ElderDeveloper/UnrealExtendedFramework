@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 5, "owner": "cara"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 100, "late": "late", "options": ["buy", "walk"]}, "buy": {"type": "option", "button": "boat", "next": "tick", "price": {"payer": "cara", "key": "gold", "amount": 5}}, "walk": {"type": "option", "button": "road", "next": "late"}, "tick": {"type": "step", "actions": [{"do": "rule_change", "key": "tickets", "amount": 1, "owner": "crew"}], "next": "done"}, "done": {"type": "end", "outcome": "crossed"}, "late": {"type": "end", "outcome": "walked"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cara", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok", "at": 50},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 100},
+    {"as": "cara", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "confirming", "ends_at": 200, "amount": 5}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "at": 200},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "walked"}},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "cara"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

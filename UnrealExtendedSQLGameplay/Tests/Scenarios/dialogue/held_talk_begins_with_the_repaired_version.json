@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "coin", "amount": 1}, {"do": "rule_change", "key": "gold", "amount": 1, "owner": "@stranger"}], "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "dialogue": "chat", "membership": "a"}, "expect": "ok", "out": {"phase": "suspended", "graph_version": 1}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "coin", "amount": 1}], "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok", "out": {"version": 2}},
+    {"as": "host", "plan": {"do": "dialogue_restore", "session": "s", "step": 0, "offer": 0, "service_revision": 0, "graph_version": 2}, "expect": "ok", "out": {"phase": "waiting", "graph_version": 2}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "hi", "step": 3}},
+    {"plan": {"do": "rule_read", "key": "coin"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 2}, "expect": "ok", "out": {"outcome": "fine"}}
+  ]
+}

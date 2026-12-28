@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "ok", "value": 0}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "options": ["x", "y"]}, "x": {"type": "option", "button": "bx", "next": "e"}, "y": {"type": "option", "button": "by", "next": "e", "guard": {"key": "ok"}}, "e": {"type": "end", "outcome": "done"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "ok", "value": 1}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"offer": 2, "vote": "x", "options": [{"edge": "x"}, {"edge": "y"}]}}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "hall", "capacity": 2, "holders": "drain"}, {"do": "simulation_ticket", "ticket": "a", "holder": "a", "costs": {"hall": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "b", "holder": "b", "costs": {"hall": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}, {"do": "simulation_resource", "resource": "hall", "capacity": 0, "holders": "drain"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "hall"}, "expect": "ok", "out": {"used": 2, "value": 0}},
+    {"at": 50, "plan": {"do": "simulation_lease", "ticket": "a", "action": "renew", "fence": 1, "holder": "a", "verified": true}, "expect": "place_closing"},
+    {"at": 100, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_capacity", "resource": "hall"}, "expect": "ok", "out": {"used": 0}},
+    {"plan": {"do": [{"do": "simulation_resource", "resource": "yard", "capacity": 2, "holders": "requeue"}, {"do": "simulation_ticket", "ticket": "c", "holder": "c", "costs": {"yard": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "d", "holder": "d", "costs": {"yard": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}, {"do": "simulation_resource", "resource": "yard", "capacity": 1, "holders": "requeue"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "c"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"plan": {"do": "simulation_read", "ticket": "d"}, "expect": "ok", "out": {"state": "waiting"}},
+    {"at": 150, "plan": {"do": "simulation_resource", "resource": "yard", "capacity": 2}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "d"}, "expect": "ok", "out": {"state": "reserved", "sequence": 4}}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "part"}, {"do": "item_define", "item": "ore", "max_stack": 20}, {"do": "item_define", "item": "seal"}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_container_add", "container": "tray", "slots": 4, "owner": "alice"}, {"do": "item_give", "item": "part", "to": "bag", "stack": "blade", "quality": 1}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "lot", "count": 5, "cost": 17}, {"do": "item_give", "item": "seal", "to": "bag", "stack": "ward", "cost": 4}]}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "a", "stack": "blade", "deadline": 100, "fee": {"from": "bag", "item": "ore", "count": 5}}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ore", "to": "bag", "stack": "lot", "count": 1, "cost": 1}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "disconnect": true}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "to": "tray"}, "expect": "ok"},
+  {"out": {"count": 5}, "plan": {"do": "item_count", "from": "tray"}, "expect": "ok"},
+  {"out": {"count": 1}, "plan": {"do": "item_inspect", "stack": "lot"}, "expect": "ok"}
+ ]
+}

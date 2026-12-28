@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_fact_define", "key": "gold", "revision": 0, "min": 0, "travels": "replace"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "purse", "measure": {"key": "gold"}, "target": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "w", "quest_id": "w", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "medal", "actions": [{"do": "rule_change", "owner": "$recipient", "key": "medal", "amount": 1}], "automatic": true, "ready_when": {"ask": "rule_read", "key": "gold", "at_least": 5}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}},
+    {"plan": {"do": "rule_carry_facts", "owner": "alice", "facts": {"gold": 9}}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "rule_read", "key": "medal", "owner": "alice"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

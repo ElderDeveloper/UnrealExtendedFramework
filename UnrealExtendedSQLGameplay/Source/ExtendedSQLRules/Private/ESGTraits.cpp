@@ -108,15 +108,6 @@ static bool Build(FESGContext& C, FJsonObject& Registry, const FJsonObject& A, b
 	C.Output->SetObjectField(TEXT("fields"), Clone(Fields));
 	return true;
 }
-static bool ValidateAll(FESGContext& C, FJsonObject& Registry)
-{
-	for (const auto& Pair : Ensure(Registry, TEXT("templates")).Values)
-		if (!Build(C, Registry, *Pair.Value->AsObject(), true)) return false;
-	for (const auto& Pair : Ensure(Registry, TEXT("instances")).Values)
-		if (!Build(C, Registry, *Pair.Value->AsObject(), false)) return false;
-	return true;
-}
-
 static bool Migrate(FESGContext& C, FJsonObject& Record, const FJsonObject& Registry)
 {
 	const auto Target = Int(*Obj(Registry, TEXT("schema")), TEXT("version"));
@@ -140,6 +131,67 @@ static bool Migrate(FESGContext& C, FJsonObject& Record, const FJsonObject& Regi
 		}
 	}
 	Record.SetNumberField(TEXT("version"), Target);
+	return true;
+}
+
+// Every owner's values are a row of their own. Earlier saves kept all of them inside the registry of the
+// trait, which one large game could fill to the limit of a single record. The next write moves them out.
+static FString RowKey(const FString& Trait, const FString& Type, const FString& Owner) { return Trait + TEXT("/") + Type + TEXT("/") + Owner; }
+static const FJsonObject* Stored(const FESGContext& C, const FString& Trait, const FString& Type, const FString& Owner)
+{
+	const auto* Rules = Obj(*C.Root, TEXT("rules"));
+	const auto* Rows = Rules ? Obj(*Rules, TEXT("trait_instances")) : nullptr;
+	if (const auto* Row = Rows ? Obj(*Rows, RowKey(Trait, Type, Owner)) : nullptr) return Row;
+	const auto* Traits = Rules ? Obj(*Rules, TEXT("traits")) : nullptr;
+	const auto* Registry = Traits ? Obj(*Traits, Trait) : nullptr;
+	const auto* Old = Registry ? Obj(*Registry, TEXT("instances")) : nullptr;
+	return Old ? Obj(*Old, Type + TEXT("/") + Owner) : nullptr;
+}
+static void MoveOut(FESGContext& C, const FString& Trait, FJsonObject& Registry)
+{
+	const auto* Old = Obj(Registry, TEXT("instances"));
+	if (!Old) return;
+	auto& Rows = Ensure(C.State(TEXT("rules")), TEXT("trait_instances"));
+	for (const auto& Pair : Old->Values) Rows.SetField(Trait + TEXT("/") + Pair.Key, Pair.Value);
+	Registry.RemoveField(TEXT("instances"));
+}
+
+TArray<FString> RowsOf(FESGContext& C, const FString& Kind, const FString& From, const FString& To)
+{
+	TArray<FString> Names, Found;
+	const auto* Rules = Obj(*C.Root, TEXT("rules"));
+	if (const auto* All = Rules ? Obj(*Rules, TEXT("traits")) : nullptr) All->Values.GetKeys(Names);
+	Names.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
+	for (const FString& Trait : Names)
+	{
+		const auto* Held = Stored(C, Trait, Kind, From);
+		if (!Held) continue;
+		Found.Add(RowKey(Trait, Kind, From));
+		if (To.IsEmpty()) continue;
+		auto Row = Clone(*Held);
+		Row->SetStringField(TEXT("owner"), To);
+		MoveOut(C, Trait, Ensure(Ensure(C.State(TEXT("rules")), TEXT("traits")), Trait));
+		auto& Rows = Ensure(C.State(TEXT("rules")), TEXT("trait_instances"));
+		Rows.RemoveField(RowKey(Trait, Kind, From));
+		Rows.SetObjectField(RowKey(Trait, Kind, To), Row);
+	}
+	return Found;
+}
+
+/** Check that the current schema and templates still accept every template and every owner. Owners are
+ * upgraded when somebody reads or changes them, so a new version writes no row for each of them. */
+static bool ValidateAll(FESGContext& C, const FString& Trait, FJsonObject& Registry)
+{
+	for (const auto& Pair : Ensure(Registry, TEXT("templates")).Values)
+		if (!Build(C, Registry, *Pair.Value->AsObject(), true)) return false;
+	const auto* Rules = Obj(*C.Root, TEXT("rules"));
+	if (const auto* Rows = Rules ? Obj(*Rules, TEXT("trait_instances")) : nullptr)
+		for (const auto& Pair : Rows->Values)
+		{
+			if (!Pair.Key.StartsWith(Trait + TEXT("/"), ESearchCase::CaseSensitive)) continue;
+			auto Row = Clone(*Pair.Value->AsObject());
+			if (!Migrate(C, *Row, Registry) || !Build(C, Registry, *Row, false)) return false;
+		}
 	return true;
 }
 
@@ -169,50 +221,65 @@ static bool Register(FESGContext& C, const FJsonObject& A)
 	}
 	if (Old) Ensure(Registry, TEXT("upgrades")).SetObjectField(LexToString(Version - 1), Map);
 	Registry.SetObjectField(TEXT("schema"), Clone(A));
-	for (const auto& K : {TEXT("templates"), TEXT("instances")})
-		for (const auto& Pair : Ensure(Registry, K).Values)
-			if (!Migrate(C, *Pair.Value->AsObject(), Registry)) return false;
-	if (!ValidateAll(C, Registry)) return false;
+	MoveOut(C, Key, Registry);
+	auto& Templates = Ensure(Registry, TEXT("templates"));
+	for (const auto& Pair : Templates.Values)
+		if (!Migrate(C, Ensure(Templates, Pair.Key), Registry)) return false;
+	if (!ValidateAll(C, Key, Registry)) return false;
 	C.Output = MakeShared<FJsonObject>();
 	C.Output->SetNumberField(TEXT("version"), Version);
 	return true;
 }
 static bool Run(FESGContext& C, const FJsonObject& A)
 {
-	auto& Traits = Ensure(C.State(TEXT("rules")), TEXT("traits"));
-	const auto Key = Str(A, TEXT("trait"));
-	if (!Obj(Traits, Key)) return C.Fail(TEXT("unknown_trait"));
-	auto& Registry = Ensure(Traits, Key);
+	const auto Key = Str(A, TEXT("trait")), Op = C.Operation;
+	const auto* Rules = Obj(*C.Root, TEXT("rules"));
+	const auto* Known = Rules && Obj(*Rules, TEXT("traits")) ? Obj(*Obj(*Rules, TEXT("traits")), Key) : nullptr;
+	if (!Known) return C.Fail(TEXT("unknown_trait"));
+	// Resolving and reading work on a copy, so a question changes nothing.
+	const bool bWrite = Op == TEXT("rule_trait_template") || Op == TEXT("rule_trait_set") || Op == TEXT("rule_trait_remove");
+	const auto Copy = bWrite ? MakeShared<FJsonObject>() : MakeShared<FJsonObject>(*Known);
+	auto& Registry = bWrite ? Ensure(Ensure(C.State(TEXT("rules")), TEXT("traits")), Key) : *Copy;
+	if (bWrite) MoveOut(C, Key, Registry);
 	auto Row = Clone(A);
-	if (C.Operation == TEXT("rule_trait_template"))
+	if (Op == TEXT("rule_trait_template"))
 	{
 		const auto ID = Str(A, TEXT("template"));
 		if (!Id(ID) || !Migrate(C, *Row, Registry)) return C.Fail(TEXT("invalid_template"));
 		Ensure(Registry, TEXT("templates")).SetObjectField(ID, Row);
-		return ValidateAll(C, Registry) && Build(C, Registry, *Row, true);
+		return ValidateAll(C, Key, Registry) && Build(C, Registry, *Row, true);
 	}
 	const FString Type = Str(A, TEXT("owner_type")), ID = Str(A, TEXT("owner"));
 	if (!Id(Type) || !Id(ID)) return C.Fail(TEXT("trait_owner"));
-	auto& Instances = Ensure(Registry, TEXT("instances"));
-	if (C.Operation == TEXT("rule_trait_read"))
+	if (Op == TEXT("rule_trait_read"))
 	{
-		const auto* Stored = Obj(Instances, Type + TEXT("/") + ID);
-		if (!Stored) return C.Fail(TEXT("missing_trait"));
-		return Build(C, Registry, *Stored, false);
+		if ((C.bResolvedIntent || C.VisibleQuestions) && Str(*Obj(Registry, TEXT("schema")), TEXT("visible")) == TEXT("host")) return C.Fail(TEXT("private"));
+		const auto* Held = Stored(C, Key, Type, ID);
+		if (!Held) return C.Fail(TEXT("missing_trait"));
+		auto Current = Clone(*Held);
+		return Migrate(C, *Current, Registry) && Build(C, Registry, *Current, false);
+	}
+	auto& Rows = Ensure(C.State(TEXT("rules")), TEXT("trait_instances"));
+	if (Op == TEXT("rule_trait_remove"))
+	{
+		if (!Obj(Rows, RowKey(Key, Type, ID))) return C.Fail(TEXT("missing_trait"));
+		Rows.RemoveField(RowKey(Key, Type, ID));
+		return true;
 	}
 	if (!Migrate(C, *Row, Registry) || !Build(C, Registry, *Row, false)) return false;
-	if (C.Operation == TEXT("rule_trait_set")) Instances.SetObjectField(Type + TEXT("/") + ID, Row);
+	if (Op == TEXT("rule_trait_set")) Rows.SetObjectField(RowKey(Key, Type, ID), Row);
 	return true;
 }
 }
 
 void RegisterESGTraits()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_register"), &ESG::Traits::Register);
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_template"), &ESG::Traits::Run);
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_resolve"), &ESG::Traits::Run);
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_set"), &ESG::Traits::Run);
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_read"), &ESG::Traits::Run);
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_register"), &ESG::Traits::Register, TEXT("trait:id version:count owners:ids fields:object renames:object? visible:all|host? > version:int"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_template"), &ESG::Traits::Run, TEXT("trait:id template:id parent:id? values:object? owner_type:id? version:count? > trait:id version:int values:object sources:object fields:object"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_resolve"), &ESG::Traits::Run, TEXT("trait:id owner_type:id owner:id template:id? values:object? version:count? > trait:id version:int values:object sources:object fields:object"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_remove"), &ESG::Traits::Run, TEXT("trait:id owner:id owner_type:id"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_set"), &ESG::Traits::Run, TEXT("trait:id owner:id owner_type:id template:id? values:object? version:count? > trait:id version:int values:object sources:object fields:object"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trait_read"), &ESG::Traits::Run, TEXT("ask trait:id owner:id owner_type:id > trait:id version:int values:object sources:object fields:object"));
 }
 
 bool UESGTraits::ResolvedTraitRecord(const FString& Output, const FString& ExpectedTrait, int32 ExpectedVersion, FESQLRecord& Record)

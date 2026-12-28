@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"hall","cooldown":10,"during_cooldown":"count","actions":{"feast":[{"do":"rule_change","key":"feast","amount":1}],"dance":[{"do":"rule_change","key":"dance","amount":1}]}},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"hall","occurrence":"a","child":"dance"},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_trigger","source":"hall","occurrence":"b","child":"feast"},"expect":"ok"},
+  {"at":2,"plan":{"do":"director_trigger","source":"hall","occurrence":"c","child":"dance"},"expect":"ok"},
+  {"at":3,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":10,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":20,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok"},
+  {"at":30,"plan":{"do":"director_tick"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"feast","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"dance","is":2},"expect":"true"}
+]}

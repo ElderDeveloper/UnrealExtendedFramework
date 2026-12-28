@@ -1,9 +1,10 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #pragma once
-#include "ESGWorld.h"
+#include "ESGSimulationState.h"
 
 namespace ESG::Simulation
 {
-	bool Replay(FESGContext& C, const FJsonObject& A, FJsonObject& Stream);
-	bool Condition(FESGContext& C, const FJsonObject& Spec, bool& Pass);
+	/** File an interval that is over. Its totals and a digest of its timeline stay, so a repeated call gets its answer. */
+	void CloseInterval(FContext& C, const FString& Interval);
+	bool RegisterIntervals();
 }

@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "rain", "revision": 0, "definition": {"targets": true, "target_failure": "each", "target_events": true, "root": {"id": "fall", "type": "wait", "params": {"ms": 100}, "children": [{"id": "hit", "type": "action", "params": {"do": "rule_change", "key": "hp", "owner": "$target", "amount": -1}}, {"id": "n", "type": "action", "params": {"do": "rule_change", "key": "hits", "amount": 1}}]}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "hp", "value": 5, "owner": "ann"}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "hp", "value": 0, "owner": "bob"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "rain", "activation": "a", "immediate": true, "candidates": {"ann": 1, "bob": 1}}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_target_settled", "is": 0}, "expect": "true"},
+    {"as": "alarm", "at": 100, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"next": -1}},
+    {"ask": {"ask": "rule_read", "key": "hp", "is": 4, "owner": "ann"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "hits", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_count", "event": "dynamic_target_settled", "is": 1, "filter": {"target": "ann"}}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_target_failed", "is": 1, "filter": {"target": "bob", "reason": "insufficient"}}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_pulse_settled", "is": 1, "filter": {"targets": 1, "failed": 1}}, "expect": "true"}
+  ]
+}

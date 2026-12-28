@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 10}, {"do": "item_container_add", "container": "a1", "owner": "alice"}, {"do": "item_container_add", "container": "a2", "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}, {"do": "item_give", "item": "ore", "to": "a1", "stack": "mine", "count": 4}]}, "expect": "ok"},
+  {"plan": {"do": "item_plan_move", "gesture": "quick", "from": "a1", "stack": "mine", "revision": 1, "to": "a2"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ore", "to": "bobs"}, "expect": "ok", "as": "bob"},
+  {"plan": {"do": "item_move", "planned_for": "alice", "observed": {"a1": 4, "a2": 2}, "moves": [{"stack": "mine", "to": "a2", "revision": 1, "birth": 1, "custody": 1, "count": 4, "from": "a1"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "planned_for": "alice", "observed": {"a1": 4, "a2": 2}, "moves": [{"stack": "mine", "to": "a1", "count": 4, "from": "a2"}]}, "expect": "moved_on"}
+ ]
+}

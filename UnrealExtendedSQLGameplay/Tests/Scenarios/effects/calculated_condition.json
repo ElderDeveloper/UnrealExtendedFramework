@@ -1,0 +1,4 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0},"armor":{"amount":5}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"k","seconds":5,"calculates":[{"name":"c","call":"f","version":1,"outputs":{"ok":"whole"}}],"on_tick":[{"attribute":"hp","amount":1}],"at_once":true,"starts":[{"on":"ticked","effect":"k","if":{"call":"c","out":"ok","at_least":1}}]},"expect":"ok"}
+]}

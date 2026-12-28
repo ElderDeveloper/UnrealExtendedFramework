@@ -1,9 +1,49 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGStorage.h"
+#include "Tasks/Pipe.h"
 
 namespace ESG::Storage
 {
-	FString SnapshotSql(bool bReceipt)
+	static TUniquePtr<UE::Tasks::FPipe> Cleaner;
+	void StartCleaner() { Cleaner = MakeUnique<UE::Tasks::FPipe>(TEXT("ESG_OldRows")); }
+	void StopCleaner()
+	{
+		if (Cleaner) Cleaner->WaitUntilEmpty();
+		Cleaner.Reset();
+	}
+	TSharedRef<FScope> NewScope()
+	{
+		return TSharedRef<FScope>(new FScope,[](FScope* Old)
+		{
+			if (!IsInGameThread() || !Cleaner || Old->Rows < 64) delete Old;
+			else Cleaner->Launch(UE_SOURCE_LOCATION,[Old] { delete Old; },UE::Tasks::ETaskPriority::BackgroundNormal);
+		});
+	}
+
+	// Branch numbers in SnapshotSql. ESGEvidence joins its receipts as number 6.
+	enum class EKind : uint8 { Receipt, Scope, Header, Fact, Event, Record, Evidence, Owner, Value, Source, Count };
+	struct FKey
+	{
+		EKind Kind;
+		FString Module, Family, Entity;
+	};
+	// In a field row the extra integer is an optional payment balance. In an
+	// owner row it is the generation. No SQL null gets converted to numeric zero.
+	struct FNumbers
+	{
+		int64 Extra = MIN_int64;
+		double Amount = 0, Rounded = 0;
+		TOptional<double> Share;
+		bool operator==(const FNumbers&) const = default;
+	};
+	struct FCell
+	{
+		FString Body;
+		int64 Number = 0;
+		FNumbers Numbers;
+	};
+
+	FString SnapshotSql(bool bReceipt, bool bRows)
 	{
 		// Read every relation at the same revision. A duplicate request touches no state
 		// after the indexed receipt lookup, even if its old module is no longer loaded.
@@ -14,8 +54,9 @@ namespace ESG::Storage
 				TEXT("SELECT 0 AS kind,input AS name,'' AS family,'' AS entity,outcome AS body,0 AS rev,0 AS stamp,NULL AS amount,NULL AS rounded,NULL AS share FROM prior UNION ALL ");
 		}
 		const FString Where = bReceipt ? TEXT(" WHERE scope=:scope AND NOT EXISTS(SELECT 1 FROM prior)") : TEXT(" WHERE scope=:scope");
+		Sql += TEXT("SELECT 1 AS kind,'' AS name,'' AS family,'' AS entity,'' AS body,revision AS rev,clock_ms AS stamp,NULL AS amount,NULL AS rounded,NULL AS share FROM rule_scope") + Where;
+		if (!bRows) return Sql;
 		return Sql +
-			TEXT("SELECT 1 AS kind,'' AS name,'' AS family,'' AS entity,'' AS body,revision AS rev,clock_ms AS stamp,NULL AS amount,NULL AS rounded,NULL AS share FROM rule_scope") + Where +
 			TEXT(" UNION ALL SELECT 2,module,'','',body,version,0,NULL,NULL,NULL FROM rule_state") + Where +
 			TEXT(" UNION ALL SELECT 3,'rules',owner,fact,'',amount,0,NULL,NULL,NULL FROM rule_fact") + Where +
 			TEXT(" UNION ALL SELECT 4,'rules',event,CAST(seq AS TEXT),payload,clock_ms,0,NULL,NULL,NULL FROM rule_event") + Where +
@@ -30,6 +71,8 @@ namespace ESG::Storage
 	static bool CollectFacts(const FJsonObject& Node, const FString& Issuer, FJsonObject& Keys, int32& Budget)
 	{
 		if (--Budget < 0) return false;
+		// The members of a group are rows of their own.
+		if (Node.HasField(TEXT("each"))) return false;
 		if (Node.HasField(TEXT("ask")))
 		{
 			const FString Op = Str(Node,TEXT("ask"));
@@ -58,15 +101,17 @@ namespace ESG::Storage
 		return true;
 	}
 
-	FESQLStatement WatchQuery(const FString& Scope, const FString& Issuer, const FJsonObject& Predicate)
+	FESQLStatement WatchQuery(const FString& Scope, const FString& Issuer, const FJsonObject& Predicate, bool* bPartial)
 	{
 		FESQLStatement Query;
+		if (bPartial) *bPartial = true;
 		Query.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
 		int32 Budget = 128;
 		FJsonObject Keys;
 		if (!CollectFacts(Predicate,Issuer,Keys,Budget))
 		{
-			Query.Sql = SnapshotSql(false);
+			if (bPartial) *bPartial = false;
+			Query.Sql = SnapshotSql(false, false);
 			return Query;
 		}
 		// This partial image is read-only. Do not return history counters without the
@@ -74,7 +119,10 @@ namespace ESG::Storage
 		Query.Sql = TEXT("SELECT 1 AS kind,'' AS name,'' AS family,'' AS entity,'' AS body,revision AS rev,clock_ms AS stamp,NULL AS amount,NULL AS rounded,NULL AS share FROM rule_scope WHERE scope=:scope");
 		if (Keys.Values.Num())
 		{
-			Query.Sql += TEXT(" UNION ALL SELECT 2,'rules','','','{\"facts\":{}}',version,0,NULL,NULL,NULL FROM rule_state WHERE scope=:scope AND module='rules'")
+			Query.Sql += TEXT(" UNION ALL SELECT 2,'rules','','','{\"fact_types\":{},\"fact_versions\":{},\"facts\":{}}',version,0,NULL,NULL,NULL FROM rule_state WHERE scope=:scope AND module='rules'")
+				// A declared fact answers with its default, so its type belongs to the question.
+				TEXT(" UNION ALL SELECT 5,'rules',family,entity,body,0,0,NULL,NULL,NULL FROM rule_record WHERE scope=:scope AND module='rules' AND ")
+				TEXT("((family='fact_types' AND entity IN (SELECT k.key FROM json_each(:keys) o,json_each(o.value) k)) OR (family='fact_versions' AND entity IN (SELECT key FROM json_each(:keys))))")
 				TEXT(" UNION ALL SELECT 3,'rules',f.owner,f.fact,'',f.amount,0,NULL,NULL,NULL FROM json_each(:keys) AS o")
 				TEXT(" CROSS JOIN json_each(o.value) AS k CROSS JOIN rule_fact AS f")
 				TEXT(" WHERE f.scope=:scope AND f.owner=o.key AND f.fact=k.key");
@@ -90,30 +138,19 @@ namespace ESG::Storage
 			LexToString(Int(Event,TEXT("seq"))).Equals(Key.Entity);
 	}
 
-	// These two built-in steps only visit one owner's values, modifiers, cap,
-	// shields and formula dependencies. Opaque plans and conditions use every row.
-	static bool LocalOwners(const FJsonObject* Plan, TSet<FString>& Owners)
-	{
-		if (!Plan || Plan->HasField(TEXT("when")) || Plan->HasField(TEXT("sql_reads")) ||
-			Str(*Plan,TEXT("do"))!=TEXT("attribute_settle") || OwnerOf(TEXT("attribute_settle"))!=TEXT("attributes"))
-			return false;
-		for (const auto& V : Arr(*Plan,TEXT("steps")))
-		{
-			if (!V || V->Type!=EJson::Object) return false;
-			const auto& Step = *V->AsObject();
-			const FString Op = Str(Step,TEXT("do")), Owner = Str(Step,TEXT("owner"));
-			if ((Op!=TEXT("attribute_change") && Op!=TEXT("attribute_spend")) || !Id(Owner)) return false;
-			Owners.Add(Owner);
-		}
-		return !Owners.IsEmpty();
-	}
 
-	// The worker charges one byte per SQL null, eight per number. All ten
-	// snapshot columns count even if this operation skips a nonparticipant.
+	// The worker charges one byte per SQL null, eight per number, in all ten columns.
 	static int32 ScalarBytes(EKind Kind, const FNumbers& N)
 	{
 		if (Kind != EKind::Value) return 27;
 		return 34 + (N.Extra != MIN_int64 ? 7 : 0) + (N.Share.IsSet() ? 7 : 0);
+	}
+
+	static int64 RowBytes(const FKey& Key, int32 BodyBytes, const FNumbers& N)
+	{
+		int64 Bytes = ScalarBytes(Key.Kind,N) + FMath::Max(BodyBytes,1);
+		for (const FString* Cell : {&Key.Module,&Key.Family,&Key.Entity}) Bytes += FMath::Max(FTCHARToUTF8(**Cell).Length(),1);
+		return Bytes;
 	}
 
 	static bool SourceKey(const FString& Key, FString& Provider, FString& Source)
@@ -164,7 +201,7 @@ namespace ESG::Storage
 		{
 			const auto* Fields = Obj(*Body,TEXT("attributes"));
 			const auto* Sources = Obj(*Body,TEXT("sources"));
-			if (Body->HasField(TEXT("generation")) || Body->HasField(TEXT("changes")) ||
+			if (Owners.HasField(Key.Family) || Body->HasField(TEXT("generation")) || Body->HasField(TEXT("changes")) ||
 				!Fields || !Fields->Values.IsEmpty() || (Body->HasField(TEXT("sources")) && (!Sources || !Sources->Values.IsEmpty()))) return false;
 			Body->SetNumberField(TEXT("generation"),N.Extra);
 			Body->SetNumberField(TEXT("changes"),Number);
@@ -192,113 +229,100 @@ namespace ESG::Storage
 		return true;
 	}
 
-	bool FImage::DecodeRows(const FESQLResult& Read, const FJsonObject* Plan,
-		FAdvanceOwners PickOwners, int64 Through)
+	static bool AttachRow(FJsonObject& Root, const FKey& Key, const FString& Body, int64 Number, const FNumbers& N)
 	{
-		TSet<FString> Owners;
-		if (PickOwners && Plan) return false;
-		const bool bLocal = LocalOwners(Plan,Owners);
+		if (Key.Kind==EKind::Record && Key.Module==TEXT("attributes") && Key.Family==TEXT("owners")) return false;
+		TSharedPtr<FJsonObject> Value;
+		if (Key.Kind != EKind::Fact && !ESG::Decode(Body, Value)) return false;
+		if (Key.Kind == EKind::Header)
+		{
+			if (Number < OldestLayout || Number > NewestLayout || Root.HasField(Key.Module)) return false;
+			for (const auto& Field : Value->Values)
+				if (Field.Value->Type == EJson::Object && Field.Value->AsObject()->Values.Num()) return false;
+			Root.SetObjectField(Key.Module, Value);
+			return true;
+		}
+		if (!Root.HasTypedField<EJson::Object>(Key.Module)) return false;
+		auto& Module = Ensure(Root,Key.Module);
+		if (Key.Kind>=EKind::Owner) return Attach(Module,Key,Value,Number,N);
+		if (Key.Kind == EKind::Fact)
+		{
+			if (!Id(Key.Family) || !Id(Key.Entity) || Number < -9007199254740991LL || Number > 9007199254740991LL ||
+				!Obj(Module,TEXT("facts"))) return false;
+			Ensure(Ensure(Module,TEXT("facts")),Key.Family).SetNumberField(Key.Entity,Number);
+			return true;
+		}
+		if (Key.Kind == EKind::Event)
+		{
+			if (!ValidEvent(Key,*Value,Number) || !Obj(Module,TEXT("history"))) return false;
+			Ensure(Module,TEXT("history")).SetObjectField(Key.Entity,Value);
+			return true;
+		}
+		if (!Obj(Module,Key.Family) || !Value->HasField(TEXT("v")) || Value->Values.Num()!=1 ||
+			(Key.Module == TEXT("rules") && (Key.Family == TEXT("facts") || Key.Family == TEXT("history")))) return false;
+		auto& Family = Ensure(Module,Key.Family);
+		if (Family.HasField(Key.Entity)) return false;
+		Family.SetField(Key.Entity,Value->TryGetField(TEXT("v")));
+		return true;
+	}
+
+	static bool CompleteHistory(const FJsonObject& Root)
+	{
+		const auto* Rules = Obj(Root,TEXT("rules"));
+		if (!Rules) return true;
+		const auto* History = Obj(*Rules,TEXT("history"));
+		const int64 Seq = Int(*Rules,TEXT("seq")), Trimmed = Int(*Rules,TEXT("trimmed"),FMath::Max<int64>(0,Seq-512));
+		if ((Rules->HasField(TEXT("seq")) && Int(*Rules,TEXT("seq"),-1) < 0) ||
+			(Rules->HasField(TEXT("trimmed")) && Int(*Rules,TEXT("trimmed"),-1) < 0)) return false;
+		if (Trimmed < 0 || Seq < Trimmed || Seq-Trimmed != (History ? History->Values.Num() : 0) || Seq-Trimmed > 4096) return false;
+		for (int64 N=Trimmed+1; N<=Seq; ++N) if (!History->HasField(LexToString(N))) return false;
+		return true;
+	}
+
+	FScopePtr DecodeScope(const FESQLResult& Read, FString* Problem)
+	{
+		auto Bad = [&](const FString& Where) { if (Problem) *Problem = Where; return FScopePtr(); };
+		auto Scope = NewScope();
+		auto Root = MakeShared<FJsonObject>();
+		Scope->Rows = 1;
+		Scope->Bytes = 31;
+		bool bFound = false;
 		// SQL does not guarantee UNION ALL branch order. Load headers before checking
 		// and attaching children, without charging a sort to the worker query.
-		bool bFound = false;
-		auto DecodePass = [&](int32 Pass) -> bool
-		{
+		for (int32 Pass=0; Pass<3; ++Pass)
 			for (const auto& Row : Read.Rows)
 			{
-				if (Row.Num() != 10 || Row[0].IntegerValue < 1 || Row[0].IntegerValue >= int64(EKind::Count)) return false;
+				if (Row.Num() != 10 || Row[0].IntegerValue < 1 || Row[0].IntegerValue >= int64(EKind::Count)) return Bad(TEXT("unknown record kind"));
 				const EKind Kind = EKind(Row[0].IntegerValue);
-				if (Kind==EKind::Evidence) return false;
+				if (Kind==EKind::Evidence) continue;
 				if (Pass != (Kind==EKind::Header ? 0 : Kind==EKind::Value || Kind==EKind::Source ? 2 : 1)) continue;
 				const int64 Number = Row[5].IntegerValue;
 				if (Kind == EKind::Scope)
 				{
-					if (bFound || Number < 0 || Number >= 9007199254740991LL || Row[6].IntegerValue < 0) return false;
-					Revision = Number;
-					Clock = Row[6].IntegerValue;
+					if (bFound || Number < 0 || Number >= 9007199254740991LL || Row[6].IntegerValue < 0) return Bad(TEXT("revision or clock"));
+					Scope->Revision = Number;
+					Scope->Clock = Row[6].IntegerValue;
 					bFound = true;
 					continue;
 				}
 				const FKey Key{Kind,Row[1].TextValue,Row[2].TextValue,Row[3].TextValue};
-				if (!Id(Key.Module) || Records.Contains(Key)) return false;
-				const FString& Body = Row[4].TextValue;
-				FNumbers N;
-				if (Kind==EKind::Record && Key.Module==TEXT("attributes") && Key.Family==TEXT("owners")) return false;
-				if (Kind>=EKind::Owner)
-				{
-					if (!ReadNumbers(Key,Row,N)) return false;
-					if ((bLocal || (PickOwners && Kind > EKind::Owner)) && !Owners.Contains(Key.Family))
-					{
-						const auto* Module = Obj(*Root,Key.Module);
-						const auto* Table = Module ? Obj(*Module,TEXT("owners")) : nullptr;
-						if (!Table || !SafeDepth(Body)) return false;
-						if (PickOwners)
-						{
-							const auto* Owner = Obj(*Table,Key.Family);
-							if (!Owner || (Kind == EKind::Source && !Obj(*Owner,TEXT("sources"))) ||
-								(Kind == EKind::Value && Owner->HasField(TEXT("quarantine")))) return false;
-						}
-						// A skipped row never enters Records, so the diff cannot delete it.
-						if (Kind==EKind::Owner) ++RetainedOwners;
-						++RetainedRows;
-						RetainedBytes += ScalarBytes(Kind,N) + Key.Module.Len() + Key.Family.Len() +
-							FMath::Max(1,Key.Entity.Len()) + FTCHARToUTF8(*Body).Length();
-						continue;
-					}
-				}
-				TSharedPtr<FJsonObject> Value;
-				if (Kind != EKind::Fact && !Decode(Body, Value)) return false;
 				if (Kind == EKind::Header)
 				{
-					if (Number != 2) return false;
-					for (const auto& Field : Value->Values)
-						if (Field.Value->Type == EJson::Object && Field.Value->AsObject()->Values.Num()) return false;
-					Root->SetObjectField(Key.Module, Value);
+					if (Number > NewestLayout) return Bad(Key.Module + TEXT(", saved by a later version"));
+					Scope->Layout = FMath::Min(Scope->Layout,int32(Number));
 				}
-				else
-				{
-					if (!Root->HasTypedField<EJson::Object>(Key.Module)) return false;
-					auto& Module = Ensure(*Root,Key.Module);
-					if (Kind>=EKind::Owner)
-					{
-						if (!Attach(Module,Key,Value,Number,N)) return false;
-					}
-					else if (Kind == EKind::Fact)
-					{
-						if (!Id(Key.Family) || !Id(Key.Entity) || Number < -9007199254740991LL || Number > 9007199254740991LL ||
-							!Obj(Module,TEXT("facts"))) return false;
-						Ensure(Ensure(Module,TEXT("facts")),Key.Family).SetNumberField(Key.Entity,Number);
-					}
-					else if (Kind == EKind::Event)
-					{
-						if (!ValidEvent(Key,*Value,Number) || !Obj(Module,TEXT("history"))) return false;
-						Ensure(Module,TEXT("history")).SetObjectField(Key.Entity,Value);
-					}
-					else
-					{
-						if (!Obj(Module,Key.Family) || !Value->HasField(TEXT("v")) || Value->Values.Num()!=1 ||
-							(Key.Module == TEXT("rules") && (Key.Family == TEXT("facts") || Key.Family == TEXT("history")))) return false;
-						Ensure(Module,Key.Family).SetField(Key.Entity,Value->TryGetField(TEXT("v")));
-					}
-				}
-				Records.Add(Key,FValue{Body,Number,N});
+				FNumbers N;
+				if (!Id(Key.Module) || (Kind>=EKind::Owner && !ReadNumbers(Key,Row,N)) ||
+					!AttachRow(*Root,Key,Row[4].TextValue,Number,N))
+					return Bad(Key.Module + (Key.Family.IsEmpty() ? FString() : TEXT("/") + Key.Family) + (Key.Entity.IsEmpty() ? FString() : TEXT("/") + Key.Entity));
+				++Scope->Rows;
+				Scope->Bytes += RowBytes(Key,FTCHARToUTF8(*Row[4].TextValue).Length(),N);
 			}
-			return true;
-		};
-		if (!DecodePass(0) || !DecodePass(1)) return false;
-		if (PickOwners && !PickOwners(*Root,Through,Owners)) return false;
-		if (!DecodePass(2)) return false;
-		if (!Revision && Records.Num()) return false;
-		if (const auto* Rules = Obj(*Root,TEXT("rules")))
-		{
-			const auto* History = Obj(*Rules,TEXT("history"));
-			const int64 Seq = Int(*Rules,TEXT("seq")), Trimmed = Int(*Rules,TEXT("trimmed"),FMath::Max<int64>(0,Seq-512));
-			if ((Rules->HasField(TEXT("seq")) && Int(*Rules,TEXT("seq"),-1) < 0) ||
-				(Rules->HasField(TEXT("trimmed")) && Int(*Rules,TEXT("trimmed"),-1) < 0)) return false;
-			if (bLocal) OriginalSequence = Seq;
-			if (Trimmed < 0 || Seq < Trimmed || Seq-Trimmed != (History ? History->Values.Num() : 0) || Seq-Trimmed > 4096) return false;
-			for (int64 N=Trimmed+1; N<=Seq; ++N) if (!History->HasField(LexToString(N))) return false;
-		}
-		return true;
+		if (!Scope->Revision && Scope->Rows > 1) return Bad(TEXT("records without a revision"));
+		if (!CompleteHistory(*Root)) return Bad(TEXT("rules/history"));
+		SealRoot(*Root);
+		Scope->Root = Root;
+		return Scope;
 	}
 
 	// Build set-based writes in bounded groups. Values always remain bound parameters.
@@ -361,172 +385,362 @@ namespace ESG::Storage
 		}
 	}
 
-	// Rebuild only metadata objects. Their nested values are shared read-only
-	// with the evaluated image. Extracted numbers never remain in a JSON body.
-	static FString StageOwner(const FString& Owner, const FJsonObject& Input,
-		TFunctionRef<bool(const FKey&,const FString&,int64,const FNumbers&)> Stage)
+	// The rows of a scope are compared pair by pair, but only below a node that a plan replaced.
+	// Shared nodes are immutable, so the same object is the same content.
+	struct FDifference
 	{
-		const auto* Fields = Obj(Input,TEXT("attributes"));
-		const auto* Sources = Obj(Input,TEXT("sources"));
-		const int64 Revision = Int(Input,TEXT("changes"));
-		FNumbers Identity;
-		Identity.Extra = Int(Input,TEXT("generation"));
-		if (!Id(Owner) || !Positive(Revision) || !Positive(Identity.Extra) || !Fields ||
-			(Input.HasField(TEXT("sources")) && !Sources) || (Input.HasField(TEXT("quarantine")) && !Fields->Values.IsEmpty()))
-			return TEXT("invalid_owner");
-		FJsonObject Header;
-		Header.Values = Input.Values;
-		Header.RemoveField(TEXT("changes"));
-		Header.RemoveField(TEXT("generation"));
-		Header.SetObjectField(TEXT("attributes"),MakeShared<FJsonObject>());
-		if (Sources) Header.SetObjectField(TEXT("sources"),MakeShared<FJsonObject>());
-		if (!Stage({EKind::Owner,TEXT("attributes"),Owner,{}},Json(Header),Revision,Identity)) return TEXT("scope_too_large");
-		for (const auto& Entry : Fields->Values)
-		{
-			const auto* Field = Obj(*Fields,Entry.Key);
-			if (!Id(Entry.Key) || !Field || !Positive(Int(*Field,TEXT("changes")))) return TEXT("invalid_attribute");
-			FNumbers N;
-			N.Amount = Num(*Field,TEXT("amount"),1.e101);
-			N.Rounded = Num(*Field,TEXT("rounded"),1.e101);
-			if (FMath::Abs(N.Amount)>1.e100 || FMath::Abs(N.Rounded)>1.e100) return TEXT("invalid_magnitude");
-			if (Field->HasField(TEXT("units")))
-			{
-				N.Extra = Int(*Field,TEXT("units"),MIN_int64);
-				if (N.Extra==MIN_int64) return TEXT("invalid_balance");
-			}
-			if (Field->HasField(TEXT("share")))
-			{
-				N.Share = Num(*Field,TEXT("share"),-1.);
-				if (N.Share.GetValue()<0 || N.Share.GetValue()>1) return TEXT("invalid_bounds");
-			}
-			FJsonObject Body;
-			Body.Values = Field->Values;
-			for (const TCHAR* Column : {TEXT("changes"),TEXT("amount"),TEXT("rounded"),TEXT("units"),TEXT("share")})
-				Body.RemoveField(Column);
-			if (!Stage({EKind::Value,TEXT("attributes"),Owner,Entry.Key},Json(Body),Int(*Field,TEXT("changes")),N))
-				return TEXT("scope_too_large");
-		}
-		if (Sources)
-		for (const auto& Entry : Sources->Values)
-		{
-			FString Provider, Source;
-			const auto* Set = Obj(*Sources,Entry.Key);
-			if (!SourceKey(Entry.Key,Provider,Source) || !Set || !Positive(Int(*Set,TEXT("sequence")))) return TEXT("invalid_source");
-			FJsonObject Body;
-			Body.Values = Set->Values;
-			Body.RemoveField(TEXT("sequence"));
-			if (!Stage({EKind::Source,TEXT("attributes"),Owner,Entry.Key},Json(Body),Int(*Set,TEXT("sequence")),{}))
-				return TEXT("scope_too_large");
-		}
-		return {};
-	}
-
-	FString FImage::AppendChanges(const FString& Scope, const FJsonObject& Updated, const FESQLLimits& Limits, FESQLCommand& Batch)
-	{
+		const FESQLLimits& Limits;
 		FChangeSet Changes[int32(EKind::Count)];
-		int64 ReadBytes = 31 + RetainedBytes;
-		int32 ReadRows = 1 + RetainedRows;
-		auto Stage = [&](const FKey& Key, const FString& Body, int64 Number=0, const FNumbers& N=FNumbers())
+		int64 Bytes;
+		int32 Rows;
+		const int32 Layout;
+		FString Error;
+		/** Holders without a single fact. Storage has no row for them, so the scope drops them too. */
+		TArray<FString> Empty;
+
+		FDifference(const FScope& Before, const FESQLLimits& InLimits) : Limits(InLimits), Bytes(Before.Bytes), Rows(Before.Rows), Layout(Before.Layout) {}
+
+		bool Fail(const TCHAR* Reason) { if (Error.IsEmpty()) Error = Reason; return false; }
+
+		bool Stage(const FKey& Key, const TOptional<FCell>& Old, const TOptional<FCell>& New)
 		{
-			++ReadRows;
-			ReadBytes += ScalarBytes(Key.Kind,N);
-			for (const FString* Cell : {&Key.Module,&Key.Family,&Key.Entity,&Body})
+			if (Old)
 			{
-				const int32 Size = FTCHARToUTF8(**Cell).Length();
-				if (Size > Limits.MaxValueBytes || Cell->Len()!=FCString::Strlen(**Cell)) return false;
-				ReadBytes += FMath::Max(Size,1);
+				--Rows;
+				Bytes -= RowBytes(Key,FTCHARToUTF8(*Old->Body).Length(),Old->Numbers);
 			}
-			if (ReadBytes > Limits.MaxResultBytes || ReadRows > Limits.MaxRows || !SafeDepth(Body)) return false;
-			FValue Old;
-			const bool bFound = Records.RemoveAndCopyValue(Key,Old);
-			if (bFound && Number == Old.Number && N == Old.Numbers && Body.Equals(Old.Body,ESearchCase::CaseSensitive)) return true;
+			auto& Set = Changes[int32(Key.Kind)];
+			if (!New)
+			{
+				if (Old) Set.Remove.Add(MakeKey(Key));
+				return true;
+			}
+			const int32 Size = FTCHARToUTF8(*New->Body).Length();
+			++Rows;
+			Bytes += RowBytes(Key,Size,New->Numbers);
+			if (Old && Old->Number == New->Number && Old->Numbers == New->Numbers && New->Body.Equals(Old->Body,ESearchCase::CaseSensitive)) return true;
+			for (const FString* Cell : {&Key.Module,&Key.Family,&Key.Entity,&New->Body})
+				if (Cell->Len()!=FCString::Strlen(**Cell) || FTCHARToUTF8(**Cell).Length() > Limits.MaxValueBytes) return Fail(TEXT("scope_too_large"));
+			if (!SafeDepth(New->Body)) return Fail(TEXT("scope_too_large"));
 			auto Row = MakeKey(Key);
 			if (Key.Kind == EKind::Event) Row.Add(FESQLValue::Text(Key.Family));
-			if (Key.Kind != EKind::Record) Row.Add(FESQLValue::Integer(Number));
-			if (Key.Kind == EKind::Owner) Row.Add(FESQLValue::Integer(N.Extra));
+			if (Key.Kind != EKind::Record) Row.Add(FESQLValue::Integer(New->Number));
+			if (Key.Kind == EKind::Owner) Row.Add(FESQLValue::Integer(New->Numbers.Extra));
 			if (Key.Kind == EKind::Value)
 			{
+				const auto& N = New->Numbers;
 				Row.Add(FESQLValue::Real(N.Amount));
 				Row.Add(FESQLValue::Real(N.Rounded));
 				Row.Add(N.Extra!=MIN_int64 ? FESQLValue::Integer(N.Extra) : FESQLValue::Null());
 				Row.Add(N.Share.IsSet() ? FESQLValue::Real(N.Share.GetValue()) : FESQLValue::Null());
 			}
-			if (Key.Kind != EKind::Fact) Row.Add(FESQLValue::Text(Body));
-			Changes[int32(Key.Kind)].Put.Add(MoveTemp(Row));
+			if (Key.Kind != EKind::Fact) Row.Add(FESQLValue::Text(New->Body));
+			Set.Put.Add(MoveTemp(Row));
 			return true;
-		};
-
-		for (const auto& Pair : Updated.Values)
-		{
-			const auto& Name = Pair.Key;
-			if (!Id(Name) || Pair.Value->Type != EJson::Object) return TEXT("invalid_module");
-			FJsonObject Header;
-			for (const auto& Field : Pair.Value->AsObject()->Values)
-			{
-				if (Field.Value->Type != EJson::Object)
-				{
-					Header.SetField(Field.Key,Field.Value);
-					continue;
-				}
-				Header.SetObjectField(Field.Key,MakeShared<FJsonObject>());
-				for (const auto& Entry : Field.Value->AsObject()->Values)
-				{
-					if (Name == TEXT("attributes") && Field.Key == TEXT("owners"))
-					{
-						if (Entry.Value->Type!=EJson::Object) return TEXT("invalid_owner");
-						auto Error = StageOwner(Entry.Key,*Entry.Value->AsObject(),Stage);
-						if (!Error.IsEmpty()) return Error;
-					}
-					else if (Name == TEXT("rules") && Field.Key == TEXT("facts"))
-					{
-						if (!Id(Entry.Key) || Entry.Value->Type != EJson::Object) return TEXT("invalid_fact");
-						const auto& Facts = *Entry.Value->AsObject();
-						for (const auto& Fact : Facts.Values)
-						{
-							const int64 Amount = Int(Facts, Fact.Key, MIN_int64);
-							if (!Id(Fact.Key) || Amount == MIN_int64) return TEXT("invalid_fact");
-							if (!Stage({EKind::Fact,Name,Entry.Key,Fact.Key},{},Amount)) return TEXT("scope_too_large");
-						}
-					}
-					else if (Name == TEXT("rules") && Field.Key == TEXT("history"))
-					{
-						if (Entry.Value->Type != EJson::Object) return TEXT("invalid_event");
-						const auto& Event = *Entry.Value->AsObject();
-						const FKey Key{EKind::Event,Name,Str(Event,TEXT("event")),Entry.Key};
-						const int64 Tick = Int(Event,TEXT("at"),-1);
-						if (!ValidEvent(Key,Event,Tick)) return TEXT("invalid_event");
-						// Local settlement may trim evidence or append to it, never rewrite a prior event.
-						const auto* Existing = OriginalSequence && Int(Event,TEXT("seq"))<=OriginalSequence ? Records.Find(Key) : nullptr;
-						const FString Encoded = Existing ? Existing->Body : Json(Event);
-						if (!Stage(Key,Encoded,Tick)) return TEXT("scope_too_large");
-					}
-					else
-					{
-						FJsonObject Encoded;
-						Encoded.SetField(TEXT("v"),Entry.Value);
-						if (!Stage({EKind::Record,Name,Field.Key,Entry.Key},Json(Encoded))) return TEXT("scope_too_large");
-					}
-				}
-			}
-			if (!Stage({EKind::Header,Name,{},{}},Json(Header),2)) return TEXT("scope_too_large");
 		}
-		// All unchanged entries were consumed above. Any remaining old key was removed.
-		for (const auto& Old : Records)
-			Changes[int32(Old.Key.Kind)].Remove.Add(MakeKey(Old.Key));
-		Changes[int32(EKind::Header)].Append(Batch, Scope, TEXT("rule_state"),TEXT("module"),TEXT("version,body"),
-			TEXT("body=excluded.body WHERE version=2"));
-		Changes[int32(EKind::Fact)].Append(Batch, Scope, TEXT("rule_fact"),TEXT("owner,fact"),TEXT("amount"),
-			TEXT("amount=excluded.amount"));
-		Changes[int32(EKind::Record)].Append(Batch, Scope, TEXT("rule_record"),TEXT("module,family,entity"),TEXT("body"),
-			TEXT("body=excluded.body"));
-		Changes[int32(EKind::Owner)].Append(Batch,Scope,TEXT("attribute_owner"),TEXT("owner"),TEXT("changes,generation,body"),
+
+		static const FJsonValue* Slot(const FJsonObject* Rows, const FString& Key)
+		{
+			const auto* Found = Rows ? Rows->Values.Find(Key) : nullptr;
+			return Found ? Found->Get() : nullptr;
+		}
+		static const FJsonObject* Node(const FJsonValue* Value)
+		{
+			return Value && Value->Type == EJson::Object ? Value->AsObject().Get() : nullptr;
+		}
+		static bool Same(const FJsonValue* A, const FJsonValue* B)
+		{
+			return A == B || (Node(A) && Node(A) == Node(B));
+		}
+
+		/** Visit every key of both maps whose content may differ. */
+		static bool Pairs(const FJsonObject* Old, const FJsonObject* New,
+			TFunctionRef<bool(const FString&,const FJsonValue*,const FJsonValue*)> Visit)
+		{
+			if (Old == New) return true;
+			if (New)
+				for (const auto& Pair : New->Values)
+				{
+					const auto* Before = Slot(Old,Pair.Key);
+					if (!Same(Before,Pair.Value.Get()) && !Visit(Pair.Key,Before,Pair.Value.Get())) return false;
+				}
+			if (Old)
+				for (const auto& Pair : Old->Values)
+					if (!Slot(New,Pair.Key) && !Visit(Pair.Key,Pair.Value.Get(),nullptr)) return false;
+			return true;
+		}
+
+		static FString Without(const FJsonObject& Row, std::initializer_list<const TCHAR*> Columns, std::initializer_list<const TCHAR*> Emptied = {})
+		{
+			FJsonObject Body;
+			Body.Values = Row.Values;
+			for (const TCHAR* Column : Columns) Body.RemoveField(Column);
+			for (const TCHAR* Map : Emptied)
+				if (Body.HasField(Map)) Body.SetObjectField(Map,MakeShared<FJsonObject>());
+			return Json(Body);
+		}
+
+		// Extracted numbers never remain in a JSON body.
+		TOptional<FCell> OwnerCell(const FJsonObject* Row)
+		{
+			if (!Row) return {};
+			FCell Cell;
+			Cell.Number = Int(*Row,TEXT("changes"));
+			Cell.Numbers.Extra = Int(*Row,TEXT("generation"));
+			Cell.Body = Without(*Row,{TEXT("changes"),TEXT("generation")},{TEXT("attributes"),TEXT("sources")});
+			return Cell;
+		}
+		TOptional<FCell> ValueCell(const FJsonObject* Row)
+		{
+			if (!Row) return {};
+			FCell Cell;
+			Cell.Number = Int(*Row,TEXT("changes"));
+			Cell.Numbers.Amount = Num(*Row,TEXT("amount"),1.e101);
+			Cell.Numbers.Rounded = Num(*Row,TEXT("rounded"),1.e101);
+			if (Row->HasField(TEXT("units"))) Cell.Numbers.Extra = Int(*Row,TEXT("units"),MIN_int64);
+			if (Row->HasField(TEXT("share"))) Cell.Numbers.Share = Num(*Row,TEXT("share"),-1.);
+			Cell.Body = Without(*Row,{TEXT("changes"),TEXT("amount"),TEXT("rounded"),TEXT("units"),TEXT("share")});
+			return Cell;
+		}
+		TOptional<FCell> SourceCell(const FJsonObject* Row)
+		{
+			if (!Row) return {};
+			FCell Cell;
+			Cell.Number = Int(*Row,TEXT("sequence"));
+			Cell.Body = Without(*Row,{TEXT("sequence")});
+			return Cell;
+		}
+
+		bool Owner(const FString& Name, const FJsonObject* Old, const FJsonObject* New)
+		{
+			static const FString Module(TEXT("attributes"));
+			if (New)
+			{
+				const auto* Fields = Obj(*New,TEXT("attributes"));
+				if (!Id(Name) || !Positive(Int(*New,TEXT("changes"))) || !Positive(Int(*New,TEXT("generation"))) || !Fields ||
+					(New->HasField(TEXT("sources")) && !Obj(*New,TEXT("sources"))) ||
+					(New->HasField(TEXT("quarantine")) && !Fields->Values.IsEmpty())) return Fail(TEXT("invalid_owner"));
+			}
+			if (!Stage({EKind::Owner,Module,Name,{}},OwnerCell(Old),OwnerCell(New))) return false;
+			const bool bFields = Pairs(Old ? Obj(*Old,TEXT("attributes")) : nullptr,New ? Obj(*New,TEXT("attributes")) : nullptr,
+				[&](const FString& Key, const FJsonValue* A, const FJsonValue* B)
+			{
+				const auto* Field = Node(B);
+				if (B)
+				{
+					if (!Id(Key) || !Field || !Positive(Int(*Field,TEXT("changes")))) return Fail(TEXT("invalid_attribute"));
+					if (FMath::Abs(Num(*Field,TEXT("amount"),1.e101))>1.e100 || FMath::Abs(Num(*Field,TEXT("rounded"),1.e101))>1.e100) return Fail(TEXT("invalid_magnitude"));
+					if (Field->HasField(TEXT("units")) && Int(*Field,TEXT("units"),MIN_int64)==MIN_int64) return Fail(TEXT("invalid_balance"));
+					const double Share = Num(*Field,TEXT("share"),Field->HasField(TEXT("share")) ? -1. : 0.);
+					if (Share<0 || Share>1) return Fail(TEXT("invalid_bounds"));
+				}
+				return Stage({EKind::Value,Module,Name,Key},ValueCell(Node(A)),ValueCell(Field));
+			});
+			return bFields && Pairs(Old ? Obj(*Old,TEXT("sources")) : nullptr,New ? Obj(*New,TEXT("sources")) : nullptr,
+				[&](const FString& Key, const FJsonValue* A, const FJsonValue* B)
+			{
+				FString Provider, Source;
+				if (B && (!Node(B) || !SourceKey(Key,Provider,Source) || !Positive(Int(*Node(B),TEXT("sequence"))))) return Fail(TEXT("invalid_source"));
+				return Stage({EKind::Source,Module,Name,Key},SourceCell(Node(A)),SourceCell(Node(B)));
+			});
+		}
+
+		bool Facts(const FString& Name, const FJsonObject* Old, const FJsonObject* New)
+		{
+			if (New && !Id(Name)) return Fail(TEXT("invalid_fact"));
+			if (New && New->Values.IsEmpty()) Empty.Add(Name);
+			auto Cell = [](const FJsonObject* Row, const FString& Key, const FJsonValue* Value) -> TOptional<FCell>
+			{
+				if (!Value) return {};
+				FCell Result;
+				Result.Number = Int(*Row,Key,MIN_int64);
+				return Result;
+			};
+			return Pairs(Old,New,[&](const FString& Key, const FJsonValue* A, const FJsonValue* B)
+			{
+				if (B && (!Id(Key) || Int(*New,Key,MIN_int64)==MIN_int64)) return Fail(TEXT("invalid_fact"));
+				return Stage({EKind::Fact,TEXT("rules"),Name,Key},Cell(Old,Key,A),Cell(New,Key,B));
+			});
+		}
+
+		bool Event(const FString& Entry, const FJsonObject* Old, const FJsonObject* New)
+		{
+			const auto& Row = New ? *New : *Old;
+			const FKey Key{EKind::Event,TEXT("rules"),Str(Row,TEXT("event")),Entry};
+			if (New && !ValidEvent(Key,Row,Int(Row,TEXT("at"),-1))) return Fail(TEXT("invalid_event"));
+			auto Cell = [](const FJsonObject* E) -> TOptional<FCell>
+			{
+				if (!E) return {};
+				return FCell{Json(*E),Int(*E,TEXT("at"),-1)};
+			};
+			return Stage(Key,Cell(Old),Cell(New));
+		}
+
+		static TOptional<FCell> RecordCell(const FJsonValue* Value, const TSharedPtr<FJsonValue>& Held)
+		{
+			if (!Value) return {};
+			FJsonObject Encoded;
+			Encoded.SetField(TEXT("v"),Held);
+			return FCell{Json(Encoded)};
+		}
+
+		bool Family(const FString& Module, const FString& Name, const FJsonObject* Old, const FJsonObject* New)
+		{
+			const bool bRules = Module == TEXT("rules");
+			return Pairs(Old,New,[&](const FString& Key, const FJsonValue* A, const FJsonValue* B)
+			{
+				if (bRules && Name == TEXT("facts"))
+					return B && !Node(B) ? Fail(TEXT("invalid_fact")) : Facts(Key,Node(A),Node(B));
+				if (bRules && Name == TEXT("history"))
+					return B && !Node(B) ? Fail(TEXT("invalid_event")) : Event(Key,Node(A),Node(B));
+				if (Name == TEXT("owners") && Module == TEXT("attributes"))
+					return B && !Node(B) ? Fail(TEXT("invalid_owner")) : Owner(Key,Node(A),Node(B));
+				return Stage({EKind::Record,Module,Name,Key},RecordCell(A,A ? Old->Values.FindChecked(Key) : nullptr),
+					RecordCell(B,B ? New->Values.FindChecked(Key) : nullptr));
+			});
+		}
+
+		static TOptional<FCell> HeaderCell(const FJsonObject* Module, int32 Number)
+		{
+			if (!Module) return {};
+			FJsonObject Header;
+			for (const auto& Field : Module->Values)
+			{
+				if (Field.Value->Type == EJson::Object) Header.SetObjectField(Field.Key,MakeShared<FJsonObject>());
+				else Header.SetField(Field.Key,Field.Value);
+			}
+			return FCell{Json(Header),Number};
+		}
+
+		bool Module(const FString& Name, const FJsonValue* A, const FJsonValue* B)
+		{
+			const auto* Old = Node(A);
+			const auto* New = Node(B);
+			if (B && (!New || !Id(Name))) return Fail(TEXT("invalid_module"));
+			return Stage({EKind::Header,Name,{},{}},HeaderCell(Old,Layout),HeaderCell(New,NewestLayout)) &&
+				Pairs(Old,New,[&](const FString& Key, const FJsonValue* C, const FJsonValue* D)
+			{
+				return Family(Name,Key,Node(C),Node(D));
+			});
+		}
+	};
+
+	FString Difference(const FScope& Before, const FString& Scope, const TSharedRef<FJsonObject>& Root, int64 Clock,
+		const FESQLLimits& Limits, FESQLCommand& Batch, FScopePtr& Next)
+	{
+		FDifference D(Before,Limits);
+		if (!FDifference::Pairs(&*Before.Root,&*Root,[&](const FString& Name, const FJsonValue* A, const FJsonValue* B)
+			{ return D.Module(Name,A,B); })) return D.Error;
+		// Modules that this plan left alone get the new number too. One of them alone would not stop an earlier build
+		// from changing the others.
+		if (Before.Layout < NewestLayout)
+			for (const auto& Pair : Root->Values)
+			{
+				const auto* Kept = Pair.Value.Get();
+				if (!FDifference::Same(FDifference::Slot(&*Before.Root,Pair.Key),Kept)) continue;
+				const auto* Module = FDifference::Node(Kept);
+				if (!D.Stage({EKind::Header,Pair.Key,{},{}},FDifference::HeaderCell(Module,Before.Layout),FDifference::HeaderCell(Module,NewestLayout))) return D.Error;
+			}
+		// Whatever makes a full scope smaller passes, also while it is still above the limit.
+		if ((D.Bytes > Limits.MaxResultBytes && D.Bytes > Before.Bytes) || (D.Rows > Limits.MaxRows && D.Rows > Before.Rows)) return TEXT("scope_too_large");
+		auto Append = [&](EKind Kind, const TCHAR* Table, const TCHAR* Keys, const TCHAR* Values, const TCHAR* Update)
+		{
+			D.Changes[int32(Kind)].Append(Batch,Scope,Table,Keys,Values,Update);
+		};
+		Append(EKind::Header,TEXT("rule_state"),TEXT("module"),TEXT("version,body"),TEXT("version=excluded.version,body=excluded.body WHERE version<=excluded.version"));
+		Append(EKind::Fact,TEXT("rule_fact"),TEXT("owner,fact"),TEXT("amount"),TEXT("amount=excluded.amount"));
+		Append(EKind::Record,TEXT("rule_record"),TEXT("module,family,entity"),TEXT("body"),TEXT("body=excluded.body"));
+		Append(EKind::Owner,TEXT("attribute_owner"),TEXT("owner"),TEXT("changes,generation,body"),
 			TEXT("changes=excluded.changes,generation=excluded.generation,body=excluded.body"));
-		Changes[int32(EKind::Value)].Append(Batch,Scope,TEXT("attribute_value"),TEXT("owner,field"),TEXT("changes,amount,rounded,units,share,body"),
+		Append(EKind::Value,TEXT("attribute_value"),TEXT("owner,field"),TEXT("changes,amount,rounded,units,share,body"),
 			TEXT("changes=excluded.changes,amount=excluded.amount,rounded=excluded.rounded,units=excluded.units,share=excluded.share,body=excluded.body"));
-		Changes[int32(EKind::Source)].Append(Batch,Scope,TEXT("attribute_source"),TEXT("owner,provider,source"),TEXT("sequence,body"),
+		Append(EKind::Source,TEXT("attribute_source"),TEXT("owner,provider,source"),TEXT("sequence,body"),
 			TEXT("sequence=excluded.sequence,body=excluded.body"));
-		Changes[int32(EKind::Event)].Append(Batch, Scope, TEXT("rule_event"),TEXT("seq"),TEXT("event,clock_ms,payload"),
+		Append(EKind::Event,TEXT("rule_event"),TEXT("seq"),TEXT("event,clock_ms,payload"),
 			TEXT("event=excluded.event,clock_ms=excluded.clock_ms,payload=excluded.payload"));
+		for (const FString& Holder : D.Empty) Ensure(Ensure(*Root,TEXT("rules")),TEXT("facts")).RemoveField(Holder);
+		SealRoot(*Root);
+		auto After = NewScope();
+		After->Revision = Before.Revision + 1;
+		After->Clock = Clock;
+		After->Root = Root;
+		After->Rows = D.Rows;
+		After->Bytes = D.Bytes;
+		Next = After;
 		return {};
+	}
+
+	int64 Measure(const FJsonObject& Root)
+	{
+		const FScope Nothing;
+		FESQLLimits Open;
+		Open.MaxValueBytes = MAX_int32;
+		FDifference Whole(Nothing,Open);
+		FDifference::Pairs(nullptr,&Root,[&](const FString& Name, const FJsonValue* A, const FJsonValue* B) { return Whole.Module(Name,A,B); });
+		return Whole.Bytes;
+	}
+
+	FScopePtr ApplyFrames(const FScope& Tip, const TArray<TSharedPtr<const FESGResult>>& Frames)
+	{
+		// The settlement in SQL adds to whole pools between their limits, one per owner. Repeat its
+		// arithmetic on the same rows. Anything unexpected returns null and the scope is read again.
+		auto Root = Share(*Tip.Root);
+		if (!Obj(*Root,TEXT("attributes")) || !Obj(*Obj(*Root,TEXT("attributes")),TEXT("owners"))) return {};
+		auto& Owners = Ensure(Ensure(*Root,TEXT("attributes")),TEXT("owners"));
+		const auto* Before = Obj(*Root,TEXT("rules"));
+		FESQLLimits Limits;
+		Limits.MaxValueBytes = MAX_int32;
+		FDifference Size(Tip,Limits);
+		const auto Header = FDifference::HeaderCell(Before,Tip.Layout);
+		auto& Rules = Ensure(*Root,TEXT("rules"));
+		int64 Clock = Tip.Clock;
+		for (const auto& Frame : Frames)
+		{
+			auto& History = Ensure(Rules,TEXT("history"));
+			const int64 Seq = Int(Rules,TEXT("seq"));
+			int64 Trimmed = Int(Rules,TEXT("trimmed"),FMath::Max<int64>(0,Seq-512));
+			for (const auto& Value : Frame->Events)
+			{
+				const auto& E = *Value->AsObject();
+				const FString Name = Str(E,TEXT("owner")), Key = Str(E,TEXT("attribute"));
+				const auto* Known = Obj(Owners,Name);
+				const auto* Fields = Known ? Obj(*Known,TEXT("attributes")) : nullptr;
+				const auto* Pool = Fields ? Obj(*Fields,Key) : nullptr;
+				const int64 Prior = Int(E,TEXT("before"),MIN_int64), After = Int(E,TEXT("after"),MIN_int64);
+				if (!Pool || Int(*Pool,TEXT("units"),MAX_int64) != Prior || After == MIN_int64) return {};
+				const int64 Low = Int(*Pool,TEXT("minimum")), High = Int(*Pool,TEXT("maximum"),Low);
+				if (After <= Low || After >= High) return {};
+				auto& Owner = Ensure(Owners,Name);
+				Owner.SetNumberField(TEXT("changes"),Int(Owner,TEXT("changes"))+1);
+				auto& Field = Ensure(Ensure(Owner,TEXT("attributes")),Key);
+				for (const TCHAR* Column : {TEXT("amount"),TEXT("rounded"),TEXT("units")}) Field.SetNumberField(Column,After);
+				Field.SetNumberField(TEXT("share"),double(After-Low)/double(High-Low));
+				Field.SetNumberField(TEXT("changes"),Int(Field,TEXT("changes"))+1);
+				const FString Entry = LexToString(Int(E,TEXT("seq")));
+				Clock = FMath::Max(Clock,Int(E,TEXT("at")));
+				if (!Size.Event(Entry,nullptr,&E)) return {};
+				History.SetObjectField(Entry,Clone(E));
+			}
+			const int64 Latest = Seq+Frame->Events.Num(), Through = FMath::Max(Trimmed,Latest-512);
+			while (Trimmed < Through)
+			{
+				const FString Entry = LexToString(++Trimmed);
+				const auto* Old = Obj(History,Entry);
+				if (!Old || !Size.Event(Entry,Old,nullptr)) return {};
+				History.RemoveField(Entry);
+			}
+			Rules.SetNumberField(TEXT("seq"),Latest);
+			Rules.SetNumberField(TEXT("trimmed"),Through);
+		}
+		if (!Size.Stage({EKind::Header,TEXT("rules"),{},{}},Header,FDifference::HeaderCell(&Rules,Tip.Layout))) return {};
+		SealRoot(*Root);
+		auto After = NewScope();
+		After->Revision = Tip.Revision + Frames.Num();
+		After->Clock = Clock;
+		After->Root = Root;
+		After->Rows = Size.Rows;
+		After->Bytes = Size.Bytes;
+		After->Layout = Tip.Layout;
+		return After;
 	}
 }

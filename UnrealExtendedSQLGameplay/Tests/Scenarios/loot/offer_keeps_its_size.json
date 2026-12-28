@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"talents","entries":[{"id":"x0","chance":1,"actions":[{"do":"rule_change","key":"x0","amount":1}]},{"id":"x1","chance":1,"actions":[{"do":"rule_change","key":"x1","amount":1}]},{"id":"x2","chance":1,"actions":[{"do":"rule_change","key":"x2","amount":1}]},{"id":"x3","chance":1,"actions":[{"do":"rule_change","key":"x3","amount":1}]},{"id":"a","weight":1,"actions":[{"do":"rule_change","key":"a","amount":1}]},{"id":"b","weight":1,"actions":[{"do":"rule_change","key":"b","amount":1}]},{"id":"c","weight":1,"actions":[{"do":"rule_change","key":"c","amount":1}]},{"id":"d","weight":1,"actions":[{"do":"rule_change","key":"d","amount":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","choose":1,"offer_size":3,"table":"talents","seed":42},"expect":"ok","out":{"options":[{},{},{}]}}
+]}

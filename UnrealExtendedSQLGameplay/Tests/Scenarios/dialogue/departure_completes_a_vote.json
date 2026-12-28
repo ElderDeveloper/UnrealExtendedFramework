@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 100, "late": "late", "options": ["x", "y", "z"]}, "x": {"type": "option", "button": "bx", "next": "ex"}, "y": {"type": "option", "button": "by", "next": "ey"}, "z": {"type": "option", "button": "bz", "next": "ez"}, "ex": {"type": "end", "outcome": "x"}, "ey": {"type": "end", "outcome": "y"}, "ez": {"type": "end", "outcome": "z"}, "late": {"type": "end", "outcome": "late"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "cara", "membership": "c"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "cara", "plan": {"do": "dialogue_leave", "session": "s", "membership": "c"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "closed", "outcome": "x"}},
+    {"as": "cara", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "not_member"}
+  ]
+}

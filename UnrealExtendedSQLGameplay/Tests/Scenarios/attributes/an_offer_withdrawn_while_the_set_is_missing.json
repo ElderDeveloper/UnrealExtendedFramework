@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"m","attributes":{"mana":{"kind":"pool","whole":true,"amount":10}}},{"do":"attribute_hold","owner":"m","hold":"cast","attribute":"mana","amount":8},{"do":"attribute_sync","owner":"m","generation":1,"owner_revision":2,"set":"mage","schema":1,"fold":2,"from":0,"version":1,"missing":true}]},"expect":"ok"},
+  {"plan":{"do":"attribute_release","owner":"m","hold":"cast"},"expect":"ok"}
+]}

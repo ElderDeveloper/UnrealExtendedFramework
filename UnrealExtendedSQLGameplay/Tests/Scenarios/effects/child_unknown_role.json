@@ -1,0 +1,5 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"pt","on_tick":[{"attribute":"score","amount":1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"par","seconds":1,"starts":[{"on":"over","effect":"pt","whom":"nobody"},{"on":"over","effect":"pt","others":{"x":"nobody"}}]},"expect":"ok"}
+]}

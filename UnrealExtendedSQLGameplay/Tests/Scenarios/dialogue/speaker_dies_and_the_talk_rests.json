@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "speaker": "smith", "next": "m"}, "m": {"type": "line", "text": "bye", "speaker": "smith", "next": "e"}, "e": {"type": "end", "outcome": "fine"}}, "speakers": {"smith": {"id": "npc_7", "generation": 1, "on_loss": "suspend"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "lost": true, "generation": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "suspended", "reason": "speaker_lost"}},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "q", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "q", "step": 2, "offer": 1}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_speaker", "session": "s", "speaker": "smith", "generation": 2}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"text": "bye"}}
+  ]
+}

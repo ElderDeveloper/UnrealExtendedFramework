@@ -220,6 +220,14 @@ bool FESGScenarioDelivery::RunTest(const FString&)
 		{"do":"scenario_settle","run":"league","success":true}
 	]})");
 	if (!SQL.Send(TEXT("queue"), *Bound(Original, Close, 1), 10).bAccepted) return false;
+	// The writer of a session is known to the host alone. Only the instruction to send names it.
+	auto Leaks = MakeShared<FESQLResult>();
+	FESQLStatement Search;
+	Search.Sql = TEXT("SELECT count(*) FROM rule_event WHERE event<>'scenario_dispatch_ready' AND instr(payload,:writer)>0");
+	Search.Parameters.Add(TEXT("writer"),FESQLValue::Text(Original));
+	Session->Read(MoveTemp(Search),[Leaks](FESQLResult R){ *Leaks = MoveTemp(R); });
+	SQL.Drain();
+	TestTrue(TEXT("No writer in the history"),Leaks->IsSuccess() && Leaks->Rows.Num()==1 && Leaks->Rows[0][0].IntegerValue==0);
 	const TCHAR* Local = TEXT(R"({"do":"scenario_claim","stake":"ticket","asset":"gold","amount":10,"payment":[{"do":"rule_fact","key":"gold","value":10}]})");
 	SQL.Send(TEXT("local"), *Bound(Original, Local, 1), 10, TEXT("claim_unavailable"));
 	// Capture the same pending prize twice, before dispatch on the live authority.
@@ -500,6 +508,49 @@ bool FESGScenarioViewTransfer::RunTest(const FString&)
 		Old=Refresh(*Stream);
 	}
 	AddInfo(FString::Printf(TEXT("Published generation %lld, two restores at epoch 2, 13-byte chunks, no stale delivery"),int64(Published.Number)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGScenariosEffectsFirst, TEXT("UnrealExtendedSQLGameplay.Scenarios.EffectsFirst"),
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+/** The host ends two runs and leaves out what cannot be paid. A step that only has to wait for due effects is not left out. */
+bool FESGScenariosEffectsFirst::RunTest(const FString& Parameters)
+{
+	using namespace ESG;
+	Tests::FSQLFixture T(*this);
+	if (!T.Open()) return false;
+	T.Send(TEXT("world"), TEXT(R"({"do":[
+		{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100000}}},
+		{"do":"attribute_add","owner":"alice","attributes":{"health":{"kind":"pool","amount":100}}},
+		{"do":"effect_define","effect":"calm","seconds":60},
+		{"do":"effect_apply","effect":"burn","owner":"wolf","origin":"wolf","duration_ms":1000000,"period_ms":1,"on_tick":[{"attribute":"health","amount":-1}]},
+		{"do":"scenario_create","run":"hunt","seats":1,"income":[{"do":"rule_change","key":"room","amount":-1,"owner":"store"},{"do":"effect_apply","effect":"calm","owner":"@run.leader_player","origin":"@run.leader_player"},{"do":"rule_change","key":"gold","amount":5}]},
+		{"do":"scenario_join","run":"hunt","participant":"pilot","roster":1},
+		{"do":"scenario_ready","run":"hunt","participant":"pilot","roster":2},
+		{"do":"scenario_start","run":"hunt","roster":2},
+		{"do":"scenario_create","run":"hall","seats":2,"compensation":[{"do":"effect_apply","effect":"calm","owner":"alice","origin":"alice"},{"do":"rule_change","key":"silver","amount":3,"owner":"alice"}]}]})"));
+	int32 Serial = 0;
+	const auto Later = [&](const TCHAR* Key, const TCHAR* Body, int64 Now)
+	{
+		FESGRequest R;
+		R.Scope = TEXT("test_world");
+		R.Issuer = TEXT("host");
+		R.Request = Key;
+		R.Input = Body;
+		R.Now = Now;
+		const auto Wait = T.Run(R);
+		TestTrue(FString(Key) + TEXT(" decides nothing yet: ") + Wait.Reason, !Wait.bTerminal && !Wait.bAccepted && Wait.Reason == TEXT("alarm_first") && Wait.Events.IsEmpty());
+		for (int32 Page = 0; Page < 64; ++Page)
+			if (!Bool(*Parse(T.Send(*FString::Printf(TEXT("beat_%d"), ++Serial), TEXT(R"({"do":"effect_advance","limit":32})"), Now, TEXT(""), TEXT("alarm")).Output), TEXT("more"))) break;
+		return Parse(T.Send(Key, Body, Now, TEXT(""), TEXT("host")).Output);
+	};
+	const auto Settled = Later(TEXT("settle"), TEXT(R"({"do":"scenario_settle","run":"hunt","success":true,"skip":true})"), 200);
+	const FJsonObject* Skipped = Obj(*Settled, TEXT("skipped"));
+	TestTrue(TEXT("Only the step without room is left out"), Str(*Settled, TEXT("state")) == TEXT("closed") && Skipped && Str(*Skipped, TEXT("income")) == TEXT("insufficient"));
+	TestEqual(TEXT("The steps behind it are paid"), Int(*Parse(T.Send(TEXT("gold"), TEXT(R"({"do":"rule_read","key":"gold"})"), 200).Output), TEXT("value"), -1), int64(5));
+	const auto Cancelled = Later(TEXT("cancel"), TEXT(R"({"do":"scenario_cancel","run":"hall","skip":true})"), 400);
+	TestTrue(TEXT("Nothing of the compensation is left out"), Str(*Cancelled, TEXT("state")) == TEXT("cancelled") && !Cancelled->HasField(TEXT("skipped")));
+	TestEqual(TEXT("It is paid once"), Int(*Parse(T.Send(TEXT("silver"), TEXT(R"({"do":"rule_read","key":"silver"})"), 400).Output), TEXT("value"), -1), int64(3));
 	return true;
 }
 #endif

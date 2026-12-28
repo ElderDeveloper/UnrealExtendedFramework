@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 9, "owner": "alice"}, {"do": "rule_fact", "key": "gold", "value": 2, "owner": "bo"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "purse", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "words": {"gold": {"key": "gold", "owner": "@issuer"}}, "decides": "vote", "options": ["rich", "poor"]}, "rich": {"type": "option", "button": "rich", "next": "t", "guard": {"key": "gold", "min": 5, "owner": "@issuer"}}, "poor": {"type": "option", "button": "poor", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gold", "amount": 1, "owner": "@issuer"}], "next": "x", "actor": "bo"}, "x": {"type": "end"}}, "roles": ["guest"]}, "expect": "ok", "out": {"version": 1}},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "purse", "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok", "out": {"words": {"gold": 9}, "options": [{"edge": "rich"}, {"edge": "poor"}]}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"words": {"gold": 2}, "options": [{"edge": "poor"}]}},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 6, "owner": "bo"}]}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"words": {"gold": 6}, "options": [{"edge": "rich"}, {"edge": "poor"}]}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "rich"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 2, "edge": "rich"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "bo"}, "expect": "ok", "out": {"value": 7}}
+  ]
+}

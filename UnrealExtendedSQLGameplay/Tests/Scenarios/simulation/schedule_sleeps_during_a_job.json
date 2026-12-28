@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "crate", "duty": "load", "duration": 10, "auto": true}, {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "duty": "sweep"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"crate": {"reachable": true}}}, "expect": "agent_committed"},
+    {"at": 10, "plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"crate": {"reachable": true}}}, "expect": "ok"},
+    {"at": 15, "plan": {"do": "simulation_next_duty"}, "expect": "ok", "out": {"value": -1}},
+    {"at": 27, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "sweep", "logical_at": 20, "due": 30}}
+  ]
+}

@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":50},{"do":"rule_fact","key":"level","value":15},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"cap":2,"price":10,"on_gain":[{"when":{"ask":"rule_read","key":"level","at_least":{"per_rank":10}},"then":[{"do":"rule_change","key":"bonus","amount":{"per_rank":5}}]}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a","a"],"total":20,"expires":9000000000000},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"bonus","is":5},"expect":"true"},
+  {"plan":{"do":"progression_open","track":"x","nodes":{"a":{"entry":true,"cap":2,"price":10,"on_gain":[{"when":{"ask":"rule_read","key":"level","at_least":{"per_rank":10,"times":2}},"then":[{"do":"rule_change","key":"bonus","amount":{"per_rank":5}}]}]}}},"expect":"invalid_formula"},
+  {"plan":{"do":"progression_open","track":"x","nodes":{"a":{"entry":true,"cap":2,"price":10,"on_gain":[{"when":{"ask":"rule_read","key":"level","at_least":{"per_rank":"ten"}},"then":[{"do":"rule_change","key":"bonus","amount":{"per_rank":5}}]}]}}},"expect":"invalid_formula"},
+  {"plan":{"do":"progression_open","track":"x","nodes":{"a":{"entry":true,"cap":2,"price":10,"on_gain":[{"when":{"ask":"rule_read","key":"level","at_least":{"per_rank":10,"plus":"one"}},"then":[{"do":"rule_change","key":"bonus","amount":{"per_rank":5}}]}]}}},"expect":"invalid_formula"}
+]}

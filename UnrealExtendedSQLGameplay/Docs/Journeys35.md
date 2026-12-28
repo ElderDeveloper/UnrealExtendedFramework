@@ -4,7 +4,7 @@
 
 ## Run the comparisons
 
-Select `UnrealExtendedSQLGameplay.Scenarios.JourneyExtraction+UnrealExtendedSQLGameplay.Simulation.JourneyMachine` for automation. Public content needs no private inputs. For the release comparison supply the private files already used by the [loot](Loot.md), [world](Scenarios.md#private-release-comparison) and [inventory](../Tests/Network.md) tests. The paths below illustrate the host arguments.
+Select `UnrealExtendedSQLGameplay.Scenarios.JourneyExtraction+UnrealExtendedSQLGameplay.Simulation.JourneyMachine` for automation. Public content needs no private inputs. For the release comparison supply the private files already used by the [loot](Loot.md), [world](#prepare-the-world-fixture) and [inventory](../Tests/Network.md) tests. The paths below illustrate the host arguments.
 
 ```powershell
 "-ESGWorldFixture=$Scratch/World.json"
@@ -18,6 +18,20 @@ Choose an absolute scratch path and a new prefix. The common [trace writer](../S
 Each sequence starts in a new managed world at the current schema version. Request times advance in ten-millisecond steps. The uninterrupted run supplies the reference. The interrupted run discards the first confirmation, closes the session, opens the same database and retries the exact issuer, request ID and input for every action, including a refusal. A replay must return the same revision, failed step, reason and output with no additional event. The interrupted run also moves to a restored database with the same world ID and a new writer epoch. A late observer reads through a resolved preview with a separate identity. Only the first committed events and receipts enter the comparison. The final event order, per-branch receipts, observer view, random outcomes and balances must agree exactly. The interruptions and the physical writer epochs differ by design.
 
 Each receipt includes its event count. The copy and the live authority begin at the same saved event position, then advance independently. Compare `seq` within each branch and use `journey_branch` and `journey_request` to associate events with their producer. The same sequence number may appear once on each branch.
+
+## Prepare the world fixture
+
+Run the [catalog adapter](../Tools/world_fixture.py) from the plugin directory against the trusted SQL scripts of your project. It reads them into an isolated in-memory database. Choose a new private output path outside the project and the plugin, and make the file again after an update of the plugin.
+
+```powershell
+python -B Tools/world_fixture.py ../../../SQL/Database "$env:TEMP/World.json"
+```
+
+`UnrealExtendedSQLGameplay.Scenarios.ProjectWorld` and `UnrealExtendedSQLGameplay.Simulation.ProjectTown` read the same file. Start the isolated host with `-ESGWorldFixture=<absolute path to World.json>` and `-ESGWorldTrace=<absolute path to WorldTrace.json>`. Without a fixture both tests say that they were skipped. The town test appends `.town.json` to the trace path. After both have passed, check the two private archives together.
+
+```powershell
+python -B Tools/verify_world.py ../../../SQL/Database "$env:TEMP/WorldTrace.json"
+```
 
 ## Journey 3
 

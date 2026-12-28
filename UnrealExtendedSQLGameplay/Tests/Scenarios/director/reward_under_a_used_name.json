@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"wolf","entries":[{"id":"pelt","actions":[{"do":"rule_change","key":"pelt","amount":1}],"chance":1}]},{"do":"director_start","source":"wood","keep":"none","rewards":{"slain":[{"do":"loot_roll","roll":"@event.entry","table":"wolf"}]}}]},"expect":"ok"},
+  {"at":1,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"wolf_1","subject":"guard","sites":{"wolf_1":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"destination":"wolf_1","safe":true,"binding":"b_wolf_1"}]},"expect":"ok"},
+  {"at":2,"plan":{"do":"director_retire","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok","out":{"rewarded":true}},
+  {"at":3,"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"wolf_1","subject":"guard","sites":{"s":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"destination":"s","safe":true,"binding":"other"}]},"expect":"ok"},
+  {"at":4,"plan":{"do":"director_retire","source":"wood","entry":"wolf_1","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok","out":{"owed":"duplicate_grant"}},
+  {"plan":{"do":"director_pending","state":"owed"},"expect":"ok","out":{"count":1}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":1},"expect":"true"},
+  {"at":5,"plan":{"do":"director_pay","entry":"wolf_1","forfeit":true},"expect":"ok","out":{"value":true}},
+  {"plan":{"do":"director_pending","state":"owed"},"expect":"ok","out":{"count":0}}
+]}

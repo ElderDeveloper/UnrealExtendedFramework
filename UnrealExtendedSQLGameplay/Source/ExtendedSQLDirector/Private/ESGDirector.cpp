@@ -1,21 +1,197 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGDirectorState.h"
+#include "ESGDirectorProvider.h"
+#include "ESGView.h"
+#include "Misc/SecureHash.h"
 
 namespace ESG::Director
 {
-using namespace ESG::World;
-
-FRow& Table(FContext& C, const FString& Name)
+// Everything that a source can take from a shared definition or a replacement.
+static const TSet<FString>& DefinitionFields()
 {
-	return Ensure(C.State(TEXT("director")), Name);
+	static const TSet<FString> Names = {TEXT("lifetime"),TEXT("provider"),TEXT("version"),TEXT("catalog"),TEXT("roster"),TEXT("roster_of"),TEXT("chance"),TEXT("threshold"),TEXT("seed"),
+		TEXT("cooldown"),TEXT("during_cooldown"),TEXT("warning"),TEXT("intensity"),TEXT("max_fires"),TEXT("attempts_per_pass"),TEXT("backlog"),TEXT("pool"),TEXT("draws"),
+		TEXT("pool_mode"),TEXT("replacement"),TEXT("actions"),TEXT("filter"),TEXT("event"),TEXT("rewards"),TEXT("curve"),TEXT("interval"),TEXT("first"),TEXT("missed"),
+		TEXT("duration"),TEXT("timer_amount"),TEXT("timer_child"),TEXT("region"),TEXT("marker"),TEXT("respawn"),TEXT("space"),TEXT("place"),TEXT("keep"),TEXT("visible")};
+	return Names;
 }
 
-bool Current(FContext& C, const FRow& S, const FRow& A)
+static bool OneOf(const FRow& D, const TCHAR* Field, std::initializer_list<const TCHAR*> Words)
 {
-	if (S.HasField(TEXT("session")) && Str(S,TEXT("session")) != Str(A,TEXT("session")))
-		return C.Fail(TEXT("stale_session"));
-	if (Bool(S,TEXT("suspended"))) return C.Fail(TEXT("provider_missing"));
+	if (!D.HasField(Field)) return true;
+	for (const TCHAR* Word : Words) if (Str(D,Field) == Word) return true;
+	return false;
+}
+
+static bool Installed(FContext& C, const TArray<FValue>& Steps)
+{
+	for (const auto& V : Steps)
+	{
+		const auto* Step = AsRow(V);
+		if (!Step) return C.Fail(TEXT("invalid_step"));
+		if (Step->HasField(TEXT("when"))) { if (!Installed(C,Arr(*Step,TEXT("then"))) || !Installed(C,Arr(*Step,TEXT("else")))) return false; }
+		else if (OwnerOf(Str(*Step,TEXT("do"))).IsEmpty() && !HasDefinedAction(C,*Step)) return C.Fail(TEXT("missing_provider"));
+	}
 	return true;
+}
+// The fewest steps that a list can take. The members of a group are only known when it runs.
+static int64 LeastSteps(const TArray<FValue>& Steps)
+{
+	int64 Sum = 0;
+	for (const auto& V : Steps)
+	{
+		const auto* Step = AsRow(V);
+		if (!Step) continue;
+		if (Step->HasField(TEXT("when"))) { Sum += FMath::Min(LeastSteps(Arr(*Step,TEXT("then"))),LeastSteps(Arr(*Step,TEXT("else")))); continue; }
+		++Sum;
+		if (Str(*Step,TEXT("do")) == TEXT("rule_each") && !Step->HasField(TEXT("only"))) Sum += Arr(*Step,TEXT("members")).Num() * LeastSteps(Arr(*Step,TEXT("steps")));
+	}
+	return Sum;
+}
+bool KnownSteps(FContext& C, const TArray<FValue>& Steps, const FString& Path)
+{
+	const FString Reason = CheckSteps(C,Steps,C.Where,Path,true);
+	if (!Reason.IsEmpty()) return C.Fail(Reason);
+	C.Where = Path;
+	if (!Installed(C,Steps)) return false;
+	if (LeastSteps(Steps) > MaxSteps) return C.Fail(TEXT("action_budget"));
+	C.Where.Reset();
+	return true;
+}
+
+static bool StepMap(FContext& C, const FRow& D, const TCHAR* Field, const TCHAR* Reason)
+{
+	const auto* Map = Obj(D,Field);
+	if (!Map) return !D.HasField(Field) || C.Fail(Reason);
+	if (Map->Values.Num() > 128) return C.Fail(Reason);
+	for (const auto& Pair : Map->Values)
+	{
+		if (!Id(Pair.Key) || Arr(*Map,Pair.Key).IsEmpty() || Arr(*Map,Pair.Key).Num() > 64) return C.Fail(Reason);
+		if (!KnownSteps(C,Arr(*Map,Pair.Key),FString(Field) + TEXT(".") + Pair.Key)) return false;
+	}
+	return true;
+}
+
+static bool ValidTiming(FContext& C, const FRow& D)
+{
+	if (!OptionalFields(D,EJson::Array,{TEXT("curve")}) || Arr(D,TEXT("curve")).Num() > 64 ||
+		!OptionalIntegers(D,{TEXT("catalog"),TEXT("interval"),TEXT("duration"),TEXT("timer_amount")},1,MAX_int32) ||
+		!OptionalIntegers(D,{TEXT("first")},0,MAX_int32) || !OptionalIds(D,{TEXT("marker"),TEXT("timer_child")}) ||
+		!OptionalIntegers(D,{TEXT("intensity")},0,1000000) || !OneOf(D,TEXT("missed"),{TEXT("all"),TEXT("skip"),TEXT("coalesce")}) ||
+		((D.HasField(TEXT("first")) || D.HasField(TEXT("missed")) || D.HasField(TEXT("timer_child"))) && !D.HasField(TEXT("interval")))) return C.Fail(TEXT("invalid_timing"));
+	// The ticks of a source with children must belong to one of them, or none of them would ever count.
+	const auto* Pool = Obj(D,TEXT("pool"));
+	if (Pool && D.HasField(TEXT("interval")) && Str(D,TEXT("pool_mode")) != TEXT("live") && !Pool->HasField(Str(D,TEXT("timer_child")))) return C.Fail(TEXT("invalid_timing"));
+	int64 Last = -1;
+	for (const auto& Item : Arr(D,TEXT("curve")))
+	{
+		const auto* Point = AsRow(Item);
+		if (!Point || Int(*Point,TEXT("at"),-1) <= Last || Int(*Point,TEXT("at")) > MAX_int32 ||
+			Int(*Point,TEXT("value"),-1) < 0 || Int(*Point,TEXT("value")) > 1000000) return C.Fail(TEXT("invalid_curve"));
+		Last = Int(*Point,TEXT("at"));
+	}
+	const int64 Longest = FMath::Max3(Int(D,TEXT("duration")),Int(D,TEXT("interval")),Int(D,TEXT("first")));
+	return C.Now <= MaxTick-Longest || C.Fail(TEXT("clock_overflow"));
+}
+
+bool ValidDefinition(FContext& C, const FRow& D)
+{
+	const auto* Region = Obj(D,TEXT("region"));
+	if (!OptionalIds(D,{TEXT("event"),TEXT("provider"),TEXT("space"),TEXT("roster_of")}) || !OneOf(D,TEXT("lifetime"),{TEXT("durable"),TEXT("transient"),TEXT("rebuildable")}) ||
+		!OptionalIntegers(D,{TEXT("seed")},0) || !OptionalIntegers(D,{TEXT("cooldown"),TEXT("warning")},0,MAX_int32) || !OptionalIntegers(D,{TEXT("roster"),TEXT("respawn")},1) ||
+		!OptionalIntegers(D,{TEXT("chance")},0,1000000) || !Positive(D,TEXT("threshold"),1) || !Positive(D,TEXT("max_fires"),1) || !Positive(D,TEXT("attempts_per_pass"),1,128) ||
+		!Positive(D,TEXT("backlog"),1,512) || D.HasField(TEXT("provider")) != D.HasField(TEXT("version")) || !Positive(D,TEXT("version"),1) ||
+		!OptionalFields(D,EJson::Object,{TEXT("pool"),TEXT("filter"),TEXT("rewards"),TEXT("actions"),TEXT("region")}) || !OptionalFields(D,EJson::Boolean,{TEXT("replacement")}) ||
+		(D.HasField(TEXT("filter")) && !D.HasField(TEXT("event"))) || (Region && D.HasField(TEXT("event"))) || !OneOf(D,TEXT("during_cooldown"),{TEXT("ignore"),TEXT("count")}) ||
+		!OneOf(D,TEXT("pool_mode"),{TEXT("start"),TEXT("live")}) || !OneOf(D,TEXT("place"),{TEXT("keep"),TEXT("release")}) || !OneOf(D,TEXT("keep"),{TEXT("receipt"),TEXT("none")}) ||
+		!OneOf(D,TEXT("visible"),{TEXT("all"),TEXT("host")}) || (D.HasField(TEXT("pool_mode")) && !D.HasField(TEXT("pool"))) ||
+		(D.HasField(TEXT("replacement")) && Str(D,TEXT("pool_mode")) != TEXT("live"))) return C.Fail(TEXT("invalid_source"));
+	if (Region && (Region->Values.Num() != 2 + int32(Region->HasField(TEXT("forget"))) || Num(*Region,TEXT("enter"),-1) < 0 || Num(*Region,TEXT("leave"),-1) <= Num(*Region,TEXT("enter")) ||
+		!OptionalIntegers(*Region,{TEXT("forget")},1000,MAX_int32))) return C.Fail(TEXT("invalid_region"));
+	if (!StepMap(C,D,TEXT("rewards"),TEXT("invalid_reward")) || !StepMap(C,D,TEXT("actions"),TEXT("invalid_actions")) || !ValidTiming(C,D)) return false;
+	if (const auto* Pool = Obj(D,TEXT("pool")))
+	{
+		if (Pool->Values.IsEmpty() || Pool->Values.Num() > 128) return C.Fail(TEXT("invalid_pool"));
+		for (const auto& Pair : Pool->Values) if (!Id(Pair.Key) || !Positive(*Pool,Pair.Key,0,1000000)) return C.Fail(TEXT("invalid_pool"));
+		if (!Positive(D,TEXT("draws"),1,Pool->Values.Num())) return C.Fail(TEXT("invalid_draw_count"));
+		// A misspelled child would never be drawn, and the right one would wait for a host that does not know of it.
+		if (const auto* Actions = Obj(D,TEXT("actions")))
+			for (const auto& Pair : Actions->Values)
+				if (Pair.Key != TEXT("any") && !Pool->HasField(Pair.Key)) { C.Where = TEXT("actions.") + Pair.Key; return C.Fail(TEXT("unknown_child")); }
+	}
+	return true;
+}
+
+// Shared settings first, then the ones of this source, then replacements by region, scenario or difficulty.
+// Two replacements that want different values for one setting have no right answer, so they are refused.
+static bool Resolve(FContext& C, const FRow& A, FRow& D)
+{
+	const auto* Base = A.HasField(TEXT("base")) ? Find(*C.Root,TEXT("definitions"),Str(A,TEXT("base"))) : nullptr;
+	if (A.HasField(TEXT("base")) && !Base) return C.Fail(TEXT("missing_definition"));
+	if (const auto* Shared = Base ? Obj(*Base,TEXT("fields")) : nullptr) for (const auto& Pair : Shared->Values) D.SetField(Pair.Key,Pair.Value);
+	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(Pair.Key)) D.SetField(Pair.Key,Pair.Value);
+	const auto* Replace = Obj(A,TEXT("replace"));
+	if (!Replace) return !A.HasField(TEXT("replace")) || C.Fail(TEXT("invalid_replacement"));
+	TMap<FString,FValue> Set;
+	for (const FString& Name : SortedKeys(*Replace))
+	{
+		const auto* Fields = Obj(*Replace,Name);
+		if (!Id(Name) || !Fields) return C.Fail(TEXT("invalid_replacement"));
+		for (const auto& Pair : Fields->Values)
+		{
+			if (!DefinitionFields().Contains(Pair.Key)) return C.Fail(TEXT("invalid_replacement"));
+			if (const auto* Other = Set.Find(Pair.Key); Other && !Same(**Other,*Pair.Value)) return C.Fail(TEXT("competing_replacement"));
+			Set.Add(Pair.Key,Pair.Value);
+			D.SetField(Pair.Key,Pair.Value);
+		}
+	}
+	return true;
+}
+
+static bool Define(FContext& C, const FRow& A)
+{
+	const FString Name = Str(A,TEXT("definition"));
+	if (!HostOnly(C)) return false;
+	const auto* Old = Find(*C.Root,TEXT("definitions"),Name);
+	if (!Id(Name)) return C.Fail(TEXT("invalid_definition"));
+	if (Int(A,TEXT("revision"),-1) != (Old ? Int(*Old,TEXT("revision")) : 0)) return C.Fail(TEXT("stale_definition"));
+	if (Bool(A,TEXT("remove")))
+	{
+		// Running sources keep their own copy. A plan for later has only the name.
+		FRow Ask;
+		Ask.SetStringField(TEXT("kind"),TEXT("encounter"));
+		Ask.SetStringField(TEXT("id"),Name);
+		if (!C.Run(TEXT("rule_uses"),Ask)) return false;
+		if (const auto& Places = Arr(*C.Output,TEXT("places")); Places.Num()) return Refuse(C,TEXT("definition_in_use"),Places[0]->AsString());
+		C.Output = MakeShared<FRow>();
+		Edit(C,TEXT("definitions")).RemoveField(Name);
+		C.Output->SetNumberField(TEXT("revision"),0);
+		return true;
+	}
+	auto Fields = MakeShared<FRow>();
+	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(Pair.Key)) Fields->SetField(Pair.Key,Pair.Value);
+	if (!ValidDefinition(C,*Fields)) return false;
+	const int64 Revision = Int(A,TEXT("revision"))+1;
+	auto Row = MakeShared<FRow>();
+	Row->SetNumberField(TEXT("revision"),Revision);
+	Row->SetObjectField(TEXT("fields"),Clone(*Fields));
+	Edit(C,TEXT("definitions")).SetObjectField(Name,Row);
+	C.Output->SetNumberField(TEXT("revision"),Revision);
+	return true;
+}
+
+TSharedRef<FRow> Brief(const FRow& S)
+{
+	auto Out = MakeShared<FRow>();
+	for (const TCHAR* K : {TEXT("state"),TEXT("revision"),TEXT("lifetime"),TEXT("session"),TEXT("roster"),TEXT("intensity"),TEXT("started"),TEXT("stop_at"),TEXT("timer"),TEXT("armed"),
+		TEXT("attempts"),TEXT("fires"),TEXT("progress"),TEXT("next"),TEXT("suspended"),TEXT("resting"),TEXT("reconciling"),TEXT("outstanding"),TEXT("expired"),TEXT("visibility"),TEXT("closed_at"),TEXT("dropped")})
+		if (S.HasField(K)) Out->SetField(K,S.TryGetField(K));
+	return Out;
+}
+static void Answer(FContext& C, const FString& Source)
+{
+	C.Output = Brief(*Find(*C.Root,TEXT("sources"),Source));
+	C.Output->SetStringField(TEXT("source"),Source);
 }
 
 static void Position(FContext& C, FRow& S, const FString& Source, int64 Through)
@@ -23,973 +199,985 @@ static void Position(FContext& C, FRow& S, const FString& Source, int64 Through)
 	S.SetNumberField(TEXT("cursor"),Through);
 	Ensure(C.State(TEXT("rules")),TEXT("readers")).SetNumberField(TEXT("director/")+Source,Through);
 }
+bool IsReading(const FRow& Root, const FString& Source)
+{
+	const auto* Rules = Obj(Root,TEXT("rules"));
+	const auto* Readers = Rules ? Obj(*Rules,TEXT("readers")) : nullptr;
+	return Readers && Readers->HasField(TEXT("director/")+Source);
+}
+
+uint32 DrawOf(const FRow& S, const FString& Stream, uint32 Limit)
+{
+	if (!S.HasField(TEXT("stream")) || Int(S,TEXT("stream_version")) < 2) return Draw(Stream,Limit);
+	uint64 H = 14695981039346656037ull;
+	for (TCHAR Ch : Stream) H = (H ^ uint64(Ch)) * 1099511628211ull;
+	H ^= H >> 33;
+	H *= 0xff51afd7ed558ccdull;
+	H ^= H >> 33;
+	H *= 0xc4ceb9fe1a85ec53ull;
+	H ^= H >> 33;
+	return uint32(((H >> 32) * Limit) >> 32);
+}
+FString PickOf(const FRow& S, const TMap<FString,int32>& Weights, const FString& Stream)
+{
+	int64 Total = 0;
+	TArray<FString> Names;
+	Weights.GenerateKeyArray(Names);
+	Names.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
+	for (const FString& Key : Names) Total += FMath::Max(0,Weights.FindChecked(Key));
+	if (Total <= 0 || Total > MAX_uint32) return {};
+	int64 Roll = DrawOf(S,Stream,uint32(Total));
+	for (const FString& Key : Names) if (Roll -= FMath::Max(0,Weights.FindChecked(Key)); Roll < 0) return Key;
+	return {};
+}
+static FString PickFrom(const FRow& S, const FRow& Weights, const FString& Stream)
+{
+	TMap<FString,int32> Map;
+	for (const auto& Pair : Weights.Values) Map.Add(Pair.Key,int32(Int(Weights,Pair.Key)));
+	return PickOf(S,Map,Stream);
+}
+int64 NextNumber(FContext& C)
+{
+	auto& All = Edit(C,TEXT("population"));
+	const int64 Number = Int(All,TEXT("sequence"))+1;
+	All.SetNumberField(TEXT("sequence"),Number);
+	return Number;
+}
+
+/** Fires of the last run that were refused and wait for another try. They keep their run and get a name that no fire of
+ * the new one has. */
+static TSharedPtr<FRow> Carried(const FRow& Old)
+{
+	const auto* Waiting = Obj(Old,TEXT("warnings"));
+	if (!Waiting || Waiting->Values.IsEmpty()) return nullptr;
+	auto Out = MakeShared<FRow>();
+	for (const auto& Pair : Waiting->Values)
+	{
+		auto Fire = Clone(*AsRow(Pair.Value));
+		const int64 Run = Int(*Fire,TEXT("run"),Int(Old,TEXT("run")));
+		const FString Name = Fire->HasField(TEXT("run")) ? Pair.Key : FString::Printf(TEXT("run_%lld_%s"),Run,*Pair.Key);
+		Fire->SetNumberField(TEXT("run"),Run);
+		Fire->SetStringField(TEXT("fire"),Name);
+		Out->SetObjectField(Name,Fire);
+	}
+	return Out;
+}
+
+int64 RosterOf(const FContext& C, const FString& Party)
+{
+	const auto* Rules = Obj(*C.Root,TEXT("rules"));
+	const auto* Rosters = Rules ? Obj(*Rules,TEXT("rosters")) : nullptr;
+	const auto* Row = Rosters ? Obj(*Rosters,Party) : nullptr;
+	return Row && !Row->HasField(TEXT("closed_at")) ? Int(*Row,TEXT("version")) : 0;
+}
+bool SameRoster(FContext& C, const FRow& S)
+{
+	const FString Party = Str(DefinitionOf(S),TEXT("roster_of"));
+	return Party.IsEmpty() || RosterOf(C,Party) == Int(S,TEXT("roster")) || Refuse(C,TEXT("stale_roster"),Party);
+}
 
 static bool Start(FContext& C, const FRow& A)
 {
-	const FString Key = Str(A, TEXT("source"));
-	FRow& Sources = Table(C, TEXT("sources"));
-	const int64 Chance = Int(A, TEXT("chance"), 1000000);
-	const auto Lifetime = Str(A,TEXT("lifetime"),TEXT("durable"));
-	if (!Id(Key) || Sources.HasField(Key) || Chance < 0 || Chance > 1000000 || !Positive(A, TEXT("threshold"), 1)
-		|| !OptionalIds(A,{TEXT("lifetime"),TEXT("session"),TEXT("event"),TEXT("provider")}) ||
-		(Lifetime != TEXT("durable") && Lifetime != TEXT("transient") && Lifetime != TEXT("rebuildable")) ||
-		(Lifetime == TEXT("transient") && !A.HasField(TEXT("session"))) ||
-		!OptionalIntegers(A,{TEXT("seed"),TEXT("cooldown"),TEXT("warning"),TEXT("intensity")},0) ||
-		!OptionalIntegers(A,{TEXT("chance")},0,1000000) || !Positive(A,TEXT("max_fires"),1) || !Positive(A,TEXT("attempts_per_pass"),1,128) ||
-		(A.HasField(TEXT("provider")) != A.HasField(TEXT("version"))) || !Positive(A,TEXT("version"),1) ||
-		!OptionalFields(A,EJson::Object,{TEXT("pool"),TEXT("filter"),TEXT("rewards")}) ||
-		(A.HasField(TEXT("filter")) && !A.HasField(TEXT("event")))
-		|| Int(A, TEXT("cooldown")) < 0 || Int(A, TEXT("cooldown")) > MAX_int32 || Int(A, TEXT("warning")) < 0 || Int(A, TEXT("warning")) > MAX_int32)
-		return C.Fail(TEXT("invalid_source"));
-	FRow& S = Ensure(Sources, Key);
-	S.SetObjectField(TEXT("definition"), Clone(A));
-	if (const auto* Rewards = Obj(A,TEXT("rewards")))
+	const FString Key = Str(A,TEXT("source")), Session = Str(A,TEXT("session"));
+	if (!HostOnly(C)) return false;
+	if (!Id(Key) || !OptionalIds(A,{TEXT("session"),TEXT("base")})) return C.Fail(TEXT("invalid_source"));
+	int64 Revision = 1;
+	TSharedPtr<FRow> Past, Waiting;
+	if (const auto* Old = Find(*C.Root,TEXT("sources"),Key))
 	{
-		for (const auto& Pair : Rewards->Values)
-			if (!Id(Pair.Key) || Arr(*Rewards,Pair.Key).IsEmpty() || Arr(*Rewards,Pair.Key).Num()>64)
-				return C.Fail(TEXT("invalid_reward"));
+		// A closed source can run again. Its revision and its sessions go on, so nothing sent for the last run fits this one.
+		if (!Is(*Old,TEXT("closed")) || Int(A,TEXT("revision")) != Int(*Old,TEXT("revision"))) return C.Fail(TEXT("invalid_source"));
+		Revision = Int(*Old,TEXT("revision"))+1;
+		Past = Obj(*Old,TEXT("past_sessions")) ? Clone(*Obj(*Old,TEXT("past_sessions"))) : MakeShared<FRow>();
+		if (!Session.IsEmpty() && Past->HasField(Session)) return C.Fail(TEXT("stale_session"));
+		// The host of the last run may start the next one too.
+		if (const FString Last = Str(*Old,TEXT("session")); !Last.IsEmpty() && Last != Session) Past->SetNumberField(Last,C.Now);
+		Waiting = Carried(*Old);
 	}
+	else if (A.HasField(TEXT("revision")))
+	{
+		// The record of the last run has been cleaned away. The host still knows how far it had come.
+		const int64 Known = Int(A,TEXT("revision"));
+		if (Known < 1 || Known >= MAX_int32) return C.Fail(TEXT("invalid_source"));
+		if (Known > 1) Revision = Known+1;
+	}
+	auto D = MakeShared<FRow>();
+	if (!Resolve(C,A,*D) || !ValidDefinition(C,*D)) return false;
+	const FString Lifetime = Str(*D,TEXT("lifetime"),TEXT("durable")), Party = Str(*D,TEXT("roster_of"));
+	const int64 Roster = Party.IsEmpty() ? Int(*D,TEXT("roster")) : RosterOf(C,Party);
+	if (!Party.IsEmpty() && (!Roster || Int(*D,TEXT("roster"),Roster) != Roster)) return Refuse(C,TEXT("stale_roster"),Party);
+	if (Lifetime == TEXT("transient") && Session.IsEmpty()) return C.Fail(TEXT("invalid_source"));
+	if (Past)
+	{
+		Edit(C,TEXT("sources")).RemoveField(Key);
+		TArray<FString> Answers;
+		for (const auto& Pair : Bank(*C.Root,TEXT("decisions")).Values) if (Pair.Key.StartsWith(Key + TEXT("/"),ESearchCase::CaseSensitive)) Answers.Add(Pair.Key);
+		for (const FString& Answer : Answers) Edit(C,TEXT("decisions")).RemoveField(Answer);
+	}
+	const int64 Run = NextNumber(C);
+	auto& S = Edit(C,TEXT("sources"),Key);
+	if (Past && Past->Values.Num()) S.SetObjectField(TEXT("past_sessions"),Past);
+	if (Waiting) S.SetObjectField(TEXT("warnings"),Waiting);
+	S.SetNumberField(TEXT("run"),Run);
+	S.SetObjectField(TEXT("definition"),Clone(*D));
 	S.SetStringField(TEXT("lifetime"),Lifetime);
-	if (A.HasField(TEXT("session"))) S.SetStringField(TEXT("session"),Str(A,TEXT("session")));
-	if (A.HasField(TEXT("event"))) Position(C,S,Key,Int(C.State(TEXT("rules")),TEXT("seq"))+C.Events.Num());
-	S.SetStringField(TEXT("state"), TEXT("open"));
-	S.SetNumberField(TEXT("intensity"), Int(A, TEXT("intensity"), 1000));
-	S.SetNumberField(TEXT("started"), C.Now);
-	S.SetNumberField(TEXT("revision"), 1);
-	if (!InitializeTiming(C,S,A)) return false;
-	if (const FRow* Pool = Obj(A, TEXT("pool")))
+	if (!Session.IsEmpty()) S.SetStringField(TEXT("session"),Session);
+	// Events of this same plan came before the source.
+	const auto* Rules = Obj(*C.Root,TEXT("rules"));
+	const int64 Seen = (Rules ? Int(*Rules,TEXT("seq")) : 0) + C.Events.Num();
+	S.SetStringField(TEXT("state"),TEXT("open"));
+	if (Roster) S.SetNumberField(TEXT("roster"),Roster);
+	S.SetNumberField(TEXT("intensity"),Int(*D,TEXT("intensity"),1000));
+	S.SetNumberField(TEXT("started"),C.Now);
+	S.SetNumberField(TEXT("revision"),Revision);
+	S.SetNumberField(TEXT("stream_version"),D->HasField(TEXT("seed")) ? 1 : 2);
+	if (D->HasField(TEXT("actions"))) S.SetStringField(TEXT("author"),C.Issuer);
+	if (A.HasField(TEXT("base"))) S.SetStringField(TEXT("base"),Str(A,TEXT("base")));
+	if (D->HasField(TEXT("event"))) Position(C,S,Key,Seen);
+	if (D->HasField(TEXT("interval"))) S.SetNumberField(TEXT("timer"),C.Now + Int(*D,TEXT("first"),Int(*D,TEXT("interval"))));
+	if (D->HasField(TEXT("duration"))) S.SetNumberField(TEXT("stop_at"),C.Now + Int(*D,TEXT("duration")));
+	// Without a seed of the host nobody can compute the draws of this source.
+	if (!D->HasField(TEXT("seed"))) S.SetNumberField(TEXT("stream"),double(int64(C.Random(FString::Printf(TEXT("director|%s|%lld"),*Key,Run)) * 9007199254740991.)));
+	if (const auto* Pool = Obj(*D,TEXT("pool")); Pool && Str(*D,TEXT("pool_mode")) != TEXT("live"))
 	{
-		TMap<FString, int32> Weights;
-		for (const auto& Pair : Pool->Values)
+		auto Left = Clone(*Pool);
+		for (int32 I=0; I<Int(*D,TEXT("draws"),1); ++I)
 		{
-			const int64 Weight = Positive(*Pool, Pair.Key, 0, 1000000);
-			if (!Id(Pair.Key) || !Weight || Weights.Num() >= 128) return C.Fail(TEXT("invalid_pool"));
-			Weights.Add(Pair.Key, static_cast<int32>(Weight));
-		}
-		const int64 Count = Positive(A, TEXT("draws"), 1, Weights.Num());
-		if (!Count) return C.Fail(TEXT("invalid_draw_count"));
-		for (int32 I = 0; I < Count; ++I)
-		{
-			const FString Picked = Pick(Weights, C.Scope + TEXT("|") + Key + TEXT("|") + LexToString(Int(A, TEXT("seed"))) + TEXT("|pool|") + LexToString(I));
-			Ensure(S, TEXT("armed")).SetNumberField(Picked, I + 1);
-			Weights.Remove(Picked);
+			const FString Picked = PickFrom(S,*Left,StreamOf(C,S,Key) + TEXT("|pool|") + LexToString(I));
+			Ensure(S,TEXT("armed")).SetNumberField(Picked,I+1);
+			Left->RemoveField(Picked);
 		}
 	}
-	C.Output = Clone(S);
+	Answer(C,Key);
 	return true;
 }
 
-bool RecordTrigger(FContext& C, const FRow& A, bool FromReader)
+bool HasCrossing(const FRow& S)
 {
-	const FString Key = Str(A, TEXT("source"));
-	const FString Occurrence = Str(A, TEXT("occurrence"));
-	FRow& Sources = Table(C, TEXT("sources"));
-	if (!Obj(Sources, Key) || !Id(Occurrence)) return C.Fail(TEXT("invalid_occurrence"));
-	FRow& S = Ensure(Sources, Key);
-	if (!Current(C,S,A)) return false;
-	if (!FromReader && (S.HasField(TEXT("cursor")) || Occurrence.StartsWith(TEXT("ledger_")) ||
-		Occurrence.StartsWith(TEXT("timer_")) || Occurrence.StartsWith(TEXT("region_")))) return C.Fail(TEXT("event_required"));
-	FRow& Decisions = Ensure(S, TEXT("decisions"));
-	if (const FRow* Prior = Obj(Decisions, Occurrence))
+	const auto& D = DefinitionOf(S);
+	return Int(S,TEXT("progress")) >= Positive(D,TEXT("threshold"),1) && Int(S,TEXT("fires")) < Positive(D,TEXT("max_fires"),MAX_int32);
+}
+static bool HasRoom(const FRow& S)
+{
+	const auto* Waiting = Obj(S,TEXT("warnings"));
+	return !Waiting || Waiting->Values.Num() < Positive(DefinitionOf(S),TEXT("backlog"),256,512);
+}
+// The event that filled the threshold first and has not become an attempt yet.
+static const FRow* FirstSaved(const FRow& S)
+{
+	const auto& Saved = Arr(S,TEXT("saved"));
+	return Saved.Num() ? AsRow(Saved[0]) : nullptr;
+}
+static bool Nameless(const FRow& S, int64 Threshold)
+{
+	int64 Known = 0;
+	for (const auto& V : Arr(S,TEXT("saved"))) Known += Int(*AsRow(V),TEXT("count"),1);
+	return Int(S,TEXT("progress"))/Threshold > Known;
+}
+int64 CrossingAt(const FRow& S)
+{
+	const auto* Saved = Nameless(S,Positive(DefinitionOf(S),TEXT("threshold"),1)) ? nullptr : FirstSaved(S);
+	const int64 At = FMath::Max(Int(S,TEXT("next")),Saved ? Int(*Saved,TEXT("at")) : 0);
+	return HasCrossing(S) && HasRoom(S) && OpenAt(S,At) ? At : MAX_int64;
+}
+bool Ticks(const FRow& S)
+{
+	const auto& D = DefinitionOf(S);
+	const auto* Armed = Obj(S,TEXT("armed"));
+	return S.HasField(TEXT("timer")) && Int(S,TEXT("fires")) < Positive(D,TEXT("max_fires"),MAX_int32) && (!Armed || Armed->HasField(Str(D,TEXT("timer_child"))));
+}
+
+// The selected children of one fire. A bag gives every child once before it is filled again, and never one twice in a fire.
+static void DrawChildren(const FContext& C, FRow& S, const FString& Source, const FString& Fire, FRow& Warning)
+{
+	const auto& D = DefinitionOf(S);
+	const auto* Pool = Obj(D,TEXT("pool"));
+	const bool bBag = !Bool(D,TEXT("replacement"),true);
+	auto Left = Clone(bBag && Obj(S,TEXT("bag")) ? *Obj(S,TEXT("bag")) : *Pool);
+	TArray<FValue> Chosen;
+	for (int32 I=0; I<Int(D,TEXT("draws"),1); ++I)
 	{
-		if (!Str(*Prior, TEXT("intent")).Equals(Json(A))) return C.Fail(TEXT("occurrence_conflict"));
-		C.Output = Clone(*Prior);
+		if (Left->Values.IsEmpty()) Left = Clone(*Pool);
+		auto Able = Clone(*Left);
+		for (const auto& V : Chosen) Able->RemoveField(V->AsString());
+		const FString Picked = PickFrom(S,*Able,StreamOf(C,S,Source) + TEXT("|live|") + Fire + TEXT("|") + LexToString(I));
+		Left->RemoveField(Picked);
+		Chosen.Add(MakeShared<FJsonValueString>(Picked));
+	}
+	if (bBag) S.SetObjectField(TEXT("bag"),Left);
+	Warning.SetArrayField(TEXT("children"),Chosen);
+}
+
+bool Drain(FContext& C, const FString& Source)
+{
+	auto& S = Edit(C,TEXT("sources"),Source);
+	const auto D = Clone(DefinitionOf(S));
+	const int64 Threshold = Positive(*D,TEXT("threshold"),1), Cooldown = Int(*D,TEXT("cooldown")), Warning = Int(*D,TEXT("warning"));
+	for (int32 I=0; I<Positive(*D,TEXT("attempts_per_pass"),32,128) && HasCrossing(S) && HasRoom(S) && C.Events.Num() < 250; ++I)
+	{
+		// Each attempt belongs to the event that made it possible, with its player, its child and its time. Of what an
+		// earlier release has saved only the number is known, and it came first.
+		const auto* First = Nameless(S,Threshold) ? nullptr : FirstSaved(S);
+		const auto Context = First && Obj(*First,TEXT("context")) ? Clone(*Obj(*First,TEXT("context"))) : MakeShared<FRow>();
+		const int64 Chain = First ? Int(*First,TEXT("chain")) : 0, Since = First ? Int(*First,TEXT("at")) : C.Now;
+		const FString Occurrence = Str(*Context,TEXT("occurrence"),TEXT("saved"));
+		// The clock of the crossing, not of the frame that happens to look at it.
+		const int64 Tick = FMath::Min(C.Now,FMath::Max(Since,Int(S,TEXT("next"))));
+		if (Tick < Int(S,TEXT("next")) || !OpenAt(S,Tick)) break;
+		const int64 Attempt = Int(S,TEXT("attempts"))+1;
+		S.SetNumberField(TEXT("progress"),Int(S,TEXT("progress"))-Threshold);
+		S.SetNumberField(TEXT("attempts"),Attempt);
+		if (First)
+		{
+			auto Saved = Arr(S,TEXT("saved"));
+			if (const int64 Rest = Int(*First,TEXT("count"),1)-1; Rest > 0)
+			{
+				auto Next = MakeShared<FRow>(*First);
+				Next->SetNumberField(TEXT("count"),Rest);
+				Saved[0] = MakeShared<FJsonValueObject>(Next);
+			}
+			else Saved.RemoveAt(0);
+			S.SetArrayField(TEXT("saved"),Saved);
+		}
+		if (DrawOf(S,StreamOf(C,S,Source) + TEXT("|") + Occurrence + TEXT("|chance|") + LexToString(Attempt)) >= Int(*D,TEXT("chance"),1000000)) continue;
+		const int64 Number = Int(S,TEXT("fires"))+1;
+		const FString Fire = FString::Printf(TEXT("fire_%lld"),Number);
+		S.SetNumberField(TEXT("fires"),Number);
+		S.SetNumberField(TEXT("next"),Tick+Cooldown);
+		auto& W = Ensure(Ensure(S,TEXT("warnings")),Fire);
+		W.SetObjectField(TEXT("context"),Clone(*Context));
+		W.SetNumberField(TEXT("due"),Tick+Warning);
+		W.SetStringField(TEXT("fire"),Fire);
+		if (Chain) W.SetNumberField(TEXT("chain"),Chain);
+		if (Str(*D,TEXT("pool_mode")) == TEXT("live")) DrawChildren(C,S,Source,Fire,W);
+		auto Event = MakeShared<FRow>();
+		Event->SetStringField(TEXT("source"),Source);
+		Event->SetStringField(TEXT("scope"),C.Scope);
+		Event->SetStringField(TEXT("fire"),Fire);
+		Event->SetNumberField(TEXT("due"),Tick+Warning);
+		Event->SetNumberField(TEXT("revision"),Int(S,TEXT("revision")));
+		Event->SetStringField(TEXT("occurrence"),Occurrence);
+		if (const FString Child = Str(*Context,TEXT("child")); !Child.IsEmpty()) Event->SetStringField(TEXT("child"),Child);
+		if (W.HasField(TEXT("children"))) Event->SetField(TEXT("children"),W.TryGetField(TEXT("children")));
+		if (D->HasField(TEXT("marker"))) Event->SetStringField(TEXT("marker"),Str(*D,TEXT("marker")));
+		if (Chain) Event->SetNumberField(TEXT("chain"),Chain);
+		TGuardValue<int64> Clock(C.Now,Tick);
+		C.EmitOwned(TEXT("encounter_scheduled"),Event);
+		if (!C.Error.IsEmpty()) return false;
+	}
+	if (!HasCrossing(S)) S.RemoveField(TEXT("saved"));
+	return true;
+}
+
+bool Count(FContext& C, const FString& Source, const FRow& O, int64 Chain)
+{
+	// What waited behind a cooldown came before this. The order stays the same however long a frame was.
+	if (CrossingAt(*Find(*C.Root,TEXT("sources"),Source)) <= C.Now && !Drain(C,Source)) return false;
+	const auto& Known = *Find(*C.Root,TEXT("sources"),Source);
+	const auto& D = DefinitionOf(Known);
+	const auto* Armed = Obj(Known,TEXT("armed"));
+	// Progress during a cooldown is lost unless the source says otherwise.
+	if ((C.Now < Int(Known,TEXT("next")) && Str(D,TEXT("during_cooldown")) != TEXT("count")) ||
+		Int(Known,TEXT("fires")) >= Positive(D,TEXT("max_fires"),MAX_int32) || (Armed && !Armed->HasField(Str(O,TEXT("child"))))) return true;
+	const int64 Amount = Int(O,TEXT("amount"),1), Progress = Int(Known,TEXT("progress"));
+	if (Progress > MAX_int32-Amount) return C.Fail(TEXT("progress_overflow"));
+	if (C.Now > MaxTick - FMath::Max(Int(D,TEXT("cooldown")),Int(D,TEXT("warning")))) return C.Fail(TEXT("clock_overflow"));
+	const int64 Threshold = Positive(D,TEXT("threshold"),1);
+	auto& S = Edit(C,TEXT("sources"),Source);
+	S.SetNumberField(TEXT("progress"),Progress+Amount);
+	if (const int64 Crossings = (Progress+Amount)/Threshold - Progress/Threshold; Crossings > 0)
+	{
+		auto Saved = Arr(S,TEXT("saved"));
+		// Bounded, because a source is one row. The last cause stands for those that do not fit any more.
+		if (Saved.Num() < 32 || (Saved.Num() < 256 && Json(O).Len() <= 512))
+		{
+			auto Row = MakeShared<FRow>();
+			Row->SetObjectField(TEXT("context"),Clone(O));
+			Row->SetNumberField(TEXT("at"),C.Now);
+			if (Crossings > 1) Row->SetNumberField(TEXT("count"),Crossings);
+			if (Chain) Row->SetNumberField(TEXT("chain"),Chain);
+			Saved.Add(MakeShared<FJsonValueObject>(Row));
+		}
+		else
+		{
+			auto Last = MakeShared<FRow>(*AsRow(Saved.Last()));
+			Last->SetNumberField(TEXT("count"),Int(*Last,TEXT("count"),1)+Crossings);
+			Saved.Last() = MakeShared<FJsonValueObject>(Last);
+		}
+		S.SetArrayField(TEXT("saved"),Saved);
+	}
+	return Drain(C,Source);
+}
+
+static FString IntentOf(const FRow& A)
+{
+	auto Intent = Clone(A);
+	for (const TCHAR* K : {TEXT("do"),TEXT("when"),TEXT("session")}) Intent->RemoveField(K);
+	return FMD5::HashAnsiString(*SortedJson(*Intent));
+}
+FString NoteIntent(const FRow& A) { return IntentOf(A); }
+bool SameIntent(const FString& Noted, const FRow& A)
+{
+	// An earlier release kept the whole input.
+	return (Noted.StartsWith(TEXT("{")) ? IntentOf(*Parse(Noted)) : Noted) == IntentOf(A);
+}
+
+static bool Trigger(FContext& C, const FRow& A)
+{
+	const FString Source = Str(A,TEXT("source")), Occurrence = Str(A,TEXT("occurrence")), Key = Source + TEXT("/") + Occurrence;
+	const auto* S = Find(*C.Root,TEXT("sources"),Source);
+	const int64 Amount = Int(A,TEXT("amount"),A.HasField(TEXT("amount")) ? -1 : 1);
+	if (!S || !Id(Occurrence)) return C.Fail(TEXT("invalid_occurrence"));
+	if (!Current(C,*S,A)) return false;
+	if (S->HasField(TEXT("cursor")) || Occurrence.StartsWith(TEXT("ledger_")) || Occurrence.StartsWith(TEXT("timer_")) || Occurrence.StartsWith(TEXT("region_"))) return C.Fail(TEXT("event_required"));
+	const auto* Prior = Find(*C.Root,TEXT("decisions"),Key);
+	// An earlier release kept the decisions inside the source.
+	if (const auto* Old = Prior ? nullptr : Obj(*S,TEXT("decisions"))) Prior = Obj(*Old,Occurrence);
+	if (Prior)
+	{
+		if (!SameIntent(Str(*Prior,TEXT("intent")),A)) return C.Fail(TEXT("occurrence_conflict"));
+		for (const TCHAR* K : {TEXT("attempts"),TEXT("fires"),TEXT("progress")}) C.Output->SetNumberField(K,Int(*Prior,K));
 		return true;
 	}
-	if (!OpenAt(S,C.Now)) return C.Fail(TEXT("source_closed"));
-	const FRow& D = Ensure(S, TEXT("definition"));
-	const int64 Threshold = Positive(D, TEXT("threshold"), 1);
-	const int64 Amount = Int(A, TEXT("amount"), A.HasField(TEXT("amount")) ? -1 : 1);
-	if (Amount < 0 || Amount > MAX_int32 || !Threshold) return C.Fail(TEXT("bad_progress"));
-	const int64 Cooldown = Int(D, TEXT("cooldown"));
-	int64 Progress = Int(S, TEXT("progress"));
-	int64 Attempts = Int(S, TEXT("attempts"));
-	int64 Fires = Int(S, TEXT("fires"));
-	int64 Next = Int(S, TEXT("next"));
-	const int64 Limit = Positive(D, TEXT("max_fires"), MAX_int32);
-	const int64 Budget = Positive(D, TEXT("attempts_per_pass"), 32, 128);
-	const FRow* Armed = Obj(S, TEXT("armed"));
-	if (C.Now >= Next && Fires < Limit && (!Armed || Armed->HasField(Str(A, TEXT("child")))))
+	if (!OpenAt(*S,C.Now) || Bool(*S,TEXT("resting"))) return C.Fail(TEXT("source_closed"));
+	if (Amount < 0 || Amount > MAX_int32) return C.Fail(TEXT("bad_progress"));
+	if (!OptionalIds(A,{TEXT("child")}) || !OptionalFields(A,EJson::Object,{TEXT("payload")}) || (A.HasField(TEXT("payload")) && Json(*Obj(A,TEXT("payload"))).Len() > 4096)) return C.Fail(TEXT("invalid_payload"));
+	auto Context = Clone(A);
+	for (const TCHAR* K : {TEXT("do"),TEXT("when")}) Context->RemoveField(K);
+	if (!Count(C,Source,*Context,0)) return false;
+	const auto& After = *Find(*C.Root,TEXT("sources"),Source);
+	auto& Row = Edit(C,TEXT("decisions"),Key);
+	Row.SetStringField(TEXT("intent"),NoteIntent(A));
+	Row.SetNumberField(TEXT("at"),C.Now);
+	for (const TCHAR* K : {TEXT("attempts"),TEXT("fires"),TEXT("progress")})
 	{
-		if (Progress > MAX_int32 - Amount) return C.Fail(TEXT("progress_overflow"));
-		Progress += Amount;
-		for (int32 I = 0; I < Budget && Progress >= Threshold && Fires < Limit; ++I)
-		{
-			Progress -= Threshold;
-			const FString Stream = C.Scope + TEXT("|") + Key + TEXT("|") + LexToString(Int(D, TEXT("seed"))) + TEXT("|") + Occurrence + TEXT("|chance|") + LexToString(++Attempts);
-			if (Draw(Stream) >= Int(D, TEXT("chance"), 1000000)) continue;
-			const FString Warning = FString::Printf(TEXT("fire_%lld"), ++Fires);
-			if (C.Now > 9007199254740991LL - FMath::Max(Cooldown,Int(D,TEXT("warning")))) return C.Fail(TEXT("clock_overflow"));
-			FRow& W = Ensure(Ensure(S, TEXT("warnings")), Warning);
-			W.SetObjectField(TEXT("context"), Clone(A));
-			W.SetNumberField(TEXT("due"), C.Now + Int(D, TEXT("warning")));
-			W.SetStringField(TEXT("fire"), Warning);
-			C.Emit(TEXT("encounter_scheduled"), W);
-			Next = C.Now + Cooldown;
-			if (Cooldown) break;
-		}
+		Row.SetNumberField(K,Int(After,K));
+		C.Output->SetNumberField(K,Int(After,K));
 	}
-	FRow& Result = Ensure(Decisions, Occurrence);
-	S.SetNumberField(TEXT("next"), Next);
-	S.SetNumberField(TEXT("progress"), Progress);
-	S.SetNumberField(TEXT("attempts"), Attempts);
-	S.SetNumberField(TEXT("fires"), Fires);
-	Result.SetStringField(TEXT("intent"), Json(A));
-	Result.SetNumberField(TEXT("attempts"), Attempts);
-	Result.SetNumberField(TEXT("fires"), Fires);
-	Result.SetNumberField(TEXT("progress"), Progress);
-	C.Output = Clone(Result);
 	return true;
 }
 
-static bool Trigger(FContext& C, const FRow& A) { return RecordTrigger(C,A,false); }
+bool Selects(const FRow& D, const FRow& Event)
+{
+	if (Str(Event,TEXT("event")) != Str(D,TEXT("event"))) return false;
+	const auto* Filter = Obj(D,TEXT("filter"));
+	if (!Filter) return true;
+	for (const auto& Pair : Filter->Values)
+	{
+		const auto Value = Event.TryGetField(Pair.Key);
+		if (!Value) return false;
+		// A list means any of its values.
+		if (Pair.Value->Type != EJson::Array) { if (!Same(*Value,*Pair.Value)) return false; }
+		else if (!Pair.Value->AsArray().ContainsByPredicate([&](const FValue& V){ return Same(*V,*Value); }) && !Same(*Value,*Pair.Value)) return false;
+	}
+	return true;
+}
+
+// The fields of the event itself. What it carries from an earlier cause would grow with every round.
+static TSharedRef<FRow> Flat(const FRow& Event)
+{
+	auto Out = MakeShared<FRow>();
+	for (const FString& Key : SortedKeys(Event))
+	{
+		const auto& V = Event.Values.FindChecked(Key);
+		if (Out->Values.Num() >= 32) break;
+		if (V->Type == EJson::Number || V->Type == EJson::Boolean || (V->Type == EJson::String && V->AsString().Len() <= 256)) Out->SetField(Key,V);
+		else if (V->Type == EJson::Array && V->AsArray().Num() <= 32 && !V->AsArray().ContainsByPredicate([](const FValue& E){ return E->Type != EJson::String && E->Type != EJson::Number; })) Out->SetField(Key,V);
+	}
+	return Out;
+}
+
+bool ReadLedger(FContext& C, const FString& Source, int32 Limit, FPage& Out)
+{
+	const auto* Rules = Obj(*C.Root,TEXT("rules"));
+	const auto* History = Rules ? Obj(*Rules,TEXT("history")) : nullptr;
+	const int64 Latest = Rules ? Int(*Rules,TEXT("seq")) : 0, Trimmed = Rules ? Int(*Rules,TEXT("trimmed")) : 0;
+	const auto D = Clone(DefinitionOf(*Find(*C.Root,TEXT("sources"),Source)));
+	const FString Session = Str(*Find(*C.Root,TEXT("sources"),Source),TEXT("session"));
+	int64 Cursor = FMath::Min(Latest,Int(*Find(*C.Root,TEXT("sources"),Source),TEXT("cursor")));
+	// Events that are gone cannot be counted any more. The reader says so once and goes on behind them.
+	int64 From = 0, To = 0;
+	const TCHAR* Lost = TEXT("history_unavailable");
+	auto Miss = [&](int64 First, int64 Last)
+	{
+		if (First > Last) return;
+		if (!From) From = First;
+		To = Last;
+		Out.Missed += int32(FMath::Min<int64>(MAX_int32-Out.Missed,Last-First+1));
+	};
+	if (!IsReading(*C.Root,Source))
+	{
+		// An operator has removed this reader because it held the scope back. It starts again at the present.
+		Lost = TEXT("reader_dropped");
+		Miss(Cursor+1,Latest);
+		Cursor = Latest;
+	}
+	else if (Cursor < Trimmed) { Miss(Cursor+1,Trimmed); Cursor = Trimmed; }
+	const int64 End = FMath::Min(Cursor+Limit,Latest);
+	TArray<TPair<int64,FString>> Aside;
+	for (int64 I=Cursor+1; I<=End; ++I)
+	{
+		const auto* Event = History ? Obj(*History,LexToString(I)) : nullptr;
+		if (Event && Selects(*D,*Event) && C.Events.Num() >= 200) break;
+		Cursor = I;
+		if (!Event) { Miss(I,I); continue; }
+		if (!Selects(*D,*Event)) continue;
+		const int64 At = FMath::Min(C.Now,Int(*Event,TEXT("at"),C.Now)), Amount = Int(*Event,TEXT("amount"),Event->HasField(TEXT("amount")) ? -1 : 1);
+		if (!OpenAt(*Find(*C.Root,TEXT("sources"),Source),At)) continue;
+		// Sources that start each other without anything in between would never come to rest.
+		if (Int(*Event,TEXT("chain")) >= MaxChain) { Aside.Add({I,TEXT("chain_limit")}); continue; }
+		if (Amount < 0 || Amount > MAX_int32) { Aside.Add({I,TEXT("bad_progress")}); continue; }
+		FRow Input;
+		Input.SetStringField(TEXT("source"),Source);
+		Input.SetStringField(TEXT("occurrence"),TEXT("ledger_") + LexToString(I));
+		if (!Session.IsEmpty()) Input.SetStringField(TEXT("session"),Session);
+		Input.SetStringField(TEXT("child"),Str(*Event,TEXT("child")));
+		Input.SetNumberField(TEXT("amount"),Amount);
+		Input.SetObjectField(TEXT("payload"),Flat(*Event));
+		TGuardValue<int64> Clock(C.Now,At);
+		if (Count(C,Source,Input,Int(*Event,TEXT("chain"))+1)) { ++Out.Matched; continue; }
+		// The counting checks everything before it writes, so a refused event has left nothing behind.
+		if (IsNotNow(C.Error,false)) return false;
+		Aside.Add({I,C.Error});
+		C.Error.Reset();
+	}
+	auto& S = Edit(C,TEXT("sources"),Source);
+	Position(C,S,Source,Cursor);
+	if (Aside.Num())
+	{
+		Out.Skipped = Aside.Num();
+		auto& Skipped = Ensure(S,TEXT("skipped"));
+		Skipped.SetNumberField(TEXT("count"),Int(Skipped,TEXT("count"))+Aside.Num());
+		auto Last = Arr(Skipped,TEXT("last"));
+		for (const auto& Pair : Aside)
+		{
+			auto Row = MakeShared<FRow>();
+			Row->SetNumberField(TEXT("seq"),Pair.Key);
+			Row->SetStringField(TEXT("reason"),Pair.Value);
+			Last.Add(MakeShared<FJsonValueObject>(Row));
+		}
+		if (Last.Num() > 8) Last.RemoveAt(0,Last.Num()-8);
+		Skipped.SetArrayField(TEXT("last"),Last);
+	}
+	if (Out.Missed)
+	{
+		S.SetNumberField(TEXT("missed"),Int(S,TEXT("missed"))+Out.Missed);
+		auto Gap = MakeShared<FRow>();
+		Gap->SetStringField(TEXT("source"),Source);
+		Gap->SetStringField(TEXT("scope"),C.Scope);
+		Gap->SetNumberField(TEXT("from"),From);
+		Gap->SetNumberField(TEXT("to"),To);
+		Gap->SetNumberField(TEXT("count"),Out.Missed);
+		Gap->SetStringField(TEXT("reason"),Lost);
+		C.EmitOwned(TEXT("encounter_gap"),Gap);
+	}
+	Out.Through = Cursor;
+	Out.bMore = Cursor < Latest;
+	return true;
+}
 
 static bool Poll(FContext& C, const FRow& A)
 {
-	const FString Key = Str(A,TEXT("source"));
-	auto& Sources = Table(C,TEXT("sources"));
-	if (!Obj(Sources,Key)) return C.Fail(TEXT("unknown_source"));
-	auto& S = Ensure(Sources,Key);
-	if (!Current(C,S,A) || Str(S,TEXT("state")) != TEXT("open") || !S.HasField(TEXT("cursor"))) return C.Fail(TEXT("source_closed"));
-	const auto& D = *Obj(S,TEXT("definition"));
-	const auto& Rules = C.State(TEXT("rules"));
-	const auto* History = Obj(Rules,TEXT("history"));
-	const int64 Cursor = Int(S,TEXT("cursor")), Limit = Positive(A,TEXT("limit"),32,128);
-	if (!Limit || Cursor < Int(Rules,TEXT("trimmed")) || Cursor > Int(Rules,TEXT("seq"))) return C.Fail(TEXT("history_unavailable"));
-	const int64 Through = FMath::Min(Cursor+Limit,Int(Rules,TEXT("seq")));
-	int32 Matched = 0;
-	for (int64 I=Cursor+1; I<=Through; ++I)
-	{
-		const auto* Event = History ? Obj(*History,LexToString(I)) : nullptr;
-		if (!Event) return C.Fail(TEXT("history_unavailable"));
-		if (Str(*Event,TEXT("event")) != Str(D,TEXT("event"))) continue;
-		bool Matches = true;
-		if (const auto* Filter = Obj(D,TEXT("filter")))
-			for (const auto& Pair : Filter->Values)
-			{
-				const auto Value = Event->TryGetField(Pair.Key);
-				if (!Value || !FJsonValue::CompareEqual(*Value,*Pair.Value)) { Matches = false; break; }
-			}
-		if (!Matches) continue;
-		FRow Input;
-		Input.SetStringField(TEXT("source"),Key);
-		Input.SetStringField(TEXT("occurrence"),TEXT("ledger_")+LexToString(I));
-		Input.SetStringField(TEXT("session"),Str(S,TEXT("session")));
-		Input.SetStringField(TEXT("child"),Str(*Event,TEXT("child")));
-		Input.SetNumberField(TEXT("amount"),Int(*Event,TEXT("amount"),Event->HasField(TEXT("amount")) ? -1 : 1));
-		Input.SetObjectField(TEXT("payload"),Clone(*Event));
-		if (!RecordTrigger(C,Input,true)) return false;
-		++Matched;
-	}
-	Position(C,S,Key,Through);
+	const FString Source = Str(A,TEXT("source"));
+	const auto* S = Find(*C.Root,TEXT("sources"),Source);
+	const int64 Limit = Positive(A,TEXT("limit"),32,128);
+	if (!HostOnly(C)) return false;
+	if (!S) return C.Fail(TEXT("unknown_source"));
+	// A source without its provider still counts. Otherwise it would hold the history of the whole world.
+	if (!SameSession(C,*S,A)) return false;
+	if (!Is(*S,TEXT("open")) || !S->HasField(TEXT("cursor"))) return C.Fail(TEXT("source_closed"));
+	if (!Limit) return C.Fail(TEXT("invalid_limit"));
+	FPage Page;
+	if (!ReadLedger(C,Source,int32(Limit),Page)) return false;
+	if (HasCrossing(*Find(*C.Root,TEXT("sources"),Source)) && !Drain(C,Source)) return false;
+	const auto& After = *Find(*C.Root,TEXT("sources"),Source);
 	C.Output = MakeShared<FRow>();
-	C.Output->SetNumberField(TEXT("through"),Through);
-	C.Output->SetNumberField(TEXT("matched"),Matched);
-	C.Output->SetNumberField(TEXT("attempts"),Int(S,TEXT("attempts")));
+	C.Output->SetNumberField(TEXT("through"),Page.Through);
+	C.Output->SetNumberField(TEXT("matched"),Page.Matched);
+	C.Output->SetNumberField(TEXT("skipped"),Page.Skipped);
+	C.Output->SetNumberField(TEXT("missed"),Page.Missed);
+	for (const TCHAR* K : {TEXT("attempts"),TEXT("fires"),TEXT("progress")}) C.Output->SetNumberField(K,Int(After,K));
+	C.Output->SetBoolField(TEXT("more"),Page.bMore);
+	return true;
+}
+
+bool RunTimer(FContext& C, const FString& Source, int32 Limit, FTimer& Out, bool bEnding)
+{
+	for (;;)
+	{
+		const auto& S = *Find(*C.Root,TEXT("sources"),Source);
+		const auto& D = DefinitionOf(S);
+		const int64 Due = Int(S,TEXT("timer"),MAX_int64), End = Int(S,TEXT("stop_at"),MAX_int64), Gap = Int(D,TEXT("interval"));
+		// The stop owns its own tick. Everything before it has still happened, however long this frame was.
+		if (!Is(S,TEXT("open")) || (!bEnding && (Resting(S) || Bool(S,TEXT("reconciling")))) || Due > C.Now || Due >= End || !Ticks(S)) return true;
+		if (Out.Done >= Limit || C.Events.Num() >= 200) { Out.bMore = true; return true; }
+		if (Gap < 1) return C.Fail(TEXT("invalid_timing"));
+		const FString Missed = Str(D,TEXT("missed"),TEXT("all"));
+		const int64 Behind = (FMath::Min(C.Now,End-1)-Due)/Gap, Take = Missed == TEXT("all") ? 1 : Behind+1;
+		const int64 Logical = Due+(Take-1)*Gap, Ordinal = Int(S,TEXT("boundary"))+Take, Each = Int(D,TEXT("timer_amount"),1);
+		if (Logical > MaxTick-Gap) return C.Fail(TEXT("clock_overflow"));
+		if (Out.Oldest < 0) Out.Oldest = Due;
+		FRow Input;
+		Input.SetStringField(TEXT("source"),Source);
+		if (S.HasField(TEXT("session"))) Input.SetStringField(TEXT("session"),Str(S,TEXT("session")));
+		Input.SetStringField(TEXT("occurrence"),TEXT("timer_") + LexToString(Ordinal));
+		Input.SetStringField(TEXT("child"),Str(D,TEXT("timer_child")));
+		Input.SetNumberField(TEXT("logical_at"),Logical);
+		Input.SetNumberField(TEXT("amount"),Missed == TEXT("coalesce") ? FMath::Min<int64>(MAX_int32,Each*Take) : Each);
+		{
+			auto& Row = Edit(C,TEXT("sources"),Source);
+			Row.SetNumberField(TEXT("boundary"),Ordinal);
+			Row.SetNumberField(TEXT("timer"),Logical+Gap);
+		}
+		TGuardValue<int64> Clock(C.Now,Logical);
+		// A tick that cannot count any more is over. The next one is not to blame.
+		if (!Count(C,Source,Input,0))
+		{
+			if (C.Error != TEXT("progress_overflow")) return false;
+			C.Error.Reset();
+		}
+		++Out.Done;
+	}
+}
+
+static bool Advance(FContext& C, const FRow& A)
+{
+	const FString Source = Str(A,TEXT("source"));
+	const int64 Limit = Positive(A,TEXT("limit"),16,64);
+	const auto* Known = Find(*C.Root,TEXT("sources"),Source);
+	if (!HostOnly(C)) return false;
+	if (!Known || !Limit) return C.Fail(TEXT("invalid_source"));
+	if (!Current(C,*Known,A)) return false;
+	if (!Is(*Known,TEXT("open")) || Int(*Known,TEXT("revision")) != Int(A,TEXT("revision"))) return C.Fail(TEXT("stale_source"));
+	if (!Recover(C,Source)) return false;
+	FTimer Timer;
+	if (!RunTimer(C,Source,int32(Limit),Timer)) return false;
+	if (HasCrossing(*Find(*C.Root,TEXT("sources"),Source)) && !Drain(C,Source)) return false;
+	bool bMore = Timer.bMore || CrossingAt(*Find(*C.Root,TEXT("sources"),Source)) <= C.Now;
+	if (!bMore && C.Now >= Int(*Find(*C.Root,TEXT("sources"),Source),TEXT("stop_at"),MAX_int64) && !Conclude(C,Source,100,true,bMore)) return false;
+	const auto& S = *Find(*C.Root,TEXT("sources"),Source);
+	const bool bOpen = OpenAt(S,C.Now);
+	C.Output = MakeShared<FRow>();
+	C.Output->SetStringField(TEXT("state"),Str(S,TEXT("state")));
+	C.Output->SetNumberField(TEXT("count"),Timer.Done);
+	C.Output->SetNumberField(TEXT("overdue"),Timer.Oldest < 0 ? 0 : C.Now-Timer.Oldest);
 	C.Output->SetNumberField(TEXT("fires"),Int(S,TEXT("fires")));
-	C.Output->SetNumberField(TEXT("progress"),Int(S,TEXT("progress")));
-	C.Output->SetBoolField(TEXT("more"),Through<Int(Rules,TEXT("seq")));
+	C.Output->SetNumberField(TEXT("attempts"),Int(S,TEXT("attempts")));
+	C.Output->SetNumberField(TEXT("next"),bOpen && Ticks(S) ? Int(S,TEXT("timer"),-1) : -1);
+	C.Output->SetBoolField(TEXT("more"),bMore);
+	return true;
+}
+
+// Who stands inside, with the number of the arrival and the time of the last look. An earlier release kept the number alone.
+static int64 LastLook(const FRow& Inside, const FString& Who)
+{
+	const auto* Row = Obj(Inside,Who);
+	return Row ? Int(*Row,TEXT("at")) : 0;
+}
+
+// Distances come from the host. Two radii make one arrival out of a player who stands on the border.
+static bool Observe(FContext& C, const FRow& A)
+{
+	const FString Source = Str(A,TEXT("source")), Who = Str(A,TEXT("participant"));
+	const auto* S = Find(*C.Root,TEXT("sources"),Source);
+	const double Distance = Num(A,TEXT("distance"),-1);
+	if (!HostOnly(C)) return false;
+	const auto* Region = S ? Obj(DefinitionOf(*S),TEXT("region")) : nullptr;
+	if (!Region || !Id(Who) || Distance < 0 || !OptionalIds(A,{TEXT("child")})) return C.Fail(TEXT("invalid_region"));
+	if (!Current(C,*S,A)) return false;
+	if (!OpenAt(*S,C.Now) || Bool(*S,TEXT("resting"))) return C.Fail(TEXT("source_closed"));
+	const auto* Inside = Obj(*S,TEXT("inside"));
+	// Somebody who has died or left the game is never seen outside. With "forget" a long silence means the same.
+	const int64 Forget = Int(*Region,TEXT("forget")), Silence = Forget ? Forget : 60000;
+	const bool bWas = Inside && Inside->HasField(Who) && (!Forget || C.Now-LastLook(*Inside,Who) < Forget);
+	const bool bIs = bWas ? Distance < Num(*Region,TEXT("leave")) : Distance <= Num(*Region,TEXT("enter"));
+	if (bWas && bIs)
+	{
+		if (C.Now-LastLook(*Inside,Who) >= Silence/4)
+		{
+			auto& Seen = Ensure(Edit(C,TEXT("sources"),Source),TEXT("inside"));
+			auto Row = MakeShared<FRow>();
+			Row->SetNumberField(TEXT("arrival"),Obj(Seen,Who) ? Int(*Obj(Seen,Who),TEXT("arrival")) : Int(Seen,Who));
+			Row->SetNumberField(TEXT("at"),C.Now);
+			Seen.SetObjectField(Who,Row);
+		}
+	}
+	else if (bWas != bIs || (Inside && Inside->HasField(Who)))
+	{
+		auto& Row = Edit(C,TEXT("sources"),Source);
+		auto& Now = Ensure(Row,TEXT("inside"));
+		Now.RemoveField(Who);
+		if (bIs)
+		{
+			// Those who were not seen for a while make room.
+			if (Now.Values.Num() >= 128) for (const FString& Other : SortedKeys(Now)) if (C.Now-LastLook(Now,Other) >= Silence) Now.RemoveField(Other);
+			if (Now.Values.Num() >= 128) return C.Fail(TEXT("region_full"));
+			const int64 Arrival = Int(Row,TEXT("arrivals"))+1;
+			Row.SetNumberField(TEXT("arrivals"),Arrival);
+			auto& Mine = Ensure(Now,Who);
+			Mine.SetNumberField(TEXT("arrival"),Arrival);
+			Mine.SetNumberField(TEXT("at"),C.Now);
+			FRow Input;
+			Input.SetStringField(TEXT("source"),Source);
+			Input.SetStringField(TEXT("occurrence"),TEXT("region_") + LexToString(Arrival));
+			if (Row.HasField(TEXT("session"))) Input.SetStringField(TEXT("session"),Str(Row,TEXT("session")));
+			Input.SetStringField(TEXT("child"),Str(A,TEXT("child")));
+			Ensure(Input,TEXT("payload")).SetStringField(TEXT("participant"),Who);
+			if (!Count(C,Source,Input,0)) return false;
+		}
+	}
+	const auto& After = *Find(*C.Root,TEXT("sources"),Source);
+	C.Output->SetBoolField(TEXT("value"),bIs);
+	C.Output->SetBoolField(TEXT("changed"),bWas != bIs);
+	C.Output->SetNumberField(TEXT("fires"),Int(After,TEXT("fires")));
+	return true;
+}
+
+bool RunSteps(FContext& C, const TArray<FValue>& Steps, const FRow& Names, const FString& Occurrence, const FString& Issuer)
+{
+	TGuardValue<FString> Who(C.Issuer,Issuer);
+	TGuardValue<FString> Request(C.Request,Occurrence);
+	// The author of the source has written them, whoever has caused this.
+	TGuardValue<bool> Rights(C.bResolvedIntent,false);
+	TGuardValue<const TArray<FString>*> Questions(C.VisibleQuestions,nullptr);
+	TGuardValue<uint32> Draws(C.Slot,2166136261u);
+	FValue Bound = MakeShared<FJsonValueArray>(Steps);
+	// "@event.name" is that value with its own type, as in the plans of triggers.
+	if (!FillNames(C,Bound,[&](const FString& Name, FValue& Out)
+	{
+		if (!Name.StartsWith(TEXT("event."),ESearchCase::CaseSensitive)) return true;
+		Out = Names.TryGetField(Name.Mid(6));
+		return Out.IsValid() || C.Fail(TEXT("missing_event_field"));
+	})) return false;
+	FRow Plan;
+	Plan.SetField(TEXT("do"),Bound);
+	return C.Run(TEXT("rule_plan"),Plan);
+}
+
+// A fire whose children have actions runs by itself when its warning is over. The others wait for the host.
+static TArray<TPair<FString,TArray<FValue>>> ActionsOf(const FRow& S, const FRow& Warning)
+{
+	TArray<TPair<FString,TArray<FValue>>> Out;
+	const auto* Actions = Obj(DefinitionOf(S),TEXT("actions"));
+	if (!Actions) return Out;
+	TArray<FString> Children;
+	for (const auto& V : Arr(Warning,TEXT("children"))) Children.Add(V->AsString());
+	if (Children.IsEmpty()) Children.Add(Obj(Warning,TEXT("context")) ? Str(*Obj(Warning,TEXT("context")),TEXT("child")) : FString());
+	for (const FString& Child : Children)
+	{
+		const FString Name = Actions->HasField(Child) ? Child : FString(TEXT("any"));
+		if (Actions->HasField(Name)) Out.Add({Child,Arr(*Actions,Name)});
+	}
+	return Out;
+}
+bool RunsItself(const FRow& S, const FRow& Warning) { return !ActionsOf(S,Warning).IsEmpty(); }
+
+bool RunFire(FContext& C, const FString& Source, const FString& Fire, bool bAlone)
+{
+	const auto S = Clone(*Find(*C.Root,TEXT("sources"),Source));
+	const auto* Warnings = Obj(*S,TEXT("warnings"));
+	const auto* W = Warnings ? Obj(*Warnings,Fire) : nullptr;
+	if (!W) return C.Fail(TEXT("not_due"));
+	const auto* Context = Obj(*W,TEXT("context"));
+	auto Names = MakeShared<FRow>();
+	if (const auto* Payload = Context ? Obj(*Context,TEXT("payload")) : nullptr) for (const auto& Pair : Payload->Values) Names->SetField(Pair.Key,Pair.Value);
+	if (Context) for (const TCHAR* K : {TEXT("occurrence"),TEXT("amount")}) if (Context->HasField(K)) Names->SetField(K,Context->TryGetField(K));
+	Names->SetStringField(TEXT("source"),Source);
+	Names->SetStringField(TEXT("fire"),Fire);
+	Names->SetNumberField(TEXT("due"),Int(*W,TEXT("due")));
+	// Nobody in particular causes a fire. Whoever settles it, the plan runs as the author of the source.
+	const FString Author = Str(*S,TEXT("author"),C.Issuer);
+	// A source that runs again counts its fires from one. The run keeps their luck apart.
+	const int64 Run = Int(*W,TEXT("run"),Int(*S,TEXT("run")));
+	const FString Occurrence = FString::Printf(TEXT("director|%s|%lld|%s|"),*Source,Run,*Fire);
+	Names->SetStringField(TEXT("life"),W->HasField(TEXT("run")) ? Fire : FString::Printf(TEXT("run_%lld_%s"),Run,*Fire));
+	const int32 First = C.Events.Num();
+	const auto Works = ActionsOf(*S,*W);
+	// Children without actions are the business of the host. The fire waits for it with them.
+	TArray<FValue> Ran, Left;
+	for (const auto& V : Arr(*W,TEXT("children"))) (Works.ContainsByPredicate([&](const auto& Work){ return Work.Key == V->AsString(); }) ? Ran : Left).Add(V);
+	FString Refusal;
+	if (C.Attempt([&]
+	{
+		int32 Index = 0;
+		for (const auto& Work : Works)
+		{
+			Names->SetStringField(TEXT("child"),Work.Key);
+			if (!RunSteps(C,Work.Value,*Names,Occurrence + LexToString(Index++),Author)) return false;
+		}
+		const int64 Chain = Int(*W,TEXT("chain"));
+		auto Event = MakeShared<FRow>();
+		Event->SetStringField(TEXT("source"),Source);
+		Event->SetStringField(TEXT("scope"),C.Scope);
+		Event->SetStringField(TEXT("fire"),Fire);
+		Event->SetStringField(TEXT("occurrence"),Str(*Names,TEXT("occurrence")));
+		if (Ran.Num()) Event->SetArrayField(TEXT("children"),Ran);
+		else if (Context && !Str(*Context,TEXT("child")).IsEmpty()) Event->SetStringField(TEXT("child"),Str(*Context,TEXT("child")));
+		C.EmitOwned(TEXT("encounter_fired"),Event);
+		// What follows in the same breath belongs to the same cause. Later answers of players start a new one.
+		if (Chain) for (int32 I=First; I<C.Events.Num(); ++I) if (!C.Events[I]->AsObject()->HasField(TEXT("chain"))) C.Events[I]->AsObject()->SetNumberField(TEXT("chain"),Chain);
+		if (!Find(*C.Root,TEXT("sources"),Source)) return C.Error.IsEmpty();
+		auto& Fires = Ensure(Edit(C,TEXT("sources"),Source),TEXT("warnings"));
+		if (Left.IsEmpty()) Fires.RemoveField(Fire);
+		else if (Fires.HasField(Fire))
+		{
+			auto& Rest = Ensure(Fires,Fire);
+			Rest.SetArrayField(TEXT("children"),Left);
+			for (const TCHAR* K : {TEXT("tries"),TEXT("reason"),TEXT("retry_at"),TEXT("held")}) Rest.RemoveField(K);
+		}
+		return C.Error.IsEmpty();
+	},Refusal)) return true;
+	// Behind other work it comes first in the next transaction. If it does not fit there either, it is its own fault.
+	if (IsNotNow(Refusal,bAlone)) return C.Fail(Refusal);
+	auto& Row = Ensure(Ensure(Edit(C,TEXT("sources"),Source),TEXT("warnings")),Fire);
+	const int64 Tries = Int(Row,TEXT("tries"))+1;
+	Row.SetNumberField(TEXT("tries"),Tries);
+	Row.SetStringField(TEXT("reason"),Refusal);
+	// After a dozen attempts only the host can still help.
+	if (Tries < MaxTries) Row.SetNumberField(TEXT("retry_at"),Later(C.Now,Tries));
+	else { Row.RemoveField(TEXT("retry_at")); Row.SetBoolField(TEXT("held"),true); }
+	if (Tries > 1 && Tries < MaxTries) return true;
+	auto Event = MakeShared<FRow>();
+	Event->SetStringField(TEXT("source"),Source);
+	Event->SetStringField(TEXT("fire"),Fire);
+	Event->SetStringField(TEXT("reason"),Refusal);
+	Event->SetNumberField(TEXT("tries"),Tries);
+	C.EmitOwned(TEXT("encounter_stuck"),Event);
+	return C.Error.IsEmpty();
+}
+
+// The host runs a warning now, or writes it off.
+static bool ResolveFire(FContext& C, const FRow& A)
+{
+	const FString Source = Str(A,TEXT("source")), Fire = Str(A,TEXT("fire"));
+	const auto* S = Find(*C.Root,TEXT("sources"),Source);
+	if (!HostOnly(C)) return false;
+	const auto* Warnings = S ? Obj(*S,TEXT("warnings")) : nullptr;
+	const auto* W = Warnings ? Obj(*Warnings,Fire) : nullptr;
+	if (!W) return C.Fail(TEXT("not_due"));
+	// A closed source has no host any more. What it still owes belongs to whoever is there.
+	if (!Is(*S,TEXT("closed")) && !SameSession(C,*S,A)) return false;
+	const bool bForfeit = Bool(A,TEXT("forfeit"));
+	if (!bForfeit && (C.Now < Int(*W,TEXT("due")) || !RunsItself(*S,*W))) return C.Fail(TEXT("not_due"));
+	if (bForfeit)
+	{
+		auto& Row = Edit(C,TEXT("sources"),Source);
+		Ensure(Row,TEXT("warnings")).RemoveField(Fire);
+		Row.RemoveField(TEXT("waits"));
+	}
+	else if (!RunFire(C,Source,Fire,true)) return false;
+	const auto* After = Find(*C.Root,TEXT("sources"),Source);
+	const auto* Fires = After ? Obj(*After,TEXT("warnings")) : nullptr;
+	const auto* Refused = Fires ? Obj(*Fires,Fire) : nullptr;
+	if (Refused && !Refused->HasField(TEXT("tries"))) Refused = nullptr;
+	C.Output = MakeShared<FRow>();
+	C.Output->SetBoolField(TEXT("value"),!Refused);
+	if (Refused) C.Output->SetStringField(TEXT("reason"),Str(*Refused,TEXT("reason")));
 	return true;
 }
 
 static bool SetIntensity(FContext& C, const FRow& A)
 {
-	const FString Key = Str(A, TEXT("source"));
-	FRow& Sources = Table(C, TEXT("sources"));
-	if (!Obj(Sources, Key) || Int(A, TEXT("intensity"), -1) < 0 || Int(A, TEXT("intensity")) > 1000000) return C.Fail(TEXT("bad_source"));
-	FRow& S = Ensure(Sources, Key);
-	if (!Current(C,S,A)) return false;
-	if (Str(S, TEXT("state")) != TEXT("open") || Int(S, TEXT("revision")) != Int(A, TEXT("revision"))) return C.Fail(TEXT("stale_source"));
-	S.SetNumberField(TEXT("intensity"), Int(A, TEXT("intensity")));
-	S.SetNumberField(TEXT("revision"), Int(S, TEXT("revision")) + 1);
-	C.Output = Clone(S);
-	return true;
-}
-
-static bool Capacity(FContext& C, const FRow& A)
-{
-	const FString Bucket = Str(A, TEXT("bucket"));
-	FRow& Bank = Table(C, Bool(A, TEXT("permit")) ? TEXT("permits") : TEXT("population"));
-	int64 Limit = Int(A, TEXT("capacity"), -1);
-	int64 Bonus = 0;
-	if (const FRow* Bonuses = Obj(A, TEXT("bonuses")))
-	{
-		for (const auto& Pair : Bonuses->Values) Bonus = FMath::Max(Bonus, Positive(*Bonuses, Pair.Key));
-	}
-	if (Limit < 0 || Limit > MAX_int32 || !Allocation::Configure(Bank, Bucket, Int(A, TEXT("generation"), 1), Limit + Bonus))
-		return C.Fail(TEXT("invalid_capacity"));
-	C.Output->SetNumberField(TEXT("used"), Allocation::Load(Bank, Bucket));
-	C.Output->SetNumberField(TEXT("capacity"), Limit + Bonus);
-	return true;
-}
-
-static bool Inspect(FContext& C, const FRow& A)
-{
-	const FString Bucket = Str(A, TEXT("bucket"));
-	const FRow* B = Allocation::BucketOf(Table(C, Bool(A, TEXT("permit")) ? TEXT("permits") : TEXT("population")), Bucket);
-	if (!B) return C.Fail(TEXT("unknown_bucket"));
-	C.Output = Clone(*B);
-	C.Output->SetNumberField(TEXT("value"), Int(*B,C.Operation == TEXT("director_capacity") ? TEXT("capacity") : TEXT("used")));
-	return true;
-}
-
-// All spatial answers are captured by the host. An unloaded ground candidate
-// can only hold spacing temporarily. Activation always needs current evidence.
-static bool Safe(const FRow& Site, const FString& Kind, bool Hold = false)
-{
-	if (!Bool(Site,TEXT("safe")) || !OptionalFields(Site,EJson::Boolean,{TEXT("occupied"),TEXT("forbidden"),TEXT("in_range"),
-		TEXT("protected"),TEXT("loaded"),TEXT("terrain"),TEXT("reachable"),TEXT("clear")}) ||
-		Bool(Site,TEXT("occupied")) || Bool(Site,TEXT("forbidden")) || Bool(Site,TEXT("protected")) ||
-		!Bool(Site,TEXT("in_range"),true)) return false;
-	if (Kind == TEXT("logical")) return true;
-	if (!Bool(Site,TEXT("loaded"))) return Hold && Kind == TEXT("ground") && Site.HasField(TEXT("loaded"));
-	return (Kind == TEXT("air") || Bool(Site,TEXT("terrain"))) && Bool(Site,TEXT("reachable")) && Bool(Site,TEXT("clear"));
-}
-
-static bool Available(const FRow& Claims, const FString& Site, const FRow& Facts, const FString& Entry)
-{
-	auto Free = [&](const FString& Slot){ return !Claims.HasField(Slot) || Str(Claims,Slot) == Entry; };
-	if (!Free(Site)) return false;
-	for (const auto& Cell : Arr(Facts,TEXT("cells"))) if (!Free(Cell->AsString())) return false;
-	return true;
-}
-
-static void Claim(FRow& Claims, const FRow& E, bool Release)
-{
-	const auto Key = Str(E,TEXT("entry"));
-	auto Write = [&](const FString& Slot)
-	{
-		if (Release) { if (Str(Claims,Slot)==Key) Claims.RemoveField(Slot); }
-		else Claims.SetStringField(Slot,Key);
-	};
-	Write(Str(E,TEXT("destination")));
-	for (const auto& Cell : Arr(E,TEXT("cells"))) Write(Cell->AsString());
-}
-
-bool Candidate(FContext& C, const FRow& A, const FString& Entry, FRow& Answer)
-{
-	const auto Kind = Str(A,TEXT("kind"),TEXT("logical"));
-	const auto* Sites = Obj(A,TEXT("sites"));
-	const int64 Budget = Positive(A,TEXT("checks"),128,128);
-	if (!Sites || !OptionalIds(A,{TEXT("kind")}) || !Budget ||
-		(Kind != TEXT("logical") && Kind != TEXT("ground") && Kind != TEXT("air")) ||
-		!OptionalFields(A,EJson::Array,{TEXT("fallback")}) || Arr(A,TEXT("fallback")).Num()>7 ||
-		!OptionalIntegers(A,{TEXT("hold_ms")},1,60000)) return C.Fail(TEXT("invalid_query"));
-	TArray<const FRow*> Stages{Sites};
-	for (const auto& V : Arr(A,TEXT("fallback")))
-	{
-		if (!AsRow(V)) return C.Fail(TEXT("invalid_query"));
-		Stages.Add(AsRow(V));
-	}
-	TSet<FString> Seen;
-	for (const auto* Stage : Stages)
-	{
-		for (const auto& Pair : Stage->Values)
-		{
-			if (Seen.Contains(Pair.Key)) return C.Fail(TEXT("fallback_cycle"));
-			Seen.Add(Pair.Key);
-			const auto* Facts = AsRow(Pair.Value);
-			if (Seen.Num()>128 || !Id(Pair.Key) || !Facts || !OptionalIntegers(*Facts,{TEXT("score")}) ||
-				!IdList(*Facts,TEXT("cells")) || Arr(*Facts,TEXT("cells")).Num()>32 || !OptionalIds(*Facts,{TEXT("kind")}))
-				return C.Fail(TEXT("invalid_query"));
-		}
-	}
-	const auto& Claims = Table(C,TEXT("destinations"));
-	const auto* Source = Obj(Table(C,TEXT("sources")),Str(A,TEXT("source")));
-	const auto* Spent = Source ? Obj(*Source,TEXT("spent")) : nullptr;
-	Answer.SetStringField(TEXT("kind"),Kind);
-	int32 Checked = 0;
-	for (const auto* Stage : Stages)
-	{
-		auto Keys = SortedKeys(*Stage);
-		Keys.Sort([&](const FString& L,const FString& R)
-		{
-			const int64 Left = Int(*Obj(*Stage,L),TEXT("score")), Right = Int(*Obj(*Stage,R),TEXT("score"));
-			return Left == Right ? L < R : Left > Right;
-		});
-		for (const auto& Site : Keys)
-		{
-			if (Checked >= Budget) { Answer.SetBoolField(TEXT("exhausted"),true); return true; }
-			const auto& Facts = *Obj(*Stage,Site);
-			Answer.SetNumberField(TEXT("checked"),++Checked);
-			const bool Hold = Kind==TEXT("ground") && A.HasField(TEXT("hold_ms")) && !Bool(Facts,TEXT("loaded"));
-			if ((Spent && Spent->HasField(Site)) || Str(Facts,TEXT("kind"),Kind) != Kind || !Available(Claims,Site,Facts,Entry) || !Safe(Facts,Kind,Hold)) continue;
-			if (Hold)
-			{
-				if (C.Now>9007199254740991LL-Int(A,TEXT("hold_ms"))) return C.Fail(TEXT("invalid_deadline"));
-				Answer.SetNumberField(TEXT("until"),C.Now+Int(A,TEXT("hold_ms")));
-			}
-			Answer.SetStringField(TEXT("destination"),Site);
-			Answer.SetArrayField(TEXT("cells"),Arr(Facts,TEXT("cells")));
-			Answer.SetBoolField(TEXT("value"),true);
-			return true;
-		}
-	}
-	return true;
-}
-
-static bool Query(FContext& C, const FRow& A)
-{
-	C.Output->SetBoolField(TEXT("value"),false);
-	return Candidate(C,A,FString(),*C.Output);
-}
-
-bool ReserveOne(FContext& C, const FRow& A, const FString& Group)
-{
-	const FString Key = Str(A, TEXT("entry"));
-	const FString Owner = Str(A, TEXT("source"));
-	const FString Fire = Str(A, TEXT("fire"));
-	FRow& Sources = Table(C, TEXT("sources"));
-	FRow& Entries = Table(C, TEXT("entries"));
-	if (!Id(Key) || Entries.HasField(Key) || !Obj(Sources, Owner)) return C.Fail(TEXT("entry_conflict"));
-	FRow& S = Ensure(Sources, Owner);
-	if (!Current(C,S,A) || !OpenAt(S,C.Now) || Int(A, TEXT("revision")) != Int(S, TEXT("revision"))) return C.Fail(TEXT("stale_source"));
-	if (Bool(S,TEXT("reconciling"))) return C.Fail(TEXT("unresolved"));
-	if (!Positive(A,TEXT("quantity"),1)) return C.Fail(TEXT("invalid_quantity"));
-	auto E = MakeShared<FRow>();
-	if (!Fire.IsEmpty())
-	{
-		FRow& Warnings = Ensure(S, TEXT("warnings"));
-		const FRow* W = Obj(Warnings, Fire);
-		if (!W || C.Now < Int(*W, TEXT("due"))) return C.Fail(TEXT("not_due"));
-		E->SetObjectField(TEXT("warning"),Clone(*W));
-		Warnings.RemoveField(Fire);
-	}
-	if (!Candidate(C,A,Key,*E) || !E->HasField(TEXT("destination"))) return C.Fail(TEXT("no_safe_destination"));
-	const FRow* Costs = Obj(A, TEXT("costs"));
-	const FString Subject = Str(A, TEXT("subject"));
-	if (!Costs || !Id(Subject) || !OptionalIds(A,{TEXT("participant"),TEXT("fire")})) return C.Fail(TEXT("bad_plan"));
-	FRow& Bank = Table(C, TEXT("population"));
-	const int64 Fence = Allocation::Reserve(Bank, Key, Owner, 9007199254740991LL, *Costs);
-	if (!Fence) return C.Fail(TEXT("capacity_exceeded"));
-	E->SetStringField(TEXT("entry"), Key);
-	E->SetStringField(TEXT("source"), Owner);
-	E->SetStringField(TEXT("subject"), Subject);
-	E->SetNumberField(TEXT("quantity"),Int(A,TEXT("quantity"),1));
-	E->SetStringField(TEXT("participant"), Str(A, TEXT("participant")));
-	E->SetStringField(TEXT("state"), TEXT("pending"));
-	E->SetNumberField(TEXT("generation"), 1);
-	E->SetNumberField(TEXT("delivery"), 1);
-	E->SetNumberField(TEXT("revision"), Int(S,TEXT("revision")));
-	E->SetNumberField(TEXT("fence"), Fence);
-	E->SetObjectField(TEXT("costs"), Clone(*Costs));
-	E->RemoveField(TEXT("value"));
-	if (!Group.IsEmpty()) E->SetStringField(TEXT("group"),Group);
-	Claim(Table(C,TEXT("destinations")),*E,false);
-	Entries.SetObjectField(Key,E);
-	C.Emit(TEXT("encounter_planned"), *E);
-	C.Output = Clone(*E);
-	return true;
-}
-
-static bool Reserve(FContext& C,const FRow& A) { return ReserveOne(C,A,{}); }
-
-static bool ReserveGroup(FContext& C, const FRow& A)
-{
-	const auto Group = Str(A,TEXT("group"));
-	const auto& Members = Arr(A,TEXT("members"));
-	auto& Groups = Table(C,TEXT("groups"));
-	if (!Id(Group) || !Id(Str(A,TEXT("source"))) || !Positive(A,TEXT("revision")) || Groups.HasField(Group) || Members.IsEmpty() || Members.Num()>32) return C.Fail(TEXT("invalid_group"));
-	auto& Joined = Ensure(Groups,Group);
-	for (int32 I=0; I<Members.Num(); ++I)
-	{
-		if (!AsRow(Members[I])) return C.Fail(TEXT("invalid_member"));
-		auto Member = Clone(*AsRow(Members[I]));
-		if (Member->HasField(TEXT("fire"))) return C.Fail(TEXT("invalid_member"));
-		for (auto Field : {TEXT("source"),TEXT("revision"),TEXT("session"),TEXT("participant")})
-			if (A.HasField(Field)) Member->SetField(Field,A.TryGetField(Field));
-		if (!I && A.HasField(TEXT("fire"))) Member->SetField(TEXT("fire"),A.TryGetField(TEXT("fire")));
-		if (!ReserveOne(C,*Member,Group)) return false;
-		Joined.SetStringField(Str(*Member,TEXT("entry")),Str(*C.Output,TEXT("destination")));
-	}
-	C.Output = Clone(Joined);
-	return true;
-}
-
-static void Drain(FContext& C, const FString& Owner)
-{
-	FRow& S = Ensure(Table(C, TEXT("sources")), Owner);
-	if (Str(S, TEXT("state")) != TEXT("draining")) return;
-	for (const auto& Pair : Table(C, TEXT("entries")).Values)
-	{
-		const FRow* Record = AsRow(Pair.Value);
-		if (Record && Str(*Record, TEXT("source")) == Owner && Str(*Record, TEXT("state")) != TEXT("retired")) return;
-	}
-	S.SetStringField(TEXT("state"), TEXT("closed"));
-	FRow Result;
-	Result.SetStringField(TEXT("source"), Owner);
-	C.Emit(TEXT("encounter_settled"), Result);
-}
-
-static bool Finish(FContext& C, FRow& E, const FString& Outcome)
-{
-	const auto Key = Str(E,TEXT("entry")), Owner = Str(E,TEXT("source"));
-	if (!Id(Outcome)) return C.Fail(TEXT("invalid_outcome"));
-	auto& S = Ensure(Table(C,TEXT("sources")),Owner);
-	const bool Live = Str(E,TEXT("state")) == TEXT("live");
-	if (Str(E,TEXT("state")) != TEXT("away") && !Allocation::Release(Table(C,TEXT("population")),Key,Owner,Int(E,TEXT("fence"))))
-		return C.Fail(TEXT("stale_charge"));
-	Claim(Table(C,TEXT("destinations")),E,true);
-	E.SetStringField(TEXT("state"),TEXT("retired"));
-	E.SetStringField(TEXT("outcome"),Outcome);
-	E.SetNumberField(TEXT("ended"),C.Now);
-	if (Live && Outcome == TEXT("harvested") && Str(S,TEXT("lifetime")) == TEXT("rebuildable"))
-		Ensure(S,TEXT("spent")).SetStringField(Str(E,TEXT("destination")),Key);
-	const auto* Rewards = Obj(*Obj(S,TEXT("definition")),TEXT("rewards"));
-	if (Live && Rewards && Rewards->HasField(Outcome) && Outcome != TEXT("cancelled") && Outcome != TEXT("expired"))
-	{
-		E.SetBoolField(TEXT("rewarded"),true);
-		if (!Steps(C,*Rewards,Outcome)) return false;
-	}
-	C.Emit(TEXT("entry_retired"),E);
-	Drain(C,Owner);
-	return true;
-}
-
-bool Shut(FContext& C, FRow& S, const FString& Owner, bool ExpireLive)
-{
-	S.SetStringField(TEXT("state"),TEXT("draining"));
-	if (ExpireLive) S.SetBoolField(TEXT("expired"),true);
-	S.RemoveField(TEXT("warnings"));
+	const FString Key = Str(A,TEXT("source"));
+	const auto* Known = Find(*C.Root,TEXT("sources"),Key);
+	if (!HostOnly(C)) return false;
+	if (!Known || Int(A,TEXT("intensity"),-1) < 0 || Int(A,TEXT("intensity")) > 1000000) return C.Fail(TEXT("bad_source"));
+	if (!Current(C,*Known,A)) return false;
+	if (!Is(*Known,TEXT("open")) || Int(*Known,TEXT("revision")) != Int(A,TEXT("revision"))) return C.Fail(TEXT("stale_source"));
+	auto& S = Edit(C,TEXT("sources"),Key);
+	S.SetNumberField(TEXT("intensity"),Int(A,TEXT("intensity")));
 	S.SetNumberField(TEXT("revision"),Int(S,TEXT("revision"))+1);
-	if (S.HasField(TEXT("cursor"))) Ensure(C.State(TEXT("rules")),TEXT("readers")).RemoveField(TEXT("director/")+Owner);
-	auto& Entries = Table(C,TEXT("entries"));
-	for (const auto& Key : SortedKeys(Entries))
-	{
-		auto& E = Ensure(Entries,Key);
-		if (Str(E,TEXT("source")) != Owner) continue;
-		const auto Status = Str(E,TEXT("state"));
-		if (Status == TEXT("pending") || Status == TEXT("away") || (ExpireLive && Status == TEXT("live")))
-			if (!Finish(C,E,ExpireLive ? TEXT("expired") : TEXT("cancelled"))) return false;
-	}
-	Drain(C,Owner);
-	C.Output = Clone(S);
+	Answer(C,Key);
 	return true;
 }
 
-bool Expire(FContext& C, const FRow& A)
+// Somebody has joined or left. The host has looked at its plans and goes on with the people of now.
+static bool SetRoster(FContext& C, const FRow& A)
 {
-	const auto Key = Str(A,TEXT("entry"));
-	auto& Entries = Table(C,TEXT("entries"));
-	const auto* E = Obj(Entries,Key);
-	if (!E || Str(*E,TEXT("state"))!=TEXT("pending") || Str(*E,TEXT("source"))!=Str(A,TEXT("source")) ||
-		Int(A,TEXT("generation"))!=Int(*E,TEXT("generation")) || Int(A,TEXT("delivery"))!=Int(*E,TEXT("delivery")) ||
-		Int(*E,TEXT("until"),MAX_int64)>C.Now) return C.Fail(TEXT("not_due"));
-	if (!Current(C,Ensure(Table(C,TEXT("sources")),Str(*E,TEXT("source"))),A)) return false;
-	const auto* Group = Obj(Table(C,TEXT("groups")),Str(*E,TEXT("group")));
-	const auto Keys = Group ? SortedKeys(*Group) : TArray<FString>{Key};
-	for (const auto& Member : Keys)
-	{
-		auto& Record = Ensure(Entries,Member);
-		if (Str(Record,TEXT("state"))==TEXT("pending") && !Finish(C,Record,TEXT("expired"))) return false;
-	}
-	C.Output = Clone(*E);
+	const FString Key = Str(A,TEXT("source"));
+	const auto* Known = Find(*C.Root,TEXT("sources"),Key);
+	if (!HostOnly(C)) return false;
+	const FString Party = Known ? Str(DefinitionOf(*Known),TEXT("roster_of")) : FString();
+	if (Party.IsEmpty()) return C.Fail(TEXT("bad_source"));
+	if (!Current(C,*Known,A)) return false;
+	if (!Is(*Known,TEXT("open")) || Int(*Known,TEXT("revision")) != Int(A,TEXT("revision"))) return C.Fail(TEXT("stale_source"));
+	const int64 Roster = RosterOf(C,Party);
+	if (!Roster || Int(A,TEXT("roster"),Roster) != Roster) return Refuse(C,TEXT("stale_roster"),Party);
+	auto& S = Edit(C,TEXT("sources"),Key);
+	S.SetNumberField(TEXT("roster"),Roster);
+	S.SetNumberField(TEXT("revision"),Int(S,TEXT("revision"))+1);
+	Answer(C,Key);
 	return true;
+}
+
+// Close admission first, then cancel what has not reached the world. Survivors stay until somebody ends or takes them.
+bool Shut(FContext& C, const FString& Source, bool bExpireLive, int32 Limit, bool& bMore, int32* Ended)
+{
+	{
+		auto& S = Edit(C,TEXT("sources"),Source);
+		if (Is(S,TEXT("open")))
+		{
+			S.SetStringField(TEXT("state"),TEXT("draining"));
+			S.SetNumberField(TEXT("ending"),C.Now);
+			S.SetNumberField(TEXT("revision"),Int(S,TEXT("revision"))+1);
+			// A fire that was refused is owed like a reward. The others were only announced and never come.
+			auto Owed = MakeShared<FRow>();
+			int64 Dropped = 0;
+			if (const auto* Waiting = Obj(S,TEXT("warnings")))
+				for (const auto& Pair : Waiting->Values)
+					if (const auto* W = AsRow(Pair.Value); !bExpireLive && W && W->HasField(TEXT("tries"))) Owed->SetObjectField(Pair.Key,Clone(*W));
+					else ++Dropped;
+			for (const TCHAR* K : {TEXT("warnings"),TEXT("saved"),TEXT("timer"),TEXT("inside"),TEXT("bag"),TEXT("waits")}) S.RemoveField(K);
+			if (Owed->Values.Num()) S.SetObjectField(TEXT("warnings"),Owed);
+			if (Dropped) S.SetNumberField(TEXT("dropped"),Dropped);
+			if (S.HasField(TEXT("cursor"))) Ensure(C.State(TEXT("rules")),TEXT("readers")).RemoveField(TEXT("director/")+Source);
+		}
+		if (bExpireLive) S.SetBoolField(TEXT("expired"),true);
+	}
+	const bool bExpired = Bool(*Find(*C.Root,TEXT("sources"),Source),TEXT("expired"));
+	TArray<FString> Ending;
+	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
+	{
+		const auto* E = AsRow(Pair.Value);
+		if (E && Says(*E,TEXTVIEW("source"),Source) && (Is(*E,TEXT("pending")) || Is(*E,TEXT("away")) || (bExpired && Is(*E,TEXT("live"))))) Ending.Add(Pair.Key);
+	}
+	Ending.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
+	for (int32 I=0; I<Ending.Num(); ++I)
+	{
+		if (I >= Limit || C.Events.Num() >= 250) { bMore = true; return true; }
+		if (Find(*C.Root,TEXT("entries"),Ending[I]) && !Finish(C,Ending[I],bExpired ? TEXT("expired") : TEXT("cancelled"),TEXT("source_stopped"))) return false;
+		if (Ended) ++*Ended;
+	}
+	SettleSource(C,Source);
+	return C.Error.IsEmpty();
 }
 
 static bool Stop(FContext& C, const FRow& A)
 {
-	const FString Owner = Str(A,TEXT("source"));
-	if (!Obj(Table(C,TEXT("sources")),Owner)) return C.Fail(TEXT("unknown_source"));
-	auto& S = Ensure(Table(C,TEXT("sources")),Owner);
-	if (!Current(C,S,A) || Str(S,TEXT("state")) != TEXT("open") || Int(S,TEXT("revision")) != Int(A,TEXT("revision"))) return C.Fail(TEXT("stale_source"));
-	return Shut(C,S,Owner,false);
+	const FString Source = Str(A,TEXT("source"));
+	const auto* S = Find(*C.Root,TEXT("sources"),Source);
+	if (!HostOnly(C)) return false;
+	if (!S) return C.Fail(TEXT("unknown_source"));
+	// A source that has lost its provider can always be closed.
+	if (!SameSession(C,*S,A)) return false;
+	if (!Is(*S,TEXT("open")) || Int(*S,TEXT("revision")) != Int(A,TEXT("revision"))) return C.Fail(TEXT("stale_source"));
+	// Whatever has happened until now came before this stop. If it needs more than one transaction, nothing new is
+	// admitted any more and the tick finishes it.
+	const auto Planned = S->TryGetField(TEXT("stop_at"));
+	const int64 End = FMath::Min(Int(*S,TEXT("stop_at"),MAX_int64),C.Now+1);
+	Edit(C,TEXT("sources"),Source).SetNumberField(TEXT("stop_at"),End);
+	bool bMore = false;
+	if (!Conclude(C,Source,100,true,bMore)) return false;
+	if (!Is(*Find(*C.Root,TEXT("sources"),Source),TEXT("open")))
+	{
+		auto& Row = Edit(C,TEXT("sources"),Source);
+		if (Planned) Row.SetField(TEXT("stop_at"),Planned);
+		else Row.RemoveField(TEXT("stop_at"));
+	}
+	Answer(C,Source);
+	C.Output->SetBoolField(TEXT("more"),bMore);
+	return true;
 }
 
 static bool Restore(FContext& C, const FRow& A)
 {
-	const FString Owner = Str(A,TEXT("source")), Session = Str(A,TEXT("session"));
-	if (C.bResolvedIntent || !Obj(Table(C,TEXT("sources")),Owner)) return C.Fail(TEXT("unknown_source"));
-	auto& S = Ensure(Table(C,TEXT("sources")),Owner);
-	auto& Retired = Ensure(S,TEXT("past_sessions"));
-	if (!Id(Session) || Retired.HasField(Session) || Session == Str(S,TEXT("session")) || Str(A,TEXT("previous")) != Str(S,TEXT("session")) ||
-		Int(A,TEXT("revision")) != Int(S,TEXT("revision")) || Str(S,TEXT("state")) == TEXT("closed"))
-		return C.Fail(TEXT("stale_session"));
-	if (S.HasField(TEXT("session"))) Retired.SetBoolField(Str(S,TEXT("session")),true);
-	S.SetStringField(TEXT("session"),Session);
-	S.RemoveField(TEXT("audience"));
-	S.SetNumberField(TEXT("visibility"),Int(S,TEXT("visibility"))+1);
+	const FString Source = Str(A,TEXT("source")), Session = Str(A,TEXT("session"));
+	const auto* Known = Find(*C.Root,TEXT("sources"),Source);
+	if (!HostOnly(C)) return false;
+	if (!Known) return C.Fail(TEXT("unknown_source"));
+	const auto* Past = Obj(*Known,TEXT("past_sessions"));
+	const bool bClosed = Is(*Known,TEXT("closed"));
+	// The host of now asks again. It has not lost anything, but by now it may have the provider that was missing.
+	const bool bAgain = !bClosed && Session == Str(*Known,TEXT("session")) && !Bool(*Known,TEXT("resting"));
+	if (!Id(Session) || (Past && Past->HasField(Session)) || (Session == Str(*Known,TEXT("session")) && !bAgain) || Str(A,TEXT("previous")) != Str(*Known,TEXT("session")) ||
+		(!bClosed && Int(A,TEXT("revision")) != Int(*Known,TEXT("revision")) && !Bool(*Known,TEXT("expired"))) || (bClosed && !Bool(*Known,TEXT("expired")))) return C.Fail(TEXT("stale_session"));
+	// The opening of the world has already ended a source that only lived in the last session.
+	if (bClosed || (bAgain && !Bool(*Known,TEXT("suspended")))) { Answer(C,Source); return true; }
 	if (!Audit(C)) return false;
-	auto& Entries = Table(C,TEXT("entries"));
-	for (const auto& Key : SortedKeys(Entries))
+	if (!bAgain)
 	{
-		auto& E = Ensure(Entries,Key);
-		if (Str(E,TEXT("source")) == Owner && Str(E,TEXT("state")) == TEXT("dispatching"))
-			E.SetStringField(TEXT("state"),TEXT("unresolved"));
+		auto& S = Edit(C,TEXT("sources"),Source);
+		if (S.HasField(TEXT("session")))
+		{
+			auto& Retired = Ensure(S,TEXT("past_sessions"));
+			Retired.SetNumberField(Str(S,TEXT("session")),C.Now);
+			while (Retired.Values.Num() > 64)
+			{
+				FString Oldest;
+				for (const FString& Name : SortedKeys(Retired)) if (Oldest.IsEmpty() || Int(Retired,Name) < Int(Retired,Oldest)) Oldest = Name;
+				Retired.RemoveField(Oldest);
+			}
+		}
+		S.SetStringField(TEXT("session"),Session);
+		S.RemoveField(TEXT("audience"));
+		S.RemoveField(TEXT("resting"));
+		S.SetNumberField(TEXT("visibility"),Int(S,TEXT("visibility"))+1);
 	}
-	if (Str(S,TEXT("lifetime")) == TEXT("transient")) return Shut(C,S,Owner,true);
-	const auto& D = *Obj(S,TEXT("definition"));
-	const bool Missing = (D.HasField(TEXT("provider")) && (Str(D,TEXT("provider"))!=Str(A,TEXT("provider")) ||
-		Int(D,TEXT("version"))!=Int(A,TEXT("version")))) || (D.HasField(TEXT("catalog")) && Int(D,TEXT("catalog"))!=Int(A,TEXT("catalog")));
-	S.SetBoolField(TEXT("suspended"),Missing);
-	S.SetNumberField(TEXT("revision"),Int(S,TEXT("revision"))+1);
-	if (!Missing && !Recover(C,S,A)) return false;
-	C.Output = Clone(S);
-	return true;
-}
-
-enum class EBind { Realize, Replace, Cleanup };
-
-static bool Bind(FContext& C, FRow& E, const FRow& A, EBind Mode=EBind::Realize)
-{
-	const bool Rebinding = Mode==EBind::Replace;
-	const auto Binding = Str(A,TEXT("binding"));
-	const auto Generation = Int(A,TEXT("binding_generation"),A.HasField(TEXT("binding_generation")) ? -1 : 1);
-	if (!Id(Binding) || Generation < 1) return C.Fail(TEXT("unsafe_binding"));
-	auto& Life = Ensure(Table(C,TEXT("bindings")),Binding);
-	const auto* Previous = Obj(Table(C,TEXT("entries")),Str(Life,TEXT("entry")));
-	if ((Previous && !(Rebinding && Previous==&E) &&
-		(Str(*Previous,TEXT("state"))==TEXT("live") || Bool(*Previous,TEXT("cleanup_required"))) &&
-		Str(*Previous,TEXT("binding"))==Binding) ||
-		Generation <= Int(Life,TEXT("generation")))
-		return C.Fail(TEXT("stale_binding"));
-	Life.SetNumberField(TEXT("generation"),Generation);
-	Life.SetStringField(TEXT("entry"),Str(E,TEXT("entry")));
-	E.SetStringField(TEXT("binding"),Binding);
-	E.SetNumberField(TEXT("binding_generation"),Generation);
-	E.RemoveField(TEXT("until"));
-	if (Mode==EBind::Cleanup)
+	if (!bAgain) Uncertain(C,Source);
+	bool bMore = false;
+	if (!bAgain && Str(*Find(*C.Root,TEXT("sources"),Source),TEXT("lifetime")) == TEXT("transient"))
 	{
-		// The old session's staging object exists. Keep both fences until
-		// the provider verifies its removal, without realizing a new wave.
-		E.SetBoolField(TEXT("cleanup_required"),true);
+		if (!Shut(C,Source,true,100,bMore)) return false;
+		Answer(C,Source);
+		C.Output->SetBoolField(TEXT("more"),bMore);
 		return true;
 	}
-	E.SetStringField(TEXT("state"),TEXT("live"));
-	C.Emit(Rebinding ? TEXT("entry_rebound") : TEXT("entry_realized"),E);
+	const auto D = Clone(DefinitionOf(*Find(*C.Root,TEXT("sources"),Source)));
+	// The host names the provider that it has. A native one that is registered names itself.
+	const FString Provider = Str(A,TEXT("provider"),A.HasField(TEXT("version")) ? FString() : Str(*D,TEXT("provider")));
+	const int64 Version = Int(A,TEXT("version"),FESGEncounterProvider::VersionOf(Provider));
+	const bool bMissing = (D->HasField(TEXT("provider")) && (Str(*D,TEXT("provider")) != Provider || Int(*D,TEXT("version")) != Version)) ||
+		(D->HasField(TEXT("catalog")) && Int(*D,TEXT("catalog")) != Int(A,TEXT("catalog")));
+	if (bAgain && bMissing) { Answer(C,Source); return true; }
+	{
+		auto& S = Edit(C,TEXT("sources"),Source);
+		S.SetBoolField(TEXT("suspended"),bMissing);
+		S.SetNumberField(TEXT("revision"),Int(S,TEXT("revision"))+1);
+	}
+	if (!bMissing)
+	{
+		if (!Recover(C,Source)) return false;
+		if (const auto& S = *Find(*C.Root,TEXT("sources"),Source); Is(S,TEXT("open")) && !OpenAt(S,C.Now) && !Conclude(C,Source,100,true,bMore)) return false;
+	}
+	Answer(C,Source);
+	C.Output->SetBoolField(TEXT("more"),bMore);
 	return true;
 }
 
-enum class EChange { Redirect, Confirm, Transfer, Retire, Dispatch, Reconcile, Park, Wake, Rebind };
-
-static bool Change(FContext& C, const FRow& A, EChange Kind, const FString& Group = {})
+static bool Ready(FContext& C, const FRow& A)
 {
-	const FString Key = Str(A,TEXT("entry")), Owner = Str(A,TEXT("source"));
-	auto& Entries = Table(C,TEXT("entries"));
-	if (!Obj(Entries,Key)) return C.Fail(TEXT("unknown_entry"));
-	auto& E = Ensure(Entries,Key);
-	const auto Generation = Int(E,TEXT("generation"));
-	const auto State = Str(E,TEXT("state"));
-	if (Owner != Str(E,TEXT("source")) || Int(A,TEXT("generation")) != Generation || State == TEXT("retired") ||
-		Int(A,TEXT("delivery")) != Int(E,TEXT("delivery"))) return C.Fail(TEXT("stale_entry"));
-	auto& S = Ensure(Table(C,TEXT("sources")),Owner);
-	if (!Current(C,S,A)) return false;
-	auto& Claims = Table(C,TEXT("destinations"));
-	auto& Bank = Table(C,TEXT("population"));
-	const auto Site = Str(E,TEXT("destination"));
-	if (State != TEXT("away"))
-	{
-		if (Str(Claims,Site) != Key) return C.Fail(TEXT("lost_destination"));
-		for (const auto& Cell : Arr(E,TEXT("cells"))) if (Str(Claims,Cell->AsString()) != Key) return C.Fail(TEXT("lost_destination"));
-	}
-	const bool Open = OpenAt(S,C.Now);
-	const bool InFlight = State == TEXT("dispatching") || State == TEXT("unresolved");
-	if (State == TEXT("live") && Kind!=EChange::Rebind && ((A.HasField(TEXT("binding")) && Str(A,TEXT("binding")) != Str(E,TEXT("binding"))) ||
-		(A.HasField(TEXT("binding_generation")) && Int(A,TEXT("binding_generation")) != Int(E,TEXT("binding_generation")))))
-		return C.Fail(TEXT("stale_binding"));
-	if (InFlight && Kind != EChange::Reconcile && !(Kind==EChange::Confirm && State==TEXT("dispatching"))) return C.Fail(TEXT("unresolved"));
-	if (State == TEXT("pending") && E.HasField(TEXT("group")) && Kind!=EChange::Redirect && Str(E,TEXT("group")) != Group)
-		return C.Fail(TEXT("group_required"));
-	if (Kind==EChange::Rebind)
-	{
-		if (C.bResolvedIntent || State!=TEXT("live") || !Id(Str(A,TEXT("evidence"))) || !Positive(A,TEXT("binding_generation")) ||
-			Str(A,TEXT("previous"))!=Str(E,TEXT("binding")) || Int(A,TEXT("previous_generation"))!=Int(E,TEXT("binding_generation")) ||
-			Str(A,TEXT("destination"))!=Site || !Safe(A,Str(E,TEXT("kind"),TEXT("logical")))) return C.Fail(TEXT("stale_binding"));
-		E.SetStringField(TEXT("evidence"),Str(A,TEXT("evidence")));
-		if (!Bind(C,E,A,EBind::Replace)) return false;
-	}
-	else if (Kind == EChange::Retire)
-	{
-		if (!Finish(C,E,Str(A,TEXT("outcome")))) return false;
-	}
-	else if (Kind == EChange::Transfer)
-	{
-		const FString Receiver = Str(A,TEXT("receiver"));
-		const FRow* Target = Obj(Table(C,TEXT("sources")),Receiver);
-		const FRow* Costs = Obj(A,TEXT("costs"));
-		if (State != TEXT("live") || Receiver == Owner || !Target || !OpenAt(*Target,C.Now) || !Costs ||
-			!Bool(A,TEXT("accepted")) || Bool(*Target,TEXT("suspended")) ||
-			(Target->HasField(TEXT("session")) && Str(*Target,TEXT("session")) != Str(A,TEXT("receiver_session"))) ||
-			(A.HasField(TEXT("receiver_revision")) && Int(A,TEXT("receiver_revision")) != Int(*Target,TEXT("revision"))))
-			return C.Fail(TEXT("transfer_denied"));
-		int64 Fence = 0;
-		if (Json(*Costs).Equals(Json(*Obj(E,TEXT("costs")))))
-		{
-			// No new demand. Preserve a shared allocation even after a limit shrinks.
-			if (!Allocation::Matches(Allocation::Lease(Bank,Key),Owner,Int(E,TEXT("fence")))) return C.Fail(TEXT("stale_charge"));
-			Fence = Int(Bank,TEXT("sequence")) + 1;
-			if (Fence>9007199254740991LL) return C.Fail(TEXT("capacity_exceeded"));
-			auto& Lease = Ensure(Ensure(Bank,TEXT("leases")),Key);
-			Lease.SetStringField(TEXT("holder"),Receiver);
-			Lease.SetNumberField(TEXT("fence"),Fence);
-			Bank.SetNumberField(TEXT("sequence"),Fence);
-		}
-		else
-		{
-			if (!Allocation::Release(Bank,Key,Owner,Int(E,TEXT("fence")))) return C.Fail(TEXT("stale_charge"));
-			Fence = Allocation::Reserve(Bank,Key,Receiver,9007199254740991LL,*Costs);
-			if (!Fence) return C.Fail(TEXT("capacity_exceeded"));
-		}
-		E.SetStringField(TEXT("source"),Receiver);
-		E.SetNumberField(TEXT("generation"),Generation+1);
-		E.SetNumberField(TEXT("fence"),Fence);
-		E.SetObjectField(TEXT("costs"),Clone(*Costs));
-		C.Emit(TEXT("entry_transferred"),E);
-		Drain(C,Owner);
-	}
-	else if (Kind == EChange::Park)
-	{
-		if (!Open || State != TEXT("live") || Str(S,TEXT("lifetime")) != TEXT("rebuildable")) return C.Fail(TEXT("cannot_park"));
-		if (!Allocation::Release(Bank,Key,Owner,Int(E,TEXT("fence")))) return C.Fail(TEXT("stale_charge"));
-		Claim(Claims,E,true);
-		E.SetStringField(TEXT("state"),TEXT("away"));
-		E.SetNumberField(TEXT("generation"),Generation+1);
-		E.RemoveField(TEXT("binding"));
-		E.RemoveField(TEXT("binding_generation"));
-		E.RemoveField(TEXT("group"));
-		C.Emit(TEXT("entry_parked"),E);
-	}
-	else if (Kind == EChange::Redirect || Kind == EChange::Wake)
-	{
-		const bool Wake = Kind == EChange::Wake;
-		if (!Open || State != (Wake ? TEXT("away") : TEXT("pending"))) return C.Fail(TEXT("not_pending"));
-		auto QueryArgs = Clone(A);
-		QueryArgs->SetStringField(TEXT("kind"),Str(E,TEXT("kind"),TEXT("logical")));
-		FRow Answer;
-		if (!Candidate(C,*QueryArgs,Key,Answer) || !Answer.HasField(TEXT("destination"))) return C.Fail(TEXT("no_safe_destination"));
-		if (Wake)
-		{
-			const int64 Fence = Allocation::Reserve(Bank,Key,Owner,9007199254740991LL,*Obj(E,TEXT("costs")));
-			if (!Fence) return C.Fail(TEXT("capacity_exceeded"));
-			E.SetNumberField(TEXT("fence"),Fence);
-		}
-		else Claim(Claims,E,true);
-		E.SetStringField(TEXT("state"),TEXT("pending"));
-		E.SetStringField(TEXT("destination"),Str(Answer,TEXT("destination")));
-		E.SetArrayField(TEXT("cells"),Arr(Answer,TEXT("cells")));
-		E.RemoveField(TEXT("until"));
-		if (Answer.HasField(TEXT("until"))) E.SetNumberField(TEXT("until"),Int(Answer,TEXT("until")));
-		E.SetNumberField(TEXT("delivery"),Int(E,TEXT("delivery"))+1);
-		Claim(Claims,E,false);
-		C.Emit(TEXT("encounter_planned"),E);
-	}
-	else
-	{
-		const bool Lookup = Kind == EChange::Reconcile;
-		if (Lookup && (!InFlight || C.bResolvedIntent || !Id(Str(A,TEXT("evidence"))))) return C.Fail(TEXT("invalid_lookup"));
-		if (!Lookup && ((!Open && !InFlight) || (State!=TEXT("pending") && State!=TEXT("dispatching")))) return C.Fail(TEXT("not_pending"));
-		const FString Found = Lookup ? Str(A,TEXT("result")) : FString(TEXT("found"));
-		if (Lookup) E.SetStringField(TEXT("evidence"),Str(A,TEXT("evidence")));
-		const bool Cleanup = Lookup && Bool(S,TEXT("expired"));
-		const bool Staged = Bool(E,TEXT("cleanup_required"));
-		if (Staged && Found!=TEXT("unknown") && (Str(A,TEXT("binding"))!=Str(E,TEXT("binding")) ||
-			Int(A,TEXT("binding_generation"))!=Int(E,TEXT("binding_generation")))) return C.Fail(TEXT("stale_binding"));
-		if (Found == TEXT("unknown")) E.SetStringField(TEXT("state"),TEXT("unresolved"));
-		else if (Found == TEXT("missing"))
-		{
-			if (Cleanup)
-			{
-				E.RemoveField(TEXT("cleanup_required"));
-				if (!Finish(C,E,TEXT("expired"))) return false;
-			}
-			else if (Open)
-			{
-				E.SetStringField(TEXT("state"),TEXT("pending"));
-				E.SetNumberField(TEXT("delivery"),Int(E,TEXT("delivery"))+1);
-			}
-			else if (!Finish(C,E,TEXT("cancelled"))) return false;
-		}
-		else if (Found == TEXT("found") && Cleanup)
-		{
-			if (Str(A,TEXT("destination"))!=Site) return C.Fail(TEXT("unsafe_binding"));
-			if (!Staged && !Bind(C,E,A,EBind::Cleanup)) return false;
-		}
-		else if (Found == TEXT("found"))
-		{
-			if (Str(A,TEXT("destination")) != Site || !Safe(A,Str(E,TEXT("kind"),TEXT("logical"))) ||
-				C.Now >= Int(E,TEXT("until"),MAX_int64)) return C.Fail(TEXT("unsafe_binding"));
-			if (Kind == EChange::Dispatch)
-			{
-				if (C.bResolvedIntent || State != TEXT("pending")) return C.Fail(TEXT("not_pending"));
-				E.SetStringField(TEXT("state"),TEXT("dispatching"));
-				E.RemoveField(TEXT("until"));
-				C.Emit(TEXT("entry_dispatch_ready"),E);
-			}
-			else if (!Bind(C,E,A)) return false;
-		}
-		else return C.Fail(TEXT("invalid_lookup"));
-	}
-	if (Kind==EChange::Reconcile && !ReconcileState(C,S,Owner)) return false;
-	C.Output = Clone(E);
-	return true;
-}
-
-static bool ConfirmGroup(FContext& C, const FRow& A)
-{
-	const auto ID = Str(A,TEXT("group"));
-	const auto* Joined = Obj(Table(C,TEXT("groups")),ID);
-	const auto* Confirmations = Obj(A,TEXT("members"));
-	if (!Joined || !Confirmations || Joined->Values.Num()!=Confirmations->Values.Num()) return C.Fail(TEXT("invalid_group"));
-	for (const auto& Key : SortedKeys(*Joined))
-	{
-		const auto* Step = Obj(*Confirmations,Key);
-		if (!Step) return C.Fail(TEXT("invalid_group"));
-		auto Input = Clone(*Step);
-		Input->SetStringField(TEXT("entry"),Key);
-		Input->SetStringField(TEXT("source"),Str(A,TEXT("source")));
-		Input->SetStringField(TEXT("session"),Str(A,TEXT("session")));
-		if (!Change(C,*Input,EChange::Confirm,ID)) return false;
-	}
-	C.Output = Clone(*Joined);
-	return true;
-}
-
-static bool Ready(FContext& C,const FRow& A)
-{
-	const auto* S = Obj(Table(C,TEXT("sources")),Str(A,TEXT("source")));
+	const auto* S = Find(*C.Root,TEXT("sources"),Str(A,TEXT("source")));
+	if (S && IsGuest(C) && Str(DefinitionOf(*S),TEXT("visible")) == TEXT("host")) return C.Fail(TEXT("private"));
 	const auto* Warnings = S ? Obj(*S,TEXT("warnings")) : nullptr;
 	const auto* Warning = Warnings ? Obj(*Warnings,Str(A,TEXT("fire"))) : nullptr;
-	C.Output->SetBoolField(TEXT("value"),S && OpenAt(*S,C.Now) && !Bool(*S,TEXT("suspended")) && !Bool(*S,TEXT("reconciling")) &&
-		(A.HasField(TEXT("fire")) ? Warning && Int(*Warning,TEXT("due"))<=C.Now : Int(*S,TEXT("next"))<=C.Now));
-	return true;
-}
-
-static bool Confirm(FContext& C, const FRow& A) { return Change(C, A, EChange::Confirm); }
-static bool Transfer(FContext& C, const FRow& A) { return Change(C, A, EChange::Transfer); }
-static bool Retire(FContext& C, const FRow& A)
-{
-	if (!A.HasField(TEXT("outcome_id"))) return Change(C,A,EChange::Retire);
-	const auto ID=Str(A,TEXT("outcome_id"));
-	if (!Id(ID)) return C.Fail(TEXT("invalid_outcome"));
-	auto& Receipts=Table(C,TEXT("outcomes"));
-	if (const auto* Prior=Obj(Receipts,ID))
-	{
-		if (Str(*Prior,TEXT("issuer"))!=C.Issuer || !Str(*Prior,TEXT("intent")).Equals(Json(A),ESearchCase::CaseSensitive))
-			return C.Fail(TEXT("outcome_conflict"));
-		const auto* S=Obj(Table(C,TEXT("sources")),Str(A,TEXT("source")));
-		if (!S || !Current(C,*S,A)) return C.Fail(TEXT("stale_session"));
-		C.Output=Clone(*Obj(*Prior,TEXT("answer")));
-		return true;
-	}
-	if (!Change(C,A,EChange::Retire)) return false;
-	auto& Receipt=Ensure(Receipts,ID);
-	Receipt.SetStringField(TEXT("issuer"),C.Issuer);
-	Receipt.SetStringField(TEXT("intent"),Json(A));
-	Receipt.SetObjectField(TEXT("answer"),Clone(*C.Output));
-	return true;
-}
-static bool Redirect(FContext& C, const FRow& A) { return Change(C, A, EChange::Redirect); }
-static bool Dispatch(FContext& C, const FRow& A) { return Change(C, A, EChange::Dispatch); }
-static bool Reconcile(FContext& C, const FRow& A) { return Change(C, A, EChange::Reconcile); }
-static bool Park(FContext& C, const FRow& A) { return Change(C, A, EChange::Park); }
-static bool Wake(FContext& C, const FRow& A) { return Change(C, A, EChange::Wake); }
-static bool Rebind(FContext& C, const FRow& A) { return Change(C,A,EChange::Rebind); }
-
-static bool AcquirePermit(FContext& C, const FRow& A)
-{
-	FRow& Bank = Table(C, TEXT("permits"));
-	const FRow* Picked = &A;
-	FString Holder = Str(A, TEXT("holder"));
-	const FString Lane = Str(A, TEXT("lane"));
-	if (A.HasField(TEXT("candidates")))
-	{
-		// The host supplies the ready contenders. Rotate stable holder IDs in the
-		// winning priority class only after every simultaneous cost fits.
-		const FRow* Candidates = Obj(A, TEXT("candidates"));
-		if (!Candidates || !Id(Lane) || Candidates->Values.Num() > 128 || !Allocation::BucketOf(Bank, Lane))
-			return C.Fail(TEXT("invalid_lane"));
-		const FString Last = Str(Ensure(Bank, TEXT("rotation")), Lane);
-		int64 Best = -1;
-		bool bWrapped = true;
-		for (const FString& Member : SortedKeys(*Candidates))
-		{
-			const FRow* Candidate = Obj(*Candidates, Member);
-			const FRow* Charges = Candidate ? Obj(*Candidate, TEXT("costs")) : nullptr;
-			if (!Id(Member) || !Charges || !Positive(*Charges, Lane) || !Id(Str(*Candidate, TEXT("permit"))) ||
-				!Positive(*Candidate, TEXT("ttl"))) return C.Fail(TEXT("invalid_permit"));
-			const int64 Priority = Int(*Candidate, TEXT("priority"));
-			const int64 From = Int(*Candidate, TEXT("from"));
-			if (Priority < 0 || Priority > MAX_int32 || From < 0) return C.Fail(TEXT("invalid_permit"));
-			const bool bWrap = Member.Compare(Last, ESearchCase::CaseSensitive) <= 0;
-			if (!Bool(*Candidate, TEXT("eligible"), true) || From > C.Now || Int(*Candidate, TEXT("until"), MAX_int64) <= C.Now ||
-				Priority < Best || (Priority == Best && (!bWrapped || bWrap)) ||
-				Allocation::Lease(Bank, Str(*Candidate, TEXT("permit"))) || !Allocation::Fits(Bank, *Charges)) continue;
-			Picked = Candidate;
-			Holder = Member;
-			Best = Priority;
-			bWrapped = bWrap;
-		}
-		if (Best < 0) return C.Fail(TEXT("permit_unavailable"));
-		Ensure(Bank, TEXT("rotation")).SetStringField(Lane, Holder);
-		C.Output->SetNumberField(TEXT("wait"), C.Now - Int(*Picked, TEXT("from"), C.Now));
-	}
-	const FString Key = Str(*Picked, TEXT("permit"));
-	const int64 Ttl = Positive(*Picked, TEXT("ttl"));
-	const FRow* Costs = Obj(*Picked, TEXT("costs"));
-	if (!Costs || !Ttl || !Id(Key) || !Id(Holder)) return C.Fail(TEXT("invalid_permit"));
-	const int64 Fence = Allocation::Reserve(Bank, Key, Holder, C.Now + Ttl, *Costs);
-	if (!Fence) return C.Fail(TEXT("permit_unavailable"));
-	C.Output->SetStringField(TEXT("holder"), Holder);
-	C.Output->SetStringField(TEXT("permit"), Key);
-	C.Output->SetNumberField(TEXT("fence"), Fence);
-	C.Output->SetNumberField(TEXT("until"), C.Now + Ttl);
-	return true;
-}
-
-static bool ReleasePermit(FContext& C, const FRow& A)
-{
-	FRow& Bank = Table(C, TEXT("permits"));
-	const FString Key = Str(A, TEXT("permit")), Holder = Str(A, TEXT("holder"));
-	const int64 Fence = Int(A, TEXT("fence"));
-	return (Allocation::Live(Bank, Key, Holder, Fence, C.Now) && Allocation::Release(Bank, Key, Holder, Fence)) || C.Fail(TEXT("stale_permit"));
-}
-
-static bool TransferPermit(FContext& C, const FRow& A)
-{
-	const FString Key = Str(A, TEXT("permit"));
-	const FString Receiver = Str(A, TEXT("receiver"));
-	FRow& Bank = Table(C, TEXT("permits"));
-	if (!Allocation::Live(Bank, Key, Str(A, TEXT("holder")), Int(A, TEXT("fence")), C.Now) || !Id(Receiver)) return C.Fail(TEXT("stale_permit"));
-	FRow& L = Ensure(Ensure(Bank, TEXT("leases")), Key);
-	const int64 Fence = Int(Bank, TEXT("sequence")) + 1;
-	if (Fence > 9007199254740991LL) return C.Fail(TEXT("permit_overflow"));
-	Bank.SetNumberField(TEXT("sequence"), Fence);
-	L.SetStringField(TEXT("holder"), Receiver);
-	L.SetNumberField(TEXT("fence"), Fence);
-	C.Output = Clone(L);
-	return true;
-}
-
-static bool ExpirePermits(FContext& C, const FRow& A)
-{
-	FRow& Bank = Table(C, TEXT("permits"));
-	FRow& Leases = Ensure(Bank, TEXT("leases"));
-	int64 Count = 0;
-	const int64 Budget = Positive(A, TEXT("limit"), 32, 128);
-	if (!Budget) return C.Fail(TEXT("invalid_limit"));
-	for (const FString& Key : SortedKeys(Leases))
-	{
-		if (Count >= Budget) break;
-		const FRow& L = Ensure(Leases, Key);
-		if (Int(L, TEXT("until")) <= C.Now)
-		{
-			if (!Allocation::Release(Bank, Key, Str(L, TEXT("holder")), Int(L, TEXT("fence")))) return C.Fail(TEXT("stale_permit"));
-			++Count;
-		}
-	}
-	C.Output->SetNumberField(TEXT("expired"), Count);
-	return true;
-}
-
-// Plan one provisional group. A host can reserve each pick in the same Rules plan.
-static bool Plan(FContext& C, const FRow& A)
-{
-	const FString Owner = Str(A, TEXT("source"));
-	const FRow* S = Obj(Table(C, TEXT("sources")), Owner);
-	const FRow* Mix = Obj(A, TEXT("mix"));
-	if (!S || Bool(*S,TEXT("suspended")) || Bool(*S,TEXT("reconciling")) || !OpenAt(*S,C.Now) ||
-		(!A.HasField(TEXT("composition")) && (!Mix || Mix->Values.Num()>128))) return C.Fail(TEXT("bad_mix"));
-	const FString Participant = Str(A, TEXT("participant"));
-	TMap<FString, int32> Copies;
-	for (const auto& Pair : Table(C, TEXT("entries")).Values)
-	{
-		const FRow* E = AsRow(Pair.Value);
-		if (E && Str(*E, TEXT("state")) != TEXT("retired") && Str(*E,TEXT("state")) != TEXT("away") &&
-			Str(*E, TEXT("participant")) == Participant) ++Copies.FindOrAdd(Str(*E, TEXT("subject")));
-	}
-	const FString Bucket = Str(A, TEXT("bucket"));
-	FRow& Bank = Table(C, TEXT("population"));
-	const FRow* B = Allocation::BucketOf(Bank, Bucket);
-	if (!B) return C.Fail(TEXT("missing_capacity"));
-	const int64 Used = Allocation::Load(Bank, Bucket);
-	if (A.HasField(TEXT("composition"))) return Compose(C,A,*S,*B,Used,false);
-	const int64 Intensity = Pressure(*S,C.Now);
-	const double Target = Num(A, TEXT("target")) * Intensity / 1000.0;
-	if (!FMath::IsFinite(Target) || Target<0 || Target>MAX_int32) return C.Fail(TEXT("invalid_target"));
-	C.Output->SetNumberField(TEXT("intensity"),Intensity);
-	C.Output->SetNumberField(TEXT("vacancies"),FMath::Max<int64>(0,FMath::Min<int64>(FMath::CeilToInt(Target),Int(*B,TEXT("capacity")))-Used));
-	C.Output->SetNumberField(TEXT("target"), Target);
-	C.Output->SetNumberField(TEXT("used"), Used);
-	if (Used >= Target) return true;
-	TMap<FString, int32> Weights;
-	for (const auto& Pair : Mix->Values)
-	{
-		const FRow* M = AsRow(Pair.Value);
-		if (!Id(Pair.Key) || !M || !Id(Str(*M, TEXT("subject"))) || !Positive(*M, TEXT("cost"))) return C.Fail(TEXT("invalid_member"));
-		const int64 Cost = Int(*M, TEXT("cost"));
-		const int32 Count = Copies.FindRef(Str(*M, TEXT("subject")));
-		if (Cost > Int(*B, TEXT("capacity")) - Used || Int(*M, TEXT("minimum")) > Intensity
-			|| !Bool(*M, TEXT("eligible"), true) || Count >= Int(*M, TEXT("cap"), MAX_int32)) continue;
-		const double Weight = Num(*M, TEXT("weight")) / FMath::Square(1.0 + Count);
-		if (Weight > 0 && Weight <= 30000) Weights.Add(Pair.Key, FMath::Max(1, FMath::RoundToInt(Weight * 1000)));
-	}
-	const FRow* Definition = Obj(*S, TEXT("definition"));
-	const FString Stream = C.Scope + TEXT("|") + Owner + TEXT("|") + Participant + TEXT("|") + LexToString(Int(*Definition, TEXT("seed"))) + TEXT("|") + Str(A, TEXT("occurrence"));
-	const FString Winner = Pick(Weights, Stream + TEXT("|mix"));
-	if (const FRow* M = Obj(*Mix, Winner))
-	{
-		if (Draw(Stream + TEXT("|chance")) >= Int(*M, TEXT("chance"), 1000000) || Draw(Stream + TEXT("|subject")) >= Int(*M, TEXT("subject_chance"), 1000000)) return true;
-		const int64 Low = Positive(*M, TEXT("min"), 1, 10000);
-		const int64 High = Positive(*M, TEXT("max"), Low, 10000);
-		const double Scale = Num(*M, TEXT("scale"), 1.0);
-		if (!Low || High < Low || Scale < 0 || Scale > 1000) return C.Fail(TEXT("invalid_group"));
-		const int64 Rolled = Low + Draw(Stream + TEXT("|count"), static_cast<uint32>(High - Low + 1));
-		const int64 Count = FMath::Max<int64>(Low,FMath::RoundToInt(Rolled*Scale));
-		if (Count * Int(*M,TEXT("cost")) > Int(*B,TEXT("capacity")) - Used ||
-			Count + Copies.FindRef(Str(*M,TEXT("subject"))) > Int(*M,TEXT("cap"),MAX_int32)) return true;
-		C.Output->SetStringField(TEXT("member"), Winner);
-		C.Output->SetStringField(TEXT("subject"), Str(*M, TEXT("subject")));
-		C.Output->SetNumberField(TEXT("count"), Count);
-		C.Output->SetNumberField(TEXT("cost"), Int(*M, TEXT("cost")));
-	}
-	return true;
-}
-
-static bool Read(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return View(C,A);
-	const FRow* Row = A.HasField(TEXT("entry")) ? Obj(Table(C, TEXT("entries")), Str(A, TEXT("entry"))) : Obj(Table(C, TEXT("sources")), Str(A, TEXT("source")));
-	if (!Row) return C.Fail(TEXT("unknown_handle"));
-	C.Output = Clone(*Row);
-	C.Output->RemoveField(TEXT("definition"));
-	C.Output->RemoveField(TEXT("decisions"));
-	C.Output->RemoveField(TEXT("past_sessions"));
-	C.Output->RemoveField(TEXT("audience"));
+	bool bReady = S && OpenAt(*S,C.Now) && !Resting(*S) && !Bool(*S,TEXT("reconciling"));
+	// Without a fire: whether another attempt can count now. A source that has used its last one is done.
+	if (bReady) bReady = A.HasField(TEXT("fire")) ? Warning && Int(*Warning,TEXT("due")) <= C.Now :
+		Int(*S,TEXT("next")) <= C.Now && Int(*S,TEXT("fires")) < Positive(DefinitionOf(*S),TEXT("max_fires"),MAX_int32);
+	C.Output->SetBoolField(TEXT("value"),bReady);
 	return true;
 }
 }
+
 void RegisterESGDirector()
 {
-	ESG::Director::RegisterDirectorState();
-	ESG::Director::RegisterDirectorGroup();
-	FESGContext::Register(TEXT("director"), TEXT("director_rebind"), &ESG::Director::Rebind);
-	FESGContext::Register(TEXT("director"), TEXT("director_capacity"), &ESG::Director::Inspect);
-	FESGContext::Register(TEXT("director"), TEXT("director_ready"), &ESG::Director::Ready);
-	FESGContext::Register(TEXT("director"), TEXT("director_query"), &ESG::Director::Query);
-	FESGContext::Register(TEXT("director"), TEXT("director_poll"), &ESG::Director::Poll);
-	FESGContext::Register(TEXT("director"), TEXT("director_reserve_group"), &ESG::Director::ReserveGroup);
-	FESGContext::Register(TEXT("director"), TEXT("director_confirm_group"), &ESG::Director::ConfirmGroup);
-	FESGContext::Register(TEXT("director"), TEXT("director_dispatch"), &ESG::Director::Dispatch);
-	FESGContext::Register(TEXT("director"), TEXT("director_restore"), &ESG::Director::Restore);
-	FESGContext::Register(TEXT("director"), TEXT("director_reconcile"), &ESG::Director::Reconcile);
-	FESGContext::Register(TEXT("director"), TEXT("director_expire"), &ESG::Director::Expire);
-	FESGContext::Register(TEXT("director"), TEXT("director_park"), &ESG::Director::Park);
-	FESGContext::Register(TEXT("director"), TEXT("director_wake"), &ESG::Director::Wake);
-	FESGContext::Register(TEXT("director"), TEXT("director_read"), &ESG::Director::Read);
-	FESGContext::Register(TEXT("director"), TEXT("director_start"), &ESG::Director::Start);
-	FESGContext::Register(TEXT("director"), TEXT("director_trigger"), &ESG::Director::Trigger);
-	FESGContext::Register(TEXT("director"), TEXT("director_set_intensity"), &ESG::Director::SetIntensity);
-	FESGContext::Register(TEXT("director"), TEXT("director_set_capacity"), &ESG::Director::Capacity);
-	FESGContext::Register(TEXT("director"), TEXT("director_load"), &ESG::Director::Inspect);
-	FESGContext::Register(TEXT("director"), TEXT("director_plan"), &ESG::Director::Plan);
-	FESGContext::Register(TEXT("director"), TEXT("director_reserve"), &ESG::Director::Reserve);
-	FESGContext::Register(TEXT("director"), TEXT("director_confirm"), &ESG::Director::Confirm);
-	FESGContext::Register(TEXT("director"), TEXT("director_redirect"), &ESG::Director::Redirect);
-	FESGContext::Register(TEXT("director"), TEXT("director_transfer"), &ESG::Director::Transfer);
-	FESGContext::Register(TEXT("director"), TEXT("director_retire"), &ESG::Director::Retire);
-	FESGContext::Register(TEXT("director"), TEXT("director_stop"), &ESG::Director::Stop);
-	FESGContext::Register(TEXT("director"), TEXT("director_acquire_permit"), &ESG::Director::AcquirePermit);
-	FESGContext::Register(TEXT("director"), TEXT("director_transfer_permit"), &ESG::Director::TransferPermit);
-	FESGContext::Register(TEXT("director"), TEXT("director_release_permit"), &ESG::Director::ReleasePermit);
-	FESGContext::Register(TEXT("director"), TEXT("director_expire_permits"), &ESG::Director::ExpirePermits);
+	using namespace ESG::Director;
+	RegisterEntries();
+	RegisterGroups();
+	RegisterPermits();
+	RegisterState();
+	RegisterUpkeep();
+	RegisterProvider();
+	FESGContext::Register(TEXT("director"), TEXT("director_define"), &ESG::Director::Define, TEXT("host definition:id revision:int remove:bool? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? > revision:int"));
+	FESGContext::Register(TEXT("director"), TEXT("director_start"), &ESG::Director::Start, TEXT("host source:id session:id? base:id? replace:object? revision:int? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int?"));
+	FESGContext::Register(TEXT("director"), TEXT("director_trigger"), &ESG::Director::Trigger, TEXT("source:id occurrence:id session:id? child:id? amount:int? payload:object? > attempts:int fires:int progress:int"));
+	FESGContext::Register(TEXT("director"), TEXT("director_poll"), &ESG::Director::Poll, TEXT("host source:id session:id? limit:count? > through:int matched:int skipped:int missed:int attempts:int fires:int progress:int more:bool"));
+	FESGContext::Register(TEXT("director"), TEXT("director_advance"), &ESG::Director::Advance, TEXT("host source:id revision:int session:id? limit:count? > state:id count:int overdue:int fires:int attempts:int next:int more:bool"));
+	FESGContext::Register(TEXT("director"), TEXT("director_observe"), &ESG::Director::Observe, TEXT("host source:id participant:id distance:number session:id? child:id? > value:bool changed:bool fires:int"));
+	FESGContext::Register(TEXT("director"), TEXT("director_resolve"), &ESG::Director::ResolveFire, TEXT("host source:id fire:id session:id? forfeit:bool? > value:bool reason:text?"));
+	FESGContext::Register(TEXT("director"), TEXT("director_ready"), &ESG::Director::Ready, TEXT("live source:id fire:id? > value:bool"));
+	FESGContext::Register(TEXT("director"), TEXT("director_set_intensity"), &ESG::Director::SetIntensity, TEXT("host source:id revision:int intensity:int session:id? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int?"));
+	FESGContext::Register(TEXT("director"), TEXT("director_set_roster"), &ESG::Director::SetRoster, TEXT("host source:id revision:int roster:count? session:id? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int?"));
+	FESGContext::Register(TEXT("director"), TEXT("director_stop"), &ESG::Director::Stop, TEXT("host source:id revision:int session:id? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int? more:bool"));
+	FESGContext::Register(TEXT("director"), TEXT("director_restore"), &ESG::Director::Restore, TEXT("host source:id session:id revision:int previous:text? provider:id? version:int? catalog:int? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int? more:bool?"));
 }

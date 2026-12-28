@@ -1,25 +1,19 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGExtensions.h"
 #include "ESGPlan.h"
+#include "ESGWorkerDispatch.h"
+
+namespace ESG
+{
+	const FProvider* FindProvider(const FString& Action);
+}
 
 namespace ESG::Extensions
 {
 	bool NativeQuestion(const FString& Name)
 	{
-		static const TSet<FString> Allowed = { TEXT("rule_scalar"), TEXT("rule_read"), TEXT("rule_count"), TEXT("rule_total"), TEXT("rule_group"), TEXT("rule_now"), TEXT("rule_world"), TEXT("rule_setting_read"), TEXT("rule_trait_read"), TEXT("rule_line"),
-			TEXT("item_count"), TEXT("item_compare"), TEXT("item_quote"), TEXT("item_attempt_status"), TEXT("item_attachment_info"), TEXT("item_export_check"),
-			TEXT("item_watch"), TEXT("item_pin_read"), TEXT("item_job_quote"), TEXT("item_job_status"), TEXT("attribute_amount"), TEXT("effect_labels"), TEXT("quest_view"),
-			TEXT("progression_rank"), TEXT("progression_season"), TEXT("progression_knowledge"), TEXT("progression_preview_grant"), TEXT("dialogue_view"), TEXT("dialogue_replay"), TEXT("dialogue_times"), TEXT("dialogue_visited"),
-			TEXT("dynamic_scope_info"), TEXT("dynamic_status"), TEXT("dynamic_growth"), TEXT("dynamic_build_info"), TEXT("item_weight"), TEXT("item_tagged"), TEXT("item_gives"), TEXT("item_room"),
-			TEXT("effect_check"), TEXT("effect_hinders"), TEXT("effect_preview"), TEXT("effect_try"), TEXT("effect_levels"),
-			TEXT("effect_stacks"), TEXT("effect_left"), TEXT("effect_find"), TEXT("effect_ready"), TEXT("effect_cues"), TEXT("effect_alarm"), TEXT("effect_unresolved"), TEXT("effect_child"), TEXT("effect_calculation"), TEXT("loot_times"), TEXT("loot_view"), TEXT("loot_receipt"), TEXT("loot_pending"),
-			TEXT("attribute_reach"), TEXT("attribute_relation"), TEXT("attribute_reach_why"), TEXT("quest_journal"), TEXT("quest_status"), TEXT("quest_step_count"),
-			TEXT("quest_wait"), TEXT("quest_rewards"), TEXT("quest_tracker"), TEXT("scenario_lot_status"), TEXT("scenario_summary"), TEXT("scenario_read"), TEXT("scenario_active"), TEXT("scenario_can_extract"), TEXT("scenario_claim_status"), TEXT("scenario_round_status"),
-			TEXT("director_view"), TEXT("director_load"), TEXT("director_read"), TEXT("director_query"), TEXT("director_capacity"), TEXT("director_ready"),
-			TEXT("simulation_work_state"), TEXT("simulation_next_duty"), TEXT("simulation_capacity"), TEXT("simulation_read"), TEXT("interaction_read"),
-			TEXT("interaction_outcome"), TEXT("interaction_offers"), TEXT("director_plan") };
-		const FString Op = Name == TEXT("rule_fact") ? FString(TEXT("rule_read")) : Name;
-		return Allowed.Contains(Op) && !OwnerOf(Op).IsEmpty();
+		const auto* Provider = FindProvider(Name == TEXT("rule_fact") ? FString(TEXT("rule_read")) : Name);
+		return Provider && Provider->bQuestion;
 	}
 
 	static const FJsonObject* Find(const FESGContext& C, const FString& Name, int64 Version)
@@ -96,7 +90,8 @@ namespace ESG::Extensions
 		{
 			const auto* Condition = Obj(A, TEXT("condition"));
 			if (!Condition || Condition->HasField(TEXT("do")) || !(Condition->HasField(TEXT("ask")) ||
-				Condition->HasField(TEXT("all")) || Condition->HasField(TEXT("any")) || Condition->HasField(TEXT("not"))))
+				Condition->HasField(TEXT("all")) || Condition->HasField(TEXT("any")) || Condition->HasField(TEXT("not")) ||
+				Condition->HasField(TEXT("chance")) || Condition->HasField(TEXT("each"))))
 				return C.Fail(TEXT("invalid_question"));
 		}
 		else
@@ -114,7 +109,7 @@ namespace ESG::Extensions
 		auto& Versions = Ensure(Catalog, Name);
 		auto& Saved = Ensure(Versions, LexToString(Version));
 		Saved.SetObjectField(TEXT("params"), Clone(*Params));
-		Saved.SetField(Key, FJsonValue::Duplicate(A.TryGetField(Key)));
+		Saved.SetField(Key, ESG::Clone(A.TryGetField(Key)));
 		return true;
 	}
 
@@ -170,7 +165,7 @@ namespace ESG::Extensions
 		}
 		for (const auto& Pair : A.Values)
 		{
-			if (!Params->HasField(Pair.Key) && !Reserved(Pair.Key))
+			if (!Params->HasField(Pair.Key) && !Reserved(Pair.Key) && !Pair.Key.StartsWith(TEXT("_")))
 			{
 				C.Fail(TEXT("unexpected_argument_") + Pair.Key);
 				return {};
@@ -213,5 +208,5 @@ bool ESG::HasDefinedAction(const FESGContext& Context, const FJsonObject& Call)
 
 void RegisterESGExtensions()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_define"), &ESG::Extensions::Define);
+	FESGContext::Register(TEXT("rules"), TEXT("rule_define"), &ESG::Extensions::Define, TEXT("name:id version:count params:object condition:condition? actions:steps?"));
 }

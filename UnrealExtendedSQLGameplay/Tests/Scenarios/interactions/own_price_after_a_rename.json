@@ -1,0 +1,11 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "alice", "plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 100}, {"do": "interaction_define", "definition": "stall", "revision": 0, "state": "ready", "verbs": {"buy": {"state": "ready", "parallel": true, "prompt": "buy_ware", "actions": [{"do": "rule_change", "key": "gold", "amount": -50}]}}, "overridable": ["actions"]}, {"do": "interaction_register", "object": "cheap", "definition": "stall", "overrides": {"buy": {"prompt": "buy_cheap", "actions": [{"do": "rule_change", "key": "gold", "amount": -5}]}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "cheap"}, "expect": "ok", "out": {"tap": {"verb": "buy", "prompt": "buy_cheap"}}},
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "stall", "revision": 1, "state": "ready", "verbs": {"purchase": {"state": "ready", "parallel": true, "prompt": "buy_ware", "actions": [{"do": "rule_change", "key": "gold", "amount": -50}]}}, "overridable": ["actions"], "renames": {"verbs": {"buy": "purchase"}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "cheap"}, "expect": "ok", "out": {"tap": {"verb": "purchase", "prompt": "buy_cheap"}}},
+    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "cheap", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "purchase"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 95}}
+  ]
+}

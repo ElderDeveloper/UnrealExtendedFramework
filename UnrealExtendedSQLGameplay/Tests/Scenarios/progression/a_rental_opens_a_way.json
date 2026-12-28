@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":9},"b":{"from":["a"],"price":20}}},{"do":"progression_grant","track":"t","revision":0,"source":"pass","node":"a","until":10}]},"expect":"ok"},
+  {"plan":{"do":"progression_quote","track":"t","node":"b"},"expect":"ok","out":{"total":29}},
+  {"plan":{"do":"progression_buy","track":"t","revision":1,"path":["b"],"total":20,"expires":1000000000000},"expect":"rank_blocked"}
+]}

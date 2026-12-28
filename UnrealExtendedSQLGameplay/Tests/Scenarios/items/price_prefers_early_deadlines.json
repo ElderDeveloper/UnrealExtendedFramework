@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "red", "lasts": 100}, {"do": "item_define", "item": "blue", "lasts": 50}, {"do": "item_define", "item": "green"}, {"do": "item_container_add", "container": "bag", "slots": 8, "owner": "alice"}, {"do": "item_give", "item": "red", "to": "bag", "stack": "r"}, {"do": "item_give", "item": "blue", "to": "bag", "stack": "b"}, {"do": "item_give", "item": "green", "to": "bag", "stack": "g"}]}, "expect": "ok"},
+  {"out": {"value": true}, "plan": {"do": "item_quote", "from": "bag", "price": [{"any": ["red", "blue"]}, {"any": ["blue", "green"]}]}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "price": [{"any": ["red", "blue"]}, {"any": ["blue", "green"]}]}, "expect": "ok"},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag", "item": "green"}, "expect": "ok"}
+ ]
+}

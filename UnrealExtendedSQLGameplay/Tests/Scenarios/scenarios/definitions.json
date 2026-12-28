@@ -1,0 +1,23 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "phases": {"a": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}, "first": "b"}, "expect": "invalid_phase"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"t": 1}, "edges": [{"id": "go", "to": "nowhere"}]}}}, "expect": "invalid_edge"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"t": 1}, "edges": [{"id": "go", "to": "a", "end": "success"}]}}}, "expect": "invalid_edge"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"t": 1}, "edges": [{"id": "go", "branch": "u", "end": "success"}]}}}, "expect": "invalid_edge"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"t": 1}, "otherwise": "b"}, "b": {"branches": {"t": 1}, "otherwise": "a"}}}, "expect": "no_way_out"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"t": 0}, "edges": []}}}, "expect": "invalid_attempt_limit"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "last_member": "maybe"}, "expect": "invalid_run"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "seats": 4, "teams": {"red": {"max": 2, "min": 3}}}, "expect": "invalid_team"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "seats": 4, "quorum": 4, "teams": {"red": 1, "blue": 1}}, "expect": "no_quorum"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "cleanup": "x"}, "expect": "invalid_steps"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "first": "a", "phases": {"a": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}, "spare": {"branches": {"task": 1}, "edges": [{"id": "done", "end": "success"}]}}}, "expect": "ok", "out": {"revision": 1, "unreachable": ["spare"]}},
+    {"plan": {"do": "scenario_create", "run": "run", "cleanup": [], "seats": 0}, "expect": "invalid_run"},
+    {"plan": {"do": "scenario_create", "run": "run", "definition": "y"}, "expect": "missing_definition"},
+    {"plan": {"do": "scenario_create", "run": "run", "definition": "x", "seats": 3}, "expect": "ok", "out": {"seats": 3}},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 1, "close": true}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "x", "revision": 0, "close": true}, "expect": "missing_definition"},
+    {"plan": {"do": [{"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"phase": "a"}}
+  ]
+}

@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":9},"b":{"entry":true,"price":20,"effective_requires":{"a":1}},"c":{"entry":true,"price":5}}},{"do":"progression_grant","track":"t","revision":0,"source":"pass","node":"a","until":10},{"do":"progression_buy","track":"t","revision":1,"path":["b","c"],"total":25,"expires":1000000000000}]},"expect":"ok","at":0},
+  {"plan":{"do":"progression_preview_reset","track":"t","remove":["c"]},"expect":"ok","out":{"net":5,"removed":["c"]},"at":20},
+  {"plan":{"do":"progression_rank","track":"t","node":"b"},"expect":"ok","out":{"owned":1,"effective":1},"at":20},
+  {"plan":{"do":"progression_migrate","track":"t","revision":2,"catalog_version":2,"renames":{},"nodes":{"a":{"entry":true,"price":9},"b":{"entry":true,"price":20,"effective_requires":{"a":1}},"c":{"entry":true,"price":5}}},"expect":"ok","at":20}
+]}

@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "box", "use": [{"do": "item_give", "item": "ore", "to": "@container", "count": 2}, {"do": "rule_change", "owner": "@owner", "key": "opened", "amount": 1}]}, {"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "pocket", "owner": "alice"}, {"do": "item_give", "item": "box", "to": "pocket", "stack": "b"}]}, "expect": "ok"},
+  {"plan": {"do": "item_use", "stack": "b"}, "expect": "ok", "as": "bob"},
+  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "pocket"}, "expect": "ok"},
+  {"out": {"value": 1}, "plan": {"do": "rule_read", "owner": "alice", "key": "opened"}, "expect": "ok"}
+ ]
+}

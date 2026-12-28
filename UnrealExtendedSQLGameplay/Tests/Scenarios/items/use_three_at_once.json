@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "tonic", "max_stack": 5, "use": [{"do": "rule_change", "key": "health", "amount": 25}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "tonic", "to": "bag", "stack": "t", "count": 5}]}, "expect": "ok"},
+  {"plan": {"do": "item_use", "from": "bag", "stack": "t", "count": 3, "revision": 1}, "expect": "ok"},
+  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"},
+  {"out": {"value": 75}, "plan": {"do": "rule_read", "key": "health"}, "expect": "ok"}
+ ]
+}

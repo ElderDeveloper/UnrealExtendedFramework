@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "m", "quest_id": "m", "steps": [{"quest_step_id": "ore", "event": "ore", "counts": "amounts", "target": 5}, {"quest_step_id": "tin", "event": "tin", "counts": "amounts", "target": 5}, {"quest_step_id": "ship", "event": "ship", "needs": ["ore", "tin"]}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "ore", "amount": 3}, {"do": "rule_emit", "event": "tin", "amount": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "m"}, "expect": "ok", "out": {"steps": {"ore": {"count": 3}, "tin": {"status": "done"}}}},
+    {"plan": {"do": "quest_upgrade", "run": "m", "revision": 2, "version": 2, "step_map": {"ore": "metal", "tin": "metal"}, "merge": {"metal": "all"}, "steps": [{"quest_step_id": "metal", "event": "ore", "also": [{"event": "tin"}], "counts": "amounts", "target": 10}, {"quest_step_id": "ship", "event": "ship", "needs": ["metal"]}]}, "expect": "ok", "out": {"steps": {"metal": {"status": "open", "count": 8}}}},
+    {"plan": {"do": "quest_upgrade", "run": "m", "revision": 3, "version": 3, "step_map": {"metal": ["ore", "tin"]}, "steps": [{"quest_step_id": "ore", "event": "ore", "also": [{"event": "tin"}], "counts": "amounts", "target": 10}, {"quest_step_id": "tin", "event": "ore", "also": [{"event": "tin"}], "counts": "amounts", "target": 12}, {"quest_step_id": "ship", "event": "ship", "needs": ["ore", "tin"]}]}, "expect": "ok", "out": {"steps": {"ore": {"count": 8}, "tin": {"count": 8}}}},
+    {"plan": {"do": "rule_emit", "event": "ore", "amount": 3}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "m"}, "expect": "ok", "out": {"steps": {"ore": {"status": "done"}, "tin": {"count": 11}}}},
+    {"plan": {"do": "quest_upgrade", "run": "m", "revision": 5, "version": 4, "step_map": {"ore": "x", "tin": "x"}, "steps": [{"quest_step_id": "x", "event": "ore"}, {"quest_step_id": "ship", "event": "ship", "needs": ["x"]}]}, "expect": "invalid_remap"}
+  ]
+}

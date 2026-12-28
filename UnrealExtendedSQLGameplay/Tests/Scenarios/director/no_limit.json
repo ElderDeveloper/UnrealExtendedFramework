@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"gate"}]},"expect":"ok"},
+  {"plan":{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{}},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"gate","target":5,"occurrence":"o","mix":{"m":{"subject":"m","weight":1,"cost":1}}},"expect":"ok","out":{"member":"m","vacancies":5}},
+  {"plan":{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"pa"},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_retire","source":"gate","entry":"a","generation":1,"delivery":1,"outcome":"slain"},"expect":"ok"},
+  {"plan":{"do":"director_plan","source":"gate","bucket":"room","target":5,"occurrence":"o","mix":{"m":{"subject":"m","weight":1,"cost":1}}},"expect":"missing_capacity"}
+]}

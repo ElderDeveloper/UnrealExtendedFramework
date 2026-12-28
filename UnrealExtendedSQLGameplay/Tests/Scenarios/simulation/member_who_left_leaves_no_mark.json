@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_resource", "resource": "table", "capacity": 4}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "members": ["ann", "bob"], "costs": {"table": 2}, "wait": 1000, "ttl": 100000}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "simulation_agent", "agent": "bob", "retire": true}, "expect": "ok"},
+    {"at": 200, "plan": {"do": "simulation_register", "agent": "bob", "generation": 2}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_duty", "agent": "bob", "duty": "greet", "duration": 100}, "expect": "ok"}
+  ]
+}

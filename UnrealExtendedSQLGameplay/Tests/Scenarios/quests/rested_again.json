@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "daily", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "rest": 100}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "d1", "quest_id": "daily"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "rested", "done_when": {"ask": "quest_can_start", "quest_id": "daily", "is": true}}]}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 101, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 1200, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

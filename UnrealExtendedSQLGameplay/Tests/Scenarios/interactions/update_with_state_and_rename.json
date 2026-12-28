@@ -1,0 +1,9 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "gate", "state": "shut", "verbs": {"open": {"state": "shut", "next": "open"}}, "states": ["shut", "open"], "timers": {"open": {"after": 100, "next": "shut"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_update", "object": "gate", "verbs": {"unbar": {"state": "shut", "next": "open"}}, "state": "open", "renames": {"verbs": {"open": "unbar"}}}, "expect": "ok", "out": {"state": "open", "revision": 2}},
+    {"at": 100, "as": "host", "plan": {"do": "interaction_recover", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "interaction_read", "object": "gate"}, "expect": "ok", "out": {"state": "shut"}}
+  ]
+}

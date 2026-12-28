@@ -56,9 +56,9 @@ bool FESGDialogueControllerRebindTest::RunTest(const FString&)
 	Intent.Selection=0;
 	R.ExpectedRevision=Rejoined.Revision;
 	R.Request=TEXT("fresh");
-	R.Resolve=[&](const FJsonObject&,const FJsonObject&) -> TSharedPtr<FJsonObject>
+	R.Resolve=[Replacement,Scope=R.Scope,Issuer=R.Issuer,Intent](const FJsonObject&,const FJsonObject&) -> TSharedPtr<FJsonObject>
 	{
-		const FString Command=Replacement.Resolve(R.Scope,R.Issuer,Intent);
+		const FString Command=Replacement.Resolve(Scope,Issuer,Intent);
 		if (Command.IsEmpty()) return nullptr;
 		return Parse(Command);
 	};
@@ -110,11 +110,11 @@ bool FESGDialogueDeckRecoveryTest::RunTest(const FString&)
 		Request.Request=Op;
 		Request.Resolve=[Op](const FJsonObject&,const FJsonObject&) -> TSharedPtr<FJsonObject>
 		{
-			auto Plan=Parse(TEXT(R"({"listener":"alice","occurrence":"stolen","text":"hello"})"));
+			auto Plan=Parse(TEXT(R"({"listener":"alice","occurrence":"stolen"})"));
 			Plan->SetStringField(TEXT("do"),Op);
 			return Plan;
 		};
-		TestEqual(TEXT("Audience cannot manufacture a hearing"),DB.Run(Request).Reason,FString(TEXT("dialogue_authority")));
+		TestEqual(TEXT("Audience cannot manufacture a hearing"),DB.Run(Request).Reason,FString(TEXT("host_only")));
 	}
 	DB.Send(TEXT("wrong_world"),TEXT(R"({"do":"dialogue_times","scope":"other","key":"sun"})"),0,TEXT("not_member"));
 	return true;

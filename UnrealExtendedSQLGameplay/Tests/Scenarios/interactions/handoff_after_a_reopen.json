@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "rule_open", "session": "first"}, "expect": "ok"},
+    {"plan": {"do": "interaction_register", "object": "bell", "state": "ready", "verbs": {"ring": {"state": "ready", "part": "lid", "handoff": {"destination": "arena", "ttl": 100000, "actions": [{"do": "rule_change", "key": "entered", "amount": 1}]}}}, "kind": "placed", "parts": ["lid"]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "bell", "generation": 1, "revision": 1, "binding": 1, "part": "lid", "part_binding": 0, "provider": "actor_1"}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "bell", "generation": 1, "revision": 1, "binding": 1, "verified": true, "part": "lid", "provider": "actor_1", "part_binding": 1, "tap_offer": "offer_3a98_00f2a166b6507302", "reachable": true, "sight": true, "route": true, "tap": "ring"}, "expect": "ok", "out": {"status": "handoff", "fence": 2}},
+    {"at": 10, "as": "host", "plan": {"do": "rule_open", "session": "second"}, "expect": "ok"},
+    {"plan": {"do": "interaction_outcome", "attempt": "a"}, "expect": "ok", "out": {"status": "handoff"}},
+    {"as": "host", "plan": {"do": "interaction_bind", "object": "bell", "generation": 1, "revision": 2, "binding": 1, "part": "lid", "part_binding": 2, "provider": "actor_9"}, "expect": "ok", "out": {"part_binding": 3}},
+    {"at": 20, "plan": {"do": "interaction_admit", "attempt": "a", "fence": 2, "destination": "arena", "part": "lid", "provider": "actor_9", "part_binding": 3, "verified": true, "reachable": true, "sight": true, "route": true}, "expect": "ok", "out": {"status": "admitted"}},
+    {"plan": {"do": "rule_read", "key": "entered"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

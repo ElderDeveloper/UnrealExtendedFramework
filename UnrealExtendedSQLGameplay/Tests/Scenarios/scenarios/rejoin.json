@@ -1,0 +1,22 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "late_phase": "camp", "home": "town"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "mate", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 3}, {"do": "scenario_start", "run": "run", "roster": 3}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_lot", "run": "run", "participant": "mate", "lot": "ore1", "asset": "ore", "count": 2}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "mate", "action": "disconnect", "life": 1, "grace": 10}, "expect": "ok"},
+    {"at": 5, "as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate2", "roster": 4, "phase": "camp", "sequence": 5}, "expect": "duplicate_admission"},
+    {"at": 10, "as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "mate", "action": "forfeit", "life": 1}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate", "roster": 5, "phase": "camp", "sequence": 5}, "expect": "no_seat"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate2", "roster": 5, "phase": "boss", "sequence": 5}, "expect": "unsafe_entry"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate2", "roster": 5, "phase": "camp", "sequence": 0}, "expect": "unsafe_entry"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "mate2", "roster": 5, "phase": "camp", "sequence": 5}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"participant": {"participant": "mate2", "sequence": 5}}},
+    {"as": "bob", "plan": {"do": "scenario_lot_status", "run": "run", "lot": "ore1"}, "expect": "ok", "out": {"state": "forfeited"}},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_summary", "run": "run", "participant": "mate2"}, "expect": "ok", "out": {"state": "extracted", "travel": {"participant": "mate2"}}},
+    {"as": "bob", "plan": {"do": "scenario_summary", "run": "run", "participant": "mate"}, "expect": "ok", "out": {"state": "forfeited"}}
+  ]
+}

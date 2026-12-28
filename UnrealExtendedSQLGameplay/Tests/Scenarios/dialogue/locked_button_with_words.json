@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "fare", "value": 7, "owner": "dock"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "ask", "options": ["pay", "go"]}, "pay": {"type": "option", "button": "pay", "next": "x", "guard": {"key": "rank", "min": 3}, "locked": "need", "words": {"coins": {"key": "fare", "owner": "dock"}}}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end"}}, "texts": {"ask": {"en": "Well?"}, "pay": {"en": "Pay {coins}"}, "go": {"en": "Go"}, "need": {"en": "Costs {coins} and rank 3"}}}, "expect": "ok", "out": {"options": [{"edge": "pay", "locked": "need", "localized": "Pay 7", "localized_locked": "Costs 7 and rank 3"}, {"edge": "go"}]}},
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "fare", "value": 9, "owner": "dock"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"needs_refresh": true}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"offer": 2, "options": [{"localized": "Pay 9"}, {"edge": "go"}]}}
+  ]
+}

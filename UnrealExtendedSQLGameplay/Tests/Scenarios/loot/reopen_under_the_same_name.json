@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"chest","entries":[{"id":"a","weight":1,"actions":[{"do":"rule_change","key":"a","amount":1}]},{"id":"b","weight":1,"actions":[{"do":"rule_change","key":"b","amount":1}]}]},{"do":"loot_source","source":"vault","players":["alice"]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"o","choose":1,"source":"vault","generation":1,"table":"chest","seed":42},"expect":"ok"},
+  {"plan":{"do":"loot_cancel","roll":"o","generation":1,"reopen":true},"expect":"ok"},
+  {"plan":{"do":"loot_view","source":"vault"},"expect":"ok","out":{"status":"ready"},"guest":true},
+  {"plan":{"do":"loot_roll","roll":"o","choose":1,"source":"vault","generation":1,"table":"chest","seed":42},"expect":"ok","out":{"status":"open"}}
+]}

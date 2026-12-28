@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "knock"}, {"do": "rule_emit", "event": "knock"}, {"do": "rule_emit", "event": "knock"}], "expect": "ok"},
+    {"at": 2, "plan": {"do": "rule_trigger", "trigger": "zz_other", "event": "bell", "revision": 0, "holder": "scope", "actions": [{"do": "rule_change", "owner": "box", "key": "bell", "amount": 1}]}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_trigger", "trigger": "welcome", "event": "knock", "revision": 0, "holder": "scope", "after": 0, "actions": [{"do": "rule_change", "owner": "box", "key": "gift", "amount": 1}, {"do": "rule_trigger_stop", "trigger": "welcome"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 4, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "gift", "is": 1}, "expect": "true"},
+    {"at": 5, "plan": {"do": "rule_trigger", "trigger": "welcome", "event": "knock", "revision": 0, "holder": "scope", "actions": [{"do": "rule_change", "owner": "box", "key": "gift", "amount": 1}, {"do": "rule_trigger_stop", "trigger": "welcome"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 10000, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "gift", "is": 1}, "expect": "true"},
+    {"at": 10000, "plan": {"do": "rule_trigger_read", "trigger": "welcome", "holder": "scope"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

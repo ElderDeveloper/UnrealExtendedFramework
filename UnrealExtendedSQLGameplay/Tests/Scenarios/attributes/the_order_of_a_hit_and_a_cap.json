@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"first","attributes":{"max_health":{"amount":100},"health":{"kind":"pool","cap_id":"max_health","when_cap_changes":"keep_share","absorbed_by":"ward"},"ward":{"kind":"pool","amount":10}}},{"do":"attribute_add","owner":"second","attributes":{"max_health":{"amount":100},"health":{"kind":"pool","cap_id":"max_health","when_cap_changes":"keep_share","absorbed_by":"ward"},"ward":{"kind":"pool","amount":10}}}]},"expect":"ok"},
+  {"plan":{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"first","attribute":"health","amount":-30},{"do":"attribute_change","owner":"first","attribute":"max_health","amount":100}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"first","attribute":"health","is":160},"expect":"true"},
+  {"plan":{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"second","attribute":"max_health","amount":100},{"do":"attribute_change","owner":"second","attribute":"health","amount":-30}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"second","attribute":"health","is":180},"expect":"true"},
+  {"ask":{"ask":"attribute_amount","owner":"second","attribute":"ward","is":0},"expect":"true"},
+  {"plan":{"do":"attribute_settle","steps":[{"do":"attribute_change","owner":"first","attribute":"health","amount":0.5,"op":"multiply"}],"report":true},"expect":"ok","out":{"amount":80}}
+]}

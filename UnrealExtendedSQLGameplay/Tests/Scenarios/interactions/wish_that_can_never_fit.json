@@ -1,0 +1,13 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_resource", "resource": "hall", "capacity": 2}, {"do": "interaction_register", "object": "door", "state": "ready", "verbs": {"group": {"state": "ready", "parallel": true, "slot": "g", "costs": {"hall": 2}, "hold": 10, "ttl": 1000, "wait": {"timeout": 3600000}}, "enter": {"state": "ready", "parallel": true, "slot": "s", "costs": {"hall": 1}, "hold": 10, "ttl": 1000, "wait": {"timeout": 3600000}}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "enter", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "s"}, "expect": "ok", "out": {"fence": 1}},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "b", "verb": "group", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "g", "wait": true}, "expect": "ok", "out": {"status": "waiting"}},
+    {"at": 5, "as": "host", "plan": {"do": "interaction_resource", "resource": "hall", "capacity": 1}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true, "slot": "s"}, "expect": "ok"},
+    {"at": 20, "as": "host", "plan": {"do": "interaction_recover", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "interaction_occupancy", "object": "hall"}, "expect": "ok"},
+    {"at": 30, "as": "carl", "plan": {"do": "interaction_begin", "attempt": "c", "verb": "enter", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "s"}, "expect": "ok"}
+  ]
+}

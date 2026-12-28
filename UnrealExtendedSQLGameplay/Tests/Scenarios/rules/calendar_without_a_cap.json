@@ -1,0 +1,7 @@
+{
+  "about": "A trusted clock without a cap. Thirty days pass.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_calendar", "clock": "away", "sample": 0}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_calendar", "clock": "away", "revision": 1, "sample": 2592000000}, "expect": "ok", "out": {"cursor": 2592000000, "waived": 0}}
+  ]
+}

@@ -27,7 +27,7 @@ namespace ESGAttributes::Frames
 		  AND (a.body='{"attributes":{},"readers":{},"sources":{}}' OR
 		       (json_type(a.body,'$.quarantine') IS NULL
 		        AND json_extract(a.body,'$.attributes','$.sources')='[{},{}]'
-		        AND json_type(a.body,'$.generation') IS NULL AND json_type(a.body,'$.changes') IS NULL
+		        AND json_type(a.body,'$.generation') IS NULL AND json_type(a.body,'$.changes') IS NULL AND json_type(a.body,'$.ends_at') IS NULL
 		        AND json_type(a.body,'$.readers')='object' AND json_type(a.body,'$.readers.'||v.field) IS NULL))
 		  AND v.amount=v.units AND v.rounded=v.units AND v.share BETWEEN 0 AND 1
 		  AND ((step.key>0 AND v.body=(SELECT sample.body FROM attribute_value sample
@@ -40,6 +40,7 @@ namespace ESGAttributes::Frames
 		        AND json_type(v.body,'$.whole')='true' AND json_type(v.body,'$.available')='true'
 		        AND coalesce(json_extract(v.body,'$.scale'),1)=1 AND json_type(v.body,'$.cap_id') IS NULL
 		        AND json_type(v.body,'$.absorbed_by') IS NULL AND json_type(v.body,'$.formula') IS NULL
+		        AND json_type(v.body,'$.held') IS NULL AND json_type(v.body,'$.commands') IS NULL
 		        AND json_extract(v.body,'$.maximum')=json_extract(v.body,'$.limit'))))SQL");
 	}
 

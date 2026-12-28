@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "assay", "revision": 0, "definition": {"ends": {"disconnect": "keep"}, "costs": [{"do": "rule_change", "key": "coins", "amount": -3}], "root": {"id": "lab", "type": "wait", "params": {"slot": "lab"}, "children": [{"id": "pay", "type": "action", "params": {"do": "rule_change", "key": "gold", "amount": 10}, "on": "answered"}]}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "jab", "revision": 0, "definition": {"root": {"id": "j", "type": "action", "params": {"do": "rule_change", "key": "jab", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "mine", "revision": 0, "definition": {"ends": {"lease": "keep"}, "pulses": 4, "interval": 1000, "auto": true, "root": {"id": "m", "type": "action", "params": {"do": "rule_change", "key": "ore", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "coins", "value": 3}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "assay", "activation": "a", "immediate": true, "sequence": 1, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "dynamic_start", "action": "jab", "activation": "b", "immediate": true, "input_slot": "main", "input_generation": 2, "sequence": 1}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "active"}},
+    {"plan": {"do": "dynamic_held", "activation": "a", "sequence": 9, "until": 5000, "input_generation": 1}, "expect": "invalid_input"},
+    {"at": 200, "plan": {"do": "dynamic_resume", "activation": "a", "slot": "lab", "input_generation": 1}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "gold", "is": 10}, "expect": "true"},
+    {"at": 1000, "plan": {"do": "dynamic_start", "action": "mine", "activation": "m", "input_slot": "left", "input_generation": 1, "sequence": 1, "held_until": 2500}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 2500, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 1, "next": 3000}},
+    {"at": 2600, "plan": {"do": "dynamic_start", "action": "jab", "activation": "c", "immediate": true, "input_slot": "left", "input_generation": 1, "sequence": 2}, "expect": "ok"},
+    {"as": "alarm", "at": 4000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "ore", "is": 4}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "m"}, "expect": "ok", "out": {"phase": "completed"}}
+  ]
+}

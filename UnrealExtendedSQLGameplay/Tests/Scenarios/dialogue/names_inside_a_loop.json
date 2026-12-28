@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_group", "group": "crew", "member": "bo", "joined": true}, {"do": "rule_group", "group": "crew", "member": "cara", "joined": true}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_each", "group": "crew", "steps": [{"do": "rule_change", "owner": "@member", "key": "pay", "amount": 2}, {"do": "rule_change", "owner": "@leader", "key": "pay", "amount": -2}]}], "next": "x"}, "x": {"type": "end", "outcome": "paid"}}}, "expect": "insufficient"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "pay", "value": 9}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_each", "group": "crew", "steps": [{"do": "rule_change", "owner": "@member", "key": "pay", "amount": 2}, {"do": "rule_change", "owner": "@leader", "key": "pay", "amount": -2}]}], "next": "x"}, "x": {"type": "end", "outcome": "paid"}}}, "expect": "ok", "out": {"outcome": "paid"}},
+    {"plan": {"do": "rule_read", "key": "pay", "owner": "cara"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "rule_read", "key": "pay"}, "expect": "ok", "out": {"value": 5}}
+  ]
+}

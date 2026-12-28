@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "slash", "revision": 0, "definition": {"cooldown": {"ms": 5000}, "root": {"id": "cut", "type": "action", "params": {"do": "rule_change", "key": "cuts", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "slash", "activation": "a", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "cuts", "is": 1}, "expect": "true"},
+    {"plan": {"do": "dynamic_define", "action": "cleave", "revision": 0, "definition": {"cooldown": {"ms": 5000}, "root": {"id": "cut", "type": "action", "params": {"do": "rule_change", "key": "cuts", "amount": 10}}}}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "dynamic_rename", "action": "slash", "to": "cleave"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "slash", "activation": "b", "immediate": true}, "expect": "invalid_action"},
+    {"at": 4999, "plan": {"do": "dynamic_start", "action": "cleave", "activation": "b", "immediate": true}, "expect": "on_cooldown"},
+    {"at": 5000, "plan": {"do": "dynamic_start", "action": "cleave", "activation": "b", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "cuts", "is": 11}, "expect": "true"},
+    {"at": 6000, "plan": {"do": "dynamic_define", "action": "slash", "revision": 0, "definition": {"root": {"id": "cut", "type": "action", "params": {"do": "rule_change", "key": "cuts", "amount": 100}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "slash", "activation": "c", "immediate": true}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "cuts", "is": 111}, "expect": "true"}
+  ]
+}

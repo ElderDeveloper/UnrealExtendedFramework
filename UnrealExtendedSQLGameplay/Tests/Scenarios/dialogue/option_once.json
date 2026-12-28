@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a", "b"]}, "a": {"type": "option", "button": "tell_me", "next": "info", "cap": 1}, "b": {"type": "option", "button": "bye", "next": "x"}, "info": {"type": "line", "text": "story", "next": "m"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 2}, "expect": "ok", "out": {"options": [{"edge": "b"}]}},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 5, "offer": 3, "edge": "a"}, "expect": "choice_unavailable"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 5, "offer": 3, "edge": "b"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a", "b"]}, "a": {"type": "option", "button": "tell_me", "next": "info", "cap": 1}, "b": {"type": "option", "button": "bye", "next": "x"}, "info": {"type": "line", "text": "story", "next": "m"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "t"}, "expect": "ok", "out": {"options": [{"edge": "a"}, {"edge": "b"}]}}
+  ]
+}

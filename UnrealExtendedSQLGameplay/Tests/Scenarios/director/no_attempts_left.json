@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"gate","max_fires":1}]},"expect":"ok"},
+  {"plan":{"do":"director_ready","source":"gate"},"expect":"ok","out":{"value":true}},
+  {"plan":{"do":"director_trigger","source":"gate","occurrence":"a"},"expect":"ok","out":{"fires":1}},
+  {"plan":{"do":"director_trigger","source":"gate","occurrence":"b"},"expect":"ok","out":{"fires":1}},
+  {"at":1,"plan":{"do":"director_ready","source":"gate"},"expect":"ok","out":{"value":false}}
+]}

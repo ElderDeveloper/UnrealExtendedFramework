@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack"}, {"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_container_add", "container": "a", "slots": 1, "owner": "alice"}, {"do": "item_container_add", "container": "b", "slots": 1, "owner": "bob"}, {"do": "item_give", "item": "sack", "to": "a", "stack": "s1"}, {"do": "item_give", "item": "sack", "to": "b", "stack": "s2"}, {"do": "item_container_add", "container": "i1", "parent": "s1"}, {"do": "item_container_add", "container": "i2", "parent": "s2"}, {"do": "item_give", "item": "ore", "to": "i1", "stack": "o1", "count": 3, "cost": 10}, {"do": "item_give", "item": "ore", "to": "i2", "stack": "o2", "count": 4, "cost": 11}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "s1", "from": "a", "to": "b"}, {"stack": "s2", "from": "b", "to": "a"}]}, "expect": "ok"},
+  {"out": {"owner": "bob", "cost": 10, "custody": 2}, "plan": {"do": "item_inspect", "stack": "o1"}, "expect": "ok"},
+  {"out": {"owner": "alice", "cost": 11, "custody": 2}, "plan": {"do": "item_inspect", "stack": "o2"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "s1", "from": "b", "to": "a"}, {"stack": "o2", "from": "i2", "to": "b"}]}, "expect": "*"}
+ ]
+}

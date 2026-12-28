@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"vault","entries":[{"id":"crown","chance":1,"most_times":1,"scope":"world","actions":[{"do":"rule_change","key":"royal","amount":1}]}]},{"do":"loot_define","table":"chest","entries":[{"id":"crown","chance":1,"actions":[{"do":"rule_change","key":"tin","amount":1}]}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"v1","table":"vault","seed":42},"expect":"ok","out":{"options":[{"entry":"crown"}]}},
+  {"as":"bob","plan":{"do":"loot_roll","roll":"v2","table":"vault","seed":42},"expect":"ok","out":{"options":[]}},
+  {"plan":{"do":"loot_rename","kind":"entry","table":"chest","from":"crown","to":"tiara"},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"crown","scope":"world"},"expect":"ok","out":{"issued":1}},
+  {"as":"bob","plan":{"do":"loot_roll","roll":"v3","table":"vault","seed":42},"expect":"ok","out":{"options":[]}},
+  {"ask":{"ask":"rule_read","key":"royal","is":0,"owner":"bob"},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"royal","is":1,"owner":"alice"},"expect":"true"}
+]}

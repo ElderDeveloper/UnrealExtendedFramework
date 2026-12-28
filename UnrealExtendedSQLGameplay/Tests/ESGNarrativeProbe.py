@@ -66,7 +66,8 @@ def check_world(path, saved, request, recovered):
         elif key != verb:
             raise RuntimeError(f"Expected {verb}, found {key}")
 
-    talk = records["dialogue", "sessions", "ferry"]
+    # A finished talk leaves the open ones and keeps only its result.
+    talk = records["dialogue", "finished" if recovered else "sessions", "ferry"]
     run = records["quests", "runs", "board"]
     if (talk["dispatch"] != "crossing" or talk["dispatches"] != {"crossing": 1}
             or talk["phase"] != ("closed" if recovered else "reconciling")

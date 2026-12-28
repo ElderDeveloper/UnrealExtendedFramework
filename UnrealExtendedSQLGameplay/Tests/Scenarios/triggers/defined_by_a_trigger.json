@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"at": 1, "plan": {"do": "rule_trigger", "trigger": "door_a", "event": "open_a", "revision": 0, "holder": "scope", "actions": [{"do": "rule_trigger", "trigger": "steps_a", "event": "step_a", "revision": 0, "holder": "scope", "after": "@event.seq", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "steps_a", "amount": 1}]}]}, "expect": "ok"},
+    {"as": "ada", "at": 2, "do": [{"do": "rule_emit", "event": "open_a"}, {"do": "rule_emit", "event": "step_a"}, {"do": "rule_emit", "event": "step_a"}], "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 1}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "steps_a", "is": 1}, "expect": "true"},
+    {"at": 10, "plan": {"do": "rule_trigger", "trigger": "door_b", "event": "open_b", "revision": 0, "holder": "scope", "actions": [{"do": "rule_trigger", "trigger": "steps_b", "event": "step_b", "revision": 0, "holder": "scope", "after": "@event.seq", "count": 2, "actions": [{"do": "rule_change", "owner": "box", "key": "steps_b", "amount": 1}]}]}, "expect": "ok"},
+    {"as": "ada", "at": 11, "do": [{"do": "rule_emit", "event": "open_b"}, {"do": "rule_emit", "event": "step_b"}, {"do": "rule_emit", "event": "step_b"}], "expect": "ok"},
+    {"as": "alarm", "at": 12, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 12, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 12, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 12, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "steps_b", "is": 1}, "expect": "true"}
+  ]
+}

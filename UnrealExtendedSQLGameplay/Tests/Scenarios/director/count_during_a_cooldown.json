@@ -1,0 +1,9 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"lost","threshold":2,"cooldown":10},{"do":"director_start","source":"kept","threshold":2,"cooldown":10,"during_cooldown":"count"}]},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"lost","occurrence":"a","amount":2},"expect":"ok","out":{"fires":1}},
+  {"plan":{"do":"director_trigger","source":"kept","occurrence":"a","amount":2},"expect":"ok","out":{"fires":1}},
+  {"at":5,"plan":{"do":"director_trigger","source":"lost","occurrence":"b","amount":2},"expect":"ok","out":{"fires":1,"progress":0}},
+  {"plan":{"do":"director_trigger","source":"kept","occurrence":"b","amount":2},"expect":"ok","out":{"fires":1,"progress":2}},
+  {"at":10,"plan":{"do":"director_trigger","source":"lost","occurrence":"c","amount":0},"expect":"ok","out":{"fires":1}},
+  {"plan":{"do":"director_trigger","source":"kept","occurrence":"c","amount":0},"expect":"ok","out":{"fires":2}}
+]}

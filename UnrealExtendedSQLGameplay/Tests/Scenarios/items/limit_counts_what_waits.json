@@ -1,0 +1,17 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "relic", "most_owned": 1}, {"do": "item_define", "item": "part"}, {"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "relic", "to": "bag", "stack": "r"}, {"do": "item_give", "item": "part", "to": "bag", "stack": "p"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 5}]}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "a", "stack": "p", "deadline": 100, "fee": {"item": "relic", "from": "bag"}}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "relic", "to": "bag"}, "expect": "too_many"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "disconnect": true}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "refund": true}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "j", "duration": 5, "price": [{"item": "ore"}], "output": {"item": "relic", "to": "bag"}, "from": "bag"}, "expect": "too_many"},
+  {"plan": {"do": "item_take", "from": "bag", "item": "relic"}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "j", "duration": 5, "price": [{"item": "ore"}], "output": {"item": "relic", "to": "bag"}, "from": "bag"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "relic", "to": "bag"}, "expect": "too_many"},
+  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 5},
+  {"plan": {"do": "item_give", "item": "relic", "to": "bag"}, "expect": "too_many", "at": 5},
+  {"plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 5},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag", "item": "relic"}, "expect": "ok", "at": 5}
+ ]
+}

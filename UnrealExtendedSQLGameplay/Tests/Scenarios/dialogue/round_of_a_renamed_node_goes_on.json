@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "shop", "nodes": {"start": {"type": "start", "next": "bark"}, "bark": {"type": "line", "variants": ["b1", "b2", "b3"], "picks": "sequence", "per": "listener", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "shop"}, "expect": "ok", "out": {"text": "b1"}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "shop", "nodes": {"start": {"type": "start", "next": "hail"}, "hail": {"type": "line", "variants": ["b1", "b2", "b3"], "picks": "sequence", "per": "listener", "next": "x"}, "x": {"type": "end"}}, "node_map": {"bark": "hail"}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "shop"}, "expect": "ok", "out": {"text": "b2"}}
+  ]
+}

@@ -1,0 +1,4 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"w","attributes":{"hp":{"kind":"pool","amount":5,"maximum":5}}},{"do":"attribute_change","owner":"w","attribute":"hp","amount":-9},{"do":"attribute_remove","owner":"w"},{"do":"attribute_add","owner":"w","attributes":{"hp":{"kind":"pool","amount":5,"maximum":5}}},{"do":"attribute_change","owner":"w","attribute":"hp","amount":-9}]},"expect":"ok"},
+  {"ask":{"ask":"rule_count","event":"attribute_empty","filter":{"owner":"w"},"is":2},"expect":"true"}
+]}

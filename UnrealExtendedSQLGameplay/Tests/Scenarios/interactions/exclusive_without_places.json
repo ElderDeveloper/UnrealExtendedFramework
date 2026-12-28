@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_resource", "resource": "hall", "capacity": 0}, {"do": "interaction_register", "object": "door", "state": "ready", "verbs": {"enter": {"state": "ready", "parallel": true, "slot": "x", "costs": {"hall": 1}}, "close": {"state": "ready", "parallel": true, "slot": "y", "costs": {"hall": 1}, "exclusive": true}}}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "x", "tap": "enter"}, "expect": "resource_busy"},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true, "slot": "y", "tap": "close"}, "expect": "resource_busy"}
+  ]
+}

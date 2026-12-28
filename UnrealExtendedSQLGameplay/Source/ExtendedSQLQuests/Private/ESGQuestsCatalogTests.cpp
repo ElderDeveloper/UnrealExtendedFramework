@@ -39,16 +39,16 @@ namespace ESG::Tests::QuestCatalog
 				if (Page==1) State=Parse(Json(*State));
 				const auto Reply=Evaluate(R,*Read,State);
 				if (!T.TestTrue(TEXT("Consume evidence ")+Reply.Reason,Reply.bAccepted)) return false;
-				auto& Run=Ensure(Quests::RunTable(Ensure(*State,TEXT("quests"))),TEXT("run"));
+				const auto& Run=*Quests::FindRun(*State,TEXT("run"));
 				if (Str(Run,TEXT("status"))==TEXT("active")) continue;
 				if (!T.TestEqual(TEXT("Completed projection"),Str(Run,TEXT("status")),FString(TEXT("done")))) return false;
-				auto& Progress=Ensure(Run,TEXT("progress"));
+				const auto& Progress=*Obj(Run,TEXT("progress"));
 				for (const auto& V : Arr(*Start,TEXT("steps")))
 				{
 					const auto* Step=World::AsRow(V);
 					if (!Step) return false;
 					if (Bool(*Step,TEXT("optional"))) continue;
-					auto& Evidence=Ensure(Progress,Str(*Step,TEXT("quest_step_id")));
+					const auto& Evidence=*Quests::ProgressOf(Run,Str(*Step,TEXT("quest_step_id")));
 					if (!T.TestTrue(TEXT("Required target met"),Str(Evidence,TEXT("status"))==TEXT("done") &&
 						Int(Evidence,TEXT("count"))==Int(*Step,TEXT("target"),1))) return false;
 				}
@@ -255,8 +255,9 @@ namespace ESG::Tests::QuestCatalog
 			Retry->SetStringField(TEXT("quest_id"),TEXT("other"));
 			Retry->SetStringField(TEXT("exclusion"),TEXT("other_board"));
 			DB.Send(TEXT("no_failure_rest"),*Json(*Retry),Now);
-			DB.Send(TEXT("cooldown"),*Json(*Begin),Now+Rest-1,TEXT("quest_cooldown"));
-			DB.Send(TEXT("mature"),*Json(*Begin),Now+Rest);
+			// The rest begins with the last sale, not with the look one moment later.
+			DB.Send(TEXT("cooldown"),*Json(*Begin),Last+Rest-1,TEXT("quest_cooldown"));
+			DB.Send(TEXT("mature"),*Json(*Begin),Last+Rest);
 		}
 		return true;
 	}

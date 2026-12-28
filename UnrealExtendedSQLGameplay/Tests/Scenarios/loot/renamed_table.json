@@ -1,0 +1,16 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"egg","actions":[{"do":"rule_change","key":"egg","amount":1}],"chance":1e-07,"help_after":3}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"cart","entries":[{"id":"box","chance":1,"table":"chest"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","seed":42,"table":"chest"},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"b","seed":42,"table":"chest"},"expect":"ok"},
+  {"plan":{"do":"rule_schedule","job":"gift","due":50,"actions":[{"do":"loot_roll","roll":"gift","table":"chest","seed":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_rename","kind":"table","from":"chest","to":"treasure"},"expect":"*","guest":true},
+  {"plan":{"do":"loot_rename","kind":"table","from":"chest","to":"treasure"},"expect":"ok","out":{"kind":"table","to":"treasure"}},
+  {"plan":{"do":"loot_times","group":"egg","table":"treasure"},"expect":"ok","out":{"misses":2}},
+  {"plan":{"do":"loot_roll","roll":"c","seed":42,"table":"chest"},"expect":"bad_roll"},
+  {"plan":{"do":"loot_roll","roll":"d","seed":42,"table":"cart"},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"egg","table":"treasure"},"expect":"ok","out":{"misses":3}},
+  {"at":50,"plan":{"do":"rule_wake"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"egg","is":1},"expect":"true"},
+  {"at":60,"plan":{"do":"loot_rename","kind":"table","from":"chest","to":"treasure"},"expect":"ok","out":{"count":0}}
+]}

@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"hp": {"amount": 1000}}}, "expect": "ok"},
+    {"plan": {"do": "effect_apply", "owner": "alice", "effect": "bleed", "seconds": 400, "period": 1, "on_tick": [{"attribute": "hp", "amount": -1}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "r", "automatic": true, "actions": [{"do": "effect_apply", "owner": "alice", "effect": "grace", "lifetime": "endless", "while_active": [{"attribute": "hp", "amount": 1}]}]}]}, "expect": "ok"},
+    {"plan": {"do": "quest_define", "quest_id": "next", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "bell"}], "begins_for": "actor", "on_start": [{"do": "effect_apply", "owner": "alice", "effect": "vow", "lifetime": "endless", "while_active": [{"attribute": "hp", "amount": 1}]}]}, "expect": "ok"},
+    {"at": 150000, "plan": {"do": [{"do": "rule_emit", "event": "go"}, {"do": "rule_emit", "event": "bell"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "out": {"more": true}, "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 150000}},
+    {"plan": {"do": "effect_advance", "limit": 64}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "effect_advance", "limit": 64}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "effect_advance", "limit": 64}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "effect_advance", "limit": 64}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}},
+    {"ask": {"ask": "effect_stacks", "owner": "alice", "effect": "grace", "at_least": 1}, "expect": "true"},
+    {"ask": {"ask": "effect_stacks", "owner": "alice", "effect": "vow", "at_least": 1}, "expect": "true"},
+    {"plan": {"do": "quest_status", "quest_id": "next"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1, "owed": 0}}
+  ]
+}

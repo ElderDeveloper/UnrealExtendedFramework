@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "tick", "revision": 0, "definition": {"pulses": 50, "interval": 1000, "auto": true, "root": {"id": "t", "type": "action", "params": {"do": "rule_change", "key": "ticks", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "tick", "activation": "a", "sequence": 1, "held_until": 9000, "input_slot": "main", "input_generation": 1}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "dynamic_start", "action": "tick", "activation": "b"}, "expect": "ok"},
+    {"as": "alarm", "at": 0, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 2000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"revision": 4}},
+    {"at": 3000, "plan": {"do": [{"do": "dynamic_advance", "limit": 16}, {"do": "dynamic_held", "activation": "a", "sequence": 2, "until": 12000, "input_generation": 1}]}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"revision": 6}},
+    {"as": "alarm", "at": 4000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"revision": 7}},
+    {"plan": {"do": "dynamic_define", "action": "burst", "revision": 0, "definition": {"pulses": 6, "interval": 1000, "auto": true, "burst": {"reserve": [{"do": "rule_change", "key": "rounds", "amount": -1}], "release": [{"do": "rule_each", "members": ["$issuer"], "skip_refused": true, "steps": [{"do": "rule_change", "key": "rounds", "amount": 1}]}]}, "costs": [{"do": "rule_change", "key": "fuel", "amount": -1}], "root": {"id": "t", "type": "action", "params": {"do": "rule_change", "key": "shots", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "rounds", "value": 6}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "fuel", "value": 2}, "expect": "ok"},
+    {"at": 20000, "plan": {"do": "dynamic_start", "action": "burst", "activation": "c"}, "expect": "ok"},
+    {"as": "alarm", "at": 20000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 21000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 22000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "dynamic_pending", "action": "burst"}, "expect": "ok", "out": {"activations": {"c": {"due": 23000}}}},
+    {"plan": {"do": "dynamic_define", "action": "saw", "revision": 0, "definition": {"pulses": 4, "interval": 1000, "auto": true, "cues": {"spark": {"on": "signal", "event": "hit", "once": "pulse", "magnitude": "$ordinal"}}, "root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "hits", "amount": 1}, "try": true, "event": "hit"}}}, "expect": "ok"},
+    {"at": 30000, "plan": {"do": "dynamic_start", "action": "saw", "activation": "s"}, "expect": "ok"},
+    {"as": "alarm", "at": 30000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 31000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 32000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 33000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_cue", "is": 1, "filter": {"magnitude": 2}}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_cue", "is": 1, "filter": {"magnitude": 3}}, "expect": "true"}
+  ]
+}

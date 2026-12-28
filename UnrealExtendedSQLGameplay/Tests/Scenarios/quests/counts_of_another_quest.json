@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go", "target": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "half", "done_when": {"ask": "quest_step_count", "run": "a", "quest_step_id": "x", "at_least": 3}}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "go"}, {"do": "rule_emit", "event": "go"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "b"}, "expect": "ok", "out": {"value": "active"}},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "b"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}}
+  ]
+}

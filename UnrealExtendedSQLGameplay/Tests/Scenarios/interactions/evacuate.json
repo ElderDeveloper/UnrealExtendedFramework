@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "table", "state": "ready", "verbs": {"use": {"state": "ready"}}}, {"do": "interaction_register", "object": "floor", "state": "ready", "verbs": {"use": {"state": "ready"}}}, {"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"use": {"state": "ready"}}}, {"do": "interaction_register", "object": "cup", "state": "ready", "verbs": {"use": {"state": "ready"}}}, {"do": "interaction_register", "object": "jar", "state": "ready", "verbs": {"use": {"state": "ready"}}}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "interaction_attach", "object": "box", "generation": 1, "revision": 1, "support": "table", "support_generation": 1, "support_revision": 1, "verified": true, "point": "left", "pose": {"x": 1}}, {"do": "interaction_attach", "object": "cup", "generation": 1, "revision": 1, "support": "table", "support_generation": 1, "support_revision": 1, "verified": true}, {"do": "interaction_attach", "object": "jar", "generation": 1, "revision": 1, "support": "table", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_shift", "object": "table", "generation": 1}, "expect": "ok", "out": {"footing": 2, "children": {"box": 1, "cup": 1, "jar": 1}}},
+    {"plan": {"do": "interaction_offers", "object": "box"}, "expect": "support_unavailable"},
+    {"as": "host", "plan": {"do": "interaction_revalidate", "object": "box", "generation": 1, "footing": 1, "verdict": "valid"}, "expect": "stale_support"},
+    {"as": "host", "plan": {"do": "interaction_revalidate", "object": "box", "generation": 1, "footing": 2, "verdict": "valid"}, "expect": "ok", "out": {"supported": true}},
+    {"as": "host", "plan": {"do": "interaction_revalidate", "object": "cup", "generation": 1, "footing": 2, "verdict": "invalid"}, "expect": "ok", "out": {"supported": false}},
+    {"as": "host", "plan": {"do": "interaction_revalidate", "object": "jar", "generation": 1, "footing": 2, "verdict": "unknown"}, "expect": "ok", "out": {"supported": false}},
+    {"plan": {"do": "interaction_offers", "object": "box"}, "expect": "ok", "out": {"tap": {"verb": "use"}}},
+    {"as": "host", "plan": {"do": "interaction_evacuate", "object": "table", "generation": 1, "actions": []}, "expect": "not_retiring"},
+    {"plan": {"do": "interaction_retire", "object": "table", "generation": 1, "revision": 1}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 2}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_evacuate", "object": "table", "generation": 1, "actions": [{"do": "rule_change", "key": "room", "amount": -1, "owner": "alice"}, {"do": "interaction_attach", "object": "@use.object", "generation": "@use.generation", "revision": "@use.revision", "support": "floor", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok", "out": {"moved": ["box", "cup"], "left": 1, "stranded": {"jar": "insufficient"}}},
+    {"plan": {"do": "interaction_retire", "object": "table", "generation": 1, "revision": 2, "custody_resolved": true}, "expect": "dependents_remain"},
+    {"at": 100, "as": "host", "plan": {"do": "interaction_evacuate", "object": "table", "generation": 1, "actions": [{"do": "rule_change", "key": "room", "amount": -1, "owner": "alice"}, {"do": "interaction_attach", "object": "@use.object", "generation": "@use.generation", "revision": "@use.revision", "support": "floor", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok", "out": {"moved": [], "left": 1}},
+    {"plan": {"do": "rule_fact", "key": "room", "value": 1}, "expect": "ok"},
+    {"at": 2000, "as": "host", "plan": {"do": "interaction_evacuate", "object": "table", "generation": 1, "actions": [{"do": "rule_change", "key": "room", "amount": -1, "owner": "alice"}, {"do": "interaction_attach", "object": "@use.object", "generation": "@use.generation", "revision": "@use.revision", "support": "floor", "support_generation": 1, "support_revision": 1, "verified": true}]}, "expect": "ok", "out": {"moved": ["jar"], "left": 0}},
+    {"plan": {"do": "interaction_retire", "object": "table", "generation": 1, "revision": 2, "custody_resolved": true}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "jar"}, "expect": "ok", "out": {"tap": {"verb": "use"}}}
+  ]
+}

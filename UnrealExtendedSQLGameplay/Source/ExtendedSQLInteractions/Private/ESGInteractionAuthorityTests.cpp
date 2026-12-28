@@ -116,9 +116,10 @@ bool FESGInteractionsGuestViewsSQL::RunTest(const FString& Parameters)
 	if (!T.Reopen()) return false;
 	Step(TEXT("step_7"), TEXT("{\"do\":\"interaction_read\",\"object\":\"desk\"}"), 0, TEXT("unknown_object"), TEXT("alice"));
 	Step(TEXT("step_8"), TEXT("{\"do\":\"interaction_outcome\",\"attempt\":\"first\"}"), 0, TEXT("unknown_attempt"), TEXT("alice"));
-	Step(TEXT("step_9"), TEXT("{\"do\":\"interaction_commit\",\"attempt\":\"first\",\"fence\":1,\"verified\":true,\"part\":\"handle\",\"slot\":\"main\",\"quote\":\"private_cost\"}"), 0, TEXT("stale_offer"), TEXT("alice"));
+	// The use ended together with the right to it.
+	Step(TEXT("step_9"), TEXT("{\"do\":\"interaction_commit\",\"attempt\":\"first\",\"fence\":1,\"verified\":true,\"part\":\"handle\",\"slot\":\"main\",\"quote\":\"private_cost\"}"), 0, TEXT("stale_claim"), TEXT("alice"));
 	Step(TEXT("step_10"), TEXT("{\"do\":\"interaction_access\",\"object\":\"desk\",\"viewer\":\"alice\",\"generation\":1,\"revision\":1,\"access_revision\":2,\"role\":\"editor\"}"));
-	Step(TEXT("step_11"), TEXT("{\"do\":\"interaction_cancel\",\"attempt\":\"first\",\"fence\":1}"));
+	Step(TEXT("step_11"), TEXT("{\"do\":\"interaction_cancel\",\"attempt\":\"first\",\"fence\":1}"), 0, TEXT("stale_claim"));
 	Input->SetStringField(TEXT("attempt"),TEXT("edit"));
 	Step(TEXT("stale"),*Json(*Input),0,TEXT("stale_offer"));
 	Step(TEXT("step_12"), TEXT("{\"do\":\"interaction_offers\",\"object\":\"desk\",\"part\":\"handle\",\"slot\":\"main\"}"));
@@ -140,7 +141,7 @@ bool FESGInteractionsGuestViewsSQL::RunTest(const FString& Parameters)
 	Step(TEXT("step_19"), TEXT("{\"do\":\"interaction_access\",\"object\":\"desk\",\"viewer\":\"alice\",\"generation\":1,\"revision\":2,\"access_revision\":3}"), 12, TEXT(""), TEXT("alice"));
 	Step(TEXT("step_20"), TEXT("{\"do\":\"interaction_session\",\"attempt\":\"edit\",\"fence\":3,\"sequence\":2,\"action\":\"save\",\"verified\":true,\"part\":\"handle\",\"slot\":\"main\",\"quote\":\"private_cost\"}"), 13, TEXT("stale_session"), TEXT("alice"));
 	Step(TEXT("step_21"), TEXT("{\"do\":\"interaction_outcome\",\"attempt\":\"edit\"}"), 13, TEXT("unknown_attempt"), TEXT("alice"));
-	Step(TEXT("step_22"), TEXT("{\"do\":\"interaction_session\",\"attempt\":\"edit\",\"fence\":3,\"close\":true}"), 13, TEXT(""), TEXT("alice"));
+	Step(TEXT("step_22"), TEXT("{\"do\":\"interaction_session\",\"attempt\":\"edit\",\"fence\":3,\"close\":true}"), 13, TEXT("stale_session"), TEXT("alice"));
 	Step(TEXT("step_23"), TEXT("{\"do\":\"interaction_rebind\",\"object\":\"desk\",\"generation\":1,\"binding\":1,\"revision\":2}"), 14, TEXT(""), TEXT("alice"));
 	Step(TEXT("step_24"), TEXT("{\"do\":\"interaction_read\",\"object\":\"desk\"}"), 14, TEXT(""), TEXT("bob"));
 	TestTrue(TEXT("Replacement has no stale cue"),Int(*Out,TEXT("binding"))==2 && !Out->HasField(TEXT("cue")));

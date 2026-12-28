@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 5}}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "fit", "quest_id": "fit", "steps": [{"quest_step_id": "fit", "measure": {"ask": "attribute_amount", "owner": "alice", "attribute": "strength"}, "target": 8}]}, "expect": "ok"},
+    {"plan": {"do": "attribute_add", "owner": "goblin", "attributes": {"strength": {"amount": 5}}}, "expect": "ok"},
+    {"plan": {"do": "attribute_modify", "owner": "goblin", "source": "ring", "parts": [{"key": "a", "attribute": "strength", "op": "add", "amount": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}},
+    {"plan": {"do": "attribute_add", "owner": "pet", "links": {"master": "alice"}, "attributes": {"power": {"formula": {"of": "master", "attribute": "strength", "times": 2}}}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "pet", "quest_id": "pet", "steps": [{"quest_step_id": "p", "measure": {"ask": "attribute_amount", "owner": "pet", "attribute": "power"}, "target": 20}]}, "expect": "ok"},
+    {"plan": {"do": "attribute_modify", "owner": "alice", "source": "ring", "parts": [{"key": "a", "attribute": "strength", "op": "add", "amount": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "pet"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "run": "fit"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

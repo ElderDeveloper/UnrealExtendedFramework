@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"collections":{"birds":{"entries":["crow","heron","owl"],"sets":{"night":{"entries":["owl","crow"],"actions":[{"do":"rule_change","key":"lamps","amount":1}]}}}}},"expect":"ok"},
+  {"plan":{"do":[{"do":"progression_discover","track":"t","revision":0,"collection":"birds","entry":"crow","occurrence":"a"},{"do":"progression_discover","track":"t","revision":1,"collection":"birds","entry":"owl","occurrence":"b"}]},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":2,"collection":"birds","set":"night"},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"lamps","is":1},"expect":"true"},
+  {"plan":{"do":"progression_discover","track":"t","revision":3,"collection":"birds","entry":"crow","occurrence":"c0"},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":4,"collection":"birds","set":"night"},"expect":"no_claim"},
+  {"plan":{"do":"progression_discover","track":"t","revision":4,"collection":"birds","entry":"crow","occurrence":"c1"},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":5,"collection":"birds","set":"night"},"expect":"no_claim"},
+  {"plan":{"do":"progression_discover","track":"t","revision":5,"collection":"birds","entry":"crow","occurrence":"c2"},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":6,"collection":"birds","set":"night"},"expect":"no_claim"},
+  {"plan":{"do":"progression_discover","track":"t","revision":6,"collection":"birds","entry":"crow","occurrence":"c3"},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":7,"collection":"birds","set":"night"},"expect":"no_claim"},
+  {"ask":{"ask":"rule_read","key":"lamps","is":1},"expect":"true"}
+]}

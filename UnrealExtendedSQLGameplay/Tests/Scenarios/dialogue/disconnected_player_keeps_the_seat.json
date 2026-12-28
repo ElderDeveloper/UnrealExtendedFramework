@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "vote", "timeout": 1000, "late": "late", "options": ["x", "y", "z"]}, "x": {"type": "option", "button": "bx", "next": "ex"}, "y": {"type": "option", "button": "by", "next": "ey"}, "z": {"type": "option", "button": "bz", "next": "ez"}, "ex": {"type": "end", "outcome": "x"}, "ey": {"type": "end", "outcome": "y"}, "ez": {"type": "end", "outcome": "z"}, "late": {"type": "end", "outcome": "late"}}, "members": [{"player": "bo", "membership": "b"}], "leaving": {"disconnected": "wait", "distance": "suspend", "quit": "refuse", "arrest": "end"}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "x"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_leave", "session": "s", "membership": "b", "cause": "disconnected"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_list"}, "expect": "ok", "out": {"talks": {"s": {"members": {"bo": {"away": true}}}}}},
+    {"as": "bo", "plan": {"do": "dialogue_talks"}, "expect": "ok", "out": {"talks": {"s": {"membership": "b", "away": true, "leads": false}}}},
+    {"as": "bo", "plan": {"do": "dialogue_join", "session": "s", "membership": "b"}, "expect": "ok", "out": {"phase": "waiting", "options": [{"edge": "x"}, {"edge": "y"}, {"edge": "z"}]}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a", "cause": "quit"}, "expect": "leave_refused"},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a", "cause": "distance"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "suspended", "reason": "away"}},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 2, "edge": "x"}, "expect": "dialogue_suspended"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "q", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"phase": "waiting"}},
+    {"plan": {"do": "dialogue_join", "session": "s", "membership": "a"}, "expect": "already_speaking"},
+    {"plan": {"do": "dialogue_continue", "session": "t", "membership": "q", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_join", "session": "s", "membership": "a"}, "expect": "ok", "out": {"phase": "waiting", "leads": true}},
+    {"plan": {"do": "dialogue_leave", "session": "s", "membership": "a", "cause": "arrest"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "arrest"}}
+  ]
+}

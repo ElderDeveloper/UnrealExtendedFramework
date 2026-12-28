@@ -1,219 +1,431 @@
 # Simulation
 
-Enable `simulation`. This host-authored plan demonstrates a prefix withdrawal while later production stays pending. Use distinct request IDs for subsequent writes and keep the same operation ID for a retry.
+Enable `simulation`. It runs people, vehicles, machines and whole towns as records: who does what until when, who may use a place, who takes part in a scene, what a machine has made and what happened while nobody watched. It needs Rules and nothing else. No actor has to exist, and a player who arrives later sees the same world.
+
+All examples are plans of the host. IDs are lower case, times are world milliseconds. Every operation is also a typed Blueprint node and a C++ struct, see [Typed steps](TypedSteps.md).
+
+## Let it run by itself
+
+Watch the scope with the [scope alarm](HostWork.md). It sleeps until something is due, settles it and goes to sleep again:
+
+```json
+{"do":"simulation_tick","limit":32}
+```
+
+One call takes the earliest pieces of work, at most `limit`, in the order of their own times: places that were closed, leases and offers that ran out, scene deadlines, tickets that can be served, needs, jobs, arrivals, happenings, scene steps, decisions of people. Each piece is settled at the time when it was due, not when the call came. So 15 and 120 updates a second give the same world, the same events and the same draws. The answer has `count`, `more`, the next due time in `value` and the age of the oldest work in `overdue`.
+
+A piece of work that is refused concerns only itself. It is undone, its record keeps the reason in `stalled`, and it is tried again after 1, 2, 4 seconds and so on. After eight times it is `held` for you. The event `simulation_stalled` reports each step.
+
+Sometimes a step cannot run yet because another feature has due work of its own, for example hundreds of effects that end at the same moment. That is no refusal. The page ends in front of this piece, and the answer says `more`. The alarm settles the other feature first and comes back. A host that calls by hand runs `effect_advance` in between. If the way stays blocked, everybody else goes on, and this piece asks again after pauses that grow up to a minute. `stalled` then says `alarm_first`, and no try is counted.
+
+```json
+{"do":"simulation_pending","kind":"ticket","limit":32}
+{"do":"simulation_resolve","kind":"scene","id":"departure_12","action":"drop"}
+```
+
+* `simulation_pending` counts all open records and lists everything that is stalled. With `kind` it also lists the records of that kind, page by page with `after`. A host that was restarted finds its open work this way.
+* `simulation_resolve` tries a stalled record again at once (`retry`) or ends it without its steps (`drop`). Kinds are `agent`, `ticket`, `place`, `job`, `scene`, `production`, `happening`, `interval` and `steps`. A place or a tray in good order is not dropped but removed with its own operation.
+* Chance belongs to the thing: a job, a ticket, a day, a choice. Being refused and tried again draws nothing new, and things that are settled in one call have different luck.
+* Steps that follow from something that already happened, such as the fallback of an expired ticket, cannot undo it. If they are refused, they stay owed under the kind `steps`.
+* `{"do":"simulation_settings","overload":5000}` protects a world that cannot keep up. While work is more than 5 seconds late, no new schedule, census worker or happening starts. The ones that are here go on.
+
+An update costs what is due, not how many people stand around. On the development machine 32 residents with ten decisions a second took about 0.3 ms per update. With 300 residents, a thousand people in front of a closed gate and 300 open offers it was about 1 ms, and up to 10 ms while the gate let hundreds in at the same tick. A smaller `limit` spreads such a crowd over more updates.
+
+Records that have ended leave the live rows at once. `simulation_read` still knows the newest 512 of them, and their IDs are not free yet. Removed places count for themselves, 512 of them stay as well. A repeated operation of a tray and a repeated interval get their first answer. Everything else that is over refuses, for example with `stale_lease` or `stale_offer`. Only a place that was given back may be given back again. `rule_prune` removes ended records earlier by date. An ended job that an open offer still needs stays.
+
+## People
 
 ```json
 {"do":[
-  {"do":"simulation_production","resource":"tray","generation":1,"action":"open","unit":"parts","balance":10},
-  {"do":"simulation_production","resource":"tray","generation":1,"action":"append","operation":"first","amount":3},
-  {"do":"simulation_production","resource":"tray","generation":1,"action":"append","operation":"tail","amount":2},
-  {"do":"simulation_production","resource":"tray","generation":1,"action":"withdraw","operation":"take","applied":0,"through":1,"recipient":"worker","amount":4,"space":true}
+  {"do":"simulation_register","agent":"ann","role":"porter","skill":4,"home":"station","seed":17},
+  {"do":"simulation_schedule","agent":"ann","duration":60000,
+   "shifts":[{"duty":"serve","post":"desk","from":28800000,"until":61200000,"every":86400000,"priority":2}],
+   "step_ids":["chores","break"],
+   "routine":[{"sweep":{"weight":2},"restock":{"weight":3}},{"lunch":{"chance":500000}}]}
 ]}
 ```
 
-The worker has 4 units. The tray stores 9 through sequence 1, with 2 more pending. Inspect the resource using action inspect. A flush folds through a named cutoff. Close with the expected applied sequence to freeze admission and drain all accepted changes. Pickup requires the new applied sequence, recipient and confirmed space. A full destination leaves 11 units under the same closed generation. Successful pickup permits a new generation. Credits live in the simulation's per-recipient unit ledger. Integrating external inventory requires a corresponding checked adapter.
+An agent has a `generation`, which a new person of the same name must raise, and a `token`, which changes with every decision. Name them in a command to refuse it when the agent has moved on. Without a `seed` the draws of an agent cannot be foreseen. `simulation_agent` changes `role`, `skill`, `home`, `hired`, `order` or `position`. With `"retire":true` the person leaves and gives everything back: post, places, job and role in a scene.
 
-An optional `owner` on open binds debits, holds, closing and generation replacement to that issuer. A trusted producer can append. The inspection response reports `balance` through the applied cursor, `pending` units after it, `display` for their sum, unexpired `held` units and immediately `available` committed units. Include the last `revision` on a write to reject stale proposals.
+### How a decision is made
+
+Whenever an agent is due, it looks at its sources in order. The first one with a possible choice decides.
+
+| Source | Choice |
+| --- | --- |
+| `shift` | The running shift with the highest `priority`, the lowest duty ID at a tie. |
+| `duty` | The assigned `duty` of the schedule. |
+| `jobs` | The best open offer on the job board. Only if `order` names it. |
+| `routine` | The next step whose weighted draw and `chance` (in millionths) succeed. |
+
+`"order":["shift","jobs","routine"]` on the schedule or the agent changes it. A choice is out when its `post` is taken, its hours are over, its `when` does not hold or nobody can answer it. If nothing is left, the agent is `waiting` until the next decision. The end or beginning of a shift always ends a decision. A shift with `every` returns in the same rhythm, here at the same hours of each day.
 
 ```json
-{"do":"simulation_production","resource":"tray","generation":1,"action":"hold",
- "operation":"morning_order","amount":4,"recipient":"worker","ttl":2500}
+{"do":"simulation_explain","agent":"ann"}
 ```
 
-Use the hold operation ID as `hold` on an exact withdrawal for the named recipient, or release it with a new `operation` and action `release`. One stream admits up to 128 concurrent holds. Holds draw only on committed balance. Expiry wins at equality. Unrelated withdrawals must leave enough for every live hold, and closing waits for them to settle. An operation retry must match both issuer and canonical intent. The domain receipt survives pruning of the transport receipt in the current generation. A stale generation cannot spend a replacement's stock.
+tells the source, the choice, its score or draw, and the strongest alternative with the reason why it lost: `post_taken`, `closed`, `blocked`, `unknown`, `not_drawn`, `lower_priority` and so on.
 
-## People and tasks
+* A decision lasts as long as the choice says with `duration`, then its activity, then the schedule.
+* `simulation_assign_duty` gives one direct order: `{"do":"simulation_assign_duty","agent":"ann","duty":"greet","duration":5000}`. It looks only at the choices that it brings, not at the `order` of the agent. It ends the schedule, unless you add `"keep_schedule":true`. Without a schedule the agent is `idle` when the order is over. `"interrupt":true` ends a duty before its time.
+* A post belongs to one agent until the duty ends, not until the next one begins.
+* `"missed":"latest"` on a schedule skips the hours that nobody watched and makes only the last decision, after everybody else has lived through them. `replay`, the default, makes all of them.
+* An agent decides once at a tick. Whoever goes on waiting is not reported again.
+* `"until"` ends the schedule. The agent is `idle` after it.
+* Weights are drawn over the sorted IDs. The draw depends on scope, agent, generation, seed, number of the decision and step ID, on nothing else. Name your steps with `step_ids`, then a step keeps its draws when you move it.
 
-* `simulation_register` stores agent, generation and seed. `simulation_assign_duty` takes agent, generation, wake token, duration and a duty or routine. A routine is an array of steps. Each step maps stable duty IDs to weight, eligible, from, until and chance per million. Selection uses sorted IDs and a separate chance draw. A pass with no eligible winner yields until a later tick. A named post is exclusive. Send a verified interrupt for early reassignment.
-* `simulation_resource` defines generation and capacity. `simulation_ticket` takes a unique ticket ID, holder, costs and generations keyed by resource, wait limit, lease ttl and priority. `simulation_advance` expires old holds before granting queued requests. Use an optional eligible map for current host checks. Priority ages by one per second up to 100, then enqueue sequence wins. A ticket skipped three times blocks later conflicting admissions. Zero capacity or a new generation invalidates the complete paired lease.
-* `simulation_lease` supports arrive, renew and release with ticket, holder and fence. Supply verified route and destination evidence for arrival and renewal. Expiry wins at equality. `simulation_read` inspects one ticket, agent, resource, scene or interval.
-* `simulation_scene` takes a scene ID, deadline, optional quorum and roles. Each role maps candidate IDs to eligibility booleans. A bounded search resolves the whole cast before optional reserve actions. `simulation_signal` takes scene, generation, role and member. A replacement with eligible advances the wait generation and preserves other roles' accepted signals. Timeout or cancel closes the wait once. Add checked actions to settle the outcome.
-* The original single-span form of `simulation_interval` takes an interval ID and contiguous from/to boundaries in world milliseconds, starting at zero. Integer rate and denominator carry remainders across chunks. Supply the rate and money fields with each span. This form reports each span separately. Use the timeline form below when an interval spans multiple consequences or needs a single final settlement.
+### Whom a condition is about
 
-## Reconcile and upgrade workers
+A description serves many people. So conditions and steps can name whoever they are about:
+
+```json
+{"do":"simulation_define","kind":"shift","id":"nap","spec":{"duty":"sleep","priority":5,
+ "when":{"ask":"simulation_need_value","agent":"@agent","need":"tired","at_least":60}}}
+```
+
+| In | Names |
+| --- | --- |
+| `when` of a shift, a routine or a `pool` | `@agent` |
+| `ready_when`, `actions` and `compensate` of an offer | `@agent`, `@job` |
+| `grant_when` and `fallback` of a ticket, `claim` and `unclaim` of a place | `@ticket`, `@holder`, `@resource` |
+| `arrive_when`, `actions` and `fallback` of a journey with `auto` | `@agent`, `@ticket` |
+| `when` of a described role | `@person`, `@role`, `@scene` |
+| Conditions and steps of a scene | Every role, for example `@driver`, and `@scene` |
+| `start_when` of a happening and `when` of its scenes | `@happening`, `@key` |
+| `actions` of a tray or an account | `@recipient`, `@unit`, `@amount`, for a tray also `@resource` |
+
+If `bind` of the same plan has a name of its own with that word, write `@sim.agent`. It means the same.
+
+Steps and conditions belong to whoever brought them. A step without `owner` acts on the issuer of the offer, ticket, journey, scene or happening, also when the alarm runs it much later or the answer of a guest sets it off. Write `"owner":"@agent"` to pay the worker. The steps of a tray or an account act on the recipient.
+
+### Wake somebody when something changes
+
+```json
+{"do":"simulation_schedule","agent":"guard","duration":60000,"duty":"watch",
+ "shifts":[{"duty":"alarm","priority":9,"when":{"ask":"rule_read","key":"fire","is":1}}],
+ "wake_on":[{"event":"fact_changed","filter":{"key":"fire"},"interrupt":true}]}
+```
+
+Any event can wake an agent: a fact, a finished job (`simulation_job_resolved`), a changed place (`simulation_place_changed`), a new offer (`simulation_job_offered`), the activity of somebody else. A waiting agent decides at once, a busy one at its own time unless the entry says `interrupt`. Several events before a decision are one wake, and `simulation_explain` lists them as `causes`. The [event triggers](Triggers.md) of Rules do the listening, up to 32 for one schedule. `simulation_wake` does the same by hand.
+
+### Needs
+
+```json
+{"do":"simulation_need","agent":"ann","need":"tired","value":0,"max":100,"rate":1,"per":60000,"high":90,"low":10,"interrupt":true}
+```
+
+The need grows by 1 a minute. Nothing is written until it reaches `high` or `low`: then `simulation_need_reached` is reported and the agent decides again. An activity can give its own rate, see [definitions](#describe-once-use-often). The value is exact at every time, however often somebody asks `simulation_need_value`. `add` changes it, `visible` shows it to members of the audience.
+
+### One person, one thing
+
+An agent is in one scene, one job, on one journey or at one post at a time. The schedule sleeps meanwhile and goes on when the agent is free. A command that would break this is refused with `agent_committed`, and casting passes over busy people. A scene in another `lane`, such as `"lane":"voice"` for a talk over the radio, or with `"overlap":true` can run beside the work. It leaves duty, post, job and body of its people alone.
+
+An agent that is only `waiting` counts as free for a job, a journey or a scene.
+
+### Fill a role
+
+```json
+{"do":"simulation_census","role":"porter","target":3,
+ "pool":{"pilot":{},"visitor":{"skill":4,"preference":2,"when":{"ask":"rule_read","key":"gate","is":1}}}}
+```
+
+People who are here count first, hired ones once. Missing places are filled by `preference`, then by ID, at most 64 in one call. Whoever was looked at and not taken appears in `rejected` with a reason. If `more` is true, call again with `"after"` and the ID in `next`.
+
+When the target falls, people without any commitment leave in reverse ID order. Somebody who follows a schedule finishes the present activity first. `leaving` counts them, and they no longer belong to `count`. If the target rises again before that, they stay. Hired people, and everybody with a job, a place, a scene or a direct order, are `pinned`.
+
+`{"do":"simulation_leave","member":"ada"}` is for a player who leaves the world: places, groups and roles are free again. The own trays and accounts stay. After a restart of the host the places of all players are still theirs. Call it for whoever does not come back.
+
+## Jobs
 
 ```json
 {"do":[
-  {"do":"simulation_register","agent":"pilot","generation":1,"role":"porter","hired":true,
-   "profile":"freight","version":1,"home":"station","skill":7},
-  {"do":"simulation_census","role":"porter","target":2,
-   "pool":{"pilot":{},"visitor":{"generation":1,"skill":4,"eligible":true}}}
+  {"do":"simulation_offer","job":"crates","duty":"load","role":"porter","skill":3,"duration":90000,"priority":2,"units":3,"within":3600000,
+   "ready_when":{"ask":"rule_read","key":"ship_in_port","is":1},
+   "actions":[{"do":"rule_change","owner":"@agent","key":"wages","amount":5}],
+   "compensate":[{"do":"rule_change","key":"reputation","amount":-1,"min":-100}]},
+  {"do":"simulation_assign_job","agent":"ann","offers":{"crates":{"revision":1,"reachable":true,"cost":12}}}
 ]}
 ```
 
-Each active identity counts once. The census fills eligible vacancies in stable ID order. It accepts up to 512 candidates and adds up to 64 workers per call. A candidate can have a Rules `when` condition. Existing agents take precedence over candidates. A lower target retires uncommitted agents in reverse ID order. Hires, assigned or paused workers, active scenes, queued wakes and approaching or occupied holders remain pinned. Read `count`, `pinned`, `added`, `removed`, `shortfall` and `more` from the response. Re-registering a retired ID requires a larger generation. Its old visibility grant cannot expose the replacement.
+The best offer wins: `priority` times a million minus the `cost` of the way. Role, skill, deadline, needed jobs, post and `ready_when` have to fit. The answer names the job, the score and the strongest rejected offer. An offer that has gone meanwhile concerns only itself. If no offer is left, the call is refused with the reason of the best one, such as `stale_offer` or `dependency`. Somebody with a schedule can take a job too, as soon as the present activity is over.
 
-```json
-{"do":"simulation_upgrade","agent":"pilot","generation":1,"token":3,
- "version":1,"to_version":2,"rename":{"move_old":"carry","rest_old":"rest"},
- "available":["carry","rest"]}
-```
+* With `units` several people can take the offer. Each gets a job of its own, `crates_1` and so on, or the next number if another job has that name. The offer is `completed` when all of them are. If the deadline comes before that, it is `expired`, and `compensate` runs once for the openings that nobody took. A part that fails runs its own.
+* `ready_when` decides who may begin. A job that has begun is finished, whatever changes meanwhile.
+* `simulation_work` ends a job: `complete` with `"verified":true` once the time is over, `cancel`, or `abandon` to put the rest back on the board. `pause` and `resume` need `interruptible`. A more urgent job may interrupt a running one with `"safe":true`.
+* With `"auto":true` a job completes by itself when its time is over.
+* The work counts from its due time, not from the call that reports it. A job that you assign in the same update as the end of the one before begins at that end. So a slow frame costs nobody working time.
+* An offer that nobody took ends at its deadline as `expired`. A cancelled or expired job runs `compensate` once. What needed it through `requires` ends too, unless it says `"on_blocked":"wait"` or `"ignore"`.
+* In `ready_when`, `actions` and `compensate` the texts `@agent` and `@job` stand for the worker and the job. If nobody ever took the job, steps with `@agent` are left out.
 
-Supply the complete allowed duty set. An upgrade rewrites current work, scheduled duty, shifts and routine alternatives together. Missing steps or merged alternatives reject the entire transition. Handles for active routes and jobs must be settled before this profile change. The new wake token advances while the original due tick, ordinal and stable step IDs survive. Validate a release on a private generation before allowing it on a live host.
-
-## Offer and interrupt a job
+## Places and queues
 
 ```json
 {"do":[
-  {"do":"simulation_offer","job":"crate","duty":"load","role":"porter","skill":4,
-   "priority":2,"duration":100,"deadline":150,"interruptible":true,
-   "actions":[{"do":"rule_change","key":"wages","amount":5}]},
-  {"do":"simulation_assign_job","agent":"pilot","generation":1,"token":1,
-   "offers":{"crate":{"revision":1,"reachable":true,"cost":12}}}
+  {"do":"simulation_resource","resource":"platform_a","capacity":1},
+  {"do":"simulation_ticket","ticket":"train_12","holder":"train","costs":{"platform_a":1},"wait":600000,"ttl":300000,"priority":5,
+   "fallback":[{"do":"rule_emit","event":"train_waits_outside"}]}
 ]}
 ```
 
-Each offer represents one exclusive assignment. Supply optional `requires` IDs of earlier jobs and a Rules `when` condition. The host supplies at most 128 candidate offers with expected revisions, reachability and path cost. A candidate must fit its role, minimum skill, deadline, dependencies and Rules guard. Score is priority times one million minus path cost from 0 to 999999. Equal scores use the lowest ID. A successful decision records the strongest rejected alternative and reason. The trusted host can inspect the decision with `simulation_read` by agent or inspect the assignment by job.
+Players and agents stand in the same line. The queue serves itself when room becomes free. With `"admission":"host"` it waits for you to call `simulation_advance`, where `"eligible":{"train_12":false}` passes over a ticket this time.
+
+* Priority grows by one for each second of waiting, up to 100. Then the older ticket wins. A large request can be overtaken three times. After that smaller ones wait for it, as long as it would fit into the place at all. It keeps the room in all of its places, and the ones behind it are served from the tick at which it has its own, however late somebody looks.
+* A granted ticket has a `fence` and holds its place until `until`. `simulation_lease` then takes `arrive`, `renew` or `release` with ticket, holder and fence. At the last tick the end of the lease wins.
+* All places of a ticket are granted together or not at all, with everybody in `members`. While one of them is busy, the ticket keeps its rank and lets others pass. The holder walks there for the group.
+* `grant_when` is asked at the front of the line. A ticket that does not pass keeps its rank and is tried again.
+* `fallback` runs once when a ticket ends and nobody has entered the place with it. If a guest brought the ticket, its steps keep the rights of a guest. A step that only the host may run is refused with `host_only` right away.
+* `generations` of the places makes sure that a ticket is meant for this platform and not for one that replaced it.
+
+### Close, shrink or replace a place
 
 ```json
-{"do":"simulation_work","agent":"pilot","generation":1,"token":2,
- "job":"crate","revision":2,"action":"complete","verified":true}
+{"do":"simulation_resource","resource":"platform_a","capacity":0,"redirect":"platform_b"}
 ```
 
-Use the returned token and job revision. Completion rechecks the guard and due time and commits payment under the original issuer. A higher priority assignment can preempt one interruptible job at a verified safe point with `safe:true`. Explicit `pause` has the same check. The previous job keeps its remaining work. After the urgent job, `resume` needs fresh `verified` evidence and rechecks requirements. A `cancel` transition runs any `compensate` actions once. Cancel affected downstream offers explicitly if their dependency fails. The host submits the offers and safe-point evidence.
+The new numbers count at once, so no old handle works any more. Telling everybody may take several pages. Until then the answer says `more`, and the place serves nobody.
 
-## Scheduling after a stall
+* Whoever waits keeps waiting and is served when the place opens again. With `redirect` they move to another place and keep their rank there. A new lease begins when it is granted, with its full time.
+* Holders lose their place, the newest reservations first. `"holders":"drain"` lets them finish, but not renew. `"requeue"` puts them back into the line at their old rank.
+* A new `generation` replaces the place. Tickets for the old one end.
+* `"remove":true` takes the place away for good. Everybody loses it or moves with `redirect`, then its record leaves. A later place of this name counts its generations on.
+* `"geometry":"unknown"` says that nobody has seen the place, for example because its level is not loaded. Nobody is let in until you say `"known"`. Whoever is inside stays until the lease ends.
 
-Register the agent, then use the returned token to schedule its work. The host can inspect `simulation_next_duty` for the next due tick and arrange a Rules wake. No actor is required.
+### Share a place with another system
+
+One system owns the capacity. If Simulation does, `claim` steps run in the same commit as a grant and `unclaim` steps when it ends, for example to take the seat of World Interactions. If they are refused, the ticket is not granted. If somebody else does, name a [provider](#native-providers) in `capacity_by`. It says how many units are left. With `"confirm":true` a holder may only arrive after the other side has confirmed the hold: `{"do":"simulation_lease","ticket":"seat","holder":"dan","fence":7,"action":"confirm","claim":"house_7"}`.
+
+## Journeys
+
+```json
+{"do":"simulation_travel","agent":"train","ticket":"train_12","route_revision":1,"duration":60000,
+ "origin":{"x":0,"y":0,"z":0},"goal":{"x":600,"y":0,"z":0},"complete":true,"verified":true,"auto":true,
+ "arrive_when":{"ask":"rule_read","key":"signal_green","is":1},
+ "actions":[{"do":"rule_change","key":"arrivals","amount":1}]}
+```
+
+The traveller holds a granted ticket for the goal. The position follows from the time, with or without a body. Report a changed path with a higher `route_revision`, or change the ticket: the journey goes on from the present point.
+
+* With `auto` the arrival settles itself. It enters the place only if the gate is open, the place is the same and the lease still holds. Otherwise the traveller waits at the goal and `fallback` runs.
+* Without `auto` call `simulation_arrive` with fresh evidence and the `generations` of the places.
+* `"partial":true` accepts a path that does not reach the goal. Its end is no arrival.
+* A closed place or an ended lease stops the traveller where it is.
+* Whoever sets out for another place leaves the last one. Its lease ends.
+
+Coordinates are whole numbers up to ten million in both directions. The host checks the path.
+
+## Scenes
+
+```json
+{"do":"simulation_scene","scene":"departure_12","within":60000,
+ "roles":{"driver":{"ada":true,"zoe":true},"dispatcher":{"eve":true}},
+ "on_done":[{"do":"rule_change","key":"departures","amount":1}]}
+```
+
+Everybody gets one role, or nobody is taken. A cast is found whenever there is one, up to 16 roles with 64 candidates each. Refusals say `no_cast`, `too_many_candidates` or `invalid_candidate`. `cast` describes people instead of naming them: `"cast":{"driver":{"role":"freight","skill":3}}`. A described role may have a `when` about `@person`. It is asked only about whoever would get the role, at most 32 times for one cast.
+
+Without a program a scene is one question. Each role answers with `simulation_signal`, and `quorum` answers are enough. `"interrupt":true` takes a role out, `replacement` with `"eligible":true` puts somebody else in. `"resume":true` with `"eligible":true` brings it back. The other answers stay valid. The scene ends once: `answered`, `timeout` at its deadline or `cancelled`. `on_done`, `on_timeout` and `on_cancel` run once with it. In them `@driver` stands for the person in that role.
+
+Places that you reserve in `reserve` belong to the scene. If one is lost, the scene is cancelled. `on_lost` can also be `ignore` or `interrupt`.
+
+### Programs
+
+```json
+{"do":"simulation_scene","scene":"five_past","within":300000,"roles":{"driver":{"ada":true},"dispatcher":{"eve":true}},"program":[
+  {"step":"cue","cue":"bell","for":2000},
+  {"step":"parallel","branches":[
+    [{"step":"travel","role":"driver","origin":{"x":0,"y":0,"z":0},"goal":{"x":100,"y":0,"z":0},"duration":20000,"costs":{"cab":1},"wait":60000,"ttl":90000}],
+    [{"step":"line","role":"dispatcher","line":"all_aboard","for":3000},
+     {"step":"signal","wait":"ready","roles":["dispatcher"],"within":30000,"late":[{"step":"cue","cue":"hurry"}]}]]},
+  {"step":"choose","when":{"ask":"rule_read","key":"freight","is":1},
+   "then":[{"step":"work","role":"driver","duty":"load","for":15000}],"else":[{"step":"wait","for":2000}]}]}
+```
+
+| Step | What it does |
+| --- | --- |
+| `cue`, `line` | Reports `simulation_scene_cue` and waits for `for`. With a `when` that does not hold it is left out. |
+| `wait` | Waits. |
+| `act` | Runs `actions`. |
+| `work` | Gives a member a duty for a time, at a `post` if named. |
+| `travel` | Takes a ticket for `costs` and walks to `goal`. The member is an agent. It begins at `origin` or, without one, at its stored position. |
+| `signal` | Waits for the answers of `roles`, or for `quorum` of them. Questions of two branches need different names. |
+| `parallel` | Runs all `branches`. Goes on when all are done, or `need` of them. |
+| `choose` | Goes on with `then` or `else`. |
+
+A `signal` or `travel` that comes too late runs `late`. Without it the scene ends. A step of an interrupted role stops and keeps the time that is left. Whoever comes back or takes over goes on with it, at the same post. A journey begins again where the traveller stands. The stops of all journeys are free when the scene ends. A program has up to 64 steps in four levels. A step that is refused stops only this scene and is tried again. A role that has a step and nobody in the cast is refused as `unknown_role`.
+
+### Happenings
+
+A happening starts scenes by itself, at an event or in a rhythm:
 
 ```json
 {"do":[
-  {"do":"simulation_register","agent":"driver","generation":1,"seed":17},
-  {"do":"simulation_schedule","agent":"driver","generation":1,"token":1,"line":"station",
-   "due":0,"duration":10,"until":20,"priority":10,
-   "shifts":[{"from":0,"until":5,"priority":2,"duty":"inspect","post":"desk",
-              "when":{"ask":"rule_read","key":"alert","is":0}}],
-   "step_ids":["chores","breaks"],"routine":[
-     {"sweep":{"weight":2},"restock":{"weight":3}},
-     {"lunch":{"chance":500000}}]}
+  {"do":"simulation_define","kind":"scene","id":"chase","spec":{"program":[{"step":"line","role":"guard","line":"stop_thief","for":4000}]}},
+  {"do":"simulation_define","kind":"happening","id":"theft","spec":{"event":"shop_robbed","per":"shop","cooldown":600000,"concurrency":2,
+    "cast":{"guard":{"role":"guard"},"thief":{"person":"@event.actor"}},"scenes":{"chase":{"weight":1}}}},
+  {"do":"simulation_happening","happening":"theft"}
 ]}
 ```
 
-After the host clock reaches 20, submit a bounded page.
+`per` names the field of the event that keeps occasions apart, here each shop has its own rest. `scenes` draws one by weight, `chain` plays several after each other with the same people. A rhythm has `every`, `from` and `until`. Market days that nobody lived through are left out, except the latest. `"missed":"replay"` plays all of them. Starting it again or giving it a new version forgets none, as long as the rhythm is the same. `within` limits its scenes. Without it their own `within` counts, or else ten minutes. `chance` and `start_when` decide about each occasion. One that does not take place is reported as `simulation_happening_skipped` with its reason.
+
+## Time that nobody watched
+
+`simulation_interval` settles a stretch of time once: work, sales, wages and debt.
 
 ```json
-{"do":"simulation_dispatch","limit":2}
+{"do":"simulation_interval","interval":"shift_7","from":1000,"to":9000,"overdue":30,"timeline":[
+  {"to":5000,"denominator":3000,"day":1,"gross":100,"due":50},
+  {"to":9000,"rate":2,"denominator":3000,"day":2,"gross":5,"due":12,
+   "sale":{"when":{"ask":"rule_read","key":"stock","at_least":1},"gross":80,"fee":8,"actions":[{"do":"rule_change","key":"stock","amount":-1}]}}]}
 ```
 
-* Due time sorts first, then higher priority, stable line ID and enqueue sequence. A late dispatch advances from the original due time. Each decision carries `logical_at` and its next `due`. An active shift with the highest priority wins, with a stable duty ID tie break. A shift boundary can shorten the ordinary duration. Without a winning shift the scheduler tries the assigned duty and then the weighted routine.
-* Routine choices filter time windows, eligibility, post availability and optional Rules `when` questions. Zero-weight and missed-chance steps fall through. If all steps fail, the agent waits for a strictly later wake. Stable `step_ids` preserve draw identity across reorderings. Live Rules conditions observe the current authoritative facts. Represent historical changes with explicit shift boundaries or a pinned interval.
-* Each agent has one pending wake. Scheduling again with the current token supersedes it. A direct successful duty assignment clears it. Replacing a held post before it is due needs a trusted interrupt. An `until` boundary releases the post and places the worker in `idle`. The scheduling issuer is retained for decisions.
-* `simulation_next_duty` accepts an optional agent. Its `value` is the next due tick or -1. `count` counts scheduled agents and `more` indicates due work. A dispatch returns the same summary plus ordered `decisions`. Use a fresh request for each subsequent page and repeat the original request key after a lost reply. A page admits up to 64 decisions across at most 512 active schedules. The host owns wake delivery and the frame budget. The current implementation scans pending schedules in a scoped plan.
+It begins at `from`. The timeline is fixed with the first call, later ones only name the interval and `to`. The milliseconds times `rate`, divided by `denominator`, are the units. What is left over goes on into the next part, so any cut gives the same sum. At each boundary the sale is checked again, the steps run, and money pays debt first. Income stays with its `day`. `simulation_boundary` reports each boundary at its own time, `interval_settled` the end.
 
-## Competing for a platform
+If a part has another `denominator`, either nothing may be left over there, or it says `"convert":true` and the rest comes out even: two thirds are four sixths, but no whole number of fifths. Otherwise the first call is refused as `carry_conversion_required`.
 
-Set optional `revision` on `simulation_resource` to guard configuration updates. A new resource begins at revision zero. A successful update returns the next revision. Reducing positive capacity releases expired claims first and revokes the newest reservations before displacing occupants. Revocation frees every resource in the lease. Waiters that no longer fit are cancelled. Replacing a destination requires a new generation.
+* A page ends after `limit` boundaries, or earlier when the plan is full. `more` says so.
+* `"continues":"shift_6"` takes the rest, the unit and the debt of the closed interval before.
+* `"mode":"pause"` passes time without work. It is counted as `waived`.
+* A question of a sale that nobody can answer stops the interval with `unknown`. Plan ahead with `"on_unknown":"no_sale"`, or decide then with `"resolve":{"ordinal":2,"sold":false}`.
+* `clock` settles only up to the cursor of a [calendar](Scheduling.md#advance-one-calendar), for example one with a cap on time away.
+* `aggregate` names a [provider](#native-providers) that estimates a long span at once, such as customers in a crowd. It has to match the sum of the first 16 steps of `step` milliseconds within `tolerance`. If it does not, only those exact steps count, and the next call goes on from there. `worst_error` keeps the largest difference, `providers` the version that was asked.
+* `"mode":"exact"` goes tick by tick. It gives the same result and is meant for tests.
 
-Include an optional `route_revision` on a ticket to require the same revision at arrival and renewal. `ready_at` sets the earliest arrival tick. The host supplies `verified` after checking the complete path. An optional `generations` map on the lease command must match the complete ticket. Release still requires the holder and current fence.
+Without a timeline each call brings one span with its own `rate`, `gross`, `due` and `actions`, and each of them reports `interval_settled`. `"close":true` ends such an interval.
+
+## Machines and trays
 
 ```json
-{"do":"simulation_capacity","resource":"platform"}
+{"do":[
+  {"do":"simulation_production","resource":"tray","action":"open","unit":"part","owner":"ada","room":500},
+  {"do":"simulation_production","resource":"tray","action":"append","producer":"press","number":1,"amount":3},
+  {"do":"simulation_production","resource":"tray","action":"append","operation":"gift","amount":2}
+]}
 ```
 
-The returned `value` is physically free capacity. `waiting`, `reserved`, `occupied` and `expired` count units. Expired units remain held until the writer releases them. `simulation_advance` processes expiry before admission. Only real admissions conflicting with a waiting request count against its three allowed bypasses. Repeated polling cannot consume them. After three bypasses, lower-ranked competitors sharing a required resource wait for capacity to accumulate. Unrelated destinations continue admitting.
-
-## Travel without an actor
-
-Reserve a ticket for the agent through `simulation_ticket` and `simulation_advance`. The lease must last beyond arrival. Use the current agent token and the ticket's fence.
+A tray has a `balance` up to the `applied` sequence and accepted changes after it, `pending`. Its owner takes from the balance:
 
 ```json
-{"do":"simulation_travel","agent":"train","generation":1,"token":1,
- "ticket":"inbound","fence":1,"route_revision":1,"duration":60,
- "origin":{"x":0,"y":0,"z":0},"goal":{"x":600,"y":0,"z":0},
- "complete":true,"verified":true}
+{"do":"simulation_production","resource":"tray","action":"withdraw","operation":"order_7","applied":0,"through":2,"amount":4,"recipient":"ada",
+ "actions":[{"do":"rule_change","key":"parts","amount":"@amount"}]}
 ```
 
-The host captures the complete path and supplies each straight segment using integer coordinates from minus ten million to ten million in project units. Duration is 1 to 100000000 world milliseconds. Sampling applies the elapsed fraction to each displacement with integer truncation toward zero. Unloading a body leaves the journey intact. A route change supplies the current segment and token. On the same ticket, advance the route revision. A different reserved ticket releases the old lease in the same commit. Both changes use the sampled current point as the new origin. Closure, replacement or expiry freezes the traveler at the interruption point in a waiting state.
+* The operation is done once. Sent again, also under another request, it gives the first answer and its `actions` do not run again. If they are refused, for example because a bag is full, the tray keeps its units. Trying again under another `operation` draws no other chance.
+* Without `actions` say with `"space":true` that the units may leave. They wait on the account of the recipient, who takes them with `{"do":"simulation_credit","unit":"part","expect":4,"actions":[...]}`. `expect` makes a repeated call harmless.
+* A producer that numbers its parts from 1 needs no `operation`. A repeated number adds nothing, a gap is refused. Use it for machines that run all day.
+* A tray remembers its last 256 operations, or `keep`. Send `revision` with everything that a client may repeat much later: from beyond the memory it is refused with `expired_operation`.
+* `hold` keeps units for an order for `ttl` milliseconds, `release` lets them go. `flush` takes pending changes into the balance. With `"fold":true` the tray does that itself when 256 are waiting.
+* To remove the machine, `close` it and then `pickup` everything. `@amount` is the number of units. Until the pickup succeeds they stay where they are. The next machine of that name needs a higher `generation` and may belong to somebody else.
+* Nobody else may take from a tray that has an owner. When the owner has left for good, the host sends `close` and `pickup` in their name, with another `recipient`.
+
+## Describe once, use often
 
 ```json
-{"do":"simulation_arrive","agent":"train","generation":1,"token":2,"segment":1,
- "ticket":"inbound","fence":1,"route_revision":1,"generations":{"platform":1},
- "verified":true,"complete":true}
+{"do":[
+  {"do":"simulation_define","kind":"activity","id":"mine","spec":{"duration":120000,"needs":{"tired":3}}},
+  {"do":"simulation_define","kind":"activity","id":"sleep","spec":{"duration":120000,"needs":{"tired":-6}}},
+  {"do":"simulation_define","kind":"routine","id":"miner_day","spec":{"step_ids":["work"],"steps":[{"mine":{}}]}},
+  {"do":"simulation_define","kind":"profile","id":"miner","version":1,"spec":{"role":"miner",
+    "needs":{"tired":{"max":100,"per":60000,"high":90}},"schedule":{"duration":60000,"routine":"miner_day"}}},
+  {"do":"simulation_register","agent":"max","profile":"miner"}
+]}
 ```
 
-Recheck the route and every destination generation on arrival. A tracked journey can only occupy through this operation. Optional `actions` can signal a scene or perform other checked work with the same arrival. Keep geometry tests, route revision capture and ordering of same-tick invalidations ahead of arrivals on the authority.
+| Kind | Fields | Used by |
+| --- | --- | --- |
+| `activity` | `duration`, `post`, `needs` with a rate each | The duty of the same name. |
+| `routine`, `shift` | Steps with `step_ids`, or one shift | A schedule, by ID. |
+| `profile` | `role`, `skill`, `home`, `hired`, `order`, `needs`, `schedule` | `simulation_register` with `profile`. |
+| `job`, `slot`, `scene` | The fields of the operation | `simulation_offer`, `simulation_resource`, `simulation_scene` with `use`. Fields of the call win. |
+| `happening` | See above | `simulation_happening`. |
 
-## Publish a viewer timeline
+A definition is checked when it is stored: every field, operation, argument, question, reference and provider in it has to exist, no needed argument may be missing, and `where` in the result names the place of a mistake. As soon as one activity is described, a duty that nobody described is refused as `unknown_activity`. Install all definitions at every start. The same content is no change. Other content needs a higher `version`. With `"retired":true` nobody can begin with a definition any more, and what is bound to it goes on.
+
+A record keeps the version that it began with. `{"do":"simulation_upgrade","agent":"max"}` moves an agent to the newest one, and opening a saved world does that for everybody: `role`, `skill`, `home`, `hired`, `order`, `needs` and the `schedule`. What you have changed for one person alone stays, and so does a schedule that you gave to somebody yourself. The present activity ends when it would have ended. `rename` on the new profile version maps old duty names to new ones, also for somebody who missed several versions. A routine step keeps its place by its `step_id`. A place takes over a new version of its `slot` when you send `simulation_resource` with `use` again. Without definitions, give `simulation_upgrade` the mapping in `rename`, all `available` duties and the versions, then one agent changes. `{"do":"simulation_upgrade","jobs":true,"rename":{"haul":"carry"}}` does the same for open offers.
+
+### Rename something that people have saved
 
 ```json
-{"do":"simulation_publish","agent":"train","generation":1,"revision":0,
- "viewers":{"alice":"member","bob":"spectator"}}
+{"do":"simulation_rename","kind":"duty","from":"haul","to":"carry"}
 ```
 
-Publication replaces the full audience at the expected revision. Send an empty object to revoke everyone. There are up to 128 viewers per agent. Ask `simulation_work_state` by agent as the authenticated viewer. Both roles receive the agent, lifetime, access revision, continuation token, activity in `value`, start, end and any sampled position. Only a member gets the active goal. Job alternatives, wages, seeds, ticket keys and future work remain private. Include the captured generation, revision and token to reject superseded reads. Recheck permission before delivering a queued answer, revoke obsolete streams and discard segments from previous lifetimes in the host transport. Keep raw `simulation_read`, dispatch traces and the event ledger on the host.
+The new ID reaches every row of this feature: schedules, open jobs, places, tickets, scenes, accounts and stored definitions. Then `rule_rename` follows it through the plans, filters and lists of all other features, for example a trigger that offers such a job. Everything happens in one transaction. Kinds are `agent`, `resource` (a place or a machine), `duty`, `post`, `job`, `profile`, `routine`, `shift`, `slot`, `scene` and `happening`, the last ones for definitions. The answer counts the changed records.
 
-Resolved guest requests can ask `simulation_next_duty` only for an agent published to that viewer as a member. The answer carries the next deadline in `value` and whether work is due in `more`. The host keeps the global queue, ordering and dispatch controls. Guest tickets and leases require the issuer as holder. A guest can signal their own assigned role and receives only the scene ID, generation and state. Scheduling, assignment, capacity changes, admission, journey completion, casting, cancellation, replacement and payroll run under host authority.
+* `name_taken` refuses an ID that something else has, also an agent that left lately. If nothing has the old ID, nothing changes, so a host may send the same rename at every start. Install the definitions with their new IDs after it.
+* Ended records keep the name that a thing had then. The next draws of a renamed agent are others, because its ID belongs to them.
+* Steps of other features name jobs, places, scenes and happenings by `use`. If descriptions of two of these kinds have the same ID, such a step keeps the old one.
+* The role of an agent and the part in a scene are both written as `role`. Change the role of an agent with `simulation_agent`.
+* Facts, attributes and items that belong to a person under `owner` keep the old name. They are no part of the town.
+* To give single agents other duties, use the mapping of `simulation_upgrade` above.
 
-### Reuse an actor or sample without a body
+### Native providers
 
-Use one [FESGSimulationCursor](../Source/ExtendedSQLSimulation/Public/ESGSimulationCursor.h) per viewer and visible agent on the game thread. Call `Begin` with the scope, authenticated viewer, viewer lifetime, agent ID, generation and access revision. It replaces the supplied query object with a `simulation_work_state` request. A new read supersedes an older reply. Changing the access revision or subject clears prior presentation immediately.
+Some answers need code: how much an agent likes a choice (`utility` on a routine alternative or offer), its skill for a job (`skill_by`), the cost of the way (`path`), room in a place that somebody else owns (`capacity_by`) or the yield of a long span (`aggregate`).
 
-Run the query as a host preview at the authoritative time and recheck access before delivery. Pass the approved output to `Accept`. The echoed ticket orders replies. It grants no permission. `Sample` takes a projected host time in milliseconds. A member can interpolate from the last sample to the current goal. A spectator sees only the sampled point until the next authorized update.
+```cpp
+FESGSimulationProvider Way;
+Way.Version = 1;
+Way.Answer = [](const FESGContext& Context, const FJsonObject& Question) -> TOptional<int64>
+{
+    return FindPathCost(ESG::Str(Question, TEXT("agent")), ESG::Str(Question, TEXT("job")));
+};
+ESG::Simulation::RegisterProvider(TEXT("town_paths"), Way);
+```
 
-Use `Attach` with a movable, local presentation actor and keep its returned handle for `Place`. `Detach` or destroying the actor leaves the SQL appointment untouched. Attach a replacement to the same cursor to continue. Every attachment supersedes old handles. On denial, revocation, disconnect or epoch change, call `Reset` immediately and hide or recycle the body through the project's presentation system. The cursor holds a weak actor reference and never publishes an arrival.
+A provider runs on the game thread inside the plan, only reads and repeats its answer for the same rows. No answer means unknown: the alternative is passed over. `Budget` limits the questions of one decision. A definition that names a missing provider is refused.
 
-## A pinned interval across rollover
+## What a player sees
 
-Submit the following with the host clock at 8 or later. Timing is in integer world milliseconds. The first request pins the timeline, version and issuer. `from` and `to` describe the requested range. The writer resumes from the committed cursor, accepts overlap, refuses gaps and never advances past the host clock.
+| View | Content |
+| --- | --- |
+| `simulation_ticket_view` | The own tickets: state, end, fence and places, and how the last eight ended. |
+| `simulation_scene_view` | Scenes that the player is cast in: own role, deadline and the questions that wait for an answer. Also the last eight that ended. |
+| `simulation_agent_view` (`agent`, `role`, `after`) | Agents that are published to this player: activity, times and position. A `member` gets `origin` and `goal` of a journey instead and knows every point between `start` and `end`. Everybody else gets one point for each second. With `schedule` also the next hours of their shifts. |
+| `simulation_credit_view` | The own account, own trays and the last closed intervals. |
+
+Open them on the client as in [What a player sees and may decide](GuestViews.md). They name nobody else, no later step, no condition and no place in the line. A page of agents has 256 entries. If `more` is true, open the next one with `after` and the last ID.
 
 ```json
-{"do":"simulation_interval","interval":"workshop","version":4,"from":0,"to":8,
- "overdue":30,"mode":"exact","limit":2,
- "timeline":[
-   {"to":5,"rate":1,"denominator":3,"day":1,"gross":100,"due":50},
-   {"to":8,"rate":2,"denominator":3,"day":2,"gross":5,"due":12}
- ]}
+{"do":"simulation_publish","agent":"shopkeeper","revision":0,"everyone":"spectator","schedule":true,"viewers":{"ada":"member"}}
 ```
 
-The first request covers (0, 2] and carries two thirds of a unit. Resume under a new request ID using the stored data.
+replaces the audience of one agent. A place answers `simulation_capacity` for everybody unless it says `"visible":"host"`.
 
-```json
-{"do":"simulation_interval","interval":"workshop","version":4,"from":2,"to":8,"mode":"aggregate","limit":2}
-```
+In a plan that the host builds for a guest, tickets and leases need the guest as holder. A guest can answer for the own role in a scene, take from the own tray and account, and read the own ticket and closed intervals. Everything else belongs to the host.
 
-The first day covers (0, 5]. Its 100 gross pays 30 overdue and 50 due, leaving 20 income. The second day pays 5 of 12, leaving 7 debt. The new work rate starts after tick 5. The final balance is three units with two thirds carried. Read the saved summary through `simulation_read` with the interval ID.
+### Move a body
 
-For a reconnecting owner, route `{"do":"simulation_read","interval":"workshop"}` through a trusted resolver. A completed timeline returns the final totals, per-day balances, units, version and cursor. The issuer must match the original timeline owner. Partial, foreign and legacy single-span intervals have no guest projection. A production stream needs an explicit `owner` for guest access. The host owns new deltas and any shared workflow. The authenticated owner may inspect or withdraw via an approved plan.
+Use one [FESGSimulationCursor](../Source/ExtendedSQLSimulation/Public/ESGSimulationCursor.h) for each viewer and visible agent on the game thread. `Begin` takes scope, viewer, viewer lifetime, agent, generation and access revision and fills in a `simulation_work_state` question. Give the answer to `Accept`. A newer question replaces an older one, and a changed audience clears what was known. `Sample` gives the position at a projected host time. A member interpolates to the goal, a spectator sees the last reported point.
 
-* `exact` consumes one tick per iteration. `aggregate` advances to the next declared boundary or requested end. Both enforce a maximum of 128 iterations per page and 128 boundaries per timeline. The response reports `advanced`, `remaining` and `more` for the requested range. A repeated end advances zero ticks. A nonzero remainder can change denominators only with `convert:true` on the next boundary and an exact integer conversion.
-* Place rate, denominator, day, due, gross and checked `actions` on boundaries. Split at every change that can affect observable outcomes. A boundary can include a contingent sale such as `"sale":{"when":{"ask":"rule_read","key":"stock","at_least":1},"gross":100,"fee":10,"actions":[{"do":"rule_change","key":"stock","amount":-1}]}`. The condition rechecks stock immediately before payment. A false condition produces no sale or fee. An unknown answer or failed action rolls back the entire page. The fee reduces proceeds before debt payment. Explicit sale actions own any external fee credit or stock transfer.
-* A `simulation_boundary` event carries its original `logical_at`, ordinal and actual allocation. The final boundary emits `interval_settled` once. Per-day balances remain in `days`. Rates, denomination, prices and provider inputs come from the trusted host. This path assumes stable inputs between declared boundaries and does not reconstruct missing history, issue real-world clock credit or infer elapsed time from clients.
+`Attach` a movable local actor and keep the handle for `Place`. The cursor holds it weakly. Destroying the actor changes nothing in the world, and the next one goes on where it was. Call `Reset` when access is lost.
 
-Durable cases [ElapsedParity, StockRace and CarryConversion](../Source/ExtendedSQLSimulation/Private/ESGSimulationElapsedTests.cpp) check the timeline against exact replay, rollback and reopening. [PairedShrink and BypassLimit](../Source/ExtendedSQLSimulation/Private/ESGSimulationLeasesTests.cpp) exercise queue and expiry races. [StalledShifts and BlockedRoutine](../Source/ExtendedSQLSimulation/Private/ESGSimulationDispatchTests.cpp) cover stale tokens, shift ordering, post contention and bounded catch-up.
+## When a saved world opens
 
-## Interrupt a parallel role
+`rule_open` looks at all rows page by page before anybody plays. It counts leases again, frees people from work that no longer exists, ends what has nobody left, brings agents and happenings to the newest definitions and moves rows of earlier releases to their new places. A record that it cannot read stays untouched and appears in the report, such as `simulation/agents/ann damaged_row`. Every operation on it is refused with that reason, nothing else is affected, and `simulation_resolve` with `drop` removes it. Saves of earlier releases open without a step of yours. If you never call `rule_open`, a large one gets up to date bit by bit while it is played, and its places go on lying in two rows as they did before.
 
-Send `simulation_signal` with `interrupt:true`, the current generation, role and member. The role keeps its place but loses its acknowledgement. The response advances the wait generation and that role’s generation. Other acknowledgements survive. Optional `interrupt_actions` release provider work in the same plan. An interrupted role needs either a verified replacement or `resume:true` and `eligible:true` to signal again. Supplying `role_generation` also checks the specific role lifetime. A deadline still wins ties and closes the entire wait once.
+Saves and plans of release 0.5 go on. These answers are different now:
 
-[Native tests](../Source/ExtendedSQLSimulation/Private/ESGSimulationTests.cpp) include two durable recovery cases. `SceneRecovery` interrupts a driver while the guard remains ready, reopens the session, replaces the driver and races timeout against late replies. `ProductionRecovery` submits a withdrawal and tail concurrently, reopens after the debit, rolls back a close and retries pickup after full storage. It checks the issuer’s cumulative `credited` amount for the unit through `inspect`. Four units leave first and eleven at pickup. Reusing the resource ID under generation 2 leaves the new stock untouched. The project schedules individual decisions and supplies path, clock and eligibility evidence.
+* Places admit by themselves, those of old saves too. If your host decides with `simulation_advance` who comes in, give its places `"admission":"host"`.
+* Somebody with a schedule can take a job as soon as the present activity is over. Release 0.5 refused that with `agent_committed`.
+* An offer that has gone meanwhile concerns only itself, and so does a person in the pool of a census who cannot come. Before, one of them was enough to refuse the whole call.
+* Only the newest 512 ended records can be read. Release 0.5 kept all of them until the save was full.
+* Values that do not fit are refused where release 0.5 passed over them, for example `"due":null` or a number as a `duty`. The reason names the argument, such as `invalid_argument_due`. Other reasons are more exact too, such as `unknown_agent` in place of `invalid_assignment`.
 
-[ShiftReplaySQL](../Source/ExtendedSQLSimulation/Private/ESGSimulationReplayTests.cpp) compares an uninterrupted freight shift against 15, 30, 60 and 120 Hz host updates. Each frame runs at most one due assignment. A simulated stall crosses the first deadline. A mid-shift restart replays a lost answer and removes local request history before repeating the original four-unit withdrawal. The fixture upgrades both routine steps, reconnects a member, revokes access and compares event sequence IDs, activity fields, occupied places, final stock and wages. Only the delivery timestamp is excluded. Each run must end with a free lane and bay, one sale, 85 paid, 7 due and 11 packages retained. The log reports SQL work, bound bytes, view sizes, maximum lateness, median and maximum request latency and throughput across the four measured updates. The reference is logged as zero Hz. This independent actorless fixture uses the real SQL resolver. Private game fixtures, live transport and engine actor streaming need separate qualification.
+## Events
 
-## Reproduce the freight and replay checks
+| Event | Fields |
+| --- | --- |
+| `activity_changed` | `agent`, `generation`, `duty`, `post`, `job`, `scene`, `role`, `source`, `logical_at`, `due`, `token` |
+| `simulation_job_offered`, `simulation_job_resolved` | `job`, `duty`, `role`, `priority`; the second also `state`, `agent`, `parent` |
+| `simulation_ticket_changed` | `ticket`, `holder`, `state`, `resource`, `fence`, `until`, `scene`, `reason` |
+| `simulation_place_changed` | `resource`, `generation`, `capacity`, `revision`, `geometry`, `removed` |
+| `scene_resolved` | `scene`, `state`, `reason`, `use`, `happening`, `key`, `logical_at`, the number of answers in `accepted`, and everybody in `roster` |
+| `simulation_scene_cue` | `scene`, `cue` or `line`, `role`, `member`, `until` |
+| `simulation_need_reached` | `agent`, `need`, `edge`, `value` |
+| `simulation_happening_skipped` | `happening`, `key`, `reason` |
+| `simulation_boundary`, `interval_settled` | `interval`, amounts, `logical_at`; the first also `ordinal`, `day`, `sold` |
+| `production_changed` | `resource`, `action`, `operation`, `unit`, `recipient`, `delivered` and the numbers of the tray |
+| `simulation_credit_taken` | `recipient`, `unit`, `amount`, `left` |
+| `simulation_stalled` | `kind`, `id`, `reason`, `tries`, `retry_at`, `held` |
 
-Run the `UnrealExtendedSQLGameplay.Simulation` automation group.
-
-* [StreamedBodiesSQL](../Source/ExtendedSQLSimulation/Private/ESGSimulationBodyTests.cpp) spawns and destroys real local actors in a disposable Unreal world. At 15, 30, 60 and 120 Hz it checks a spectator, promotion, an unloaded approach, both reservations after reopening, a new viewer lifetime, a reroute, pooled reuse and revocation with a reply pending. It compares the committed route events and sampled positions, reporting per-tier sample counts, cumulative presentation time, maximum distance error, view bytes and read steps. The fixture models the transport boundary with host previews. World Partition and a remote client remain project checks.
-* [CastBudgetSQL and RestoredDepotSQL](../Source/ExtendedSQLSimulation/Private/ESGSimulationRecoveryTests.cpp) check the largest supported cast under default command limits and reject an oversized or impossible cast before paired reservations. The depot test copies a managed checkpoint after external dispatch and restores it into a new writer epoch. It preserves the original 4-unit debit, blocks another dispatch, appends the 2-unit tail and keeps pickup behind a Rules condition until provider evidence confirms delivery. After a full destination and retry, the recovered result must equal the uninterrupted 15-unit ledger. The fixture supplies the evidence locally. Production hosts must reconcile with the actual provider and bind their own dependent actions to that confirmation.
-* [FreightJourney and CensusUpgrade](../Source/ExtendedSQLSimulation/Private/ESGSimulationFreightTests.cpp) exercise closure mid-approach, replanning, crew substitution, a late observer, role changes, revocation, safe generation reuse, a refused remap and recovery of the same scheduled continuation.
-* [JobBoard and ProductionHolds](../Source/ExtendedSQLSimulation/Private/ESGSimulationWorkTests.cpp) race the last opening, resume interrupted work after restart, check one payment and one compensation, then delete a withdrawal receipt from a disposable fixture before recovering it from the production ledger.
-* [ActorlessRates](../Source/ExtendedSQLSimulation/Private/ESGSimulationRateTests.cpp) compares the ordered event stream at 15, 30, 60 and 120 simulated frames per second, with 0 and 32 idle records, shuffled registration, one decision per update, a stall, reopening, a late viewer and a lost reply. Only the actual delivery tick is omitted from equality. The report logs dispatch percentiles, throughput, maximum overdue age, queue depth, SQL steps, bound bytes, one projected view's UTF-8 size and trace array allocation. These are fixture measurements. Packaged frame cost, resident actor memory and real network traffic need measurement on the target host.
-
-## Private town and live freight
-
-Use the [private release comparison](Scenarios.md#private-release-comparison) to run [ProjectTown](../Source/ExtendedSQLSimulation/Private/ESGSimulationBodyTests.cpp). The fixture imports a hire role, commission, seven weighted routine alternatives in four steps and an eligible reciprocal seat pair from the release catalog. It uses a seeded 300 ms test shift, a sale worth 100, one available item and a second day's income of 5 against 12 due. The controls reduce the hire target to zero, close all choices, open a post, upgrade the scheduled duties and unload the approaching visitor's local actor. Each interrupted run reopens the database and recovers the original answer before continuing.
-
-Compare the uninterrupted reference with 15, 30, 60 and 120 simulated updates per second, including a deliberate stall. The test checks the duty at each logical boundary, permits one hire decision per update, and compares ordered events with only actual delivery time removed. The visitor reserves both seats, occupies both, then releases both. One completed sale leaves zero stock. With the current commission, 15 is paid, 7 remains due and 90 stays with the business. The report includes maximum delay, SQL steps, bound bytes, elapsed database time and projected viewer bytes. This compressed shift uses selected catalog fields and a controlled timeline. World Partition, the project's own payroll implementation and a full ambient population need separate qualification.
-
-For a real disconnection, prepare the disposable host from [Network.md](../Tests/Network.md) with Rules and Simulation. Supply the editor command executable, the disposable project and a new output directory on each run.
-
-```powershell
-python -B Tests/ESGWorldProbe.py $Editor $Project $Run --mode dedicated --iris 0 --fps 30
-python -B Tests/ESGWorldProbe.py $Editor $Project $NextRun --mode listen --iris 1 --fps 60
-```
-
-The [probe](../Tests/ESGWorldProbe.inl) terminates the guest process after the SQL withdrawal and before the acknowledgement. A new controller resumes the same test identity after logout. It retries the original withdrawal, receives the authorized route, loses the goal on spectator demotion and receives an empty view on revocation. The [driver](../Tests/ESGWorldProbe.py) compares both guests' views to the host projections under 5% simulated packet loss and 60 ms lag. It checks the closed database for one withdrawal receipt, 4 delivered units and 11 retained units. `Results.json` holds the comparisons. The frame option caps process updates and does not guarantee frame timing.
-
-The host supplies monotonic elapsed time to the managed world before each freight command. The driver measures the interval between terminating the guest and starting the replacement process on its own clock. It requires the gap between the route samples to cover this interval within one millisecond of rounding. It also recomputes each position from the 1,200-unit route and its 120-second duration. A reconnected guest at the original location fails even if both processes received exactly what the server sent.
-
-With Scenarios enabled, append `--travel` for the [two-profile visit](../Tests/ESGWorldTransfer.inl). The same disconnect interrupts a paid stake. The host validates admission against a committed departure, rejects an occupied inventory ID and a duplicate login, and retires the destination writer at export. The scenario claim pays into the export. The returning authority blocks the personal refund once, then applies it once after space opens. The driver checks both files for the denial, delivery and matching transfer records. This fixture uses a server-owned test identity, in-process source attestation and Rules facts for inventory and progress. Real profile authentication, transport of private checkpoints and project-specific merge policy belong to the host. See [Transfer.md](Transfer.md).
+Each event has an `occurrence`, a name that no other event of this kind ever gets, and the version of its fields in `payload`. Use `roster` with the holder of a trigger to count a scene for everybody who took part.

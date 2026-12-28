@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_group", "group": "crew", "member": "ada", "joined": true}, {"do": "rule_group", "group": "crew", "member": "bo", "joined": true}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go", "poi": "gate"}], "owner": "crew", "holder": "group"}, "expect": "ok"},
+    {"plan": {"do": "quest_track", "run": "r"}, "expect": "ok", "as": "ada", "guest": true},
+    {"plan": {"do": "quest_tracker"}, "expect": "ok", "as": "ada", "out": {"tracker": ["r"], "through": 0}, "guest": true},
+    {"plan": {"do": "quest_view", "run": "r"}, "expect": "ok", "as": "ada", "out": {"revision": 2}, "guest": true},
+    {"plan": {"do": [{"do": "rule_emit", "event": "rain"}, {"do": "rule_emit", "event": "rain"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_tracker"}, "expect": "ok", "as": "ada", "out": {"through": 0}, "guest": true},
+    {"plan": {"do": "quest_view", "run": "r"}, "expect": "ok", "as": "ada", "out": {"revision": 2}, "guest": true},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_tracker", "after": 0}, "expect": "ok", "as": "ada", "out": {"through": 8, "feedback": {"r": 8}}, "guest": true},
+    {"plan": {"do": "rule_emit", "event": "rain"}, "expect": "ok"},
+    {"plan": {"do": "quest_tracker", "after": 8}, "expect": "ok", "as": "ada", "out": {"through": 8}, "guest": true}
+  ]
+}

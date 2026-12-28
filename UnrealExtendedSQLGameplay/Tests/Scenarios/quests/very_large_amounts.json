@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "h0", "quest_id": "h0", "steps": [{"quest_step_id": "x", "event": "e0", "counts": "amounts", "target": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "h1", "quest_id": "h1", "steps": [{"quest_step_id": "x", "event": "e1", "counts": "amounts", "target": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "h2", "quest_id": "h2", "steps": [{"quest_step_id": "x", "event": "e2", "counts": "amounts", "target": 1000}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "e0", "amount": 1e+16}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "e1", "amount": 4503599627370497}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "e2", "amount": 4503599627370498}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "h0"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "run": "h1"}, "expect": "ok", "out": {"value": "done"}},
+    {"plan": {"do": "quest_status", "run": "h2"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

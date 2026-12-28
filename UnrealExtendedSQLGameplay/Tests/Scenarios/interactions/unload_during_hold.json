@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "lever", "state": "ready", "verbs": {"pull": {"state": "ready", "hold": 10, "ttl": 100, "reserve": [{"do": "rule_change", "key": "oil", "amount": -1}], "refund": [{"do": "rule_change", "key": "oil", "amount": 1}]}}}, {"do": "rule_fact", "key": "oil", "value": 1}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "pull", "object": "lever", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "interaction_rebind", "object": "lever", "generation": 1, "revision": 1, "binding": 1, "unbound": true}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 1, "ttl": 200, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_cancel", "attempt": "a", "fence": 1}, "expect": "stale_claim"},
+    {"plan": {"do": "rule_read", "key": "oil"}, "expect": "ok", "out": {"value": 1}},
+    {"at": 11, "plan": {"do": "interaction_rebind", "object": "lever", "generation": 1, "revision": 1, "binding": 2}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "b", "verb": "pull", "object": "lever", "generation": 1, "revision": 1, "binding": 2, "verified": true}, "expect": "stale_offer"},
+    {"plan": {"do": "interaction_begin", "attempt": "b", "verb": "pull", "object": "lever", "generation": 1, "revision": 1, "binding": 3, "verified": true}, "expect": "ok"}
+  ]
+}

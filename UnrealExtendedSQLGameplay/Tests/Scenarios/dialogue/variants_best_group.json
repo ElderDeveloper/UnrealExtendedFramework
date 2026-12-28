@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "rain", "value": 1, "owner": "sky"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": [{"text": "plain_a"}, {"text": "plain_b"}, {"text": "rain", "when": {"ask": "rule_read", "owner": "sky", "key": "rain", "is": 1}}, {"text": "rain_night_a", "when": [{"ask": "rule_read", "owner": "sky", "key": "rain", "is": 1}, {"ask": "rule_read", "owner": "sky", "key": "night", "is": 1}]}, {"text": "rain_night_b", "when": [{"ask": "rule_read", "owner": "sky", "key": "rain", "is": 1}, {"ask": "rule_read", "owner": "sky", "key": "night", "is": 1}]}], "picks": "best", "next": "l"}}, "seed": 3}, "expect": "ok", "out": {"text": "rain"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"text": "rain"}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "night", "value": 1, "owner": "sky"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 2}, "expect": "ok", "out": {"text": "rain_night_a"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 3}, "expect": "ok", "out": {"text": "rain_night_b"}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 5, "offer": 4}, "expect": "ok", "out": {"text": "rain_night_a"}}
+  ]
+}

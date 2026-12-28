@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"marks","entries":[{"id":"fire","weight":1,"value":4,"actions":[]},{"id":"ice","weight":1,"value":4,"actions":[]}]},{"do":"loot_define","table":"vault","entries":[{"id":"sword","chance":1,"mandatory":true,"value":5,"affixes":{"table":"marks","count":1},"actions":[{"do":"rule_change","key":"sword","amount":1}]}]},{"do":"loot_define","table":"chest","entries":[{"id":"gem","chance":1,"value":3,"actions":[{"do":"rule_change","key":"gem","amount":1}]},{"id":"vault","chance":1,"table":"vault","sort":1}],"most_value":10}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"b","table":"chest","seed":7},"expect":"ok"}
+]}

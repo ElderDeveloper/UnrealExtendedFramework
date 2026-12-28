@@ -118,18 +118,19 @@ static FString BuildItemMoves(const TArray<FESGItemMove>& Moves, int32& FailingL
 	Reason=TEXT("bad_move");
 	if (Moves.IsEmpty() || Moves.Num()>128) return {};
 	FValues Lines;
-	TSet<FString> Moving;
+	TSet<FString> Taken;
 	for (const auto& Move : Moves)
 	{
 		FailingLine=Lines.Num();
 		auto Row=MakeShared<FJsonObject>();
 		if (!Line(*Row,Move)) return {};
-		if (Moving.Contains(Move.Stack))
+		// One stack may go to several places, but nothing is left after a line that takes all of it.
+		if (Taken.Contains(Move.Stack))
 		{
 			Reason=TEXT("duplicate_stack");
 			return {};
 		}
-		Moving.Add(Move.Stack);
+		if (Move.Count<=0) Taken.Add(Move.Stack);
 		Lines.Add(MakeShared<FJsonValueObject>(Row));
 	}
 	auto Out=Step(TEXT("item_move"));

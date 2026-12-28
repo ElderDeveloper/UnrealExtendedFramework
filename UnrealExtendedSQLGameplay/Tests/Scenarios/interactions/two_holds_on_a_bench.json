@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "bench", "state": "ready", "verbs": {"sit": {"state": "ready", "hold": 100, "ttl": 5000, "session_ttl": 60000, "session_actions": {}}}, "capacity": 4}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "sit", "object": "bench", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 10, "as": "bob", "plan": {"do": "interaction_begin", "attempt": "b", "verb": "sit", "object": "bench", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 100, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "ok", "out": {"status": "session"}},
+    {"at": 110, "as": "bob", "plan": {"do": "interaction_commit", "attempt": "b", "fence": 2, "verified": true}, "expect": "ok", "out": {"status": "session"}}
+  ]
+}

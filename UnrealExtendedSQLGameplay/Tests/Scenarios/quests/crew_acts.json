@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "haul", "quest_id": "haul", "steps": [{"quest_step_id": "dock", "measure": {"key": "ore", "owner": "crew"}, "target": 2, "hand_in": [{"do": "rule_change", "owner": "crew", "key": "ore", "amount": -2}]}], "ends": "claimed", "can_give_up": true, "members_act": true, "rewards": [{"reward_id": "wage", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "members"}], "owner": "crew", "members": ["alice", "bo"], "share": true}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "ore", "value": 2, "owner": "crew"}, "expect": "ok"},
+    {"plan": {"do": "quest_hand_in", "run": "haul", "quest_step_id": "dock", "revision": 1, "attempt": 1}, "expect": "quest_private", "as": "cy", "guest": true},
+    {"plan": {"do": "quest_hand_in", "run": "haul", "quest_step_id": "dock", "revision": 1, "attempt": 1}, "expect": "hand_in_unavailable", "as": "cy"},
+    {"plan": {"do": "quest_hand_in", "run": "haul", "quest_step_id": "dock", "revision": 1, "attempt": 1}, "expect": "ok", "as": "bo", "out": {"status": "ready"}, "guest": true},
+    {"plan": {"do": "quest_claim", "run": "haul", "reward_id": "wage"}, "expect": "claim_unavailable", "as": "bo", "no_peek": true},
+    {"plan": {"do": "quest_turn_in", "run": "haul"}, "expect": "ok", "as": "alice", "out": {"status": "done"}, "guest": true},
+    {"plan": {"do": "quest_claim", "run": "haul", "reward_id": "wage"}, "expect": "ok", "as": "bo", "no_peek": true},
+    {"plan": {"do": "quest_start", "run": "plain", "quest_id": "plain", "steps": [{"quest_step_id": "x", "event": "go"}], "can_give_up": true, "owner": "crew", "members": ["alice", "bo"], "share": true}, "expect": "ok"},
+    {"plan": {"do": "quest_give_up", "run": "plain"}, "expect": "cannot_abandon", "as": "bo"},
+    {"plan": {"do": "quest_start", "run": "led", "quest_id": "led", "steps": [{"quest_step_id": "x", "event": "go"}], "can_give_up": true, "act_role": "captain", "roles": {"captain": "bo"}, "owner": "crew", "members": ["alice", "bo"], "share": true}, "expect": "ok"},
+    {"plan": {"do": "quest_give_up", "run": "led"}, "expect": "cannot_abandon"},
+    {"plan": {"do": "quest_give_up", "run": "led"}, "expect": "ok", "as": "bo", "out": {"status": "failed", "reason": "abandoned"}}
+  ]
+}

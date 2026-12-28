@@ -61,21 +61,36 @@ namespace ESG::Dialogue
 		return true;
 	}
 
+	/** Remember who owns every action, also inside the branches of a list. */
+	static bool BindActions(FJsonObject& Handlers,const FValues& Actions)
+	{
+		for (const auto& Action : Actions)
+		{
+			if (!Action || Action->Type!=EJson::Object) return false;
+			const auto& Step=*Action->AsObject();
+			bool bBlock=false;
+			for (const auto* Part : {TEXT("do"),TEXT("then"),TEXT("else")})
+			{
+				if (!Step.HasTypedField<EJson::Array>(Part)) continue;
+				bBlock=true;
+				if (!BindActions(Handlers,Arr(Step,Part))) return false;
+			}
+			if (bBlock) continue;
+			const auto Name=Str(Step,TEXT("do"));
+			const auto Owner=OwnerOf(Name);
+			if (!Id(Name) || !Id(Owner)) return false;
+			Handlers.SetStringField(Name,Owner);
+		}
+		return true;
+	}
+
 	bool BindProviders(FJsonObject& S,const FJsonObject& Nodes)
 	{
 		auto& Handlers=Ensure(S,TEXT("handlers"));
 		for (const auto& Pair : Nodes.Values)
 		{
 			const auto& N=*Pair.Value->AsObject();
-			if (Str(N,TEXT("type"))!=TEXT("step")) continue;
-			for (const auto& Action : Arr(N,TEXT("actions")))
-			{
-				if (!Action || Action->Type!=EJson::Object) return false;
-				const auto Name=Str(*Action->AsObject(),TEXT("do"));
-				const auto Owner=OwnerOf(Name);
-				if (!Id(Name) || !Id(Owner)) return false;
-				Handlers.SetStringField(Name,Owner);
-			}
+			if (Str(N,TEXT("type"))==TEXT("step") && !BindActions(Handlers,Arr(N,TEXT("actions")))) return false;
 		}
 		return true;
 	}

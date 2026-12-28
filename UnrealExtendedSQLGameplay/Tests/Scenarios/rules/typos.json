@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_change", "key": "gold", "amount": 3, "at_msot": 2}, "expect": "unknown_argument_at_msot", "at": 0},
+    {"plan": {"do": [{"when": {"ask": "rule_read", "key": "n", "is": 1}, "then": [{"do": "item_gvie", "item": "ore"}], "else": []}]}, "expect": "missing_handler_item_gvie", "at": 0},
+    {"plan": {"do": [{"when": {"ask": "rule_read", "key": "n", "is": 1}, "then": [{"do": "rule_change", "key": "a", "amount": 1, "onwer": "bo"}]}]}, "expect": "unknown_argument_onwer", "at": 0},
+    {"plan": {"do": "rule_change", "key": "a", "amount": 1, "_note": "why"}, "expect": "ok", "at": 0},
+    {"plan": {"do": "rule_schedule", "job": "j", "duration": 5, "actions": [{"do": "rule_change", "key": "a", "amount": 1, "amonut": 2}]}, "expect": "unknown_argument_amonut", "at": 0},
+    {"plan": {"do": "rule_schedule", "job": "j", "duration": 5, "actions": [{"do": "rule_change", "key": "a", "amount": 1}], "priority": "7"}, "expect": "invalid_job", "at": 0},
+    {"plan": {"when": {"ask": "rule_red", "key": "a", "is": 1}, "do": [{"do": "rule_change", "key": "a", "amount": 1}]}, "expect": "unknown_question", "at": 0},
+    {"plan": {"do": "rule_wake", "limit": null}, "expect": "invalid_wake", "at": 0}
+  ]
+}

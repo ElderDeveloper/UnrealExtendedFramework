@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "words": {"inside": {"ask": "rule_group", "group": "crew"}, "gold": {"key": "gold"}, "healer": {"key": "hp", "owner": "@healer"}}, "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "{inside} {healer} {gold}"}}}, "expect": "ok", "out": {"phase": "waiting", "localized": "{inside} {healer} 0"}}
+  ]
+}

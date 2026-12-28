@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a"], "interrupts": [{"priority": 1, "when": {"ask": "rule_read", "key": "alarm", "owner": "town", "is": 1}, "to": "run"}]}, "a": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "run": {"type": "line", "text": "run", "next": "x"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "alarm", "value": 1, "owner": "town"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_leave", "session": "s", "membership": "b"}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "not_member"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"text": "run"}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "alarm", "value": 0, "owner": "town"}]}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "membership": "b2", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a"], "interrupts": [{"priority": 1, "when": {"ask": "rule_read", "key": "alarm", "owner": "town", "is": 1}, "to": "run"}]}, "a": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "run": {"type": "line", "text": "run", "next": "x"}}}, "expect": "ok"}
+  ]
+}

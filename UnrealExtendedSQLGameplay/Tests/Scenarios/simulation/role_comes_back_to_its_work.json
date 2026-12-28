@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_scene", "scene": "s", "within": 600000, "roles": {"driver": {"ann": true}}, "program": [{"step": "work", "role": "driver", "duty": "load", "for": 10000}]}]}, "expect": "ok"},
+    {"at": 4000, "plan": {"do": "simulation_signal", "scene": "s", "role": "driver", "member": "ann", "interrupt": true}, "expect": "ok"},
+    {"at": 5000, "plan": {"do": "simulation_signal", "scene": "s", "role": "driver", "member": "ann", "resume": true, "eligible": true}, "expect": "ok"},
+    {"at": 11000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "scene": "s"}, "expect": "ok", "out": {"state": "answered"}}
+  ]
+}

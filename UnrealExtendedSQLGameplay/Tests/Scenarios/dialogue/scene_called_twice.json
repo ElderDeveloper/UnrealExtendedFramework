@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "one"}, "one": {"type": "call", "entry": "charm", "args": {"n": 3}, "returns": {"got": "integer"}, "next": "two"}, "two": {"type": "call", "entry": "charm", "args": {"n": 8}, "returns": {"got": "integer"}, "next": "sum"}, "charm": {"type": "roll", "inputs": {"n": "integer"}, "bonus": 3, "threshold": 12, "save_as": "die", "yes": "tell", "no": "tell"}, "tell": {"type": "line", "text": "rolled", "words": {"n": {"local": "n"}, "die": {"local": "die"}}, "next": "back"}, "back": {"type": "end", "values": {"got": {"local": "n"}}}, "sum": {"type": "step", "actions": [{"do": "rule_change", "key": "total", "amount": {"local": "got"}}], "next": "end"}, "end": {"type": "end", "outcome": "ok"}}, "seed": 5, "texts": {"rolled": {"en": "{n} {die}"}}}, "expect": "ok", "out": {"localized": "3 14", "step": 4}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 1}, "expect": "ok", "out": {"localized": "8 15", "step": 8}},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 8, "offer": 2}, "expect": "ok", "out": {"outcome": "ok"}},
+    {"plan": {"do": "rule_read", "key": "total"}, "expect": "ok", "out": {"value": 8}}
+  ]
+}

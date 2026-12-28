@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "u", "holder": "bob", "costs": {"gate": 1}, "wait": 100, "ttl": 100}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_lease", "ticket": "t", "action": "release", "fence": 1, "holder": "ann"}, "expect": "ok", "out": {"state": "released"}},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "simulation_lease", "ticket": "t", "action": "release", "fence": 1, "holder": "ann"}, "expect": "ok", "out": {"state": "released"}},
+    {"plan": {"do": "simulation_read", "ticket": "u"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"plan": {"do": "simulation_capacity", "resource": "gate"}, "expect": "ok", "out": {"used": 1}},
+    {"plan": {"do": "simulation_lease", "ticket": "t", "action": "release", "fence": 2, "holder": "ann"}, "expect": "stale_lease"},
+    {"plan": {"do": "simulation_lease", "ticket": "t", "action": "release", "fence": 1, "holder": "bob"}, "expect": "stale_lease"},
+    {"plan": {"do": "simulation_lease", "ticket": "t", "action": "renew", "fence": 1, "holder": "ann", "verified": true}, "expect": "stale_lease"}
+  ]
+}

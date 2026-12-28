@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "gift", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "options": ["g", "x1"]}, "g": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "relationship", "memory": "gift"}, "x1": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "x"}, "x": {"type": "end"}}, "speakers": {"smith": {"id": "npc_7"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "gift"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "g"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t", "membership": "a", "dialogue": "gift"}, "expect": "ok", "out": {"options": [{"edge": "x1"}]}},
+    {"plan": {"do": "dialogue_choose", "session": "t", "membership": "a", "step": 2, "offer": 1, "edge": "g"}, "expect": "choice_unavailable"},
+    {"plan": {"do": "rule_read", "key": "gems"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "dialogue_times", "key": "gift", "event": "answered", "per": "relationship", "speaker": "npc_7"}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

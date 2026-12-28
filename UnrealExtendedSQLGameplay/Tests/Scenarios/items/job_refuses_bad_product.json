@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore"}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "slots": 4, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "lot"}]}, "expect": "ok"},
+  {"plan": {"do": "item_job_start", "job": "a", "lane": "l1", "duration": 1, "stacks": ["lot"], "output": {"item": "bar", "to": "bag", "quality": "high"}}, "expect": "*"},
+  {"plan": {"do": "item_job_complete", "job": "a"}, "expect": "*", "at": 1},
+  {"plan": {"do": "item_job_collect", "job": "a"}, "expect": "*", "at": 1},
+  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag", "item": "ore"}, "expect": "ok", "at": 1}
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "flag", "max_stack": 5, "fields": {"colour": {"type": "text", "choices": ["Red", "Blue"]}}}, {"do": "item_container_add", "container": "bag", "owner": "alice"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "flag", "to": "bag", "state": {"colour": "RED"}}, "expect": "out_of_range"},
+  {"plan": {"do": "item_give", "item": "flag", "to": "bag", "state": {"colour": "Red"}, "stack": "a"}, "expect": "ok"},
+  {"out": {"stack": "a"}, "plan": {"do": "item_give", "item": "flag", "to": "bag", "state": {"colour": "Red"}}, "expect": "ok"}
+ ]
+}

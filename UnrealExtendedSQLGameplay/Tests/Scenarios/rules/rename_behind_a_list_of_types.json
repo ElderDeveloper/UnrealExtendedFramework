@@ -1,0 +1,13 @@
+{
+  "about": "A filter accepts two types of evidence, both about items.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_register_event", "type": "delivery", "version": 1, "producer": "rules", "unit": "pieces", "subject_kind": "item", "credit": "actor", "fields": {}}, {"do": "rule_register_event", "type": "gift", "version": 1, "producer": "rules", "unit": "pieces", "subject_kind": "item", "credit": "actor", "fields": {}}, {"do": "rule_trigger", "trigger": "got", "event": "rule_noted", "revision": 0, "actions": [{"do": "rule_emit", "event": "got_seen"}], "holder": "scope", "repeat": "always", "filter": {"type": ["delivery", "gift"], "subject": "ore"}}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "one", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "ore", "payload": {}}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "got_seen", "is": 1}, "expect": "true"},
+    {"at": 2, "plan": {"do": "rule_rename", "kind": "item", "from": "ore", "to": "iron_ore"}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "two", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "iron_ore", "payload": {}}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "got_seen", "is": 2}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "quorum": 1, "destination": "shore", "load_ms": 30000, "first_ms": 4000}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2}, "expect": "ok"},
+    {"as": "eve", "plan": {"do": "scenario_join", "run": "run", "participant": "eye", "roster": 3, "role": "spectator"}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 4}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 4}, "expect": "ok"},
+    {"as": "eve", "plan": {"do": "scenario_ready", "run": "run", "participant": "eye", "roster": 4}, "expect": "ok"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 4}, "expect": "travel_required"},
+    {"plan": {"do": "scenario_prepare", "run": "run", "roster": 4, "destination": "other", "elapsed": 0}, "expect": "invalid_travel"},
+    {"plan": {"do": "scenario_prepare", "run": "run", "roster": 4, "destination": "shore", "elapsed": 5000, "sequence": 20}, "expect": "ok", "out": {"generation": 1, "due": 35000}},
+    {"plan": {"do": "scenario_arrive", "run": "run", "participant": "a", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 4999}, "expect": "stale_arrival"},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "a", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 6000}, "expect": "stale_arrival"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 4, "generation": 1, "destination": "shore", "elapsed": 6000}, "expect": "still_loading"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "extract", "life": 1, "gate": true}, "expect": "still_loading"},
+    {"as": "eve", "plan": {"do": "scenario_arrive", "run": "run", "participant": "eye", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 5500}, "expect": "ok"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 4, "generation": 1, "destination": "shore", "elapsed": 9000}, "expect": "still_loading"},
+    {"plan": {"do": "scenario_arrive", "run": "run", "participant": "a", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 6000}, "expect": "ok"},
+    {"plan": {"do": "scenario_arrive", "run": "run", "participant": "a", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 6100}, "expect": "stale_arrival"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 4, "generation": 1, "destination": "shore", "elapsed": 9999}, "expect": "still_loading"},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "b", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 10000}, "expect": "stale_arrival"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 4, "generation": 1, "destination": "shore", "elapsed": 10000}, "expect": "ok", "out": {"state": "active"}},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "b", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 10500}, "expect": "stale_arrival"},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "b", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 10500, "safe": true, "sequence": 20}, "expect": "unsafe_entry"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "b", "action": "fall", "life": 1}, "expect": "still_loading"},
+    {"as": "bob", "plan": {"do": "scenario_lot", "run": "run", "participant": "b", "lot": "x", "asset": "ore", "count": 1}, "expect": "lot_conflict"},
+    {"as": "bob", "plan": {"do": "scenario_arrive", "run": "run", "participant": "b", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 10500, "safe": true, "sequence": 21}, "expect": "ok"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "b", "action": "fall", "life": 1}, "expect": "ok"}
+  ]
+}

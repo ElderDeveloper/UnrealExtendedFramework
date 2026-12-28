@@ -1,0 +1,16 @@
+{"steps":[
+  {"at":0,"plan":{"do":"effect_define","effect":"a","lifetime":"timed","seconds":3,"on_tick":[{"attribute":"health","amount":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"b","lifetime":"timed","on_tick":[{"attribute":"health","amount":1}],"period":1},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"c","lifetime":"endless","seconds":3},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"d","seconds":0},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"e","seconds":0.0004},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"f","seconds":-1},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"g","seconds":3,"period":0,"on_tick":[{"attribute":"health","amount":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"h","seconds":1e+300},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"j","seconds":"3"},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"k","seconds":null},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"l","seconds":2,"shows":[{"cue":"x","on":"ticked"}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"m","lifetime":"endless","starts":[{"on":"over","effect":"m"}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"n","seconds":2,"period":5,"on_tick":[{"attribute":"health","amount":1}]},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"o","seconds":2,"stacking":{"by":"target","max":1},"starts":[{"on":"stacked","effect":"o"}]},"expect":"*"}
+]}

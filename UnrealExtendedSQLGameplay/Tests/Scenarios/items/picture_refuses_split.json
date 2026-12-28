@@ -1,0 +1,14 @@
+{
+ "world": {"distance": {"version": 1, "values": {"gate": 3}}},
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "canvas", "max_stack": 8}, {"do": "item_define", "item": "sack"}, {"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "slots": 8, "owner": "alice"}, {"do": "item_container_add", "container": "other", "slots": 8, "owner": "bob"}, {"do": "item_give", "item": "canvas", "to": "bag", "stack": "p", "count": 3}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "ore", "count": 5}]}, "expect": "ok"},
+  {"plan": {"do": "item_attachment_put", "stack": "p", "slot": "painting", "kind": "canvas", "birth": 1, "custody": 1, "revision": 1, "base": 0, "split": "refuse", "portable": true, "retention": 50, "data": "cGFpbnRlZCBjYW52YXMgb25l", "digest": "ae6db019cc1fec633181c51f3e690de08957bf49f5ef27809f1ea640c46de1b8"}, "expect": "ok", "as": "alice", "guest": true},
+  {"plan": {"do": "item_move", "stack": "p", "from": "bag", "to": "other", "count": 1}, "expect": "linked_item"},
+  {"plan": {"do": "item_hold", "hold": "h", "stacks": [{"stack": "p", "count": 1}]}, "expect": "linked_item"},
+  {"plan": {"do": "item_take", "from": "bag", "stack": "p", "count": 1}, "expect": "ok"},
+  {"out": {"key": "esg_item|test_world|1"}, "plan": {"do": "item_attachment_info", "stack": "p", "slot": "painting"}, "expect": "ok", "as": "alice"},
+  {"plan": {"do": "item_move", "stack": "p", "from": "bag", "to": "other"}, "expect": "ok"},
+  {"plan": {"do": "item_attachment_info", "stack": "p", "slot": "painting"}, "expect": "access_denied", "as": "alice"},
+  {"plan": {"do": "item_attachment_info", "stack": "p", "slot": "painting"}, "expect": "ok", "as": "bob"}
+ ]
+}

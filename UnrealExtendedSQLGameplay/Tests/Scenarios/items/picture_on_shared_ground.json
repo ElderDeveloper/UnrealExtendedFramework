@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "canvas"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "wall", "world": true, "shared": true, "owner": "world"}, {"do": "item_give", "item": "canvas", "to": "bag", "stack": "p"}, {"do": "item_open", "container": "wall", "verified": true, "ttl": 50}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "p", "from": "bag", "to": "wall", "verified": true, "access": {"wall": 1}}, "expect": "ok"},
+  {"plan": {"do": "item_open", "container": "wall", "verified": true, "ttl": 50, "read_only": true}, "expect": "ok", "as": "bob"},
+  {"out": {"count": 1}, "plan": {"do": "item_watch", "container": "wall", "verified": true, "access": {"wall": 2}}, "expect": "ok", "as": "bob"}
+ ]
+}

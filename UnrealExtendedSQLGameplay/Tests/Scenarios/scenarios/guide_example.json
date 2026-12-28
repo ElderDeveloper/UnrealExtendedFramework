@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_define", "definition": "raid", "revision": 0, "seats": 4, "first": "scout", "income": [{"do": "rule_change", "key": "gold", "amount": 10}], "phases": {"scout": {"branches": {"east": 1, "west": 2}, "required": 1, "duration": 600000, "edges": [{"id": "found", "to": "boss"}, {"id": "too_late", "on": "expired", "end": "failure"}]}, "boss": {"branches": {"defeated": 3}, "edges": [{"id": "won", "end": "success"}, {"id": "lost", "on": "failure", "end": "failure"}]}}}, {"do": "scenario_create", "run": "run_1", "definition": "raid"}, {"do": "scenario_join", "run": "run_1", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run_1", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run_1", "roster": 2}, {"do": "scenario_evidence", "run": "run_1", "fork": "scout", "branch": "east", "attempt": 1, "cause": 1, "success": true}]}, "expect": "ok", "out": {"state": "success"}},
+    {"plan": {"do": "scenario_run_view", "run": "run_1"}, "expect": "ok", "out": {"phase": "boss"}},
+    {"plan": {"do": "scenario_evidence", "run": "run_1", "fork": "boss", "branch": "defeated", "cause": 2, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "rule_read", "key": "gold"}, "expect": "ok", "out": {"value": 10}},
+    {"plan": {"do": "scenario_runs_view"}, "expect": "ok", "out": {"runs": {}}}
+  ]
+}

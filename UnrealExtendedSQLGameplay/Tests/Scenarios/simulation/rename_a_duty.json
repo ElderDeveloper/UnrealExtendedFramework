@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "haul", "spec": {"duration": 20}}, {"do": "simulation_define", "kind": "activity", "id": "rest", "spec": {"duration": 10}}, {"do": "simulation_define", "kind": "routine", "id": "day", "spec": {"steps": [{"haul": {}}, {"rest": {}}]}}, {"do": "simulation_register", "agent": "ann", "order": ["routine", "jobs"]}, {"do": "simulation_schedule", "agent": "ann", "duration": 5, "due": 0, "routine": "day"}, {"do": "simulation_offer", "job": "j", "duty": "haul", "duration": 5}, {"do": "rule_trigger", "trigger": "orders", "event": "order", "revision": 0, "holder": "scope", "actions": [{"do": "simulation_offer", "job": "k", "duty": "haul", "duration": 7}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "duty", "from": "haul", "to": "rest"}, "expect": "name_taken"},
+    {"plan": {"do": "simulation_rename", "kind": "duty", "from": "haul", "to": "carry"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "carry"}},
+    {"plan": {"do": "simulation_read", "job": "j"}, "expect": "ok", "out": {"duty": "carry"}},
+    {"at": 2, "plan": {"do": "rule_emit", "event": "order"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "k"}, "expect": "ok", "out": {"duty": "carry"}},
+    {"plan": {"do": "simulation_offer", "job": "l", "duty": "haul", "duration": 5}, "expect": "unknown_activity"},
+    {"at": 20, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "rest"}},
+    {"at": 30, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "carry", "due": 50}},
+    {"at": 31, "plan": {"do": "simulation_define", "kind": "activity", "id": "carry", "spec": {"duration": 20}}, "expect": "ok", "out": {"changed": false}}
+  ]
+}

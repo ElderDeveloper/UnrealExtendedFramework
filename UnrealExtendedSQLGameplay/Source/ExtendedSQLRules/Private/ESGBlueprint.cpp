@@ -17,11 +17,11 @@ EESGDenial UESGBlueprint::ClassifyGameplayReceipt(const FESGReceipt& Receipt)
 	if (Code == TEXT("permission_denied") || Code == TEXT("denied")) return EESGDenial::Permission;
 	if (Code == TEXT("permission_expired")) return EESGDenial::Expired;
 	if (Code == TEXT("stale_permission") || Code == TEXT("stale_revision") || Code == TEXT("stale_cursor") ||
-		Code == TEXT("stale_clock") || Code == TEXT("stale_delivery")) return EESGDenial::Stale;
+		Code == TEXT("stale_clock") || Code == TEXT("stale_delivery") || Code == TEXT("stale_offer")) return EESGDenial::Stale;
 	if (Code == TEXT("request_conflict") || Code == TEXT("permission_conflict") || Code == TEXT("stream_conflict"))
 		return EESGDenial::Conflict;
 	if (Code == TEXT("plan_too_large") || Code == TEXT("receipt_too_large") || Code == TEXT("scope_too_large") ||
-		Code == TEXT("reader_behind") || Code == TEXT("action_budget")) return EESGDenial::Capacity;
+		Code == TEXT("reader_behind") || Code == TEXT("action_budget") || Code == TEXT("event_budget")) return EESGDenial::Capacity;
 	if (Code == TEXT("outcome_unknown") || Code == TEXT("reconcile_first")) return EESGDenial::Uncertain;
 	if (Code == TEXT("unavailable") || Code == TEXT("authority_unavailable") || Code == TEXT("busy") ||
 		Code == TEXT("closed") || Code == TEXT("read_timeout") || Code == TEXT("read_failed") || Code == TEXT("write_failed")) return EESGDenial::Unavailable;
@@ -62,6 +62,8 @@ bool UESGBlueprint::UpgradeGameplayWorld(UObject* WorldContextObject, const FStr
 	FESQLWorldPlan Plan;
 	Plan.ProfileId = Profile;
 	Plan.Releases = ESG::Releases();
+	// A world that was played for long is larger than the default image. The upgrade needs that much memory for a moment.
+	Plan.MaxImageMB = 1024;
 	FESQLRelease Staged;
 	if (From.IsEmpty() || To.IsEmpty() || !Owner->LoadBundleRelease(Profile,Staged,Error) ||
 		!Staged.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Plan.Releases.Last().Schema) || !Staged.WorldSeed.IsEmpty())
@@ -83,8 +85,7 @@ bool UESGBlueprint::OpenGameplaySandbox(UObject* WorldContextObject, const FStri
 	FESQLProfile P;
 	P.Id = Profile;
 	P.InitialSchema = ESG::Schema();
-	P.Limits.MaxRows = 8192;
-	P.Limits.MaxReadSteps = 600000;
+	ESG::SetSessionLimits(P.Limits);
 	P.Tracked = {TEXT("rule_scope")};
 	TSharedPtr<FESQLSession> Db;
 	return Owner && Owner->OpenSession(P,Db).IsSuccess() && Db->ConfigureCaches(128);
@@ -107,6 +108,32 @@ UESGTransaction* UESGTransaction::RunGameplayPlan(UObject* WorldContextObject, c
 	return Node;
 }
 
+UESGTransaction* UESGTransaction::ExplainGameplayPlan(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
+	const FString& Issuer, const FString& Plan, int64 WorldMilliseconds)
+{
+	auto* Node = RunGameplayPlan(WorldContextObject,Profile,Scope,Issuer,TEXT("explain_") + FGuid::NewGuid().ToString(EGuidFormats::Digits),Plan,WorldMilliseconds,-1,true);
+	Node->bExplain = true;
+	return Node;
+}
+
+/** One readable text for a tool. */
+static FString Explanation(const FESGResult& R)
+{
+	FJsonObject Out;
+	if (!R.Output.IsEmpty()) Out.SetObjectField(TEXT("output"),ESG::Parse(R.Output));
+	Out.SetArrayField(TEXT("steps"),R.Trace);
+	Out.SetArrayField(TEXT("changes"),R.Changes);
+	Out.SetArrayField(TEXT("events"),R.Events);
+	auto Cost = MakeShared<FJsonObject>();
+	Cost->SetNumberField(TEXT("statements"),R.Cost.Statements);
+	Cost->SetNumberField(TEXT("read_steps"),R.Cost.ReadSteps);
+	Cost->SetNumberField(TEXT("write_steps"),R.Cost.WriteSteps);
+	Cost->SetNumberField(TEXT("bytes"),R.Cost.BoundBytes);
+	Cost->SetNumberField(TEXT("ms"),R.Cost.ElapsedMs);
+	Out.SetObjectField(TEXT("cost"),Cost);
+	return ESG::Json(Out);
+}
+
 void UESGTransaction::Activate()
 {
 	UWorld* World = Context.IsValid() ? Context->GetWorld() : nullptr;
@@ -125,6 +152,7 @@ void UESGTransaction::Activate()
 	R.ExpectedRevision = Revision;
 	R.Input = Input;
 	R.bPreview = bPreview;
+	R.bExplain = R.bTrace = bExplain;
 	ESG::Submit(Session.ToSharedRef(), MoveTemp(R), [Weak=TWeakObjectPtr<UESGTransaction>(this), Db=TWeakPtr<FESQLSession>(Session)](FESGResult Answer)
 	{
 		if (!Weak.IsValid()) return;
@@ -136,8 +164,9 @@ void UESGTransaction::Activate()
 		Receipt.Revision = Answer.Revision;
 		Receipt.FailedStep = Answer.Step;
 		Receipt.HasFailedStep = Answer.Step > 0;
+		Receipt.Output = Weak->bExplain ? Explanation(Answer) : MoveTemp(Answer.Output);
 		Receipt.Reason = MoveTemp(Answer.Reason);
-		Receipt.Output = MoveTemp(Answer.Output);
+		Receipt.Where = MoveTemp(Answer.Where);
 		Weak->Deliver(Receipt);
 	});
 }

@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"cap":2}}},{"do":"progression_grant","track":"t","revision":0,"source":"potion","node":"a","until":10}]},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"potion","node":"a","until":20},"expect":"invalid_source"},
+  {"at":10,"plan":{"do":"progression_advance"},"expect":"ok"},
+  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"potion","node":"a","until":20},"expect":"ok"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"effective","is":1},"expect":"true"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":0},"expect":"true"}
+]}

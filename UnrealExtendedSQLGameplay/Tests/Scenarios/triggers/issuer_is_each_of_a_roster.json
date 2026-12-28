@@ -1,0 +1,10 @@
+{
+  "about": "Every member of a roster gets a badge that the plan has to address by name.",
+  "steps": [
+    {"as": "setup", "at": 0, "plan": {"do": "rule_trigger", "trigger": "spoils", "event": "boss", "revision": 0, "actions": [{"do": "rule_word", "owner": "@issuer", "key": "badge", "value": "slayer"}], "holder": "roster"}, "expect": "ok"},
+    {"as": "ada", "at": 1, "plan": {"do": [{"do": "rule_emit", "event": "boss", "roster": ["ada", "bo"]}]}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_word", "owner": "bo", "key": "badge", "is": "slayer"}, "expect": "true"},
+    {"ask": {"ask": "rule_word", "owner": "setup", "key": "badge", "is": ""}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "rich", "measure": {"key": "gold"}, "target": 5}]}, "expect": "ok"},
+    {"plan": {"do": "rule_rename", "kind": "fact", "from": "gold", "to": "coins"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_fact", "key": "coins", "value": 5}, "expect": "ok"},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 0}},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "q"}, "expect": "ok", "out": {"value": "done"}}
+  ]
+}

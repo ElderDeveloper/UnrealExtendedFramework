@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "dan"}, {"do": "simulation_scene", "scene": "talk", "roles": {"a": {"ann": true}, "b": {"dan": true}}, "deadline": 500, "on_done": [{"do": "rule_change", "key": "talked", "amount": 1, "owner": "@a"}]}, {"do": "simulation_offer", "job": "dig", "duty": "dig", "duration": 50, "auto": true}, {"do": "simulation_assign_job", "agent": "dan", "offers": {"dig": {"reachable": true}}}]}, "expect": "agent_committed"},
+    {"plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_scene", "scene": "talk", "roles": {"a": {"ann": true}, "b": {"gus": true}}, "deadline": 500, "on_done": [{"do": "rule_change", "key": "talked", "amount": 1, "owner": "@a"}]}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "agent", "from": "ann", "to": "anna"}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "simulation_signal", "scene": "talk", "role": "a", "member": "ann", "generation": 1}, "expect": "not_cast"},
+    {"plan": {"do": "simulation_signal", "scene": "talk", "role": "a", "member": "anna", "generation": 1}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "simulation_signal", "scene": "talk", "role": "b", "member": "gus", "generation": 1}, "expect": "ok", "out": {"state": "answered"}},
+    {"ask": {"ask": "rule_read", "owner": "anna", "key": "talked", "is": 1}, "expect": "true"},
+    {"at": 4, "plan": {"do": "simulation_scene", "scene": "more", "roles": {"a": {"anna": true}}, "deadline": 500}, "expect": "ok"}
+  ]
+}

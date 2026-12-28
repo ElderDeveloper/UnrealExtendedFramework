@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_fact", "key": "rich", "value": 1, "owner": "shop_b"}, {"do": "simulation_define", "kind": "scene", "id": "raid", "spec": {"program": [{"step": "wait", "for": 5}]}}, {"do": "simulation_define", "kind": "happening", "id": "theft", "spec": {"event": "opened", "per": "shop", "start_when": {"ask": "rule_read", "owner": "@key", "key": "rich", "is": 1}, "concurrency": 4, "scenes": {"raid": {}}, "cast": {"thief": {"people": ["kim", "lee"]}}}}, {"do": "simulation_happening", "happening": "theft"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_emit", "event": "opened", "shop": "shop_a"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"scene": 0}}},
+    {"at": 2, "plan": {"do": "rule_emit", "event": "opened", "shop": "shop_b"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"scene": 1}}}
+  ]
+}

@@ -1,0 +1,5 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"attribute_add","owner":"trap","attributes":{"x":{"amount":1}}},{"do":"effect_define","effect":"proud","lifetime":"endless","reacts":{"immune_to":[{"attribute":"courage","of":"origin","at_least":5}]}},{"do":"effect_define","effect":"heal","on_tick":[{"attribute":"hp","amount":1}]},{"do":"effect_apply","owner":"a","effect":"proud"}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"heal","origin":"trap"},"expect":"unknown_immunity"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"heal"},"expect":"unknown_immunity"}
+]}

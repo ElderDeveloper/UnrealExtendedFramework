@@ -1,0 +1,15 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"sx","lifetime":"endless","stacking":{"max":5,"numbers":"each"},"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"sx","level":1},{"do":"effect_apply","owner":"a","effect":"sx","level":5},{"do":"effect_apply","owner":"a","effect":"sx","level":9}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"h","reacts":{"removes":[{"least_level":9}]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"hw","reacts":{"removes":[{"least_level":5,"whole":true}]}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"h"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"hw"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","reacts":{"removes":[{"least_level":9,"count":1,"stacks":1}]}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","reacts":{"removes":[{"count":1}]}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","reacts":{"removes":[{}]}},"expect":"*"},
+  {"at":0,"plan":{"do":"effect_define","effect":"bad","reacts":{"removes":[{"tags":{"any":[]}}]}},"expect":"*"}
+]}

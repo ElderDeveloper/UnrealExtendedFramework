@@ -1,7 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGInteractionFocus.h"
 #include "ESGInteractionProvider.h"
-#include "ESQLSession.h"
+#include "ESGPlan.h"
 
 namespace ESG::Interactions
 {
@@ -12,6 +12,8 @@ namespace ESG::Interactions
 			uint64 Handle = 0;
 			FString Issuer, Object, Last;
 			FFocus Focus;
+			/** Questions that failed one after the other. The prompt stays for the first two, then it is withdrawn. */
+			int32 Failed = 0;
 			FCapture Capture;
 			FChanged Changed;
 		};
@@ -23,10 +25,11 @@ namespace ESG::Interactions
 		TWeakPtr<FESQLSession> Session;
 		FString Scope;
 		TArray<TSharedRef<FEntry>> Entries;
-		int64 Subscription = 0, Pending = 0, Now = 0, Required = 0;
+		const FString Session_ = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		int64 Subscription = 0, Now = 0, Required = 0, Page = 0;
 		uint64 Serial = 0, Cursor = 0;
 		int32 Limit = 32;
-		bool bDelivering = false;
+		bool bDelivering = false, bPending = false;
 		FFocusStats Counters;
 
 		FEntry* Find(uint64 Handle) const
@@ -39,72 +42,30 @@ namespace ESG::Interactions
 			for (const auto& Entry : Entries) Entry->Focus.Drop();
 			Entries.Reset();
 			Counters.Active = 0;
-			if (auto Db = Session.Pin())
-			{
-				if (Subscription) Db->Unwatch(Subscription);
-				if (Pending > 0) Db->Cancel(Pending);
-			}
+			if (auto Db = Session.Pin(); Db && Subscription) Db->Unwatch(Subscription);
 			Subscription = 0;
-			// Keep a cancelled page pending until its callback. Its tickets are invalidated.
+			// A page on its way stays pending until its reply. Its tickets are invalid by then.
 		}
 		bool Subscribe()
 		{
 			auto Db = Session.Pin();
 			if (!Db || !Db->IsOpen() || !Id(Scope)) return false;
 			if (Subscription) return true;
+			const auto* Columns = Db->ChangeColumns(TEXT("rule_scope"));
+			const int32 Column = Columns ? Columns->IndexOfByKey(TEXT("revision")) : INDEX_NONE;
 			Subscription = Db->WatchRow(TEXT("rule_scope"), FESQLKey({FESQLValue::Text(Scope)}),
-				[Weak = AsShared().ToWeakPtr()](int64 Revision,TConstArrayView<FESQLDelta>)
+				[Weak = AsShared().ToWeakPtr(), Column](int64,TConstArrayView<FESQLDelta> Changes)
 				{
-					if (auto Group = Weak.Pin())
-					{
-						Group->Required = Revision;
-						for (const auto& Entry : Group->Entries) Entry->Focus.Invalidate();
-					}
+					auto Group = Weak.Pin();
+					if (!Group) return;
+					// An answer from before this commit must not reach anybody.
+					for (const auto& Change : Changes)
+						if (Change.After.IsValidIndex(Column)) Group->Required = FMath::Max(Group->Required,Change.After[Column].IntegerValue);
+					for (const auto& Entry : Group->Entries) Entry->Focus.Invalidate();
 				});
 			return Subscription!=0;
 		}
 
-		// Read only focused instances, their ancestors and the capacity definitions used in
-		// offer tokens. No attempts, private outcomes, event history or unrelated feature rows.
-		static FESQLStatement Query(const FString& ScopeId, const TArray<FString>& Objects)
-		{
-			FESQLStatement Q;
-			Q.Sql = TEXT("WITH RECURSIVE chain(entity,body,depth) AS (")
-				TEXT("SELECT entity,body,0 FROM rule_record WHERE scope=:scope AND module='interactions' AND family='instances' ")
-				TEXT("AND entity IN (SELECT value FROM json_each(:objects)) UNION ALL ")
-				TEXT("SELECT r.entity,r.body,c.depth+1 FROM chain c JOIN rule_record r ON r.scope=:scope AND r.module='interactions' ")
-				TEXT("AND r.family='instances' AND r.entity=json_extract(c.body,'$.v.support') WHERE c.depth<16) ")
-				TEXT("SELECT 'version' AS family,'' AS entity,version AS body FROM rule_state WHERE scope=:scope AND module='interactions' ")
-				TEXT("UNION ALL SELECT 'instances',entity,body FROM chain UNION ALL ")
-				TEXT("SELECT family,entity,body FROM rule_record WHERE scope=:scope AND module='interactions' AND family='bank' AND entity='buckets'");
-			Q.Parameters.Add(TEXT("scope"),FESQLValue::Text(ScopeId));
-			Q.Parameters.Add(TEXT("objects"),FESQLValue::Text(TEXT("[\"")+FString::Join(Objects,TEXT("\",\""))+TEXT("\"]")));
-			return Q;
-		}
-		bool DecodePage(const FESQLResult& Result, FJsonObject& State)
-		{
-			bool bSupported = false;
-			Counters.SourceRows += Result.Rows.Num();
-			for (const auto& Row : Result.Rows)
-			{
-				if (Row.Num()!=3) return false;
-				const auto& Family = Row[0].TextValue;
-				if (Family==TEXT("version"))
-				{
-					bSupported = Row[2].IntegerValue==2;
-					continue;
-				}
-				const auto& Key = Row[1].TextValue;
-				const auto& Text = Row[2].TextValue;
-				Counters.SourceBytes += FTCHARToUTF8(*Text).Length();
-				auto& Records = Ensure(State,Family);
-				if (Records.HasField(Key)) continue; // Shared supports.
-				TSharedPtr<FJsonObject> Record;
-				if (!Decode(Text,Record) || !Obj(*Record,TEXT("v"))) return false;
-				Records.SetField(Key,Record->TryGetField(TEXT("v")));
-			}
-			return Result.Rows.IsEmpty() || (bSupported && Obj(State,TEXT("bank")));
-		}
 		void Publish(FEntry& Entry)
 		{
 			const FJsonObject* Grant = Entry.Focus.Offers(Now);
@@ -122,45 +83,44 @@ namespace ESG::Interactions
 			if (Grant) Copy = Clone(*Grant);
 			Entry.Changed(Copy.Get());
 		}
-		void Receive(const TArray<FWork>& Work, const FESQLResult& Result)
+		void Receive(const TArray<FWork>& Work, const FESGResult& Result)
 		{
-			Pending = 0;
+			bPending = false;
 			TGuardValue<bool> Delivering(bDelivering,true);
-			Counters.PeakSteps = FMath::Max<int64>(Counters.PeakSteps,Result.Steps);
-			auto Db = Session.Pin();
-			const bool bSplit = Work.Num()>1 && (Result.Status==EESQLStatus::TooLarge ||
-				Result.Status==EESQLStatus::TimedOut || Result.Status==EESQLStatus::TooManyRows);
-			if (bSplit || Result.Status==EESQLStatus::Busy || (Result.IsSuccess() && Result.Revision<Required))
+			Counters.PeakSteps = FMath::Max<int64>(Counters.PeakSteps,Result.Cost.ReadSteps);
+			const auto Db = Session.Pin();
+			const bool bSplit = Work.Num()>1 && !Result.bAccepted && (Result.Reason==TEXT("action_budget") || Result.Reason==TEXT("read_timeout"));
+			const bool bWait = Result.Reason==TEXT("busy") || Result.Reason==TEXT("world_not_ready") || Result.Reason==TEXT("alarm_first");
+			if (bSplit || bWait || (Result.bAccepted && Result.Revision<Required))
 			{
 				if (bSplit) Limit = Work.Num()/2;
 				for (const auto& Job : Work) Job.Entry->Focus.Invalidate();
 				++Counters.Retries;
 				return;
 			}
-			auto Records = MakeShared<FJsonObject>();
-			const bool bRead = Db && Db->IsOpen() && Result.IsSuccess() && DecodePage(Result,*Records);
+			const auto Output = Parse(Result.Output);
+			const auto& Offers = Arr(*Output,TEXT("offers"));
+			const bool bRead = Db && Db->IsOpen() && Result.bAccepted && Offers.Num()==Work.Num();
 			if (!bRead) ++Counters.Failures;
-			for (const auto& Job : Work)
+			for (int32 I=0; I<Work.Num(); ++I)
 			{
-				auto& Entry = Job.Entry.Get();
+				auto& Entry = Work[I].Entry.Get();
 				if (!Find(Entry.Handle)) { ++Counters.Discarded; continue; }
-				FESGContext C;
-				C.Scope=Scope;
-				C.Issuer=Entry.Issuer;
-				C.Now=Now;
-				C.bResolvedIntent=true;
-				C.Root->SetObjectField(TEXT("interactions"),Records);
-				FJsonObject Args;
-				bool bAllow = bRead && Entry.Capture(Args);
-				Args.SetStringField(TEXT("object"),Entry.Object);
-				bAllow = bAllow && C.Run(TEXT("interaction_offers"),Args);
+				if (!bRead)
+				{
+					if (!Entry.Focus.Postpone(Work[I].Ticket,Now+(int64(250)<<FMath::Min(Entry.Failed,6)))) { ++Counters.Discarded; continue; }
+					if (++Entry.Failed==3) Publish(Entry);
+					continue;
+				}
+				Entry.Failed = 0;
+				const auto* Offer = Offers[I]->Type==EJson::Object ? Offers[I]->AsObject().Get() : nullptr;
 				struct FNotify
 				{
 					FState& Group;
 					FEntry& Subscriber;
 					void NotifyDefinitionsChanged() const { Group.Publish(Subscriber); }
 				} Notification{*this,Entry};
-				if (!Entry.Focus.Complete(Job.Ticket,bAllow ? &C.Output.Get() : nullptr,Now,Notification)) ++Counters.Discarded;
+				if (!Entry.Focus.Complete(Work[I].Ticket,Offer,Now,Notification)) ++Counters.Discarded;
 			}
 		}
 		int32 Pump(int64 Clock, int32 Budget)
@@ -168,26 +128,47 @@ namespace ESG::Interactions
 			auto Db = Session.Pin();
 			if (Clock<Now || Clock>9007199254740991LL || !Db || !Db->IsOpen()) return 0;
 			Now=Clock;
-			if (Entries.IsEmpty() || Pending || bDelivering || Budget<1) return 0;
-			int32 First = Entries.IndexOfByPredicate([this](const auto& Entry){ return Entry->Handle>Cursor; });
+			if (Entries.IsEmpty() || bPending || bDelivering || Budget<1) return 0;
+			// A capture belongs to the project. It may drop this or another watch or add one, so it never sees the list in use.
+			const TArray<TSharedRef<FEntry>> All = Entries;
+			TGuardValue<bool> Asking(bDelivering,true);
+			int32 First = All.IndexOfByPredicate([this](const auto& Entry){ return Entry->Handle>Cursor; });
 			if (First==INDEX_NONE) First=0;
 			TArray<FWork> Work;
-			TArray<FString> Objects;
-			for (int32 I=0; I<Entries.Num() && Work.Num()<FMath::Min(Budget,Limit); ++I)
+			TArray<TSharedPtr<FJsonValue>> Viewers;
+			for (int32 I=0; I<All.Num() && Work.Num()<FMath::Min(Budget,Limit); ++I)
 			{
-				const auto& Entry = Entries[(First+I)%Entries.Num()];
+				const auto& Entry = All[(First+I)%All.Num()];
 				const uint64 Ticket = Entry->Focus.Request(Now);
 				if (!Ticket) continue;
 				Cursor=Entry->Handle;
 				Work.Add({Entry,Ticket});
-				Objects.AddUnique(Entry->Object);
+				// The evidence of this moment belongs to the question. A change of it invalidates the ticket.
+				auto Args = MakeShared<FJsonObject>();
+				const FCapture Capture = Entry->Capture;
+				if (!Capture(*Args)) Args = MakeShared<FJsonObject>();
+				else Args->SetStringField(TEXT("object"),Entry->Object);
+				Args->SetStringField(TEXT("viewer"),Entry->Issuer);
+				Viewers.Add(MakeShared<FJsonValueObject>(Args));
 			}
 			const int32 Count=Work.Num();
 			if (!Count) return 0;
 			++Counters.Queries;
 			Counters.PeakPage = FMath::Max(Counters.PeakPage,Count);
-			const auto Keep = AsShared();
-			Pending=Db->Read(Query(Scope,Objects),[Weak=Keep.ToWeakPtr(), Work=MoveTemp(Work)](FESQLResult Result)
+			FJsonObject Plan;
+			Plan.SetStringField(TEXT("do"),TEXT("interaction_focus"));
+			Plan.SetArrayField(TEXT("viewers"),Viewers);
+			// The rows of the scope are in memory already. A transient question leaves nothing behind.
+			FESGRequest Request;
+			Request.Scope=Scope;
+			Request.Issuer=TEXT("focus");
+			Request.Request=FString::Printf(TEXT("focus_%s_%lld"),*Session_,++Page);
+			Request.Now=Now;
+			Request.Input=Json(Plan);
+			Request.bTransient=true;
+			Request.bTrace=true;
+			bPending=true;
+			Submit(Db.ToSharedRef(),MoveTemp(Request),[Weak=AsShared().ToWeakPtr(), Work=MoveTemp(Work)](FESGResult Result)
 			{
 				if (auto Group=Weak.Pin()) Group->Receive(Work,Result);
 			});

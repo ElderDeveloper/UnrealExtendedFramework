@@ -1,8 +1,5203 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "item_attachment_collect": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "base",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_attachment_info": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "key",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "root",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "base",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "digest",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "size",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "base",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "key",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_attachment_put": {
+      "answer": [
+        {
+          "name": "key",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "base",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "base",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "data",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "digest",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "viewers",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "portable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "fork",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "share",
+            "copy",
+            "refuse"
+          ],
+          "default": "refuse",
+          "name": "split",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "retention",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_attempt_end": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "protected",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "draw",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "score",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "score",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "draw",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "disconnect",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_attempt_start": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "deadline",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "protected",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "deadline",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "protection",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "default": "1",
+          "name": "chance",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "requires",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "choices": [
+            "none",
+            "damage",
+            "destroy"
+          ],
+          "name": "failure",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "returns",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "on_success",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "on_damage",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "show_chance",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_attempt_status": {
+      "answer": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "protected",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "draw",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "score",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_bags": {
+      "answer": [
+        {
+          "name": "bags",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "pins",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "presets",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "item_carry_in": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "kept",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "void",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "trip",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cancelled",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "bags",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "stacks",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "pins",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_carry_out": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "keep",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "trip",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_catalog": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "known",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "renamed",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "items",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "kinds",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recipes",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rows",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "recipe",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "item",
+            "kind",
+            "recipe"
+          ],
+          "name": "list",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "default": "64",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_change": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "locked",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "set",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "add",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_close": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_compare": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "eligible",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "policy",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "difference",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "left",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "right",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_container_add": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "parent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "world",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "slots",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "columns",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stack_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "max_weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "joins",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "binds",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot_names",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "accepts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "all",
+            "owner",
+            "none"
+          ],
+          "name": "deposits",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_container_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "containers",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "slots",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "columns",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stack_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "max_weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "joins",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "binds",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot_names",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "accepts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "all",
+            "owner",
+            "none"
+          ],
+          "name": "deposits",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "explain",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_container_remove": {
+      "answer": [
+        {
+          "name": "stacks",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "refuse",
+            "destroy",
+            "move"
+          ],
+          "name": "contents",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_container_set": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slots",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "columns",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stack_limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "max_weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "joins",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "binds",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot_names",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "accepts",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "all",
+            "owner",
+            "none"
+          ],
+          "name": "deposits",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "travels",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_contents": {
+      "answer": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "root",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "contents",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "slots",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "columns",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max_weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "slot_names",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "default": "512",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_count": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reserved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "locked",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "weight",
+          "optional": false,
+          "type": "number"
+        },
+        {
+          "name": "next_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "next_unheld_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_define": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "item",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "icon",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "weight",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "tags",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "default": "1",
+          "name": "max_stack",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "default": "1",
+          "name": "width",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "default": "1",
+          "name": "height",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "rotate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "slotless",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "also_fills",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "pins",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "portable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "free",
+            "owner",
+            "container"
+          ],
+          "name": "stays",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "bind",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "arrival",
+            "equip",
+            "use"
+          ],
+          "name": "binds_on",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "allows",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "most_owned",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "owner",
+            "world"
+          ],
+          "name": "owned_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "lasts",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "lasts_step",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "lots",
+            "separate",
+            "earliest",
+            "average"
+          ],
+          "name": "freshness",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "turns_into",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fields",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "identity",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "gives",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "charges",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "retired",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_due": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "rows",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "expiry",
+            "hold",
+            "job",
+            "attempt",
+            "payload",
+            "parcel"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "default": "64",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_expire": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "deferred",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "default": "32",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_export_check": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "stacks",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "attachments",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "pins",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "grants",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_give": {
+      "answer": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "transfers",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "transfer_count",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "item",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "or_to",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "default": "1",
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "slot_name",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "separate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "join_locked",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_parts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_gives": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "grants",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "grant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "effect",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_hold": {
+      "answer": [
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stacks",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "hold",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "stacks",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "choices": [
+            "last",
+            "never"
+          ],
+          "name": "locked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_hold_expire": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "hold",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_hold_settle": {
+      "answer": [
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "transfers",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "transfer_count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "hold",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "consume",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_inspect": {
+      "answer": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "usable",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "cells",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_parts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "hold",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "expires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "inner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_cancel": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_collect": {
+      "answer": [
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "left",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "partial",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_complete": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_hurry": {
+      "answer": [
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_pause": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "default": "true",
+          "name": "paused",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_quote": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "missing",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "output",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "upgrade",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "byproducts",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "tools",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "batch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "recipe",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "default": "1",
+          "name": "batch",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "default": "1",
+          "name": "units",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fuel_from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "last",
+            "never"
+          ],
+          "name": "locked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "explain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_start": {
+      "answer": [
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stacks",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "recipe",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "default": "1",
+          "name": "batch",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "default": "1",
+          "name": "units",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fuel_from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "last",
+            "never"
+          ],
+          "name": "locked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "stacks",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "output",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "upgrade",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "lane",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "default": "1",
+          "name": "lanes",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "priority",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "clock",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "retry_after",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "retries",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "auto",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "needs_room",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_job_status": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "units",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "done",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recipe",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "job",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_migrate": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "oversized",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "definitions",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "updates",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "explain",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_move": {
+      "answer": [
+        {
+          "name": "view_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "transfers",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "transfer_count",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "moves",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "slot_name",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "separate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "join_locked",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "ordered",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "planned_for",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_open": {
+      "answer": [
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "read_only",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ttl",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "verified",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "read_only",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_pin": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "pin",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "hotbar",
+            "equipment"
+          ],
+          "name": "mode",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_pin_read": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "pin",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "mode",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "pin",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_plan_move": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "plan",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "transfers",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "weights",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "line",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "quick",
+            "drag",
+            "equip",
+            "split",
+            "free",
+            "swap",
+            "pickup",
+            "drop",
+            "sort"
+          ],
+          "name": "gesture",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "other",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "slot_name",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "turn",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "other_turn",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "other_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sort",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "join_locked",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "explain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_preset_remove": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "preset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_preset_save": {
+      "answer": [
+        {
+          "name": "slots",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "preset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_preset_wear": {
+      "answer": [
+        {
+          "name": "moved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "missing",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "preset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "partial",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_quote": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "selection",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "missing",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "last",
+            "never"
+          ],
+          "name": "locked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "explain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_recipe": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "recipe",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "route",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "lane",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "output",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "upgrade",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "byproducts",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "tools",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "catalysts",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "currency",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "learned_fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "level_fact",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "min_level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "authored",
+            "inputs",
+            "inputs_and_fee"
+          ],
+          "name": "costs",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "failure",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "data",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_reconcile_grants": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "problems",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "default": "64",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_release": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "hold",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_retry": {
+      "answer": [],
+      "arguments": [
+        {
+          "choices": [
+            "expiry",
+            "hold",
+            "job",
+            "attempt",
+            "payload",
+            "parcel"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "id",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "drop",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_revoke": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "viewer",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_room": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "upper_bound",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "unknown",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "or_to",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "item",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_tagged": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reserved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "locked",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "weight",
+          "optional": false,
+          "type": "number"
+        },
+        {
+          "name": "next_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "next_unheld_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_take": {
+      "answer": [
+        {
+          "name": "selection",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "price",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "last",
+            "never"
+          ],
+          "name": "locked",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_tidy": {
+      "answer": [
+        {
+          "name": "merged",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "moved",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "stack",
+            "title",
+            "quality",
+            "value"
+          ],
+          "name": "sort",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_use": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "selection",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stack",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "default": "1",
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_wake": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "deferred",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "default": "16",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_watch": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "view_revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "root",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "offset",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "rows",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "container",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "default": "0",
+          "name": "offset",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "default": "32",
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_weight": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reserved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "locked",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "weight",
+          "optional": false,
+          "type": "number"
+        },
+        {
+          "name": "next_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "next_unheld_expiry",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "any"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roots",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "roles",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "stack",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "item",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "any",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "tag",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bound",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "unbound",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "variant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provenance",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "within",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outside",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "traits",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quality",
+          "optional": true,
+          "type": "any"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "custody",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "birth",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "spawn",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost_shape",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "like",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "policy",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "purpose",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "verified",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "observed",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "item_work": {
+      "answer": [
+        {
+          "name": "jobs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "holds",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "parcels",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "item_worn": {
+      "answer": [
+        {
+          "name": "places",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "pins",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "item_access_revoked",
+    "item_attachment_changed",
+    "item_attachment_retired",
+    "item_attempt_damaged",
+    "item_attempt_destroyed",
+    "item_attempt_failed",
+    "item_attempt_forfeited",
+    "item_attempt_protected",
+    "item_attempt_refund_due",
+    "item_attempt_refunded",
+    "item_attempt_started",
+    "item_attempt_success",
+    "item_carried",
+    "item_changed",
+    "item_claim_dropped",
+    "item_closed",
+    "item_container_changed",
+    "item_container_defined",
+    "item_container_removed",
+    "item_deferred",
+    "item_expired",
+    "item_gained",
+    "item_given",
+    "item_grants_reconciled",
+    "item_hold_expired",
+    "item_hold_settled",
+    "item_job_cancelled",
+    "item_job_claim",
+    "item_job_collected",
+    "item_job_failed",
+    "item_job_hurried",
+    "item_job_paused",
+    "item_job_resumed",
+    "item_job_started",
+    "item_job_upgraded",
+    "item_lost",
+    "item_migrated",
+    "item_moved",
+    "item_opened",
+    "item_pin_changed",
+    "item_preset_worn",
+    "item_released",
+    "item_reserved",
+    "item_taken",
+    "item_tidied",
+    "item_used"
   ],
   "id": "items",
   "limits": {
@@ -13,10 +5208,18 @@
   "literal_events": [
     "item_access_revoked",
     "item_attachment_retired",
+    "item_carried",
+    "item_claim_dropped",
     "item_closed",
+    "item_container_defined",
+    "item_deferred",
+    "item_grants_reconciled",
+    "item_job_collected",
+    "item_job_hurried",
     "item_job_started",
     "item_opened",
-    "item_taken"
+    "item_taken",
+    "item_used"
   ],
   "module": "ExtendedSQLItems",
   "number": 1,
@@ -27,14 +5230,21 @@
     "item_attempt_end",
     "item_attempt_start",
     "item_attempt_status",
+    "item_bags",
+    "item_carry_in",
+    "item_carry_out",
+    "item_catalog",
     "item_change",
     "item_close",
     "item_compare",
     "item_container_add",
+    "item_container_define",
     "item_container_remove",
     "item_container_set",
+    "item_contents",
     "item_count",
     "item_define",
+    "item_due",
     "item_expire",
     "item_export_check",
     "item_give",
@@ -46,6 +5256,8 @@
     "item_job_cancel",
     "item_job_collect",
     "item_job_complete",
+    "item_job_hurry",
+    "item_job_pause",
     "item_job_quote",
     "item_job_start",
     "item_job_status",
@@ -55,26 +5267,38 @@
     "item_pin",
     "item_pin_read",
     "item_plan_move",
+    "item_preset_remove",
+    "item_preset_save",
+    "item_preset_wear",
     "item_quote",
     "item_recipe",
     "item_reconcile_grants",
     "item_release",
+    "item_retry",
     "item_revoke",
     "item_room",
     "item_tagged",
     "item_take",
     "item_tidy",
     "item_use",
+    "item_wake",
     "item_watch",
-    "item_weight"
+    "item_weight",
+    "item_work",
+    "item_worn"
   ],
   "questions": [
     "item_attachment_info",
     "item_attempt_status",
+    "item_bags",
+    "item_catalog",
     "item_compare",
+    "item_contents",
     "item_count",
+    "item_due",
     "item_export_check",
     "item_gives",
+    "item_inspect",
     "item_job_quote",
     "item_job_status",
     "item_pin_read",
@@ -82,11 +5306,12 @@
     "item_room",
     "item_tagged",
     "item_watch",
-    "item_weight"
+    "item_weight",
+    "item_work",
+    "item_worn"
   ],
   "runtime": true,
   "state": {
-    "catalog_revision": "catalog_revision",
     "clock": "world_ms",
     "downgrade": "refuse",
     "durability": "transaction",
@@ -94,16 +5319,17 @@
     "header": "rule_state",
     "key": "items",
     "migration": "split_records_v2",
-    "record_families": [
-      "catalog",
-      "containers",
-      "stacks"
-    ],
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLItems"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "item_bags",
+    "item_contents",
+    "item_work",
+    "item_worn"
+  ]
 }

@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_define", "quest_id": "hold", "version": 1, "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "night"}], "begins_for": "actor", "personal": true, "time_limit": 100}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "rule_emit", "event": "night"}, "expect": "ok", "as": "bo"},
+    {"at": 50, "plan": {"do": "quest_presence", "player": "bo", "present": false}, "expect": "ok"},
+    {"at": 80, "plan": {"do": "quest_presence", "player": "bo", "present": true}, "expect": "ok"},
+    {"at": 135, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "hold"}, "expect": "ok", "as": "bo", "out": {"value": "active"}},
+    {"at": 141, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "quest_id": "hold"}, "expect": "ok", "as": "bo", "out": {"value": "failed"}}
+  ]
+}

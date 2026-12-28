@@ -1,0 +1,21 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "exit": {"forks": ["one", "two"], "credit": true, "required": 3}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_fork", "run": "run", "fork": "one", "branches": {"t": 1}}, {"do": "scenario_evidence", "run": "run", "fork": "one", "branch": "t", "cause": 1, "success": true, "attempt": 1}, {"do": "scenario_fork", "run": "run", "fork": "two", "branches": {"t": 1}}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_can_extract", "run": "run", "participant": "pilot", "life": 1, "gate": true}, "expect": "ok", "out": {"value": false, "completed": 2, "required": 3}},
+    {"plan": {"do": "scenario_evidence", "run": "run", "fork": "two", "branch": "t", "cause": 2, "success": true, "attempt": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_can_extract", "run": "run", "participant": "pilot", "life": 1, "gate": true}, "expect": "ok", "out": {"value": true, "completed": 3, "required": 3}},
+    {"plan": {"do": "scenario_can_extract", "run": "run", "participant": "pilot", "life": 1, "gate": false}, "expect": "ok", "out": {"value": false, "completed": 2}},
+    {"plan": {"do": "scenario_read", "run": "run"}, "expect": "ok", "out": {"roster": 2, "inventory": 1, "objectives": 5}},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": true, "roster": 2, "inventory": 1, "objectives": 4}, "expect": "stale_exit"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": true, "roster": 2, "inventory": 1}, "expect": "stale_exit"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": false, "roster": 2, "inventory": 1, "objectives": 5}, "expect": "transition_denied"},
+    {"plan": {"do": "scenario_lot", "run": "run", "participant": "pilot", "lot": "ore1", "asset": "ore", "count": 1}, "expect": "ok"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": true, "roster": 2, "inventory": 1, "objectives": 5}, "expect": "stale_exit"},
+    {"plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "extract", "life": 1, "gate": true, "roster": 2, "inventory": 2, "objectives": 5}, "expect": "ok", "out": {"state": "extracted"}},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "unfinished_objectives"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "gate": true}, "expect": "ok"},
+    {"plan": {"do": "scenario_settle", "run": "run", "success": true, "gate": true}, "expect": "inactive_run"}
+  ]
+}

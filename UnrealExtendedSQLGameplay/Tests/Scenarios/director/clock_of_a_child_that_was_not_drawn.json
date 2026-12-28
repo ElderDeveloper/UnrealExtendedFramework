@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"fair","pool":{"a":1,"b":1},"draws":1,"interval":10,"timer_child":"a","seed":1},"expect":"ok"},
+  {"plan":{"do":"director_start","source":"gala","pool":{"a":1,"b":1},"draws":1,"interval":10,"timer_child":"b","seed":1},"expect":"ok"},
+  {"at":10,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
+  {"at":20,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
+  {"at":30,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
+  {"plan":{"do":"director_sources"},"expect":"ok"}
+]}

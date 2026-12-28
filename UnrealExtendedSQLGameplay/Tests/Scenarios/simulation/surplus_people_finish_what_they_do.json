@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "profile", "id": "porter", "spec": {"role": "porter", "schedule": {"duration": 1000, "duty": "carry"}}}, {"do": "simulation_census", "role": "porter", "target": 3, "pool": {"a": {"profile": "porter"}, "b": {"profile": "porter"}, "c": {"profile": "porter"}}}]}, "expect": "ok", "out": {"count": 3}},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 500, "plan": {"do": "simulation_census", "role": "porter", "target": 1}, "expect": "ok", "out": {"count": 1, "removed": 0, "leaving": 2}},
+    {"plan": {"do": "simulation_read", "agent": "c"}, "expect": "ok", "out": {"duty": "carry", "leaving": true}},
+    {"at": 600, "plan": {"do": "simulation_census", "role": "porter", "target": 2}, "expect": "ok", "out": {"count": 2, "leaving": 1}},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "b"}, "expect": "ok", "out": {"duty": "carry", "due": 2000}},
+    {"plan": {"do": "simulation_read", "agent": "c"}, "expect": "ok", "out": {"retired": true}},
+    {"at": 1500, "plan": {"do": "simulation_census", "role": "porter", "target": 2}, "expect": "ok", "out": {"count": 2, "leaving": 0, "shortfall": 0}}
+  ]
+}

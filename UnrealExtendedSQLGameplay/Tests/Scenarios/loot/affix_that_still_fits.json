@@ -1,0 +1,20 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"marks","entries":[{"id":"wax","actions":[],"weight":1,"value":2},{"id":"fire","actions":[],"weight":1,"value":4},{"id":"star","actions":[],"weight":1,"value":9}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"vault","entries":[{"id":"sword","actions":[{"do":"rule_change","key":"sword","amount":1}],"chance":1,"mandatory":true,"value":5,"affixes":{"table":"marks","count":1}}],"most_value":9},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"s0","table":"vault","seed":0},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s1","table":"vault","seed":1},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s2","table":"vault","seed":2},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s3","table":"vault","seed":3},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s4","table":"vault","seed":4},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s5","table":"vault","seed":5},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s6","table":"vault","seed":6},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s7","table":"vault","seed":7},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s8","table":"vault","seed":8},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s9","table":"vault","seed":9},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s10","table":"vault","seed":10},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"plan":{"do":"loot_roll","roll":"s11","table":"vault","seed":11},"expect":"ok","out":{"options":[{"entry":"sword"}]}},
+  {"ask":{"ask":"rule_read","key":"sword","is":12},"expect":"true"},
+  {"plan":{"do":"loot_define","table":"vault","entries":[{"id":"sword","actions":[{"do":"rule_change","key":"sword","amount":1}],"chance":1,"mandatory":true,"value":5,"affixes":{"table":"marks","count":2}}],"most_value":10},"expect":"impossible_guarantee"},
+  {"plan":{"do":"loot_define","table":"pool","entries":[{"id":"wax","actions":[],"weight":1,"value":2,"most_times":1},{"id":"fire","actions":[],"weight":1,"value":4}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"forge","entries":[{"id":"axe","actions":[{"do":"rule_change","key":"axe","amount":1}],"chance":1,"affixes":{"table":"pool","count":1}}]},"expect":"limited_affix"}
+]}

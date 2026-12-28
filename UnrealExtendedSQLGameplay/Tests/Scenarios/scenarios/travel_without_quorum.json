@@ -1,0 +1,15 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "rule_fact", "key": "ticket", "value": 1}, {"do": "scenario_create", "run": "run", "compensation": [{"do": "rule_change", "key": "comp", "amount": 1}], "destination": "shore", "load_ms": 100, "admission": [{"do": "rule_change", "key": "charged", "amount": 1}]}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1, "owner": "alice"}], "release": [{"do": "rule_change", "key": "ticket", "amount": 1, "owner": "alice"}]}, {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 2}, {"do": "scenario_prepare", "run": "run", "roster": 2, "destination": "shore", "elapsed": 0}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 2, "generation": 1, "destination": "shore", "elapsed": 99}, "expect": "still_loading"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 2, "generation": 1, "destination": "shore", "elapsed": 100}, "expect": "ok", "out": {"state": "cancelled"}, "key": "go"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 2, "generation": 1, "destination": "shore", "elapsed": 100}, "expect": "ok", "key": "go"},
+    {"plan": {"do": "scenario_arrive", "run": "run", "participant": "a", "generation": 1, "destination": "shore", "connection": 1, "elapsed": 100}, "expect": "stale_arrival"},
+    {"plan": {"do": "scenario_start", "run": "run", "roster": 2, "generation": 1, "destination": "shore", "elapsed": 101}, "expect": "roster_changed"},
+    {"plan": {"do": "scenario_create", "run": "run"}, "expect": "invalid_run"},
+    {"plan": {"do": "rule_read", "key": "ticket"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "comp"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "key": "charged"}, "expect": "ok", "out": {"value": 0}}
+  ]
+}

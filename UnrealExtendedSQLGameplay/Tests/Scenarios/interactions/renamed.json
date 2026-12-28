@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "interaction_define", "definition": "gate", "revision": 0, "state": "shut", "states": ["shut", "open"], "verbs": {"open": {"state": "shut", "next": "open", "limits": [{"name": "day", "per": "player", "of": "definition", "count": 1}]}, "shut": {"state": "open", "next": "shut"}}}, {"do": "interaction_register", "object": "north", "definition": "gate"}, {"do": "rule_trigger", "trigger": "opened", "event": "object_used", "revision": 0, "repeat": "always", "filter": {"definition": "gate", "verb": "open"}, "actions": [{"do": "rule_change", "key": "seen", "amount": 1, "owner": "town"}]}, {"do": "rule_schedule", "job": "build", "due": 10, "actions": [{"do": "interaction_register", "object": "south", "definition": "gate"}]}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "north", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "open"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_wake"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "seen", "owner": "town"}, "expect": "ok", "out": {"value": 1}},
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "portal", "was": "door", "revision": 1, "state": "shut", "states": ["shut", "open"], "verbs": {"unbar": {"state": "shut", "next": "open", "limits": [{"name": "day", "per": "player", "of": "definition", "count": 1}], "counts_as": "open"}, "shut": {"state": "open", "next": "shut"}}}, "expect": "invalid_rename"},
+    {"as": "host", "plan": {"do": "interaction_define", "definition": "portal", "was": "gate", "revision": 1, "state": "shut", "states": ["shut", "open"], "verbs": {"unbar": {"state": "shut", "next": "open", "limits": [{"name": "day", "per": "player", "of": "definition", "count": 1}], "counts_as": "open"}, "shut": {"state": "open", "next": "shut"}}, "renames": {"verbs": {"open": "unbar"}}}, "expect": "ok", "out": {"revision": 2, "objects": 1}, "events": ["content_renamed", "definition_changed"]},
+    {"at": 10, "as": "host", "plan": {"do": "rule_wake"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "south"}, "expect": "ok", "out": {"definition": "portal"}},
+    {"as": "host", "plan": {"do": "interaction_register", "object": "east", "definition": "portal"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_register", "object": "west", "definition": "gate"}, "expect": "missing_definition"},
+    {"plan": {"do": "interaction_offers", "object": "east", "generation": 1, "binding": 1, "verified": true}, "expect": "ok", "out": {"tap": {"verb": "unbar", "disabled": true}}},
+    {"as": "bob", "plan": {"do": "interaction_input", "activation": "b", "edge": "press", "object": "east", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "unbar"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_wake"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "seen", "owner": "town"}, "expect": "ok", "out": {"value": 2}}
+  ]
+}

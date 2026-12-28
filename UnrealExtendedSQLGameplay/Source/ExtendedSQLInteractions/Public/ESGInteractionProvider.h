@@ -143,6 +143,14 @@ namespace ESG::Interactions
 			Current.Reset();
 			return ++Epoch;
 		}
+		/** The question itself failed. That says nothing about the offer, so ask again at this time. */
+		bool Postpone(uint64 Ticket, int64 At)
+		{
+			if (!bActive || !bWaiting || Ticket != Epoch) return false;
+			bWaiting = false;
+			Deadline = At;
+			return true;
+		}
 		/** Pass null for a denial. Always notify the provider when a reply replaces the grant. */
 		template<typename TProvider>
 		bool Complete(uint64 Ticket, const FJsonObject* Reply, int64 Now, TProvider& Provider)
@@ -154,6 +162,8 @@ namespace ESG::Interactions
 			{
 				for (const auto* Key : {TEXT("tap"),TEXT("hold")})
 					if (const auto* Choice = Obj(*Reply,Key)) Deadline = FMath::Min(Deadline, Int(*Choice,TEXT("expires")));
+				// Without a choice there is still a time to ask again: a verb may open by the clock or by a fact of the world.
+				if (Reply->HasField(TEXT("ask_at"))) Deadline = FMath::Min(Deadline, Int(*Reply,TEXT("ask_at")));
 				if (Deadline>Now) Current = Clone(*Reply);
 				else bDirty = true;
 			}

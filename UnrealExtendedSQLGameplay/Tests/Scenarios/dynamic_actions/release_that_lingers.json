@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "hum", "revision": 0, "definition": {"pulses": 9, "interval": 100, "auto": true, "hold": {"on_release": "linger", "linger_ms": 250}, "root": {"id": "h", "type": "action", "params": {"do": "rule_change", "key": "hum", "amount": 1}}}}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "dynamic_start", "action": "hum", "activation": "a", "sequence": 1, "held_until": 8000, "input_slot": "fire", "input_generation": 1}, "expect": "ok"},
+    {"at": 1100, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "hum", "is": 2}, "expect": "true"},
+    {"at": 1120, "plan": {"do": "dynamic_release", "activation": "a", "sequence": 2, "input_generation": 1}, "expect": "ok", "out": {"phase": "active"}},
+    {"at": 5000, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"next": -1}},
+    {"ask": {"ask": "rule_read", "key": "hum", "is": 4}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "released"}}
+  ]
+}

@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":"director_start","source":"fair"},"expect":"ok"},
+  {"plan":{"do":[{"do":"director_trigger","source":"fair","occurrence":"o0"},{"do":"director_trigger","source":"fair","occurrence":"o1"},{"do":"director_trigger","source":"fair","occurrence":"o2"},{"do":"director_trigger","source":"fair","occurrence":"o3"},{"do":"director_trigger","source":"fair","occurrence":"o4"}]},"expect":"ok"},
+  {"plan":{"do":"director_warnings","limit":2},"expect":"ok","out":{"count":2,"more":true}},
+  {"plan":{"do":"director_warnings","limit":2,"after":"fair/fire_2"},"expect":"ok","out":{"count":2}}
+]}

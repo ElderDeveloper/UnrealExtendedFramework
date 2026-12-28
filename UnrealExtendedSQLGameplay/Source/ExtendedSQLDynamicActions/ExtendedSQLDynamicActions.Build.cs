@@ -6,7 +6,7 @@ public class ExtendedSQLDynamicActions : ModuleRules
 	public ExtendedSQLDynamicActions(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PrivateDependencyModuleNames.Add("ExtendedSQL");
+		PrivateDependencyModuleNames.AddRange(new[] { "ExtendedSQL", "ExtendedFoundation" });
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "Json", "ExtendedSQLRules" });
 	}
 }

@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 5}}}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "r", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "automatic": true, "ready_when": {"ask": "attribute_amount", "owner": "alice", "attribute": "strength", "at_least": 8}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 14000, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": -1}},
+    {"at": 14100, "plan": {"do": "attribute_modify", "owner": "alice", "source": "ring", "parts": [{"key": "a", "attribute": "strength", "op": "add", "amount": 5}]}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "x", "event": "go"}], "rewards": [{"reward_id": "late", "actions": [{"do": "rule_change", "key": "gold", "amount": 10}], "automatic": true, "ready_when": {"ask": "rule_now", "at_least": 600000}}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "go"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"at": 510000, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_backlog"}, "expect": "ok", "out": {"next_at": 511000}},
+    {"at": 600000, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 11}}
+  ]
+}

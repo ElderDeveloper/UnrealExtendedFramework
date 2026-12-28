@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_scene", "scene": "s", "roles": {"a": {"kim": true}, "b": {"lee": true}}, "within": 1000, "program": [{"step": "signal", "wait": "go"}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_signal", "scene": "s", "role": "a", "member": "kim"}, "expect": "ok"},
+    {"at": 20, "plan": {"do": "simulation_signal", "scene": "s", "role": "b", "member": "lee"}, "expect": "ok", "out": {"state": "answered"}, "events": ["scene_resolved"]},
+    {"plan": {"do": "simulation_read", "scene": "s"}, "expect": "ok", "out": {"answers": 2}}
+  ]
+}

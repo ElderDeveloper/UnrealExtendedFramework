@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "gun", "max_stack": 5, "fields": {"ammo": {"type": "int", "min": 0, "max": 6, "default": 6}, "mark": {"type": "int", "default": 1}}}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "gun", "to": "bag", "stack": "g"}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "gun", "fields": {"ammo": {"type": "int", "min": 0, "max": 4, "default": 4}}}]}, "expect": "ok"},
+  {"out": {"state": {"ammo": 4}}, "plan": {"do": "item_inspect", "stack": "g"}, "expect": "ok"},
+  {"out": {"stack": "g"}, "plan": {"do": "item_give", "item": "gun", "to": "bag"}, "expect": "ok"},
+  {"out": {"count": 2}, "plan": {"do": "item_inspect", "stack": "g"}, "expect": "ok"},
+  {"plan": {"do": "item_change", "stack": "g", "revision": 3, "add": {"ammo": -1}}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 1, "updates": [{"item": "gun", "clear": ["fields"]}]}, "expect": "ok"},
+  {"out": {"stack": "g"}, "plan": {"do": "item_give", "item": "gun", "to": "bag"}, "expect": "ok"}
+ ]
+}

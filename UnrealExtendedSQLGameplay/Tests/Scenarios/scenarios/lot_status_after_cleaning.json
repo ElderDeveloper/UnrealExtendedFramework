@@ -1,0 +1,18 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 4}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 3}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_lot", "run": "run", "participant": "a", "lot": "ore", "asset": "ore", "count": 3}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_member", "run": "run", "participant": "a", "action": "fall", "life": 1}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_move_lot", "run": "run", "lot": "ore", "participant": "a", "inventory": 2, "action": "recover", "to": "b"}, "expect": "ok"},
+    {"at": 10, "as": "host", "plan": {"do": "scenario_settle", "run": "run", "success": true}, "expect": "ok"},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "lot": "ore"}, "expect": "ok", "out": {"state": "claimable"}},
+    {"at": 1000, "as": "host", "plan": {"do": "rule_prune", "before": 100, "feature": "scenarios"}, "expect": "ok"},
+    {"plan": {"do": "scenario_runs_view"}, "expect": "ok", "out": {"lots": {"run/ore": {"state": "claimable"}}}},
+    {"plan": {"do": "scenario_lot_status", "run": "run", "lot": "ore"}, "expect": "ok", "out": {"state": "claimable"}}
+  ]
+}

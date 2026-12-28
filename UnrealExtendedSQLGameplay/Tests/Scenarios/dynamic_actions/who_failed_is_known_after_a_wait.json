@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "treat", "revision": 0, "definition": {"targets": true, "target_failure": "each", "target_costs": [{"do": "rule_change", "key": "salve", "owner": "$target", "amount": -1}], "root": {"id": "w", "type": "wait", "params": {"slot": "nurse"}, "children": [{"id": "h", "type": "action", "params": {"do": "rule_change", "key": "health", "owner": "$target", "amount": 2}}]}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "salve", "value": 1, "owner": "ann"}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "salve", "value": 0, "owner": "bob"}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "treat", "activation": "t", "immediate": true, "candidates": {"ann": 1, "bob": 1}}, "expect": "ok", "out": {"waiting": true}},
+    {"ask": {"ask": "rule_read", "key": "salve", "is": 0, "owner": "ann"}, "expect": "true"},
+    {"at": 500, "plan": {"do": "dynamic_resume", "activation": "t", "slot": "nurse"}, "expect": "stale_callback"},
+    {"plan": {"do": "dynamic_resume", "activation": "t", "slot": "nurse", "candidates": {"ann": 1}}, "expect": "ok", "out": {"phase": "completed"}},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 2, "owner": "ann"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "health", "is": 0, "owner": "bob"}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_pulse_settled", "is": 1, "filter": {"targets": 1, "failed": 1, "subject": "treat"}}, "expect": "true"}
+  ]
+}

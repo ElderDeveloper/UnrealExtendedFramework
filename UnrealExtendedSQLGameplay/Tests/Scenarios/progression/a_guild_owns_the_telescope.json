@@ -1,0 +1,21 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100,"owner":"guild"},{"do":"rule_group_define","group":"guild","revision":0,"roles":["officer"]},{"do":"rule_group","group":"guild","member":"ada","joined":true,"role":"officer"},{"do":"rule_group","group":"guild","member":"bob","joined":true},{"do":"progression_open","track":"survey","nodes":{"telescope":{"entry":true,"price":50}},"of":"guild","spenders":["officer"],"metrics":{"stars":[{"at":3,"to":"each","actions":[{"do":"rule_change","owner":"@track.recipient","key":"badge","amount":1}]}]}}]},"expect":"ok"},
+  {"as":"bob","plan":{"do":"progression_buy","track":"survey","of":"guild","revision":0,"path":["telescope"],"total":50,"expires":9000000000000},"expect":"track_unavailable"},
+  {"as":"ada","plan":{"do":"progression_buy","track":"survey","of":"guild","revision":0,"path":["telescope"],"total":50,"expires":9000000000000},"expect":"ok"},
+  {"as":"ada","ask":{"ask":"rule_read","key":"gold","is":50,"owner":"guild"},"expect":"true"},
+  {"as":"ada","ask":{"ask":"progression_rank","track":"survey","node":"telescope","basis":"owned","is":1,"of":"guild"},"expect":"true"},
+  {"as":"ada","plan":{"do":"progression_open","track":"sky","nodes":{}},"expect":"ok"},
+  {"as":"ada","plan":{"when":[{"ask":"progression_rank","track":"survey","node":"telescope","basis":"owned","is":1,"of":"guild"}],"do":[{"do":"progression_discover","track":"sky","revision":0,"collection":"sky_atlas","entry":"red_moon"}]},"expect":"ok"},
+  {"as":"eve","ask":{"ask":"progression_rank","track":"survey","node":"telescope","basis":"owned","is":1,"of":"guild"},"expect":"unknown"},
+  {"as":"eve","ask":{"not":{"ask":"progression_rank","track":"survey","node":"telescope","basis":"owned","is":1,"of":"guild"}},"expect":"unknown"},
+  {"as":"bob","plan":{"do":"progression_add","track":"survey","of":"guild","revision":1,"metric":"stars","amount":3,"occurrence":"n1"},"expect":"ok"},
+  {"plan":{"do":"rule_group","group":"guild","member":"bob","joined":false},"expect":"ok"},
+  {"plan":{"do":"rule_group","group":"guild","member":"cat","joined":true},"expect":"ok"},
+  {"as":"cat","plan":{"do":"progression_claim","track":"survey","of":"guild","revision":2,"metric":"stars","at":3},"expect":"no_claim"},
+  {"as":"ada","plan":{"do":"progression_claim","track":"survey","of":"guild","revision":2,"metric":"stars","at":3},"expect":"ok"},
+  {"as":"ada","plan":{"do":"progression_claim","track":"survey","of":"guild","revision":3,"metric":"stars","at":3},"expect":"no_claim"},
+  {"as":"ada","ask":{"ask":"rule_read","key":"badge","is":1,"owner":"ada"},"expect":"true"},
+  {"as":"ada","plan":{"do":"progression_claim","track":"survey","of":"guild","revision":3,"metric":"stars","at":3,"recipient":"bob"},"expect":"ok"},
+  {"as":"ada","ask":{"ask":"rule_read","key":"badge","is":1,"owner":"bob"},"expect":"true"},
+  {"as":"ada","plan":{"do":"progression_claim","track":"survey","of":"guild","revision":4,"metric":"stars","at":3,"recipient":"bob"},"expect":"no_claim"}
+]}

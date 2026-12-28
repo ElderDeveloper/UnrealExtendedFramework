@@ -1,0 +1,13 @@
+{
+  "about": "A step with the rights of the player may not use what the player cannot see. The same step of the author may, and nobody learns the hidden value.",
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact_define", "key": "luck", "revision": 0, "visible": "host"}, {"do": "rule_change", "owner": "bo", "key": "luck", "amount": 1}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "members": [{"player": "bo", "membership": "b"}], "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "anyone", "options": ["a", "h"]}, "a": {"type": "option", "button": "guess", "next": "t"}, "t": {"type": "step", "rights": "player", "actions": [{"when": {"ask": "rule_read", "key": "luck", "at_least": 1}, "then": [{"do": "rule_change", "key": "won", "amount": 1}], "else": [{"do": "rule_change", "key": "lost", "amount": 1}]}], "next": "x"}, "h": {"type": "option", "button": "ask", "next": "u"}, "u": {"type": "step", "actions": [{"when": {"ask": "rule_read", "key": "luck", "at_least": 1}, "then": [{"do": "rule_change", "key": "won", "amount": 1}], "else": [{"do": "rule_change", "key": "lost", "amount": 1}]}], "next": "x"}, "x": {"type": "end", "outcome": "done"}}}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a", "service_revision": 0}, "expect": "unknown", "guest": true},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting"}},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "won", "is": 0}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "lost", "is": 0}, "expect": "true"},
+    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "h", "service_revision": 0}, "expect": "ok", "guest": true},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "won", "is": 1}, "expect": "true"}
+  ]
+}

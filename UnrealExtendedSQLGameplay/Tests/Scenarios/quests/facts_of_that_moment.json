@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_fact", "key": "fame", "value": 2}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_emit", "event": "opened"}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "rule_fact", "key": "fame", "value": 5}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "opened"}], "start_when": {"ask": "rule_read", "key": "fame", "at_least": 3}}, "expect": "quest_locked"},
+    {"at": 4, "plan": {"do": "rule_emit", "event": "opened"}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "rule_fact", "key": "fame", "value": 0}, "expect": "ok"},
+    {"at": 6, "plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "opened"}], "after": 2, "start_when": {"ask": "rule_read", "key": "fame", "at_least": 3}}, "expect": "ok", "out": {"opening": 4}},
+    {"plan": {"do": "rule_word", "key": "rank", "value": "none"}, "expect": "ok"},
+    {"at": 7, "plan": {"do": "rule_emit", "event": "opened"}, "expect": "ok"},
+    {"at": 8, "plan": {"do": "rule_word", "key": "rank", "value": "knight"}, "expect": "ok"},
+    {"at": 9, "plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "x", "event": "go"}], "begins": [{"event": "opened"}], "after": 5, "start_when": {"ask": "rule_word", "key": "rank", "is": "knight"}}, "expect": "history_unavailable"}
+  ]
+}

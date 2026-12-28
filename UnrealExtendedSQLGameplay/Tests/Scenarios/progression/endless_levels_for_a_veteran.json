@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":[{"do":"progression_tree","tree":"k","version":1,"nodes":{},"metrics":{"xp":{"levels":[{"at":250}]}}},{"do":"progression_open","track":"t","tree":"k"},{"do":"progression_add","track":"t","revision":0,"metric":"xp","amount":50000,"occurrence":"a"}]},"expect":"ok"},
+  {"plan":{"do":"progression_tree","tree":"k","version":2,"nodes":{},"metrics":{"xp":{"levels":[{"at":250}],"repeat":{"every":200,"actions":[{"do":"rule_change","key":"tip","amount":1}]}}}},"expect":"ok"},
+  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
+  {"plan":{"do":"progression_meter","track":"t","metric":"xp"},"expect":"ok","out":{"catalog_version":2,"pending":249}}
+]}

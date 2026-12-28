@@ -1,0 +1,6 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": "scenario_define", "definition": "raid", "revision": 0, "seats": 2, "teams": {"red": {"max": 2, "min": 2}, "blue": {"max": 2, "min": 2}}}, "expect": "invalid_team"}
+  ]
+}

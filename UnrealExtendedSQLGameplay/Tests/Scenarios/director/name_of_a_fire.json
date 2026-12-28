@@ -1,0 +1,12 @@
+{"steps":[
+  {"plan":{"do":[{"do":"loot_define","table":"wolf","entries":[{"id":"pelt","actions":[{"do":"rule_change","key":"pelt","amount":1}],"chance":1}]},{"do":"director_start","source":"bell","actions":{"any":[{"do":"loot_roll","roll":"@event.life","table":"wolf"}]}}]},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"bell","occurrence":"a"},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"bell","occurrence":"b"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":2}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":2},"expect":"true"},
+  {"at":1,"plan":{"do":"director_stop","source":"bell","revision":1},"expect":"ok"},
+  {"at":2,"plan":{"do":[{"do":"director_start","source":"bell","revision":2,"actions":{"any":[{"do":"loot_roll","roll":"@event.life","table":"wolf"}]}}]},"expect":"ok"},
+  {"plan":{"do":"director_trigger","source":"bell","occurrence":"a"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1}},
+  {"ask":{"ask":"rule_read","key":"pelt","is":3},"expect":"true"}
+]}

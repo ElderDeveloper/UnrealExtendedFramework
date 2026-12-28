@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "j", "quest_id": "j", "steps": [{"quest_step_id": "mine", "event": "ore", "target": 10}, {"quest_step_id": "smelt", "event": "bar", "target": 3, "needs": ["mine"], "rewards": [{"reward_id": "wage", "allocation": "contributors", "split": 30, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": "$share"}]}, {"reward_id": "all", "allocation": "contributors", "split": 13, "actions": [{"do": "rule_change", "owner": "$recipient", "key": "gold", "amount": "$share"}], "share_of": "quest"}]}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}, {"do": "rule_emit", "event": "ore", "actor": "bo"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "j"}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_emit", "event": "bar"}, {"do": "rule_emit", "event": "bar"}, {"do": "rule_emit", "event": "bar"}]}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "j"}, "expect": "ok"},
+    {"plan": {"do": "quest_rewards", "run": "j"}, "expect": "ok", "out": {"shares": {"wage": 30, "all": 3}}},
+    {"plan": {"do": "quest_rewards", "run": "j"}, "expect": "ok", "as": "bo", "out": {"shares": {"all": 10}}}
+  ]
+}

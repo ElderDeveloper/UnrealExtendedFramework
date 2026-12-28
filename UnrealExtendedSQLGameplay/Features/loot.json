@@ -1,8 +1,2519 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "loot_access": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "players",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_cancel": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reopen",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_check": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "problems",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "tables",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "exact_tier",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_choose": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "picked",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_close_source": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_compact": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_define": {
+      "answer": [
+        {
+          "name": "table",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "table",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entries",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max_picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "most_value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quality_bias",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "qualities",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "by_level",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "exact_tier",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_dispatch": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "picked",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_expire": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_forecast": {
+      "answer": [
+        {
+          "name": "chance",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "low",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "high",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "rare",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "mean",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "mean_low",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "mean_high",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "mean_value",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "hits",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trials",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "empty_rate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "gate_rate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "chance_open",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "grades",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "odds",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "refused",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reasons",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offset",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "runs",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "without",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "first",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "first_half",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "first_most",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "blocked",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rerolls",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "trace",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "draws",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "start_stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "trials",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offset",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "carry",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "replay",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "runs",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "pay",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "fresh",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "rerolls",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "prefer",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "first",
+            "random",
+            "value"
+          ],
+          "name": "pick",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scopes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer_size",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "allow_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "preflight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exclude_on",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "exact_tier",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fortune",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "amount_multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max_picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "most_value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quality_bias",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "qualities",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "by_level",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "resolver_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "policy_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_forget": {
+      "answer": [
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "kept",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_offers": {
+      "answer": [
+        {
+          "name": "offers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "loot_open": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "duplicate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "external",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "compacted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reroll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "draws",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "start_stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trace",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "resolver_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "policy_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer_size",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "allow_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "preflight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exclude_on",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "defer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scopes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reroll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "receipt",
+            "all",
+            "none"
+          ],
+          "name": "keep",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "exact_tier",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fortune",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "amount_multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max_picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "most_value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quality_bias",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "qualities",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "by_level",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "resolver_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "policy_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_outbox": {
+      "answer": [
+        {
+          "name": "dispatch",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "payload",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "picked",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dispatches",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_pending": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "rolls",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "loot_publish": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "removed",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "tables",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_receipt": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "picked",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "outcomes",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "external",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "compacted",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_reconcile": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "confirmation",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "not_applied",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_rename": {
+      "answer": [
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "from",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "choices": [
+            "table",
+            "entry",
+            "group"
+          ],
+          "name": "kind",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "from",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_reroll": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "remaining",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reroll",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_reset": {
+      "answer": [
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_restock": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "players",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "restock_every",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cancel",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_retire_table": {
+      "answer": [
+        {
+          "name": "table",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "table",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_roll": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "duplicate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "external",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "compacted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reroll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "draws",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "start_stream",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trace",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "resolver_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "policy_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "entries",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "offer_size",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "allow_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "preflight",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exclude_on",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "defer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "scopes",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reroll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "receipt",
+            "all",
+            "none"
+          ],
+          "name": "keep",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "exact_tier",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fortune",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "amount_multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "multiplier",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "max_picks",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "most_value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quality_bias",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "qualities",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "by_level",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "resolver_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stream_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "policy_version",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_source": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "players",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "restock_every",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_take": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "picked",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_times": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "misses",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "issued",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "reserved",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "scope",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_upgrade": {
+      "answer": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "from_catalog",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog_version",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "option_ids",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "quarantine",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "event_seq",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_view": {
+      "answer": [
+        {
+          "name": "status",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "options",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "table",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "external",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "compacted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reroll",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "remaining",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "roll",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "access_revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "loot_wake": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stuck",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "loot_cancelled",
+    "loot_counter_reset",
+    "loot_counters_forgotten",
+    "loot_dispatch_cancelled",
+    "loot_dispatched",
+    "loot_expired",
+    "loot_opened",
+    "loot_paid",
+    "loot_renamed",
+    "loot_rerolled",
+    "loot_source_changed",
+    "loot_stuck",
+    "loot_upgraded"
   ],
   "id": "loot",
   "limits": {
@@ -12,39 +2523,48 @@
   },
   "literal_events": [
     "loot_counter_reset",
-    "loot_dispatch_cancelled",
+    "loot_counters_forgotten",
     "loot_dispatched",
-    "loot_opened",
-    "loot_rerolled",
+    "loot_renamed",
     "loot_source_changed",
-    "loot_upgraded"
+    "loot_stuck"
   ],
   "module": "ExtendedSQLLoot",
   "number": 6,
   "operations": [
     "loot_access",
+    "loot_cancel",
+    "loot_check",
     "loot_choose",
+    "loot_close_source",
     "loot_compact",
     "loot_define",
     "loot_dispatch",
     "loot_expire",
     "loot_forecast",
+    "loot_forget",
+    "loot_offers",
     "loot_open",
     "loot_outbox",
     "loot_pending",
+    "loot_publish",
     "loot_receipt",
     "loot_reconcile",
+    "loot_rename",
     "loot_reroll",
     "loot_reset",
     "loot_restock",
+    "loot_retire_table",
     "loot_roll",
     "loot_source",
     "loot_take",
     "loot_times",
     "loot_upgrade",
-    "loot_view"
+    "loot_view",
+    "loot_wake"
   ],
   "questions": [
+    "loot_offers",
     "loot_pending",
     "loot_receipt",
     "loot_times",
@@ -60,10 +2580,16 @@
     "key": "loot",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLLoot"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "loot_offers",
+    "loot_pending",
+    "loot_receipt",
+    "loot_view"
+  ]
 }

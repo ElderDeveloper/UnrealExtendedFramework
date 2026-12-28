@@ -27,6 +27,8 @@ struct EXTENDEDSQLRULES_API FESGReceipt
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasFailedStep = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Reason;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Output;
+	/** On the host, the place of a misspelled name or the damaged record. Always empty for a guest. */
+	UPROPERTY(BlueprintReadOnly, NotReplicated, Category="Gameplay") FString Where;
 };
 
 UCLASS()
@@ -72,6 +74,12 @@ public:
 		meta=(WorldContext="WorldContextObject", BlueprintInternalUseOnly="true"))
 	static UESGTransaction* RunGameplayPlan(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
 		const FString& Issuer, const FString& RequestId, const FString& Plan, int64 WorldMilliseconds, int64 ExpectedRevision = -1, bool Preview = false);
+	/** Try a plan and change nothing. Output is a JSON object with every step that ran, the answers of its conditions, the
+	 * records that would change, the events and the cost, also after a refusal. For tools and tests on the host. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay",
+		meta=(WorldContext="WorldContextObject", BlueprintInternalUseOnly="true"))
+	static UESGTransaction* ExplainGameplayPlan(UObject* WorldContextObject, const FString& Profile, const FString& Scope,
+		const FString& Issuer, const FString& Plan, int64 WorldMilliseconds);
 	UPROPERTY(BlueprintAssignable, Category="Gameplay") FESGReplyPin Completed;
 	UPROPERTY(BlueprintAssignable, Category="Gameplay") FESGReplyPin Refused;
 	void Activate() override;
@@ -79,6 +87,6 @@ private:
 	TWeakObjectPtr<UObject> Context;
 	FString ProfileId, StateScope, ActorId, Key, Input;
 	int64 Time = 0, Revision = -1;
-	bool bPreview = false;
+	bool bPreview = false, bExplain = false;
 	void Deliver(const FESGReceipt& Receipt);
 };

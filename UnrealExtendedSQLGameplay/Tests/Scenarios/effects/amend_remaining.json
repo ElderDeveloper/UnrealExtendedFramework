@@ -1,0 +1,12 @@
+{"steps":[
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"g","seconds":10,"period":2,"stacking":{"max":3,"numbers":"each"},"on_tick":[{"attribute":"hp","amount":-1}]}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"g"},"expect":"ok","out":{"remaining":10000,"next":2000}},
+  {"at":500,"plan":{"do":"effect_apply","owner":"a","effect":"g"},"expect":"ok","out":{"remaining":10000,"next":2000}},
+  {"at":1000,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":2,"remaining":3000},"expect":"ok","out":{"remaining":3000}},
+  {"at":1000,"plan":{"do":"effect_find","owner":"a","handle":"effect_2"},"expect":"ok","out":{"remaining":3000}},
+  {"at":1500,"plan":{"do":"effect_amend","owner":"a","handle":"effect_1","revision":3,"add_ms":-1000,"next_in_ms":100},"expect":"ok","out":{"remaining":1500,"next":1600}},
+  {"at":1500,"plan":{"do":"effect_find","owner":"a","handle":"effect_2"},"expect":"ok","out":{"remaining":1500,"next":1600}},
+  {"at":9000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":9000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":98}},
+  {"at":9000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}}
+]}

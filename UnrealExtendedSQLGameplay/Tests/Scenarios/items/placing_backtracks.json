@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ell", "width": 2, "height": 1, "rotate": true}, {"do": "item_define", "item": "dot"}, {"do": "item_container_add", "container": "a", "slots": 20, "owner": "alice"}, {"do": "item_container_add", "container": "g", "slots": 6, "columns": 3, "owner": "alice"}, {"do": "item_give", "item": "ell", "to": "a", "stack": "e1"}, {"do": "item_give", "item": "ell", "to": "a", "stack": "e2"}, {"do": "item_give", "item": "ell", "to": "a", "stack": "e3"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "moves": [{"stack": "e1", "from": "a", "to": "g"}, {"stack": "e2", "from": "a", "to": "g"}, {"stack": "e3", "from": "a", "to": "g"}]}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "dot", "to": "g"}, "expect": "no_room"}
+ ]
+}

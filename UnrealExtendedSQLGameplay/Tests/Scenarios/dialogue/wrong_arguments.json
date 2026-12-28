@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}, "seed": "five"}, "expect": "invalid_dialogue"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}, "entry": 5}, "expect": "invalid_dialogue"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}, "speed": 5}, "expect": "unknown_argument_speed"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}, "leaving": {"left": "fly"}}, "expect": "invalid_dialogue"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}, "speakers": {"smith": {"on_loss": "cry"}}}, "expect": "invalid_dialogue"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1, "service_revision": "0"}, "expect": "*"},
+    {"plan": {"do": "dialogue_continue", "session": "s"}, "expect": "stale_offer"},
+    {"plan": {"do": "dialogue_say_line", "occurrence": "o", "text": "hi", "speaker": 7}, "expect": "*"},
+    {"plan": {"do": "dialogue_say_line", "occurrence": "o", "text": "hi", "listener": 7}, "expect": "*"},
+    {"plan": {"do": "dialogue_times", "key": "hi", "per": "pet"}, "expect": "invalid_argument_per"}
+  ]
+}

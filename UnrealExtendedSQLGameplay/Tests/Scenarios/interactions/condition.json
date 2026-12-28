@@ -1,0 +1,19 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "door", "state": "shut", "verbs": {"open": {"state": "shut", "next": "open", "hold": 10, "ttl": 100, "ready_when": {"ask": "rule_read", "key": "keys", "at_least": 1}, "block": true, "reason": "needs_key", "priority": 2, "actions": [{"do": "rule_change", "key": "keys", "amount": -1}]}, "kick": {"state": "shut", "hold": 10, "ttl": 100}, "peek": {"state": "shut", "ready_when": {"ask": "rule_word", "owner": "@use.object", "key": "glass", "is": "clear"}}, "knock": {"state": "shut", "order": 5}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "door"}, "expect": "ok", "out": {"hold": {"verb": "open", "disabled": true, "reason": "needs_key"}, "tap": {"verb": "knock"}}},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "verb_unavailable"},
+    {"plan": {"do": "interaction_explain", "object": "door", "verb": "open"}, "expect": "ok", "out": {"answer": "no", "reason": "needs_key", "checks": {"condition": "no", "state": "yes"}}},
+    {"plan": {"do": [{"do": "rule_fact", "key": "keys", "value": 1}, {"do": "rule_word", "owner": "door", "key": "glass", "value": "clear"}]}, "expect": "ok"},
+    {"plan": {"do": "interaction_offers", "object": "door"}, "expect": "ok", "out": {"hold": {"verb": "open", "disabled": false}, "tap": {"verb": "peek"}}},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "door", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"plan": {"do": "rule_change", "key": "keys", "amount": -1}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "verb_unavailable"},
+    {"plan": {"do": "rule_fact", "key": "keys", "value": 1}, "expect": "ok"},
+    {"at": 11, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}, "expect": "ok", "out": {"result": "open"}},
+    {"plan": {"do": "rule_read", "key": "keys"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "interaction_register", "object": "gate", "state": "ready", "verbs": {"open": {"state": "ready", "ready_when": {"ask": "no_such_question"}}}}, "expect": "unknown_question"},
+    {"plan": {"do": "interaction_register", "object": "gate", "state": "ready", "verbs": {"open": {"state": "ready", "ready_when": {"chance": 0.5}}}}, "expect": "invalid_verb"}
+  ]
+}

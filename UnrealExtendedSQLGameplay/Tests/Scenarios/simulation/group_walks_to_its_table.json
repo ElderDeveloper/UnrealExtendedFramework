@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_resource", "resource": "table", "capacity": 2}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"table": 2}, "wait": 60000, "ttl": 60000, "members": ["ann", "bob"]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "t"}, "expect": "ok", "out": {"state": "reserved"}},
+    {"plan": {"do": "simulation_travel", "agent": "ann", "ticket": "t", "route_revision": 1, "duration": 1000, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 10, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "t"}, "expect": "ok", "out": {"state": "occupied"}}
+  ]
+}

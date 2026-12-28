@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "mine", "quest_id": "mine", "steps": [{"quest_step_id": "hold", "duration": 10, "when_over": "done"}], "personal": true}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_start", "run": "wait", "quest_id": "wait", "steps": [{"quest_step_id": "hold", "duration": 10, "when_over": "done"}], "owner": "bo"}, "expect": "ok"},
+    {"at": 4, "plan": {"do": "quest_presence", "player": "bo", "present": false}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "quest_presence", "player": "bo", "present": false}, "expect": "host_only", "guest": true},
+    {"at": 50, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "mine"}, "expect": "ok", "as": "bo", "out": {"value": "active"}},
+    {"plan": {"do": "quest_status", "run": "wait"}, "expect": "ok", "as": "bo", "out": {"value": "done"}},
+    {"at": 60, "plan": {"do": "quest_presence", "player": "bo", "present": true}, "expect": "ok"},
+    {"at": 66, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "mine"}, "expect": "ok", "as": "bo", "out": {"value": "active"}},
+    {"at": 67, "plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_status", "run": "mine"}, "expect": "ok", "as": "bo", "out": {"value": "done"}}
+  ]
+}

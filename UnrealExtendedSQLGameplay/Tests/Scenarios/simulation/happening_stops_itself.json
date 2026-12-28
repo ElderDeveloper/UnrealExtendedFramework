@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "scene", "id": "end", "spec": {"program": [{"step": "act", "actions": [{"do": "simulation_happening", "happening": "once", "action": "stop"}]}, {"step": "wait", "for": 5}]}}, {"do": "simulation_define", "kind": "happening", "id": "once", "spec": {"every": 10, "from": 10, "cooldown": 5, "scenes": {"end": {}}, "cast": {"x": {"person": "kay"}}}}, {"do": "simulation_happening", "happening": "once"}]}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"happening": 0, "scene": 1}}},
+    {"at": 200, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"next": -1, "stalled": {}, "counts": {"happening": 0, "scene": 0}}}
+  ]
+}

@@ -1,8 +1,5752 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "director_acquire_permit": {
+      "answer": [
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "permit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "wait",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "lane",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "candidates",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_admit": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "wait",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "contenders",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_advance": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "overdue",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "attempts",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_cancel_group": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "left",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_capacity": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "used",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "bucket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_confirm": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "safe",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "loaded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "terrain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "occupied",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "forbidden",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "protected",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "in_range",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_confirm_group": {
+      "answer": [
+        {
+          "name": "members",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "left_out",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "durable",
+            "transient",
+            "rebuildable"
+          ],
+          "name": "lifetime",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "catalog",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "roster_of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "event",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "filter",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "threshold",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "chance",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cooldown",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "ignore",
+            "count"
+          ],
+          "name": "during_cooldown",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "max_fires",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "attempts_per_pass",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "backlog",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "marker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "first",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer_amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "timer_child",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "all",
+            "skip",
+            "coalesce"
+          ],
+          "name": "missed",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "region",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "pool",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "draws",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "start",
+            "live"
+          ],
+          "name": "pool_mode",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "replacement",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "curve",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "respawn",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "keep",
+            "release"
+          ],
+          "name": "place",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "receipt",
+            "none"
+          ],
+          "name": "keep",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_dispatch": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "safe",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "loaded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "terrain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "occupied",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "forbidden",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "protected",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "in_range",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_dispatch_group": {
+      "answer": [
+        {
+          "name": "members",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "left_out",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_encounters": {
+      "answer": [
+        {
+          "name": "encounters",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "director_expire": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_expire_permits": {
+      "answer": [
+        {
+          "name": "expired",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_fits": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "used",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_load": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "used",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "bucket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_look": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "host",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_migrate": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "catalog",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "to_catalog",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "available",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "rename",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "to_version",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_observe": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "changed",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "fires",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "distance",
+          "optional": false,
+          "type": "number"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "child",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_park": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_pay": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_pending": {
+      "answer": [
+        {
+          "name": "entries",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_permits": {
+      "answer": [
+        {
+          "name": "permits",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "holder",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "bucket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_plan": {
+      "answer": [
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "used",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "vacancies",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "counts",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "trimmed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bucket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "mix",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "composition",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "participants",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "difficulty",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "minimum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "director_poll": {
+      "answer": [
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "matched",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "skipped",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "missed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "attempts",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_publish": {
+      "answer": [
+        {
+          "name": "visibility",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "visibility",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "viewers",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_query": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "checked",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "sites",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "logical",
+            "ground",
+            "air"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "director_read": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "director_ready": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "director_rebind": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "previous",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "previous_generation",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "evidence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "binding",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "safe",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "loaded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "terrain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "occupied",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "forbidden",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "protected",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "in_range",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_reconcile": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "evidence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "found",
+            "missing",
+            "unknown"
+          ],
+          "name": "result",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "safe",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "loaded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "terrain",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reachable",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "clear",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "occupied",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "forbidden",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "protected",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "in_range",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_redirect": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sites",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_release_permit": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "permit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_remove_capacity": {
+      "answer": [
+        {
+          "name": "bucket",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "bucket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_reserve": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sites",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "quantity",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "logical",
+            "ground",
+            "air"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_reserve_group": {
+      "answer": [
+        {
+          "name": "members",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "left_out",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "members",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "minimum",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_resolve": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fire",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_restore": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "lifetime",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "started",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stop_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "armed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "suspended",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reconciling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outstanding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dropped",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "previous",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "catalog",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_retire": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outcome",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "outcome_id",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_set_capacity": {
+      "answer": [
+        {
+          "name": "used",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "bucket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "capacity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "permit",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "bonuses",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "choices": [
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "durable",
+            "transient"
+          ],
+          "name": "lifetime",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_set_intensity": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "lifetime",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "started",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stop_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "armed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "suspended",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reconciling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outstanding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dropped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_set_roster": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "lifetime",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "started",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stop_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "armed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "suspended",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reconciling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outstanding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dropped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_sources": {
+      "answer": [
+        {
+          "name": "sources",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_start": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "lifetime",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "started",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stop_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "armed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "suspended",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reconciling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outstanding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dropped",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "base",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "durable",
+            "transient",
+            "rebuildable"
+          ],
+          "name": "lifetime",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "catalog",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "roster_of",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "event",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "filter",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "threshold",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "chance",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cooldown",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "ignore",
+            "count"
+          ],
+          "name": "during_cooldown",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "max_fires",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "attempts_per_pass",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "backlog",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "marker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "interval",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "first",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer_amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "timer_child",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "all",
+            "skip",
+            "coalesce"
+          ],
+          "name": "missed",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "region",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "pool",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "draws",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "start",
+            "live"
+          ],
+          "name": "pool_mode",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "replacement",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "rewards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "curve",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "respawn",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "keep",
+            "release"
+          ],
+          "name": "place",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "receipt",
+            "none"
+          ],
+          "name": "keep",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "host"
+          ],
+          "name": "visible",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_stop": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "lifetime",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "intensity",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "started",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stop_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "timer",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "armed",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "attempts",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "suspended",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "resting",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reconciling",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outstanding",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "expired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "closed_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "dropped",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_tick": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stuck",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "turn",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_transfer": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "receiver",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "accepted",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "receiver_session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "receiver_revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_transfer_permit": {
+      "answer": [
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "until",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "costs",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "permit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "holder",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "receiver",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fence",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_trigger": {
+      "answer": [
+        {
+          "name": "attempts",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fires",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "progress",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "child",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "payload",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_view": {
+      "answer": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "visibility",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "live",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "marker",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "visibility",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
+    "director_wake": {
+      "answer": [
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quantity",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "space",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "costs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "cells",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "since",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "warning",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "binding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "binding_generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cleanup_required",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "released",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "exhausted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "outcome",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ended",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "rewarded",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sites",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_warnings": {
+      "answer": [
+        {
+          "name": "warnings",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "next",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "due",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "after",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_wave": {
+      "answer": [
+        {
+          "name": "counts",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "members",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "cost",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "trimmed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reserved",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "left_out",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "group",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "composition",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "slots",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "bucket",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "fire",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participants",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "difficulty",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "party",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "minimum",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "event_subjects": {
+    "encounter_planned": "spawn",
+    "encounter_stuck": "spawn",
+    "entry_dispatch_ready": "spawn",
+    "entry_parked": "spawn",
+    "entry_realized": "spawn",
+    "entry_rebound": "spawn",
+    "entry_retired": "spawn",
+    "entry_rewarded": "spawn",
+    "entry_transferred": "spawn"
+  },
+  "events": [
+    "encounter_due",
+    "encounter_fired",
+    "encounter_gap",
+    "encounter_planned",
+    "encounter_scheduled",
+    "encounter_settled",
+    "encounter_stuck",
+    "entry_dispatch_ready",
+    "entry_parked",
+    "entry_realized",
+    "entry_rebound",
+    "entry_retired",
+    "entry_rewarded",
+    "entry_transferred"
   ],
   "id": "director",
   "limits": {
@@ -11,12 +5755,15 @@
     "events_per_plan": 256
   },
   "literal_events": [
+    "encounter_due",
+    "encounter_fired",
+    "encounter_gap",
     "encounter_planned",
     "encounter_scheduled",
     "encounter_settled",
-    "entry_dispatch_ready",
-    "entry_parked",
+    "encounter_stuck",
     "entry_retired",
+    "entry_rewarded",
     "entry_transferred"
   ],
   "module": "ExtendedSQLDirector",
@@ -25,15 +5772,25 @@
     "director_acquire_permit",
     "director_admit",
     "director_advance",
+    "director_cancel_group",
     "director_capacity",
     "director_confirm",
     "director_confirm_group",
+    "director_define",
     "director_dispatch",
+    "director_dispatch_group",
+    "director_encounters",
     "director_expire",
     "director_expire_permits",
+    "director_fits",
     "director_load",
+    "director_look",
     "director_migrate",
+    "director_observe",
     "director_park",
+    "director_pay",
+    "director_pending",
+    "director_permits",
     "director_plan",
     "director_poll",
     "director_publish",
@@ -44,23 +5801,31 @@
     "director_reconcile",
     "director_redirect",
     "director_release_permit",
+    "director_remove_capacity",
     "director_reserve",
     "director_reserve_group",
+    "director_resolve",
     "director_restore",
     "director_retire",
     "director_set_capacity",
     "director_set_intensity",
+    "director_set_roster",
+    "director_sources",
     "director_start",
     "director_stop",
+    "director_tick",
     "director_transfer",
     "director_transfer_permit",
     "director_trigger",
     "director_view",
     "director_wake",
+    "director_warnings",
     "director_wave"
   ],
   "questions": [
     "director_capacity",
+    "director_encounters",
+    "director_fits",
     "director_load",
     "director_plan",
     "director_query",
@@ -78,10 +5843,14 @@
     "key": "director",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLDirector"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "director_encounters",
+    "director_view"
+  ]
 }

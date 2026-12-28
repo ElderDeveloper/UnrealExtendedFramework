@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"wolf","entries":[{"id":"pelt","actions":[{"do":"rule_change","key":"pelt","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_define","table":"bear","entries":[{"id":"claw","actions":[{"do":"rule_change","key":"claw","amount":1}],"chance":1}]},"expect":"ok"},
+  {"plan":{"do":"rule_schedule","job":"gift","due":50,"actions":[{"do":"loot_roll","roll":"g1","table":"wolf"}]},"expect":"ok"},
+  {"plan":{"do":"loot_retire_table","table":"bear"},"expect":"ok"},
+  {"plan":{"do":"loot_retire_table","table":"wolf"},"expect":"table_in_use"},
+  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"pelt","is":1},"expect":"true"},
+  {"plan":{"do":"loot_retire_table","table":"wolf"},"expect":"ok"}
+]}

@@ -111,7 +111,7 @@ bool FESGEffectActionAuthority::RunTest(const FString&)
 	const TCHAR* Amount=TEXT(R"({"do":"attribute_amount","owner":"alice","attribute":"power"})");
 	Guest(TEXT("inline"),TEXT(R"({"do":"effect_use","owner":"alice","generation":1,"use":"invented"})"),TEXT("access_denied"));
 	Guest(TEXT("forged"),TEXT(R"({"do":"effect_use","owner":"bob","generation":2,"use":"leap","version":1})"),TEXT("access_denied"));
-	Guest(TEXT("declare"),TEXT(R"({"do":"effect_use_def","use":"free","version":1})"),TEXT("access_denied"));
+	Guest(TEXT("declare"),TEXT(R"({"do":"effect_use_def","use":"free","version":1})"),TEXT("host_only"));
 	Guest(TEXT("payer"),TEXT(R"({"do":"effect_use","owner":"alice","generation":1,"use":"team","version":1})"),TEXT("access_denied"));
 	Guest(TEXT("foreign"),TEXT(R"({"do":"effect_cancel_use","owner":"bob","generation":2,"use":"leap","version":1,"occurrence":1})"),TEXT("access_denied"));
 	Guest(TEXT("unbound"),TEXT(R"({"do":"effect_use","owner":"alice","use":"leap","version":1})"),TEXT("access_denied"));

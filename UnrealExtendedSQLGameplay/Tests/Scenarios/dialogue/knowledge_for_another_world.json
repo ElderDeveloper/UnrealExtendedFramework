@@ -1,0 +1,25 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "greet", "memory": "met", "speaker": "smith", "options": ["y"]}, "y": {"type": "option", "button": "hello", "next": "x", "memory": "was_polite"}, "x": {"type": "end", "outcome": "friends", "complete": true}}}, "expect": "ok"},
+    {"plan": {"do": "dialogue_deliver", "session": "s", "membership": "a", "step": 2}, "expect": "ok"},
+    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "y"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_memory", "player": "alice", "keys": ["met", "was_polite", "friends", "never_heard"]}, "expect": "ok", "out": {"memory": {"met": {"delivered": 1}, "was_polite": {"answered": 1}, "friends": {"completed": 1}}}},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": {"delivered": 3}, "was_polite": {"answered": 1}, "friends": {"completed": 1}}}, "expect": "ok", "out": {"count": 3}},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": {"delivered": 2}, "was_polite": {"answered": 1}, "friends": {"completed": 1}}}, "expect": "ok", "out": {"count": 0}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "met"}, "expect": "ok", "out": {"count": 3}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "friends", "event": "completed"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "speaker": "smith", "memory": {"secret": {"delivered": 1}, "ferry/less": {"answered": 2}}}, "expect": "ok", "out": {"count": 2}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "secret", "per": "relationship", "speaker": "smith"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "bo", "plan": {"do": "dialogue_times", "key": "secret"}, "expect": "ok", "out": {"count": 0}},
+    {"as": "host", "plan": {"do": "dialogue_memory", "player": "bo", "speaker": "smith", "keys": ["secret", "ferry/less"]}, "expect": "ok", "out": {"memory": {"secret": {"delivered": 1}, "ferry/less": {"answered": 2}}}},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": {"delivered": 0}}}, "expect": "invalid_memory"},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": {"heard": 1}}}, "expect": "invalid_memory"},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": 3}}, "expect": "invalid_memory"},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"a/b/c": {"visit": 1}}}, "expect": "invalid_memory"},
+    {"as": "host", "plan": {"do": "dialogue_remember", "player": "bo", "memory": {"met": {"delivered": "2"}}}, "expect": "invalid_memory"},
+    {"as": "host", "plan": {"do": "dialogue_memory", "player": "bo", "keys": []}, "expect": "invalid_key"},
+    {"as": "host", "plan": {"do": "dialogue_memory", "player": "bo", "keys": ["Bad Key"]}, "expect": "invalid_key"},
+    {"plan": {"do": "dialogue_memory", "player": "bo", "keys": ["met"]}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "dialogue_remember", "player": "alice", "memory": {"met": {"delivered": 9}}}, "expect": "host_only", "guest": true}
+  ]
+}

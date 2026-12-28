@@ -1,0 +1,18 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"xp":{"levels":[{"at":10,"actions":[{"do":"rule_change","key":"tip","amount":1}]},{"at":20}],"repeat":{"every":5,"times":3,"actions":[{"do":"rule_change","key":"tip","amount":1}]}},"energy":{"start":3,"cap":10,"overflow":"clamp","levels":[{"at":2},{"at":9}]},"points":{"spendable":true}}},"expect":"ok"},
+  {"plan":{"do":"progression_add","track":"t","revision":0,"metric":"xp","amount":17,"occurrence":"a"},"expect":"ok","out":{"level":1,"next_at":20,"into":7,"needed":10,"pending":1}},
+  {"plan":{"do":"progression_add","track":"t","revision":1,"metric":"xp","amount":100,"occurrence":"b"},"expect":"ok","out":{"level":5,"pending":5}},
+  {"plan":{"do":"progression_claim","track":"t","revision":2,"metric":"xp","at":35},"expect":"ok"},
+  {"plan":{"do":"progression_claim","track":"t","revision":3,"metric":"xp","at":40},"expect":"no_claim"},
+  {"ask":{"ask":"rule_read","key":"tip","is":1},"expect":"true"},
+  {"plan":{"do":"progression_add","track":"t","revision":3,"metric":"energy","amount":1,"occurrence":"a"},"expect":"ok","out":{"current":4,"level":1,"pending":0}},
+  {"plan":{"do":"progression_add","track":"t","revision":4,"metric":"energy","amount":9,"occurrence":"b"},"expect":"ok","out":{"current":10,"lost":3,"pending":1}},
+  {"plan":{"do":"progression_add","track":"t","revision":5,"metric":"points","amount":7,"occurrence":"a"},"expect":"ok"},
+  {"plan":{"do":"progression_spend","track":"t","revision":6,"metric":"points","amount":5},"expect":"ok","out":{"available":2,"peak":7}},
+  {"plan":{"do":"progression_spend","track":"t","revision":7,"metric":"points","amount":3},"expect":"insufficient"},
+  {"plan":{"do":"progression_spend","track":"t","revision":7,"metric":"xp","amount":3},"expect":"invalid_progress"},
+  {"ask":{"ask":"progression_meter","track":"t","metric":"points","basis":"available","is":2},"expect":"true"},
+  {"plan":{"do":"progression_season","track":"t","metric":"xp"},"expect":"ok","out":{"current":117}},
+  {"plan":{"do":"progression_season","track":"t","season":"x","metric":"xp"},"expect":"unknown_season"},
+  {"plan":{"do":"progression_add","track":"t","revision":7,"metric":"xp","amount":3000000000,"occurrence":"c"},"expect":"ok","out":{"current":3000000117}}
+]}

@@ -1,0 +1,11 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":50},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"on_buy":[{"do":"progression_close","track":"t","forfeit":true}]},"b":{"entry":true,"on_buy":[{"do":"progression_assign","track":"t","visible":"all"}]},"c":{"entry":true,"on_buy":[{"do":"progression_rename","track":"t","to":"u"}]},"d":{"entry":true,"on_buy":[{"do":"rule_fact","owner":"@track.owner","key":"@track.node","value":"@track.rank"}]},"e":{"entry":true,"on_buy":[{"do":"rule_change","key":"@track.nose","amount":1}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":0,"expires":9000000000000},"expect":"track_busy"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["b"],"total":0,"expires":9000000000000},"expect":"track_busy"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["c"],"total":0,"expires":9000000000000},"expect":"track_busy"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["e"],"total":0,"expires":9000000000000},"expect":"unknown_name"},
+  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["d"],"total":0,"expires":9000000000000},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"d","is":1},"expect":"true"},
+  {"plan":{"do":[{"do":"progression_open","track":"jobs","nodes":{"a":{"entry":true,"cap":3,"on_gain":[{"do":"progression_cancel","track":"jobs","revision":2,"source":"two"}]}}},{"do":"progression_research","track":"jobs","revision":0,"source":"one","node":"a","duration":5,"auto":true},{"do":"progression_research","track":"jobs","revision":1,"source":"two","node":"a","duration":5,"auto":true}]},"expect":"ok"},
+  {"at":5,"plan":{"do":"progression_advance"},"expect":"ok","events":["research_ready"]}
+]}

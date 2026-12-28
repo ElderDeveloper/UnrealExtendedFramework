@@ -1,0 +1,14 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"a": 1}, "duration": 100, "edges": [{"id": "late", "on": "failure", "to": "q", "actions": [{"do": "rule_change", "key": "hp", "amount": -5}]}]}, "q": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}]}}, "seats": 4}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 3}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_start", "run": "run", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "rule_fact", "key": "hp", "value": 50}, {"do": "rule_fact", "key": "hp", "value": 50, "owner": "bob"}]}, "expect": "ok"},
+    {"at": 10, "as": "host", "plan": {"do": [{"do": "scenario_member", "run": "run", "participant": "a", "action": "disconnect", "life": 1}, {"do": "scenario_member", "run": "run", "participant": "b", "action": "disconnect", "life": 1}]}, "expect": "ok"},
+    {"at": 101, "as": "alarm", "plan": {"do": "scenario_recover"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"phase": "q"}}
+  ]
+}

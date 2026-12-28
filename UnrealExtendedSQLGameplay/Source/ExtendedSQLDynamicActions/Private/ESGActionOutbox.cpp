@@ -25,7 +25,7 @@ void FESGActionHead::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 	Query.Sql=TEXT(R"SQL(WITH heads AS (
 		SELECT r.entity AS activation,r.body AS body,coalesce(json_extract(r.body,'$.v.through'),0)+1 AS number
 		FROM rule_record r JOIN rule_state h USING(scope,module)
-		WHERE r.scope=:scope AND r.module='dynamic_actions' AND r.family='activations' AND h.version=2
+		WHERE r.scope=:scope AND r.module='dynamic_actions' AND r.family='activations' AND h.version BETWEEN 2 AND 3
 		AND json_extract(r.body,'$.v.issuer')=:issuer AND json_extract(r.body,'$.v.queued')>coalesce(json_extract(r.body,'$.v.through'),0)
 	), jobs AS (
 		SELECT activation,body,number,json_extract(body,'$.v.outbox.'||number) AS job FROM heads
@@ -72,5 +72,18 @@ FString FESGActionHead::Plan(int64 CurrentTargetGeneration) const
 	Input.SetNumberField(TEXT("event"),Event);
 	Input.SetNumberField(TEXT("seq"),Sequence);
 	if (TargetGeneration) ESG::Ensure(Input,TEXT("candidates")).SetNumberField(Target,CurrentTargetGeneration);
+	return ESG::Json(Input);
+}
+
+FString FESGActionHead::Discard(const FString& Reason) const
+{
+	if (!ESGActionOutbox::Valid(*this) || !ESG::Id(Reason)) return {};
+	FJsonObject Input;
+	Input.SetStringField(TEXT("do"),TEXT("dynamic_dispatch"));
+	Input.SetStringField(TEXT("activation"),Activation);
+	Input.SetNumberField(TEXT("event"),Event);
+	Input.SetNumberField(TEXT("seq"),Sequence);
+	Input.SetBoolField(TEXT("discard"),true);
+	Input.SetStringField(TEXT("reason"),Reason);
 	return ESG::Json(Input);
 }

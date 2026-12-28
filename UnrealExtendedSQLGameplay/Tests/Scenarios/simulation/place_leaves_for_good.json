@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "gate", "capacity": 1}, {"do": "simulation_ticket", "ticket": "a", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "b", "holder": "bob", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}]}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "simulation_resource", "resource": "gate", "remove": true, "capacity": 1}, "expect": "old_generation"},
+    {"plan": {"do": "simulation_resource", "resource": "gate", "remove": true}, "expect": "ok", "out": {"generation": 2, "capacity": 0, "more": false}},
+    {"plan": {"do": "simulation_read", "ticket": "a"}, "expect": "ok", "out": {"state": "revoked"}},
+    {"plan": {"do": "simulation_read", "ticket": "b"}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"plan": {"do": "simulation_capacity", "resource": "gate"}, "expect": "unknown_handle"},
+    {"plan": {"do": "simulation_ticket", "ticket": "c", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, "expect": "stale_destination"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"place": 0}, "next": -1}},
+    {"at": 6, "plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1, "generation": 2}, "expect": "old_generation"},
+    {"plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1}, "expect": "ok", "out": {"generation": 3}},
+    {"plan": {"do": "simulation_lease", "ticket": "a", "action": "renew", "fence": 1, "holder": "ann", "verified": true}, "expect": "stale_lease"}
+  ]
+}

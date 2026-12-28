@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "interaction_register", "object": "wa", "state": "ready", "verbs": {"turn": {"state": "ready"}}}, {"do": "interaction_register", "object": "wb", "state": "ready", "verbs": {"turn": {"state": "ready", "parallel": true}}, "capacity": 2}]}, "expect": "ok"},
+    {"at": 4000, "plan": {"do": [{"do": "interaction_input", "activation": "a", "edge": "press", "object": "wa", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "wa", "group": "load", "cycle": 1, "window": 10000}]}, "expect": "ok"},
+    {"at": 14000, "as": "helper", "plan": {"do": [{"do": "interaction_input", "activation": "h", "edge": "press", "object": "wb", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "h", "endpoint": "wb", "group": "load", "cycle": 1, "window": 10000, "actions": [{"do": "rule_change", "key": "load", "amount": 1, "owner": "dock"}]}]}, "expect": "ok", "out": {"complete": true}},
+    {"as": "player", "plan": {"do": [{"do": "interaction_input", "activation": "p", "edge": "press", "object": "wb", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "p", "endpoint": "wb", "group": "load", "cycle": 1, "window": 10000, "actions": [{"do": "rule_change", "key": "load", "amount": 1, "owner": "dock"}]}]}, "expect": "stale_cycle"},
+    {"plan": {"do": "rule_read", "key": "load", "owner": "dock"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

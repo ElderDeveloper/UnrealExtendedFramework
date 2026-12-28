@@ -1,0 +1,13 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10},"armor":{"amount":5}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"kid","seconds":1},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"par","seconds":5,"period":1,"on_tick":[{"attribute":"hp","amount":-1}],"starts":[{"on":"ticked","effect":"kid","level":{"attribute":"nope"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"b","effect":"dot","seconds":50,"period":1,"on_tick":[{"attribute":"hp","amount":-1}]},"expect":"ok"},
+  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":1000,"plan":{"do":"attribute_amount","owner":"b","attribute":"hp"},"expect":"ok","out":{"amount":99}},
+  {"at":2000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_hit","owner":"b","attribute":"hp","amount":-10},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_apply","owner":"b","effect":"new","seconds":1},"expect":"ok"},
+  {"at":2000,"plan":{"do":"effect_find","owner":"a","handle":"effect_1"},"expect":"ok","out":{"count":1,"handle":"effect_1","paused":false,"selected":true,"next":3000,"remaining":3000}}
+]}

@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"stun","seconds":1,"final_tick":"tick_first","labels":["stunned"]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"calm","seconds":3,"period":1,"on_tick":[{"attribute":"hp","amount":-10}],"needs":{"to_work":{"not":{"label":"stunned"}},"pauses":["time"]}},"expect":"ok"},
+  {"at":9000,"plan":{"do":"effect_advance"},"expect":"ok"},
+  {"at":9000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}},
+  {"at":9000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":80}}
+]}

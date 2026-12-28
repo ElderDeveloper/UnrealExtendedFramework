@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "vein", "state": "full", "verbs": {"mine": {"state": "full", "next": "empty", "actions": [{"do": "rule_change", "key": "ore", "amount": 1}]}}, "states": ["full", "empty"], "timers": {"empty": {"after": 100, "next": "full", "restock": true, "actions": [{"do": "rule_change", "key": "grown", "amount": 1, "owner": "@use.object"}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_register", "object": "lamp", "state": "lit", "verbs": {"refuel": {"state": "lit", "next": "lit"}}, "timers": {"lit": {"after": 50, "next": "dark", "actions": [{"do": "rule_change", "key": "oil", "amount": -1, "owner": "lamp"}]}}}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "vein", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "mine"}, "expect": "ok", "out": {"result": "empty"}},
+    {"at": 40, "plan": {"do": "interaction_input", "activation": "r", "edge": "press", "object": "lamp", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "refuel"}, "expect": "ok"},
+    {"at": 89, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"blocked": 0}},
+    {"plan": {"do": "interaction_read", "object": "lamp"}, "expect": "ok", "out": {"state": "lit"}},
+    {"at": 90, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"blocked": 1}},
+    {"as": "host", "plan": {"do": "interaction_inspect", "object": "lamp"}, "expect": "ok", "out": {"state": "lit", "timer": {"tries": 1, "reason": "insufficient", "at": 2090}}},
+    {"at": 110, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok", "out": {"blocked": 0}},
+    {"plan": {"do": "interaction_read", "object": "vein"}, "expect": "ok", "out": {"state": "full", "cycle": 2, "revision": 3}},
+    {"plan": {"do": "rule_read", "key": "grown", "owner": "vein"}, "expect": "ok", "out": {"value": 1}},
+    {"at": 120, "as": "host", "plan": {"do": [{"do": "rule_fact", "key": "oil", "value": 1, "owner": "lamp"}, {"do": "interaction_timer", "object": "lamp"}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok"},
+    {"plan": {"do": "interaction_read", "object": "lamp"}, "expect": "ok", "out": {"state": "dark"}},
+    {"as": "host", "plan": {"do": "interaction_timer", "object": "lamp", "drop": true}, "expect": "missing_timer"}
+  ]
+}

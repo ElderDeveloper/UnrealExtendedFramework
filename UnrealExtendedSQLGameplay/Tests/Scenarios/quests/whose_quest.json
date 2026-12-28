@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "bo_1", "quest_id": "first_brew", "steps": [{"quest_step_id": "x", "duration": 1, "when_over": "done"}], "owner": "bo"}, "expect": "ok"},
+    {"at": 5, "plan": {"do": "quest_advance", "run": "bo_1"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "al_2", "quest_id": "al_2", "steps": [{"quest_step_id": "y", "event": "go"}], "after": 0, "begins": [{"event": "quest_done", "subject": "first_brew", "filter": {"owner": "alice"}}]}, "expect": "trigger_missing"},
+    {"plan": {"do": "quest_start", "run": "al_3", "quest_id": "al_3", "steps": [{"quest_step_id": "y", "event": "go"}], "after": 0, "begins": [{"event": "quest_done", "subject": "first_brew", "filter": {"owner": "bo"}}]}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "al_4", "quest_id": "al_4", "steps": [{"quest_step_id": "y", "event": "go"}], "after": 0, "begins": [{"event": "quest_step_done", "subject": "x", "filter": {"quest_id": "first_brew", "revision": 2}}]}, "expect": "ok"}
+  ]
+}

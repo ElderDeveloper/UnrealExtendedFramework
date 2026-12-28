@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":50,"cap":2},"b":{"entry":true}},"wallet_cap":100},{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":50,"expires":9000000000000},{"do":"rule_fact","key":"gold","value":90}]},"expect":"ok"},
+  {"plan":{"do":"progression_migrate","track":"t","revision":1,"catalog_version":2,"nodes":{"b":{"entry":true}},"removed":{"a":"refund"}},"expect":"ok","events":["refund_deferred","track_migrated"]},
+  {"ask":{"ask":"rule_read","key":"gold","is":90},"expect":"true"},
+  {"plan":{"do":"progression_refund","track":"t","revision":2,"source":"edition_2"},"expect":"limit"},
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":20},{"do":"progression_refund","track":"t","revision":2,"source":"edition_2"}]},"expect":"ok","events":["claim_settled"]},
+  {"ask":{"ask":"rule_read","key":"gold","is":70},"expect":"true"},
+  {"plan":{"do":"progression_refund","track":"t","revision":3,"source":"edition_2"},"expect":"no_refund"},
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":95},{"do":"progression_import","track":"t","revision":3,"transfer":"trip","over_cap":"refund","data":{"ranks":{"b":{"bought":[{"paid":7},{"paid":8}]}}}}]},"expect":"ok","events":["refund_deferred","track_imported"]},
+  {"ask":{"ask":"progression_rank","track":"t","node":"b","basis":"owned","is":1},"expect":"true"},
+  {"ask":{"ask":"rule_read","key":"gold","is":95},"expect":"true"},
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":0},{"do":"progression_refund","track":"t","revision":4,"source":"trip"}]},"expect":"ok"},
+  {"ask":{"ask":"rule_read","key":"gold","is":8},"expect":"true"}
+]}

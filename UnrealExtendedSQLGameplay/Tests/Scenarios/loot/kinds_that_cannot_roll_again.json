@@ -1,0 +1,5 @@
+{"steps":[
+  {"plan":{"do":"rule_define","name":"custom_box","version":1,"params":{"key":"id"},"actions":[{"do":"loot_roll","roll":"$key","seed":3,"entries":[{"id":"x","actions":[{"do":"rule_change","key":"x","amount":1}],"chance":1}]}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"outer","seed":42,"entries":[{"id":"a","actions":[{"do":"custom_box","version":1,"key":"inner"}],"chance":1}]},"expect":"nested_roll"},
+  {"plan":{"do":"loot_define","table":"boxes","entries":[{"id":"a","actions":[{"do":"custom_box","version":1,"key":"inner"}],"chance":1}]},"expect":"nested_roll"}
+]}

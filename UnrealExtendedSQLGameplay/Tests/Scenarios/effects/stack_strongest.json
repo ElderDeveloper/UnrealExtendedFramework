@@ -1,0 +1,23 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":1000,"maximum":1000},"speed":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"s","lifetime":"endless","stacking":{"max":5,"numbers":"strongest"},"while_active":[{"attribute":"speed","amount":{"level":1}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","level":1},"expect":"missing_strength"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","level":1,"strength":5},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","level":2,"strength":9},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","level":3,"strength":9},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s","level":4,"strength":-20},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":2}},
+  {"at":0,"plan":{"do":"effect_remove","owner":"a","handle":"effect_2","revision":3},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":3}},
+  {"at":0,"plan":{"do":"effect_stop","owner":"a","handle":"effect_3","revision":2,"reason":"cut"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":1}},
+  {"at":0,"plan":{"do":"effect_keep","owner":"a","handle":"effect_3","revision":3,"reason":"cut"},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":3}},
+  {"at":0,"plan":{"do":"effect_stop","owner":"a","handle":"effect_3","revision":4,"reason":"cut","ticks_only":true},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":3}},
+  {"at":0,"plan":{"do":"effect_define","effect":"s2","lifetime":"endless","stacking":{"max":5,"numbers":"strongest","strength":{"level":1}},"while_active":[{"attribute":"speed","amount":{"level":10}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s2","level":1},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s2","level":7},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"s2","level":3},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":73}}
+]}

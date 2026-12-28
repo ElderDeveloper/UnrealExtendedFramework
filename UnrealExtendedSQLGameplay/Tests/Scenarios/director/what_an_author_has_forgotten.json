@@ -1,0 +1,5 @@
+{"about":"Steps that are kept for later are complete, or the source does not start.","steps":[
+  {"plan":{"do":"director_start","source":"gate","rewards":{"won":[{"do":"rule_change","key":"gold"}]}},"expect":"missing_argument_amount"},
+  {"plan":{"do":"director_start","source":"gate","actions":{"any":[{"when":{"ask":"director_load","bucket":"hall"},"then":[{"do":"rule_change","key":"gold","amount":1}]}]}},"expect":"missing_comparison"},
+  {"plan":{"do":"director_start","source":"gate","actions":{"any":[{"when":{"ask":"director_load","bucket":"hall","at_least":1},"then":[{"do":"rule_change","key":"gold","amount":1}]}]}},"expect":"ok"}
+]}

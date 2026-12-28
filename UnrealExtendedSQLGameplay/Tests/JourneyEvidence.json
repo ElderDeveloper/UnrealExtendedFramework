@@ -19,36 +19,247 @@
         "receipts": 27,
         "refusals": 1,
         "timeline": [
-          [0, 0, 0, 1, true, []],
-          [0, 0, 0, 2, true, ["rank_changed"]],
-          [0, 0, 0, 3, true, ["fact_changed"]],
-          [0, 0, 0, 4, true, []],
-          [0, 0, 0, 5, true, ["fact_changed", "rank_changed", "rank_changed"]],
-          [0, 0, 0, 6, true, ["fact_changed"]],
-          [0, 0, 0, 7, true, []],
-          [0, 0, 0, 8, true, ["dynamic_started"]],
-          [100, 0, 0, 9, true, []],
-          [200, 0, 0, 10, true, []],
-          [200, 0, 0, 11, true, []],
-          [950, 0, 0, 12, true, ["fact_changed", "fact_changed", "fact_changed", "fact_changed", "dynamic_pulse_settled"]],
-          [950, 0, 0, 13, true, []],
-          [950, 0, 0, 14, true, []],
-          [1200, 0, 0, 14, false, []],
-          [1200, 0, 0, 15, true, ["dynamic_pulse_denied"]],
-          [1200, 0, 0, 16, true, []],
-          [1200, 0, 0, 17, true, ["dynamic_released"]],
-          [1200, 0, 0, 18, true, []],
-          [1200, 0, 0, 19, true, []],
-          [1200, 0, 0, 20, true, []],
-          [1200, 0, 0, 21, true, []],
-          [1200, 0, 0, 22, true, []],
-          [1200, 0, 0, 23, true, []],
-          [1200, 0, 0, 24, true, []],
-          [1200, 0, 0, 25, true, []],
-          [1200, 0, 0, 26, true, []]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            true,
+            [
+              "rank_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            3,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            5,
+            true,
+            [
+              "fact_changed",
+              "rank_changed",
+              "rank_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            6,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            8,
+            true,
+            [
+              "dynamic_started"
+            ]
+          ],
+          [
+            100,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            950,
+            0,
+            0,
+            12,
+            true,
+            [
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "dynamic_pulse_settled"
+            ]
+          ],
+          [
+            950,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            950,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            14,
+            false,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            15,
+            true,
+            [
+              "dynamic_pulse_denied"
+            ]
+          ],
+          [
+            1200,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            17,
+            true,
+            [
+              "dynamic_released"
+            ]
+          ],
+          [
+            1200,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            22,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            23,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            24,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            25,
+            true,
+            []
+          ],
+          [
+            1200,
+            0,
+            0,
+            26,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "46cfedd3af79ffe607e802c134ade491528a401ebe4f793ccefffdaf146a37dd",
-        "interrupted_sha256": "46cfedd3af79ffe607e802c134ade491528a401ebe4f793ccefffdaf146a37dd",
+        "control_sha256": "dcb6054c98101becf9d91fbe0bf3ec784c62b7634871ee2993449beb1622135a",
+        "interrupted_sha256": "dcb6054c98101becf9d91fbe0bf3ec784c62b7634871ee2993449beb1622135a",
         "outcome": {
           "targets": 3,
           "recycled_hits": 0,
@@ -60,36 +271,251 @@
         "receipts": 27,
         "refusals": 1,
         "timeline": [
-          [0, 0, 0, 1, true, []],
-          [0, 0, 0, 2, true, ["rank_changed"]],
-          [0, 0, 0, 3, true, ["fact_changed"]],
-          [0, 0, 0, 4, true, []],
-          [0, 0, 0, 5, true, ["fact_changed", "rank_changed", "rank_changed", "rank_changed", "rank_changed", "rank_changed", "rank_changed"]],
-          [0, 0, 0, 6, true, ["fact_changed"]],
-          [0, 0, 0, 7, true, []],
-          [0, 0, 0, 8, true, ["dynamic_started"]],
-          [100, 0, 0, 9, true, []],
-          [200, 0, 0, 10, true, []],
-          [200, 0, 0, 11, true, []],
-          [1700, 0, 0, 12, true, ["fact_changed", "fact_changed", "fact_changed", "fact_changed", "dynamic_pulse_settled"]],
-          [1700, 0, 0, 13, true, []],
-          [1700, 0, 0, 14, true, []],
-          [2500, 0, 0, 14, false, []],
-          [2500, 0, 0, 15, true, ["dynamic_pulse_denied"]],
-          [2500, 0, 0, 16, true, []],
-          [2500, 0, 0, 17, true, ["dynamic_released"]],
-          [2500, 0, 0, 18, true, []],
-          [2500, 0, 0, 19, true, []],
-          [2500, 0, 0, 20, true, []],
-          [2500, 0, 0, 21, true, []],
-          [2500, 0, 0, 22, true, []],
-          [2500, 0, 0, 23, true, []],
-          [2500, 0, 0, 24, true, []],
-          [2500, 0, 0, 25, true, []],
-          [2500, 0, 0, 26, true, []]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            true,
+            [
+              "rank_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            3,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            5,
+            true,
+            [
+              "fact_changed",
+              "rank_changed",
+              "rank_changed",
+              "rank_changed",
+              "rank_changed",
+              "rank_changed",
+              "rank_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            6,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            8,
+            true,
+            [
+              "dynamic_started"
+            ]
+          ],
+          [
+            100,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            1700,
+            0,
+            0,
+            12,
+            true,
+            [
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "fact_changed",
+              "dynamic_pulse_settled"
+            ]
+          ],
+          [
+            1700,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            1700,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            14,
+            false,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            15,
+            true,
+            [
+              "dynamic_pulse_denied"
+            ]
+          ],
+          [
+            2500,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            17,
+            true,
+            [
+              "dynamic_released"
+            ]
+          ],
+          [
+            2500,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            22,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            23,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            24,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            25,
+            true,
+            []
+          ],
+          [
+            2500,
+            0,
+            0,
+            26,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "b855b157d8ab79ad65315ae1d232cce0499e3796c2c0c897d7f6700600b8f8c9",
-        "interrupted_sha256": "b855b157d8ab79ad65315ae1d232cce0499e3796c2c0c897d7f6700600b8f8c9",
+        "control_sha256": "8556d223d2a08e915f876b625d769a9a4ad81471c06c71733ca09e6743862ede",
+        "interrupted_sha256": "8556d223d2a08e915f876b625d769a9a4ad81471c06c71733ca09e6743862ede",
         "outcome": {
           "targets": 3,
           "recycled_hits": 0,
@@ -99,37 +525,276 @@
     },
     "workshop": {
       "public": {
-        "events": 41,
+        "events": 58,
         "receipts": 24,
         "refusals": 2,
         "timeline": [
-          [0, 0, 0, 1, true, ["item_container_changed", "item_container_changed", "item_container_changed", "fact_changed", "item_given", "item_given", "item_given", "item_given"]],
-          [0, 0, 0, 2, true, ["fact_changed", "item_taken", "item_taken", "item_attempt_started"]],
-          [0, 0, 0, 3, true, ["item_attempt_refund_due"]],
-          [0, 0, 0, 4, true, ["item_moved", "transfer_changed"]],
-          [0, 1, 0, 1, true, ["item_container_changed", "item_given", "transfer_changed"]],
-          [0, 1, 0, 2, true, ["fact_changed", "transfer_changed"]],
-          [0, 1, 0, 3, true, ["item_taken", "transfer_changed"]],
-          [0, 0, 0, 4, false, []],
-          [0, 0, 0, 5, true, []],
-          [0, 0, 0, 6, true, []],
-          [0, 0, 0, 7, true, []],
-          [0, 0, 0, 8, true, ["item_taken"]],
-          [0, 0, 0, 9, true, ["item_moved", "fact_changed", "item_attempt_refunded", "transfer_changed"]],
-          [0, 0, 0, 10, true, []],
-          [0, 0, 0, 10, false, []],
-          [0, 0, 0, 11, true, []],
-          [0, 0, 0, 12, true, []],
-          [0, 0, 0, 13, true, []],
-          [0, 0, 0, 14, true, []],
-          [0, 0, 0, 15, true, []],
-          [0, 2, 0, 1, true, ["item_container_changed", "item_container_changed", "item_container_changed", "fact_changed", "item_given", "item_given", "item_given", "item_given"]],
-          [0, 2, 0, 2, true, ["fact_changed", "item_taken", "item_taken", "item_attempt_started"]],
-          [0, 2, 0, 3, true, ["item_moved"]],
-          [0, 2, 0, 4, true, ["item_attempt_forfeited"]]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "fact_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "item_taken",
+              "item_taken",
+              "item_attempt_started",
+              "item_lost",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            3,
+            true,
+            [
+              "item_attempt_refund_due"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            true,
+            [
+              "item_moved",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_given",
+              "item_gained",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            3,
+            true,
+            [
+              "item_taken",
+              "item_lost",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            false,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            6,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            8,
+            true,
+            [
+              "item_taken",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            9,
+            true,
+            [
+              "item_moved",
+              "fact_changed",
+              "item_attempt_refunded",
+              "item_gained",
+              "item_gained",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            false,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            0,
+            2,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "fact_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "item_taken",
+              "item_taken",
+              "item_attempt_started",
+              "item_lost",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            3,
+            true,
+            [
+              "item_moved"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            4,
+            true,
+            [
+              "item_attempt_forfeited"
+            ]
+          ]
         ],
-        "control_sha256": "8e9da2ee1c795c91ccd683dc59c960d7272a2aecc77c05e45d7c0bcf0b001f5a",
-        "interrupted_sha256": "8e9da2ee1c795c91ccd683dc59c960d7272a2aecc77c05e45d7c0bcf0b001f5a",
+        "control_sha256": "5b68dc3d9d4f0f814de1f136685470bd9b170a19dbc38a6e72d0878b3c13ab1f",
+        "interrupted_sha256": "5b68dc3d9d4f0f814de1f136685470bd9b170a19dbc38a6e72d0878b3c13ab1f",
         "outcome": {
           "gold_returned": 20,
           "fee_units_returned": 2,
@@ -138,37 +803,276 @@
         }
       },
       "private": {
-        "events": 41,
+        "events": 58,
         "receipts": 24,
         "refusals": 2,
         "timeline": [
-          [0, 0, 0, 1, true, ["item_container_changed", "item_container_changed", "item_container_changed", "fact_changed", "item_given", "item_given", "item_given", "item_given"]],
-          [0, 0, 0, 2, true, ["fact_changed", "item_taken", "item_taken", "item_attempt_started"]],
-          [0, 0, 0, 3, true, ["item_attempt_refund_due"]],
-          [0, 0, 0, 4, true, ["item_moved", "transfer_changed"]],
-          [0, 1, 0, 1, true, ["item_container_changed", "item_given", "transfer_changed"]],
-          [0, 1, 0, 2, true, ["fact_changed", "transfer_changed"]],
-          [0, 1, 0, 3, true, ["item_taken", "transfer_changed"]],
-          [0, 0, 0, 4, false, []],
-          [0, 0, 0, 5, true, []],
-          [0, 0, 0, 6, true, []],
-          [0, 0, 0, 7, true, []],
-          [0, 0, 0, 8, true, ["item_taken"]],
-          [0, 0, 0, 9, true, ["item_moved", "fact_changed", "item_attempt_refunded", "transfer_changed"]],
-          [0, 0, 0, 10, true, []],
-          [0, 0, 0, 10, false, []],
-          [0, 0, 0, 11, true, []],
-          [0, 0, 0, 12, true, []],
-          [0, 0, 0, 13, true, []],
-          [0, 0, 0, 14, true, []],
-          [0, 0, 0, 15, true, []],
-          [0, 2, 0, 1, true, ["item_container_changed", "item_container_changed", "item_container_changed", "fact_changed", "item_given", "item_given", "item_given", "item_given"]],
-          [0, 2, 0, 2, true, ["fact_changed", "item_taken", "item_taken", "item_attempt_started"]],
-          [0, 2, 0, 3, true, ["item_moved"]],
-          [0, 2, 0, 4, true, ["item_attempt_forfeited"]]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "fact_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "item_taken",
+              "item_taken",
+              "item_attempt_started",
+              "item_lost",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            3,
+            true,
+            [
+              "item_attempt_refund_due"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            true,
+            [
+              "item_moved",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_given",
+              "item_gained",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            1,
+            0,
+            3,
+            true,
+            [
+              "item_taken",
+              "item_lost",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            4,
+            false,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            6,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            8,
+            true,
+            [
+              "item_taken",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            9,
+            true,
+            [
+              "item_moved",
+              "fact_changed",
+              "item_attempt_refunded",
+              "item_gained",
+              "item_gained",
+              "transfer_changed"
+            ]
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            false,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            0,
+            0,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            0,
+            2,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "fact_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            2,
+            true,
+            [
+              "fact_changed",
+              "item_taken",
+              "item_taken",
+              "item_attempt_started",
+              "item_lost",
+              "item_lost"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            3,
+            true,
+            [
+              "item_moved"
+            ]
+          ],
+          [
+            0,
+            2,
+            0,
+            4,
+            true,
+            [
+              "item_attempt_forfeited"
+            ]
+          ]
         ],
-        "control_sha256": "a09117f6c789a6075e5f3e769065d3fa86bda4d34fe2e388994bbcb4404a1133",
-        "interrupted_sha256": "a09117f6c789a6075e5f3e769065d3fa86bda4d34fe2e388994bbcb4404a1133",
+        "control_sha256": "c948f30755e7e9c09b7e3651ff237561c1f6febbc6e2235800b878889b344e6c",
+        "interrupted_sha256": "c948f30755e7e9c09b7e3651ff237561c1f6febbc6e2235800b878889b344e6c",
         "outcome": {
           "gold_returned": 104,
           "fee_units_returned": 3,
@@ -179,50 +1083,345 @@
     },
     "extraction": {
       "public": {
-        "events": 22,
+        "events": 25,
         "receipts": 37,
         "refusals": 5,
         "timeline": [
-          [10, 0, 0, 1, true, ["item_container_changed", "encounter_planned", "entry_realized"]],
-          [20, 0, 1, 2, true, []],
-          [30, 0, 0, 3, true, ["scenario_started"]],
-          [40, 0, 0, 4, true, ["loot_paid"]],
-          [50, 0, 0, 5, true, []],
-          [60, 0, 0, 6, true, ["loot_paid"]],
-          [70, 0, 0, 7, true, []],
-          [80, 0, 1, 8, true, ["awarded", "loot_paid"]],
-          [90, 0, 0, 9, true, []],
-          [100, 0, 0, 10, true, []],
-          [110, 0, 0, 11, true, ["scenario_fallen", "scenario_revived", "participant_resolved"]],
-          [120, 0, 0, 12, true, []],
-          [130, 1, 0, 13, true, []],
-          [140, 1, 0, 14, true, []],
-          [150, 1, 0, 15, true, []],
-          [160, 1, 0, 16, true, []],
-          [170, 1, 0, 16, false, []],
-          [180, 1, 0, 17, true, ["item_given", "scenario_returned"]],
-          [190, 1, 0, 17, false, []],
-          [200, 1, 1, 18, true, ["scenario_returned"]],
-          [210, 1, 0, 19, true, []],
-          [220, 1, 0, 20, true, []],
-          [230, 1, 0, 21, true, []],
-          [240, 0, 0, 12, false, []],
-          [250, 0, 0, 13, true, []],
-          [260, 0, 0, 14, true, ["participant_resolved", "entry_transferred", "encounter_settled", "fact_changed", "scenario_settled"]],
-          [270, 0, 0, 15, true, []],
-          [280, 0, 0, 16, true, []],
-          [290, 0, 0, 17, true, []],
-          [300, 0, 0, 18, true, []],
-          [310, 0, 0, 18, false, []],
-          [320, 0, 0, 19, true, ["item_given", "scenario_returned"]],
-          [330, 0, 0, 19, false, []],
-          [340, 0, 1, 20, true, ["scenario_returned"]],
-          [350, 0, 0, 21, true, []],
-          [360, 0, 0, 22, true, []],
-          [370, 0, 0, 23, true, []]
+          [
+            10,
+            0,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "encounter_planned",
+              "entry_realized"
+            ]
+          ],
+          [
+            20,
+            0,
+            1,
+            2,
+            true,
+            []
+          ],
+          [
+            30,
+            0,
+            0,
+            3,
+            true,
+            [
+              "scenario_started"
+            ]
+          ],
+          [
+            40,
+            0,
+            0,
+            4,
+            true,
+            [
+              "loot_paid"
+            ]
+          ],
+          [
+            50,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            60,
+            0,
+            0,
+            6,
+            true,
+            [
+              "loot_paid"
+            ]
+          ],
+          [
+            70,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            80,
+            0,
+            1,
+            8,
+            true,
+            [
+              "awarded",
+              "loot_paid"
+            ]
+          ],
+          [
+            90,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            100,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            110,
+            0,
+            0,
+            11,
+            true,
+            [
+              "scenario_fallen",
+              "cargo_moved",
+              "scenario_revived",
+              "participant_resolved"
+            ]
+          ],
+          [
+            120,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            130,
+            1,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            140,
+            1,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            150,
+            1,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            160,
+            1,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            170,
+            1,
+            0,
+            16,
+            false,
+            []
+          ],
+          [
+            180,
+            1,
+            0,
+            17,
+            true,
+            [
+              "item_given",
+              "item_gained",
+              "scenario_returned"
+            ]
+          ],
+          [
+            190,
+            1,
+            0,
+            17,
+            false,
+            []
+          ],
+          [
+            200,
+            1,
+            1,
+            18,
+            true,
+            [
+              "scenario_returned"
+            ]
+          ],
+          [
+            210,
+            1,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            220,
+            1,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            230,
+            1,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            240,
+            0,
+            0,
+            12,
+            false,
+            []
+          ],
+          [
+            250,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            260,
+            0,
+            0,
+            14,
+            true,
+            [
+              "participant_resolved",
+              "entry_transferred",
+              "encounter_settled",
+              "fact_changed",
+              "scenario_settled"
+            ]
+          ],
+          [
+            270,
+            0,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            280,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            290,
+            0,
+            0,
+            17,
+            true,
+            []
+          ],
+          [
+            300,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            310,
+            0,
+            0,
+            18,
+            false,
+            []
+          ],
+          [
+            320,
+            0,
+            0,
+            19,
+            true,
+            [
+              "item_given",
+              "item_gained",
+              "scenario_returned"
+            ]
+          ],
+          [
+            330,
+            0,
+            0,
+            19,
+            false,
+            []
+          ],
+          [
+            340,
+            0,
+            1,
+            20,
+            true,
+            [
+              "scenario_returned"
+            ]
+          ],
+          [
+            350,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            360,
+            0,
+            0,
+            22,
+            true,
+            []
+          ],
+          [
+            370,
+            0,
+            0,
+            23,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "f03a235f60b0b16602553090233312d5162636602c2c2870ad424c00c12c037c",
-        "interrupted_sha256": "f03a235f60b0b16602553090233312d5162636602c2c2870ad424c00c12c037c",
+        "control_sha256": "e572aaab5baf7dd044bc9b4d101f2e073e4d558e8f954f54c4e3ea40178140ab",
+        "interrupted_sha256": "e572aaab5baf7dd044bc9b4d101f2e073e4d558e8f954f54c4e3ea40178140ab",
         "outcome": {
           "live": 6,
           "save_copy": 2,
@@ -230,50 +1429,345 @@
         }
       },
       "private": {
-        "events": 22,
+        "events": 25,
         "receipts": 37,
         "refusals": 5,
         "timeline": [
-          [10, 0, 0, 1, true, ["item_container_changed", "encounter_planned", "entry_realized"]],
-          [20, 0, 1, 2, true, []],
-          [30, 0, 0, 3, true, ["scenario_started"]],
-          [40, 0, 0, 4, true, ["loot_paid"]],
-          [50, 0, 0, 5, true, []],
-          [60, 0, 0, 6, true, ["loot_paid"]],
-          [70, 0, 0, 7, true, []],
-          [80, 0, 1, 8, true, ["awarded", "loot_paid"]],
-          [90, 0, 0, 9, true, []],
-          [100, 0, 0, 10, true, []],
-          [110, 0, 0, 11, true, ["scenario_fallen", "scenario_revived", "participant_resolved"]],
-          [120, 0, 0, 12, true, []],
-          [130, 1, 0, 13, true, []],
-          [140, 1, 0, 14, true, []],
-          [150, 1, 0, 15, true, []],
-          [160, 1, 0, 16, true, []],
-          [170, 1, 0, 16, false, []],
-          [180, 1, 0, 17, true, ["item_given", "scenario_returned"]],
-          [190, 1, 0, 17, false, []],
-          [200, 1, 1, 18, true, ["scenario_returned"]],
-          [210, 1, 0, 19, true, []],
-          [220, 1, 0, 20, true, []],
-          [230, 1, 0, 21, true, []],
-          [240, 0, 0, 12, false, []],
-          [250, 0, 0, 13, true, []],
-          [260, 0, 0, 14, true, ["participant_resolved", "entry_transferred", "encounter_settled", "fact_changed", "scenario_settled"]],
-          [270, 0, 0, 15, true, []],
-          [280, 0, 0, 16, true, []],
-          [290, 0, 0, 17, true, []],
-          [300, 0, 0, 18, true, []],
-          [310, 0, 0, 18, false, []],
-          [320, 0, 0, 19, true, ["item_given", "scenario_returned"]],
-          [330, 0, 0, 19, false, []],
-          [340, 0, 1, 20, true, ["scenario_returned"]],
-          [350, 0, 0, 21, true, []],
-          [360, 0, 0, 22, true, []],
-          [370, 0, 0, 23, true, []]
+          [
+            10,
+            0,
+            0,
+            1,
+            true,
+            [
+              "item_container_changed",
+              "encounter_planned",
+              "entry_realized"
+            ]
+          ],
+          [
+            20,
+            0,
+            1,
+            2,
+            true,
+            []
+          ],
+          [
+            30,
+            0,
+            0,
+            3,
+            true,
+            [
+              "scenario_started"
+            ]
+          ],
+          [
+            40,
+            0,
+            0,
+            4,
+            true,
+            [
+              "loot_paid"
+            ]
+          ],
+          [
+            50,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            60,
+            0,
+            0,
+            6,
+            true,
+            [
+              "loot_paid"
+            ]
+          ],
+          [
+            70,
+            0,
+            0,
+            7,
+            true,
+            []
+          ],
+          [
+            80,
+            0,
+            1,
+            8,
+            true,
+            [
+              "awarded",
+              "loot_paid"
+            ]
+          ],
+          [
+            90,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            100,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            110,
+            0,
+            0,
+            11,
+            true,
+            [
+              "scenario_fallen",
+              "cargo_moved",
+              "scenario_revived",
+              "participant_resolved"
+            ]
+          ],
+          [
+            120,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            130,
+            1,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            140,
+            1,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            150,
+            1,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            160,
+            1,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            170,
+            1,
+            0,
+            16,
+            false,
+            []
+          ],
+          [
+            180,
+            1,
+            0,
+            17,
+            true,
+            [
+              "item_given",
+              "item_gained",
+              "scenario_returned"
+            ]
+          ],
+          [
+            190,
+            1,
+            0,
+            17,
+            false,
+            []
+          ],
+          [
+            200,
+            1,
+            1,
+            18,
+            true,
+            [
+              "scenario_returned"
+            ]
+          ],
+          [
+            210,
+            1,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            220,
+            1,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            230,
+            1,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            240,
+            0,
+            0,
+            12,
+            false,
+            []
+          ],
+          [
+            250,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            260,
+            0,
+            0,
+            14,
+            true,
+            [
+              "participant_resolved",
+              "entry_transferred",
+              "encounter_settled",
+              "fact_changed",
+              "scenario_settled"
+            ]
+          ],
+          [
+            270,
+            0,
+            0,
+            15,
+            true,
+            []
+          ],
+          [
+            280,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            290,
+            0,
+            0,
+            17,
+            true,
+            []
+          ],
+          [
+            300,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            310,
+            0,
+            0,
+            18,
+            false,
+            []
+          ],
+          [
+            320,
+            0,
+            0,
+            19,
+            true,
+            [
+              "item_given",
+              "item_gained",
+              "scenario_returned"
+            ]
+          ],
+          [
+            330,
+            0,
+            0,
+            19,
+            false,
+            []
+          ],
+          [
+            340,
+            0,
+            1,
+            20,
+            true,
+            [
+              "scenario_returned"
+            ]
+          ],
+          [
+            350,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            360,
+            0,
+            0,
+            22,
+            true,
+            []
+          ],
+          [
+            370,
+            0,
+            0,
+            23,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "678e9535759029d389344427e36efd6d673de7b9dbcbe20896ec375b0477f5df",
-        "interrupted_sha256": "678e9535759029d389344427e36efd6d673de7b9dbcbe20896ec375b0477f5df",
+        "control_sha256": "7296402fd42cc197133a39fa06ce54a1213afaccbc74794e39b97c5176047d9c",
+        "interrupted_sha256": "7296402fd42cc197133a39fa06ce54a1213afaccbc74794e39b97c5176047d9c",
         "outcome": {
           "live": 6,
           "save_copy": 2,
@@ -283,48 +1777,352 @@
     },
     "settlement": {
       "public": {
-        "events": 35,
+        "events": 41,
         "receipts": 35,
         "refusals": 6,
         "timeline": [
-          [0, 0, 0, 1, true, ["fact_changed", "item_container_changed", "item_container_changed", "item_given", "item_given"]],
-          [1, 0, 0, 2, true, ["quest_started"]],
-          [2, 0, 0, 3, true, ["cargo_accepted"]],
-          [3, 0, 0, 4, true, ["quest_step_done", "quest_done"]],
-          [4, 0, 0, 5, true, ["cargo_accepted"]],
-          [5, 0, 0, 6, true, ["dock_opened"]],
-          [6, 0, 0, 7, true, ["cargo_accepted"]],
-          [10, 0, 0, 8, true, ["dialogue_started", "dialogue_started"]],
-          [30, 0, 0, 9, true, ["item_taken", "item_given"]],
-          [32, 0, 0, 10, true, []],
-          [40, 0, 0, 11, true, []],
-          [45, 0, 0, 12, true, []],
-          [46, 0, 0, 12, false, []],
-          [90, 0, 1, 13, true, ["simulation_boundary"]],
-          [100, 0, 1, 13, false, []],
-          [100, 0, 1, 14, true, ["fact_changed", "item_moved", "cargo_accepted", "simulation_boundary"]],
-          [110, 0, 2, 15, true, ["dialogue_started"]],
-          [110, 0, 0, 16, true, []],
-          [111, 0, 1, 17, true, []],
-          [112, 0, 1, 18, true, ["dialogue_ended", "dialogue_ended", "dialogue_ended", "dialogue_completed"]],
-          [113, 0, 2, 18, false, []],
-          [113, 0, 2, 19, true, []],
-          [200, 0, 1, 20, true, ["simulation_boundary", "interval_settled"]],
-          [210, 0, 0, 20, false, []],
-          [210, 0, 0, 21, true, ["quest_started"]],
-          [211, 0, 0, 22, true, ["quest_step_done"]],
-          [212, 0, 0, 23, true, []],
-          [213, 0, 0, 24, true, []],
-          [214, 0, 0, 25, true, ["quest_step_done", "quest_done"]],
-          [215, 0, 1, 25, false, []],
-          [216, 0, 0, 26, true, ["fact_changed", "quest_rewarded", "quest_reward_paid"]],
-          [217, 0, 0, 26, false, []],
-          [220, 0, 0, 27, true, []],
-          [220, 0, 0, 28, true, []],
-          [221, 0, 0, 29, true, []]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            [
+              "fact_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            1,
+            0,
+            0,
+            2,
+            true,
+            [
+              "quest_started"
+            ]
+          ],
+          [
+            2,
+            0,
+            0,
+            3,
+            true,
+            [
+              "cargo_accepted"
+            ]
+          ],
+          [
+            3,
+            0,
+            0,
+            4,
+            true,
+            [
+              "quest_step_done",
+              "quest_done"
+            ]
+          ],
+          [
+            4,
+            0,
+            0,
+            5,
+            true,
+            [
+              "cargo_accepted"
+            ]
+          ],
+          [
+            5,
+            0,
+            0,
+            6,
+            true,
+            [
+              "dock_opened"
+            ]
+          ],
+          [
+            6,
+            0,
+            0,
+            7,
+            true,
+            [
+              "cargo_accepted"
+            ]
+          ],
+          [
+            10,
+            0,
+            0,
+            8,
+            true,
+            [
+              "dialogue_started",
+              "dialogue_started"
+            ]
+          ],
+          [
+            30,
+            0,
+            0,
+            9,
+            true,
+            [
+              "item_taken",
+              "item_lost",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            32,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            40,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            45,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            46,
+            0,
+            0,
+            12,
+            false,
+            []
+          ],
+          [
+            90,
+            0,
+            1,
+            13,
+            true,
+            [
+              "simulation_boundary"
+            ]
+          ],
+          [
+            100,
+            0,
+            1,
+            13,
+            false,
+            []
+          ],
+          [
+            100,
+            0,
+            1,
+            14,
+            true,
+            [
+              "fact_changed",
+              "item_moved",
+              "item_lost",
+              "item_gained",
+              "cargo_accepted",
+              "simulation_boundary"
+            ]
+          ],
+          [
+            110,
+            0,
+            2,
+            15,
+            true,
+            [
+              "dialogue_started"
+            ]
+          ],
+          [
+            110,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            111,
+            0,
+            1,
+            17,
+            true,
+            []
+          ],
+          [
+            112,
+            0,
+            1,
+            18,
+            true,
+            [
+              "dialogue_ended",
+              "dialogue_ended",
+              "dialogue_ended",
+              "dialogue_completed"
+            ]
+          ],
+          [
+            113,
+            0,
+            2,
+            18,
+            false,
+            []
+          ],
+          [
+            113,
+            0,
+            2,
+            19,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            1,
+            20,
+            true,
+            [
+              "simulation_boundary",
+              "interval_settled"
+            ]
+          ],
+          [
+            210,
+            0,
+            0,
+            20,
+            false,
+            []
+          ],
+          [
+            210,
+            0,
+            0,
+            21,
+            true,
+            [
+              "quest_started"
+            ]
+          ],
+          [
+            211,
+            0,
+            0,
+            22,
+            true,
+            [
+              "quest_step_done"
+            ]
+          ],
+          [
+            212,
+            0,
+            0,
+            23,
+            true,
+            []
+          ],
+          [
+            213,
+            0,
+            0,
+            24,
+            true,
+            []
+          ],
+          [
+            214,
+            0,
+            0,
+            25,
+            true,
+            [
+              "quest_step_done",
+              "quest_done"
+            ]
+          ],
+          [
+            215,
+            0,
+            1,
+            25,
+            false,
+            []
+          ],
+          [
+            216,
+            0,
+            0,
+            26,
+            true,
+            [
+              "fact_changed",
+              "quest_rewarded",
+              "quest_reward_paid"
+            ]
+          ],
+          [
+            217,
+            0,
+            0,
+            26,
+            false,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            27,
+            true,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            28,
+            true,
+            []
+          ],
+          [
+            221,
+            0,
+            0,
+            29,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "b3a69d0c7e68a85bc01d5db20880e9a5557d37600fd03379bf792c06aa819aca",
-        "interrupted_sha256": "b3a69d0c7e68a85bc01d5db20880e9a5557d37600fd03379bf792c06aa819aca",
+        "control_sha256": "72cb220f9eda82f7ff1e4ee7654e7fb86e3f77f224c6dd1735560c0f62f89a08",
+        "interrupted_sha256": "72cb220f9eda82f7ff1e4ee7654e7fb86e3f77f224c6dd1735560c0f62f89a08",
         "outcome": {
           "sales": 1,
           "debt": 7,
@@ -335,48 +2133,352 @@
         }
       },
       "private": {
-        "events": 35,
+        "events": 41,
         "receipts": 35,
         "refusals": 6,
         "timeline": [
-          [0, 0, 0, 1, true, ["fact_changed", "item_container_changed", "item_container_changed", "item_given", "item_given"]],
-          [1, 0, 0, 2, true, ["quest_started"]],
-          [2, 0, 0, 3, true, ["item_sold"]],
-          [3, 0, 0, 4, true, ["quest_step_done", "quest_done"]],
-          [4, 0, 0, 5, true, ["item_sold"]],
-          [5, 0, 0, 6, true, ["town_action_completed"]],
-          [6, 0, 0, 7, true, ["item_sold"]],
-          [10, 0, 0, 8, true, ["dialogue_started", "dialogue_started"]],
-          [30, 0, 0, 9, true, ["item_taken", "item_given"]],
-          [32, 0, 0, 10, true, []],
-          [40, 0, 0, 11, true, []],
-          [45, 0, 0, 12, true, []],
-          [46, 0, 0, 12, false, []],
-          [90, 0, 1, 13, true, ["simulation_boundary"]],
-          [100, 0, 1, 13, false, []],
-          [100, 0, 1, 14, true, ["fact_changed", "item_moved", "item_sold", "simulation_boundary"]],
-          [110, 0, 2, 15, true, ["dialogue_started"]],
-          [110, 0, 0, 16, true, []],
-          [111, 0, 1, 17, true, []],
-          [112, 0, 1, 18, true, ["dialogue_ended", "dialogue_ended", "dialogue_ended", "dialogue_completed"]],
-          [113, 0, 2, 18, false, []],
-          [113, 0, 2, 19, true, []],
-          [200, 0, 1, 20, true, ["simulation_boundary", "interval_settled"]],
-          [210, 0, 0, 20, false, []],
-          [210, 0, 0, 21, true, ["quest_started"]],
-          [211, 0, 0, 22, true, ["quest_step_done"]],
-          [212, 0, 0, 23, true, []],
-          [213, 0, 0, 24, true, []],
-          [214, 0, 0, 25, true, ["quest_step_done", "quest_done"]],
-          [215, 0, 1, 25, false, []],
-          [216, 0, 0, 26, true, ["fact_changed", "quest_rewarded", "quest_reward_paid"]],
-          [217, 0, 0, 26, false, []],
-          [220, 0, 0, 27, true, []],
-          [220, 0, 0, 28, true, []],
-          [221, 0, 0, 29, true, []]
+          [
+            0,
+            0,
+            0,
+            1,
+            true,
+            [
+              "fact_changed",
+              "item_container_changed",
+              "item_container_changed",
+              "item_given",
+              "item_gained",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            1,
+            0,
+            0,
+            2,
+            true,
+            [
+              "quest_started"
+            ]
+          ],
+          [
+            2,
+            0,
+            0,
+            3,
+            true,
+            [
+              "item_sold"
+            ]
+          ],
+          [
+            3,
+            0,
+            0,
+            4,
+            true,
+            [
+              "quest_step_done",
+              "quest_done"
+            ]
+          ],
+          [
+            4,
+            0,
+            0,
+            5,
+            true,
+            [
+              "item_sold"
+            ]
+          ],
+          [
+            5,
+            0,
+            0,
+            6,
+            true,
+            [
+              "town_action_completed"
+            ]
+          ],
+          [
+            6,
+            0,
+            0,
+            7,
+            true,
+            [
+              "item_sold"
+            ]
+          ],
+          [
+            10,
+            0,
+            0,
+            8,
+            true,
+            [
+              "dialogue_started",
+              "dialogue_started"
+            ]
+          ],
+          [
+            30,
+            0,
+            0,
+            9,
+            true,
+            [
+              "item_taken",
+              "item_lost",
+              "item_given",
+              "item_gained"
+            ]
+          ],
+          [
+            32,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            40,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            45,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            46,
+            0,
+            0,
+            12,
+            false,
+            []
+          ],
+          [
+            90,
+            0,
+            1,
+            13,
+            true,
+            [
+              "simulation_boundary"
+            ]
+          ],
+          [
+            100,
+            0,
+            1,
+            13,
+            false,
+            []
+          ],
+          [
+            100,
+            0,
+            1,
+            14,
+            true,
+            [
+              "fact_changed",
+              "item_moved",
+              "item_lost",
+              "item_gained",
+              "item_sold",
+              "simulation_boundary"
+            ]
+          ],
+          [
+            110,
+            0,
+            2,
+            15,
+            true,
+            [
+              "dialogue_started"
+            ]
+          ],
+          [
+            110,
+            0,
+            0,
+            16,
+            true,
+            []
+          ],
+          [
+            111,
+            0,
+            1,
+            17,
+            true,
+            []
+          ],
+          [
+            112,
+            0,
+            1,
+            18,
+            true,
+            [
+              "dialogue_ended",
+              "dialogue_ended",
+              "dialogue_ended",
+              "dialogue_completed"
+            ]
+          ],
+          [
+            113,
+            0,
+            2,
+            18,
+            false,
+            []
+          ],
+          [
+            113,
+            0,
+            2,
+            19,
+            true,
+            []
+          ],
+          [
+            200,
+            0,
+            1,
+            20,
+            true,
+            [
+              "simulation_boundary",
+              "interval_settled"
+            ]
+          ],
+          [
+            210,
+            0,
+            0,
+            20,
+            false,
+            []
+          ],
+          [
+            210,
+            0,
+            0,
+            21,
+            true,
+            [
+              "quest_started"
+            ]
+          ],
+          [
+            211,
+            0,
+            0,
+            22,
+            true,
+            [
+              "quest_step_done"
+            ]
+          ],
+          [
+            212,
+            0,
+            0,
+            23,
+            true,
+            []
+          ],
+          [
+            213,
+            0,
+            0,
+            24,
+            true,
+            []
+          ],
+          [
+            214,
+            0,
+            0,
+            25,
+            true,
+            [
+              "quest_step_done",
+              "quest_done"
+            ]
+          ],
+          [
+            215,
+            0,
+            1,
+            25,
+            false,
+            []
+          ],
+          [
+            216,
+            0,
+            0,
+            26,
+            true,
+            [
+              "fact_changed",
+              "quest_rewarded",
+              "quest_reward_paid"
+            ]
+          ],
+          [
+            217,
+            0,
+            0,
+            26,
+            false,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            27,
+            true,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            28,
+            true,
+            []
+          ],
+          [
+            221,
+            0,
+            0,
+            29,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "26a1a1d5c1c6414c72edec9cc9742d53944cc4e3cc0b29d9a696a65b2585de81",
-        "interrupted_sha256": "26a1a1d5c1c6414c72edec9cc9742d53944cc4e3cc0b29d9a696a65b2585de81",
+        "control_sha256": "17db0f3f521f7c7414adaef07058a0c4134b877ace051b9d93e34eea1d97e4f6",
+        "interrupted_sha256": "17db0f3f521f7c7414adaef07058a0c4134b877ace051b9d93e34eea1d97e4f6",
         "outcome": {
           "sales": 1,
           "debt": 7,
@@ -389,44 +2491,277 @@
     },
     "relocation": {
       "public": {
-        "events": 9,
+        "events": 10,
         "receipts": 31,
         "refusals": 9,
         "timeline": [
-          [10, 0, 0, 1, true, []],
-          [20, 0, 0, 2, true, ["item_container_changed"]],
-          [30, 0, 0, 3, true, []],
-          [40, 0, 0, 3, false, []],
-          [50, 0, 0, 4, true, ["production_changed"]],
-          [60, 0, 0, 4, false, []],
-          [70, 0, 0, 5, true, []],
-          [80, 0, 0, 5, false, []],
-          [90, 0, 0, 6, true, []],
-          [100, 0, 0, 7, true, ["production_changed", "item_given", "fact_changed"]],
-          [110, 0, 0, 8, true, ["production_changed"]],
-          [120, 0, 0, 9, true, []],
-          [130, 0, 0, 10, true, []],
-          [140, 0, 0, 11, true, []],
-          [150, 0, 0, 12, true, []],
-          [160, 0, 0, 13, true, []],
-          [170, 0, 0, 13, false, []],
-          [180, 0, 0, 13, false, []],
-          [190, 0, 0, 13, false, []],
-          [200, 0, 0, 13, false, []],
-          [210, 0, 0, 14, true, []],
-          [220, 0, 0, 15, true, ["fact_changed"]],
-          [230, 0, 0, 16, true, ["production_changed", "fact_changed"]],
-          [240, 0, 0, 16, false, []],
-          [250, 0, 0, 17, true, []],
-          [260, 0, 0, 17, false, []],
-          [270, 0, 0, 18, true, []],
-          [280, 0, 0, 19, true, []],
-          [290, 0, 0, 20, true, []],
-          [300, 0, 0, 21, true, []],
-          [310, 0, 0, 22, true, []]
+          [
+            10,
+            0,
+            0,
+            1,
+            true,
+            []
+          ],
+          [
+            20,
+            0,
+            0,
+            2,
+            true,
+            [
+              "item_container_changed"
+            ]
+          ],
+          [
+            30,
+            0,
+            0,
+            3,
+            true,
+            []
+          ],
+          [
+            40,
+            0,
+            0,
+            3,
+            false,
+            []
+          ],
+          [
+            50,
+            0,
+            0,
+            4,
+            true,
+            [
+              "production_changed"
+            ]
+          ],
+          [
+            60,
+            0,
+            0,
+            4,
+            false,
+            []
+          ],
+          [
+            70,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            80,
+            0,
+            0,
+            5,
+            false,
+            []
+          ],
+          [
+            90,
+            0,
+            0,
+            6,
+            true,
+            []
+          ],
+          [
+            100,
+            0,
+            0,
+            7,
+            true,
+            [
+              "production_changed",
+              "item_given",
+              "item_gained",
+              "fact_changed"
+            ]
+          ],
+          [
+            110,
+            0,
+            0,
+            8,
+            true,
+            [
+              "production_changed"
+            ]
+          ],
+          [
+            120,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            130,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            140,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            150,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            160,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            170,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            180,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            190,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            210,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            15,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            230,
+            0,
+            0,
+            16,
+            true,
+            [
+              "production_changed",
+              "fact_changed"
+            ]
+          ],
+          [
+            240,
+            0,
+            0,
+            16,
+            false,
+            []
+          ],
+          [
+            250,
+            0,
+            0,
+            17,
+            true,
+            []
+          ],
+          [
+            260,
+            0,
+            0,
+            17,
+            false,
+            []
+          ],
+          [
+            270,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            280,
+            0,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            290,
+            0,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            300,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            310,
+            0,
+            0,
+            22,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "6d8e13eeb7581bac1d3a2d5f29d30bbb33dae724c09850368fbda933bebf1ea6",
-        "interrupted_sha256": "6d8e13eeb7581bac1d3a2d5f29d30bbb33dae724c09850368fbda933bebf1ea6",
+        "control_sha256": "147f2be86348cc40de1a0d26387790ef947755a7faca32d1ad06ee50cfa000aa",
+        "interrupted_sha256": "147f2be86348cc40de1a0d26387790ef947755a7faca32d1ad06ee50cfa000aa",
         "outcome": {
           "shipments": 1,
           "delivered": 4,
@@ -434,44 +2769,277 @@
         }
       },
       "private": {
-        "events": 9,
+        "events": 10,
         "receipts": 31,
         "refusals": 9,
         "timeline": [
-          [10, 0, 0, 1, true, []],
-          [20, 0, 0, 2, true, ["item_container_changed"]],
-          [30, 0, 0, 3, true, []],
-          [40, 0, 0, 3, false, []],
-          [50, 0, 0, 4, true, ["production_changed"]],
-          [60, 0, 0, 4, false, []],
-          [70, 0, 0, 5, true, []],
-          [80, 0, 0, 5, false, []],
-          [90, 0, 0, 6, true, []],
-          [100, 0, 0, 7, true, ["production_changed", "item_given", "fact_changed"]],
-          [110, 0, 0, 8, true, ["production_changed"]],
-          [120, 0, 0, 9, true, []],
-          [130, 0, 0, 10, true, []],
-          [140, 0, 0, 11, true, []],
-          [150, 0, 0, 12, true, []],
-          [160, 0, 0, 13, true, []],
-          [170, 0, 0, 13, false, []],
-          [180, 0, 0, 13, false, []],
-          [190, 0, 0, 13, false, []],
-          [200, 0, 0, 13, false, []],
-          [210, 0, 0, 14, true, []],
-          [220, 0, 0, 15, true, ["fact_changed"]],
-          [230, 0, 0, 16, true, ["production_changed", "fact_changed"]],
-          [240, 0, 0, 16, false, []],
-          [250, 0, 0, 17, true, []],
-          [260, 0, 0, 17, false, []],
-          [270, 0, 0, 18, true, []],
-          [280, 0, 0, 19, true, []],
-          [290, 0, 0, 20, true, []],
-          [300, 0, 0, 21, true, []],
-          [310, 0, 0, 22, true, []]
+          [
+            10,
+            0,
+            0,
+            1,
+            true,
+            []
+          ],
+          [
+            20,
+            0,
+            0,
+            2,
+            true,
+            [
+              "item_container_changed"
+            ]
+          ],
+          [
+            30,
+            0,
+            0,
+            3,
+            true,
+            []
+          ],
+          [
+            40,
+            0,
+            0,
+            3,
+            false,
+            []
+          ],
+          [
+            50,
+            0,
+            0,
+            4,
+            true,
+            [
+              "production_changed"
+            ]
+          ],
+          [
+            60,
+            0,
+            0,
+            4,
+            false,
+            []
+          ],
+          [
+            70,
+            0,
+            0,
+            5,
+            true,
+            []
+          ],
+          [
+            80,
+            0,
+            0,
+            5,
+            false,
+            []
+          ],
+          [
+            90,
+            0,
+            0,
+            6,
+            true,
+            []
+          ],
+          [
+            100,
+            0,
+            0,
+            7,
+            true,
+            [
+              "production_changed",
+              "item_given",
+              "item_gained",
+              "fact_changed"
+            ]
+          ],
+          [
+            110,
+            0,
+            0,
+            8,
+            true,
+            [
+              "production_changed"
+            ]
+          ],
+          [
+            120,
+            0,
+            0,
+            9,
+            true,
+            []
+          ],
+          [
+            130,
+            0,
+            0,
+            10,
+            true,
+            []
+          ],
+          [
+            140,
+            0,
+            0,
+            11,
+            true,
+            []
+          ],
+          [
+            150,
+            0,
+            0,
+            12,
+            true,
+            []
+          ],
+          [
+            160,
+            0,
+            0,
+            13,
+            true,
+            []
+          ],
+          [
+            170,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            180,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            190,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            200,
+            0,
+            0,
+            13,
+            false,
+            []
+          ],
+          [
+            210,
+            0,
+            0,
+            14,
+            true,
+            []
+          ],
+          [
+            220,
+            0,
+            0,
+            15,
+            true,
+            [
+              "fact_changed"
+            ]
+          ],
+          [
+            230,
+            0,
+            0,
+            16,
+            true,
+            [
+              "production_changed",
+              "fact_changed"
+            ]
+          ],
+          [
+            240,
+            0,
+            0,
+            16,
+            false,
+            []
+          ],
+          [
+            250,
+            0,
+            0,
+            17,
+            true,
+            []
+          ],
+          [
+            260,
+            0,
+            0,
+            17,
+            false,
+            []
+          ],
+          [
+            270,
+            0,
+            0,
+            18,
+            true,
+            []
+          ],
+          [
+            280,
+            0,
+            0,
+            19,
+            true,
+            []
+          ],
+          [
+            290,
+            0,
+            0,
+            20,
+            true,
+            []
+          ],
+          [
+            300,
+            0,
+            0,
+            21,
+            true,
+            []
+          ],
+          [
+            310,
+            0,
+            0,
+            22,
+            true,
+            []
+          ]
         ],
-        "control_sha256": "2b942fe937c367ced35bb4536524781d70600903665e9c64174aa8721e8998b2",
-        "interrupted_sha256": "2b942fe937c367ced35bb4536524781d70600903665e9c64174aa8721e8998b2",
+        "control_sha256": "9aa48578468e997a5f7c2e406a92d55a59751a1d57adfcc45a7a03fab2f9a7e3",
+        "interrupted_sha256": "9aa48578468e997a5f7c2e406a92d55a59751a1d57adfcc45a7a03fab2f9a7e3",
         "outcome": {
           "shipments": 1,
           "delivered": 4,

@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "service": "shop", "operation": "ticket", "next": "x", "timeout": 50, "late": "slow", "external": true}, "x": {"type": "end", "outcome": "sold"}, "slow": {"type": "end", "outcome": "too_slow"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_dispatch", "session": "s", "step": 2, "offer": 0, "service_revision": 1, "service": "shop", "operation": "ticket", "dispatch": "d1"}, "expect": "too_late", "at": 50},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok"},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "too_slow"}}
+  ]
+}

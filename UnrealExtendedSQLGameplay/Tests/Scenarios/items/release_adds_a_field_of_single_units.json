@@ -1,0 +1,13 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ink", "max_stack": 9, "fields": {"maker": {"type": "id", "merge": "origin"}, "tone": {"type": "int"}}}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "box", "owner": "alice"}, {"do": "item_give", "item": "ink", "to": "bag", "stack": "a", "count": 2, "state": {"maker": "eve", "tone": 3}}, {"do": "item_give", "item": "ink", "to": "bag", "count": 3, "state": {"maker": "zoe", "tone": 3}}]}, "expect": "ok"},
+  {"plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "ink", "fields": {"maker": {"type": "id", "merge": "origin"}, "tone": {"type": "int", "merge": "origin"}, "year": {"type": "int", "merge": "origin", "default": 1999}}}]}, "expect": "ok"},
+  {"out": {"count": 5, "state": {"tone": 3, "year": 1999}}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "a", "from": "bag", "to": "box", "count": 2}, "expect": "ok"},
+  {"out": {"count": 3, "state": {"maker": "zoe", "tone": 3, "year": 1999}}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"},
+  {"plan": {"do": "item_give", "item": "ink", "to": "bag", "count": 1, "state": {"maker": "zoe", "tone": 3, "year": 2004}}, "expect": "ok"},
+  {"out": {"count": 4, "state": {"maker": "zoe", "tone": 3}}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "a", "from": "bag", "to": "box", "count": 3}, "expect": "ok"},
+  {"out": {"count": 1, "state": {"maker": "zoe", "tone": 3, "year": 2004}}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"}
+ ]
+}

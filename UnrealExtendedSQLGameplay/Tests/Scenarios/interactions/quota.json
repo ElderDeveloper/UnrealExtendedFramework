@@ -1,0 +1,32 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "pond", "state": "ready", "verbs": {"fish": {"state": "ready", "parallel": true, "hold": 3000, "ttl": 10000, "cooldown": 4000, "quota": 6, "period": 100000, "actions": [{"do": "rule_change", "key": "casts", "amount": 1}]}}, "capacity": 4}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "c0", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "bob", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 3000, "as": "bob", "plan": {"do": "interaction_commit", "attempt": "bob", "fence": 2, "verified": true}, "expect": "ok"},
+    {"plan": {"do": "interaction_commit", "attempt": "c0", "fence": 1, "verified": true}, "expect": "ok"},
+    {"at": 6999, "plan": {"do": "interaction_begin", "attempt": "no0", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 7000, "plan": {"do": "interaction_begin", "attempt": "c1", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 10000, "plan": {"do": "interaction_commit", "attempt": "c1", "fence": 3, "verified": true}, "expect": "ok"},
+    {"at": 13999, "plan": {"do": "interaction_begin", "attempt": "no1", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 14000, "plan": {"do": "interaction_begin", "attempt": "c2", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 17000, "plan": {"do": "interaction_commit", "attempt": "c2", "fence": 4, "verified": true}, "expect": "ok"},
+    {"at": 20999, "plan": {"do": "interaction_begin", "attempt": "no2", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 21000, "plan": {"do": "interaction_begin", "attempt": "c3", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 24000, "plan": {"do": "interaction_commit", "attempt": "c3", "fence": 5, "verified": true}, "expect": "ok"},
+    {"at": 27999, "plan": {"do": "interaction_begin", "attempt": "no3", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 28000, "plan": {"do": "interaction_begin", "attempt": "c4", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 31000, "plan": {"do": "interaction_commit", "attempt": "c4", "fence": 6, "verified": true}, "expect": "ok"},
+    {"at": 34999, "plan": {"do": "interaction_begin", "attempt": "no4", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 35000, "plan": {"do": "interaction_begin", "attempt": "c5", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 38000, "plan": {"do": "interaction_commit", "attempt": "c5", "fence": 7, "verified": true}, "expect": "ok"},
+    {"at": 41999, "plan": {"do": "interaction_begin", "attempt": "no5", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "cooldown"},
+    {"at": 42000, "plan": {"do": "interaction_begin", "attempt": "c6", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "quota_exhausted"},
+    {"as": "bob", "plan": {"do": "interaction_begin", "attempt": "bob2", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "interaction_cancel", "attempt": "bob2", "fence": 8}, "expect": "ok"},
+    {"at": 99999, "plan": {"do": "interaction_begin", "attempt": "c6", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "quota_exhausted"},
+    {"at": 100000, "plan": {"do": "interaction_begin", "attempt": "c6", "verb": "fish", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"at": 103000, "plan": {"do": "interaction_commit", "attempt": "c6", "fence": 9, "verified": true}, "expect": "ok"}
+  ]
+}

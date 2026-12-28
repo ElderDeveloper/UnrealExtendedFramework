@@ -265,6 +265,6 @@ bool UESGBlueprint::InstallGameplaySQLRules(UObject* WorldContextObject, const F
 
 void RegisterESGNamedRules()
 {
-	FESGContext::Register(TEXT("rules"),TEXT("rule_scalar"),&ESG::Named::Scalar);
-	FESGContext::Register(TEXT("rules"),TEXT("rule_command"),&ESG::Named::Command);
+	FESGContext::Register(TEXT("rules"),TEXT("rule_scalar"),&ESG::Named::Scalar, TEXT("ask key:id > value:any?"));
+	FESGContext::Register(TEXT("rules"),TEXT("rule_command"),&ESG::Named::Command, TEXT("host command:id version:count params:object"));
 }

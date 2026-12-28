@@ -30,7 +30,7 @@ bool FESGLootRolledBundleSQL::RunTest(const FString& Parameters)
 	Step(TEXT("step_3"), TEXT("{\"do\":\"loot_define\",\"table\":\"child\",\"entries\":[{\"id\":\"swords\",\"chance\":1,\"count\":2,\"quality\":4,\"affixes\":{\"table\":\"affix_pool\",\"count\":2},\"actions\":[{\"do\":\"item_give\",\"to\":\"bag\",\"item\":\"sword\",\"stack\":\"blade\",\"state\":{\"wear\":{\"roll\":[5,9]}}}]}],\"multiplier\":3}"));
 	Step(TEXT("step_4"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"supply\",\"entries\":[{\"id\":\"supply\",\"chance\":1,\"table\":\"child\"}],\"seed\":42,\"defer\":true,\"multiplier\":4}"));
 	TestTrue(TEXT("Two affix draws and an inclusive roll"), Int(*Out,TEXT("draws"))==3 && Int(*Out,TEXT("stream"))==-1762140473);
-	Step(TEXT("step_5"), TEXT("{\"do\":\"loot_define\",\"table\":\"affix_pool\",\"entries\":[{\"id\":\"replacement\",\"weight\":1,\"actions\":[]}]}"));
+	Step(TEXT("step_5"), TEXT("{\"do\":\"loot_define\",\"table\":\"affix_pool\",\"entries\":[{\"id\":\"replacement\",\"weight\":1,\"actions\":[]},{\"id\":\"replacement_two\",\"weight\":1,\"actions\":[]}]}"));
 	if (!T.Reopen()) return false;
 	Step(TEXT("step_6"), TEXT("{\"do\":\"loot_take\",\"roll\":\"supply\",\"revision\":1}"));
 	Step(TEXT("step_7"), TEXT("{\"do\":\"item_inspect\",\"stack\":\"blade\"}"));
@@ -38,7 +38,7 @@ bool FESGLootRolledBundleSQL::RunTest(const FString& Parameters)
 	const auto* State = Obj(*Out,TEXT("state"));
 	if (!TestTrue(TEXT("Recorded state"), State && Int(*State,TEXT("wear"))==7)) return false;
 	const auto& Affixes = Arr(*State,TEXT("affixes"));
-	TestTrue(TEXT("Distinct frozen affixes"), Affixes.Num()==2 && Affixes[0]->AsString()!=Affixes[1]->AsString() && Affixes[0]->AsString()!=TEXT("replacement") && Affixes[1]->AsString()!=TEXT("replacement"));
+	TestTrue(TEXT("Distinct frozen affixes"), Affixes.Num()==2 && Affixes[0]->AsString()!=Affixes[1]->AsString() && !Affixes[0]->AsString().StartsWith(TEXT("replacement")) && !Affixes[1]->AsString().StartsWith(TEXT("replacement")));
 	Step(TEXT("step_8"), TEXT("{\"do\":\"loot_define\",\"table\":\"cycle\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"rule_change\",\"key\":\"credit\",\"amount\":1}],\"affixes\":{\"table\":\"cycle\"}}]}"), 0, TEXT("invalid_child"));
 	Step(TEXT("step_9"), TEXT("{\"do\":\"loot_define\",\"table\":\"hidden\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"item_give\",\"state\":{\"suffix\":{\"table\":\"hidden\"}}}]}]}"), 0, TEXT("invalid_child"));
 	return true;
@@ -202,11 +202,11 @@ bool FESGLootBuildOffersSQL::RunTest(const FString& Parameters)
 	Step(TEXT("step_6"), TEXT("{\"do\":\"rule_fact\",\"key\":\"rank\",\"value\":0}"));
 	if (!T.Reopen()) return false;
 	Step(TEXT("step_7"), TEXT("{\"do\":\"loot_choose\",\"roll\":\"backup\",\"revision\":1,\"picked\":[\"option_1\"]}"), 0, TEXT("stale_build"));
-	Step(TEXT("step_8"), TEXT("{\"do\":\"loot_times\",\"group\":\"cash\"}"));
+	Step(TEXT("step_8"), TEXT("{\"do\":\"loot_times\",\"group\":\"cash\",\"table\":\"fallback\"}"));
 	TestTrue(TEXT("Refusal preserved the hold"),Int(*Out,TEXT("reserved"))==1 && Int(*Out,TEXT("issued"))==0);
 	Step(TEXT("step_9"), TEXT("{\"do\":\"rule_fact\",\"key\":\"rank\",\"value\":1}"));
 	Step(TEXT("step_10"), TEXT("{\"do\":\"loot_choose\",\"roll\":\"backup\",\"revision\":1,\"picked\":[\"option_1\"]}"));
-	Step(TEXT("step_11"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"unknown\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"rule_change\",\"key\":\"credit\",\"amount\":1}],\"only_when\":{\"ask\":\"no_such_provider\",\"is\":1}}],\"seed\":42,\"choose\":1,\"preflight\":true,\"exclude_on\":[\"limit\"]}"), 0, TEXT("eligibility_unknown"));
+	Step(TEXT("step_11"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"unknown\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"rule_change\",\"key\":\"credit\",\"amount\":1}],\"only_when\":{\"ask\":\"rule_scalar\",\"key\":\"no_such_sample\",\"is\":1}}],\"seed\":42,\"choose\":1,\"preflight\":true,\"exclude_on\":[\"limit\"]}"), 0, TEXT("eligibility_unknown"));
 	Step(TEXT("step_12"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"full\",\"entries\":[{\"id\":\"book\",\"actions\":[{\"do\":\"rule_change\",\"key\":\"rank\",\"amount\":1,\"max\":1}],\"chance\":1}],\"seed\":42,\"choose\":1,\"preflight\":true}"), 0, TEXT("build_unknown"));
 	Step(TEXT("step_13"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"short\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"rule_change\",\"key\":\"credit\",\"amount\":1}]}],\"seed\":42,\"choose\":1,\"preflight\":true,\"exclude_on\":[\"limit\"],\"offer_size\":2}"), 0, TEXT("short_offer"));
 	Step(TEXT("step_14"), TEXT("{\"do\":\"loot_roll\",\"roll\":\"partial\",\"entries\":[{\"id\":\"cash\",\"chance\":1,\"actions\":[{\"do\":\"rule_change\",\"key\":\"credit\",\"amount\":1}]}],\"seed\":42,\"choose\":1,\"preflight\":true,\"exclude_on\":[\"limit\"],\"offer_size\":2,\"allow_fewer\":true}"));

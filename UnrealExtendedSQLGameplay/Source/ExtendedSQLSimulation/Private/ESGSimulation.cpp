@@ -1,876 +1,689 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGSimulationWork.h"
+#include "ESGSimulationAgents.h"
+#include "ESGSimulationDefinitions.h"
+#include "ESGSimulationNeeds.h"
+#include "ESGSimulationUpkeep.h"
 
 namespace ESG::Simulation
 {
-using namespace ESG::World;
+// The numbers that decide a routine. Raise it with any change of the stream or the order of the draws.
+static constexpr int32 DrawVersion = 1;
+static constexpr int32 MaxSchedules = 2048, MaxCauses = 16, MaxListening = 32;
 
-FRow& Table(FContext& C, const FString& Name)
+void FDecision::Reject(const FString& Name, int64 Score, const TCHAR* Reason)
 {
-	return Ensure(C.State(TEXT("simulation")), Name);
+	const FString Known = Str(*Why, TEXT("alternative"));
+	if (Score < Other || (Score == Other && !Known.IsEmpty() && Name.Compare(Known, ESearchCase::CaseSensitive) >= 0)) return;
+	Other = Score;
+	Why->SetStringField(TEXT("alternative"), Name);
+	Why->SetNumberField(TEXT("alternative_score"), Score);
+	Why->SetStringField(TEXT("reason"), Reason);
 }
 
-static bool RegisterAgent(FContext& C, const FRow& A)
+void FDecision::Choose(const TCHAR* From, const FString& Name, int64 Score)
 {
-	const FString Key = Str(A, TEXT("agent"));
-	FRow& Agents = Table(C, TEXT("agents"));
-	const auto* Previous = Obj(Agents,Key);
-	const int64 Generation = Positive(A,TEXT("generation"),1);
-	if (C.bResolvedIntent || !Id(Key) || !Generation ||
-		(Previous && (!Bool(*Previous,TEXT("retired")) || Generation<=Int(*Previous,TEXT("generation")))) ||
-		!OptionalIds(A,{TEXT("role"),TEXT("home"),TEXT("profile")}) || !OptionalFields(A,EJson::Boolean,{TEXT("hired")}) ||
-		!OptionalIntegers(A,{TEXT("skill")},0,1000) || !OptionalIntegers(A,{TEXT("seed")}) || !Positive(A,TEXT("version"),1))
-		return C.Fail(TEXT("invalid_agent"));
-	if (Previous) Agents.RemoveField(Key);
-	FRow& Worker = Ensure(Agents, Key);
-	for (auto Field : {TEXT("profile"),TEXT("home"),TEXT("role"),TEXT("skill"),TEXT("hired")})
-		if (A.HasField(Field)) Worker.SetField(Field,A.TryGetField(Field));
-	Worker.SetNumberField(TEXT("version"),Int(A,TEXT("version"),1));
-	Worker.SetStringField(TEXT("agent"), Key);
-	Worker.SetNumberField(TEXT("generation"), Int(A, TEXT("generation"), 1));
-	Worker.SetNumberField(TEXT("seed"), Int(A, TEXT("seed")));
-	Worker.SetNumberField(TEXT("token"), 1);
-	Worker.SetNumberField(TEXT("due"), C.Now);
-	C.Output = Clone(Worker);
-	C.Output->RemoveField(TEXT("seed"));
+	Duty = Name;
+	Source = From;
+	Why->SetStringField(TEXT("source"), From);
+	Why->SetStringField(TEXT("choice"), Name);
+	Why->SetNumberField(TEXT("score"), Score);
+}
+
+bool IsCurrent(const FRow& Worker, const FRow& A)
+{
+	for (const TCHAR* Field : {TEXT("generation"), TEXT("token")}) if (A.HasField(Field) && Int(A, Field, -1) != Int(Worker, Field)) return false;
 	return true;
 }
 
-static bool Assign(FContext& C, const FRow& A, int64 Tick, bool Scheduled)
+bool Handle(FContext& C, const FRow& A, FString& Agent)
 {
-	const FString Key = Str(A, TEXT("agent"));
-	FRow& Agents = Table(C, TEXT("agents"));
-	if (!Obj(Agents, Key)) return C.Fail(TEXT("unknown_agent"));
-	FRow& Worker = Ensure(Agents, Key);
-	if (Bool(Worker,TEXT("retired")) || Worker.HasField(TEXT("job")) || Worker.HasField(TEXT("route"))) return C.Fail(TEXT("agent_committed"));
-	if (Int(Worker, TEXT("generation")) != Int(A, TEXT("generation")) || Int(Worker, TEXT("token")) != Int(A, TEXT("token"))) return C.Fail(TEXT("stale_wake"));
-	if (Tick < Int(Worker, TEXT("due")) && !Bool(A, TEXT("interrupt"))) return C.Fail(TEXT("not_due"));
-	FRow& Posts = Table(C, TEXT("posts"));
-	auto FreePost = [&](const FString& Post)
+	Agent = Str(A, TEXT("agent"));
+	const FRow* Worker = Find(*C.Root, TEXT("agents"), Agent);
+	if (!Worker || Bool(*Worker, TEXT("retired"))) return C.Fail(TEXT("unknown_agent"));
+	if (IsDamaged(TEXT("agents"), Agent, *Worker)) return C.Fail(TEXT("damaged_row"));
+	return IsCurrent(*Worker, A) || C.Fail(TEXT("stale_wake"));
+}
+
+bool StartTick(FContext& C, const FRow& Worker, const FRow& A, int64 Earliest, int64& Out)
+{
+	// Whoever only waits has been free since the waiting began.
+	const int64 Due = Int(Worker, TEXT("due")), Since = IsIdle(Str(Worker, TEXT("duty"), TEXT("idle"))) ? FMath::Min(Due, Int(Worker, TEXT("logical_at"), Due)) : Due;
+	const int64 Free = FMath::Max(Since, Earliest);
+	Out = Int(Worker, TEXT("freed_at"), -1) == C.Now ? FMath::Min(Free, C.Now) : C.Now;
+	if (!A.HasField(TEXT("at"))) return true;
+	Out = Int(A, TEXT("at"), -1);
+	return (Out >= Free && Out <= C.Now) || C.Fail(TEXT("invalid_tick"));
+}
+
+static bool Schedule(FContext& C, const FRow& A);
+
+bool RegisterAgent(FContext& C, const FRow& A)
+{
+	const FString Key = Str(A, TEXT("agent")), Profile = Str(A, TEXT("profile"));
+	const FRow* Previous = Known(*C.Root, TEXT("agents"), Key);
+	const int64 Generation = Positive(A, TEXT("generation"), 1);
+	int64 Version = Positive(A, TEXT("version"), 1);
+	if (C.bResolvedIntent || !Id(Key) || !Generation ||
+		(Previous && (!Bool(*Previous, TEXT("retired")) || Generation <= Int(*Previous, TEXT("generation")))) ||
+		!OptionalIds(A, {TEXT("role"), TEXT("home"), TEXT("profile")}) || !OptionalFields(A, EJson::Boolean, {TEXT("hired")}) ||
+		!OptionalIntegers(A, {TEXT("skill")}, 0, 1000) || !OptionalIntegers(A, {TEXT("seed")}) || !Version || !BadOrder(A).IsEmpty())
+		return C.Fail(TEXT("invalid_agent"));
+	// A described profile completes what the call leaves out. Without a description it stays a label.
+	int64 Newest = A.HasField(TEXT("version")) ? Version : 0;
+	if (!Newest && IsRetired(*C.Root, TEXT("profile"), Profile)) return C.Fail(TEXT("retired_definition"));
+	const FRow* Known_ = Defined(*C.Root, TEXT("profile"), Profile, Newest);
+	const auto Spec = Known_ ? Clone(*Known_) : MakeShared<FRow>();
+	if (Known_) Version = Newest;
+	if (Find(*C.Root, TEXT("agents"), Key)) DropRow(C, TEXT("agents"), Key);
+	FRow& Worker = Edit(C, TEXT("agents"), Key);
+	BeBorn(C, Worker);
+	if (!Profile.IsEmpty()) Worker.SetStringField(TEXT("profile"), Profile);
+	for (const TCHAR* Field : {TEXT("home"), TEXT("role"), TEXT("skill"), TEXT("hired"), TEXT("order")})
+		if (const FValue V = A.HasField(Field) ? A.TryGetField(Field) : Spec->TryGetField(Field)) Worker.SetField(Field, V);
+	Worker.SetNumberField(TEXT("version"), Version);
+	Worker.SetStringField(TEXT("agent"), Key);
+	Worker.SetNumberField(TEXT("generation"), Generation);
+	// Without a seed of the project nobody can foresee the draws of this agent.
+	Worker.SetNumberField(TEXT("seed"), A.HasField(TEXT("seed")) ? Int(A, TEXT("seed")) : int64(C.Random(TEXT("agent|") + Key + TEXT("|") + LexToString(Generation)) * 2147483647.));
+	Worker.SetNumberField(TEXT("token"), 1);
+	Worker.SetNumberField(TEXT("due"), C.Now);
+	BeginNeeds(C, Key, Obj(*Spec, TEXT("needs")));
+	if (const FRow* Plan = Obj(*Spec, TEXT("schedule")))
 	{
-		const FString Holder = Str(Posts, Post);
-		if (Post.IsEmpty() || Holder.IsEmpty() || Holder == Key) return true;
-		const auto* Other = Obj(Agents, Holder);
-		return !Other || Int(*Other, TEXT("due")) <= Tick;
-	};
-	FString Choice = Str(A, TEXT("duty"));
-	FString Post = Str(A, TEXT("post"));
-	int64 Next = Tick + Positive(A, TEXT("duration"), 1);
-	if (Next <= Tick || Next > 9007199254740991LL) return C.Fail(TEXT("invalid_duration"));
-	if (Scheduled && A.HasField(TEXT("until"))) Next = FMath::Min(Next, Int(A, TEXT("until")));
-	if (!OptionalFields(A, EJson::Array, {TEXT("routine"), TEXT("shifts")}) ||
-		!OptionalIds(A, {TEXT("post"), TEXT("duty")}) || !IdList(A, TEXT("step_ids"))) return C.Fail(TEXT("bad_routine"));
-	const auto& Shifts = Arr(A, TEXT("shifts"));
-	if (Shifts.Num() > 32) return C.Fail(TEXT("bad_shift"));
-	int64 Best = MIN_int64;
-	for (const auto& V : Shifts)
+		auto Input = Clone(*Plan);
+		Input->SetStringField(TEXT("agent"), Key);
+		if (!Schedule(C, *Input)) return false;
+		// A newer version of the profile may replace the hours that came from this one.
+		Edit(C, TEXT("wakes"), Key).SetBoolField(TEXT("from_profile"), true);
+	}
+	C.Output = WorkerView(*Find(*C.Root, TEXT("agents"), Key));
+	return true;
+}
+
+/** Change what a person is, without touching what the person does. */
+static bool ChangeAgent(FContext& C, const FRow& A)
+{
+	FString Agent;
+	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
+	if (!Handle(C, A, Agent)) return false;
+	if (!OptionalIds(A, {TEXT("role"), TEXT("home")}) || !OptionalFields(A, EJson::Boolean, {TEXT("hired"), TEXT("retire")}) || !OptionalIntegers(A, {TEXT("skill")}, 0, 1000) ||
+		!BadOrder(A).IsEmpty() || (A.HasField(TEXT("position")) && !Obj(A, TEXT("position")))) return C.Fail(TEXT("invalid_agent"));
+	const FRow* Before = Find(*C.Root, TEXT("agents"), Agent);
+	if (A.HasField(TEXT("position")) && (Before->HasField(TEXT("route")) || !IsPoint(Obj(A, TEXT("position"))))) return C.Fail(TEXT("invalid_position"));
+	FRow& Worker = Edit(C, TEXT("agents"), Agent);
+	for (const TCHAR* Field : {TEXT("role"), TEXT("home"), TEXT("hired"), TEXT("skill"), TEXT("order"), TEXT("position")})
+		if (A.HasField(Field)) Worker.SetField(Field, A.TryGetField(Field));
+	// Somebody whom the host gives another place in the town is not about to leave it.
+	if (A.HasField(TEXT("role")) || Bool(A, TEXT("hired"))) Worker.RemoveField(TEXT("leaving"));
+	if (Bool(A, TEXT("retire"))) Retire(C, Agent);
+	C.Output = WorkerView(*CopyOf(*C.Root, TEXT("agents"), Agent));
+	return true;
+}
+
+/** The weight of an alternative. A provider may replace the authored one. */
+static bool WeightOf(FDecision& D, const FRow& Candidate, const FString& Name, int64& Weight)
+{
+	Weight = Int(Candidate, TEXT("weight"), 1);
+	const FString Utility = Str(Candidate, TEXT("utility"));
+	if (Utility.IsEmpty()) return true;
+	FRow Question;
+	Question.SetStringField(TEXT("agent"), D.Agent);
+	Question.SetStringField(TEXT("choice"), Name);
+	Question.SetNumberField(TEXT("weight"), Weight);
+	const auto Answer = D.Questions.Ask(Utility, TEXT("utility"), Question);
+	if (!Answer) return false;
+	Weight = FMath::Clamp<int64>(*Answer, 0, 1000000);
+	D.Why->SetNumberField(TEXT("utility"), Providers::VersionOf(Utility));
+	return true;
+}
+
+/** A shift that is running at this tick. Its next beginning or end limits the decision, also when it is not chosen. */
+static bool IsRunning(FDecision& D, const FRow& Shift)
+{
+	const int64 Every = Int(Shift, TEXT("every"));
+	int64 From = Int(Shift, TEXT("from")), End = Int(Shift, TEXT("until"), MAX_int64);
+	if (Every && D.Tick > From)
 	{
-		const auto* Shift = AsRow(V);
-		if (!Shift || !Id(Str(*Shift, TEXT("duty"))) || !OptionalIds(*Shift, {TEXT("post")}) ||
-			!OptionalIntegers(*Shift, {TEXT("priority")}, MIN_int32, MAX_int32) ||
-			!OptionalIntegers(*Shift, {TEXT("from"), TEXT("until")}, 0)) return C.Fail(TEXT("bad_shift"));
-		const int64 From = Int(*Shift, TEXT("from")), End = Int(*Shift, TEXT("until"), MAX_int64);
-		if (From >= End) return C.Fail(TEXT("bad_shift"));
-		if (From > Tick) { Next = FMath::Min(Next, From); continue; }
-		if (End <= Tick) continue;
-		Next = FMath::Min(Next, End);
+		// The same hours on another day.
+		const int64 Passed = (D.Tick - From) / Every * Every;
+		From += Passed;
+		End += Passed;
+		if (End <= D.Tick) { From += Every; End += Every; }
+	}
+	if (End <= D.Tick) return false;
+	D.Limit = FMath::Min(D.Limit, From > D.Tick ? From : End);
+	return From <= D.Tick;
+}
+
+FString PlaceOf(const FRow& Root, const FString& Duty, const FString& Named)
+{
+	int64 Version = 0;
+	const FRow* Activity = Named.IsEmpty() ? Defined(Root, TEXT("activity"), Duty, Version) : nullptr;
+	return Activity ? Str(*Activity, TEXT("post")) : Named;
+}
+
+static bool TryShifts(FDecision& D)
+{
+	const auto& Shifts = Arr(D.Plan, TEXT("shifts"));
+	for (int32 I = 0; I < Shifts.Num(); ++I)
+	{
+		const FRow* Shift = ShiftOf(*D.C.Root, Shifts[I]);
+		if (!Shift || !IsRunning(D, *Shift)) continue;
 		const int64 Priority = Int(*Shift, TEXT("priority"));
-		const FString Name = Str(*Shift, TEXT("duty")), Place = Str(*Shift, TEXT("post"));
-		if (Priority < Best || (Priority == Best && Name.Compare(Choice, ESearchCase::CaseSensitive) >= 0) || !FreePost(Place)) continue;
-		bool Pass = false;
-		if (!Condition(C, *Shift, Pass)) return false;
-		if (!Pass) continue;
-		Best = Priority;
-		Choice = Name;
-		Post = Place;
+		const FString Name = Str(*Shift, TEXT("duty")), Place = PlaceOf(*D.C.Root, Name, Str(*Shift, TEXT("post")));
+		if (Priority < D.Priority || (Priority == D.Priority && Name.Compare(D.Duty, ESearchCase::CaseSensitive) >= 0)) { D.Reject(Name, Priority, TEXT("lower_priority")); continue; }
+		if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, Priority, TEXT("post_taken")); continue; }
+		const EPass Pass = Test(D.C, *Shift, TEXT("when"), D.Names, FString::Printf(TEXT("shift|%d"), I));
+		if (!D.C.Error.IsEmpty()) return false;
+		if (Pass != EPass::Yes) { D.Reject(Name, Priority, Pass == EPass::No ? TEXT("blocked") : TEXT("unknown")); continue; }
+		if (D.Chosen()) D.Reject(D.Duty, D.Priority, TEXT("lower_priority"));
+		D.Choose(TEXT("shift"), Name, Priority);
+		D.Priority = Priority;
+		D.Post = Place;
+		D.Duration = Int(*Shift, TEXT("duration"));
 	}
-	Worker.RemoveField(TEXT("selected_priority"));
-	if (Best != MIN_int64) Worker.SetNumberField(TEXT("selected_priority"), Best);
-	const int64 Ordinal = Int(Worker, TEXT("ordinal")) + 1;
-	const FString Stream = C.Scope + TEXT("|") + Key + TEXT("|") + LexToString(Int(Worker, TEXT("generation"))) + TEXT("|") + LexToString(Int(Worker, TEXT("seed"))) + TEXT("|") + LexToString(Ordinal);
-	const auto& Routine = Arr(A, TEXT("routine"));
-	const auto& StepIds = Arr(A, TEXT("step_ids"));
-	if (!StepIds.IsEmpty() && StepIds.Num() != Routine.Num()) return C.Fail(TEXT("bad_routine"));
-	if (Routine.Num() > 32 || (!Choice.IsEmpty() && !Id(Choice))) return C.Fail(TEXT("bad_routine"));
-	for (int32 I = 0; I < Routine.Num() && Choice.IsEmpty(); ++I)
+	return true;
+}
+
+static bool TryRoutine(FDecision& D, const FRow& Worker, int64 Ordinal)
+{
+	FRoutine Routine;
+	if (!RoutineOf(*D.C.Root, D.Plan, Routine)) return D.C.Fail(TEXT("unknown_definition"));
+	if (const FString Why = BadRoutine(*Routine.Steps, *Routine.Ids); !Why.IsEmpty()) return D.C.Fail(Why);
+	const FString Stream = D.C.Scope + TEXT("|") + D.Agent + TEXT("|") + LexToString(Int(Worker, TEXT("generation"))) + TEXT("|") + LexToString(Int(Worker, TEXT("seed"))) + TEXT("|") + LexToString(Ordinal);
+	const int64 First = FMath::Max<int64>(0, Int(Worker, TEXT("step")));
+	auto Place = [&](const FString& Name, const FRow& Candidate) { return PlaceOf(*D.C.Root, Name, Str(Candidate, TEXT("post"), Str(D.Plan, TEXT("post")))); };
+	for (int32 I = 0; I < Routine.Steps->Num() && !D.Chosen(); ++I)
 	{
-		const int32 Index = static_cast<int32>((Int(Worker, TEXT("step")) + I) % Routine.Num());
-		const FRow* Group = AsRow(Routine[Index]);
-		if (!Group || Group->Values.Num() > 32) return C.Fail(TEXT("bad_step"));
-		TMap<FString, int32> Weights;
-		for (const auto& Pair : Group->Values)
+		const int32 Index = static_cast<int32>((First + I) % Routine.Steps->Num());
+		const FRow& Group = *AsRow((*Routine.Steps)[Index]);
+		const FString Label = Routine.Ids->IsEmpty() ? LexToString(Index) : TextOf((*Routine.Ids)[Index]);
+		TMap<FString,int32> Weights;
+		for (const FString& Name : SortedKeys(Group))
 		{
-			const FRow* Candidate = AsRow(Pair.Value);
-			if (!Id(Pair.Key) || !Candidate || !OptionalFields(*Candidate, EJson::Boolean, {TEXT("eligible")}) ||
-				!OptionalIntegers(*Candidate, {TEXT("weight"), TEXT("chance")}, 0, 1000000) ||
-				!OptionalIntegers(*Candidate, {TEXT("from"), TEXT("until")}, 0) || !OptionalIds(*Candidate, {TEXT("post")})) return C.Fail(TEXT("bad_duty"));
-			if (!Bool(*Candidate, TEXT("eligible"), true) || Tick < Int(*Candidate, TEXT("from")) || Tick >= Int(*Candidate, TEXT("until"), MAX_int64) ||
-				!FreePost(Str(*Candidate, TEXT("post")))) continue;
-			bool Pass = false;
-			if (!Condition(C, *Candidate, Pass)) return false;
-			if (Pass) Weights.Add(Pair.Key, static_cast<int32>(Int(*Candidate, TEXT("weight"), 1)));
+			const FRow& Candidate = *Obj(Group, Name);
+			const int64 Authored = Int(Candidate, TEXT("weight"), 1);
+			if (!Bool(Candidate, TEXT("eligible"), true)) { D.Reject(Name, Authored, TEXT("ineligible")); continue; }
+			if (D.Tick < Int(Candidate, TEXT("from")) || D.Tick >= Int(Candidate, TEXT("until"), MAX_int64)) { D.Reject(Name, Authored, TEXT("closed")); continue; }
+			if (PostTaken(*D.C.Root, Place(Name, Candidate), D.Agent, D.Tick)) { D.Reject(Name, Authored, TEXT("post_taken")); continue; }
+			const EPass Pass = Test(D.C, Candidate, TEXT("when"), D.Names, TEXT("step|") + Label + TEXT("|") + Name);
+			if (!D.C.Error.IsEmpty()) return false;
+			int64 Weight = 0;
+			if (Pass != EPass::Yes || !WeightOf(D, Candidate, Name, Weight)) { D.Reject(Name, Authored, Pass == EPass::No ? TEXT("blocked") : TEXT("unknown")); continue; }
+			Weights.Add(Name, static_cast<int32>(Weight));
 		}
-		const FString StepKey = Stream + TEXT("|") + (StepIds.IsEmpty() ? LexToString(Index) : StepIds[Index]->AsString());
-		const FString Winner = Pick(Weights, StepKey + TEXT("|choice"));
-		const FRow* Picked = Obj(*Group, Winner);
-		if (!Picked || Draw(StepKey + TEXT("|chance")) >= Int(*Picked, TEXT("chance"), 1000000)) continue;
-		Choice = Winner;
-		Post = Str(*Picked, TEXT("post"), Post);
-		Worker.SetNumberField(TEXT("step"), (Index + 1) % Routine.Num());
+		const FString Key = Stream + TEXT("|") + Label;
+		const FString Winner = Pick(Weights, Key + TEXT("|choice"));
+		const FRow* Picked = Obj(Group, Winner);
+		int64 Total = 0;
+		for (const auto& Pair : Weights) Total += Pair.Value;
+		for (const auto& Pair : Weights) if (Pair.Key != Winner) D.Reject(Pair.Key, Pair.Value, Pair.Value ? TEXT("not_drawn") : TEXT("no_weight"));
+		if (!Picked) continue;
+		if (Draw(Key + TEXT("|chance")) >= Int(*Picked, TEXT("chance"), 1000000)) { D.Reject(Winner, Weights[Winner], TEXT("no_chance")); continue; }
+		D.Choose(TEXT("routine"), Winner, Weights[Winner]);
+		D.Post = Place(Winner, *Picked);
+		D.Duration = Int(*Picked, TEXT("duration"));
+		D.Step = (Index + 1) % Routine.Steps->Num();
+		D.Why->SetStringField(TEXT("step"), Label);
+		D.Why->SetNumberField(TEXT("total"), Total);
+		D.Why->SetNumberField(TEXT("draw"), Draw(Key + TEXT("|choice"), static_cast<uint32>(Total)));
+		D.Why->SetNumberField(TEXT("draws"), DrawVersion);
 	}
-	if (Scheduled && (Choice.IsEmpty() || !FreePost(Post))) { Choice.Reset(); Post.Reset(); }
-	if (!Post.IsEmpty() && (Choice.IsEmpty() || !FreePost(Post))) return C.Fail(TEXT("post_taken"));
-	const FString Previous = Str(Worker, TEXT("post"));
-	if (!Previous.IsEmpty() && Str(Posts, Previous) == Key) Posts.RemoveField(Previous);
-	if (!Post.IsEmpty()) Posts.SetStringField(Post, Key);
-	Worker.SetStringField(TEXT("post"), Post);
-	Worker.SetStringField(TEXT("duty"), Choice.IsEmpty() ? TEXT("waiting") : Choice);
+	return true;
+}
+
+/** Look at everything in the declared order. The first source with a possible choice decides. */
+static bool Decide(FDecision& D, int64 Ordinal)
+{
+	const auto Worker = Hold(*D.C.Root, TEXT("agents"), D.Agent);
+	const auto& Shifts = Arr(D.Plan, TEXT("shifts"));
+	if (Shifts.Num() > 32) return D.C.Fail(TEXT("bad_shift"));
+	for (const FValue& Entry : Shifts)
+	{
+		const FRow* Shift = ShiftOf(*D.C.Root, Entry);
+		if (!Shift) return D.C.Fail(AsRow(Entry) && AsRow(Entry)->HasField(TEXT("use")) ? TEXT("unknown_definition") : TEXT("bad_shift"));
+		if (const FString Why = BadShift(*Shift); !Why.IsEmpty()) return D.C.Fail(Why);
+		IsRunning(D, *Shift);
+	}
+	TArray<FString> Order;
+	for (const FValue& V : Arr(D.Plan, TEXT("order"))) Order.Add(TextOf(V));
+	if (Order.IsEmpty() && !D.bDirect) for (const FValue& V : Arr(*Worker, TEXT("order"))) Order.Add(TextOf(V));
+	if (Order.IsEmpty()) Order = {TEXT("shift"), TEXT("duty"), TEXT("routine")};
+	for (const FString& Source : Order)
+	{
+		if (D.Chosen()) break;
+		if (Source == TEXT("shift") && !TryShifts(D)) return false;
+		if (Source == TEXT("duty"))
+		{
+			const FString Name = Str(D.Plan, TEXT("duty")), Place = PlaceOf(*D.C.Root, Name, Str(D.Plan, TEXT("post")));
+			if (Name.IsEmpty()) continue;
+			if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, 0, TEXT("post_taken")); continue; }
+			D.Choose(TEXT("duty"), Name, 0);
+			D.Post = Place;
+		}
+		if (Source == TEXT("jobs") && !PickJob(D)) return false;
+		if (Source == TEXT("routine") && !TryRoutine(D, *Worker, Ordinal)) return false;
+	}
+	return true;
+}
+
+/** Commit an activity: post, duty, next due tick and the reasons. */
+static bool Take(FDecision& D, int64 Ordinal)
+{
+	FContext& C = D.C;
+	int64 Version = 0;
+	const FRow* Activity = Defined(*C.Root, TEXT("activity"), D.Duty, Version);
+	const int64 Duration = D.Duration > 0 ? D.Duration : Activity && Activity->HasField(TEXT("duration")) ? Int(*Activity, TEXT("duration")) : Positive(D.Plan, TEXT("duration"), 1, LastTick);
+	if (Duration <= 0 || Duration > LastTick - D.Tick) return C.Fail(TEXT("invalid_duration"));
+	const int64 Next = FMath::Min(D.Tick + Duration, FMath::Max(D.Limit, D.Tick + 1));
+	TakePost(C, D.Agent, D.Post, Next);
+	FRow& Worker = Edit(C, TEXT("agents"), D.Agent);
+	// Whoever goes on waiting does nothing new. Telling everybody could wake others who wait, and they would wake this one.
+	const bool bStill = !D.Chosen() && Str(Worker, TEXT("duty")) == TEXT("waiting");
+	LeaveActivity(Worker);
+	Worker.SetStringField(TEXT("post"), D.Post);
+	Worker.SetStringField(TEXT("duty"), D.Chosen() ? D.Duty : TEXT("waiting"));
 	Worker.SetNumberField(TEXT("token"), Int(Worker, TEXT("token")) + 1);
 	Worker.SetNumberField(TEXT("ordinal"), Ordinal);
 	Worker.SetNumberField(TEXT("due"), Next);
-	Worker.SetNumberField(TEXT("logical_at"), Tick);
-	C.Emit(TEXT("activity_changed"), Worker);
-	C.Output = Clone(Worker);
-	C.Output->RemoveField(TEXT("seed"));
-	return true;
+	Worker.SetNumberField(TEXT("logical_at"), D.Tick);
+	Worker.SetNumberField(TEXT("decided_at"), D.Tick);
+	if (D.Step != INDEX_NONE) Worker.SetNumberField(TEXT("step"), D.Step);
+	if (D.Priority != MIN_int64) Worker.SetNumberField(TEXT("selected_priority"), D.Priority);
+	Worker.SetObjectField(TEXT("decision"), D.Why);
+	Recover(Worker);
+	Retune(C, D.Agent, D.Tick);
+	if (!bStill) Announce(C, *Find(*C.Root, TEXT("agents"), D.Agent), D.Chosen() ? D.Source : FString(TEXT("none")));
+	return C.Error.IsEmpty();
+}
+
+/** Carry out what was decided: an open job, or an activity. */
+static bool CarryOut(FDecision& D, int64 Ordinal)
+{
+	if (D.Job.IsEmpty()) return Take(D, Ordinal);
+	FContext& C = D.C;
+	Edit(C, TEXT("agents"), D.Agent).SetNumberField(TEXT("ordinal"), Ordinal);
+	D.Why->SetStringField(TEXT("job"), BeginJob(C, D.Agent, D.Job, D.Tick));
+	FRow& Busy = Edit(C, TEXT("agents"), D.Agent);
+	Busy.SetNumberField(TEXT("decided_at"), D.Tick);
+	Busy.SetObjectField(TEXT("decision"), D.Why);
+	Recover(Busy);
+	return C.Error.IsEmpty();
+}
+
+bool Asleep(const FRow& Root, const FString& Agent, const FRow& Worker)
+{
+	return Worker.HasField(TEXT("job")) || Worker.HasField(TEXT("route")) || !CommittedTo(Root, Agent).IsEmpty();
+}
+
+TSharedPtr<FRow> PlanOf(FContext& C, const FRow& A)
+{
+	auto Refuse = [&](const FString& Why) -> TSharedPtr<FRow> { C.Fail(Why); return nullptr; };
+	if (!OptionalFields(A, EJson::Array, {TEXT("shifts")}) || !OptionalIds(A, {TEXT("post"), TEXT("duty")}) || !IdList(A, TEXT("step_ids"))) return Refuse(TEXT("bad_routine"));
+	if (const FString Why = BadOrder(A); !Why.IsEmpty()) return Refuse(Why);
+	auto Plan = Clone(A);
+	TArray<FValue> Shifts;
+	for (const FValue& Entry : Arr(A, TEXT("shifts")))
+	{
+		FValue Kept = Entry;
+		if (Entry->Type == EJson::String)
+		{
+			auto Link = MakeShared<FRow>();
+			int64 Version = 0;
+			if (IsRetired(*C.Root, TEXT("shift"), TextOf(Entry))) return Refuse(TEXT("retired_definition"));
+			if (!Defined(*C.Root, TEXT("shift"), TextOf(Entry), Version)) return Refuse(TEXT("unknown_definition"));
+			Link->SetStringField(TEXT("use"), TextOf(Entry));
+			Link->SetNumberField(TEXT("version"), Version);
+			Kept = MakeShared<FJsonValueObject>(Link);
+		}
+		const FRow* Shift = ShiftOf(*C.Root, Kept);
+		if (!Shift || Shifts.Num() >= 32) return Refuse(TEXT("bad_shift"));
+		if (const FString Why = BadShift(*Shift); !Why.IsEmpty()) return Refuse(Why);
+		Shifts.Add(Kept);
+	}
+	if (A.HasField(TEXT("shifts"))) Plan->SetArrayField(TEXT("shifts"), Shifts);
+	const FValue Steps = A.TryGetField(TEXT("routine"));
+	if (Steps && Steps->Type == EJson::String)
+	{
+		int64 Version = 0;
+		if (IsRetired(*C.Root, TEXT("routine"), TextOf(Steps))) return Refuse(TEXT("retired_definition"));
+		if (!Defined(*C.Root, TEXT("routine"), TextOf(Steps), Version)) return Refuse(TEXT("unknown_definition"));
+		Plan->SetNumberField(TEXT("routine_version"), Version);
+	}
+	if ((Steps && Steps->Type != EJson::String && Steps->Type != EJson::Array) || (A.HasField(TEXT("step_ids")) && (!Steps || Steps->Type != EJson::Array))) return Refuse(TEXT("bad_routine"));
+	FRoutine Routine;
+	if (!RoutineOf(*C.Root, *Plan, Routine)) return Refuse(TEXT("unknown_definition"));
+	if (const FString Why = BadRoutine(*Routine.Steps, *Routine.Ids); !Why.IsEmpty()) return Refuse(Why);
+	if (const FString Why = BadAuthored(C, A, TEXT("schedule")); !Why.IsEmpty()) return Refuse(Why);
+	// One decision has to ask all of them within one plan.
+	if (CountConditions(MakeShared<FJsonValueArray>(*Routine.Steps)) + CountConditions(MakeShared<FJsonValueArray>(Shifts)) > 96) return Refuse(TEXT("too_many_conditions"));
+	return Plan;
+}
+
+static FString TriggerName(const FString& Agent, int32 Index) { return TEXT("sim_wake_") + Digest(Agent + TEXT("|") + LexToString(Index)); }
+
+void StopListening(FContext& C, const FString& Agent)
+{
+	const auto Plan = Hold(*C.Root, TEXT("wakes"), Agent);
+	if (!Plan) return;
+	for (int32 I = 0; I < Arr(*Plan, TEXT("wake_on")).Num(); ++I)
+	{
+		FRow Stop;
+		Stop.SetStringField(TEXT("trigger"), TriggerName(Agent, I));
+		Stop.SetBoolField(TEXT("forfeit"), true);
+		const FRow* Triggers = Obj(*C.Root, TEXT("rules")) ? Obj(*Obj(*C.Root, TEXT("rules")), TEXT("triggers")) : nullptr;
+		if (Triggers && Triggers->HasField(TriggerName(Agent, I)) && !C.Run(TEXT("rule_trigger_stop"), Stop)) return;
+	}
+}
+
+void Unschedule(FContext& C, const FString& Agent)
+{
+	if (!Find(*C.Root, TEXT("wakes"), Agent)) return;
+	StopListening(C, Agent);
+	if (C.Error.IsEmpty()) DropRow(C, TEXT("wakes"), Agent);
 }
 
 static bool Duty(FContext& C, const FRow& A)
 {
+	FString Agent;
 	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	if (!Assign(C, A, C.Now, false)) return false;
-	Table(C, TEXT("wakes")).RemoveField(Str(A, TEXT("agent")));
+	if (!Handle(C, A, Agent)) return false;
+	const FRow& Before = *Find(*C.Root, TEXT("agents"), Agent);
+	if (Asleep(*C.Root, Agent, Before)) return C.Fail(TEXT("agent_committed"));
+	int64 Tick = C.Now;
+	const bool bInterrupt = Bool(A, TEXT("interrupt"));
+	if (!OptionalFields(A, EJson::Boolean, {TEXT("interrupt"), TEXT("keep_schedule")})) return C.Fail(TEXT("bad_routine"));
+	if (C.Now < Int(Before, TEXT("due")) && !bInterrupt) return C.Fail(TEXT("not_due"));
+	if (!bInterrupt && !StartTick(C, Before, A, 0, Tick)) return false;
+	if (A.HasField(TEXT("duration")) && !Positive(A, TEXT("duration"), 0, LastTick)) return C.Fail(TEXT("invalid_duration"));
+	const auto Plan = PlanOf(C, A);
+	if (!Plan) return false;
+	const int64 Ordinal = Int(Before, TEXT("ordinal")) + 1;
+	const FOccasion Order(C, FString::Printf(TEXT("sim|order|%s|%s|%lld"), *Agent, *RunOf(Before), Int(Before, TEXT("token"))));
+	FDecision D(C, *Plan, Agent, Tick);
+	D.bDirect = true;
+	if (!Decide(D, Ordinal)) return false;
+	// A direct order that cannot be carried out is an answer for the host, not a day of waiting.
+	if (const FString Name = Str(A, TEXT("duty")); !D.Chosen() && !Name.IsEmpty() && PostTaken(*C.Root, PlaceOf(*C.Root, Name, Str(A, TEXT("post"))), Agent, Tick)) return C.Fail(TEXT("post_taken"));
+	if (!CarryOut(D, Ordinal)) return false;
+	if (!Bool(A, TEXT("keep_schedule"))) Unschedule(C, Agent);
+	// Without a schedule nobody would decide again, so the end of the order is due work of its own.
+	if (const FRow* After = Find(*C.Root, TEXT("agents"), Agent); After && D.Job.IsEmpty() && D.Chosen() && !ScheduleOf(*C.Root, Agent))
+		Edit(C, TEXT("agents"), Agent).SetNumberField(TEXT("ends_at"), Int(*After, TEXT("due")));
+	C.Output = WorkerView(*Find(*C.Root, TEXT("agents"), Agent));
+	return C.Error.IsEmpty();
+}
+
+/** Let a schedule hear about changes. The triggers of Rules do the watching. */
+static bool Listen(FContext& C, const FString& Agent, int64 Generation, const TArray<FValue>& Causes)
+{
+	for (int32 I = 0; I < Causes.Num(); ++I)
+	{
+		const FRow* Cause = AsRow(Causes[I]);
+		if (!Cause || !Id(Str(*Cause, TEXT("event"))) || !OptionalFields(*Cause, EJson::Object, {TEXT("filter")}) || !OptionalFields(*Cause, EJson::Boolean, {TEXT("interrupt")}) ||
+			!OnlyFields(*Cause, {TEXT("event"), TEXT("filter"), TEXT("interrupt")})) return C.Fail(TEXT("bad_schedule"));
+		const FString Name = TriggerName(Agent, I);
+		const FRow* Rules = Obj(*C.Root, TEXT("rules"));
+		const FRow* Triggers = Rules ? Obj(*Rules, TEXT("triggers")) : nullptr;
+		const FRow* Old = Triggers ? Obj(*Triggers, Name) : nullptr;
+		auto Wake = MakeShared<FRow>();
+		Wake->SetStringField(TEXT("do"), TEXT("simulation_wake"));
+		Wake->SetStringField(TEXT("agent"), Agent);
+		Wake->SetNumberField(TEXT("generation"), Generation);
+		Wake->SetStringField(TEXT("cause"), Str(*Cause, TEXT("event")));
+		Wake->SetStringField(TEXT("sequence"), TEXT("@event.seq"));
+		Wake->SetBoolField(TEXT("interrupt"), Bool(*Cause, TEXT("interrupt")));
+		FRow Trigger;
+		Trigger.SetStringField(TEXT("trigger"), Name);
+		Trigger.SetStringField(TEXT("event"), Str(*Cause, TEXT("event")));
+		Trigger.SetNumberField(TEXT("revision"), Old ? Int(*Old, TEXT("revision")) : 0);
+		if (const FRow* Filter = Obj(*Cause, TEXT("filter"))) Trigger.SetObjectField(TEXT("filter"), Clone(*Filter));
+		Trigger.SetStringField(TEXT("holder"), TEXT("scope"));
+		Trigger.SetStringField(TEXT("repeat"), TEXT("always"));
+		Trigger.SetArrayField(TEXT("actions"), {MakeShared<FJsonValueObject>(Wake)});
+		if (!C.Run(TEXT("rule_trigger"), Trigger)) return false;
+	}
 	return true;
+}
+
+bool ListenAgain(FContext& C, const FString& Agent)
+{
+	const auto Plan = Hold(*C.Root, TEXT("wakes"), Agent);
+	if (!Plan) return true;
+	TGuardValue<FString> Origin(C.Issuer, Str(*Plan, TEXT("owner"), C.Issuer));
+	return Listen(C, Agent, Int(*Plan, TEXT("generation"), 1), Arr(*Plan, TEXT("wake_on")));
+}
+
+bool Install(FContext& C, const FString& Agent, const TSharedRef<FRow>& Plan)
+{
+	const int64 Generation = Int(*Find(*C.Root, TEXT("agents"), Agent), TEXT("generation"));
+	for (const TCHAR* Field : {TEXT("do"), TEXT("due"), TEXT("token"), TEXT("interrupt")}) Plan->RemoveField(Field);
+	Unschedule(C, Agent);
+	if (!Listen(C, Agent, Generation, Arr(*Plan, TEXT("wake_on")))) return false;
+	FRow& State = Header(C);
+	const int64 Sequence = Int(State, TEXT("wake_sequence")) + 1;
+	State.SetNumberField(TEXT("wake_sequence"), Sequence);
+	Plan->SetStringField(TEXT("agent"), Agent);
+	Plan->SetNumberField(TEXT("generation"), Generation);
+	Plan->SetStringField(TEXT("owner"), C.Issuer);
+	Plan->SetStringField(TEXT("line"), Str(*Plan, TEXT("line"), Agent));
+	Plan->SetNumberField(TEXT("sequence"), Sequence);
+	PutRow(C, TEXT("wakes"), Agent, Plan);
+	return C.Error.IsEmpty();
 }
 
 static bool Schedule(FContext& C, const FRow& A)
 {
+	FString Agent;
 	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	const FString Key = Str(A, TEXT("agent"));
-	auto& Agents = Table(C, TEXT("agents"));
-	if (!Obj(Agents, Key)) return C.Fail(TEXT("unknown_agent"));
-	auto& Worker = Ensure(Agents, Key);
-	if (Bool(Worker,TEXT("retired")) || Worker.HasField(TEXT("job")) || Worker.HasField(TEXT("route"))) return C.Fail(TEXT("agent_committed"));
-	if (Int(A, TEXT("token")) != Int(Worker, TEXT("token")) || Int(A, TEXT("generation")) != Int(Worker, TEXT("generation")))
-		return C.Fail(TEXT("stale_wake"));
-	const int64 Due = Int(A, TEXT("due"), -1);
-	if (Due < C.Now || !Positive(A, TEXT("duration")) || !OptionalIntegers(A, {TEXT("priority")}, MIN_int32, MAX_int32) ||
-		!OptionalIds(A, {TEXT("line")}) || !OptionalIntegers(A, {TEXT("until")}, Due + 1) ||
-		!OptionalFields(A, EJson::Array, {TEXT("shifts"), TEXT("routine")})) return C.Fail(TEXT("bad_schedule"));
-	auto& Wakes = Table(C, TEXT("wakes"));
-	if (!Wakes.HasField(Key) && Wakes.Values.Num() >= 512) return C.Fail(TEXT("wake_limit"));
-	if (!Str(Worker, TEXT("post")).IsEmpty() && Due < Int(Worker, TEXT("due")) && !Bool(A, TEXT("interrupt")))
-		return C.Fail(TEXT("not_due"));
-	auto& State = C.State(TEXT("simulation"));
-	const int64 Sequence = Int(State, TEXT("wake_sequence")) + 1;
-	auto Wake = Clone(A);
-	Wake->SetStringField(TEXT("owner"), C.Issuer);
-	Wake->SetStringField(TEXT("line"), Str(A, TEXT("line"), Key));
-	Wake->SetNumberField(TEXT("sequence"), Sequence);
-	Wake->SetNumberField(TEXT("token"), Int(Worker, TEXT("token")) + 1);
-	Wakes.SetObjectField(Key, Wake);
-	State.SetNumberField(TEXT("wake_sequence"), Sequence);
-	Worker.SetNumberField(TEXT("token"), Int(*Wake, TEXT("token")));
+	if (!Handle(C, A, Agent)) return false;
+	const FRow& Before = *Find(*C.Root, TEXT("agents"), Agent);
+	if (Asleep(*C.Root, Agent, Before)) return C.Fail(TEXT("agent_committed"));
+	const int64 Due = Int(A, TEXT("due"), A.HasField(TEXT("due")) ? -1 : C.Now);
+	const FString Missed = Str(A, TEXT("missed"), TEXT("replay"));
+	if (Due < C.Now || !Positive(A, TEXT("duration"), 0, LastTick - Due) || !OptionalIntegers(A, {TEXT("priority")}, MIN_int32, MAX_int32) ||
+		!OptionalIds(A, {TEXT("line"), TEXT("duty"), TEXT("post"), TEXT("missed")}) || !OptionalIntegers(A, {TEXT("until")}, Due + 1) ||
+		(Missed != TEXT("replay") && Missed != TEXT("latest")) || !OptionalFields(A, EJson::Boolean, {TEXT("interrupt")}) ||
+		!OptionalFields(A, EJson::Array, {TEXT("wake_on")})) return C.Fail(TEXT("bad_schedule"));
+	// Starting to listen and stopping again has to fit into one plan with everything else.
+	if (Arr(A, TEXT("wake_on")).Num() > MaxListening) return C.Fail(TEXT("bad_schedule"));
+	const auto Wake = PlanOf(C, A);
+	if (!Wake) return false;
+	const FRow* Wakes = Rows(*C.Root, TEXT("wakes"));
+	const bool bNew = !Wakes || !Wakes->HasField(Agent);
+	if (bNew && Wakes && Wakes->Values.Num() >= MaxSchedules) return C.Fail(TEXT("wake_limit"));
+	if (bNew && Overloaded(C)) return C.Fail(TEXT("overloaded"));
+	if (!Str(Before, TEXT("post")).IsEmpty() && Due < Int(Before, TEXT("due")) && !Bool(A, TEXT("interrupt"))) return C.Fail(TEXT("not_due"));
+	if (!Install(C, Agent, Wake.ToSharedRef())) return false;
+	FRow& Worker = Edit(C, TEXT("agents"), Agent);
+	Worker.RemoveField(TEXT("ends_at"));
+	Worker.SetNumberField(TEXT("token"), Int(Worker, TEXT("token")) + 1);
 	Worker.SetNumberField(TEXT("due"), Due);
-	C.Output = Clone(Worker);
-	C.Output->RemoveField(TEXT("seed"));
+	Recover(Worker);
+	C.Output = WorkerView(Worker);
+	return C.Error.IsEmpty();
+}
+
+void SetFree(FContext& C, const FString& Agent, const FString& Duty, int64 Tick, const FString& Source)
+{
+	LeavePost(C, Agent);
+	FRow& Worker = Edit(C, TEXT("agents"), Agent);
+	Worker.SetStringField(TEXT("duty"), Duty);
+	Worker.SetNumberField(TEXT("logical_at"), Tick);
+	Worker.SetNumberField(TEXT("due"), Tick);
+	// The clock of the host, not the logical tick: whatever begins in the same update may follow without a gap.
+	Worker.SetNumberField(TEXT("freed_at"), Present(C));
+	Worker.SetNumberField(TEXT("token"), Int(Worker, TEXT("token")) + 1);
+	LeaveActivity(Worker);
+	Retune(C, Agent, Tick);
+	Announce(C, *Find(*C.Root, TEXT("agents"), Agent), Source);
+}
+
+bool SettleWake(FContext& C, const FString& Agent)
+{
+	const int64 Through = Present(C);
+	auto Plan = Hold(*C.Root, TEXT("wakes"), Agent);
+	const auto Worker = Hold(*C.Root, TEXT("agents"), Agent);
+	if (!Plan) return true;
+	if (!Worker || Bool(*Worker, TEXT("retired")) || Int(*Worker, TEXT("generation")) != Int(*Plan, TEXT("generation"), 1))
+	{
+		Unschedule(C, Agent);
+		return C.Error.IsEmpty();
+	}
+	if (Bool(*Worker, TEXT("leaving")))
+	{
+		// The census has no place for this agent any more, and nothing is left to do.
+		Retire(C, Agent);
+		C.Output = MakeShared<FRow>();
+		return C.Error.IsEmpty();
+	}
+	const auto Causes = Arr(*Plan, TEXT("causes"));
+	TGuardValue<FString> Origin(C.Issuer, Str(*Plan, TEXT("owner"), C.Issuer));
+	const int64 Tick = C.Now, Until = Int(*Plan, TEXT("until"), MAX_int64), Duration = Positive(*Plan, TEXT("duration"), 1, LastTick);
+	if (Str(*Plan, TEXT("missed")) == TEXT("latest") && Duration && FMath::Min(Through, Until - 1) - Tick >= Duration)
+	{
+		// Nobody watched these hours. Go on with the last decision that would be due by now, but in its turn: the
+		// others have to live through the time before it first.
+		const int64 Skipped = (FMath::Min(Through, Until - 1) - Tick) / Duration;
+		Edit(C, TEXT("agents"), Agent).SetNumberField(TEXT("due"), Tick + Skipped * Duration);
+		Edit(C, TEXT("wakes"), Agent).SetNumberField(TEXT("skipped"), Int(*Plan, TEXT("skipped")) + Skipped);
+		C.Output = MakeShared<FRow>();
+		return C.Error.IsEmpty();
+	}
+	if (Tick >= Until)
+	{
+		SetFree(C, Agent, TEXT("idle"), Tick, TEXT("until"));
+		Unschedule(C, Agent);
+		C.Output = WorkerView(*Find(*C.Root, TEXT("agents"), Agent), false);
+		return C.Error.IsEmpty();
+	}
+	const int64 Ordinal = Int(*Worker, TEXT("ordinal")) + 1;
+	const FOccasion Decision(C, FString::Printf(TEXT("sim|wake|%s|%s|%lld"), *Agent, *RunOf(*Worker), Ordinal));
+	FDecision D(C, *Plan, Agent, Tick);
+	D.Limit = Until;
+	if (Plan->HasField(TEXT("skipped"))) D.Why->SetNumberField(TEXT("skipped"), Int(*Plan, TEXT("skipped")));
+	if (Causes.Num()) D.Why->SetArrayField(TEXT("causes"), Causes);
+	// Up to here nothing has changed. A decision that cannot be made leaves no trace.
+	if (!Decide(D, Ordinal) || !CarryOut(D, Ordinal)) return false;
+	for (const TCHAR* Field : {TEXT("causes"), TEXT("skipped")}) if (Plan->HasField(Field)) Edit(C, TEXT("wakes"), Agent).RemoveField(Field);
+	C.Output = WorkerView(*Find(*C.Root, TEXT("agents"), Agent), false);
+	return C.Error.IsEmpty();
+}
+
+void WakeAgent(FContext& C, const FString& Agent, const FString& Cause, bool bInterrupt)
+{
+	const auto Worker = Hold(*C.Root, TEXT("agents"), Agent);
+	const auto Plan = ScheduleOf(*C.Root, Agent) ? Hold(*C.Root, TEXT("wakes"), Agent) : nullptr;
+	if (!Worker || !Plan) return;
+	auto Causes = Arr(*Plan, TEXT("causes"));
+	const FValue Name = MakeShared<FJsonValueString>(Cause);
+	if (!Cause.IsEmpty() && Causes.Num() < MaxCauses && !Causes.ContainsByPredicate([&](const FValue& V) { return Same(*V, *Name); }))
+	{
+		Causes.Add(Name);
+		Edit(C, TEXT("wakes"), Agent).SetArrayField(TEXT("causes"), Causes);
+	}
+	const FString Duty = Str(*Worker, TEXT("duty"), TEXT("idle"));
+	const bool bIdle = Duty == TEXT("waiting") || Duty == TEXT("idle") || Duty == TEXT("arrived");
+	if (Asleep(*C.Root, Agent, *Worker) || (!bIdle && !bInterrupt) || (Int(*Worker, TEXT("due")) <= C.Now && !Worker->HasField(TEXT("stalled")))) return;
+	FRow& Next = Edit(C, TEXT("agents"), Agent);
+	// One decision for each tick. Two who watch each other would never let the clock go on.
+	const int64 First = Int(Next, TEXT("decided_at"), -1) >= C.Now ? Int(Next, TEXT("decided_at")) + 1 : C.Now;
+	Next.SetNumberField(TEXT("due"), FMath::Min(Int(Next, TEXT("due")), First));
+	Recover(Next);
+}
+
+static bool Wake(FContext& C, const FRow& A)
+{
+	const FString Agent = Str(A, TEXT("agent"));
+	const FRow* Worker = Find(*C.Root, TEXT("agents"), Agent);
+	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
+	if (!OptionalIds(A, {TEXT("cause")}) || !OptionalFields(A, EJson::Boolean, {TEXT("interrupt")})) return C.Fail(TEXT("bad_schedule"));
+	// A trigger may still name an agent that has gone. There is nothing to wake, and nothing went wrong.
+	const bool bCurrent = Worker && !Bool(*Worker, TEXT("retired")) && Int(A, TEXT("generation"), Int(*Worker, TEXT("generation"))) == Int(*Worker, TEXT("generation"));
+	if (bCurrent)
+	{
+		const FString Cause = Str(A, TEXT("cause")) + (A.HasField(TEXT("sequence")) ? TEXT("|") + LexToString(Int(A, TEXT("sequence"))) : FString());
+		WakeAgent(C, Agent, Cause, Bool(A, TEXT("interrupt")));
+	}
+	const FRow* After = bCurrent ? Find(*C.Root, TEXT("agents"), Agent) : nullptr;
+	C.Output = MakeShared<FRow>();
+	C.Output->SetNumberField(TEXT("value"), After ? Int(*After, TEXT("due")) : -1);
+	return C.Error.IsEmpty();
+}
+
+/** Why an agent does what it does. */
+static bool Explain(FContext& C, const FRow& A)
+{
+	const FString Agent = Str(A, TEXT("agent"));
+	const FRow* Worker = Known(*C.Root, TEXT("agents"), Agent);
+	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("host_only"));
+	if (!Worker) return C.Fail(TEXT("unknown_agent"));
+	if (const FRow* Why = Obj(*Worker, TEXT("decision"))) C.Output = Clone(*Why);
+	C.Output->SetStringField(TEXT("agent"), Agent);
+	C.Output->SetStringField(TEXT("value"), Str(*Worker, TEXT("duty"), TEXT("idle")));
+	for (const TCHAR* Field : {TEXT("ordinal"), TEXT("logical_at"), TEXT("due"), TEXT("stalled"), TEXT("held"), TEXT("retry_at")})
+		if (const FValue V = Worker->TryGetField(Field)) C.Output->SetField(Field, V);
 	return true;
 }
 
-static const FRow* FirstWake(const FRow& Wakes)
+static int64 DecisionDue(const FRow& Root, const FString& Name)
 {
-	auto Earlier = [](const FRow& L, const FRow& R)
-	{
-		if (Int(L, TEXT("due")) != Int(R, TEXT("due"))) return Int(L, TEXT("due")) < Int(R, TEXT("due"));
-		if (Int(L, TEXT("priority")) != Int(R, TEXT("priority"))) return Int(L, TEXT("priority")) > Int(R, TEXT("priority"));
-		const int32 Order = Str(L, TEXT("line")).Compare(Str(R, TEXT("line")), ESearchCase::CaseSensitive);
-		return Order ? Order < 0 : Int(L, TEXT("sequence")) < Int(R, TEXT("sequence"));
-	};
-	const FRow* First = nullptr;
-	for (const auto& Pair : Wakes.Values)
-	{
-		const auto* Wake = AsRow(Pair.Value);
-		if (!First || Earlier(*Wake, *First)) First = Wake;
-	}
-	return First;
+	const FRow* Worker = ScheduleOf(Root, Name) ? Find(Root, TEXT("agents"), Name) : nullptr;
+	return !Worker || IsHeld(*Worker) || Asleep(Root, Name, *Worker) ? -1 : NotBefore(*Worker, Int(*Worker, TEXT("due")));
 }
 
 static bool NextDuty(FContext& C, const FRow& A)
 {
-	const auto& Wakes = Table(C, TEXT("wakes"));
+	const FString Agent = Str(A, TEXT("agent"));
 	if (C.bResolvedIntent)
 	{
-		// Global queue order, line IDs and other agents' deadlines are private.
-		const auto Agent = Str(A,TEXT("agent"));
-		const auto* Audience = Obj(Table(C,TEXT("audience")),Agent);
-		const auto* Roles = Audience ? Obj(*Audience,TEXT("viewers")) : nullptr;
-		if (!Roles || Str(*Roles,C.Issuer)!=TEXT("member")) return C.Fail(TEXT("not_visible"));
-		if (!ViewWork(C,A)) return false;
-		const auto* Selected = Obj(Wakes,Agent);
-		const int64 Due = Selected ? Int(*Selected,TEXT("due")) : -1;
+		// The order of the queue, its lines and the deadlines of other agents are private.
+		if (AudienceRole(*C.Root, Agent, C.Issuer) != TEXT("member")) return C.Fail(TEXT("not_visible"));
+		if (!ViewWork(C, A)) return false;
+		const int64 Due = DecisionDue(*C.Root, Agent);
 		C.Output = MakeShared<FRow>();
-		C.Output->SetNumberField(TEXT("value"),Due);
-		C.Output->SetBoolField(TEXT("more"),Due>=0 && Due<=C.Now);
+		C.Output->SetNumberField(TEXT("value"), Due);
+		C.Output->SetBoolField(TEXT("more"), Due >= 0 && Due <= C.Now);
 		return true;
 	}
-	const auto* Wake = A.HasField(TEXT("agent")) ? Obj(Wakes, Str(A, TEXT("agent"))) : FirstWake(Wakes);
+	if (!OptionalIds(A, {TEXT("agent")})) return C.Fail(TEXT("unknown_agent"));
+	TellNextDuty(C, Agent);
+	return true;
+}
+
+void TellNextDuty(FContext& C, const FString& Agent)
+{
+	const FRow* Wakes = Rows(*C.Root, TEXT("wakes"));
+	const FString Name = Agent.IsEmpty() ? FirstWake(*C.Root) : Agent;
+	const int64 Due = Name.IsEmpty() ? -1 : DecisionDue(*C.Root, Name);
 	C.Output = MakeShared<FRow>();
-	if (Wake)
-		for (const TCHAR* Field : {TEXT("agent"), TEXT("generation"), TEXT("token"), TEXT("due"), TEXT("line"), TEXT("priority")})
-			if (Wake->HasField(Field)) C.Output->SetField(Field, Wake->Values[Field]);
-	C.Output->SetNumberField(TEXT("value"), Wake ? Int(*Wake, TEXT("due")) : -1);
-	C.Output->SetNumberField(TEXT("count"), Wakes.Values.Num());
-	C.Output->SetBoolField(TEXT("more"), Wake && Int(*Wake, TEXT("due")) <= C.Now);
-	C.Output->SetNumberField(TEXT("overdue"), Wake ? FMath::Max<int64>(0,C.Now-Int(*Wake,TEXT("due"))) : 0);
+	if (Due >= 0)
+	{
+		const FRow& Wake = *Find(*C.Root, TEXT("wakes"), Name);
+		const FRow& Worker = *Find(*C.Root, TEXT("agents"), Name);
+		C.Output->SetStringField(TEXT("agent"), Name);
+		C.Output->SetStringField(TEXT("line"), Str(Wake, TEXT("line"), Name));
+		for (const TCHAR* Field : {TEXT("generation"), TEXT("token"), TEXT("due")}) C.Output->SetNumberField(Field, Int(Worker, Field));
+		if (Wake.HasField(TEXT("priority"))) C.Output->SetNumberField(TEXT("priority"), Int(Wake, TEXT("priority")));
+	}
+	C.Output->SetNumberField(TEXT("value"), Due);
+	// Schedules that are over may still lie in an old world.
+	int32 Count = Wakes ? Wakes->Values.Num() : 0;
+	if (Wakes && IsOldWorld(*C.Root)) for (const auto& Pair : Wakes->Values) Count -= !ScheduleOf(*C.Root, Pair.Key);
+	C.Output->SetNumberField(TEXT("count"), Count);
+	C.Output->SetBoolField(TEXT("more"), Due >= 0 && Due <= C.Now);
+	C.Output->SetNumberField(TEXT("overdue"), Due >= 0 ? FMath::Max<int64>(0, C.Now - Due) : 0);
+}
+
+bool RegisterAgents()
+{
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_register"), &ESG::Simulation::RegisterAgent, TEXT("host agent:id generation:count? profile:id? home:id? role:id? skill:int? hired:bool? seed:int? version:count? order:ids? > agent:id generation:int token:int due:int version:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_agent"), &ESG::Simulation::ChangeAgent, TEXT("host agent:id generation:count? token:count? role:id? home:id? skill:int? hired:bool? order:ids? position:object? retire:bool? > agent:id generation:int token:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_assign_duty"), &ESG::Simulation::Duty, TEXT("host agent:id generation:count? token:count? duty:id? post:id? duration:count? routine:any? shifts:array? step_ids:ids? order:ids? interrupt:bool? keep_schedule:bool? at:int? > agent:id generation:int token:int due:int duty:id post:text? logical_at:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_schedule"), &ESG::Simulation::Schedule, TEXT("host agent:id duration:count generation:count? token:count? due:int? until:int? priority:int? line:id? duty:id? post:id? routine:any? shifts:array? step_ids:ids? order:ids? wake_on:array? missed:replay|latest? interrupt:bool? > agent:id generation:int token:int due:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_next_duty"), &ESG::Simulation::NextDuty, TEXT("live agent:id? generation:count? revision:int? token:count? > value:int more:bool count:int? overdue:int? agent:id? generation:int? token:int? due:int? line:id? priority:int?"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_wake"), &ESG::Simulation::Wake, TEXT("host agent:id generation:count? cause:id? sequence:int? interrupt:bool? > value:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_explain"), &ESG::Simulation::Explain, TEXT("host ask agent:id > agent:id value:id source:id? choice:id? score:int? step:text? total:int? draw:int? alternative:id? alternative_score:int? reason:id? job:id? ordinal:int? logical_at:int? due:int?"));
 	return true;
 }
-
-static bool Dispatch(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	auto& Wakes = Table(C, TEXT("wakes"));
-	const int64 Limit = Positive(A, TEXT("limit"), 16, 64);
-	if (!Limit) return C.Fail(TEXT("invalid_limit"));
-	TArray<FValue> Decisions;
-	for (int32 I = 0; I < Limit; ++I)
-	{
-		const auto* Head = FirstWake(Wakes);
-		if (!Head || Int(*Head, TEXT("due")) > C.Now) break;
-		const FString Key = Str(*Head, TEXT("agent"));
-		TGuardValue<FString> Origin(C.Issuer, Str(*Head, TEXT("owner"), C.Issuer));
-		const int64 Tick = Int(*Head, TEXT("due"));
-		auto& Worker = Ensure(Table(C, TEXT("agents")), Key);
-		if (Int(Worker, TEXT("token")) != Int(*Head, TEXT("token")) ||
-			Int(Worker, TEXT("generation")) != Int(*Head, TEXT("generation")))
-		{
-			Wakes.RemoveField(Key);
-			continue;
-		}
-		if (Tick >= Int(*Head, TEXT("until"), MAX_int64))
-		{
-			auto& Posts = Table(C, TEXT("posts"));
-			const FString Post = Str(Worker, TEXT("post"));
-			if (!Post.IsEmpty() && Str(Posts, Post) == Key) Posts.RemoveField(Post);
-			Worker.RemoveField(TEXT("post"));
-			Worker.RemoveField(TEXT("selected_priority"));
-			Worker.SetStringField(TEXT("duty"), TEXT("idle"));
-			Worker.SetNumberField(TEXT("logical_at"), Tick);
-			Worker.SetNumberField(TEXT("token"), Int(Worker, TEXT("token")) + 1);
-			Wakes.RemoveField(Key);
-			C.Emit(TEXT("activity_changed"), Worker);
-			C.Output = Clone(Worker);
-			C.Output->RemoveField(TEXT("seed"));
-		}
-		else
-		{
-			if (!Assign(C, *Head, Tick, true)) return false;
-			auto& Wake = Ensure(Wakes, Key);
-			Wake.SetNumberField(TEXT("token"), Int(Worker, TEXT("token")));
-			Wake.SetNumberField(TEXT("due"), Int(Worker, TEXT("due")));
-		}
-		Decisions.Add(MakeShared<FJsonValueObject>(C.Output));
-	}
-	FRow Query;
-	NextDuty(C, Query);
-	C.Output->SetArrayField(TEXT("decisions"), Decisions);
-	return true;
-}
-
-static bool Resource(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	const FString ResourceId = Str(A, TEXT("resource"));
-	const int64 Generation = Positive(A, TEXT("generation"));
-	const int64 Limit = Int(A, TEXT("capacity"), -1);
-	FRow& Bank = Table(C, TEXT("bank"));
-	if (Limit < 0 || Limit > MAX_int32 || !Generation || !Id(ResourceId)) return C.Fail(TEXT("invalid_capacity"));
-	const FRow* Old = Allocation::BucketOf(Bank, ResourceId);
-	if (Old && Generation < Int(*Old, TEXT("generation"))) return C.Fail(TEXT("old_generation"));
-	const int64 Revision = Old ? Int(*Old, TEXT("revision")) : 0;
-	if (A.HasField(TEXT("revision")) && Int(A, TEXT("revision"), -1) != Revision) return C.Fail(TEXT("capacity_changed"));
-	const bool Replaced = Old && Generation != Int(*Old, TEXT("generation"));
-	if (Old && (Replaced || Limit < Int(*Old, TEXT("capacity"))))
-	{
-		FRow& Tickets = Table(C, TEXT("tickets"));
-		TArray<FString> Held;
-		for (const auto& Pair : Tickets.Values)
-		{
-			auto& T = *Pair.Value->AsObject();
-			const auto* Costs = Obj(T, TEXT("costs"));
-			if (!Costs || !Costs->HasField(ResourceId)) continue;
-			const FString State = Str(T, TEXT("state"));
-			if (State == TEXT("waiting") && (Replaced || Int(*Costs, ResourceId) > Limit)) T.SetStringField(TEXT("state"), TEXT("cancelled"));
-			else if (State == TEXT("reserved") || State == TEXT("occupied")) Held.Add(Pair.Key);
-		}
-		// Release expired holds, then newest reservations before displacing occupants.
-		auto Rank = [&](const FRow& T)
-		{
-			return Int(T, TEXT("until")) <= C.Now ? 0 : (Str(T, TEXT("state")) == TEXT("reserved") ? 1 : 2);
-		};
-		Held.Sort([&](const FString& X, const FString& Y)
-		{
-			const auto& L = *Obj(Tickets, X);
-			const auto& R = *Obj(Tickets, Y);
-			return Rank(L) == Rank(R) ? Int(L, TEXT("fence")) > Int(R, TEXT("fence")) : Rank(L) < Rank(R);
-		});
-		for (const FString& Key : Held)
-		{
-			auto& T = Ensure(Tickets, Key);
-			const bool Expired = Int(T, TEXT("until")) <= C.Now;
-			if (!Replaced && !Expired && Allocation::Load(Bank, ResourceId) <= Limit) break;
-			if (!Allocation::Release(Bank, Key, Str(T, TEXT("holder")), Int(T, TEXT("fence")))) return C.Fail(TEXT("orphaned_ticket"));
-			InterruptRoute(C,T,Expired ? Int(T,TEXT("until")) : C.Now);
-			T.SetStringField(TEXT("state"), Expired ? TEXT("expired") : TEXT("revoked"));
-		}
-	}
-	if (!Allocation::Configure(Bank, ResourceId, Generation, Limit)) return C.Fail(TEXT("invalid_capacity"));
-	auto& Bucket = Ensure(Ensure(Bank, TEXT("buckets")), ResourceId);
-	Bucket.SetNumberField(TEXT("revision"), Revision + 1);
-	C.Output = Clone(Bucket);
-	return true;
-}
-
-static bool Ticket(FContext& C, const FRow& A)
-{
-	const FString Key = Str(A, TEXT("ticket"));
-	const FString Holder = Str(A, TEXT("holder"), C.Issuer);
-	if (C.bResolvedIntent && Holder!=C.Issuer) return C.Fail(TEXT("wrong_holder"));
-	FRow& Tickets = Table(C, TEXT("tickets"));
-	const FRow* Costs = Obj(A, TEXT("costs"));
-	const int64 Wait = Positive(A, TEXT("wait"));
-	const int64 Ttl = Positive(A, TEXT("ttl"));
-	if (C.Now + Wait > 9007199254740991LL || C.Now + Ttl > 9007199254740991LL) return C.Fail(TEXT("invalid_ticket"));
-	if (!OptionalIntegers(A, {TEXT("priority")}, 0, 100) || !OptionalIntegers(A, {TEXT("route_revision")}, 1, MAX_int32) ||
-		!OptionalIntegers(A, {TEXT("ready_at")}, C.Now)) return C.Fail(TEXT("invalid_ticket"));
-	if (!Id(Key) || !Id(Holder) || Tickets.HasField(Key) || !Wait || !Ttl || !Costs || Costs->Values.IsEmpty() || Costs->Values.Num() > 64)
-		return C.Fail(TEXT("invalid_ticket"));
-	FRow& Bank = Table(C, TEXT("bank"));
-	const FRow* Generations = Obj(A, TEXT("generations"));
-	for (const auto& Pair : Costs->Values)
-	{
-		const FRow* B = Allocation::BucketOf(Bank, Pair.Key);
-		if (!B || !Generations || Int(*Generations, Pair.Key) != Int(*B, TEXT("generation"))) return C.Fail(TEXT("stale_destination"));
-		if (!Positive(*Costs, Pair.Key, 0, Int(*B, TEXT("capacity")))) return C.Fail(TEXT("impossible_ticket"));
-	}
-	FRow& T = Ensure(Tickets, Key);
-	T.SetStringField(TEXT("ticket"), Key);
-	T.SetStringField(TEXT("holder"), Holder);
-	T.SetStringField(TEXT("state"), TEXT("waiting"));
-	T.SetNumberField(TEXT("priority"), FMath::Clamp<int64>(Int(A, TEXT("priority")), 0, 100));
-	T.SetNumberField(TEXT("enqueued"), C.Now);
-	T.SetNumberField(TEXT("sequence"), Tickets.Values.Num());
-	T.SetNumberField(TEXT("until"), C.Now + Wait);
-	T.SetNumberField(TEXT("ttl"), Ttl);
-	T.SetObjectField(TEXT("costs"), Clone(*Costs));
-	T.SetObjectField(TEXT("generations"), Clone(*Generations));
-	if (A.HasField(TEXT("route_revision"))) T.SetNumberField(TEXT("route_revision"), Int(A, TEXT("route_revision")));
-	if (A.HasField(TEXT("ready_at"))) T.SetNumberField(TEXT("ready_at"), Int(A, TEXT("ready_at")));
-	C.Output = Clone(T);
-	return true;
-}
-
-static bool Advance(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	FRow& Tickets = Table(C, TEXT("tickets"));
-	FRow& Bank = Table(C, TEXT("bank"));
-	const int64 Limit = Positive(A, TEXT("limit"), 16, 128);
-	if (!Limit || !OptionalFields(A, EJson::Object, {TEXT("eligible")})) return C.Fail(TEXT("invalid_limit"));
-	TArray<FString> Waiting;
-	for (const FString& Key : SortedKeys(Tickets))
-	{
-		FRow& T = Ensure(Tickets, Key);
-		const FString State = Str(T, TEXT("state"));
-		if (State != TEXT("waiting") && State != TEXT("reserved") && State != TEXT("occupied")) continue;
-		if (Int(T, TEXT("until")) <= C.Now)
-		{
-			if (State != TEXT("waiting") && !Allocation::Release(Bank, Key, Str(T, TEXT("holder")), Int(T, TEXT("fence")))) return C.Fail(TEXT("lost_lease"));
-			if (State!=TEXT("waiting")) InterruptRoute(C,T,Int(T,TEXT("until")));
-			T.SetStringField(TEXT("state"), TEXT("expired"));
-		}
-		else if (State == TEXT("waiting")) Waiting.Add(Key);
-	}
-	const auto Score = [&C](const FRow& T){ return FMath::Min<int64>(100, Int(T, TEXT("priority")) + (C.Now - Int(T, TEXT("enqueued"))) / 1000); };
-	Waiting.Sort([&Tickets, &Score](const FString& X, const FString& Y)
-	{
-		const FRow& Left = *Obj(Tickets, X);
-		const FRow& Right = *Obj(Tickets, Y);
-		return Score(Left) == Score(Right) ? Int(Left, TEXT("sequence")) < Int(Right, TEXT("sequence")) : Score(Left) > Score(Right);
-	});
-	TSet<FString> Blocked;
-	TArray<FString> Deferred;
-	TArray<FValue> Grants;
-	for (const FString& Key : Waiting)
-	{
-		if (Grants.Num() >= Limit) break;
-		FRow& T = Ensure(Tickets, Key);
-		const FRow& Costs = Ensure(T, TEXT("costs"));
-		bool Held = false;
-		for (const auto& Pair : Costs.Values) Held |= Blocked.Contains(Pair.Key);
-		if (Held) continue;
-		const FRow* Eligibility = Obj(A, TEXT("eligible"));
-		if (Eligibility && !Bool(*Eligibility, Key)) { T.SetStringField(TEXT("state"), TEXT("ineligible")); continue; }
-		const int64 Until = C.Now + Int(T, TEXT("ttl"));
-		if (Until > 9007199254740991LL) return C.Fail(TEXT("overflow"));
-		const int64 Fence = Allocation::Reserve(Bank, Key, Str(T, TEXT("holder")), Until, Costs);
-		if (!Fence)
-		{
-			Deferred.Add(Key);
-			if (Int(T, TEXT("skips")) >= 3) for (const auto& Pair : Costs.Values) Blocked.Add(Pair.Key);
-			continue;
-		}
-		// Only an actual conflicting grant counts as a bypass. Polling cannot consume the allowance.
-		for (const FString& Earlier : Deferred)
-		{
-			auto& Waiter = Ensure(Tickets, Earlier);
-			const auto& Needs = *Obj(Waiter, TEXT("costs"));
-			bool Conflict = false;
-			for (const auto& Pair : Costs.Values) Conflict |= Needs.HasField(Pair.Key);
-			if (!Conflict) continue;
-			const int64 Skips = Int(Waiter, TEXT("skips")) + 1;
-			Waiter.SetNumberField(TEXT("skips"), Skips);
-			if (Skips >= 3) for (const auto& Pair : Needs.Values) Blocked.Add(Pair.Key);
-		}
-		T.SetStringField(TEXT("state"), TEXT("reserved"));
-		T.SetNumberField(TEXT("until"), Until);
-		T.SetNumberField(TEXT("fence"), Fence);
-		Grants.Add(MakeShared<FJsonValueObject>(Clone(T)));
-	}
-	C.Output->SetArrayField(TEXT("grants"), Grants);
-	return true;
-}
-
-static bool Lease(FContext& C, const FRow& A)
-{
-	const FString Key = Str(A, TEXT("ticket"));
-	const FString Holder = Str(A, TEXT("holder"), C.Issuer);
-	if (C.bResolvedIntent && Holder!=C.Issuer) return C.Fail(TEXT("wrong_holder"));
-	const int64 Fence = Int(A, TEXT("fence"));
-	FRow& Bank = Table(C, TEXT("bank"));
-	if (!Allocation::Live(Bank, Key, Holder, Fence, C.Now)) return C.Fail(TEXT("stale_lease"));
-	FRow& T = Ensure(Table(C, TEXT("tickets")), Key);
-	const FString Op = Str(A, TEXT("action"));
-	if (A.HasField(TEXT("generations")) && (!Obj(A, TEXT("generations")) || !Obj(T, TEXT("generations")) ||
-		Json(*Obj(A, TEXT("generations"))) != Json(*Obj(T, TEXT("generations"))))) return C.Fail(TEXT("stale_destination"));
-	if (Op == TEXT("renew") && C.Now + Int(T, TEXT("ttl")) > 9007199254740991LL) return C.Fail(TEXT("overflow"));
-	if (Op != TEXT("release") && T.HasField(TEXT("route_revision")) &&
-		Int(A, TEXT("route_revision")) != Int(T, TEXT("route_revision"))) return C.Fail(TEXT("route_changed"));
-	if (Op == TEXT("arrive") && C.Now < Int(T, TEXT("ready_at"))) return C.Fail(TEXT("too_early"));
-	if (Op==TEXT("arrive") && T.HasField(TEXT("route_agent")) && C.Caller!=TEXT("simulation")) return C.Fail(TEXT("route_required"));
-	if (Op == TEXT("arrive") && Str(T, TEXT("state")) == TEXT("reserved") && Bool(A, TEXT("verified"))) T.SetStringField(TEXT("state"), TEXT("occupied"));
-	else if (Op == TEXT("release") && Allocation::Release(Bank, Key, Holder, Fence))
-	{
-		InterruptRoute(C,T,C.Now);
-		T.SetStringField(TEXT("state"), TEXT("released"));
-	}
-	else if (Op == TEXT("renew") && C.Now + Int(T, TEXT("ttl")) > Int(T, TEXT("until")) && Bool(A, TEXT("verified")))
-	{
-		T.SetNumberField(TEXT("until"), C.Now + Int(T, TEXT("ttl")));
-		Ensure(Ensure(Bank, TEXT("leases")), Key).SetNumberField(TEXT("until"), Int(T, TEXT("until")));
-	}
-	else return C.Fail(TEXT("invalid_lease_transition"));
-	C.Output = Clone(T);
-	return true;
-}
-
-
-static bool CastRoles(const FRow& Roles, const TArray<FString>& Names, int32 Index, int32& Budget, TSet<FString>& Busy, FRow& Cast)
-{
-	if (Index == Names.Num()) return true;
-	const FString& Role = Names[Index];
-	const FRow* Eligible = Obj(Roles, Role);
-	if (!Eligible || Eligible->Values.Num() > 64 || !Id(Role)) return false;
-	for (const FString& Member : SortedKeys(*Eligible))
-	{
-		if (--Budget < 0) return false;
-		if (!Id(Member) || !Bool(*Eligible, Member) || Busy.Contains(Member)) continue;
-		Busy.Add(Member);
-		if (CastRoles(Roles, Names, Index + 1, Budget, Busy, Cast))
-		{
-			Cast.SetStringField(Role, Member);
-			return true;
-		}
-		Busy.Remove(Member);
-	}
-	return false;
-}
-
-static bool Scene(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	const FString Key = Str(A, TEXT("scene"));
-	const FRow* Roles = Obj(A, TEXT("roles"));
-	FRow& Scenes = Table(C, TEXT("scenes"));
-	if (!Id(Key) || Scenes.HasField(Key) || !Roles || Roles->Values.Num() > 16 || Int(A, TEXT("deadline")) <= C.Now
-		|| !Positive(A, TEXT("quorum"), Roles->Values.Num(), Roles->Values.Num())) return C.Fail(TEXT("invalid_scene"));
-	FRow& Committed = Table(C, TEXT("committed"));
-	TSet<FString> Busy;
-	for (const auto& Pair : Committed.Values) Busy.Add(Pair.Key);
-	int32 Budget = 4096;
-	FRow Cast;
-	if (!CastRoles(*Roles, SortedKeys(*Roles), 0, Budget, Busy, Cast)) return C.Fail(Budget < 0 ? TEXT("cast_budget") : TEXT("no_cast"));
-	for (const auto& Pair : Cast.Values) Committed.SetStringField(Str(Cast, Pair.Key), Key);
-	FRow& S = Ensure(Scenes, Key);
-	S.SetStringField(TEXT("scene"), Key);
-	S.SetStringField(TEXT("state"), TEXT("open"));
-	S.SetObjectField(TEXT("cast"), Clone(Cast));
-	S.SetNumberField(TEXT("generation"), 1);
-	S.SetNumberField(TEXT("deadline"), Int(A, TEXT("deadline")));
-	S.SetNumberField(TEXT("quorum"), Int(A, TEXT("quorum"), Roles->Values.Num()));
-	if (!Steps(C, A, TEXT("reserve"))) return false;
-	C.Output = Clone(S);
-	return true;
-}
-
-static bool Signal(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent && (Str(A,TEXT("member"))!=C.Issuer || A.HasField(TEXT("replacement")) ||
-		Bool(A,TEXT("cancel")) || Bool(A,TEXT("timeout")) || Bool(A,TEXT("interrupt")) || Bool(A,TEXT("resume"))))
-		return C.Fail(TEXT("not_cast"));
-	const FString Key = Str(A, TEXT("scene"));
-	FRow& Scenes = Table(C, TEXT("scenes"));
-	if (!Obj(Scenes, Key)) return C.Fail(TEXT("unknown_scene"));
-	FRow& S = Ensure(Scenes, Key);
-	if (Str(S, TEXT("state")) != TEXT("open") || Int(S, TEXT("generation")) != Int(A, TEXT("generation"))) return C.Fail(TEXT("stale_wait"));
-	FRow& Cast = Ensure(S, TEXT("cast"));
-	FRow& Accepted = Ensure(S, TEXT("accepted"));
-	FRow& Interrupted = Ensure(S, TEXT("interrupted"));
-	FRow& Lives = Ensure(S, TEXT("role_generations"));
-	FRow& Commitments = Table(C, TEXT("committed"));
-	if (C.Now >= Int(S, TEXT("deadline")))
-	{
-		if (!Bool(A, TEXT("timeout"))) return C.Fail(TEXT("stale_wait"));
-		S.SetStringField(TEXT("state"), TEXT("timeout"));
-	}
-	else if (Bool(A, TEXT("cancel"))) S.SetStringField(TEXT("state"), TEXT("cancelled"));
-	else
-	{
-		const FString Role = Str(A, TEXT("role"));
-		const FString Member = Str(A, TEXT("member"));
-		if (Bool(A, TEXT("timeout")) || !Id(Member) || Str(Cast, Role) != Member) return C.Fail(TEXT("not_cast"));
-		const int64 Life = Int(Lives, Role, 1);
-		if (Int(A, TEXT("role_generation"), Life) != Life) return C.Fail(TEXT("stale_wait"));
-		if (Bool(A, TEXT("interrupt")))
-		{
-			if (A.HasField(TEXT("replacement")) || Interrupted.HasField(Role)) return C.Fail(TEXT("stale_wait"));
-			// Keep the role reserved until substitution, resumption, or timeout. Other
-			// parallel arrivals still count, and may satisfy a smaller quorum.
-			Accepted.RemoveField(Role);
-			Interrupted.SetStringField(Role, Member);
-			Lives.SetNumberField(Role, Life + 1);
-			S.SetNumberField(TEXT("generation"), Int(S, TEXT("generation")) + 1);
-			if (!Steps(C, A, TEXT("interrupt_actions"))) return false;
-			C.Output = Clone(S);
-			return true;
-		}
-		else if (A.HasField(TEXT("replacement")))
-		{
-			const FString Replacement = Str(A, TEXT("replacement"));
-			if (!Id(Replacement) || Commitments.HasField(Replacement) || !Bool(A, TEXT("eligible"))) return C.Fail(TEXT("bad_replacement"));
-			Commitments.RemoveField(Member);
-			Commitments.SetStringField(Replacement, Key);
-			Cast.SetStringField(Role, Replacement);
-			Accepted.RemoveField(Role);
-			Interrupted.RemoveField(Role);
-			Lives.SetNumberField(Role, Life + 1);
-			S.SetNumberField(TEXT("generation"), Int(S, TEXT("generation")) + 1);
-		}
-		else
-		{
-			if (Interrupted.HasField(Role))
-			{
-				if (!Bool(A, TEXT("resume")) || !Bool(A, TEXT("eligible"))) return C.Fail(TEXT("interrupted"));
-				Interrupted.RemoveField(Role);
-			}
-			if (Accepted.HasField(Role)) return C.Fail(TEXT("already_signalled"));
-			Accepted.SetStringField(Role, Member);
-			if (Accepted.Values.Num() >= Int(S, TEXT("quorum"))) S.SetStringField(TEXT("state"), TEXT("answered"));
-		}
-	}
-	if (Str(S, TEXT("state")) != TEXT("open"))
-	{
-		for (const auto& Pair : Cast.Values) Commitments.RemoveField(Str(Cast, Pair.Key));
-		if (!Steps(C, A, TEXT("actions"))) return false;
-		C.Emit(TEXT("scene_resolved"), S);
-	}
-	if (C.bResolvedIntent)
-	{
-		C.Output = MakeShared<FRow>();
-		C.Output->SetStringField(TEXT("scene"),Key);
-		C.Output->SetStringField(TEXT("state"),Str(S,TEXT("state")));
-		C.Output->SetNumberField(TEXT("generation"),Int(S,TEXT("generation")));
-		return true;
-	}
-	C.Output = Clone(S);
-	return true;
-}
-
-static bool Settle(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
-	const FString Key = Str(A, TEXT("interval"));
-	if (!Id(Key)) return C.Fail(TEXT("invalid_interval"));
-	FRow& Stream = Ensure(Table(C, TEXT("intervals")), Key);
-	if (A.HasField(TEXT("timeline")) || Stream.HasField(TEXT("timeline"))) return Replay(C, A, Stream);
-	const int64 From = Int(A, TEXT("from"), -1);
-	const int64 To = Int(A, TEXT("to"), -1);
-	const int64 Denominator = Positive(A, TEXT("denominator"), 1, 1000000);
-	const int64 Rate = Positive(A, TEXT("rate"), 1, 1000000);
-	const int64 Gross = Int(A, TEXT("gross"));
-	const int64 Due = Int(A, TEXT("due"));
-	if (!Id(Key) || From < 0 || To <= From || To > C.Now || To - From > MAX_int32 || !Denominator || !Rate
-		|| Gross < 0 || Due < 0 || Gross > MAX_int32 || Due > MAX_int32) return C.Fail(TEXT("invalid_interval"));
-	if (!OptionalIntegers(A, {TEXT("gross"), TEXT("due"), TEXT("overdue")}, 0, MAX_int32)) return C.Fail(TEXT("invalid_interval"));
-	if (Int(Stream, TEXT("cursor"), 0) != From) return C.Fail(TEXT("cursor_changed"));
-	if (Int(Stream, TEXT("carry")) && Int(Stream, TEXT("denominator")) != Denominator) return C.Fail(TEXT("carry_conversion_required"));
-	const int64 Work = Int(Stream, TEXT("carry")) + (To - From) * Rate;
-	const int64 Units = Int(Stream, TEXT("units")) + Work / Denominator;
-	const int64 TotalDue = Int(Stream, TEXT("debt"), Int(A, TEXT("overdue"))) + Due;
-	const int64 Paid = FMath::Min(Gross, TotalDue);
-	const int64 Income = Int(Stream, TEXT("income")) + Gross - Paid;
-	if (Units > 9007199254740991LL || TotalDue < 0 || TotalDue > 9007199254740991LL || Income > 9007199254740991LL) return C.Fail(TEXT("overflow"));
-	Stream.SetNumberField(TEXT("cursor"), To);
-	Stream.SetNumberField(TEXT("units"), Units);
-	Stream.SetNumberField(TEXT("denominator"), Denominator);
-	Stream.SetNumberField(TEXT("carry"), Work % Denominator);
-	Stream.SetNumberField(TEXT("paid"), Paid);
-	Stream.SetNumberField(TEXT("debt"), TotalDue - Paid);
-	Stream.SetNumberField(TEXT("income"), Income);
-	Stream.SetStringField(TEXT("interval"), Key);
-	if (!Steps(C, A, TEXT("actions"))) return false;
-	C.Emit(TEXT("interval_settled"), Stream);
-	C.Output = Clone(Stream);
-	return true;
-}
-
-static bool Production(FContext& C, const FRow& A)
-{
-	const FString ResourceId = Str(A, TEXT("resource"));
-	const int64 Generation = Positive(A, TEXT("generation"));
-	const FString Op = Str(A, TEXT("action"));
-	FRow& Balances = Table(C, TEXT("production"));
-	if (!Id(ResourceId) || !Generation) return C.Fail(TEXT("invalid_resource"));
-	if (Op == TEXT("open"))
-	{
-		const FRow* Old = Obj(Balances, ResourceId);
-		if (C.bResolvedIntent || !OptionalIds(A,{TEXT("owner")}) ||
-			(Old && Old->HasField(TEXT("owner")) && Str(*Old,TEXT("owner"))!=C.Issuer)) return C.Fail(TEXT("wrong_owner"));
-		if ((Old && (!Bool(*Old, TEXT("retired")) || Generation <= Int(*Old, TEXT("generation")))) || !Id(Str(A, TEXT("unit")))
-			|| Int(A, TEXT("balance")) < 0 || Int(A, TEXT("balance")) > MAX_int32) return C.Fail(TEXT("generation_busy"));
-		Balances.SetObjectField(ResourceId, MakeShared<FRow>());
-		FRow& New = Ensure(Balances, ResourceId);
-		New.SetNumberField(TEXT("generation"), Generation);
-		New.SetNumberField(TEXT("balance"), Int(A, TEXT("balance")));
-		New.SetStringField(TEXT("unit"), Str(A, TEXT("unit")));
-		if (A.HasField(TEXT("owner"))) New.SetStringField(TEXT("owner"),Str(A,TEXT("owner")));
-	}
-	const FRow* Stored = Obj(Balances, ResourceId);
-	if (C.bResolvedIntent && (!Stored || Str(*Stored,TEXT("owner"))!=C.Issuer)) return C.Fail(TEXT("not_visible"));
-	if (C.bResolvedIntent && Op==TEXT("append")) return C.Fail(TEXT("host_only"));
-	if (!Stored || Int(*Stored, TEXT("generation")) != Generation) return C.Fail(TEXT("stale_generation"));
-	FRow& Stream = Ensure(Balances, ResourceId);
-	FRow& Receipts = Ensure(Stream, TEXT("receipts"));
-	const FString Key = Str(A, TEXT("operation"));
-	const bool Mutation = Op != TEXT("open") && Op != TEXT("inspect");
-	if (Mutation)
-	{
-		if (Op!=TEXT("append") && Stream.HasField(TEXT("owner")) && Str(Stream,TEXT("owner"))!=C.Issuer) return C.Fail(TEXT("wrong_owner"));
-		if (!Id(Key)) return C.Fail(TEXT("missing_operation"));
-		if (const FRow* Receipt = Obj(Receipts, Key))
-		{
-			if (!Str(*Receipt,TEXT("intent")).Equals(Json(A),ESearchCase::CaseSensitive) ||
-				Str(*Receipt,TEXT("issuer"),C.Issuer)!=C.Issuer) return C.Fail(TEXT("operation_conflict"));
-			C.Output = Clone(*Receipt);
-			C.Output->RemoveField(TEXT("intent"));
-			C.Output->RemoveField(TEXT("issuer"));
-			return true;
-		}
-		if (Bool(Stream, TEXT("retired"))) return C.Fail(TEXT("retired"));
-		if (A.HasField(TEXT("revision")) && Int(A,TEXT("revision"),-1)!=Int(Stream,TEXT("revision"),1)) return C.Fail(TEXT("stale_production"));
-	}
-	int64 Applied = Int(Stream, TEXT("applied"));
-	int64 Admitted = Int(Stream, TEXT("admitted"));
-	int64 Balance = Int(Stream, TEXT("balance"));
-	int64 Pending = Int(Stream, TEXT("pending"));
-	int64 Delivered = 0;
-	FRow& Journal = Ensure(Stream, TEXT("journal"));
-	auto& Holds = Ensure(Stream,TEXT("holds"));
-	int64 Held = 0;
-	for (const auto& Hold : SortedKeys(Holds))
-	{
-		const auto& Claim = *Obj(Holds,Hold);
-		if (C.Now>=Int(Claim,TEXT("until"))) { if (Mutation) Holds.RemoveField(Hold); }
-		else Held+=Int(Claim,TEXT("amount"));
-	}
-	if (Op == TEXT("append"))
-	{
-		const int64 Delta = Positive(A, TEXT("amount"));
-		if (!Delta || Bool(Stream, TEXT("closed")) || Balance + Pending + Delta > MAX_int32 || Admitted - Applied >= 256)
-			return C.Fail(TEXT("production_blocked"));
-		Journal.SetNumberField(LexToString(++Admitted), Delta);
-		Pending += Delta;
-	}
-	else if (Op==TEXT("hold"))
-	{
-		const auto Amount = Positive(A,TEXT("amount")), Ttl = Positive(A,TEXT("ttl"));
-		if (!Amount || !Ttl || !Id(Str(A,TEXT("recipient"))) || Amount>Balance-Held || Bool(Stream,TEXT("closed")) ||
-			C.Now>9007199254740991LL-Ttl || Holds.Values.Num()>=128) return C.Fail(TEXT("hold_unavailable"));
-		auto& Claim = Ensure(Holds,Key);
-		Claim.SetNumberField(TEXT("until"),C.Now+Ttl);
-		Claim.SetNumberField(TEXT("amount"),Amount);
-		Claim.SetStringField(TEXT("recipient"),Str(A,TEXT("recipient")));
-		Held+=Amount;
-	}
-	else if (Op==TEXT("release"))
-	{
-		const auto Hold = Str(A,TEXT("hold"));
-		const auto* Claim = Obj(Holds,Hold);
-		if (!Claim) return C.Fail(TEXT("stale_hold"));
-		Held-=Int(*Claim,TEXT("amount"));
-		Holds.RemoveField(Hold);
-	}
-	else if (Op == TEXT("flush") || Op == TEXT("withdraw") || Op == TEXT("close") || Op == TEXT("pickup"))
-	{
-		const bool Pickup = Op == TEXT("pickup");
-		if (Bool(Stream, TEXT("closed")) != Pickup) return C.Fail(TEXT("wrong_custody"));
-		const int64 Through = Op == TEXT("close") || Pickup ? Admitted : Int(A, TEXT("through"), -1);
-		if (Through < Applied || Through > Admitted || Int(A, TEXT("applied"), -1) != Applied) return C.Fail(TEXT("stale_prefix"));
-		while (Applied < Through)
-		{
-			const FString Sequence = LexToString(++Applied);
-			const int64 Delta = Positive(Journal, Sequence);
-			if (!Delta) return C.Fail(TEXT("missing_delta"));
-			Balance += Delta;
-			Pending -= Delta;
-			Journal.RemoveField(Sequence);
-		}
-		if (Op==TEXT("close") && Held) return C.Fail(TEXT("outstanding_hold"));
-		if (Op == TEXT("close")) Stream.SetBoolField(TEXT("closed"), true);
-		if (Op == TEXT("withdraw") || Pickup)
-		{
-			Delivered = Pickup ? Balance : Positive(A, TEXT("amount"));
-			const FString Recipient = Str(A, TEXT("recipient"));
-			if (A.HasField(TEXT("hold")))
-			{
-				const auto Hold = Str(A,TEXT("hold"));
-				const auto* Claim = Obj(Holds,Hold);
-				if (!Claim || Str(*Claim,TEXT("recipient"))!=Recipient || Delivered!=Int(*Claim,TEXT("amount"))) return C.Fail(TEXT("stale_hold"));
-				Held-=Delivered;
-				Holds.RemoveField(Hold);
-			}
-			if (!Id(Recipient) || (!Pickup && !Delivered) || Delivered > Balance-Held || !Bool(A, TEXT("space"))) return C.Fail(TEXT("transfer_blocked"));
-			FRow& Credits = Ensure(Table(C, TEXT("credits")), Recipient);
-			const FString Unit = Str(Stream, TEXT("unit"));
-			const int64 Total = Int(Credits, Unit) + Delivered;
-			if (Total > 9007199254740991LL) return C.Fail(TEXT("overflow"));
-			Credits.SetNumberField(Unit, Total);
-			Balance -= Delivered;
-			if (Pickup) Stream.SetBoolField(TEXT("retired"), true);
-		}
-	}
-	else if (Mutation) return C.Fail(TEXT("unknown_operation"));
-	Stream.SetNumberField(TEXT("applied"), Applied);
-	Stream.SetNumberField(TEXT("admitted"), Admitted);
-	Stream.SetNumberField(TEXT("balance"), Balance);
-	Stream.SetNumberField(TEXT("pending"), Pending);
-	Stream.SetNumberField(TEXT("revision"),Int(Stream,TEXT("revision"),1)+int64(Mutation));
-	C.Output->SetNumberField(TEXT("revision"),Int(Stream,TEXT("revision")));
-	C.Output->SetNumberField(TEXT("held"),Held);
-	C.Output->SetNumberField(TEXT("available"),Balance-Held);
-	C.Output->SetNumberField(TEXT("display"),Balance+Pending);
-	C.Output->SetNumberField(TEXT("applied"), Applied);
-	C.Output->SetNumberField(TEXT("admitted"), Admitted);
-	C.Output->SetNumberField(TEXT("balance"), Balance);
-	C.Output->SetNumberField(TEXT("pending"), Pending);
-	C.Output->SetNumberField(TEXT("delivered"), Delivered);
-	C.Output->SetBoolField(TEXT("closed"), Bool(Stream, TEXT("closed")));
-	C.Output->SetBoolField(TEXT("retired"), Bool(Stream, TEXT("retired")));
-	if (Op == TEXT("inspect"))
-	{
-		const FRow* Credits = Obj(Table(C, TEXT("credits")), C.Issuer);
-		C.Output->SetNumberField(TEXT("credited"), Credits ? Int(*Credits, Str(Stream, TEXT("unit"))) : 0);
-	}
-	if (Mutation)
-	{
-		auto Receipt = Clone(*C.Output);
-		Receipt->SetStringField(TEXT("intent"), Json(A));
-		Receipt->SetStringField(TEXT("issuer"),C.Issuer);
-		Receipts.SetObjectField(Key, Receipt);
-		C.Emit(TEXT("production_changed"), *C.Output);
-	}
-	return true;
-}
-
-static bool Capacity(FContext& C, const FRow& A)
-{
-	const FString Key = Str(A, TEXT("resource"));
-	const auto* Bucket = Allocation::BucketOf(Table(C, TEXT("bank")), Key);
-	if (!Bucket) return C.Fail(TEXT("unknown_handle"));
-	int64 Reserved = 0, Occupied = 0, Expired = 0, Waiting = 0;
-	for (const auto& Pair : Table(C, TEXT("tickets")).Values)
-	{
-		const auto& T = *AsRow(Pair.Value);
-		const int64 Units = Int(*Obj(T, TEXT("costs")), Key);
-		if (!Units) continue;
-		const FString State = Str(T, TEXT("state"));
-		if (State == TEXT("waiting") && Int(T, TEXT("until")) > C.Now) Waiting += Units;
-		if (State != TEXT("occupied") && State != TEXT("reserved")) continue;
-		if (Int(T, TEXT("until")) <= C.Now) Expired += Units;
-		else if (State == TEXT("occupied")) Occupied += Units;
-		else Reserved += Units;
-	}
-	C.Output = Clone(*Bucket);
-	C.Output->SetNumberField(TEXT("waiting"), Waiting);
-	C.Output->SetNumberField(TEXT("reserved"), Reserved);
-	C.Output->SetNumberField(TEXT("occupied"), Occupied);
-	C.Output->SetNumberField(TEXT("expired"), Expired);
-	C.Output->SetNumberField(TEXT("value"), Int(*Bucket, TEXT("capacity")) - Int(*Bucket, TEXT("used")));
-	return true;
-}
-
-static bool Read(FContext& C, const FRow& A)
-{
-	if (C.bResolvedIntent && A.HasField(TEXT("interval")))
-	{
-		const auto* Summary = Obj(Table(C,TEXT("intervals")),Str(A,TEXT("interval")));
-		if (!Summary || Str(*Summary,TEXT("owner"))!=C.Issuer || !Bool(*Summary,TEXT("closed"))) return C.Fail(TEXT("not_visible"));
-		for (const auto* Field : {TEXT("interval"),TEXT("version"),TEXT("cursor"),TEXT("closed"),TEXT("gross"),
-			TEXT("income"),TEXT("fees"),TEXT("paid"),TEXT("debt"),TEXT("units"),TEXT("sales"),TEXT("days")})
-			if (Summary->HasField(Field)) C.Output->SetField(Field,Summary->TryGetField(Field));
-		return true;
-	}
-	if (C.bResolvedIntent) return A.HasField(TEXT("agent")) ? ViewWork(C,A) : C.Fail(TEXT("not_visible"));
-	const FRow* Row = nullptr;
-	if (A.HasField(TEXT("ticket"))) Row = Obj(Table(C, TEXT("tickets")), Str(A, TEXT("ticket")));
-	else if (A.HasField(TEXT("scene"))) Row = Obj(Table(C, TEXT("scenes")), Str(A, TEXT("scene")));
-	else if (A.HasField(TEXT("agent"))) Row = Obj(Table(C, TEXT("agents")), Str(A, TEXT("agent")));
-	else if (A.HasField(TEXT("job"))) Row = Obj(Table(C, TEXT("jobs")), Str(A, TEXT("job")));
-	else if (A.HasField(TEXT("interval"))) Row = Obj(Table(C, TEXT("intervals")), Str(A, TEXT("interval")));
-	else if (A.HasField(TEXT("resource"))) Row = Allocation::BucketOf(Table(C, TEXT("bank")), Str(A, TEXT("resource")));
-	if (!Row) return C.Fail(TEXT("unknown_handle"));
-	C.Output = Clone(*Row);
-	C.Output->RemoveField(TEXT("seed"));
-	C.Output->RemoveField(TEXT("timeline"));
-	return true;
-}
-}
-void RegisterESGSimulation()
-{
-	ESG::Simulation::RegisterWork();
-	ESG::Simulation::RegisterRoutes();
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_read"), &ESG::Simulation::Read);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_register"), &ESG::Simulation::RegisterAgent);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_assign_duty"), &ESG::Simulation::Duty);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_schedule"), &ESG::Simulation::Schedule);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_dispatch"), &ESG::Simulation::Dispatch);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_next_duty"), &ESG::Simulation::NextDuty);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_resource"), &ESG::Simulation::Resource);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_capacity"), &ESG::Simulation::Capacity);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_ticket"), &ESG::Simulation::Ticket);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_advance"), &ESG::Simulation::Advance);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_lease"), &ESG::Simulation::Lease);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_scene"), &ESG::Simulation::Scene);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_signal"), &ESG::Simulation::Signal);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_interval"), &ESG::Simulation::Settle);
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_production"), &ESG::Simulation::Production);
 }

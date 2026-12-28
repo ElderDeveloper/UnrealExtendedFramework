@@ -1,0 +1,10 @@
+{"steps":[
+  {"as":"bob","plan":{"do":"loot_roll","roll":"secret","seed":42,"entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":1},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"chance":1}],"choose":1},"expect":"ok"},
+  {"as":"alice","plan":{"do":"loot_view","roll":"secret"},"expect":"*","guest":true},
+  {"as":"alice","plan":{"do":"loot_receipt","roll":"secret"},"expect":"denied"},
+  {"as":"bob","plan":{"do":"loot_offers"},"expect":"ok","out":{"offers":{"secret":{"choose":1}}},"guest":true},
+  {"as":"alice","plan":{"do":"loot_offers"},"expect":"ok","out":{"offers":{}},"guest":true},
+  {"as":"alice","plan":{"do":"loot_choose","roll":"secret","revision":1,"picked":["option_1"]},"expect":"*","guest":true},
+  {"as":"bob","plan":{"do":"loot_choose","roll":"secret","revision":1,"picked":["option_1"]},"expect":"ok","guest":true},
+  {"as":"bob","plan":{"do":"loot_offers"},"expect":"ok","out":{"offers":{}},"guest":true}
+]}

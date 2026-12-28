@@ -1,0 +1,7 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"strength": {"amount": 10}}}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "ring", "gives": [{"effect": "power", "as": "a", "in": ["equipment"]}, {"effect": "power", "as": "b", "in": ["equipment"]}]}, {"do": "item_container_add", "container": "gear", "role": "equipment", "owner": "alice"}, {"do": "item_give", "item": "ring", "to": "gear", "stack": "r"}]}, "expect": "ok"},
+  {"out": {"amount": 14}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
+  {"out": {"count": 1}, "plan": {"do": "item_gives", "grant": "a"}, "expect": "ok"}
+ ]
+}

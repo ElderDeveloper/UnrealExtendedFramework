@@ -1,0 +1,10 @@
+{"steps":[
+  {"plan":{"do":"progression_open","track":"t","nodes":{},"metrics":{"kills":{"levels":[{"at":3}]}},"collections":{"beasts":{"unit":"sightings"}}},"expect":"ok"},
+  {"plan":{"do":"progression_add","track":"t","revision":0,"metric":"kills","amount":1,"cursor":"fights","through":4},"expect":"ok"},
+  {"plan":{"do":"progression_add","track":"t","revision":1,"metric":"kills","amount":1,"cursor":"fights","through":4},"expect":"already_credited"},
+  {"plan":{"do":"progression_add","track":"t","revision":1,"metric":"kills","amount":1,"cursor":"fights","through":3},"expect":"already_credited"},
+  {"plan":{"do":"progression_add","track":"t","revision":1,"metric":"kills","amount":2,"cursor":"other","through":1},"expect":"ok","out":{"level":1}},
+  {"plan":{"do":"progression_add","track":"t","revision":2,"metric":"kills","amount":1,"cursor":"fights","through":5,"occurrence":"x"},"expect":"invalid_progress"},
+  {"plan":{"do":"progression_discover","track":"t","revision":2,"collection":"beasts","entry":"wolf","cursor":"fights","through":1},"expect":"ok","out":{"sightings":1}},
+  {"plan":{"do":"progression_discover","track":"t","revision":3,"collection":"beasts","entry":"wolf","cursor":"fights","through":1},"expect":"already_credited"}
+]}

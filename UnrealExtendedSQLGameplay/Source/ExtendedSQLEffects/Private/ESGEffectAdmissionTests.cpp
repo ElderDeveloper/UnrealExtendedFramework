@@ -1,9 +1,8 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
-#include "ESGEffectAlarm.h"
+#include "ESGEffectTestTools.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGEffectSubsystem.h"
-#include "ESGSQLFixture.h"
 #include "ESQLSubsystem.h"
 #include "Testing/EFTestHelpers.h"
 
@@ -58,21 +57,12 @@ bool FESGEffectAdmissionSQL::RunTest(const FString&)
 	if (!T.Reopen()) return false;
 	const auto Replay = Submit();
 	TestTrue(TEXT("Receipt replay does not run a wake"),Replay.bReplay && Replay.Events.IsEmpty() && Replay.Revision==Bought.Revision);
-	// Every tick must own an independent reflection budget, including the 65th.
-	for (int32 Page=0; Page<9; ++Page)
-	{
-		TArray<FString> Steps;
-		for (int32 I=1; I<=8; ++I)
-			Steps.Add(FString::Printf(TEXT(R"({"do":"effect_dispatch","child":"child_%d"})"),Page*8+I));
-		const auto Dispatch = FString::Printf(TEXT(R"({"do":[%s]})"),*FString::Join(Steps,TEXT(",")));
-		const auto Key = FString::Printf(TEXT("page_%d"),Page);
-		if (!T.Send(*Key,*Dispatch,73).bAccepted) return false;
-		if (Page==7)
-		{
-			if (!T.Reopen()) return false;
-			TestTrue(TEXT("No second hit on replay"),T.Send(*Key,*Dispatch,73).bReplay);
-		}
-	}
+	// Every tick owns an independent reflection budget, including the 65th. Each reflection belongs to the moment of
+	// its tick, so the pages that caught up have delivered it already.
+	T.Send(TEXT("first_child"),TEXT(R"({"do":"effect_dispatch","child":"child_1"})"),73,TEXT("settled"));
+	T.Send(TEXT("last_child"),TEXT(R"({"do":"effect_dispatch","child":"child_72"})"),73,TEXT("settled"));
+	T.Send(TEXT("no_child"),TEXT(R"({"do":"effect_dispatch","child":"child_73"})"),73,TEXT("unknown_child"));
+	if (!T.Reopen()) return false;
 	const auto ReturnHit = TEXT(R"({"do":"attribute_amount","owner":"hero","attribute":"health"})");
 	TestEqual(TEXT("All reflected periodic hits delivered"),Int(*Parse(T.Send(TEXT("reflected"),ReturnHit,73).Output),TEXT("amount")),int64(428));
 	return true;
@@ -142,13 +132,13 @@ bool FESGEffectNamedRolesSQL::RunTest(const FString&)
 		 "on_tick":[{"attribute":"health","amount":{"given":"damage"}}]},
 		{"do":"effect_define","effect":"echo","on_tick":[
 		 {"attribute":"health","amount":{"attribute":"health","of":"mentor","times":-1}}]},
-		{"do":"effect_define","effect":"relay","starts":[
-		 {"on":"first","effect":"echo","whom":"target","from":"target","others":{"mentor":"origin"}}]},
+		{"do":"effect_define","effect":"relay","duration_ms":950,"starts":[
+		 {"on":"over","effect":"echo","whom":"target","from":"target","others":{"mentor":"origin"}}]},
 		{"do":"effect_apply","effect":"relay","owner":"b","origin":"a"},
 		{"do":"effect_use_def","use":"pulse","version":1,"cooldown_ms":500,
 		 "effects":[{"effect":"echo","others":{"mentor":"a"}}]}
 	]})")).bAccepted) return false;
-	const auto Status=Parse(T.Send(TEXT("wake"),TEXT(R"({"do":"effect_advance","limit":1})"),1000).Output);
+	const auto Status=Parse(T.Send(TEXT("wake"),TEXT(R"({"do":"effect_advance"})"),1000).Output);
 	if (!TestEqual(TEXT("Only the mentor is parked"),Int(*Status,TEXT("parked")),int64(1)) || !T.Reopen()) return false;
 	TArray<FESGRequest> Readers;
 	auto Add=[&](const TCHAR* Key,const TCHAR* Plan)
@@ -183,7 +173,10 @@ bool FESGEffectNamedRolesSQL::RunTest(const FString&)
 	for (const auto& R : Readers)
 	{
 		const auto Released=T.Run(R);
-		TestTrue(R.Request+TEXT(" resumes once ")+Released.Reason,Released.bAccepted && !Released.bReplay && T.Run(R).bReplay);
+		// The first command after the capture has delivered the waiting child already.
+		const bool bChild=R.Request==TEXT("dispatch");
+		TestTrue(R.Request+TEXT(" resumes once ")+Released.Reason,Released.bAccepted!=bChild && (!bChild || Released.Reason==TEXT("settled")) &&
+			!Released.bReplay && T.Run(R).bReplay);
 	}
 	TestEqual(TEXT("Each reads 95 after capture, plus the staged hit"),Health(TEXT("final")),int64(617));
 	return true;
@@ -220,7 +213,11 @@ bool FESGEffectReadySQL::RunTest(const FString&)
 		{"do":"effect_apply","owner":"hero","effect":"aura","lifetime":"endless",
 		 "while_active":[{"attribute":"speed","amount":{"attribute":"power","when":"always"}}]}
 	]})"),1000).bAccepted) return false;
-	TestTrue(TEXT("Scope notification updated deadline"),Alarms->EffectWake(T.Profile.Id,Scope,Next) && Next==1001);
+	auto Until=[&](const TCHAR* What,int64 Due)
+	{
+		return Tests::Effects::Until(T,What,[&] { return Alarms->EffectWake(T.Profile.Id,Scope,Next) && Next==Due; });
+	};
+	Until(TEXT("Scope notification updated deadline"),1001);
 	auto Reopen=[&]()
 	{
 		if (!Owner->CloseSession(T.Profile.Id).IsSuccess()) return false;
@@ -231,11 +228,10 @@ bool FESGEffectReadySQL::RunTest(const FString&)
 		return Open();
 	};
 	if (!Reopen()) return false;
-	TestTrue(TEXT("Clock restored before preview"),T.Db->GetWorldTimeUs()==1000000 && Next==1001);
+	Until(TEXT("Restored deadline"),1001);
+	TestEqual(TEXT("Clock restored with the rows"),T.Db->GetWorldTimeUs(),int64(1000000));
 	if (!T.Db->SetWorldTimeUs(1073000)) return false;
-	T.Db->Update();
-	T.Drain();
-	TestTrue(TEXT("Recovered alarm drains beyond 64 instants"),Alarms->EffectWake(T.Profile.Id,Scope,Next) && Next==-1);
+	Until(TEXT("Recovered alarm drains beyond 64 instants"),-1);
 	const auto Health=TEXT(R"({"do":"attribute_amount","owner":"hero","attribute":"health"})");
 	TestEqual(TEXT("Every wake ordinal ran once"),Int(*Parse(T.Send(TEXT("first"),Health,1073).Output),TEXT("amount")),int64(128));
 	T.Send(TEXT("external"),TEXT(R"({"do":"attribute_change","owner":"hero","attribute":"power","amount":2})"),1073);

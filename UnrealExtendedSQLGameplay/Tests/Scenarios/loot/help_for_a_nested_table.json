@@ -1,0 +1,15 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"legends","entries":[{"id":"blade","actions":[{"do":"rule_change","key":"blade","amount":1}],"weight":1}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w0","seed":42,"entries":[{"id":"legend","weight":1e-05,"table":"legends","help_after":3},{"id":"junk","actions":[{"do":"rule_change","key":"junk","amount":1}],"weight":1000000}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w1","seed":42,"entries":[{"id":"legend","weight":1e-05,"table":"legends","help_after":3},{"id":"junk","actions":[{"do":"rule_change","key":"junk","amount":1}],"weight":1000000}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w2","seed":42,"entries":[{"id":"legend","weight":1e-05,"table":"legends","help_after":3},{"id":"junk","actions":[{"do":"rule_change","key":"junk","amount":1}],"weight":1000000}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"w3","seed":42,"entries":[{"id":"legend","weight":1e-05,"table":"legends","help_after":3},{"id":"junk","actions":[{"do":"rule_change","key":"junk","amount":1}],"weight":1000000}]},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"legend"},"expect":"ok","out":{"misses":0}},
+  {"ask":{"ask":"rule_read","key":"blade","is":1},"expect":"true"},
+  {"plan":{"do":"loot_roll","roll":"c0","seed":42,"entries":[{"id":"legend","chance":1e-07,"table":"legends","help_after":3,"group":"other"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c1","seed":42,"entries":[{"id":"legend","chance":1e-07,"table":"legends","help_after":3,"group":"other"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c2","seed":42,"entries":[{"id":"legend","chance":1e-07,"table":"legends","help_after":3,"group":"other"}]},"expect":"ok"},
+  {"plan":{"do":"loot_roll","roll":"c3","seed":42,"entries":[{"id":"legend","chance":1e-07,"table":"legends","help_after":3,"group":"other"}]},"expect":"ok"},
+  {"plan":{"do":"loot_times","group":"other"},"expect":"ok","out":{"misses":0}},
+  {"ask":{"ask":"rule_read","key":"blade","is":2},"expect":"true"}
+]}

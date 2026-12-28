@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "lost", "revision": 0, "definition": {"timeout_ms": 100, "wait_for": ["x"], "on_cancel": [{"do": "rule_change", "key": "deposit", "amount": -1}], "root": {"id": "r", "type": "action", "params": {"do": "rule_change", "key": "r", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_define", "action": "fine", "revision": 0, "definition": {"auto": true, "warmup": 150, "root": {"id": "f", "type": "action", "params": {"do": "rule_change", "key": "fine", "amount": 1}}}}, "expect": "ok"},
+    {"plan": {"do": "rule_fact", "key": "deposit", "value": 0}, "expect": "ok"},
+    {"at": 0, "plan": {"do": "dynamic_start", "action": "lost", "activation": "a"}, "expect": "ok"},
+    {"as": "bob", "at": 0, "plan": {"do": "dynamic_start", "action": "fine", "activation": "b"}, "expect": "ok"},
+    {"at": 50, "plan": {"do": "dynamic_cancel", "activation": "a"}, "expect": "insufficient"},
+    {"as": "alarm", "at": 200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"settled": 2, "next": 1200}},
+    {"ask": {"ask": "rule_read", "key": "fine", "is": 1, "owner": "bob"}, "expect": "true"},
+    {"plan": {"do": "dynamic_pending", "stuck": true}, "expect": "ok", "out": {"count": 1, "activations": {"a": {"owner": "alice", "stuck": {"end": {"work": "cancelled", "reason": "insufficient", "cause": "timeout", "tries": 1, "retry_at": 1200}}}}}},
+    {"at": 1200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 3200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 7200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 15200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 31200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 63200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 127200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 255200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 511200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 1023200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"at": 2047200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_stuck", "is": 1, "filter": {"held": false}}, "expect": "true"},
+    {"ask": {"ask": "rule_count", "event": "dynamic_stuck", "is": 0, "filter": {"held": true}}, "expect": "true"},
+    {"at": 4095200, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok", "out": {"next": 7695200}},
+    {"ask": {"ask": "rule_count", "event": "dynamic_stuck", "is": 1, "filter": {"held": true}}, "expect": "true"},
+    {"plan": {"do": "dynamic_status", "activation": "a"}, "expect": "ok", "out": {"phase": "active", "stuck": {"end": {"tries": 13}}}},
+    {"plan": {"do": "dynamic_abandon", "activation": "a", "reason": "deposit_gone"}, "expect": "ok", "out": {"phase": "cancelled", "cause": "deposit_gone"}},
+    {"ask": {"ask": "rule_read", "key": "deposit", "is": 0}, "expect": "true"},
+    {"plan": {"do": "dynamic_pending"}, "expect": "ok", "out": {"count": 0, "next": -1}}
+  ]
+}

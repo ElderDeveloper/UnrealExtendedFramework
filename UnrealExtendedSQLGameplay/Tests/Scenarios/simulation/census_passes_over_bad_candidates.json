@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "h1", "role": "p", "hired": true}, {"do": "simulation_register", "agent": "h2", "role": "p", "hired": true}, {"do": "simulation_register", "agent": "v1", "role": "p"}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_census", "role": "p", "target": 1}, "expect": "ok", "out": {"count": 2, "removed": 1, "pinned": 2, "shortfall": 0}},
+    {"plan": {"do": "simulation_census", "role": "p", "target": 4, "pool": {"h1": {}, "v1": {"generation": 1}, "v2": {"eligible": false}, "v3": {}}}, "expect": "ok", "out": {"count": 3, "added": 1, "shortfall": 1, "rejected": {"v1": "old_generation", "v2": "ineligible"}}},
+    {"plan": {"do": "simulation_census", "role": "p", "target": 5, "pool": {"zed": {"when": {"ask": "attribute_amount", "owner": "gone", "attribute": "x", "at_least": 1}}, "zoe": {}, "abe": {"preference": 3}}}, "expect": "ok", "out": {"count": 5, "rejected": {}}}
+  ]
+}

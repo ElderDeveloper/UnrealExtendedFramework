@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_emit", "event": "y"}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "a", "event": "x"}, {"quest_step_id": "b", "event": "y", "needs": ["a"], "since": "run_start", "target": 2}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "y"}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "x"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"steps": {"a": {"status": "done"}, "b": {"status": "open", "count": 1}}}},
+    {"plan": {"do": "rule_emit", "event": "y"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_start", "run": "s", "quest_id": "s", "steps": [{"quest_step_id": "a", "event": "x"}, {"quest_step_id": "b", "event": "y", "needs": ["a"], "since": "run_start", "rewards": [{"reward_id": "m", "actions": [{"do": "rule_change", "key": "gold", "amount": 1}], "allocation": "credited"}]}]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "y"}, "expect": "ok", "as": "bo"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "active"}},
+    {"plan": {"do": "rule_emit", "event": "x"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "s"}, "expect": "ok", "out": {"status": "done"}},
+    {"plan": {"do": "quest_claim", "run": "s", "reward_id": "m"}, "expect": "ok", "as": "bo", "no_peek": true}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "about": "ada pauses her own furnace. In the same moment a job of the host is due that asks a hidden fact. That is no reason to refuse ada.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_fact_define", "key": "mood", "revision": 0, "visible": "host"}, {"do": "rule_schedule", "job": "guard", "duration": 10, "actions": [{"when": {"ask": "rule_read", "owner": "wolf", "key": "mood", "is": 0}, "then": [{"do": "rule_change", "key": "howl", "amount": 1, "owner": "wolf"}], "else": []}]}]}, "expect": "ok"},
+    {"as": "ada", "at": 0, "plan": {"do": "rule_schedule", "job": "iron", "line": "forge", "duration": 50, "actions": [{"do": "rule_change", "key": "iron", "amount": 1, "owner": "ada"}]}, "expect": "ok", "guest": true},
+    {"as": "ada", "at": 10, "plan": {"do": "rule_pause", "line": "forge"}, "expect": "ok", "guest": true}
+  ]
+}

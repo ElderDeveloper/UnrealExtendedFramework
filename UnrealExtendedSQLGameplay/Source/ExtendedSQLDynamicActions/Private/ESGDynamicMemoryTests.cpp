@@ -124,7 +124,8 @@ bool FESGDynamicTypedResumeTest::RunTest(const FString&)
 	FESGContext::Unregister(TEXT("fixture_press"));
 	if (!FESGContext::Register(TEXT("fixture_substitute"),TEXT("fixture_stamp"),Stub) || !DB.Reopen()) return false;
 	DB.Send(TEXT("pending"),TEXT(R"({"do":"dynamic_settle_pulse","activation":"pending","revision":1,"ordinal":1})"),0,TEXT("handler_changed"));
-	DB.Send(TEXT("cached"),TEXT(R"({"do":"dynamic_start","activation":"later","action":"print"})"),0,TEXT("handler_changed"));
+	// Work that was admitted waits for its own provider. A new start compiles again with the one that is there now.
+	DB.Send(TEXT("cached"),TEXT(R"({"do":"dynamic_start","activation":"later","action":"print"})"));
 	DB.Send(TEXT("cancel"),TEXT(R"({"do":"dynamic_cancel","activation":"pending","revision":1})"));
 	return true;
 }

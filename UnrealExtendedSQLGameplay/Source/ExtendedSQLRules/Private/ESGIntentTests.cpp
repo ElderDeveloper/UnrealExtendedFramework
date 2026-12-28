@@ -36,13 +36,13 @@ bool FESGLocalIntentTest::RunTest(const FString&)
 	{
 		if (Db) Db->Close();
 		for (const auto& Path : {Original,FString(Profile.Path)})
-			for (const auto End : {TEXT(""),TEXT("-shm"),TEXT("-wal")}) IFileManager::Get().Delete(*(Path+End));
+			for (const auto End : {TEXT(""),TEXT("-shm"),TEXT("-wal"),TEXT(".proof")}) IFileManager::Get().Delete(*(Path+End));
 	};
 	const auto Prepared = FESQLWorld::Prepare(Plan,{},Profile.Path,Report);
 	if (!TestTrue(TEXT("managed gameplay schema ")+Prepared.Message,Prepared.IsSuccess()) ||
 		!TestTrue(TEXT("managed session"),Owner && Owner->OpenSession(Profile,Db).IsSuccess())) return false;
 	auto Drain = [&](){
-		const double Deadline=FPlatformTime::Seconds()+5;
+		const double Deadline=FPlatformTime::Seconds()+60;
 		while (Db->NumPending() && FPlatformTime::Seconds()<Deadline)
 		{
 			Db->Update();

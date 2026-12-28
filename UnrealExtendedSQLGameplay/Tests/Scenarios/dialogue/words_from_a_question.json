@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "item_define", "item": "coin", "max_stack": 99}, {"do": "item_container_add", "container": "bag", "owner": "alice", "slots": 2}, {"do": "item_give", "item": "coin", "count": 8, "to": "bag"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "say"}, "say": {"type": "line", "text": "purse", "words": {"gold": {"ask": "item_count", "item": "coin", "from": "bag"}}, "next": "done"}, "done": {"type": "end"}}, "texts": {"purse": {"en": "You have {gold}"}}}, "expect": "ok", "out": {"localized": "You have 8", "words": {"gold": 8}}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "membership": "b", "nodes": {"start": {"type": "start", "next": "say"}, "say": {"type": "line", "text": "purse", "words": {"gold": {"ask": "item_count", "item": "coin", "from": "lost_bag"}}, "next": "done"}, "done": {"type": "end"}}, "texts": {"purse": {"en": "You have {gold}"}}}, "expect": "ok", "out": {"localized": "You have {gold}"}}
+  ]
+}

@@ -103,7 +103,7 @@ struct FESGChestRace
 			{"do":"item_container_add","owner":"guest_4","container":"locker_4","slots":60},
 			{"do":"item_open","container":"chest","verified":true,"ttl":1000000},
 			{"do":"item_give","item":"bag","stack":"satchel","to":"chest","verified":true,"access":{"chest":1}},
-			{"do":"item_container_add","container":"inside","parent":"satchel","slots":1},
+			{"do":"item_container_add","container":"inside","parent":"satchel","slots":1,"verified":true,"access":{"chest":1}},
 			{"do":"item_give","item":"ore","stack":"cargo","count":7,"to":"inside","verified":true,"access":{"chest":1}},
 			{"do":"item_close","container":"chest","generation":1}
 		]})")), [this](FESGResult R)

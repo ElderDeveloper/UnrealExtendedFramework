@@ -37,7 +37,9 @@ public:
 	bool Accept(const FESGActionView& Update);
 	bool Current(FESGActionView& Out) const;
 private:
-	FGuid Active, Retired;
+	FGuid Active;
+	/** Grants that ended. A late packet for one of them never binds again. */
+	TArray<FGuid> Retired;
 	int64 RequiredRevision = 0, RequiredSequence = 0;
 	FESGActionView Latest;
 };

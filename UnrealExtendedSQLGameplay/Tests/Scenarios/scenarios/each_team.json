@@ -1,0 +1,21 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"as": "host", "plan": {"do": [{"do": "rule_fact", "key": "points", "value": 5, "owner": "red"}, {"do": "rule_fact", "key": "points", "value": 5, "owner": "blue"}]}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2, "teams": {"red": 1, "blue": 1}, "first": "flags", "phases": {"flags": {"branches": {"flag": 1}, "scope": "team", "subjects": 1, "duration": 100, "visits": 2, "on_success": [{"do": "rule_change", "key": "points", "amount": 3, "owner": "@run.team"}], "on_failure": [{"do": "rule_change", "key": "points", "amount": -1, "owner": "@run.team"}], "edges": [{"id": "next", "to": "flags"}, {"id": "again", "on": "expired", "to": "flags"}, {"id": "end", "on": "any", "priority": 5, "end": "success"}]}}, "progress_visible": "all"}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "team": "red"}]}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "b", "roster": 2, "team": "blue"}, "expect": "ok"},
+    {"as": "bob", "plan": {"do": "scenario_ready", "run": "run", "participant": "b", "roster": 3}, "expect": "ok"},
+    {"plan": {"do": [{"do": "scenario_ready", "run": "run", "participant": "a", "roster": 3}, {"do": "scenario_start", "run": "run", "roster": 3}]}, "expect": "ok"},
+    {"plan": {"do": "scenario_run_view", "run": "run"}, "expect": "ok", "out": {"progress": {"flags": {"subject": "red", "subjects": {"red": "open", "blue": "open"}}}}},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "flags", "branch": "flag", "cause": 1, "success": true, "attempt": 1, "participant": "a"}, "expect": "wrong_scope"},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "flags", "branch": "flag", "cause": 1, "success": true, "attempt": 1, "team": "blue"}, "expect": "ok", "out": {"state": "success"}},
+    {"plan": {"do": "rule_read", "key": "points", "owner": "blue"}, "expect": "ok", "out": {"value": 8}},
+    {"plan": {"do": "rule_read", "key": "points", "owner": "red"}, "expect": "ok", "out": {"value": 5}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"phase": "flags_2", "forks": {"flags": {"branches": {"red": {"state": "cancelled"}}}}}},
+    {"at": 101, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"plan": {"do": "rule_read", "key": "points", "owner": "blue"}, "expect": "ok", "out": {"value": 7}},
+    {"plan": {"do": "rule_read", "key": "points", "owner": "red"}, "expect": "ok", "out": {"value": 4}},
+    {"as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"state": "closed", "success": true}}
+  ]
+}

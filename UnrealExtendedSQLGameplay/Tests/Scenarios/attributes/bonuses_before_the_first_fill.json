@@ -1,0 +1,6 @@
+{"steps":[
+  {"plan":{"do":"attribute_add","owner":"lich","attributes":{"max":{"amount":100},"hp":{"kind":"pool","cap_id":"max"}},"sources":[{"source":"party","parts":[{"attribute":"max","op":"percent","amount":1,"key":"p"}]}]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"lich","attribute":"hp","is":200},"expect":"true"},
+  {"plan":{"do":"attribute_modify","owner":"lich","source":"party","parts":[]},"expect":"ok"},
+  {"ask":{"ask":"attribute_amount","owner":"lich","attribute":"hp","is":100},"expect":"true"}
+]}

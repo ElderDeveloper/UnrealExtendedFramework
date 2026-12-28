@@ -101,10 +101,10 @@ struct FRun
 			const int32 Count = int32(Int(Receipt,TEXT("events")));
 			if (Str(Receipt,TEXT("request")) == Request)
 			{
-				if (!Check(Count == int32(Names.size()),Request + TEXT(" event count"))) return false;
-				for (const auto* Name : Names)
-					if (!Check(Str(*Events[First++]->AsObject(),TEXT("event")) == Name,Request + TEXT(" ordered ") + Name)) return false;
-				return true;
+				FString Actual, Expected;
+				for (int32 I = 0; I < Count; ++I) Actual += Str(*Events[First + I]->AsObject(),TEXT("event")) + TEXT(" ");
+				for (const auto* Name : Names) Expected += FString(Name) + TEXT(" ");
+				return Check(Actual == Expected,Request + TEXT(" events ") + Actual);
 			}
 			First += Count;
 		}
@@ -196,7 +196,7 @@ static bool Workshop(FRun& Run, const FRow& Catalog, FRow& Pair)
 	const auto Pay = Json(*Payment);
 	Run.Send(Home,TEXT("setup"),Json(*Setup));
 	Run.Send(Home,TEXT("pay"),Pay,0,{},true);
-	Run.Match(TEXT("pay"),{TEXT("fact_changed"),TEXT("item_taken"),TEXT("item_taken"),TEXT("item_attempt_started")});
+	Run.Match(TEXT("pay"),{TEXT("fact_changed"),TEXT("item_taken"),TEXT("item_taken"),TEXT("item_attempt_started"),TEXT("item_lost"),TEXT("item_lost")});
 	const auto Lost = Run.Send(Home,TEXT("disconnect"),TEXT(R"({"do":"item_attempt_end","attempt":"network","disconnect":true})"),0,{},true);
 	if (!Run.Check(Str(*Lost,TEXT("status")) == TEXT("refund_due") && !Lost->HasField(TEXT("draw")),TEXT("No draw"))) return false;
 
@@ -347,9 +347,9 @@ static bool Workshop(FRun& Run, const FRow& Catalog, FRow& Pair)
 	if (!Run.Check(Back.bAccepted && Int(*Parse(Back.Output),TEXT("source_revision")) == Confirmed.Revision,TEXT("Committed export settled once"))) return false;
 	Run.Match(TEXT("depart"),{TEXT("item_moved"),TEXT("transfer_changed")});
 	Run.Match(TEXT("visit"),{TEXT("fact_changed"),TEXT("transfer_changed")});
-	Run.Match(TEXT("export"),{TEXT("item_taken"),TEXT("transfer_changed")});
+	Run.Match(TEXT("export"),{TEXT("item_taken"),TEXT("item_lost"),TEXT("transfer_changed")});
 	Run.Match(TEXT("blocked"),{});
-	Run.Match(TEXT("return"),{TEXT("item_moved"),TEXT("fact_changed"),TEXT("item_attempt_refunded"),TEXT("transfer_changed")});
+	Run.Match(TEXT("return"),{TEXT("item_moved"),TEXT("fact_changed"),TEXT("item_attempt_refunded"),TEXT("item_gained"),TEXT("item_gained"),TEXT("transfer_changed")});
 	const auto Collected = Run.Send(Home,TEXT("collected"),TEXT(R"({"do":"item_attempt_status","attempt":"network"})"));
 	Run.Facts.SetObjectField(TEXT("claim"),Collected);
 	Run.Check(Str(*Collected,TEXT("status")) == TEXT("refunded") && !Collected->HasField(TEXT("draw")),TEXT("Claim refunded without a draw"));

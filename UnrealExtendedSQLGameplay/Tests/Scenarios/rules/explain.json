@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"plan": {"do": [{"do": "rule_change", "key": "ore", "amount": 3}, {"do": "rule_explain", "when": {"any": [{"ask": "rule_read", "key": "ore", "at_least": 5}, {"not": {"ask": "rule_read", "key": "debt", "is": 0}}, {"ask": "rule_read", "key": "ore", "at_least": {"ask": "rule_read", "key": "cost", "plus": 4}}]}}]}, "expect": "ok", "at": 0, "out": {"answer": "false", "parts": [{"path": "when.any[0]", "have": 3, "at_least": 5, "answer": "false"}, {"path": "when.any[1].not", "have": 0, "answer": "true"}, {"path": "when.any[2]", "have": 3, "at_least": 4, "answer": "false"}]}}
+  ]
+}

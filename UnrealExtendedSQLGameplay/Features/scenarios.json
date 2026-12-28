@@ -1,8 +1,5211 @@
 {
   "authority": "server",
-  "catalog_version": 3,
+  "catalog_version": 4,
+  "declarations": {
+    "scenario_active": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "leader",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_advance": {
+      "answer": [
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "waiting",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_arrive": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "connection",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "safe",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_bracket": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "entrants",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "matches",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bracket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "single",
+            "round_robin",
+            "graph",
+            "open"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "entrants",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "shuffle",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "best_of",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "third_place",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "points",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "draw_points",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "tie_order",
+          "optional": true,
+          "type": "array"
+        },
+        {
+          "name": "low_wins",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "matches",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "deciding",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_bracket_view": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "best_of",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "entrants",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "withdrawn",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "standings",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "matches",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bracket",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_can_extract": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "completed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "required",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "leader",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_cancel": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "skip",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_cancel_debit": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_checkpoint": {
+      "answer": [
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "number",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "forks",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "generations",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "resume",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "number",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "providers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "to_version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "rename",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "phases",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "adopt",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "extend_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "regenerate",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_claim": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "claim",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivered",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "delivery",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "payment",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_claim_lot": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_claim_status": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "claim",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivered",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "queued",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_collect": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "discard",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_confirm_debit": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "claim",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "disposition",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "paid",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_craft": {
+      "answer": [
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "origins",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inputs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "new_lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "beneficiary",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_create": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "seats",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quorum",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "seats",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ruleset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "difficulty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "digest",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "late_phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "first_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "trial_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "grace_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "reopen_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "empty_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "return_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "loops",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exit",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "teams",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "providers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "regenerate",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "phases",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "first",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "wait",
+            "empty",
+            "down"
+          ],
+          "name": "last_member",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "wait",
+            "forfeit",
+            "fail"
+          ],
+          "name": "team_short",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "run",
+            "pause"
+          ],
+          "name": "offline",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "team",
+            "self"
+          ],
+          "name": "roster_visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "team",
+            "self"
+          ],
+          "name": "progress_visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "admission",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "compensation",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "cleanup",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "income",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "rollover",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "resumed",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_cursor": {
+      "answer": [
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "through",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_define": {
+      "answer": [
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "unreachable",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "was",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "close",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "seats",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "seed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "ruleset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "difficulty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "digest",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "home",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "late_phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "first_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "trial_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "grace_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "reopen_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hold_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "empty_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "return_ms",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "loops",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exit",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "teams",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "providers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "regenerate",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "phases",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "first",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "wait",
+            "empty",
+            "down"
+          ],
+          "name": "last_member",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "wait",
+            "forfeit",
+            "fail"
+          ],
+          "name": "team_short",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "run",
+            "pause"
+          ],
+          "name": "offline",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "team",
+            "self"
+          ],
+          "name": "roster_visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "all",
+            "team",
+            "self"
+          ],
+          "name": "progress_visible",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "admission",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "compensation",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "cleanup",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "income",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "rollover",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "resumed",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_depart": {
+      "answer": [
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_dispatch": {
+      "answer": [
+        {
+          "name": "dispatch",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "direction",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "dispatch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_entitle": {
+      "answer": [
+        {
+          "name": "recipients",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "occurrence",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "recipients",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "choices": [
+            "standing",
+            "present",
+            "all",
+            "extracted"
+          ],
+          "name": "among",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "team",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "contributors",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "once",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "each",
+            "split",
+            "draw"
+          ],
+          "name": "share",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "winners",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "offers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "fallback",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ttl",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "now",
+            "claim"
+          ],
+          "name": "deliver",
+          "optional": true,
+          "type": "choice"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_evidence": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fork",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "branches",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "subject",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "waits",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fork",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "branch",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "cause",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "team",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "seal",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "drained",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_finish_trial": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "end",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "finish",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "connection",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "drained",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_fork": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fork",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "visit",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "required",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "start",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "branches",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "deadline",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "fork",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "branches",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "required",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "parent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "shared",
+            "team",
+            "member"
+          ],
+          "name": "scope",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "team",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "duration",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "drain",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "auto",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "waits_for",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "needs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "sites",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "checks",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "on_success",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_failure",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_hand_over": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "goods",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_inspect": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "runs",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "definitions",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "plan",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "forks",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "lots",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "rounds",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "awards",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "brackets",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "matches",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "returns",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_join": {
+      "answer": [
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "role",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "team",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "credit",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "loading",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "reserve",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "release",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_lock_round": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_lot": {
+      "answer": [
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "choices": [
+            "cargo",
+            "personal",
+            "permanent",
+            "borrowed",
+            "temporary"
+          ],
+          "name": "kind",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "beneficiary",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "original",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "container",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_lot_status": {
+      "answer": [
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "origin",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "kind",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "recovered_life",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "receipt",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "origins",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_match": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bracket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "match",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "scores",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "winner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "void",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_member": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "role",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "connected",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "team",
+            "lead",
+            "fall",
+            "revive",
+            "disconnect",
+            "forfeit",
+            "reconnect",
+            "extract",
+            "withdraw"
+          ],
+          "name": "action",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "connection",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "team",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "grace",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "losses",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "award",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_move_lot": {
+      "answer": [
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "choices": [
+            "split",
+            "merge",
+            "pack",
+            "unpack",
+            "equip",
+            "unequip",
+            "recover",
+            "transfer",
+            "consume"
+          ],
+          "name": "action",
+          "optional": false,
+          "type": "choice"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "new_lot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "into",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "parent",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "slot",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "beneficiary",
+            "receiver"
+          ],
+          "name": "gains",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_open_round": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cutoff",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cutoff",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "per_member",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "sponsor",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fee_bps",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "entrants",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "funding",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_pair": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bracket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "matches",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "complete",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_pause": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "paused",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_prepare": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "generation",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "due",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "providers",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_prepare_save": {
+      "answer": [
+        {
+          "name": "scope",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "rows",
+          "optional": false,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_provider": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "missing",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "capabilities",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "cost",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "on_checkpoint",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_restore",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "on_end",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_queue_claim": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "claim",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "delivered",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "delivery",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "payment",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_read": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "leader",
+          "optional": false,
+          "type": "text"
+        },
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "projection",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "teammates",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_ready": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_rebind": {
+      "answer": [
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": false,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_receive": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "goods",
+          "optional": false,
+          "type": "array"
+        },
+        {
+          "name": "from",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_reconcile": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "status",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "direction",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "delivery",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "provider",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "run",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "choice",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "dispatch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "result",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "evidence",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_recover": {
+      "answer": [
+        {
+          "name": "settled",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "blocked",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "more",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "limit",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_refund_sponsor": {
+      "answer": [
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "refund_funding",
+          "optional": false,
+          "type": "steps"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_requote": {
+      "answer": [
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "quote",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "admission",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_retry": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "forfeit",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "claims",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_return": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "recovery",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "pending",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_return_lot": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "lot",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_reveal": {
+      "answer": [
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "at",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "draw",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "eligible",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "losses",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "award",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "seen",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "life",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_round_status": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "cutoff",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "asset",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "own",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_rounds_view": {
+      "answer": [
+        {
+          "name": "rounds",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_run_view": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "me",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "lots",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "awards",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "start",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "end",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "ruleset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "difficulty",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "objectives",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leader",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "seats",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quorum",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "phase",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "paused_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "empty_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "through",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "trial_until",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "ending",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "members",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "teams",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "progress",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "exit",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_runs_view": {
+      "answer": [
+        {
+          "name": "runs",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "lots",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "awards",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "stakes",
+          "optional": false,
+          "type": "object"
+        },
+        {
+          "name": "returns",
+          "optional": false,
+          "type": "object"
+        }
+      ],
+      "arguments": [],
+      "live": false,
+      "open": false
+    },
+    "scenario_seal": {
+      "answer": [],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_settle": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "end",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "inventory",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "skipped",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "owed",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "gate",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "drained",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "skip",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_settle_round": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "claims",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "retained",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "winner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "winners",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "void",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "refund_funding",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_stake": {
+      "answer": [
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "debit",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "stake",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "debit",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "choice",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "asset",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "roster",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "connection",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "life",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "provider",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "payment",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_start": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "roster",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "quote",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "sequence",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "providers",
+          "optional": true,
+          "type": "object"
+        },
+        {
+          "name": "generation",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "elapsed",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "abort",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_summary": {
+      "answer": [
+        {
+          "name": "success",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "elapsed",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "travel",
+          "optional": true,
+          "type": "object"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "participant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_void_round": {
+      "answer": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "total",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "claims",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "fee",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "retained",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "round",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "name": "attempt",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "revision",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "winner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "winners",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "void",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "refund_funding",
+          "optional": true,
+          "type": "steps"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_withdraw_entrant": {
+      "answer": [
+        {
+          "name": "state",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "ready",
+          "optional": false,
+          "type": "ids"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "ids"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "bracket",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "entrant",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "epoch",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "authority",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "live": false,
+      "open": false
+    }
+  },
   "depends_on": [
     "rules"
+  ],
+  "events": [
+    "bracket_resolved",
+    "cargo_claimed",
+    "cargo_crafted",
+    "cargo_moved",
+    "checkpoint_resumed",
+    "match_ready",
+    "match_resolved",
+    "matches_ready",
+    "participant_resolved",
+    "phase_entered",
+    "phase_left",
+    "phase_resolved",
+    "phase_subject_resolved",
+    "phase_waiting",
+    "round_settled",
+    "scenario_award_lapsed",
+    "scenario_awarded",
+    "scenario_cancelled",
+    "scenario_collected",
+    "scenario_dispatch_ready",
+    "scenario_ending",
+    "scenario_fallen",
+    "scenario_goods_arrived",
+    "scenario_paused",
+    "scenario_prepared",
+    "scenario_returned",
+    "scenario_revived",
+    "scenario_sealed",
+    "scenario_settled",
+    "scenario_stalled",
+    "scenario_started"
   ],
   "id": "scenarios",
   "limits": {
@@ -11,69 +5214,118 @@
     "events_per_plan": 256
   },
   "literal_events": [
+    "bracket_resolved",
+    "cargo_claimed",
+    "cargo_crafted",
+    "cargo_moved",
     "checkpoint_resumed",
+    "match_ready",
+    "match_resolved",
+    "matches_ready",
     "participant_resolved",
     "phase_entered",
+    "phase_left",
     "phase_resolved",
+    "phase_subject_resolved",
+    "phase_waiting",
     "round_settled",
+    "scenario_award_lapsed",
+    "scenario_awarded",
     "scenario_cancelled",
+    "scenario_collected",
     "scenario_dispatch_ready",
+    "scenario_ending",
     "scenario_fallen",
+    "scenario_goods_arrived",
+    "scenario_paused",
     "scenario_prepared",
     "scenario_returned",
     "scenario_revived",
+    "scenario_sealed",
     "scenario_settled",
+    "scenario_stalled",
     "scenario_started"
   ],
   "module": "ExtendedSQLScenarios",
   "number": 13,
   "operations": [
     "scenario_active",
+    "scenario_advance",
     "scenario_arrive",
+    "scenario_bracket",
+    "scenario_bracket_view",
     "scenario_can_extract",
+    "scenario_cancel",
     "scenario_cancel_debit",
     "scenario_checkpoint",
     "scenario_claim",
+    "scenario_claim_lot",
     "scenario_claim_status",
+    "scenario_collect",
     "scenario_confirm_debit",
+    "scenario_craft",
     "scenario_create",
+    "scenario_cursor",
+    "scenario_define",
     "scenario_depart",
     "scenario_dispatch",
+    "scenario_entitle",
     "scenario_evidence",
     "scenario_finish_trial",
     "scenario_fork",
+    "scenario_hand_over",
+    "scenario_inspect",
     "scenario_join",
     "scenario_lock_round",
     "scenario_lot",
     "scenario_lot_status",
+    "scenario_match",
     "scenario_member",
     "scenario_move_lot",
     "scenario_open_round",
+    "scenario_pair",
+    "scenario_pause",
     "scenario_prepare",
     "scenario_prepare_save",
+    "scenario_provider",
     "scenario_queue_claim",
     "scenario_read",
     "scenario_ready",
     "scenario_rebind",
+    "scenario_receive",
     "scenario_reconcile",
+    "scenario_recover",
+    "scenario_refund_sponsor",
     "scenario_requote",
+    "scenario_retry",
     "scenario_return",
+    "scenario_return_lot",
     "scenario_reveal",
     "scenario_round_status",
+    "scenario_rounds_view",
+    "scenario_run_view",
+    "scenario_runs_view",
+    "scenario_seal",
     "scenario_settle",
     "scenario_settle_round",
     "scenario_stake",
     "scenario_start",
     "scenario_summary",
-    "scenario_void_round"
+    "scenario_void_round",
+    "scenario_withdraw_entrant"
   ],
   "questions": [
     "scenario_active",
+    "scenario_bracket_view",
     "scenario_can_extract",
     "scenario_claim_status",
+    "scenario_inspect",
     "scenario_lot_status",
     "scenario_read",
     "scenario_round_status",
+    "scenario_rounds_view",
+    "scenario_run_view",
+    "scenario_runs_view",
     "scenario_summary"
   ],
   "runtime": true,
@@ -86,10 +5338,16 @@
     "key": "scenarios",
     "migration": "split_records_v2",
     "recovery": "reopen",
-    "schema": 2,
+    "schema": 3,
     "table": "rule_record",
     "visibility": "host",
     "writer": "ExtendedSQLScenarios"
   },
-  "version": 3
+  "version": 4,
+  "views": [
+    "scenario_bracket_view",
+    "scenario_rounds_view",
+    "scenario_run_view",
+    "scenario_runs_view"
+  ]
 }

@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "dynamic_define", "action": "blast", "revision": 0, "definition": {"targets": true, "inputs": {"near": {"type": "array"}}, "signals": {"echo": {}}, "listen_ms": 5000, "root": {"id": "shot", "type": "action", "event": "hit", "params": {"do": "rule_change", "key": "direct", "owner": "$target", "amount": 1}}, "modifiers": {"boom": {"ops": [{"op": "rule", "key": "splash", "event": "hit", "defer": true, "node": {"id": "area", "type": "each", "params": {"set": "$input:near", "once": "splash", "skip_direct": true}, "children": [{"id": "burn", "type": "action", "params": {"do": "rule_change", "key": "burn", "owner": "$target", "amount": 1}}]}}, {"op": "rule", "key": "again", "event": "echo", "node": {"id": "area", "type": "each", "params": {"set": "$input:near", "once": "splash", "skip_direct": true}, "children": [{"id": "burn", "type": "action", "params": {"do": "rule_change", "key": "burn", "owner": "$target", "amount": 1}}]}}]}}}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_set_source", "source": "g", "revision": 0, "grants": {"boom": 1}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_start", "action": "blast", "activation": "a", "immediate": true, "candidates": {"ann": 1, "bob": 2}, "with": {"near": ["ann", "bob", "cat"]}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_dispatch", "activation": "a", "event": 1, "seq": 4, "candidates": {"ann": 1, "bob": 2}}, "expect": "ok"},
+    {"plan": {"do": "dynamic_dispatch", "activation": "a", "event": 2, "seq": 5, "candidates": {"ann": 1, "bob": 2}}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 1, "owner": "cat"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 0, "owner": "ann"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 0, "owner": "bob"}, "expect": "true"},
+    {"at": 100, "plan": {"do": "dynamic_emit", "activation": "a", "event": "echo", "pulse": 1}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 1, "owner": "cat"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "burn", "is": 0, "owner": "ann"}, "expect": "true"}
+  ]
+}

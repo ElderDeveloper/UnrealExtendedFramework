@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "q", "quest_id": "q", "steps": [{"quest_step_id": "a", "event": "go"}, {"quest_step_id": "b", "event": "come", "needs": ["a"], "duration": 100}], "personal": true}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "quest_presence", "player": "alice", "present": false}, "expect": "ok"},
+    {"at": 500, "plan": {"do": "quest_set_step", "run": "q", "quest_step_id": "a", "status": "done"}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "quest_presence", "player": "alice", "present": true}, "expect": "ok"},
+    {"plan": {"do": "quest_view", "run": "q"}, "expect": "ok", "out": {"steps": {"b": {"due": 1100}}}}
+  ]
+}

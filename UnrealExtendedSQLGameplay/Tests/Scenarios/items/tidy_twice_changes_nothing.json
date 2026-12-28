@@ -1,0 +1,12 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "ore", "title": "Ore", "max_stack": 5}, {"do": "item_define", "item": "gem", "title": "Gem"}, {"do": "item_container_add", "container": "bag", "slots": 8, "columns": 4, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "a", "count": 3, "slot": 5}, {"do": "item_give", "item": "gem", "to": "bag", "stack": "g", "slot": 7}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "b", "count": 4, "slot": 2}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "l", "count": 1, "slot": 0}, {"do": "item_change", "stack": "l", "revision": 1, "locked": true}, {"do": "item_pin", "pin": "q", "stack": "b"}]}, "expect": "ok"},
+  {"out": {"merged": 1}, "plan": {"do": "item_tidy", "container": "bag", "sort": "title"}, "expect": "ok"},
+  {"out": {"slot": 1}, "plan": {"do": "item_inspect", "stack": "g"}, "expect": "ok"},
+  {"out": {"count": 5, "slot": 2}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"},
+  {"out": {"count": 2, "slot": 3}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok"},
+  {"out": {"slot": 0, "count": 1}, "plan": {"do": "item_inspect", "stack": "l"}, "expect": "ok"},
+  {"out": {"merged": 0, "moved": 0}, "plan": {"do": "item_tidy", "container": "bag", "sort": "title"}, "expect": "ok"},
+  {"out": {"count": 5, "slot": 2, "revision": 3}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"}
+ ]
+}

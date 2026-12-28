@@ -1,0 +1,10 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "barrel", "state": "ready", "verbs": {"tap": {"state": "ready", "hold": 10, "ttl": 1000, "reserve": [{"do": "interaction_set", "object": "@use.object", "values": {"taken": true}}], "refund": [{"do": "interaction_set", "object": "@use.object", "values": {"taken": false}}]}}, "types": {"taken": "boolean"}, "values": {"taken": false}, "public": ["taken"]}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "tap", "object": "barrel", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
+    {"plan": {"do": "interaction_outcome", "attempt": "a"}, "out": {"status": "open"}},
+    {"at": 10, "plan": {"do": "interaction_commit", "attempt": "a", "fence": 1, "verified": true}},
+    {"plan": {"do": "interaction_read", "object": "barrel"}, "expect": "ok"}
+  ]
+}

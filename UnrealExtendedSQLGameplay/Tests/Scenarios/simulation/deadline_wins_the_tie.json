@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": "simulation_scene", "scene": "dep", "roles": {"a": {"ann": true}}, "deadline": 10}, "expect": "ok"},
+    {"at": 10, "plan": {"do": "simulation_signal", "scene": "dep", "generation": 1, "role": "a", "member": "ann"}, "expect": "stale_wait"},
+    {"plan": {"do": "simulation_signal", "scene": "dep", "generation": 1, "cancel": true}, "expect": "stale_wait"},
+    {"at": 9, "plan": {"do": "simulation_signal", "scene": "dep", "generation": 1, "timeout": true}, "expect": "not_cast"},
+    {"at": 10, "plan": {"do": "simulation_signal", "scene": "dep", "generation": 1, "timeout": true, "actions": [{"do": "rule_change", "key": "late", "amount": 1}]}, "expect": "ok", "out": {"state": "timeout"}},
+    {"plan": {"do": "simulation_signal", "scene": "dep", "generation": 1, "timeout": true}, "expect": "stale_wait"},
+    {"at": 11, "plan": {"do": "simulation_scene", "scene": "dep", "roles": {"a": {"ann": true}}, "deadline": 50}, "expect": "invalid_scene"}
+  ]
+}

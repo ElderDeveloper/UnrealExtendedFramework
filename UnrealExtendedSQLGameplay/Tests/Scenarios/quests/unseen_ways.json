@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "peace", "event": "peace"}, {"quest_step_id": "war", "event": "war", "closes": ["peace"]}, {"quest_step_id": "betray_bo", "event": "plot", "needs": ["war"]}, {"quest_step_id": "secret", "event": "s", "hidden": true, "optional": true}], "needs_steps": 1, "share": true, "members": ["bo"]}, "expect": "ok"},
+    {"plan": {"do": "rule_emit", "event": "peace"}, "expect": "ok"},
+    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "done", "steps": {"betray_bo": {"status": "skipped"}}}},
+    {"plan": {"do": "quest_explain", "run": "r"}, "expect": "ok", "out": {"steps": {"betray_bo": {"status": "skipped", "reason": "ended"}, "secret": {"status": "skipped"}}}},
+    {"plan": {"do": "quest_explain", "run": "r"}, "expect": "ok", "as": "bo", "out": {"steps": {"peace": {"status": "done"}, "war": {"status": "skipped"}}}, "guest": true},
+    {"plan": {"do": "quest_journal", "locations": {"a": "b"}}, "expect": "private", "as": "bo", "guest": true}
+  ]
+}

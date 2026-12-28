@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "rule_fact", "key": "ship", "value": 1}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "crates", "duty": "load", "duration": 1000, "auto": true, "ready_when": {"ask": "rule_read", "key": "ship", "is": 1}, "actions": [{"do": "rule_change", "key": "loaded", "amount": 1}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"crates": {"reachable": true}}}, "expect": "ok"},
+    {"at": 500, "plan": {"do": "rule_fact", "key": "ship", "value": 0}, "expect": "ok"},
+    {"at": 1000, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "crates"}, "expect": "ok", "out": {"state": "completed"}},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "idle"}},
+    {"plan": {"do": "rule_read", "key": "loaded"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

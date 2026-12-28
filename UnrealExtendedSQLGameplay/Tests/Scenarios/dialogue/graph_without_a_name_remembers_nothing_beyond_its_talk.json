@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "options": ["g", "x1"]}, "g": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "listener"}, "x1": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "x"}, "x": {"type": "end"}}}, "expect": "missing_memory"},
+    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "options": ["g", "x1"]}, "g": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "listener"}, "x1": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true, "warnings": [{"node": "g", "field": "per", "reason": "missing_memory"}]}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "gift", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "options": ["g", "x1"]}, "g": {"type": "option", "button": "gift", "next": "t", "cap": 1, "per": "listener"}, "x1": {"type": "option", "button": "bye", "next": "x"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "gems", "amount": 1}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_check", "dialogue": "gift"}, "expect": "ok", "out": {"valid": true, "warnings": []}}
+  ]
+}

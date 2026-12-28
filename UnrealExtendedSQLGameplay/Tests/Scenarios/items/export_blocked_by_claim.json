@@ -1,0 +1,11 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "part"}, {"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "part", "to": "bag", "stack": "p"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 3}]}, "expect": "ok"},
+  {"plan": {"do": "item_export_check", "from": "bag"}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_start", "attempt": "a", "stack": "p", "deadline": 9, "fee": {"from": "bag", "item": "ore"}}, "expect": "ok"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "disconnect": true}, "expect": "ok"},
+  {"plan": {"do": "item_export_check", "from": "bag"}, "expect": "outstanding_claim"},
+  {"plan": {"do": "item_attempt_end", "attempt": "a", "refund": true}, "expect": "ok"},
+  {"plan": {"do": "item_export_check", "from": "bag"}, "expect": "ok"}
+ ]
+}

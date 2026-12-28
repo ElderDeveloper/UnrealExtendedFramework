@@ -1,0 +1,14 @@
+{"steps":[
+  {"plan":{"do":[{"do":"director_start","source":"fair","actions":{"any":[{"do":"rule_change","key":"gold","amount":-5}]}}]},"expect":"ok"},
+  {"at":1,"plan":{"do":"director_trigger","source":"fair","occurrence":"a"},"expect":"ok"},
+  {"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0,"stuck":1}},
+  {"plan":{"do":"director_warnings"},"expect":"ok","out":{"count":1,"warnings":{"fair/fire_1":{"tries":1,"reason":"insufficient","retry_at":2001,"runs":true}}}},
+  {"at":2,"plan":{"do":"director_resolve","source":"fair","fire":"fire_1"},"expect":"ok","out":{"value":false,"reason":"insufficient"}},
+  {"at":3,"plan":{"do":[{"do":"rule_change","key":"gold","amount":5}]},"expect":"ok"},
+  {"plan":{"do":"director_resolve","source":"fair","fire":"fire_1"},"expect":"ok","out":{"value":true}},
+  {"ask":{"ask":"rule_read","key":"gold","is":0},"expect":"true"},
+  {"at":4,"plan":{"do":"director_trigger","source":"fair","occurrence":"b"},"expect":"ok"},
+  {"plan":{"do":"director_resolve","source":"fair","fire":"fire_2","forfeit":true},"expect":"ok","out":{"value":true}},
+  {"plan":{"do":"director_warnings"},"expect":"ok","out":{"count":0}},
+  {"plan":{"do":"director_resolve","source":"fair","fire":"fire_2"},"expect":"not_due"}
+]}

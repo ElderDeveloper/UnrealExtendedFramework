@@ -1,0 +1,8 @@
+{"steps":[
+  {"plan":{"do":[{"do":"attribute_add","owner":"m","attributes":{"mana":{"kind":"pool","whole":true,"amount":10}}},{"do":"attribute_hold","owner":"m","hold":"cast","attribute":"mana","amount":8,"until":100,"protected":true}]},"expect":"ok"},
+  {"at":50,"plan":{"do":"attribute_sync","owner":"m","generation":1,"owner_revision":2,"set":"mage","schema":1,"fold":2,"from":0,"version":1,"missing":true},"expect":"ok"},
+  {"at":100,"plan":{"do":"attribute_advance"},"expect":"ok"},
+  {"at":200,"plan":{"do":"attribute_sync","owner":"m","generation":1,"owner_revision":4,"set":"mage","schema":1,"fold":2,"from":0,"version":1,"attributes":{"mana":{"kind":"pool","whole":true,"amount":10}}},"expect":"ok"},
+  {"plan":{"do":"attribute_spend","owner":"m","attribute":"mana","amount":5},"expect":"ok"},
+  {"plan":{"do":"attribute_change","owner":"m","attribute":"mana","amount":-10},"expect":"ok","out":{"amount":0}}
+]}

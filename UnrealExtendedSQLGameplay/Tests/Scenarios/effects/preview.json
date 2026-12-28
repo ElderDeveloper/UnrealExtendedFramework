@@ -1,0 +1,16 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":50,"maximum":60},"speed":{"amount":10},"armor":{"amount":5}}},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"heal","on_tick":[{"attribute":"hp","amount":{"given":"power"}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"rnd","on_tick":[{"attribute":"hp","amount":{"random":[1,3]}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"buff","seconds":4,"stacking":{"max":1},"while_active":[{"attribute":"speed","op":"multiply","amount":1.5}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"heal","inputs":{"power":30}},"attributes":["hp"]},"expect":"ok","out":{"value":true,"values":{"hp":60}}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":50}},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"heal"},"attributes":["hp"]},"expect":"ok","out":{"value":false,"status":"missing_number"}},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"rnd","seed":4},"attributes":["hp"]},"expect":"ok","out":{"value":true}},
+  {"at":0,"plan":{"do":"effect_preview","plan":{"do":"effect_apply","owner":"a","effect":"buff"},"attributes":["speed"]},"expect":"ok","out":{"values":{"speed":15}}},
+  {"at":0,"plan":{"do":"effect_try","plan":{"do":"effect_apply","owner":"a","effect":"rnd","seed":4},"attributes":["hp"]},"expect":"ok","out":{"value":true}},
+  {"at":0,"plan":{"do":"effect_try","plan":{"do":"effect_apply","owner":"a","effect":"buff"},"horizon_ms":4000,"attributes":["speed"]},"expect":"ok","out":{"values":{"speed":10}}},
+  {"at":0,"plan":{"do":"effect_try","plan":{"do":"effect_apply","owner":"a","effect":"buff"},"horizon_ms":3999,"attributes":["speed"]},"expect":"ok","out":{"values":{"speed":15}}},
+  {"at":0,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}},
+  {"at":0,"plan":{"do":"effect_try","plan":{"do":"effect_apply","owner":"a","effect":"buff"},"horizon_ms":60001},"expect":"invalid_simulation"}
+]}

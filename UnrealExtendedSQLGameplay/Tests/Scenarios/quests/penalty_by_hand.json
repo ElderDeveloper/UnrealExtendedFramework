@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_change", "key": "gold", "amount": 5}, "expect": "ok"},
+    {"plan": {"do": "quest_start", "run": "r1", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "can_give_up": true, "repeats": "always", "on_fail": [{"do": "rule_change", "key": "gold", "amount": -3}], "penalty": "by_hand"}, "expect": "ok"},
+    {"plan": {"do": "quest_give_up", "run": "r1"}, "expect": "ok", "guest": true},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 5}},
+    {"plan": {"do": "quest_start", "run": "r2", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "unpaid_failure"},
+    {"plan": {"do": "quest_settle_failure", "run": "r1"}, "expect": "quest_private", "as": "bo", "guest": true},
+    {"plan": {"do": "quest_settle_failure", "run": "r1"}, "expect": "ok", "guest": true, "no_peek": true},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 2}},
+    {"plan": {"do": "quest_start", "run": "r2", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always", "on_fail": [{"do": "rule_change", "key": "gold", "amount": -9}]}, "expect": "ok"},
+    {"plan": {"do": "quest_fail", "run": "r2"}, "expect": "ok"},
+    {"plan": {"do": "quest_settle"}, "expect": "ok", "no_peek": true},
+    {"plan": {"do": "quest_repair", "run": "r2", "forgive": true}, "expect": "host_only", "guest": true},
+    {"plan": {"do": "quest_repair", "run": "r2", "forgive": true}, "expect": "ok", "out": {"failure_pending": false}},
+    {"plan": {"do": "quest_start", "run": "r3", "quest_id": "job", "steps": [{"quest_step_id": "x", "event": "go"}], "repeats": "always"}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "gold", "owner": "alice"}, "expect": "ok", "out": {"value": 2}}
+  ]
+}

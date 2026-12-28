@@ -1,0 +1,12 @@
+{
+  "about": "Two different facts are wanted. One fact under two names is not enough.",
+  "steps": [
+    {"at": 0, "plan": {"do": "rule_trigger", "trigger": "variety", "event": "fact_changed", "revision": 0, "actions": [{"do": "rule_emit", "event": "variety_done"}], "holder": "scope", "distinct": "key", "count": 2, "filter": {"owner": "ada"}}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "rule_change", "key": "trust", "amount": 1, "owner": "ada"}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"at": 2, "plan": {"do": "rule_rename", "kind": "fact", "from": "trust", "to": "friendship"}, "expect": "ok"},
+    {"at": 3, "plan": {"do": "rule_change", "key": "friendship", "amount": 1, "owner": "ada"}, "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_count", "event": "variety_done", "is": 0}, "expect": "true"}
+  ]
+}

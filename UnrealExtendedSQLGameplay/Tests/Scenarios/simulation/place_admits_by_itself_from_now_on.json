@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "dock", "capacity": 1, "admission": "host"}, {"do": "simulation_ticket", "ticket": "t1", "holder": "ann", "costs": {"dock": 1}, "wait": 600000, "ttl": 5000}]}, "expect": "ok"},
+    {"at": 100000, "plan": {"do": "simulation_resource", "resource": "dock", "admission": "auto"}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "t1"}, "expect": "ok", "out": {"state": "reserved", "until": 105000}}
+  ]
+}

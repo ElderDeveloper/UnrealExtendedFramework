@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "role": "guard"}, {"do": "simulation_register", "agent": "bob", "role": "guard"}, {"do": "rule_fact", "key": "awake", "value": 1, "owner": "bob"}, {"do": "simulation_define", "kind": "scene", "id": "chase", "spec": {"program": [{"step": "act", "actions": [{"do": "rule_change", "key": "caught", "amount": 1, "owner": "@guard"}, {"do": "rule_change", "key": "fled", "amount": 1, "owner": "@thief"}]}, {"step": "wait", "for": 5}]}}, {"do": "simulation_define", "kind": "happening", "id": "theft", "spec": {"event": "robbed", "scenes": {"chase": {}}, "cast": {"thief": {"person": "@event.actor"}, "guard": {"role": "guard", "when": {"ask": "rule_read", "owner": "@person", "key": "awake", "is": 1}}}}}, {"do": "simulation_happening", "happening": "theft"}]}, "expect": "ok"},
+    {"as": "kim", "at": 1, "plan": {"do": "rule_emit", "event": "robbed"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"counts": {"scene": 1}}},
+    {"plan": {"do": "rule_read", "owner": "bob", "key": "caught"}, "expect": "ok", "out": {"value": 1}},
+    {"plan": {"do": "rule_read", "owner": "ann", "key": "caught"}, "expect": "ok", "out": {"value": 0}},
+    {"plan": {"do": "rule_read", "owner": "kim", "key": "fled"}, "expect": "ok", "out": {"value": 1}}
+  ]
+}

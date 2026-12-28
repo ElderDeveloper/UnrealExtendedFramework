@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":100},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":10,"on_buy":[{"do":"rule_change","key":"gold","amount":3}]},"b":{"from":["a"],"price":10,"on_buy":[{"do":"rule_change","key":"space","amount":-1}]}}}]},"expect":"ok"},
+  {"plan":{"do":"progression_quote","track":"t","node":"a","simulate":true},"expect":"ok","out":{"balance_after":93}},
+  {"plan":{"do":"progression_quote","track":"t","node":"b","simulate":true},"expect":"ok","out":{"blocked":"insufficient","blocked_step":2}},
+  {"ask":{"ask":"rule_read","key":"gold","is":100},"expect":"true"},
+  {"ask":{"ask":"progression_rank","track":"t","node":"a","basis":"owned","is":0},"expect":"true"}
+]}

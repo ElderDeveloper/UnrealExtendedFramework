@@ -1,0 +1,19 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "road", "phases": {"road": {"branches": {"t": 1}, "visits": 12, "edges": [{"id": "left", "to": "road", "when": {"chance": 0.5, "slot": "way"}, "actions": [{"do": "rule_change", "key": "left", "amount": 1, "owner": "world"}]}, {"id": "right", "to": "road", "priority": 1, "when": {"not": {"chance": 0.5, "slot": "way"}}, "actions": [{"do": "rule_change", "key": "right", "amount": 1, "owner": "world"}]}, {"id": "end", "priority": 2, "end": "success"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road", "branch": "t", "cause": 1, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_2", "branch": "t", "cause": 2, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_3", "branch": "t", "cause": 3, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_4", "branch": "t", "cause": 4, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_5", "branch": "t", "cause": 5, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_6", "branch": "t", "cause": 6, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_7", "branch": "t", "cause": 7, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_8", "branch": "t", "cause": 8, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_9", "branch": "t", "cause": 9, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_10", "branch": "t", "cause": 10, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "road_11", "branch": "t", "cause": 11, "success": true, "attempt": 1}, "expect": "ok", "out": {"state": "success"}, "no_peek": true},
+    {"as": "host", "plan": {"do": "scenario_inspect", "run": "run"}, "expect": "ok", "out": {"phase": "road_12"}},
+    {"as": "host", "plan": {"do": "rule_evaluate", "when": {"any": [{"ask": "rule_read", "key": "left", "owner": "world", "at_least": 11}, {"ask": "rule_read", "key": "right", "owner": "world", "at_least": 11}]}}, "expect": "ok", "out": {"answer": "false"}}
+  ]
+}

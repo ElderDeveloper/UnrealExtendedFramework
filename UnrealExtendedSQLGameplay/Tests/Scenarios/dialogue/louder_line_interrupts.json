@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "listener": "bo", "text": "small_talk", "priority": 1, "channel": "npc"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "listener": "bo", "text": "weather", "priority": 9, "channel": "sky"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "listener": "bo", "text": "fire", "priority": 9, "channel": "npc", "interrupts": true}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o1", "listener": "bo"}, "expect": "unknown_line"},
+    {"as": "bo", "plan": {"do": "dialogue_lines"}, "expect": "ok", "out": {"lines": {"o2": {"channel": "sky"}, "o3": {"text": "fire", "priority": 9}}}},
+    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "o3", "listener": "bo"}, "expect": "ok"},
+    {"plan": {"do": "rule_count", "event": "dialogue_line_dropped", "filter": {"actor": "bo", "occurrence": "o1", "reason": "interrupted"}}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

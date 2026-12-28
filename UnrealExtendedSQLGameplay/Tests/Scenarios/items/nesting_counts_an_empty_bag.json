@@ -1,0 +1,8 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "sack"}, {"do": "item_container_add", "container": "c0", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "c0", "stack": "s1"}, {"do": "item_container_add", "container": "c1", "parent": "s1"}, {"do": "item_give", "item": "sack", "to": "c1", "stack": "s2"}, {"do": "item_container_add", "container": "c2", "parent": "s2"}, {"do": "item_give", "item": "sack", "to": "c2", "stack": "s3"}, {"do": "item_container_add", "container": "c3", "parent": "s3"}, {"do": "item_give", "item": "sack", "to": "c3", "stack": "s4"}, {"do": "item_container_add", "container": "c4", "parent": "s4"}, {"do": "item_give", "item": "sack", "to": "c4", "stack": "s5"}, {"do": "item_container_add", "container": "c5", "parent": "s5"}, {"do": "item_give", "item": "sack", "to": "c5", "stack": "s6"}, {"do": "item_container_add", "container": "c6", "parent": "s6"}, {"do": "item_give", "item": "sack", "to": "c6", "stack": "s7"}, {"do": "item_container_add", "container": "c7", "parent": "s7"}, {"do": "item_give", "item": "sack", "to": "c7", "stack": "s8"}, {"do": "item_container_add", "container": "c8", "parent": "s8"}, {"do": "item_container_add", "container": "box", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "box", "stack": "e"}, {"do": "item_container_add", "container": "empty", "parent": "e"}]}, "expect": "ok"},
+  {"plan": {"do": "item_move", "stack": "e", "from": "box", "to": "c8"}, "expect": "invalid_tree"},
+  {"plan": {"do": "item_move", "stack": "e", "from": "box", "to": "c7"}, "expect": "ok"},
+  {"plan": {"do": "item_container_remove", "container": "empty"}, "expect": "ok"}
+ ]
+}

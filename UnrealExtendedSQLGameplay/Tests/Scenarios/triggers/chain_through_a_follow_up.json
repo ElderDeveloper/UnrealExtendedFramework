@@ -1,0 +1,29 @@
+{
+  "about": "Rage lasts while the health is low. It heals, so it ends, and its end costs the same health and starts it again. Eight such rounds from one cause, then it stops.",
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "attribute_add", "owner": "a", "attributes": {"hp": {"kind": "pool", "amount": 40, "maximum": 100}, "speed": {"amount": 0}}}, {"do": "rule_trigger", "trigger": "heals", "event": "effect_applied", "revision": 0, "actions": [{"do": "attribute_change", "owner": "a", "attribute": "hp", "amount": 50}, {"do": "rule_change", "key": "rounds", "amount": 1, "owner": "box"}], "holder": "scope", "repeat": "always"}, {"do": "rule_trigger", "trigger": "begins", "event": "effect_ended", "revision": 0, "actions": [{"do": "attribute_change", "owner": "a", "attribute": "hp", "amount": -50}, {"do": "effect_apply", "owner": "a", "effect": "rage", "lifetime": "endless", "while_active": [{"attribute": "speed", "amount": 1}], "needs": {"to_last": {"attribute": "hp", "read": "share", "at_most": 0.5}}}], "holder": "scope", "repeat": "always"}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "effect_apply", "owner": "a", "effect": "rage", "lifetime": "endless", "while_active": [{"attribute": "speed", "amount": 1}], "needs": {"to_last": {"attribute": "hp", "read": "share", "at_most": 0.5}}}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok", "events": []},
+    {"ask": {"ask": "rule_read", "owner": "box", "key": "rounds", "is": 4}, "expect": "true"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "base", "duty": "dig", "duration": 10}, {"do": "simulation_offer", "job": "walls", "duty": "build", "duration": 10, "requires": ["base"]}, {"do": "simulation_assign_job", "agent": "ann", "offers": {"base": {"reachable": true}}}, {"do": "rule_trigger", "trigger": "stop", "event": "rain", "revision": 0, "holder": "scope", "actions": [{"do": "simulation_work", "job": "base", "action": "cancel"}]}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_rename", "kind": "job", "from": "base", "to": "cellar"}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"job": "cellar"}},
+    {"plan": {"do": "simulation_read", "job": "walls"}, "expect": "ok", "out": {"requires": ["cellar"]}},
+    {"at": 2, "plan": {"do": "rule_emit", "event": "rain"}, "expect": "ok"},
+    {"plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "job": "cellar"}, "expect": "ok", "out": {"state": "cancelled"}},
+    {"plan": {"do": "simulation_read", "job": "walls"}, "expect": "ok", "out": {"state": "cancelled"}}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "one"}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "second", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "third", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "first", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "dialogue": "second", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": [{"do": "attribute_add", "owner": "alice", "attributes": {"hp": {"kind": "pool", "amount": 1000, "maximum": 1000}}}, {"do": "effect_define", "effect": "burn", "seconds": 60, "period_ms": 10, "on_tick": [{"attribute": "hp", "amount": -1}]}, {"do": "effect_define", "effect": "drink", "seconds": 1, "period": 1, "at_once": true, "on_tick": [{"attribute": "hp", "amount": 5}]}, {"do": "effect_apply", "owner": "alice", "effect": "burn"}]}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "first"}, "expect": "ok", "out": {"phase": "suspended"}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "third", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "effect_apply", "owner": "alice", "effect": "drink"}], "next": "l"}, "l": {"type": "line", "text": "better", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "two"}, "expect": "ok", "out": {"more": true}, "at": 1000},
+    {"as": "alarm", "plan": {"do": "rule_open", "session": "two"}, "expect": "ok", "out": {"more": false, "status": "open"}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "suspended"}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0, "more": true}},
+    {"as": "alarm", "plan": {"do": "effect_advance", "limit": 64}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "effect_advance", "limit": 64}, "expect": "ok"},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 1}},
+    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting", "text": "better"}},
+    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0, "more": false}}
+  ]
+}

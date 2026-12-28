@@ -1,0 +1,8 @@
+{"steps":[
+  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
+  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":50,"maximum":50},"power":{"amount":7}}},{"do":"attribute_add","owner":"m","attributes":{"power":{"amount":3}}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"kid","seconds":5,"while_active":[{"attribute":"speed","amount":{"attribute":"power","of":"mentor","times":1,"plus":0}},{"attribute":"speed","amount":{"level":100}},{"attribute":"speed","amount":{"given":"k","times":1000}}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_define","effect":"par","starts":[{"on":"applied","effect":"kid","whom":"target","from":"teacher","level":{"level":2},"inputs":{"k":{"attribute":"power","of":"origin"}},"others":{"mentor":"teacher"},"required":true}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"par","origin":"b","others":{"teacher":"m"},"level":3},"expect":"ok"},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":7603}}
+]}

@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_start", "session": "t0", "membership": "m0", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["v1", "v2", "v3"], "picks": "sequence", "memory": "hello", "per": "listener", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "v1"}},
+    {"plan": {"do": "dialogue_continue", "session": "t0", "membership": "m0", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t1", "membership": "m1", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["v1", "v2", "v3"], "picks": "sequence", "memory": "hello", "per": "listener", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "v2"}},
+    {"plan": {"do": "dialogue_continue", "session": "t1", "membership": "m1", "step": 2, "offer": 1}, "expect": "ok"},
+    {"plan": {"do": "dialogue_start", "session": "t2", "membership": "m2", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["v1", "v2", "v3"], "picks": "sequence", "memory": "hello", "per": "listener", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "v3"}},
+    {"plan": {"do": "dialogue_continue", "session": "t2", "membership": "m2", "step": 2, "offer": 1}, "expect": "ok"},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t9", "membership": "q", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "variants": ["v1", "v2", "v3"], "picks": "sequence", "memory": "hello", "per": "listener", "next": "e"}, "e": {"type": "end"}}}, "expect": "ok", "out": {"text": "v1"}}
+  ]
+}

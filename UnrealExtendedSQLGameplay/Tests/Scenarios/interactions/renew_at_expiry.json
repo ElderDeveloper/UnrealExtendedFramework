@@ -1,0 +1,32 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "desk", "state": "ready", "verbs": {"use": {"state": "ready", "ttl": 10, "max_ttl": 25, "hold": 5, "grace": 6, "refund": [{"do": "rule_change", "key": "back", "amount": 1}]}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "use", "object": "desk", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok", "out": {"expiry": 10, "ready": 5}},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 1, "ttl": 10, "verified": true}, "expect": "stale_renewal"},
+    {"at": 3, "plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 2, "ttl": 10, "verified": true}, "expect": "stale_renewal"},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 1, "ttl": 10, "verified": true}, "expect": "ok", "out": {"expiry": 13, "sequence": 1}},
+    {"at": 4, "plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 1, "ttl": 10, "verified": true}, "expect": "stale_renewal"},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 2, "sequence": 2, "ttl": 10, "verified": true}, "expect": "stale_claim"},
+    {"as": "bob", "plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 2, "ttl": 10, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 2, "ttl": 22, "verified": true}, "expect": "stale_renewal"},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 2, "ttl": 21, "verified": true}, "expect": "ok", "out": {"expiry": 25}},
+    {"at": 24, "plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 3, "ttl": 5, "verified": true}, "expect": "stale_renewal"},
+    {"plan": {"do": "interaction_disconnect", "attempt": "a", "fence": 1}, "expect": "ok", "out": {"status": "paused", "resume_by": 25}},
+    {"plan": {"do": "interaction_renew", "attempt": "a", "fence": 1, "sequence": 3, "ttl": 1, "verified": true}, "expect": "stale_claim"},
+    {"at": 25, "plan": {"do": "interaction_resume", "attempt": "a", "fence": 1, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": "interaction_cancel", "attempt": "a", "fence": 1}, "expect": "stale_claim"},
+    {"as": "host", "plan": {"do": "interaction_expire", "attempt": "a", "fence": 1}, "expect": "ok"},
+    {"plan": {"do": "rule_read", "key": "back"}, "expect": "ok", "out": {"value": 1}},
+    {"at": 30, "plan": {"do": "interaction_begin", "attempt": "b", "verb": "use", "object": "desk", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok", "out": {"fence": 2, "expiry": 40}},
+    {"at": 39, "plan": {"do": "interaction_renew", "attempt": "b", "fence": 2, "sequence": 1, "ttl": 1, "verified": true}, "expect": "stale_renewal"},
+    {"plan": {"do": [{"do": "interaction_renew", "attempt": "b", "fence": 2, "sequence": 1, "ttl": 10, "verified": true}, {"do": "interaction_commit", "attempt": "b", "fence": 2, "verified": true}]}, "expect": "ok", "out": {"status": "committed"}},
+    {"at": 40, "plan": {"do": "interaction_begin", "attempt": "c", "verb": "use", "object": "desk", "generation": 1, "revision": 2, "binding": 1, "verified": true}, "expect": "ok", "out": {"fence": 3, "expiry": 50}},
+    {"at": 50, "plan": {"do": "interaction_renew", "attempt": "c", "fence": 3, "sequence": 1, "ttl": 10, "verified": true}, "expect": "stale_claim"},
+    {"plan": {"do": [{"do": "interaction_expire", "attempt": "c", "fence": 3}, {"do": "interaction_begin", "attempt": "d", "verb": "use", "object": "desk", "generation": 1, "revision": 2, "binding": 1, "verified": true}]}, "expect": "ok", "out": {"fence": 4}},
+    {"at": 55, "plan": {"do": "interaction_disconnect", "attempt": "d", "fence": 4}, "expect": "ok", "out": {"status": "paused"}},
+    {"plan": {"do": "interaction_resume", "attempt": "d", "fence": 4, "verified": true}, "expect": "ok", "out": {"fence": 5, "ready": 55}},
+    {"plan": {"do": "interaction_commit", "attempt": "d", "fence": 5, "verified": true}, "expect": "ok", "out": {"status": "committed"}},
+    {"plan": {"do": "rule_read", "key": "back"}, "expect": "ok", "out": {"value": 2}}
+  ]
+}

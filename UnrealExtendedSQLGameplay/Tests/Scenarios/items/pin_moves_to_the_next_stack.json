@@ -1,0 +1,9 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "potion", "max_stack": 2, "identity": {"version": 1, "pin": []}}, {"do": "item_define", "item": "bomb"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "potion", "to": "bag", "stack": "p", "count": 1}, {"do": "item_give", "item": "potion", "to": "bag", "stack": "q", "count": 2, "quality": 1}, {"do": "item_give", "item": "bomb", "to": "bag", "stack": "b"}, {"do": "item_pin", "pin": "one", "stack": "p"}, {"do": "item_pin", "pin": "two", "stack": "b"}]}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "stack": "p"}, "expect": "ok"},
+  {"out": {"value": true, "stack": "q"}, "plan": {"do": "item_pin_read", "pin": "one"}, "expect": "ok"},
+  {"plan": {"do": "item_take", "from": "bag", "stack": "b"}, "expect": "ok"},
+  {"out": {"value": false}, "plan": {"do": "item_pin_read", "pin": "two"}, "expect": "ok"}
+ ]
+}

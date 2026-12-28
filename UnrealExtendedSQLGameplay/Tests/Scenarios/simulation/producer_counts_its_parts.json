@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_production", "resource": "mill", "action": "open", "unit": "flour"}, {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 1, "amount": 2}, {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 2, "amount": 2}, {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 3, "amount": 2}]}, "expect": "ok"},
+    {"at": 1, "plan": {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 3, "amount": 2}, "expect": "ok", "out": {"repeated": true, "pending": 6}},
+    {"plan": {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 5, "amount": 2}, "expect": "producer_gap"},
+    {"plan": {"do": "simulation_production", "resource": "mill", "action": "append", "producer": "stone", "number": 4, "amount": 2}, "expect": "ok", "out": {"pending": 8}}
+  ]
+}

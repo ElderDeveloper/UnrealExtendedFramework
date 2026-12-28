@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "a", "capacity": 1}, {"do": "simulation_resource", "resource": "b", "capacity": 3}, {"do": "simulation_ticket", "ticket": "first", "holder": "ann", "costs": {"a": 1}, "wait": 600000, "ttl": 600000}, {"do": "simulation_ticket", "ticket": "t1", "holder": "bob", "costs": {"a": 1}, "wait": 600000, "ttl": 5000, "fallback": [{"do": "rule_emit", "event": "turned_away"}]}]}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"at": 100000, "plan": {"do": "simulation_resource", "resource": "a", "capacity": 0, "redirect": "b"}, "expect": "ok"},
+    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
+    {"plan": {"do": "simulation_read", "ticket": "t1"}, "expect": "ok", "out": {"state": "reserved", "until": 105000}},
+    {"plan": {"do": "simulation_read", "ticket": "first"}, "expect": "ok", "out": {"state": "reserved", "until": 700000}}
+  ]
+}

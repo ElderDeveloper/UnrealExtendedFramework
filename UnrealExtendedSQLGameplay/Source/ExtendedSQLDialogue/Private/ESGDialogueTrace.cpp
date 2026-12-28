@@ -26,6 +26,7 @@ bool FESGDialogueTrace::Replay(const FJsonObject& Initial, const FString& Scope,
 		Request.Now=Last=Input.ClockMs;
 		Request.Request=TEXT("trace_")+LexToString(Frames.Num());
 		Request.Input=Input.Plan;
+		if (Input.bGuest) Request.Resolve=[Plan](const FJsonObject&,const FJsonObject&){ return Plan; };
 		// Evaluate promotes successful steps to our private draft. No session is opened,
 		// no service is dispatched and the caller's snapshot remains unchanged.
 		const auto Answer=ESG::Evaluate(Request,*Plan,Draft);
@@ -88,6 +89,14 @@ bool FESGDialogueTraceTest::RunTest(const FString&)
 	TestTrue(TEXT("Identical history"),B.Replay(*Source,TEXT("trip"),Inputs,true) && A.FirstDifference(B)==INDEX_NONE);
 	TestTrue(TEXT("Disconnected stops at provider"),!B.Replay(*Source,TEXT("trip"),Inputs,false) &&
 		B.Stopped==TEXT("engine_unavailable") && A.FirstDifference(B)==3 && B.Frames.Num()==3);
+	// The same answer from a client, and one that a client may never give.
+	auto Guests=Inputs;
+	Guests[3].bGuest=true;
+	Guests[3].Plan.ReplaceInline(TEXT("\"edge\""),TEXT("\"service_revision\":0,\"edge\""));
+	Guests[1].bGuest=true;
+	Guests.Add({TEXT("bo"),15,TEXT(R"({"do":"dialogue_end","session":"gate"})"),false,true});
+	TestTrue(TEXT("Guest answers inside its limits"),B.Replay(*Source,TEXT("trip"),Guests,true) && B.Frames[3].bAccepted &&
+		B.Frames[5].Reason==TEXT("host_only"));
 	Inputs[3].Plan.ReplaceInline(TEXT("\"pass\""),TEXT("\"unknown\""));
 	TestTrue(TEXT("First route drift"),B.Replay(*Source,TEXT("trip"),Inputs,true) && !B.Frames[3].bAccepted && A.FirstDifference(B)==3);
 	TestTrue(TEXT("Caller snapshot stays untouched"),Source->Values.IsEmpty());

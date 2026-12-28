@@ -1,0 +1,7 @@
+{"steps":[
+  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"min":1,"max":1,"by_level":{"2":{"max":8},"3":{"min":5}}}]},"expect":"ok"},
+  {"plan":{"do":"loot_check","table":"chest"},"expect":"ok","out":{"value":true}},
+  {"plan":{"do":"loot_check","table":"chest","exact_tier":true},"expect":"ok","out":{"value":false,"count":1}},
+  {"plan":{"do":"loot_roll","roll":"a","table":"chest","level":3,"seed":42},"expect":"ok","out":{"options":[{"entry":"gem"}]}},
+  {"plan":{"do":"loot_define","table":"tiers","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"chance":1,"min":1,"max":1,"by_level":{"2":{"max":8},"3":{"min":5}}}],"exact_tier":true},"expect":"invalid_level"}
+]}

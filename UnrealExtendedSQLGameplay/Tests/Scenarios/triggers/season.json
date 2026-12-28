@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {"plan": {"do": "rule_register_event", "type": "delivery", "version": 1, "producer": "rules", "unit": "crate", "subject_kind": "depot", "credit": "actor", "fields": {"depot": "id", "season": "integer", "slip": "id"}}, "expect": "ok"},
+    {"plan": {"do": "rule_trigger", "trigger": "depot_access", "event": "rule_noted", "revision": 0, "filter": {"type": "delivery"}, "per": ["payload.depot", "payload.season"], "distinct": "payload.slip", "count": 3, "actions": [{"do": "rule_change", "key": "access", "amount": 1}, {"do": "rule_word", "key": "last_depot", "value": "@event.payload.depot"}, {"do": "rule_change", "owner": "@event.subject", "key": "season", "amount": "@event.payload.season"}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o1", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s1"}}, "expect": "ok"},
+    {"as": "ada", "at": 2, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o2", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s2"}}, "expect": "ok"},
+    {"as": "ada", "at": 3, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o3", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s2"}}, "expect": "ok"},
+    {"as": "ada", "at": 4, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o4", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "south", "payload": {"depot": "south", "season": 2, "slip": "s3"}}, "expect": "ok"},
+    {"as": "alarm", "at": 4, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "access", "is": 0, "owner": "ada"}, "expect": "true"},
+    {"at": 4, "plan": {"do": "rule_trigger_read", "trigger": "depot_access", "holder": "ada", "group": ["north", 2]}, "expect": "ok", "out": {"value": 0, "count": 2, "need": 3}},
+    {"as": "ada", "at": 5, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o5", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s9"}}, "expect": "ok"},
+    {"as": "ada", "at": 6, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o6", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s10"}}, "expect": "ok"},
+    {"as": "ada", "at": 7, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o7", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s11"}}, "expect": "ok"},
+    {"as": "ada", "at": 8, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "o8", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 2, "slip": "s12"}}, "expect": "ok"},
+    {"as": "alarm", "at": 8, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "access", "is": 1, "owner": "ada"}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "key": "season", "is": 2, "owner": "north"}, "expect": "true"},
+    {"at": 8, "plan": {"do": "rule_trigger_read", "trigger": "depot_access", "holder": "ada", "group": ["north", 2]}, "expect": "ok", "out": {"value": 1}},
+    {"as": "ada", "at": 9, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "p1", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 3, "slip": "t1"}}, "expect": "ok"},
+    {"as": "ada", "at": 9, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "p2", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 3, "slip": "t2"}}, "expect": "ok"},
+    {"as": "ada", "at": 9, "plan": {"do": "rule_note", "type": "delivery", "version": 1, "occurrence": "p3", "ordinal": 0, "quantity": 1, "delta": 1, "subject": "north", "payload": {"depot": "north", "season": 3, "slip": "t3"}}, "expect": "ok"},
+    {"as": "alarm", "at": 9, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "key": "access", "is": 2, "owner": "ada"}, "expect": "true"}
+  ]
+}

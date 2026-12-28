@@ -48,7 +48,7 @@ bool FESGMixedCapacity::RunTest(const FString&)
 	const auto Preview=Attempt(Lo,true);
 	const auto Failed=Attempt(Hi,false);
 	TestTrue(TEXT("exact boundary refusal ") + Failed.Reason, !Failed.bAccepted && Failed.Events.IsEmpty() &&
-		(Failed.Reason==TEXT("action_budget") || Failed.Reason==TEXT("invalid_event") || Failed.Reason==TEXT("plan_too_large")));
+		(Failed.Reason==TEXT("action_budget") || Failed.Reason==TEXT("event_budget") || Failed.Reason==TEXT("plan_too_large")));
 	if (!F.Reopen()) return false;
 	auto Read=[&](const TCHAR* Key,const TCHAR* Plan,const TCHAR* Field){ return Int(*Parse(F.Send(Key,Plan).Output),Field,-1); };
 	TestEqual(TEXT("balance unchanged"),Read(TEXT("check"),TEXT(R"({"do":"rule_read","key":"credit"})"),TEXT("value")),int64(1));

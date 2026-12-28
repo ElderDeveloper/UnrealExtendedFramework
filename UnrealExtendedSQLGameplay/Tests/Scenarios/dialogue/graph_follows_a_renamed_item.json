@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "smith", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_emit", "event": "ordered", "item": "bar"}], "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok"},
+    {"as": "host", "plan": {"do": "rule_rename", "kind": "item", "from": "bar", "to": "ingot"}, "expect": "ok", "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "smith", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_emit", "event": "ordered", "item": "ingot"}], "next": "x"}, "x": {"type": "end", "outcome": "fine"}}}, "expect": "ok", "out": {"changed": false, "version": 1}},
+    {"plan": {"do": "dialogue_start", "session": "s", "dialogue": "smith", "membership": "a"}, "expect": "ok", "out": {"outcome": "fine"}},
+    {"plan": {"do": "rule_count", "event": "ordered", "filter": {"item": "ingot"}}, "expect": "ok", "out": {"count": 1}}
+  ]
+}

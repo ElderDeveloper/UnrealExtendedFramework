@@ -1,0 +1,8 @@
+{
+  "no_reopen": true,
+  "steps": [
+    {"plan": {"do": "interaction_register", "object": "chair", "state": "ready", "verbs": {"sit": {"state": "ready", "ttl": 100, "session_max": 1000, "session_ttl": 100, "session_actions": {"wave": []}}}}, "expect": "ok"},
+    {"plan": {"do": "interaction_input", "activation": "s1", "edge": "press", "object": "chair", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "sit"}, "expect": "ok", "out": {"fence": 2}},
+    {"at": 50, "plan": {"do": "interaction_renew", "attempt": "s1", "fence": 2, "sequence": 1, "ttl": 100, "verified": true}, "expect": "ok", "out": {"expiry": 150}}
+  ]
+}

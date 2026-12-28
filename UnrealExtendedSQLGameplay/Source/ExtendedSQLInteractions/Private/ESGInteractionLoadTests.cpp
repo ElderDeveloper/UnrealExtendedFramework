@@ -75,8 +75,8 @@ bool FESGInteractionFocusLoadSQL::RunTest(const FString&)
 	};
 	TestEqual(TEXT("All serviced in 32 pages"),Pump(0),256);
 	auto InitialStats=Queue.Stats();
-	if (!TestTrue(TEXT("Grouped on one object, ancestor and buckets plus header"),
-		InitialStats.Queries==32 && InitialStats.SourceRows==128 && InitialStats.Rows==256 &&
+	if (!TestTrue(TEXT("One question for each page of eight viewers"),
+		InitialStats.Queries==32 && InitialStats.Rows==256 &&
 		InitialStats.Failures==0 && InitialStats.Bytes>0 && Queue.RefreshAt()==500)) return false;
 	const int64 BeforeIdle=SQL.Db->GetTraceSample().Completed;
 	for (int32 I=0;I<10000;++I) if (Queue.Pump(I/21,8)) return TestTrue(TEXT("Unexpected idle read"),false);
@@ -106,8 +106,8 @@ bool FESGInteractionFocusLoadSQL::RunTest(const FString&)
 	TestTrue(TEXT("Only authorized listeners resume"),Queue.Stats().Rows==766 && Queue.Offers(Handles[255],503) &&
 		!Queue.Offers(Handles[2],503) && !Queue.Offers(Handles[0],503));
 	const auto Stats=Queue.Stats();
-	AddInfo(FString::Printf(TEXT("Focus %d active, 10000 idle checks, 0 idle queries, %lld SQL pages, max %d viewers, peak %lld SQL steps, %lld source rows / %lld UTF-8 body bytes, %lld changed grants / %lld UTF-8 bytes, %lld withdrawals, %lld discarded replies"),
-		Stats.PeakActive,Stats.Queries,Stats.PeakPage,Stats.PeakSteps,Stats.SourceRows,Stats.SourceBytes,Stats.Rows,Stats.Bytes,Stats.Denials,Stats.Discarded));
+	AddInfo(FString::Printf(TEXT("Focus %d active, 10000 idle checks, 0 idle queries, %lld SQL pages, max %d viewers, peak %lld SQL steps, %lld changed grants / %lld UTF-8 bytes, %lld withdrawals, %lld discarded replies"),
+		Stats.PeakActive,Stats.Queries,Stats.PeakPage,Stats.PeakSteps,Stats.Rows,Stats.Bytes,Stats.Denials,Stats.Discarded));
 	TestTrue(TEXT("Measured bounds"),Stats.PeakPage==8 && Stats.PeakSteps>0 && Stats.Failures==0);
 	for (uint64 Handle : Handles) Queue.Drop(Handle);
 	SQL.Send(TEXT("stream_out"),TEXT(R"({"do":"interaction_rebind","object":"frame","generation":1,"revision":1,"binding":3,"unbound":true})"),504);
