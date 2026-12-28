@@ -131,7 +131,7 @@ A moment that is too large for one plan continues in the next one with the value
 * `to_last` ends the effect when it becomes false.
 * `chance` is a number from 0 to 1 or an amount. A miss is refused with `chance`. In an [action](#actions) it is no refusal of the action.
 
-A condition joins `all`, `any` and `not`. It asks for a `label` or an `effect` on a role, with `at_least` and `at_most` also for their count, for an amount within bounds, for `{"there":"source"}`, for an attribute `set`, or for the [question of another feature](Extensions.md). What nobody knows is neither true nor false: it does not start or remove anything, and `not` leaves it unknown. An immunity without an answer refuses the application with `unknown_immunity`.
+A condition joins `all`, `any` and `not`. It asks for a `label` or an `effect` on a role, with `at_least` and `at_most` also for their count, for an amount within bounds, for `{"there":"source"}`, for an attribute `set`, or for the result of a [native function or a calculation of the host](EffectsHost.md#native-code) with `call`. It cannot `ask` another feature directly. What nobody knows is neither true nor false: it does not start or remove anything, and `not` leaves it unknown. An immunity without an answer refuses the application with `unknown_immunity`.
 
 `reacts.immune_to` refuses later applications that match a filter, with its `why`. `reacts.removes` takes matching effects away, at most `count` groups or `stacks` members, only `own` ones, or the `whole` group. Filters ask for `tags`, `labels`, `origin_labels` at the start and `origin_now` with `all`, `any` or `none`, for `effects`, `sources`, `origins`, `kinds`, handles in `ids`, changed attributes in `changes` and a range of levels.
 
