@@ -10,6 +10,8 @@
 
 class UMaterialInterface;
 class UTexture2D;
+class UEFLoadingTransitionProfile;
+class STextBlock;
 
 /**
  * Slate loading screen drawn by UEFLoadingScreenSubsystem, both through MoviePlayer during the
@@ -23,12 +25,16 @@ class UNREALEXTENDEDFRAMEWORK_API SEFLoadingScreenWidget : public SCompoundWidge
 public:
 	SLATE_BEGIN_ARGS(SEFLoadingScreenWidget)
 		: _BackgroundTexture(nullptr)
+		, _Profile(nullptr)
 	{}
 		/** Texture chosen once per loading session by the subsystem; null falls back to the background color. */
 		SLATE_ARGUMENT(UTexture2D*, BackgroundTexture)
 
 		/** Tip line chosen once per loading session by the subsystem; empty hides the tip. */
 		SLATE_ARGUMENT(FText, LoadingTip)
+		/** Read once on the game thread. MoviePlayer holds only resolved references. */
+		SLATE_ARGUMENT(const UEFLoadingTransitionProfile*, Profile)
+		SLATE_ARGUMENT(FText, ProgressText)
 
 		/**
 		 * The materials of UEFLoadingScreenSettings::MaterialLayers, loaded once per loading session
@@ -39,10 +45,14 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	/** Called only on the viewport copy. The MoviePlayer copy is immutable. */
+	void SetProgressText(const FText& Text);
 
 private:
 	/** Adds one image per loaded material layer, above the background image. */
-	void AddMaterialLayers(const TSharedRef<class SOverlay>& Overlay, const TArray<UMaterialInterface*>& Materials);
+	void AddMaterialLayers(const TSharedRef<class SOverlay>& Overlay, const TArray<UMaterialInterface*>& Materials,
+		const UEFLoadingTransitionProfile* Profile);
+	TSharedPtr<STextBlock> ProgressLabel;
 
 	FSlateBrush ColorFillBrush;
 	FSlateBrush BackgroundBrush;

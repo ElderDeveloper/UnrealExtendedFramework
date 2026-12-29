@@ -156,3 +156,5 @@
 "Settings.XeSSAntiAliasing","Anti-Aliasing","EFUpscalerSettings.h"
 "Settings.XeSSQualityMode","XeSS Quality Mode","EFUpscalerSettings.h"
 "Settings.XeSSUltraQualityPlus","Ultra Quality+","EFUpscalerSettings.h"
+"Loading.Retry","Retry","EFPlayerPresentationSubsystem.cpp"
+"Loading.Failure","Loading failed. Try again or go back.","EFPlayerPresentationSubsystem.cpp"

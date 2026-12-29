@@ -234,6 +234,9 @@ bool FEFLoadingScreenTravelFailureTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the survivor accepts its own map"),
 		!Screen->bAwaitingPostLoadMap && Screen->WaitTickerHandle.IsValid() && Screen->HasLoadingScreenHolds());
 	Screen->HandlePreLoadMap(*Context, TEXT("L_Missing"));
+	Screen->ViewportLoadingScreenWidget = SNew(SBox);
+	Screen->ShowViewportLoadingScreen();
+	Screen->RequestLoadingScreenHold(TEXT("Retry"));
 	Screen->HandleScopedTravelFailure(World);
 	TestTrue(TEXT("a matching failure clears the overlay, wait and holds"),
 		!Screen->bAwaitingPostLoadMap && !Screen->WaitTickerHandle.IsValid()
