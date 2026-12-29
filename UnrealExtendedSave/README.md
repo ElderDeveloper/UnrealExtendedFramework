@@ -198,6 +198,10 @@ place of Steam, and cover:
 - slot-name rules;
 - Steam saves: another computer, deletes, saving without Steam, a conflict the player resolves.
 
+`UnrealExtendedSave.Proof` belongs to the next version. It finds out how the
+[planned save format](Docs/DevelopmentPlan.md#step-1-the-proof) has to work in the Unreal it runs in, and no
+save uses that format yet.
+
 ## Conventions
 
 This plugin follows the repository's [ARCHITECTURE.md](../ARCHITECTURE.md).
