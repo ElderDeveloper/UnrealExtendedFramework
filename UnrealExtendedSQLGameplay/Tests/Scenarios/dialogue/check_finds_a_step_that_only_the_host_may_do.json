@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_group_close", "group": "crew"}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true}},
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_group_close", "group": "crew"}], "next": "x", "rights": "player"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "t", "reason": "host_only"}]}},
-    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "party", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_group_close", "group": "crew"}], "next": "x", "rights": "player"}, "x": {"type": "end"}}}, "expect": "host_only"}
-  ]
-}

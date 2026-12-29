@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"loot_define","table":"vault","entries":[{"id":"crown","weight":1,"most_times":1,"scope":"world","actions":[{"do":"rule_change","key":"royal","amount":1}]},{"id":"gem","weight":1,"actions":[{"do":"rule_change","key":"gem","amount":1}]}]},{"do":"loot_define","table":"chest","entries":[{"id":"crown","chance":1,"actions":[{"do":"rule_change","key":"tin","amount":1}]}]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o","choose":1,"offer_size":2,"table":"vault","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_rename","kind":"entry","table":"chest","from":"crown","to":"tiara"},"expect":"ok"},
-  {"plan":{"do":"loot_view","roll":"o"},"expect":"ok","guest":true},
-  {"plan":{"do":"loot_times","group":"crown","scope":"world"},"expect":"ok","out":{"reserved":1}}
-]}

@@ -509,45 +509,4 @@ The save pins the compiled definition, generator ID, version, contract and owner
 
 ## Tests
 
-[Scenario files](Testing.md) under `Tests/Scenarios/dialogue` play every rule of this guide, also in a file that is closed and opened after each step. `UnrealExtendedSQLGameplay.Played.dialogue` runs them. Those that begin with `guide_` play the examples above as they are printed.
-
-Native tests under `UnrealExtendedSQLGameplay.Dialogue` cover what needs C++: `OldSaves` and `OldClocks` start from rows of the earlier release, `Luck` throws dice that nobody can repeat, `FinishedTalks` looks at what three hundred finished talks leave behind, `LargestVote` lets 64 members choose among 32 buttons, `MemoryTravels` takes a character to another world and back, `Screen` lets two guests answer one offer through their channels, `ScreenLines` follows captions, bodies and replies, `GeneratedRecovery`, `GeneratedContract` and `LostSettlement` unload and replace a generator, `GuestReceipt` and `ControllerRebind` recover an answer on a new connection, `CatalogReplay` plays a private catalog.
-
-## Private catalog replay
-
-From the plugin directory run the following command with a trusted source folder and an external scratch path. The tool uses Python 3.9 or newer with SQLite. It executes the authored scripts in memory. It never opens a save.
-
-```text
-python -B Tools/narrative_fixture.py <catalog> <scratch>/Narrative.json
-```
-
-Keep both generated files private. `Narrative.audit.json` includes original text, source rows, identifiers, edge and node dispositions, grouped texts, configured answers, diagnostic rows and the source digest. `Narrative.json` contains the disposable replay cases. Neither file belongs in a build, a plugin or a commit. Treat the output as a review draft. Resolve broken references and review unbound lines before publishing any material.
-
-Pass `-ESGNarrativeFixture=<scratch>/Narrative.json` to the isolated automation host and run `UnrealExtendedSQLGameplay.Dialogue.CatalogReplay` and [Quests.CatalogReplay](Quests.md#private-catalog-replay). Without this flag the tests report a skip. A supplied unreadable or malformed fixture fails the run.
-
-The compiler orders conditioned links before fallbacks, then uses the authored target coordinates and numeric edge order. It converts question chips into comparisons against sampled host facts. Every tagged group of texts goes into the graph with its conditions, and the runtime chooses the most specific one that matches. The expected group is computed separately from the source. Each bound entry has a source-derived route, with extra routes for interruptible service moves. The native test follows the compiled graph through SQL, checks node visits, menus, captions and exits, reconnects a listener and recovers committed service replies. It records peak serialized host view size, SQL steps and reopen time. Unmapped quest checks are also exercised in isolation to prove they cannot silently route to a fallback.
-
-Line libraries retain separate occurrence identities. Each bound line is scheduled, delivered and replayed. Every line group, including those under review, has a separate seeded shuffle test through its first refill. A successful shuffle grants no gameplay binding to an unused line.
-
-The projection uses sampled state, English source strings with sample placeholder values, and synthetic service acknowledgements. The audit preserves alternate source wording, speaker data, lock reasons and spoken responses. Coverage measures selected paths and the text groups. It excludes external payment, full project vocabulary execution and live client transport.
-
-## Live service recovery
-
-Build the disposable [probe host](../Tests/PrepareHost.ps1) with Dialogue and Quests enabled. In the plugin directory, set the three PowerShell path variables to the engine folder, prepared project folder and a scratch folder.
-
-```powershell
-python -B Tests/ESGNarrativeProbe.py "$Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$HostPath/ESQLProbe.uproject" "$Results/FerryListen" --mode listen --iris 1
-python -B Tests/ESGNarrativeProbe.py "$Engine/Binaries/Win64/UnrealEditor-Cmd.exe" "$HostPath/ESQLProbe.uproject" "$Results/FerryDedicated" --mode dedicated --iris 0
-```
-
-Each command needs a fresh result directory. The [driver](../Tests/ESGNarrativeProbe.py) uses loopback with 5% packet loss and 60 ms lag. A disposable host assigns the guest a test identity. The guest pins the world and epoch, sends an offered button selection and receives a public receipt. The host resolves the actual edge from its own dialogue handle and records a dispatch. A separate SQLite ticket office commits its receipt. The driver kills both Unreal processes before the office can acknowledge the ticket.
-
-On reopening, the guest retries its original selection. The host recovers the reply without resolving the old edge, looks up the original dispatch, applies one debit and deliberately repeats settlement. Only the original passenger sees the ticket. A live continuation completes the conversation. A separate quest advance reads the completion event, updates the tracker and permits one completion cue. The guest returns to its local tracker.
-
-Check `Results.json`. The pending world should have four commits, 19 gold and one reconciling dispatch. The recovered world should have eleven commits, 14 gold, a closed conversation and a completed quest. The driver verifies both databases with independent reads. This exercise uses one guest, synthetic identities, a host-side observer check and a disposable external adapter. A production integration must supply authentication and a durable dispatch sender with provider status lookup.
-
-## Compare a dialogue trace
-
-Pass a trusted starting snapshot and up to 256 ordered steps to [FESGDialogueTrace](../Source/ExtendedSQLDialogue/Public/ESGDialogueTrace.h). Supply the issuer and world milliseconds on each step. Include the speaker, roles, membership, arguments and seed in the ordinary start plan. A join or view step produces that participant’s projection. A refused action leaves the draft unchanged and records the failing step. Only the private draft changes. Neither a session nor a service dispatcher runs.
-
-Set `bGuest` for a decision of a player's client, which then runs inside the limits of a player. Flag steps that depend on connected engine queries with `bNeedsEngine`. Offline playback stops before them with `engine_unavailable`. Named SQL reads require a live preview and stop in-memory replay with `sql_unavailable`. Use pure provider callbacks. Compare two runs with `FirstDifference` for the first changed acceptance, refusal, output or event. Keep the trace on the authority because one trace can include multiple private views.
+Native tests under `UnrealExtendedSQLGameplay.Dialogue` cover what needs C++: `OldSaves` and `OldClocks` start from rows of the earlier release, `Luck` throws dice that nobody can repeat, `FinishedTalks` looks at what three hundred finished talks leave behind, `LargestVote` lets 64 members choose among 32 buttons, `MemoryTravels` takes a character to another world and back, `Screen` lets two guests answer one offer through their channels, `ScreenLines` follows captions, bodies and replies, `GeneratedRecovery`, `GeneratedContract` and `LostSettlement` unload and replace a generator, `GuestReceipt` and `ControllerRebind` recover an answer on a new connection.

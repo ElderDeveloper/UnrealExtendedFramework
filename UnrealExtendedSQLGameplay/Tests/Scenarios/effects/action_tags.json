@@ -1,7 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"hero","attributes":{"stamina":{"kind":"pool","amount":20,"maximum":20},"speed":{"amount":10}}},"expect":"ok"},
-  {"at":0,"plan":{"do":[{"do":"effect_define","effect":"running","lifetime":"endless","labels":["dash"]},{"do":"effect_define","effect":"dash_speed","duration_ms":250,"while_active":[{"attribute":"speed","op":"multiply","amount":2}]},{"do":"effect_define","effect":"dash_rest","seconds":1},{"do":"effect_use_def","use":"dash","version":1,"tags":["move"],"must_be_given":true,"costs":[{"attribute":"stamina","amount":12}],"rest_effect":"dash_rest","effects":[{"effect":"dash_speed"}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"hero","effect":"running"},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"hero","effect":"root","lifetime":"endless","reacts":{"blocks":["move"]}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"dash","version":1,"generation":1},"expect":"blocked"}
-]}

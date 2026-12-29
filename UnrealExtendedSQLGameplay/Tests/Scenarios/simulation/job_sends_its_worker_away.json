@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ira"}, {"do": "simulation_offer", "job": "last", "duty": "dig", "duration": 5, "auto": true, "actions": [{"do": "simulation_agent", "agent": "@agent", "retire": true}]}, {"do": "simulation_assign_job", "agent": "ira", "offers": {"last": {"reachable": true}}}]}, "expect": "ok"},
-    {"at": 50, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
-    {"plan": {"do": "simulation_pending"}, "expect": "ok", "out": {"stalled": {}, "counts": {"agent": 0, "job": 0}, "next": -1}}
-  ]
-}

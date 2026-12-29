@@ -13,7 +13,7 @@ class EXTENDEDSQLEDITOR_API UESQLCookSettings final : public UEFDeveloperSetting
 {
 	GENERATED_BODY()
 public:
-	/** Trusted folders containing profile.json, relative to the project (e.g. Database/Expedition). */
+	/** Trusted folders containing profile.json, relative to the project. */
 	UPROPERTY(config, EditAnywhere, Category="Catalogs")
 	TArray<FString> SourceDirectories;
 

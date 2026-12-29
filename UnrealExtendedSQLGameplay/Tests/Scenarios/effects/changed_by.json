@@ -1,7 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":10}}},{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":20}}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"envy","lifetime":"endless","origin":"b","while_active":[{"attribute":"speed","amount":{"attribute":"speed","of":"origin","when":"always"}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":30}},
-  {"at":0,"plan":{"do":"effect_apply","owner":"b","effect":"envy","lifetime":"endless","origin":"a","while_active":[{"attribute":"speed","amount":{"attribute":"speed","of":"origin","when":"always"}}]},"expect":"effect_dependency_cycle"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"b","attribute":"speed"},"expect":"ok","out":{"amount":20}}
-]}

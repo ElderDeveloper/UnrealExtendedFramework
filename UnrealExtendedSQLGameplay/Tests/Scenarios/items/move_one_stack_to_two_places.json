@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 10}, {"do": "item_container_add", "container": "bag", "slots": 5, "owner": "alice"}, {"do": "item_container_add", "container": "x", "slots": 2, "owner": "alice"}, {"do": "item_container_add", "container": "y", "slots": 2, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "lot", "count": 5, "cost": 17}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "moves": [{"stack": "lot", "from": "bag", "to": "x", "count": 2}, {"stack": "lot", "from": "bag", "to": "y", "count": 3}]}, "expect": "ok"},
-  {"out": {"container": "x", "count": 2}, "plan": {"do": "item_inspect", "stack": "lot"}, "expect": "ok"}
- ]
-}

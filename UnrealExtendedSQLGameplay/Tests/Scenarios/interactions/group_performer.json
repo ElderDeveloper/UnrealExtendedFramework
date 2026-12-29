@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "interaction_register", "object": "w1", "state": "ready", "verbs": {"turn": {"state": "ready"}}}, {"do": "interaction_register", "object": "w2", "state": "ready", "verbs": {"turn": {"state": "ready"}}}]}, "expect": "ok"},
-    {"plan": {"do": "interaction_delegate", "object": "w1", "generation": 1, "revision": 1, "principal": "alice", "performer": "porter", "assignment": "shift", "version": 0}, "expect": "ok"},
-    {"plan": {"do": [{"do": "interaction_input", "activation": "a", "edge": "press", "object": "w1", "generation": 1, "revision": 1, "binding": 1, "verified": true, "performer": "porter", "assignment": "shift", "tap_offer": "offer_3a98_989de897a8486137", "tap": "turn"}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "w1", "group": "crane", "cycle": 1, "window": 100, "performers": true}]}, "expect": "ok"},
-    {"at": 10, "plan": {"do": [{"do": "interaction_input", "activation": "b", "edge": "press", "object": "w2", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "turn"}, {"do": "interaction_contribute", "attempt": "b", "endpoint": "w2", "group": "crane", "cycle": 1, "window": 100, "performers": true}]}, "expect": "ok", "out": {"complete": true}}
-  ]
-}

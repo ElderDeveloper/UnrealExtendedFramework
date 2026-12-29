@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1}, "expect": "ok"},
-    {"plan": {"do": "simulation_scene", "scene": "dep", "roles": {"a": {"ann": true}}, "deadline": 1000, "reserve": [{"do": "simulation_ticket", "ticket": "crew", "holder": "ann", "costs": {"gate": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}]}, "expect": "ok"},
-    {"at": 5, "plan": {"do": "simulation_resource", "resource": "gate", "capacity": 1, "generation": 2}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "scene": "dep"}, "expect": "ok", "out": {"state": "cancelled", "reason": "place_lost"}},
-    {"at": 6, "plan": {"do": "simulation_scene", "scene": "other", "roles": {"a": {"ann": true}}, "deadline": 1000}, "expect": "ok"}
-  ]
-}

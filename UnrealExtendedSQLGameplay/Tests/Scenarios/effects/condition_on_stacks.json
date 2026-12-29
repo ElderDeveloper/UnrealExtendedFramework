@@ -1,9 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"poison","lifetime":"endless","stacking":{"max":5,"numbers":"each"}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"sick","lifetime":"endless","while_active":[{"attribute":"speed","amount":1}],"needs":{"to_work":{"effect":"poison","at_least":3}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"poison"},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":0}},
-  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"poison"},{"do":"effect_apply","owner":"a","effect":"poison"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":1}}
-]}

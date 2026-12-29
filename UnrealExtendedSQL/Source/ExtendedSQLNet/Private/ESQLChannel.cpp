@@ -288,25 +288,12 @@ void AESQLChannel::PollBeforeFlush(float, uint64 Frame)
 		!bAccepted || IsActorBeingDestroyed() || !IsValid(GetOwner())) return;
 	if (Remote && Remote->Sender.Pending() && DispatchedFrame != Frame && !InspectSent)
 	{
-#if ESQL_PROBE
-		++Remote->FlushPolls;
-#endif
 		PumpHost(true);
-#if ESQL_PROBE
-		if (Remote && DispatchedFrame == Frame) ++Remote->FlushSends;
-#endif
 	}
 	else if (OwnsGuest() && Local->Receiver.PendingReplica())
 	{
 		// Do not drain a second fragment window or deliver ordinary reads here.
-#if ESQL_PROBE
-		++Local->FlushPolls;
-		const int64 PriorBatch = Local->Receiver.Applied();
-#endif
 		if (PumpGuest() && Deferred.IsEmpty() && Unsent.IsEmpty() && !Local->Receiver.PendingReplica()) SetActorTickEnabled(false);
-#if ESQL_PROBE
-		if (OwnsGuest() && Local->Receiver.Applied() > PriorBatch) ++Local->FlushApplies;
-#endif
 	}
 }
 

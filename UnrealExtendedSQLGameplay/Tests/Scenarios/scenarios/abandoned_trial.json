@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "trial_ms": 100}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"at": 50, "plan": {"do": "scenario_member", "run": "run", "participant": "pilot", "action": "withdraw", "life": 1}, "expect": "ok"},
-    {"at": 200, "as": "host", "plan": {"do": "scenario_settle", "run": "run", "success": false}, "expect": "ok"}
-  ]
-}

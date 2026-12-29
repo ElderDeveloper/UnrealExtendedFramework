@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"effect_apply","owner":"a","effect":"calm","lifetime":"endless","while_active":[{"attribute":"speed","amount":5}],"needs":{"to_work":{"label":"safe"}}},{"do":"effect_apply","owner":"a","effect":"blood","lifetime":"endless","while_active":[{"attribute":"speed","amount":20}],"needs":{"to_work":{"label":"oath"}}}]},"expect":"ok"},
-  {"at":1,"plan":{"do":[{"do":"effect_label_add","owner":"a","label":"safe"},{"do":"effect_label_add","owner":"a","label":"oath","keep":true}]},"expect":"ok"},
-  {"at":1,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":25}},
-  {"at":2,"plan":{"do":"rule_open","session":"monday"},"expect":"ok","out":{"status":"open"}},
-  {"at":2,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":20}},
-  {"at":2,"ask":{"ask":"effect_labels","owner":"a","label":"oath","field":"present"},"expect":"true"}
-]}

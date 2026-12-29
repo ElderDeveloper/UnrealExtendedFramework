@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_start","source":"gate","session":"one"}]},"expect":"ok"},
-  {"plan":{"do":"director_trigger","source":"gate","occurrence":"door","session":"one"},"expect":"ok","out":{"fires":1}},
-  {"at":1,"plan":{"do":"director_restore","source":"gate","previous":"one","session":"two","revision":1},"expect":"ok"},
-  {"at":2,"plan":{"do":"director_trigger","source":"gate","occurrence":"door","session":"two"},"expect":"ok","out":{"fires":1}},
-  {"plan":{"do":"director_trigger","source":"gate","occurrence":"door","session":"two","amount":2},"expect":"occurrence_conflict"},
-  {"plan":{"do":"director_trigger","source":"gate","occurrence":"window","session":"two"},"expect":"ok","out":{"fires":2}}
-]}

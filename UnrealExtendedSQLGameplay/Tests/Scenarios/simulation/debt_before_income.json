@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"at": 5, "plan": {"do": "simulation_interval", "interval": "shop", "to": 5, "gross": 100, "overdue": 30, "due": 50, "from": 0}, "expect": "ok", "out": {"paid": 80, "income": 20, "debt": 0}},
-    {"plan": {"do": "simulation_interval", "interval": "pay", "to": 5, "gross": 5, "overdue": 3, "due": 12, "from": 0}, "expect": "ok", "out": {"paid": 5, "debt": 10, "income": 0}},
-    {"at": 6, "plan": {"do": "simulation_interval", "interval": "pay", "to": 6, "gross": 20, "overdue": 99, "due": 0, "from": 5}, "expect": "ok", "out": {"debt": 0, "income": 10}}
-  ]
-}

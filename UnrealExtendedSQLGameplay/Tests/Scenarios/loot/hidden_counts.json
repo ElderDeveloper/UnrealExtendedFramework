@@ -1,6 +1,0 @@
-{"steps":[
-  {"as":"bob","plan":{"do":"loot_roll","roll":"x","seed":42,"entries":[{"id":"egg","actions":[{"do":"rule_change","key":"egg","amount":1}],"chance":1e-07,"help_after":9,"visible":"holder"}]},"expect":"ok"},
-  {"ask":{"ask":"loot_times","group":"egg","scope":"bob","field":"misses","at_least":1},"expect":"true","as":"alice"},
-  {"ask":{"ask":"loot_times","group":"egg","scope":"bob","field":"misses","at_least":1},"expect":"unknown","as":"alice","visible":[{"ask":"loot_times","group":"egg","scope":"bob","field":"misses","at_least":1}]},
-  {"ask":{"ask":"loot_times","group":"egg","scope":"bob","field":"misses","at_least":1},"expect":"true","as":"bob","visible":[{"ask":"loot_times","group":"egg","scope":"bob","field":"misses","at_least":1}]}
-]}

@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "decides": "anyone", "options": ["a"]}, "a": {"type": "option", "button": "go", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "coin", "amount": 1}, {"do": "rule_change", "key": "tip", "amount": 1, "owner": "@smith"}], "next": "u", "actor": "@leader"}, "u": {"type": "step", "actions": [{"do": "rule_change", "key": "scar", "amount": 1}], "next": "x", "actor": "@payer"}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b", "role": "payer"}], "speakers": {"smith": {"id": "npc_3"}}}, "expect": "ok"},
-    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
-    {"plan": {"do": "rule_read", "key": "coin"}, "expect": "ok", "out": {"value": 1}},
-    {"plan": {"do": "rule_read", "key": "scar", "owner": "bo"}, "expect": "ok", "out": {"value": 1}},
-    {"plan": {"do": "rule_read", "key": "tip", "owner": "npc_3"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

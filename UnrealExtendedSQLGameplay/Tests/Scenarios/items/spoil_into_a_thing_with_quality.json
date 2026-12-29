@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "jam", "max_stack": 5, "fields": {"quality": {"type": "int", "min": 1, "max": 5, "default": 3}, "sugar": {"type": "int", "default": 7}}}, {"do": "item_define", "item": "berry", "max_stack": 5, "lasts": 10, "turns_into": "jam"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "berry", "to": "bag", "count": 3, "stack": "b"}]}, "expect": "ok"},
-  {"no_peek": true, "out": {"count": 1, "deferred": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 10},
-  {"out": {"count": 3}, "plan": {"do": "item_count", "from": "bag", "item": "jam"}, "expect": "ok", "at": 10},
-  {"out": {"quality": 3, "state": {"sugar": 7}}, "plan": {"do": "item_inspect", "stack": "stack_1"}, "expect": "ok", "at": 10}
- ]
-}

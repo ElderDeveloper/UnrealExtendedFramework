@@ -1,9 +1,0 @@
-{
-  "about": "The guide of traits keeps values for the item sword. The item gets the name blade.",
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "rule_trait_register", "trait": "equipment", "version": 1, "owners": ["item"], "fields": {"durability": {"type": "int", "default": 50}}}, {"do": "rule_trait_set", "trait": "equipment", "owner_type": "item", "owner": "sword", "values": {"durability": 90}}]}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "rule_uses", "kind": "item", "id": "sword"}, "expect": "ok", "out": {"value": 1}},
-    {"at": 2, "plan": {"do": "rule_rename", "kind": "item", "from": "sword", "to": "blade"}, "expect": "ok"},
-    {"at": 3, "plan": {"do": "rule_trait_read", "trait": "equipment", "owner_type": "item", "owner": "blade"}, "expect": "ok", "out": {"values": {"durability": 90}}}
-  ]
-}

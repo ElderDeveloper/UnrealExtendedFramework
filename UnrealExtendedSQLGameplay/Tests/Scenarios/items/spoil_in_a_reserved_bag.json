@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "berry", "max_stack": 9, "lasts": 10}, {"do": "item_define", "item": "sack"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "bag", "stack": "s"}, {"do": "item_container_add", "container": "in", "parent": "s"}, {"do": "item_give", "item": "berry", "to": "in", "count": 3, "stack": "b"}, {"do": "item_hold", "hold": "h", "until": 20, "stacks": ["s"]}]}, "expect": "ok"},
-  {"no_peek": true, "out": {"count": 0, "deferred": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 10},
-  {"no_peek": true, "out": {"count": 2, "deferred": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 20},
-  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "bag", "item": "berry"}, "expect": "ok", "at": 20}
- ]
-}

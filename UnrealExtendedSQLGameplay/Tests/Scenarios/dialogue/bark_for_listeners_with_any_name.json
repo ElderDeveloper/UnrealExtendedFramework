@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": [{"do": "rule_word", "owner": "ada", "key": "name", "value": "ada"}, {"do": "rule_word", "owner": "cy", "key": "name", "value": "Cy the Great"}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "listeners": ["ada", "bo", "cy"], "text": "hail", "texts": {"hail": {"en": "Hail {who}!"}}, "words": {"who": {"ask": "rule_word", "key": "name"}}}, "expect": "ok", "out": {"staged": true, "listeners": {"ada": {"localized": "Hail ada!"}, "cy": {"localized": "Hail Cy the Great!"}, "bo": {"localized": "Hail !"}}}}
-  ]
-}

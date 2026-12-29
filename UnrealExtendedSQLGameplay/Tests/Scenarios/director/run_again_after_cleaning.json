@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"director_start","source":"fair"},"expect":"ok"},
-  {"at":1,"plan":{"do":"director_stop","source":"fair","revision":1},"expect":"ok","out":{"revision":2}},
-  {"at":200,"plan":{"do":"rule_prune","before":100},"expect":"ok"},
-  {"at":201,"plan":{"do":"director_start","source":"fair","revision":2},"expect":"ok"},
-  {"at":202,"plan":{"do":"director_start","source":"fair"}}
-]}

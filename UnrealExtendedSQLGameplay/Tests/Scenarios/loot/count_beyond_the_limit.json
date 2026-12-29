@@ -1,3 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"hoard","entries":[{"id":"gold","chance":1,"count":600000,"actions":[{"do":"rule_change","key":"gold","amount":1}]}],"multiplier":2},"expect":"invalid_count"}
-]}

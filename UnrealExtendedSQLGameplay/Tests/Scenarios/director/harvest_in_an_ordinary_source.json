@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":"director_start","source":"wood","respawn":5000},"expect":"ok"},
-  {"plan":{"do":[{"do":"director_reserve","source":"wood","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}}},{"do":"director_confirm","source":"wood","entry":"a","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"b1"}]},"expect":"ok"},
-  {"at":10,"plan":{"do":"director_retire","source":"wood","entry":"a","generation":1,"delivery":1,"outcome":"harvested"},"expect":"ok"},
-  {"at":11,"plan":{"do":"director_reserve","source":"wood","revision":1,"entry":"b","subject":"guard","sites":{"s1":{"safe":true}}},"expect":"no_safe_destination"}
-]}

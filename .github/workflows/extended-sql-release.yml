@@ -1,4 +1,4 @@
-name: Unreal Extended SQL release candidates
+name: Unreal Extended SQL and Gameplay checks
 on:
   workflow_dispatch:
 permissions:
@@ -15,13 +15,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and validate isolated projects
+      - name: Check the SQL authoring tools
+        shell: pwsh
+        run: python -B -m unittest discover -s UnrealExtendedSQL/Tools
+      - name: Check Gameplay contracts and typed nodes
+        shell: pwsh
+        run: python -B -m unittest discover -s UnrealExtendedSQLGameplay/Tools
+      - name: Compile a content-free profile with every runtime feature
         shell: pwsh
         run: |
-          $work = Join-Path $env:RUNNER_TEMP "esql-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          python -B UnrealExtendedSQL/Tests/Release.py build "$env:UE_56_ENGINE" $work --samples
+          $profile = Join-Path $env:RUNNER_TEMP "esql-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $features = Get-ChildItem UnrealExtendedSQLGameplay/Features/*.json |
+            ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } |
+            Where-Object { $_.runtime } | ForEach-Object { $_.id }
+          python -B UnrealExtendedSQLGameplay/Tools/gameplay.py create $profile @features
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item -LiteralPath "$work/Candidate.json" -Destination Candidate.json
+          Copy-Item -LiteralPath "$profile/features/lock.json" -Destination Candidate.json
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.machine }}
@@ -38,6 +47,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: reports
-      - name: Compare independent logical digests
+      - name: Compare generated schema and contract hashes
         shell: pwsh
-        run: python -B UnrealExtendedSQL/Tests/Release.py compare reports/esql-a/Candidate.json reports/esql-b/Candidate.json
+        run: |
+          $a = Get-FileHash -LiteralPath reports/esql-a/Candidate.json
+          $b = Get-FileHash -LiteralPath reports/esql-b/Candidate.json
+          if ($a.Hash -ne $b.Hash) { throw "The generated SQL profiles differ across machines." }

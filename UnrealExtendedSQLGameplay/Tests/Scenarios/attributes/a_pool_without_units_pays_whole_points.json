@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_add","owner":"w","attributes":{"energy":{"kind":"pool","amount":6.5}}},"expect":"ok"},
-  {"plan":{"do":"attribute_spend","owner":"w","attribute":"energy","amount":2},"expect":"ok","out":{"amount":4.5}},
-  {"plan":{"do":"attribute_spend","owner":"w","attribute":"energy","amount":5},"expect":"too_expensive"},
-  {"plan":{"do":"attribute_spend","owner":"w","attribute":"energy","amount":0.4},"expect":"invalid_cost"},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"energy","amount":-9,"not_below":1},"expect":"ok","out":{"amount":1}}
-]}

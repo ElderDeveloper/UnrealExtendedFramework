@@ -1,23 +1,24 @@
 """The source builder and the live draft must agree on restrictive parent policies."""
 import json
-from pathlib import Path
 import unittest
 
 from esql_source import build, read_tree
-from test_esql import Workspace as _Fixture
+from esql_testing import Project
 
-
-SAMPLE = Path(__file__).resolve().parents[1] / "Samples/Expedition"
 PILOT = "policies/pilot.policy.json"
 PROGRESS = "policies/progress.policy.json"
 
 
-class ParentAudience(unittest.TestCase):
-    setUp = _Fixture.setUp
-    call = _Fixture.call
+class ParentAudience(Project):
+    def files(self):
+        files = super().files()
+        files[PROGRESS] = json.dumps(dict(
+            table="progress", version=1, key=["pilot_id", "mission_id"], columns=["pilot_id", "mission_id", "stars"],
+            audience=dict(kind="everyone"), column_audiences=dict(stars="everyone")))
+        return files
 
     def test_build(self):
-        files = read_tree(SAMPLE)
+        files = read_tree(self.src)
         child = json.loads(files[PROGRESS])
         parent = dict(kind="same_as", table="pilot", column="pilot_id")
         rule = dict(id="mission_visible", version=2, inputs=["mission_id", "stars"])
@@ -45,9 +46,7 @@ class ParentAudience(unittest.TestCase):
             compile_rule(combined, fields=[dict(column="stars", type="number", path=[], audience="everyone", rule=rule)])
 
     def test_live_parent_edits(self):
-        self.src, self.work = SAMPLE, self.root / "sample"
-        self.call("overview")
-        files = read_tree(SAMPLE)
+        files = read_tree(self.src)
         child = json.loads(files[PROGRESS])
         child["audience"] = dict(kind="same_as", table="pilot", column="pilot_id",
                                  rule=dict(id="mission_visible", version=2, inputs=["mission_id"]))
@@ -57,14 +56,9 @@ class ParentAudience(unittest.TestCase):
         for text in (None, json.dumps(pilot)):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, "published policy"):
                 self.call("file_save", path=PILOT, text=text)
-        crew = "policies/crew_state.policy.json"
-        state = json.loads(files[crew])
-        state["audience"] = dict(kind="same_as", table="crew_state", column="crew_id")
+        pilot["audience"] = dict(kind="same_as", table="pilot", column="id")
         with self.assertRaisesRegex(ValueError, "Cyclic policy"):
-            self.call("file_save", path=crew, text=json.dumps(state))
-
-
-del _Fixture
+            self.call("file_save", path=PILOT, text=json.dumps(pilot))
 
 
 if __name__ == "__main__":

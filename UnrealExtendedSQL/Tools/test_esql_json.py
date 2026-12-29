@@ -1,4 +1,4 @@
-"""Acceptance checks for the delivery example, spanning separate workbench processes."""
+"""JSON authoring checks, spanning separate workbench processes."""
 import csv
 import io
 import json
@@ -13,7 +13,7 @@ from esql_publish import DRAFT
 from esql_source import cell, encoded, parse, read_tree
 from test_esql import TOOLS, Workspace as _Fixture
 
-ROUTE = ' {\n  "a/b": [0, {"雪": 3.00, "keep":"\\u0041"}], "":false\n} '
+ROUTE = ' {\n  "a/b": [0, {"é›ª": 3.00, "keep":"\\u0041"}], "":false\n} '
 CARGO = '[{"item":"O\'Brien","price":0.10},null]'
 DELIVERY = dict(table="delivery", keys=["id"], columns=[
     dict(name="id", type="TEXT"),
@@ -38,13 +38,13 @@ class Authoring(unittest.TestCase):
         self.call("init")
         self.apply(DELIVERY)
         self.page = self.call("import", table="delivery", columns=["id", "mission_id"], insert=True,
-                              rows=[[cell(x), cell("beacon")] for x in ("a", "b")])
+                              rows=[[cell(x), cell("a1")] for x in ("a", "b")])
         self.draft = self.work / DRAFT
         self.field = dict(table="delivery", key=[cell("a")], column="route", expected_cell=cell(ROUTE))
         self.targets = [dict(key=[row[0]], cells=row) for row in self.page["rows"]]
 
     def test_independent_json_fields_and_atomic_paste(self):
-        path = ["a/b", "1", "雪"]
+        path = ["a/b", "1", "é›ª"]
         leaf = self.call("json_tree", **self.field, path=path)
         self.assertEqual((leaf["kind"], leaf["raw"]), ("number", "3.00"))
         self.assertEqual(self.call("json_tree", **self.field, path=[""])["raw"], "false")
@@ -115,7 +115,7 @@ class Authoring(unittest.TestCase):
         self.assertEqual(read_tree(self.src), self.initial)
 
     def test_process_reopen_and_rebuild(self):
-        self.call("json_edit", **self.field, path=["a/b", "1", "雪"], raw="4.25")
+        self.call("json_edit", **self.field, path=["a/b", "1", "é›ª"], raw="4.25")
         columns = list(DELIVERY["columns"])
         columns[2] = dict(name="quantity", type="REAL", default=cell(1.5))
         design = dict(DELIVERY, keys=["mission_id", "id"], columns=columns)

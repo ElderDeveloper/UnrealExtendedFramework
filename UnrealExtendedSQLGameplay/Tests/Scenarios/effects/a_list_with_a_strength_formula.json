@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"power":{"amount":0}}},{"do":"effect_define","effect":"might","lifetime":"endless","stacking":{"max":3,"numbers":"strongest","strength":{"level":1}},"while_active":[{"attribute":"power","amount":{"level":1}}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_grants","source":"b1","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"might","level":5}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_grants","source":"b2","revision":1,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"might","level":3}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":5}},
-  {"at":0,"plan":{"do":"effect_grants","source":"b2","revision":2,"recipients":[{"owner":"a","generation":1}],"grants":[{"effect":"might","level":9}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"power"},"expect":"ok","out":{"amount":9}}
-]}

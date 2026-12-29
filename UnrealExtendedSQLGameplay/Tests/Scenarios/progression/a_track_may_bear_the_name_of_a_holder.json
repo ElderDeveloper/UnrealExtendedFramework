@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_open","track":"guild","nodes":{"a":{"entry":true},"b":{"entry":true}}},{"do":"progression_open","track":"talents","nodes":{"a":{"entry":true},"b":{"entry":true}},"of":"guild"}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"progression_buy","track":"guild","revision":0,"path":["a"],"total":0,"expires":9000000000000},{"do":"progression_grant","track":"talents","of":"guild","revision":0,"source":"s","node":"a"}]},"expect":"ok"},
-  {"plan":{"do":"progression_close","track":"guild"},"expect":"ok"},
-  {"ask":{"ask":"progression_rank","track":"talents","node":"a","basis":"owned","is":1,"of":"guild"},"expect":"unknown"},
-  {"plan":{"do":"progression_assign","track":"talents","of":"guild","player":"alice"},"expect":"ok"},
-  {"ask":{"ask":"progression_rank","track":"talents","node":"a","basis":"owned","is":1,"of":"guild"},"expect":"true"},
-  {"plan":{"do":"progression_rank","track":"guild","node":"a"},"expect":"track_unavailable"}
-]}

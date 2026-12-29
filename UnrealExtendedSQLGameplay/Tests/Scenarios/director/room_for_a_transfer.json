@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":3},{"do":"director_start","source":"gate"},{"do":"director_start","source":"hall"}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":2}},{"do":"director_confirm","source":"gate","entry":"a","generation":1,"delivery":1,"destination":"s1","safe":true,"binding":"pa"},{"do":"director_reserve","source":"gate","revision":1,"entry":"b","subject":"guard","sites":{"s2":{"safe":true}},"costs":{"room":1}},{"do":"director_confirm","source":"gate","entry":"b","generation":1,"delivery":1,"destination":"s2","safe":true,"binding":"pb"},{"do":"director_set_capacity","bucket":"room","capacity":1}]},"expect":"ok"},
-  {"at":1,"plan":{"do":"director_transfer","source":"gate","entry":"a","generation":1,"delivery":1,"receiver":"hall","accepted":true,"costs":{"room":3}},"expect":"capacity_exceeded"},
-  {"plan":{"do":"director_transfer","source":"gate","entry":"a","generation":1,"delivery":1,"receiver":"hall","accepted":true,"costs":{"room":1}},"expect":"ok","out":{"source":"hall","home":"gate","generation":2}},
-  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":2}},
-  {"at":2,"plan":{"do":"director_retire","source":"hall","entry":"a","generation":2,"delivery":1,"outcome":"slain"},"expect":"ok"},
-  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":1}}
-]}

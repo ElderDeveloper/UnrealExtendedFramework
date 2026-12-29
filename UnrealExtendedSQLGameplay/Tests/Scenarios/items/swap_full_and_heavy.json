@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "anvil", "weight": 10}, {"do": "item_define", "item": "chain", "weight": 10}, {"do": "item_container_add", "container": "a", "slots": 1, "max_weight": 10, "owner": "alice"}, {"do": "item_container_add", "container": "b", "slots": 1, "max_weight": 10, "owner": "bob"}, {"do": "item_give", "item": "anvil", "to": "a", "stack": "x"}, {"do": "item_give", "item": "chain", "to": "b", "stack": "y"}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "moves": [{"stack": "x", "from": "a", "to": "b"}, {"stack": "y", "from": "b", "to": "a"}]}, "expect": "ok"},
-  {"out": {"owner": "bob"}, "plan": {"do": "item_inspect", "stack": "x"}, "expect": "ok"},
-  {"out": {"owner": "alice"}, "plan": {"do": "item_inspect", "stack": "y"}, "expect": "ok"}
- ]
-}

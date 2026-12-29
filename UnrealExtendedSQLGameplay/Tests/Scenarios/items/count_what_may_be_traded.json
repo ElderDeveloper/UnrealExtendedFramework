@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ring"}, {"do": "item_define", "item": "badge", "bind": true, "allows": ["pin"]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ring", "to": "bag"}, {"do": "item_give", "item": "badge", "to": "bag"}]}, "expect": "ok"},
-  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"},
-  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag", "purpose": "trade"}, "expect": "ok"},
-  {"out": {"count": 2}, "plan": {"do": "item_count", "from": "bag", "purpose": "pin"}, "expect": "ok"},
-  {"out": {"value": false}, "plan": {"do": "item_tagged", "item": "badge", "purpose": "trade", "from": "bag"}, "expect": "ok"}
- ]
-}

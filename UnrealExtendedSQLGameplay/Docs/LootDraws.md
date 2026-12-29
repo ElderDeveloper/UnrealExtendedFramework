@@ -38,16 +38,6 @@ A reroll continues with `loot_reroll_v1|roll|seed|revision`, or `_v2` for versio
 
 The host reads `seed`, `start_stream`, `stream`, `draws`, `resolver_version`, `stream_version` and the first 96 rows of the `trace` in the answer. `keep:"all"` stores them. `catalog_version` and `policy_version` are labels of your project.
 
-## Compare with a catalog of your own
-
-`Tools/convert_loot.py` reads trusted, authored SQL tables and a versioned design document and writes a private fixture with the expected results of an independent calculation:
-
-```text
-python -B Tools/convert_loot.py <catalog-dir> <design-document.html> <private-dir>/Loot.json
-```
-
-Keep the output outside the project. Start the editor with `-ESGLootFixture=<private-dir>/Loot.json` and run `UnrealExtendedSQLGameplay.Loot.PrivateReplay`. Without the parameter that test skips itself. It compares the draw order, the final stream, items, counts, grades, values, the receipt and the counters for every table and level.
-
 ## Statistical checks
 
-`Loot.Seeded100k` compares 100,000 trials with an independent computation and with the exact probability 5/12. `ExhaustivePair` proves that two picks from two entries always give both. `Loot.ForecastOdds` compares the odds with `loot_roll` itself. The random cases `Tests/Scenarios/loot/model_*.json` come from a model in another language that was written from this page.
+`Loot.Seeded100k` compares 100,000 trials with an independent computation and with the exact probability 5/12. `ExhaustivePair` proves that two picks from two entries always give both. `Loot.ForecastOdds` compares the odds with `loot_roll` itself.

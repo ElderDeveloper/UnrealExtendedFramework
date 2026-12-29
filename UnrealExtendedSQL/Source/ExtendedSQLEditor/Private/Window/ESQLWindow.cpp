@@ -38,7 +38,7 @@ namespace
 		static const TSet<FString> Names = {TEXT("overview"), TEXT("page"), TEXT("row_references"), TEXT("changes"), TEXT("validate"), TEXT("schema_info"),
 			TEXT("schema_preview"), TEXT("properties"), TEXT("published_properties"), TEXT("path_review"), TEXT("relationships"), TEXT("profile_table"),
 			TEXT("suggest_columns"), TEXT("file_read"), TEXT("contract_text"), TEXT("query_info"), TEXT("query_run"), TEXT("query_preview"), TEXT("query_cost"), TEXT("visual_info"), TEXT("visual_compile"), TEXT("json_tree"),
-			TEXT("preview"), TEXT("status"), TEXT("export"), TEXT("export_file"), TEXT("migration_run"), TEXT("import_preview"), TEXT("conflict_example"), TEXT("release_info"), TEXT("policy_data")};
+			TEXT("preview"), TEXT("status"), TEXT("export"), TEXT("export_file"), TEXT("migration_run"), TEXT("import_preview"), TEXT("release_info"), TEXT("policy_data")};
 		return Names.Contains(Action);
 	}
 
@@ -47,7 +47,7 @@ namespace
 	{
 		static const TSet<FString> Names = {TEXT("newProject"), TEXT("openProject"), TEXT("openDb"), TEXT("openFile"), TEXT("open"), TEXT("tab"), TEXT("undo"),
 			TEXT("redo"), TEXT("discard"), TEXT("recover"), TEXT("validate"), TEXT("build"), TEXT("export"), TEXT("importData"), TEXT("save"), TEXT("toResearch"),
-			TEXT("beaconEdit"), TEXT("density"), TEXT("tableMenu"), TEXT("editTable"), TEXT("newTable"), TEXT("newColumn"), TEXT("rulesFor"), TEXT("visualFor"),
+			TEXT("browseData"), TEXT("density"), TEXT("tableMenu"), TEXT("editTable"), TEXT("newTable"), TEXT("newColumn"), TEXT("rulesFor"), TEXT("visualFor"),
 			TEXT("schemaFor"), TEXT("rowSchema"), TEXT("checkLinks"), TEXT("simulate"), TEXT("profileTable"), TEXT("tablePanel"), TEXT("handoff"), TEXT("sync"), TEXT("close")};
 		return Names.Contains(Name);
 	}
@@ -58,7 +58,7 @@ namespace
 		static const TSet<FString> Names = {TEXT("menu"), TEXT("workspace"), TEXT("new"), TEXT("duplicate"), TEXT("delete"), TEXT("refs"), TEXT("ddl"), TEXT("filter"),
 			TEXT("about"), TEXT("keys"), TEXT("export"), TEXT("importData"), TEXT("newProject"), TEXT("openProject"), TEXT("openDb"), TEXT("openFile"), TEXT("discard"), TEXT("recover"),
 			TEXT("newColumn"), TEXT("validate"), TEXT("build"), TEXT("toResearch"), TEXT("tab"), TEXT("left"), TEXT("right"), TEXT("undo"), TEXT("redo"),
-			TEXT("density"), TEXT("save"), TEXT("beaconEdit"), TEXT("open"), TEXT("sync"), TEXT("browse"), TEXT("schemaFor"), TEXT("visualFor"), TEXT("rulesFor"),
+			TEXT("density"), TEXT("save"), TEXT("browseData"), TEXT("open"), TEXT("sync"), TEXT("browse"), TEXT("schemaFor"), TEXT("visualFor"), TEXT("rulesFor"),
 			TEXT("checkLinks"), TEXT("simulate"), TEXT("profileTable"), TEXT("tablePanel"), TEXT("handoff"), TEXT("dismiss")};
 		return Names.Contains(Name);
 	}

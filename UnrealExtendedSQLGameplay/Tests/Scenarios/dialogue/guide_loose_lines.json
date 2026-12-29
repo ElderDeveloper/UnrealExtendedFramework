@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "dock_12", "listeners": ["ada", "bo"], "key": "dock_bark", "variants": ["mind_the_step", "what_a_day"], "speaker": "guard", "channel": "dock", "cooldown": 60000, "cap": 5}, "expect": "ok", "out": {"listeners": {"ada": {"speaker": "guard"}, "bo": {}}}, "no_peek": true},
-    {"as": "host", "plan": {"do": "dialogue_deliver", "occurrence": "dock_12", "listener": "ada"}, "expect": "ok"},
-    {"as": "ada", "plan": {"do": "dialogue_times", "key": "dock_bark"}, "expect": "ok", "out": {"count": 1}},
-    {"as": "bo", "plan": {"do": "dialogue_times", "key": "dock_bark"}, "expect": "ok", "out": {"count": 0}}
-  ]
-}

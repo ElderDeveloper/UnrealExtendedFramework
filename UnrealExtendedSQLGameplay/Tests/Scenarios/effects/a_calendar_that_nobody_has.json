@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":10}}},{"do":"effect_define","effect":"curse","clock":"nowhere","duration_ms":5,"while_active":[{"attribute":"speed","amount":-5}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"curse"},"expect":"*"},
-  {"at":1000000000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":1000000000,"plan":{"do":"attribute_amount","owner":"a","attribute":"speed"},"expect":"ok","out":{"amount":10}}
-]}

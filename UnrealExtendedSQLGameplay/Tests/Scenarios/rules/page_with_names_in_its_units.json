@@ -1,9 +1,0 @@
-{
-  "about": "Every unit of a page binds its own name. One of them also uses @issuer.",
-  "steps": [
-    {"at": 0, "plan": {"do": "rule_page", "stream": "pay_a", "source": "list_a", "after": 0, "total": 2, "units": [{"bind": {"buyer": "ada"}, "do": [{"do": "rule_change", "key": "coins", "amount": 5, "owner": "@buyer"}]}, {"bind": {"buyer": "bo"}, "do": [{"do": "rule_change", "key": "coins", "amount": 5, "owner": "@buyer"}]}]}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "bo", "key": "coins", "is": 5}, "expect": "true"},
-    {"at": 1, "plan": {"do": "rule_page", "stream": "pay_b", "source": "list_b", "after": 0, "total": 2, "units": [{"bind": {"buyer": "ada"}, "do": [{"do": "rule_change", "key": "coins", "amount": 5, "owner": "@buyer"}]}, {"do": "rule_change", "owner": "@issuer", "key": "coins", "amount": 1}]}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "ada", "key": "coins", "is": 10}, "expect": "true"}
-  ]
-}

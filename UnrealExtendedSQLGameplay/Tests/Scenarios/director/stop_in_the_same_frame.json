@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":3},{"do":"director_start","source":"gate","interval":10,"duration":25}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"s1":{"safe":true}},"costs":{"room":1}}]},"expect":"ok"},
-  {"at":60,"plan":{"do":"director_tick"},"expect":"ok","out":{"stuck":0}},
-  {"plan":{"do":"director_read","source":"gate"},"expect":"ok","out":{"state":"closed","fires":2,"closed_at":60}},
-  {"plan":{"do":"director_load","bucket":"room"},"expect":"ok","out":{"value":0}},
-  {"plan":{"do":"director_read","entry":"a"},"expect":"ok","out":{"state":"retired","outcome":"cancelled"}}
-]}

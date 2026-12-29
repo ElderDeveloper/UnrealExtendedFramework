@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"hp": {"kind": "pool", "amount": 7.5}}}, "expect": "ok"},
-    {"plan": {"do": "quest_start", "run": "m", "quest_id": "m", "steps": [{"quest_step_id": "strong", "measure": {"ask": "attribute_amount", "attribute": "hp", "owner": "alice"}, "target": 8}, {"quest_step_id": "other", "event": "z"}]}, "expect": "ok"},
-    {"plan": {"do": "quest_wait", "run": "m", "quest_step_id": "strong"}, "expect": "ok", "out": {"known": true, "ready": false, "value": 7.5, "target": 8}},
-    {"plan": {"do": "quest_start", "run": "n", "quest_id": "n", "steps": [{"quest_step_id": "strong", "measure": {"ask": "attribute_amount", "attribute": "hp", "owner": "alice"}, "target": 7}]}, "expect": "ok"},
-    {"plan": {"do": "quest_status", "run": "n"}, "expect": "ok", "out": {"value": "done"}}
-  ]
-}

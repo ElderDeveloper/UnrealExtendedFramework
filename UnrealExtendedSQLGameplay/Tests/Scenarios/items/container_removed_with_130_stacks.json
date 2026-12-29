@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "box", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 130}]}, "expect": "ok"},
-  {"plan": {"do": "item_container_remove", "container": "bag", "contents": "move", "to": "box"}, "expect": "ok"},
-  {"out": {"count": 130}, "plan": {"do": "item_count", "from": "box", "item": "ore"}, "expect": "ok"}
- ]
-}

@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "scene", "next": "x"}, "scene": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "inside", "next": "e"}, "e": {"type": "end"}, "x": {"type": "end", "outcome": "home"}}}, "expect": "ok", "out": {"valid": true, "count": 0}},
-    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "house", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "scene", "next": "x"}, "scene": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "inside", "next": "e"}, "e": {"type": "end"}, "x": {"type": "end", "outcome": "home"}}}, "expect": "ok"},
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "dialogue": "house"}, "expect": "ok", "out": {"text": "inside", "step": 4}},
-    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 1}, "expect": "ok", "out": {"outcome": "home"}}
-  ]
-}

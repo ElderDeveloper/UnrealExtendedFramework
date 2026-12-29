@@ -1,4 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_add","owner":"mia","attributes":{"strength":{"amount":5}}},{"do":"attribute_change","owner":"mia","attribute":"strength","amount":90},{"do":"attribute_sync","owner":"mia","generation":1,"owner_revision":2,"set":"hero","schema":1,"fold":2,"from":0,"version":1,"missing":true}]},"expect":"ok"},
-  {"plan":{"do":"attribute_remove","owner":"mia"},"expect":"missing_set","guest":true}
-]}

@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_roll","roll":"o","seed":42,"entries":[{"id":"p0","actions":[{"do":"rule_change","key":"p","amount":1}],"weight":1},{"id":"p1","actions":[{"do":"rule_change","key":"p","amount":1}],"weight":1},{"id":"p2","actions":[{"do":"rule_change","key":"p","amount":1}],"weight":1},{"id":"p3","actions":[{"do":"rule_change","key":"p","amount":1}],"weight":1},{"id":"p4","actions":[{"do":"rule_change","key":"p","amount":1}],"weight":1}],"choose":1,"offer_size":3},"expect":"ok","out":{"options":[{},{},{}]}},
-  {"plan":{"do":"loot_roll","roll":"rich","seed":42,"entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"value":8},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":1,"value":8},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"chance":1,"value":8}],"choose":1,"offer_size":3,"most_value":10},"expect":"ok","out":{"options":[{"entry":"a"},{"entry":"b"},{"entry":"c"}]}},
-  {"plan":{"do":"loot_choose","roll":"rich","revision":1,"picked":["option_2"]},"expect":"ok"},
-  {"ask":{"ask":"rule_read","key":"b","is":1},"expect":"true"},
-  {"plan":{"do":"loot_roll","roll":"poor","seed":42,"entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1,"value":8},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":1,"value":8},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"chance":1,"value":8}],"choose":2,"offer_size":3,"most_value":20},"expect":"ok","out":{"options":[{"entry":"a"},{"entry":"b"},{"entry":"c"}]}}
-]}

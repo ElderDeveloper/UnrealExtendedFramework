@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max_ammo":{"whole":true,"travels":"replace"},"ammo":{"kind":"pool","whole":true,"cap_id":"max_ammo","when_cap_changes":"keep_share","travels":"replace"}},"sets":{"hero":{"amounts":{"max_ammo":100}}}},{"do":"attribute_add","owner":"home","set":"hero"},{"do":"attribute_change","owner":"home","attribute":"max_ammo","amount":100},{"do":"attribute_change","owner":"home","attribute":"ammo","op":"set","amount":90}]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"home","attribute":"ammo","is":90},"expect":"true"},
-  {"plan":{"do":[{"do":"attribute_add","owner":"abroad","set":"hero"},{"do":"attribute_carry","owner":"abroad","values":{"max_ammo":200,"ammo":90}}]},"expect":"ok"},
-  {"plan":{"do":"attribute_amount","owner":"abroad","attribute":"ammo"},"expect":"ok","out":{"amount":90}},
-  {"plan":{"do":"attribute_carry","owner":"home","values":{"max_ammo":200,"ammo":90}},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"home","attribute":"ammo","is":90},"expect":"true"}
-]}

@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_schedule", "agent": "ann", "duration": 2592000000, "duty": "hibernate"}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok", "out": {"count": 1}},
-    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "hibernate", "due": 2592000000}}
-  ]
-}

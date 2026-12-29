@@ -2,7 +2,7 @@
 
 **Extended Framework → SQL Gameplay → Gameplay Database** opens the gameplay editor as a dockable tab. Thirteen studios edit the records of all gameplay modules, and each one can be tried out in place: an item is used, a conversation is played, a loot table is opened a thousand times. The overview shows every record and what connects them.
 
-The tab and the page [UnrealExtendedSQLGameplayEditor.html](../../../../Documents/UnrealExtendedSQLGameplayEditor.html) are one editor. The page can be opened anywhere without Unreal. The tab adds the project: real files, source control, assets and their thumbnails.
+The tab and the page `UnrealExtendedSQLGameplayEditor.html` are one editor. The page can be opened anywhere without Unreal. The tab adds the project: real files, source control, assets and their thumbnails.
 
 The module `ExtendedSQLGameplayEditor` is of the type Editor and for Win64. Packaged games do not contain it, and no runtime module depends on it.
 
@@ -12,13 +12,13 @@ The module `ExtendedSQLGameplayEditor` is of the type Editor and for Win64. Pack
 
 ## Open, change and save
 
-The first start opens a copy of the example [Saltmere](../Samples/Saltmere/README.md). Everything can be tried there, and nothing reaches the plugin's own file.
+The first launch opens an empty database with the gameplay schema. Create your own records or open an existing file.
 
 | To | Do |
 | --- | --- |
 | Open a database | **Ctrl+O**, or drop a `.db` file on the window. The menu on the file name lists the last ones. |
 | Start empty | File name → **New empty database** |
-| Save | **Ctrl+S**. The first save of the example or of a new database asks for a place. |
+| Save | **Ctrl+S**. Choose a location on the first save. |
 | Save under another name | **Ctrl+Shift+S**. Later saves go there. |
 | See what a save would change | **Review**, record by record and as SQL |
 | Take something back | **Ctrl+Z**. This also works after a save. If it takes back a new ID that was saved already, the record remembers that one as well, so every world finds its way. |

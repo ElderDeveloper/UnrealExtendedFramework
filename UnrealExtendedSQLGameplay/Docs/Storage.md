@@ -19,14 +19,6 @@ Run `UnrealExtendedSQLGameplay.Rules.UpgradeRecovery` to check every supported s
 
 After a large clock jump, the test resumes each candidate independently. It closes and reopens before the due boundary, checks the fifth and sixth ticks, reopens again, retries the same wake and then submits a fresh wake. SQL must contain exactly one completion and the seven-unit payment.
 
-For an interruption between releases, prepare a disposable test host and pass a new output directory.
-
-```powershell
-python -B Tests/ESGQuestCut.py $EditorCmd $ProbeProject $NewOutput --upgrade
-```
-
-The [driver](../Tests/ESGQuestCut.py) requires a marked ESQLProbe project. It stops its own writer once the v1 source and the v2 candidate are both closed, before either v3 or v4 is prepared. A second process runs the recovery matrix from those files. The driver checks the report and both original file hashes and records the result in `Results.json`. The cut exercises a staged upgrade boundary. It does not interrupt a SQLite statement inside the private in-memory preparation phase.
-
 ## Records and authority reads
 
 All rows are private to the authority. Use `ESG::Submit` for mutations. Every writer must advance the scope revision through that API. The first plan reads the scope as a whole. Later plans check the revision and the prior receipt and use the rows in memory. A commit replaces only the rows that it changed, and a worker frees the old ones. Up to 64 scopes of a session stay loaded. A damaged record refuses every plan of its scope as `incompatible_state`, and `Where` and the log name it. After evaluation, the worker compares the revision and stores only changed keys in batches of up to 96 rows per statement. The receipt belongs to the same transaction.

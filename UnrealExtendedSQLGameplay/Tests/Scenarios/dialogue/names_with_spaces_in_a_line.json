@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": [{"do": "rule_word", "owner": "alice", "key": "name", "value": "Ada Lovelace"}]}, "expect": "ok"},
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "words": {"who": {"ask": "rule_word", "key": "name"}}, "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Hello {who}!"}}}, "expect": "ok", "out": {"phase": "waiting", "localized": "Hello Ada Lovelace!", "words": {"who": "Ada Lovelace"}}}
-  ]
-}

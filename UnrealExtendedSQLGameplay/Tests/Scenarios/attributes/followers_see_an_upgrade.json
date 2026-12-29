@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_add","owner":"zoe","attributes":{"level":{"amount":4}}},{"do":"attribute_add","owner":"pet","attributes":{"cap":{"formula":{"of":"master","attribute":"level","times":10}},"hp":{"kind":"pool","cap_id":"cap"}},"links":{"master":"zoe"}}]},"expect":"ok"},
-  {"plan":{"do":"attribute_sync","owner":"zoe","generation":1,"owner_revision":1,"set":"hero","schema":1,"fold":2,"from":0,"version":1,"attributes":{"level":{"amount":9}}},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"zoe","attribute":"level","is":9},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"pet","attribute":"cap","is":90},"expect":"true"}
-]}

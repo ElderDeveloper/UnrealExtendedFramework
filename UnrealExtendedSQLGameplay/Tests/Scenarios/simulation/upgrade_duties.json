@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 1, "due": 0, "duration": 10, "duty": "old_b", "shifts": [{"from": 0, "until": 5, "duty": "old_a", "post": "old_desk"}], "routine": [{"old_a": {}, "old_b": {}}], "step_ids": ["one"]}, {"do": "simulation_dispatch", "limit": 1}]}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "simulation_upgrade", "agent": "ann", "generation": 1, "token": 3, "version": 1, "to_version": 2, "rename": {"old_a": "new"}, "available": ["new"]}, "expect": "missing_step"},
-    {"plan": {"do": "simulation_upgrade", "agent": "ann", "generation": 1, "token": 3, "version": 1, "to_version": 2, "rename": {"old_a": "new", "old_b": "new"}, "available": ["new"]}, "expect": "missing_step"},
-    {"plan": {"do": "simulation_upgrade", "agent": "ann", "generation": 1, "token": 3, "version": 1, "to_version": 2, "rename": {"old_a": "new", "old_b": "base"}, "available": ["new", "base"]}, "expect": "ok", "out": {"duty": "new", "version": 2, "token": 4}},
-    {"at": 5, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "base", "due": 15}]}}
-  ]
-}

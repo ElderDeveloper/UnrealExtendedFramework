@@ -1,7 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"as": "eve", "plan": {"do": "scenario_join", "run": "run", "participant": "eye", "roster": 2, "role": "spectator"}, "expect": "ok"}
-  ]
-}

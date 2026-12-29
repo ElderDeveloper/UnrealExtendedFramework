@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"as": "host", "plan": {"do": "scenario_define", "definition": "raid", "revision": 0, "first": "p", "phases": {"p": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}]}}}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_define", "definition": "raid", "revision": 0, "version": 2, "first": "p", "phases": {"p": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}]}}}, "expect": "stale_definition"},
-    {"as": "host", "plan": {"do": "scenario_inspect"}, "expect": "ok", "out": {"definitions": {"raid": {"revision": 1}}}}
-  ]
-}

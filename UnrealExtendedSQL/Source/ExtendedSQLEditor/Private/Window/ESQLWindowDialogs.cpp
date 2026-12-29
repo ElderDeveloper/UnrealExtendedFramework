@@ -170,7 +170,7 @@ bool FWindow::Act(const FString& Name, const FString& Id, const FString& Sub)
 	if (Name == TEXT("open")) { OpenObject(Id); return true; }
 	if (Name == TEXT("tableMenu")) { TableMenu(Id); return true; }
 	if (Name == TEXT("browse")) { OpenTable(Id); return true; }
-	if (Name == TEXT("beaconEdit")) { OpenTable(Project.Table(Table) || Project.Tables.IsEmpty() ? Table : Project.Tables[0].Name); return true; }
+	if (Name == TEXT("browseData")) { OpenTable(Project.Table(Table) || Project.Tables.IsEmpty() ? Table : Project.Tables[0].Name); return true; }
 	if (Name == TEXT("undo") || Name == TEXT("redo"))
 	{
 		if (!(Name == TEXT("undo") ? Project.bCanUndo : Project.bCanRedo)) return true;
@@ -273,7 +273,7 @@ void FWindow::Menu(const FString& Name)
 			{TEXT("newTable"), TEXT("New table"), TEXT("plus")}, {TEXT("workspace"), TEXT("Switch project"), TEXT("db")}, {TEXT("save"), TEXT("Save draft · Ctrl+S"), TEXT("save")},
 			{TEXT("importData"), TEXT("Import table data…"), TEXT("arrow")}, {TEXT("export"), TEXT("Export…"), TEXT("download")}, {TEXT("discard"), TEXT("Discard draft…"), TEXT("undo")},
 			{TEXT("recover"), TEXT("Recover publication…"), TEXT("history")}}},
-		{TEXT("Edit"), {{TEXT("undo"), TEXT("Undo · Ctrl+Z"), TEXT("undo")}, {TEXT("redo"), TEXT("Redo · Ctrl+Y"), TEXT("redo")}, {TEXT("beaconEdit"), TEXT("Browse data"), TEXT("table")},
+		{TEXT("Edit"), {{TEXT("undo"), TEXT("Undo · Ctrl+Z"), TEXT("undo")}, {TEXT("redo"), TEXT("Redo · Ctrl+Y"), TEXT("redo")}, {TEXT("browseData"), TEXT("Browse data"), TEXT("table")},
 			{TEXT("tab:sync"), TEXT("Review changes"), TEXT("fork")}}},
 		{TEXT("View"), {{TEXT("left"), TEXT("Toggle database explorer"), TEXT("panel")}, {TEXT("right"), TEXT("Toggle details"), TEXT("details")}, {TEXT("density"), TEXT("Toggle compact rows"), TEXT("table")},
 			{TEXT("tab:pie"), TEXT("PIE inspector"), TEXT("pulse")}}},

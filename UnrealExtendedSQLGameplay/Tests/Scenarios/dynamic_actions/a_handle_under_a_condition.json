@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "dynamic_define", "action": "channel", "revision": 0, "definition": {"warmup": 100, "reserve": [{"when": {"ask": "rule_read", "key": "silent", "is": 0}, "then": [{"do": "effect_label_add", "owner": "$issuer", "label": "aiming", "source": "bow"}]}], "on_cancel": [{"do": "effect_label_remove", "owner": "$issuer", "label": "aiming", "source": "bow"}], "root": {"id": "x", "type": "action", "params": {"do": "rule_change", "key": "x", "amount": 1}}}}, "expect": "ok"},
-    {"plan": {"do": "rule_fact", "key": "silent", "value": 0}, "expect": "ok"},
-    {"plan": {"do": "dynamic_start", "action": "channel", "activation": "a"}, "expect": "ok"},
-    {"plan": {"do": "dynamic_cancel", "activation": "a"}, "expect": "ok", "out": {"phase": "cancelled"}}
-  ]
-}

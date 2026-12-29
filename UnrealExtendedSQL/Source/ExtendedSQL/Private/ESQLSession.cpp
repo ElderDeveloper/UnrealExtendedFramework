@@ -19,7 +19,6 @@
 #include "ESQLHistoryInternal.h"
 #include "ESQLFileLayer.h"
 #include "ESQLFunctionsInternal.h"
-#include "ESQLFault.h"
 #include "IncludeSQLite.h"
 #include "Misc/CoreDelegates.h"
 #include "ESQLResident.h"
@@ -1527,8 +1526,6 @@ FESQLResult FESQLSession::Suspend(double TimeoutSeconds)
 		return FESQLResult::Error(EESQLStatus::Busy, TEXT("A session barrier is already active."));
 	if (!(TimeoutSeconds > 0 && TimeoutSeconds <= 300))
 		return FESQLResult::Error(EESQLStatus::InvalidArgument, TEXT("Expected a bounded suspend deadline."));
-	if (ESQL_FAULT("suspend.begin"))
-		return FESQLResult::Error(EESQLStatus::StorageFailed, TEXT("Interrupted before suspend."));
 	const auto KeepAlive = AsShared();
 	// A refused frame transaction already has its answer. It may not keep the rest of the world from the disk.
 	const bool bFrameAccepted = FlushFrameWrites();
@@ -1555,8 +1552,6 @@ FESQLResult FESQLSession::Suspend(double TimeoutSeconds)
 		}
 	}
 	if (Impl->bCloseAfterUpdate) Close();
-	if (ESQL_FAULT("suspend.end"))
-		return FESQLResult::Error(EESQLStatus::OutcomeUnknown, TEXT("Interrupted after suspend."));
 	if (Reply->IsSuccess() && !bFrameAccepted)
 		return FESQLResult::Error(EESQLStatus::Refused, TEXT("Cannot collect pending frame writes."));
 	return MoveTemp(*Reply);
@@ -1777,25 +1772,4 @@ int64 FESQLPIE::SwapCatalog(FESQLSession& Session, FString Path, FESQLSession::F
 	if (Ticket) Play->bSwapping = true;
 	return Ticket;
 }
-#endif
-
-#if ESQL_PROBE
-bool FESQLSession::WaitForReplicaProbe(double Seconds)
-{
-	check(IsInGameThread());
-	return Impl->ReplicaLoad && Seconds > 0 &&
-		Impl->ReplicaLoad->Ready.WaitFor(UE::FMonotonicTimeSpan::FromSeconds(Seconds));
-}
-
-bool FESQLSession::WaitForProbe(double Seconds)
-{
-	check(IsInGameThread());
-	// The host may have queued writes ahead of its awaited read. Wake for each
-	// ready prefix so Update can release pressure and resume the worker.
-	return !Impl->Pending.IsEmpty() && Seconds > 0 &&
-		(Impl->Pending[0]->Ready.Load() || Impl->Pipe.WaitUntilEmpty(FTimespan::FromSeconds(Seconds)));
-}
-
-void FESQLSession::SetStopAfter(int32 Operation) { ESQL::FileLayer::SetStopAfter(Operation); }
-int32 FESQLSession::GetOperationCount() { return ESQL::FileLayer::GetOperationCount(); }
 #endif

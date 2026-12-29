@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "pond", "state": "ready", "verbs": {"fish": {"state": "ready", "parallel": true, "limits": [{"name": "crew", "per": "party", "count": 5}, {"name": "hand", "per": "performer", "count": 5}]}}, "capacity": 4}, "expect": "ok"},
-    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "party": "red", "tap": "fish"}, "expect": "ok"},
-    {"as": "mallory", "plan": {"do": "interaction_usage", "object": "pond", "verb": "fish", "holder": "alice"}, "expect": "private", "guest": true},
-    {"as": "mallory", "plan": {"do": "interaction_usage", "object": "pond", "verb": "fish", "party": "red", "performer": "alice"}, "guest": true, "expect": "private"}
-  ]
-}

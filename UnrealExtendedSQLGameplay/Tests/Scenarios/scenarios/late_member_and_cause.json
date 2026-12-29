@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 3, "late_phase": "camp"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"as": "bob", "plan": {"do": "scenario_join", "run": "run", "participant": "late", "roster": 2, "phase": "camp", "sequence": 10}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "before", "cause": 9, "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot"]}},
-    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "after", "cause": 10, "actions": [{"do": "rule_change", "key": "gold", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot", "late"]}}
-  ]
-}

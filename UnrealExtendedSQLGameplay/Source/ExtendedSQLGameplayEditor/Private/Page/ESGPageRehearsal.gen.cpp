@@ -7,7 +7,7 @@ PRAGMA_DISABLE_UNREACHABLE_CODE_WARNINGS
 
 namespace ESG::Page
 {
-/* line 1576 */
+/* line 2799 */
 static FVal F_fn_307(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -15,28 +15,28 @@ static FVal F_fn_307(const FCall& C)
 	return Send(P0->V[0], A.has_, {Do(F_rowKey, {x_})});
 }
 
-/* line 1577 */
+/* line 2800 */
 static FVal F_fn_308(const FCall& C)
 {
 	const FVal& x_ = C[0];
 	return Send(Get(P->D_, A.has_), A.has_, {Get(x_, A.table_)});
 }
 
-/* line 1577 */
+/* line 2800 */
 static FVal F_fn_309(const FCall& C)
 {
 	const FVal& e_ = C[0];
 	return FVal(!Truthy(Get(e_, A.refused_)));
 }
 
-/* line 1577 */
+/* line 2800 */
 static FVal F_fn_310(const FCall& C)
 {
 	const FVal& e_ = C[0];
 	return Get(e_, A.row_);
 }
 
-/* line 1581 */
+/* line 2804 */
 static FVal F_fn_311(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -44,39 +44,39 @@ static FVal F_fn_311(const FCall& C)
 	return FVal(!Truthy(Send(P0->V[0], A.has_, {Get(e_, A.id_)})));
 }
 
-/* line 1582 */
+/* line 2805 */
 static FVal F_fn_312(const FCall& C)
 {
 	const FVal& e_ = C[0];
 	return FVal((!Truthy(Get(e_, A.refused_)) && !Truthy(Get(e_, A.row_))));
 }
 
-/* line 1587 */
+/* line 2810 */
 static FVal F_fn_313(const FCall& C)
 {
 	const FVal& s_ = C[0];
 	return FVal(!Truthy(Get(s_, A.aside_)));
 }
 
-/* syncWorld, line 1573 */
+/* syncWorld, line 2796 */
 FVal F_syncWorld(const FCall& C)
 {
 	FVal T1;
-	FEnvPtr E1089 = NewEnv(nullptr, 1);
+	FEnvPtr E1088 = NewEnv(nullptr, 1);
 	if (((Same(Get(P->D_, A.worldSeen_), Get(P->S_, A.world_))) && (Same(Get(P->D_, A.ledgerSeen_), Get(P->S_, A.ledger_)))))
 	{
 		return NewArr();
 	}
 	if (!Truthy(Get(P->D_, A.world_)))
 	{
-		FEnvPtr E1090 = NewEnv(E1089, 1);
-		E1090->V[0] = NewSet(Send(Do(F_worldRows, {Get(P->S_, A.world_)}), A.map_, {P->rowKey_}));
-		Put(P->D_, A.world_, Send(Do(F_worldInFile, {Do(F_reader, {Get(P->D_, A.live_)})}), A.filter_, {Fn(F_fn_307, E1090)}));
+		FEnvPtr E1089 = NewEnv(E1088, 1);
+		E1089->V[0] = NewSet(Send(Do(F_worldRows, {Get(P->S_, A.world_)}), A.map_, {P->rowKey_}));
+		Put(P->D_, A.world_, Send(Do(F_worldInFile, {Do(F_reader, {Get(P->D_, A.live_)})}), A.filter_, {Fn(F_fn_307, E1089)}));
 	}
 	FVal next_ = Do(F_worldRows, {Get(P->S_, A.world_)});
-	FVal list_ = Do(F_diffRows, {Send(Get(P->D_, A.world_), A.filter_, {Fn(F_fn_308, E1089)}), next_});
+	FVal list_ = Do(F_diffRows, {Send(Get(P->D_, A.world_), A.filter_, {Fn(F_fn_308, E1088)}), next_});
 	FVal events_ = NewArr();
-	E1089->V[0] = NewSet(Send(Send(Get(P->S_, A.ledger_), A.filter_, {Fn(F_fn_309, E1089)}), A.map_, {Fn(F_fn_310, E1089)}));
+	E1088->V[0] = NewSet(Send(Send(Get(P->S_, A.ledger_), A.filter_, {Fn(F_fn_309, E1088)}), A.map_, {Fn(F_fn_310, E1088)}));
 	Put(P->D_, A.worldError_, Null);
 	FVal why_ = (Truthy(LenN(list_)) ? Do(F_attempt, {list_}) : Null);
 	if (Truthy(why_))
@@ -89,12 +89,12 @@ FVal F_syncWorld(const FCall& C)
 	}
 	if (Truthy(Send(Get(P->D_, A.has_), A.has_, {V(A.attribute_work_)})))
 	{
-		Send(Get(P->D_, A.live_), A.exec_, {V(K[1368])});
+		Send(Get(P->D_, A.live_), A.exec_, {V(K[1487])});
 	}
 	if ((Truthy(Send(Get(P->D_, A.has_), A.has_, {V(A.rule_event_)})) && (!Same(Get(P->D_, A.ledgerSeen_), Get(P->S_, A.ledger_)))))
 	{
-		FVal back_ = Send(Call(Do(F_reader, {Get(P->D_, A.live_)}), {V(K[1369]), Arr({Get(P->D_, A.startEvents_)})}), A.filter_, {Fn(F_fn_311, E1089)});
-		for (FIter Q1(Send(Send(Get(P->S_, A.ledger_), A.filter_, {Fn(F_fn_312, E1089)}), A.reverse_, {})); Q1.Next();)
+		FVal back_ = Send(Call(Do(F_reader, {Get(P->D_, A.live_)}), {V(K[1488]), Arr({Get(P->D_, A.startEvents_)})}), A.filter_, {Fn(F_fn_311, E1088)});
+		for (FIter Q1(Send(Send(Get(P->S_, A.ledger_), A.filter_, {Fn(F_fn_312, E1088)}), A.reverse_, {})); Q1.Next();)
 		{
 			FVal e_ = Q1.Value;
 			const FVal Q2 = e_;
@@ -111,11 +111,11 @@ FVal F_syncWorld(const FCall& C)
 			FVal label_ = Get(Q2, A.label_);
 			FVal row_ = Get(Q2, A.row_);
 			FVal data_ = Omit(Q2, {A.type_, A.who_, A.subject_, A.amount_, A.day_, A.hour_, A.id_, A.group_, A.label_, A.row_});
-			FVal s_ = Obj({{A.op_, V(A.insert_)}, {A.table_, V(A.rule_event_)}, {A.cols_, Arr({V(A.type_), V(A.player_id_), V(A.subject_), V(A.amount_), V(A.data_), V(A.at_)})}, {A.sql_, V(K[1370])}, {A.args_, Arr({type_, (Truthy((T1 = GetAt(Get(Get(P->S_, A.world_), A.owners_), who_), IsNil(T1) ? FVal() : Get(T1, A.other_))) ? V(K[5]) : (Truthy(who_) ? who_ : V(K[5]))), subject_, FVal(JsMax({1., JsRound(Num(amount_))})), JsonText(data_), FVal((((Num((Truthy(day_) ? day_ : FVal(1.))) - 1.) * 86400.) + (Num((Truthy(hour_) ? hour_ : FVal(0.))) * 3600.)))})}});
+			FVal s_ = Obj({{A.op_, V(A.insert_)}, {A.table_, V(A.rule_event_)}, {A.cols_, Arr({V(A.type_), V(A.player_id_), V(A.subject_), V(A.amount_), V(A.data_), V(A.at_)})}, {A.sql_, V(K[1489])}, {A.args_, Arr({type_, (Truthy((T1 = GetAt(Get(Get(P->S_, A.world_), A.owners_), who_), IsNil(T1) ? FVal() : Get(T1, A.other_))) ? V(K[5]) : (Truthy(who_) ? who_ : V(K[5]))), subject_, FVal(JsMax({1., JsRound(Num(amount_))})), JsonText(data_), FVal((((Num((Truthy(day_) ? day_ : FVal(1.))) - 1.) * 86400.) + (Num((Truthy(hour_) ? hour_ : FVal(0.))) * 3600.)))})}});
 			try
 			{
 				Send(Get(P->D_, A.live_), A.run_, {Get(s_, A.sql_), Get(s_, A.args_)});
-				Put(e_, A.row_, Get(GetAt(Call(Do(F_reader, {Get(P->D_, A.live_)}), {V(K[1371])}), 0.), A.n_));
+				Put(e_, A.row_, Get(GetAt(Call(Do(F_reader, {Get(P->D_, A.live_)}), {V(K[1490])}), 0.), A.n_));
 				Put(s_, A.key_, Arr({Get(e_, A.row_)}));
 				Send(events_, A.push_, {s_});
 			}
@@ -134,38 +134,38 @@ FVal F_syncWorld(const FCall& C)
 			{
 				FVal e_ = Q4.Value;
 				{
-					Send(Get(P->D_, A.live_), A.run_, {V(K[1372]), Arr({Get(e_, A.id_)})});
+					Send(Get(P->D_, A.live_), A.run_, {V(K[1491]), Arr({Get(e_, A.id_)})});
 				}
 			}
-			Send(Get(P->D_, A.live_), A.exec_, {V(K[1373])});
+			Send(Get(P->D_, A.live_), A.exec_, {V(K[1492])});
 			for (FIter Q5(Entries(Get(Get(P->S_, A.world_), A.totals_))); Q5.Next();)
 			{
 				const FVal Q6 = AsList(Q5.Value);
 				FVal k_ = ItemAt(Q6, 0);
 				FVal v_ = ItemAt(Q6, 1);
-				const FVal Q7 = Send(k_, A.split_, {V(K[1277])});
+				const FVal Q7 = Send(k_, A.split_, {V(K[1272])});
 				const FVal Q8 = AsList(Q7);
 				FVal type_ = ItemAt(Q8, 0);
 				FVal subject_ = ItemAt(Q8, 1);
 				FVal player_ = ItemAt(Q8, 2);
-				Send(Get(P->D_, A.live_), A.run_, {V(K[1374]), Arr({type_, subject_, player_, Get(v_, A.times_), Get(v_, A.amount_)})});
+				Send(Get(P->D_, A.live_), A.run_, {V(K[1493]), Arr({type_, subject_, player_, Get(v_, A.times_), Get(v_, A.amount_)})});
 			}
 			Send(Get(P->D_, A.live_), A.exec_, {V(A.COMMIT_)});
 		}
 	}
 	Put(P->D_, A.worldSeen_, Get(P->S_, A.world_));
 	Put(P->D_, A.ledgerSeen_, Get(P->S_, A.ledger_));
-	return FArrB().Spread(Send(list_, A.filter_, {Fn(F_fn_313, E1089)})).Spread(events_).End();
+	return FArrB().Spread(Send(list_, A.filter_, {Fn(F_fn_313, E1088)})).Spread(events_).End();
 }
 
-/* line 1590 */
+/* line 2813 */
 static FVal F_fn_314(const FCall& C)
 {
 	const FVal& k_ = C[0];
 	return FVal((!Same(GetAt(Get(P->D_, A.applied_), k_), GetAt(Get(P->S_, A.db_), k_))));
 }
 
-/* syncAll, line 1590 */
+/* syncAll, line 2813 */
 FVal F_syncAll(const FCall& C)
 {
 	if (!Truthy(Get(P->D_, A.live_)))
@@ -180,14 +180,14 @@ FVal F_syncAll(const FCall& C)
 	return FVal();
 }
 
-/* line 1572 */
+/* line 2795 */
 static FVal F_fn_315(const FCall& C)
 {
 	const FVal& t_ = C[0];
 	return Send(Get(P->D_, A.has_), A.has_, {t_});
 }
 
-/* line 1572 */
+/* line 2795 */
 static FVal F_fn_317(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -195,7 +195,7 @@ static FVal F_fn_317(const FCall& C)
 	return GetAt(GetAt(Get(P->D_, A.cols_), P0->V[0]), c_);
 }
 
-/* line 1572 */
+/* line 2795 */
 static FVal F_fn_318(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -203,25 +203,25 @@ static FVal F_fn_318(const FCall& C)
 	return Obj({{A.table_, P0->V[0]}, {A.row_, row_}});
 }
 
-/* line 1572 */
+/* line 2795 */
 static FVal F_fn_316(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
-	FEnvPtr E1086 = NewEnv(P0, 1);
-	E1086->V[0] = C[0];
-	FVal cols_ = Send(GetAt(P->WORLD_COLS_, E1086->V[0]), A.filter_, {Fn(F_fn_317, E1086)});
-	return Send(Call(P0->V[0], {Cat({V(K[1375]), Send(cols_, A.join_, {V(K[1346])}), V(K[1376]), E1086->V[0], (Is(E1086->V[0], A.editor_desk_) ? V(K[1377]) : V(K[5]))})}), A.map_, {Fn(F_fn_318, E1086)});
+	FEnvPtr E1085 = NewEnv(P0, 1);
+	E1085->V[0] = C[0];
+	FVal cols_ = Send(GetAt(P->WORLD_COLS_, E1085->V[0]), A.filter_, {Fn(F_fn_317, E1085)});
+	return Send(Call(P0->V[0], {Cat({V(K[1494]), Send(cols_, A.join_, {V(K[1465])}), V(K[1495]), E1085->V[0], (Is(E1085->V[0], A.editor_desk_) ? V(K[1496]) : V(K[5]))})}), A.map_, {Fn(F_fn_318, E1085)});
 }
 
-/* worldInFile, line 1572 */
+/* worldInFile, line 2795 */
 FVal F_worldInFile(const FCall& C)
 {
-	FEnvPtr E1084 = NewEnv(nullptr, 1);
-	E1084->V[0] = C[0];
-	return Send(Send(Keys(P->WORLD_COLS_), A.filter_, {Fn(F_fn_315, E1084)}), A.flatMap_, {Fn(F_fn_316, E1084)});
+	FEnvPtr E1083 = NewEnv(nullptr, 1);
+	E1083->V[0] = C[0];
+	return Send(Send(Keys(P->WORLD_COLS_), A.filter_, {Fn(F_fn_315, E1083)}), A.flatMap_, {Fn(F_fn_316, E1083)});
 }
 
-/* fileBytes, line 1594 */
+/* fileBytes, line 2817 */
 FVal F_fileBytes(const FCall& C)
 {
 	Do(F_syncAll, {});
@@ -234,7 +234,7 @@ FVal F_fileBytes(const FCall& C)
 			Send(copy_, A.close_, {});
 		});
 		{
-			Send(copy_, A.exec_, {V(K[1308])});
+			Send(copy_, A.exec_, {V(K[1303])});
 			for (FIter Q2(Get(P->D_, A.added_)); Q2.Next();)
 			{
 				FVal s_ = Q2.Value;
@@ -253,7 +253,7 @@ FVal F_fileBytes(const FCall& C)
 	return FVal();
 }
 
-/* saveFile, line 1599 */
+/* saveFile, line 2822 */
 FVal F_saveFile(const FCall& C)
 {
 	FVal T1, T2;
@@ -269,7 +269,7 @@ FVal F_saveFile(const FCall& C)
 	{
 		if ((!Is(Await((T1 = Get(P->D_, A.handle_), !CanSend(T1, A.queryPermission_) ? FVal() : Send(T1, A.queryPermission_, {Obj({{A.mode_, V(A.readwrite_)}})}))), A.granted_) && !Is(Await((T2 = Get(P->D_, A.handle_), !CanSend(T2, A.requestPermission_) ? FVal() : Send(T2, A.requestPermission_, {Obj({{A.mode_, V(A.readwrite_)}})}))), A.granted_)))
 		{
-			return Do(F_toast, {V(K[1378]), V(A.bad_)});
+			return Do(F_toast, {V(K[1497]), V(A.bad_)});
 		}
 		FVal disk_ = New(A.Uint8Array_, {Await(Send(Await(Send(Get(P->D_, A.handle_), A.getFile_, {})), A.arrayBuffer_, {}))});
 		if ((!Same(Await(Do(F_digest, {disk_})), Get(P->D_, A.hash_))))
@@ -285,19 +285,19 @@ FVal F_saveFile(const FCall& C)
 			return Do(F_saveFile, {});
 		}
 		Await(Do(F_writeTo, {Get(P->D_, A.handle_)}));
-		Do(F_toast, {Cat({V(K[1379]), Get(P->D_, A.name_), V(K[10]), (Truthy(Get(Get(P->D_, A.refused_), A.size_)) ? Cat({V(K[6]), Do(F_plural, {Get(Get(P->D_, A.refused_), A.size_), V(A.record_)}), V(K[1380])}) : V(K[5]))})});
+		Do(F_toast, {Cat({V(K[1498]), Get(P->D_, A.name_), V(K[10]), (Truthy(Get(Get(P->D_, A.refused_), A.size_)) ? Cat({V(K[6]), Do(F_plural, {Get(Get(P->D_, A.refused_), A.size_), V(A.record_)}), V(K[1499])}) : V(K[5]))})});
 	}
 	catch (const FThrow& Q1)
 	{
 		FVal e_ = Q1.Value;
 		{
-			Do(F_toast, {(Add(V(K[1381]), (Is(Get(e_, A.name_), A.NoModificationAllowedError_) ? V(K[1382]) : Get(e_, A.message_)))), V(A.bad_)});
+			Do(F_toast, {(Add(V(K[1500]), (Is(Get(e_, A.name_), A.NoModificationAllowedError_) ? V(K[1501]) : Get(e_, A.message_)))), V(A.bad_)});
 		}
 	}
 	return FVal();
 }
 
-/* writeTo, line 1611 */
+/* writeTo, line 2834 */
 FVal F_writeTo(const FCall& C)
 {
 	const FVal& handle_ = C[0];
@@ -309,13 +309,13 @@ FVal F_writeTo(const FCall& C)
 	FVal hash_ = Await(Do(F_digest, {back_}));
 	if ((!Same(hash_, Await(Do(F_digest, {bytes_})))))
 	{
-		Throw(NewError(V(K[1383])));
+		Throw(NewError(V(K[1502])));
 	}
 	Do(F_settled, {hash_, bytes_});
 	return FVal();
 }
 
-/* settled, line 1617 */
+/* settled, line 2840 */
 FVal F_settled(const FCall& C)
 {
 	FVal T1;
@@ -349,7 +349,7 @@ FVal F_settled(const FCall& C)
 	return FVal();
 }
 
-/* saveFileAs, line 1621 */
+/* saveFileAs, line 2844 */
 FVal F_saveFileAs(const FCall& C)
 {
 	FVal T1;
@@ -357,7 +357,7 @@ FVal F_saveFileAs(const FCall& C)
 	{
 		try
 		{
-			FVal h_ = Await(Call(W.showSaveFilePicker_, {Obj({{A.id_, V(A.esg_)}, {A.suggestedName_, Get(P->D_, A.name_)}, {A.types_, Arr({Obj({{A.description_, V(K[1321])}, {A.accept_, Obj({{K[1322], Arr({V(K[1323])})}})}})})}})}));
+			FVal h_ = Await(Call(W.showSaveFilePicker_, {Obj({{A.id_, V(A.esg_)}, {A.suggestedName_, Get(P->D_, A.name_)}, {A.types_, Arr({Obj({{A.description_, V(K[1441])}, {A.accept_, Obj({{K[1442], Arr({V(K[1443])})}})}})})}})}));
 			FVal bytes_ = Do(F_fileBytes, {});
 			FVal was_ = Get(P->D_, A.key_);
 			Await(Do(F_writeTo, {h_}));
@@ -379,7 +379,7 @@ FVal F_saveFileAs(const FCall& C)
 			Put(P->S_, A.saved_, V(A.saving_));
 			Do(F_saveNow, {});
 			Do(F_touch, {});
-			return Do(F_toast, {Cat({V(K[1379]), Get(h_, A.name_), V(K[1384])})});
+			return Do(F_toast, {Cat({V(K[1498]), Get(h_, A.name_), V(K[1503])})});
 		}
 		catch (const FThrow& Q2)
 		{
@@ -387,7 +387,7 @@ FVal F_saveFileAs(const FCall& C)
 			{
 				if (!Is(Get(e_, A.name_), A.AbortError_))
 				{
-					Do(F_toast, {(Add(V(K[1381]), Get(e_, A.message_))), V(A.bad_)});
+					Do(F_toast, {(Add(V(K[1500]), Get(e_, A.message_))), V(A.bad_)});
 				}
 				return FVal();
 			}
@@ -395,8 +395,8 @@ FVal F_saveFileAs(const FCall& C)
 	}
 	try
 	{
-		Do(N_download, {Get(P->D_, A.name_), Do(F_fileBytes, {}), V(K[1322])});
-		Do(F_toast, {Cat({V(K[1385]), Get(P->D_, A.name_), V(K[1386])})});
+		Do(N_download, {Get(P->D_, A.name_), Do(F_fileBytes, {}), V(K[1442])});
+		Do(F_toast, {Cat({V(K[1504]), Get(P->D_, A.name_), V(K[1505])})});
 	}
 	catch (const FThrow& Q3)
 	{
@@ -408,7 +408,7 @@ FVal F_saveFileAs(const FCall& C)
 	return FVal();
 }
 
-/* autosave, line 1629 */
+/* autosave, line 2852 */
 FVal F_autosave(const FCall& C)
 {
 	Put(P->S_, A.saved_, V(A.saving_));
@@ -417,7 +417,7 @@ FVal F_autosave(const FCall& C)
 	return FVal();
 }
 
-/* saveNow, line 1630 */
+/* saveNow, line 2853 */
 FVal F_saveNow(const FCall& C)
 {
 	Call(W.clearTimeout_, {P->saveTimer_});
@@ -447,18 +447,18 @@ FVal F_saveNow(const FCall& C)
 	return FVal();
 }
 
-/* line 1642 */
+/* line 2865 */
 static FVal F_fn_319(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
-	return Do(F_toast, {Cat({V(K[1387]), Do(F_plural, {FVal(LenN(P0->V[0])), V(A.record_)}), V(K[1388])}), V(A.bad_)});
+	return Do(F_toast, {Cat({V(K[1506]), Do(F_plural, {FVal(LenN(P0->V[0])), V(A.record_)}), V(K[1507])}), V(A.bad_)});
 }
 
-/* restoreDraft, line 1638 */
+/* restoreDraft, line 2861 */
 FVal F_restoreDraft(const FCall& C)
 {
 	FVal T1, T2;
-	FEnvPtr E1138 = NewEnv(nullptr, 1);
+	FEnvPtr E1137 = NewEnv(nullptr, 1);
 	FVal text_ = C[0];
 	if (IsUndef(text_)) text_ = Send(P->store_, A.get_, {(Add(Get(P->STORE_, A.draft_), Get(P->D_, A.key_)))});
 	(P->seenText_ = text_);
@@ -484,7 +484,7 @@ FVal F_restoreDraft(const FCall& C)
 	}
 	Do(F_regrow, {(T1 = Get(v_, A.tables_), Truthy(T1) ? T1 : NewArr())});
 	FVal db_ = FObjB().Spread(Get(P->S_, A.base_)).End();
-	E1138->V[0] = NewArr();
+	E1137->V[0] = NewArr();
 	for (FIter Q2((T2 = Get(v_, A.changes_), Truthy(T2) ? T2 : NewArr())); Q2.Next();)
 	{
 		FVal c_ = Q2.Value;
@@ -495,7 +495,7 @@ FVal F_restoreDraft(const FCall& C)
 		FVal now_ = GetAt(GetAt(Get(P->S_, A.base_), Get(c_, A.kind_)), Get(c_, A.id_));
 		if ((((!Same(Get(v_, A.hash_), Get(P->D_, A.hash_))) && !Truthy(Do(F_sameRows, {Get(c_, A.kind_), now_, Get(c_, A.was_)}))) && !Truthy(Do(F_sameRows, {Get(c_, A.kind_), now_, Get(c_, A.now_)}))))
 		{
-			Send(E1138->V[0], A.push_, {c_});
+			Send(E1137->V[0], A.push_, {c_});
 			continue;
 		}
 		Put(db_, Get(c_, A.kind_), FObjB().Spread(GetAt(db_, Get(c_, A.kind_))).End());
@@ -510,14 +510,14 @@ FVal F_restoreDraft(const FCall& C)
 	}
 	Put(P->S_, A.db_, db_);
 	Do(F_invalidate, {});
-	if (Truthy(LenN(E1138->V[0])))
+	if (Truthy(LenN(E1137->V[0])))
 	{
-		Call(W.setTimeout_, {Fn(F_fn_319, E1138), FVal(300.)});
+		Call(W.setTimeout_, {Fn(F_fn_319, E1137), FVal(300.)});
 	}
 	return FVal();
 }
 
-/* line 1628 */
+/* line 2851 */
 static FVal F_fn_320(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
@@ -525,14 +525,14 @@ static FVal F_fn_320(const FCall& C)
 	return Obj({{A.kind_, Get(c_, A.kind_)}, {A.id_, Get(c_, A.id_)}, {A.was_, (T2 = (T1 = GetAt(Get(P->S_, A.base_), Get(c_, A.kind_)), IsNil(T1) ? FVal() : GetAt(T1, Get(c_, A.id_))), IsNil(T2) ? Null : T2)}, {A.now_, (T4 = (T3 = GetAt(Get(P->S_, A.db_), Get(c_, A.kind_)), IsNil(T3) ? FVal() : GetAt(T3, Get(c_, A.id_))), IsNil(T4) ? Null : T4)}});
 }
 
-/* draftText, line 1628 */
+/* draftText, line 2851 */
 FVal F_draftText(const FCall& C)
 {
 	FVal list_ = Do(F_changes, {});
 	return ((Truthy(LenN(list_)) || Truthy(LenN(Get(P->D_, A.added_)))) ? JsonText(Obj({{A.v_, FVal(1.)}, {A.name_, Get(P->D_, A.name_)}, {A.hash_, Get(P->D_, A.hash_)}, {A.tables_, Get(P->D_, A.added_)}, {A.changes_, Send(list_, A.map_, {Fn(F_fn_320, nullptr)})}})) : Null);
 }
 
-/* sameRows, line 1644 */
+/* sameRows, line 2867 */
 FVal F_sameRows(const FCall& C)
 {
 	const FVal& kind_ = C[0];
@@ -541,14 +541,14 @@ FVal F_sameRows(const FCall& C)
 	return ((!Truthy(a_) && !Truthy(b_)) ? FVal(true) : ((!!Truthy(a_) && !!Truthy(b_)) ? ((Same(a_, b_)) ? FVal(true) : Do(F_same, {Do(F_rowsOf, {kind_, a_}), Do(F_rowsOf, {kind_, b_})})) : FVal(false)));
 }
 
-/* who, line 1649 */
+/* who, line 2872 */
 static FVal F_who_1(const FCall& C)
 {
 	const FVal& w_ = C[0];
 	return Get(w_, A.who_);
 }
 
-/* owner, line 1649 */
+/* owner, line 2872 */
 static FVal F_owner_1(const FCall& C)
 {
 	const FVal& w_ = C[0];
@@ -556,7 +556,7 @@ static FVal F_owner_1(const FCall& C)
 	return GetAt(Get(w_, A.owners_), id_);
 }
 
-/* role, line 1650 */
+/* role, line 2873 */
 static FVal F_role_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
@@ -566,7 +566,7 @@ static FVal F_role_1(const FCall& C)
 	return ((IsUndef(r_) || Is(r_, A.me_)) ? (T1 = Get(ctx_, A.who_), Truthy(T1) ? T1 : Get(w_, A.who_)) : (Is(r_, A.target_) ? (T2 = Get(ctx_, A.target_), Truthy(T2) ? T2 : Do(F_foeOf, {w_})) : (Is(r_, A.source_) ? (T4 = (T3 = Get(ctx_, A.source_), Truthy(T3) ? T3 : Get(ctx_, A.who_)), Truthy(T4) ? T4 : Get(w_, A.who_)) : (Is(r_, A.leader_) ? GetAt(Get(w_, A.party_), 0.) : r_))));
 }
 
-/* name, line 1651 */
+/* name, line 2874 */
 static FVal F_name_1(const FCall& C)
 {
 	FVal T1, T2;
@@ -575,7 +575,7 @@ static FVal F_name_1(const FCall& C)
 	return (T2 = (T1 = GetAt(Get(w_, A.owners_), id_), IsNil(T1) ? FVal() : Get(T1, A.name_)), Truthy(T2) ? T2 : Do(F_title, {(Truthy(id_) ? id_ : V(K[5]))}));
 }
 
-/* ctxOf, line 1653 */
+/* ctxOf, line 2876 */
 FVal F_ctxOf(const FCall& C)
 {
 	const FVal& w_ = C[0];
@@ -583,7 +583,7 @@ FVal F_ctxOf(const FCall& C)
 	return FObjB().Set(A.who_, Get(w_, A.who_)).Set(A.target_, Do(F_foeOf, {w_})).Spread(extra_).End();
 }
 
-/* setAmount, line 1658 */
+/* setAmount, line 2881 */
 FVal F_setAmount(const FCall& C)
 {
 	const FVal& setId_ = C[0];
@@ -594,7 +594,7 @@ FVal F_setAmount(const FCall& C)
 	return (Truthy(s_) ? Do(F_amountIn, {s_, attribute_, level_}) : FVal());
 }
 
-/* line 1663 */
+/* line 2886 */
 static FVal F_fn_321(const FCall& C)
 {
 	FVal T1;
@@ -602,7 +602,7 @@ static FVal F_fn_321(const FCall& C)
 	return (T1 = Get(m_, A.layer_), Truthy(T1) ? T1 : FVal(0.));
 }
 
-/* line 1663 */
+/* line 2886 */
 static FVal F_fn_322(const FCall& C)
 {
 	const FVal& a_ = C[0];
@@ -610,7 +610,7 @@ static FVal F_fn_322(const FCall& C)
 	return FVal((Num(a_) - Num(b_)));
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_324(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -619,7 +619,7 @@ static FVal F_fn_324(const FCall& C)
 	return FVal((Gt(Call(P1->V[1], {m_}), 0.)));
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_325(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -630,7 +630,7 @@ static FVal F_fn_325(const FCall& C)
 	return FVal((D1 = Num(Call(P1->V[1], {b_})), D1 - Num(Call(P1->V[1], {a_}))));
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_326(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -639,7 +639,7 @@ static FVal F_fn_326(const FCall& C)
 	return FVal((Lt(Call(P1->V[1], {m_}), 0.)));
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_327(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -650,7 +650,7 @@ static FVal F_fn_327(const FCall& C)
 	return FVal((D1 = Num(Call(P1->V[1], {a_})), D1 - Num(Call(P1->V[1], {b_}))));
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_328(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -658,27 +658,27 @@ static FVal F_fn_328(const FCall& C)
 	return FObjB().Spread(m_).Set(A.out_, FVal(((!Same(m_, P0->V[0])) && (!Same(m_, P0->V[1]))))).End();
 }
 
-/* line 1664 */
+/* line 2887 */
 static FVal F_fn_323(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
-	FEnvPtr E1161 = NewEnv(P0, 2);
-	E1161->V[0] = GetAt(Send(Send(P0->V[0], A.filter_, {Fn(F_fn_324, E1161)}), A.sort_, {Fn(F_fn_325, E1161)}), 0.);
-	E1161->V[1] = GetAt(Send(Send(P0->V[0], A.filter_, {Fn(F_fn_326, E1161)}), A.sort_, {Fn(F_fn_327, E1161)}), 0.);
-	return Send(P0->V[0], A.map_, {Fn(F_fn_328, E1161)});
+	FEnvPtr E1160 = NewEnv(P0, 2);
+	E1160->V[0] = GetAt(Send(Send(P0->V[0], A.filter_, {Fn(F_fn_324, E1160)}), A.sort_, {Fn(F_fn_325, E1160)}), 0.);
+	E1160->V[1] = GetAt(Send(Send(P0->V[0], A.filter_, {Fn(F_fn_326, E1160)}), A.sort_, {Fn(F_fn_327, E1160)}), 0.);
+	return Send(P0->V[0], A.map_, {Fn(F_fn_328, E1160)});
 }
 
-/* pickOf, line 1664 */
+/* pickOf, line 2887 */
 static FVal F_pickOf_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
-	FEnvPtr E1160 = NewEnv(P0, 2);
-	E1160->V[0] = C[0];
-	E1160->V[1] = C[1];
-	return ((Is(Get(P0->V[1], A.counts_), A.strongest_) && (LenN(E1160->V[0]) > 1.)) ? Call(Fn(F_fn_323, E1160), {}) : E1160->V[0]);
+	FEnvPtr E1159 = NewEnv(P0, 2);
+	E1159->V[0] = C[0];
+	E1159->V[1] = C[1];
+	return ((Is(Get(P0->V[1], A.counts_), A.strongest_) && (LenN(E1159->V[0]) > 1.)) ? Call(Fn(F_fn_323, E1159), {}) : E1159->V[0]);
 }
 
-/* line 1666 */
+/* line 2889 */
 static FVal F_fn_329(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -688,24 +688,24 @@ static FVal F_fn_329(const FCall& C)
 	return FVal(((Same((T1 = Get(m_, A.layer_), Truthy(T1) ? T1 : FVal(0.)), P1->V[0])) && (Same((T2 = Get(m_, A.op_), Truthy(T2) ? T2 : V(A.add_)), P0->V[0]))));
 }
 
-/* at, line 1666 */
+/* at, line 2889 */
 static FVal F_at_3(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	FEnv* const P1 = P0->Up;
-	FEnvPtr E1169 = NewEnv(P0, 1);
-	E1169->V[0] = C[0];
-	return Send(P1->V[0], A.filter_, {Fn(F_fn_329, E1169)});
+	FEnvPtr E1168 = NewEnv(P0, 1);
+	E1168->V[0] = C[0];
+	return Send(P1->V[0], A.filter_, {Fn(F_fn_329, E1168)});
 }
 
-/* line 1667 */
+/* line 2890 */
 static FVal F_fn_330(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return FVal(!Truthy(Get(m_, A.out_)));
 }
 
-/* run, line 1667 */
+/* run, line 2890 */
 static FVal F_run_3(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -724,21 +724,21 @@ static FVal F_run_3(const FCall& C)
 	return FVal();
 }
 
-/* line 1668 */
+/* line 2891 */
 static FVal F_fn_331(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1668 */
+/* line 2891 */
 static FVal F_fn_333(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1668 */
+/* line 2891 */
 static FVal F_fn_332(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -747,21 +747,21 @@ static FVal F_fn_332(const FCall& C)
 	return (Add(v_, Do(F_sum, {Send(l_, A.map_, {Fn(F_fn_333, P0)})})));
 }
 
-/* line 1669 */
+/* line 2892 */
 static FVal F_fn_334(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1669 */
+/* line 2892 */
 static FVal F_fn_336(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1669 */
+/* line 2892 */
 static FVal F_fn_335(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -770,21 +770,21 @@ static FVal F_fn_335(const FCall& C)
 	return FVal((Num(v_) * Num((Add(FVal(1.), Do(F_sum, {Send(l_, A.map_, {Fn(F_fn_336, P0)})}))))));
 }
 
-/* line 1670 */
+/* line 2893 */
 static FVal F_fn_337(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return FVal((-Num(Get(m_, A.amount_))));
 }
 
-/* line 1670 */
+/* line 2893 */
 static FVal F_fn_339(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1670 */
+/* line 2893 */
 static FVal F_fn_338(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -793,14 +793,14 @@ static FVal F_fn_338(const FCall& C)
 	return FVal((Num(v_) / Num((Add(FVal(1.), Do(F_sum, {Send(l_, A.map_, {Fn(F_fn_339, P0)})}))))));
 }
 
-/* line 1671 */
+/* line 2894 */
 static FVal F_fn_340(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return FVal((Is(Get(m_, A.op_), A.divide_) ? ((1. / Num(Get(m_, A.amount_))) - 1.) : (Num(Get(m_, A.amount_)) - 1.)));
 }
 
-/* line 1671 */
+/* line 2894 */
 static FVal F_fn_342(const FCall& C)
 {
 	const FVal& a_ = C[0];
@@ -808,7 +808,7 @@ static FVal F_fn_342(const FCall& C)
 	return FVal((Is(Get(m_, A.op_), A.divide_) ? (Num(a_) / Num(Get(m_, A.amount_))) : (Num(a_) * Num(Get(m_, A.amount_)))));
 }
 
-/* line 1671 */
+/* line 2894 */
 static FVal F_fn_341(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -817,14 +817,14 @@ static FVal F_fn_341(const FCall& C)
 	return Send(l_, A.reduce_, {Fn(F_fn_342, P0), v_});
 }
 
-/* line 1672 */
+/* line 2895 */
 static FVal F_fn_344(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return Get(m_, A.amount_);
 }
 
-/* line 1672 */
+/* line 2895 */
 static FVal F_fn_343(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -833,7 +833,7 @@ static FVal F_fn_343(const FCall& C)
 	return (Add(v_, Do(F_sum, {Send(l_, A.map_, {Fn(F_fn_344, P0)})})));
 }
 
-/* line 1673 */
+/* line 2896 */
 static FVal F_fn_345(const FCall& C)
 {
 	const FVal& v_ = C[0];
@@ -841,35 +841,35 @@ static FVal F_fn_345(const FCall& C)
 	return (Truthy(LenN(l_)) ? Get(GetAt(l_, (LenN(l_) - 1.)), A.amount_) : v_);
 }
 
-/* fold, line 1661 */
+/* fold, line 2884 */
 FVal F_fold(const FCall& C)
 {
-	FEnvPtr E1157 = NewEnv(nullptr, 4);
+	FEnvPtr E1156 = NewEnv(nullptr, 4);
 	const FVal& base_ = C[0];
-	E1157->V[0] = C[1];
-	E1157->V[1] = C[2];
-	if (IsUndef(E1157->V[1])) E1157->V[1] = NewObj();
-	E1157->V[2] = base_;
-	E1157->V[3] = NewArr();
-	FVal layers_ = Send(Do(F_uniq, {Send(E1157->V[0], A.map_, {Fn(F_fn_321, E1157)})}), A.sort_, {Fn(F_fn_322, E1157)});
-	FVal pickOf_ = Fn(F_pickOf_1, E1157);
+	E1156->V[0] = C[1];
+	E1156->V[1] = C[2];
+	if (IsUndef(E1156->V[1])) E1156->V[1] = NewObj();
+	E1156->V[2] = base_;
+	E1156->V[3] = NewArr();
+	FVal layers_ = Send(Do(F_uniq, {Send(E1156->V[0], A.map_, {Fn(F_fn_321, E1156)})}), A.sort_, {Fn(F_fn_322, E1156)});
+	FVal pickOf_ = Fn(F_pickOf_1, E1156);
 	for (FIter Q1(layers_); Q1.Next();)
 	{
-		FEnvPtr E1167 = NewEnv(E1157, 1);
-		E1167->V[0] = Q1.Value;
-		FVal at_ = Fn(F_at_3, E1167);
-		FVal run_ = Fn(F_run_3, E1167);
-		Call(run_, {Call(pickOf_, {Call(at_, {V(A.add_)}), Fn(F_fn_331, E1167)}), V(A.Add_), Fn(F_fn_332, E1167)});
-		Call(run_, {Call(pickOf_, {Call(at_, {V(A.percent_)}), Fn(F_fn_334, E1167)}), V(A.Percent_), Fn(F_fn_335, E1167)});
-		Call(run_, {Call(pickOf_, {Call(at_, {V(A.percent_less_)}), Fn(F_fn_337, E1167)}), V(K[1389]), Fn(F_fn_338, E1167)});
-		Call(run_, {Call(pickOf_, {FArrB().Spread(Call(at_, {V(A.multiply_)})).Spread(Call(at_, {V(A.divide_)})).End(), Fn(F_fn_340, E1167)}), V(A.Multiply_), Fn(F_fn_341, E1167)});
-		Call(run_, {Call(at_, {V(A.add_last_)}), V(K[1390]), Fn(F_fn_343, E1167)});
-		Call(run_, {Call(at_, {V(A.set_)}), V(A.Set_), Fn(F_fn_345, E1167)});
+		FEnvPtr E1166 = NewEnv(E1156, 1);
+		E1166->V[0] = Q1.Value;
+		FVal at_ = Fn(F_at_3, E1166);
+		FVal run_ = Fn(F_run_3, E1166);
+		Call(run_, {Call(pickOf_, {Call(at_, {V(A.add_)}), Fn(F_fn_331, E1166)}), V(A.Add_), Fn(F_fn_332, E1166)});
+		Call(run_, {Call(pickOf_, {Call(at_, {V(A.percent_)}), Fn(F_fn_334, E1166)}), V(A.Percent_), Fn(F_fn_335, E1166)});
+		Call(run_, {Call(pickOf_, {Call(at_, {V(A.percent_less_)}), Fn(F_fn_337, E1166)}), V(K[1508]), Fn(F_fn_338, E1166)});
+		Call(run_, {Call(pickOf_, {FArrB().Spread(Call(at_, {V(A.multiply_)})).Spread(Call(at_, {V(A.divide_)})).End(), Fn(F_fn_340, E1166)}), V(A.Multiply_), Fn(F_fn_341, E1166)});
+		Call(run_, {Call(at_, {V(A.add_last_)}), V(K[1509]), Fn(F_fn_343, E1166)});
+		Call(run_, {Call(at_, {V(A.set_)}), V(A.Set_), Fn(F_fn_345, E1166)});
 	}
-	return Obj({{A.value_, E1157->V[2]}, {A.steps_, E1157->V[3]}});
+	return Obj({{A.value_, E1156->V[2]}, {A.steps_, E1156->V[3]}});
 }
 
-/* liveOf, line 1678 */
+/* liveOf, line 2901 */
 FVal F_liveOf(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8;
@@ -904,7 +904,7 @@ FVal F_liveOf(const FCall& C)
 	return out_;
 }
 
-/* line 1688 */
+/* line 2911 */
 static FVal F_fn_346(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -920,34 +920,34 @@ static FVal F_fn_346(const FCall& C)
 	return FVal();
 }
 
-/* modsOf, line 1683 */
+/* modsOf, line 2906 */
 FVal F_modsOf(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8, T9, T10;
-	FEnvPtr E1193 = NewEnv(nullptr, 4);
-	E1193->V[0] = C[0];
-	E1193->V[1] = C[1];
-	E1193->V[2] = C[2];
+	FEnvPtr E1192 = NewEnv(nullptr, 4);
+	E1192->V[0] = C[0];
+	E1192->V[1] = C[1];
+	E1192->V[2] = C[2];
 	FVal ctx_ = C[3];
 	if (IsUndef(ctx_)) ctx_ = NewObj();
-	E1193->V[3] = NewArr();
-	FVal owner_ = GetAt(Get(E1193->V[0], A.owners_), E1193->V[1]);
-	for (FIter Q1(Do(F_liveOf, {E1193->V[0], E1193->V[1]})); Q1.Next();)
+	E1192->V[3] = NewArr();
+	FVal owner_ = GetAt(Get(E1192->V[0], A.owners_), E1192->V[1]);
+	for (FIter Q1(Do(F_liveOf, {E1192->V[0], E1192->V[1]})); Q1.Next();)
 	{
-		FEnvPtr E1194 = NewEnv(E1193, 1);
-		E1194->V[0] = Q1.Value;
+		FEnvPtr E1193 = NewEnv(E1192, 1);
+		E1193->V[0] = Q1.Value;
 		{
-			FEnvPtr E1195 = NewEnv(E1194, 1);
-			E1195->V[0] = Do(F_rec, {V(A.effect_), Get(E1194->V[0], A.effect_)});
-			if ((!Truthy(E1195->V[0]) || Truthy(Get(E1194->V[0], A.held_))))
+			FEnvPtr E1194 = NewEnv(E1193, 1);
+			E1194->V[0] = Do(F_rec, {V(A.effect_), Get(E1193->V[0], A.effect_)});
+			if ((!Truthy(E1194->V[0]) || Truthy(Get(E1193->V[0], A.held_))))
 			{
 				continue;
 			}
-			if ((Truthy((T1 = Get(E1195->V[0], A.needs_), IsNil(T1) ? FVal() : Get(T1, A.to_work_))) && (Same(Get(Do(F_judge, {Get(Get(E1195->V[0], A.needs_), A.to_work_), FObjB().Set(A.w_, E1193->V[0]).Spread(Do(F_ctxOf, {E1193->V[0]})).Set(A.who_, E1193->V[1]).End()}), A.t_), FVal(false)))))
+			if ((Truthy((T1 = Get(E1194->V[0], A.needs_), IsNil(T1) ? FVal() : Get(T1, A.to_work_))) && (Same(Get(Do(F_judge, {Get(Get(E1194->V[0], A.needs_), A.to_work_), FObjB().Set(A.w_, E1192->V[0]).Spread(Do(F_ctxOf, {E1192->V[0]})).Set(A.who_, E1192->V[1]).End()}), A.t_), FVal(false)))))
 			{
 				continue;
 			}
-			Send((T2 = Get(E1195->V[0], A.while_active_), Truthy(T2) ? T2 : NewArr()), A.forEach_, {Fn(F_fn_346, E1195)});
+			Send((T2 = Get(E1194->V[0], A.while_active_), Truthy(T2) ? T2 : NewArr()), A.forEach_, {Fn(F_fn_346, E1194)});
 		}
 	}
 	for (FIter Q2(Entries((T4 = (T3 = owner_, IsNil(T3) ? FVal() : Get(T3, A.ranks_)), Truthy(T4) ? T4 : NewObj()))); Q2.Next();)
@@ -966,9 +966,9 @@ FVal F_modsOf(const FCall& C)
 				{
 					FVal b_ = Q6.Value;
 					{
-						if (((Same(Get(b_, A.attribute_), E1193->V[2])) && (Gt(k_, 0.))))
+						if (((Same(Get(b_, A.attribute_), E1192->V[2])) && (Gt(k_, 0.))))
 						{
-							Send(E1193->V[3], A.push_, {Obj({{A.op_, (T9 = Get(b_, A.op_), Truthy(T9) ? T9 : V(A.add_))}, {A.amount_, FVal((Is(Get(b_, A.op_), A.multiply_) ? (FMath::Pow(Num(Get(b_, A.amount_)), Num(k_))) : (Num(Get(b_, A.amount_)) * Num(k_))))}, {A.from_, Obj({{A.kind_, V(A.track_)}, {A.id_, track_}})}, {A.via_, Get(GetAt(Get(t_, A.nodes_), n_), A.title_)}, {A.key_, (Add((Add(track_, V(K[27]))), n_))}})});
+							Send(E1192->V[3], A.push_, {Obj({{A.op_, (T9 = Get(b_, A.op_), Truthy(T9) ? T9 : V(A.add_))}, {A.amount_, FVal((Is(Get(b_, A.op_), A.multiply_) ? (FMath::Pow(Num(Get(b_, A.amount_)), Num(k_))) : (Num(Get(b_, A.amount_)) * Num(k_))))}, {A.from_, Obj({{A.kind_, V(A.track_)}, {A.id_, track_}})}, {A.via_, Get(GetAt(Get(t_, A.nodes_), n_), A.title_)}, {A.key_, (Add((Add(track_, V(K[27]))), n_))}})});
 						}
 					}
 				}
@@ -979,16 +979,16 @@ FVal F_modsOf(const FCall& C)
 	{
 		FVal m_ = Q7.Value;
 		{
-			if ((Same(Get(m_, A.attribute_), E1193->V[2])))
+			if ((Same(Get(m_, A.attribute_), E1192->V[2])))
 			{
-				Send(E1193->V[3], A.push_, {m_});
+				Send(E1192->V[3], A.push_, {m_});
 			}
 		}
 	}
-	return E1193->V[3];
+	return E1192->V[3];
 }
 
-/* roundIf, line 1699 */
+/* roundIf, line 2922 */
 static FVal F_roundIf_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -997,11 +997,11 @@ static FVal F_roundIf_1(const FCall& C)
 	return (Truthy(Get(P0->V[0], A.whole_)) ? FVal((D1 = FMath::Sign(Num(v_)), D1 * JsRound(FMath::Abs(Num(v_))))) : v_);
 }
 
-/* attrOf, line 1694 */
+/* attrOf, line 2917 */
 FVal F_attrOf(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12;
-	FEnvPtr E1202 = NewEnv(nullptr, 1);
+	FEnvPtr E1201 = NewEnv(nullptr, 1);
 	const FVal& w_ = C[0];
 	const FVal& o_ = C[1];
 	const FVal& a_ = C[2];
@@ -1009,35 +1009,35 @@ FVal F_attrOf(const FCall& C)
 	if (IsUndef(ctx_)) ctx_ = NewObj();
 	FVal depth_ = C[4];
 	if (IsUndef(depth_)) depth_ = FVal(0.);
-	E1202->V[0] = Do(F_rec, {V(A.attribute_), a_});
+	E1201->V[0] = Do(F_rec, {V(A.attribute_), a_});
 	FVal owner_ = GetAt(Get(w_, A.owners_), o_);
-	if ((!Truthy(E1202->V[0]) || !Truthy(owner_)))
+	if ((!Truthy(E1201->V[0]) || !Truthy(owner_)))
 	{
 		return Obj({{A.held_, FVal(false)}});
 	}
 	FVal setV_ = Do(F_setAmount, {Get(owner_, A.set_), a_, (T1 = Get(owner_, A.level_), Truthy(T1) ? T1 : FVal(1.))});
 	if (!Truthy(Do(F_holds, {w_, o_, a_})))
 	{
-		return Obj({{A.held_, FVal(false)}, {A.def_, E1202->V[0]}});
+		return Obj({{A.held_, FVal(false)}, {A.def_, E1201->V[0]}});
 	}
-	FVal roundIf_ = Fn(F_roundIf_1, E1202);
-	FVal cap_ = ((Truthy(Get(E1202->V[0], A.cap_id_)) && (Lt(depth_, 6.))) ? Get(Do(F_attrOf, {w_, o_, Get(E1202->V[0], A.cap_id_), ctx_, (Add(depth_, FVal(1.)))}), A.value_) : FVal());
-	FVal max_ = (T2 = (IsNil(cap_) ? Get(E1202->V[0], A.maximum_) : cap_), IsNil(T2) ? FVal(Endless) : T2);
-	FVal min_ = (T3 = Get(E1202->V[0], A.minimum_), IsNil(T3) ? FVal((-Endless)) : T3);
-	if (Is(Get(E1202->V[0], A.kind_), A.pool_))
+	FVal roundIf_ = Fn(F_roundIf_1, E1201);
+	FVal cap_ = ((Truthy(Get(E1201->V[0], A.cap_id_)) && (Lt(depth_, 6.))) ? Get(Do(F_attrOf, {w_, o_, Get(E1201->V[0], A.cap_id_), ctx_, (Add(depth_, FVal(1.)))}), A.value_) : FVal());
+	FVal max_ = (T2 = (IsNil(cap_) ? Get(E1201->V[0], A.maximum_) : cap_), IsNil(T2) ? FVal(Endless) : T2);
+	FVal min_ = (T3 = Get(E1201->V[0], A.minimum_), IsNil(T3) ? FVal((-Endless)) : T3);
+	if (Is(Get(E1201->V[0], A.kind_), A.pool_))
 	{
 		FVal v_ = (T7 = (T6 = (T5 = (T4 = Get(owner_, A.pool_), IsNil(T4) ? FVal() : GetAt(T4, a_)), IsNil(T5) ? setV_ : T5), IsNil(T6) ? cap_ : T6), IsNil(T7) ? FVal(0.) : T7);
-		return Obj({{A.held_, FVal(true)}, {A.def_, E1202->V[0]}, {A.base_, v_}, {A.value_, Do(F_clamp, {Call(roundIf_, {v_}), min_, max_})}, {A.min_, min_}, {A.max_, max_}, {A.cap_, cap_}, {A.steps_, NewArr()}, {A.pool_, FVal(true)}});
+		return Obj({{A.held_, FVal(true)}, {A.def_, E1201->V[0]}, {A.base_, v_}, {A.value_, Do(F_clamp, {Call(roundIf_, {v_}), min_, max_})}, {A.min_, min_}, {A.max_, max_}, {A.cap_, cap_}, {A.steps_, NewArr()}, {A.pool_, FVal(true)}});
 	}
-	FVal read_ = ((Truthy(Get(E1202->V[0], A.formula_)) && (Lt(depth_, 6.))) ? Do(F_attrOf, {w_, o_, Get(Get(E1202->V[0], A.formula_), A.attribute_), ctx_, (Add(depth_, FVal(1.)))}) : Null);
-	FVal start_ = (Truthy(read_) ? (Add(FVal((Num((T8 = Get(read_, A.value_), IsNil(T8) ? FVal(0.) : T8)) * Num((T9 = Get(Get(E1202->V[0], A.formula_), A.times_), IsNil(T9) ? FVal(1.) : T9)))), (T10 = Get(Get(E1202->V[0], A.formula_), A.plus_), IsNil(T10) ? FVal(0.) : T10))) : (IsNil(setV_) ? FVal(0.) : setV_));
+	FVal read_ = ((Truthy(Get(E1201->V[0], A.formula_)) && (Lt(depth_, 6.))) ? Do(F_attrOf, {w_, o_, Get(Get(E1201->V[0], A.formula_), A.attribute_), ctx_, (Add(depth_, FVal(1.)))}) : Null);
+	FVal start_ = (Truthy(read_) ? (Add(FVal((Num((T8 = Get(read_, A.value_), IsNil(T8) ? FVal(0.) : T8)) * Num((T9 = Get(Get(E1201->V[0], A.formula_), A.times_), IsNil(T9) ? FVal(1.) : T9)))), (T10 = Get(Get(E1201->V[0], A.formula_), A.plus_), IsNil(T10) ? FVal(0.) : T10))) : (IsNil(setV_) ? FVal(0.) : setV_));
 	FVal earned_ = (T12 = (T11 = Get(owner_, A.earned_), IsNil(T11) ? FVal() : GetAt(T11, a_)), Truthy(T12) ? T12 : FVal(0.));
-	FVal f_ = Do(F_fold, {(Add(start_, earned_)), Do(F_modsOf, {w_, o_, a_, ctx_}), E1202->V[0]});
+	FVal f_ = Do(F_fold, {(Add(start_, earned_)), Do(F_modsOf, {w_, o_, a_, ctx_}), E1201->V[0]});
 	FVal v_ = Do(F_clamp, {Call(roundIf_, {Get(f_, A.value_)}), min_, max_});
-	return Obj({{A.held_, FVal(true)}, {A.def_, E1202->V[0]}, {A.start_, start_}, {A.earned_, earned_}, {A.base_, (Add(start_, earned_))}, {A.value_, v_}, {A.raw_, Get(f_, A.value_)}, {A.min_, min_}, {A.max_, max_}, {A.steps_, Get(f_, A.steps_)}, {A.formula_, (Truthy(read_) ? Get(E1202->V[0], A.formula_) : Null)}});
+	return Obj({{A.held_, FVal(true)}, {A.def_, E1201->V[0]}, {A.start_, start_}, {A.earned_, earned_}, {A.base_, (Add(start_, earned_))}, {A.value_, v_}, {A.raw_, Get(f_, A.value_)}, {A.min_, min_}, {A.max_, max_}, {A.steps_, Get(f_, A.steps_)}, {A.formula_, (Truthy(read_) ? Get(E1201->V[0], A.formula_) : Null)}});
 }
 
-/* changeAttr, line 1709 */
+/* changeAttr, line 2932 */
 FVal F_changeAttr(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
@@ -1053,11 +1053,11 @@ FVal F_changeAttr(const FCall& C)
 	FVal owner_ = GetAt(Get(w_, A.owners_), o_);
 	if (!Truthy(Get(now_, A.held_)))
 	{
-		return Obj({{A.ok_, FVal(false)}, {A.why_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1391]), (Truthy(d_) ? Get(d_, A.title_) : a_)})}});
+		return Obj({{A.ok_, FVal(false)}, {A.why_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1510]), (Truthy(d_) ? Get(d_, A.title_) : a_)})}});
 	}
 	if ((Is(Get(d_, A.writer_), A.domain_owned_) || Is(Get(d_, A.writer_), A.external_)))
 	{
-		return Obj({{A.ok_, FVal(false)}, {A.why_, Cat({Get(d_, A.title_), V(K[1392]), (T1 = Get(d_, A.domain_), Truthy(T1) ? T1 : V(K[1393])), V(K[1394])})}});
+		return Obj({{A.ok_, FVal(false)}, {A.why_, Cat({Get(d_, A.title_), V(K[1511]), (T1 = Get(d_, A.domain_), Truthy(T1) ? T1 : V(K[1512])), V(K[1513])})}});
 	}
 	FVal before_ = Get(now_, A.value_);
 	FVal rest_ = (Truthy(Get(d_, A.whole_)) ? FVal((D1 = FMath::Sign(Num(by_)), D1 * JsRound(FMath::Abs(Num(by_))))) : by_);
@@ -1096,7 +1096,7 @@ FVal F_changeAttr(const FCall& C)
 	return Obj({{A.ok_, FVal(true)}, {A.before_, before_}, {A.after_, after_}, {A.delta_, FVal((Num(after_) - Num(before_)))}, {A.soaked_, FVal(0.)}});
 }
 
-/* curveAt, line 1656 */
+/* curveAt, line 2879 */
 FVal F_curveAt(const FCall& C)
 {
 	FVal T1;
@@ -1123,7 +1123,7 @@ FVal F_curveAt(const FCall& C)
 	return GetAt(GetAt(pts_, (LenN(pts_) - 1.)), 1.);
 }
 
-/* amountIn, line 1657 */
+/* amountIn, line 2880 */
 FVal F_amountIn(const FCall& C)
 {
 	FVal T1;
@@ -1134,7 +1134,7 @@ FVal F_amountIn(const FCall& C)
 	return (Truthy(c_) ? Do(F_curveAt, {c_, level_}) : GetAt(Get(s_, A.amounts_), attribute_));
 }
 
-/* holds, line 1659 */
+/* holds, line 2882 */
 FVal F_holds(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
@@ -1146,7 +1146,7 @@ FVal F_holds(const FCall& C)
 	return ((!!Truthy(s_) && !!Truthy(d_)) ? (T3 = (T2 = ((Has(Get(s_, A.amounts_), a_)) ? FVal(true) : (!IsNil(Get(d_, A.formula_)) ? Do(F_holds, {w_, o_, Get(Get(d_, A.formula_), A.attribute_)}) : FVal(false))), Truthy(T2) ? T2 : FVal((Is(Get(d_, A.kind_), A.pool_) && (Has(Get(s_, A.amounts_), Get(d_, A.cap_id_)))))), Truthy(T3) ? T3 : FVal((Has((T4 = Get(GetAt(Get(w_, A.owners_), o_), A.earned_), Truthy(T4) ? T4 : NewObj()), a_)))) : FVal(false));
 }
 
-/* amountOf, line 1728 */
+/* amountOf, line 2951 */
 FVal F_amountOf(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15;
@@ -1232,7 +1232,7 @@ FVal F_amountOf(const FCall& C)
 	return Do(F_clamp, {(T14 = FVal((Num(v_) * Num((T13 = Get(spec_, A.times_), IsNil(T13) ? FVal(1.) : T13)))), Add(T14, ((Truthy(Get(spec_, A.plus_)) && IsType(Get(spec_, A.plus_), A.object_)) ? Do(F_amountOf, {Get(spec_, A.plus_), c_}) : (T15 = Get(spec_, A.plus_), IsNil(T15) ? FVal(0.) : T15)))), (IsType(Get(spec_, A.least_), A.number_) ? Get(spec_, A.least_) : FVal((-Endless))), (IsType(Get(spec_, A.most_), A.number_) ? Get(spec_, A.most_) : FVal(Endless))});
 }
 
-/* amountText, line 1744 */
+/* amountText, line 2967 */
 FVal F_amountText(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
@@ -1246,39 +1246,39 @@ FVal F_amountText(const FCall& C)
 	{
 		return V(K[30]);
 	}
-	FVal tail_ = (T1 = ((!IsUndef(Get(spec_, A.times_)) && (!Same(Get(spec_, A.times_), FVal(1.)))) ? (Add(V(K[1395]), Do(F_fmt, {Get(spec_, A.times_)}))) : V(K[5])), Add(T1, ((IsType(Get(spec_, A.plus_), A.number_) && Truthy(Get(spec_, A.plus_))) ? (T2 = (Add(V(K[6]), ((Gt(Get(spec_, A.plus_), 0.)) ? V(K[1396]) : V(K[1397])))), Add(T2, Do(F_fmt, {FVal(FMath::Abs(Num(Get(spec_, A.plus_))))}))) : V(K[5]))));
+	FVal tail_ = (T1 = ((!IsUndef(Get(spec_, A.times_)) && (!Same(Get(spec_, A.times_), FVal(1.)))) ? (Add(V(K[1514]), Do(F_fmt, {Get(spec_, A.times_)}))) : V(K[5])), Add(T1, ((IsType(Get(spec_, A.plus_), A.number_) && Truthy(Get(spec_, A.plus_))) ? (T2 = (Add(V(K[6]), ((Gt(Get(spec_, A.plus_), 0.)) ? V(K[1515]) : V(K[1516])))), Add(T2, Do(F_fmt, {FVal(FMath::Abs(Num(Get(spec_, A.plus_))))}))) : V(K[5]))));
 	if (!IsUndef(Get(spec_, A.given_)))
 	{
-		return (Add((Add(V(K[1398]), Do(F_words, {Get(spec_, A.given_)}))), tail_));
+		return (Add((Add(V(K[1517]), Do(F_words, {Get(spec_, A.given_)}))), tail_));
 	}
 	if (!IsUndef(Get(spec_, A.attribute_)))
 	{
-		return (Add((Add((T3 = ((Is(Get(spec_, A.of_), A.source_) || Is(Get(spec_, A.of_), A.striker_)) ? (Add((Add(V(K[1399]), Get(spec_, A.of_))), V(K[1400]))) : V(K[5])), Add(T3, (T5 = (T4 = Do(F_rec, {V(A.attribute_), Get(spec_, A.attribute_)}), IsNil(T4) ? FVal() : Send(Get(T4, A.title_), A.toLowerCase_, {})), Truthy(T5) ? T5 : Get(spec_, A.attribute_)))), (Is(Get(spec_, A.read_), A.share_) ? V(K[1401]) : V(K[5])))), tail_));
+		return (Add((Add((T3 = ((Is(Get(spec_, A.of_), A.source_) || Is(Get(spec_, A.of_), A.striker_)) ? (Add((Add(V(K[1518]), Get(spec_, A.of_))), V(K[1519]))) : V(K[5])), Add(T3, (T5 = (T4 = Do(F_rec, {V(A.attribute_), Get(spec_, A.attribute_)}), IsNil(T4) ? FVal() : Send(Get(T4, A.title_), A.toLowerCase_, {})), Truthy(T5) ? T5 : Get(spec_, A.attribute_)))), (Is(Get(spec_, A.read_), A.share_) ? V(K[1520]) : V(K[5])))), tail_));
 	}
 	if (!IsUndef(Get(spec_, A.level_)))
 	{
-		return (Add((Add(Do(F_fmt, {Get(spec_, A.level_)}), V(K[1402]))), tail_));
+		return (Add((Add(Do(F_fmt, {Get(spec_, A.level_)}), V(K[1521]))), tail_));
 	}
 	if (!IsUndef(Get(spec_, A.stacks_)))
 	{
-		return (Add((Add(Do(F_fmt, {Get(spec_, A.stacks_)}), V(K[1403]))), tail_));
+		return (Add((Add(Do(F_fmt, {Get(spec_, A.stacks_)}), V(K[1522]))), tail_));
 	}
 	if (!IsUndef(Get(spec_, A.hit_)))
 	{
-		return (Add(V(K[1404]), tail_));
+		return (Add(V(K[1523]), tail_));
 	}
 	if (Truthy(Get(spec_, A.random_)))
 	{
-		return (Add(Cat({Do(F_fmt, {GetAt(Get(spec_, A.random_), 0.)}), V(K[1214]), Do(F_fmt, {GetAt(Get(spec_, A.random_), 1.)})}), tail_));
+		return (Add(Cat({Do(F_fmt, {GetAt(Get(spec_, A.random_), 0.)}), V(K[1212]), Do(F_fmt, {GetAt(Get(spec_, A.random_), 1.)})}), tail_));
 	}
 	if (Truthy(Get(spec_, A.curve_)))
 	{
-		return (Add(V(K[1405]), Do(F_amountText, {Get(spec_, A.at_)})));
+		return (Add(V(K[1524]), Do(F_amountText, {Get(spec_, A.at_)})));
 	}
 	return JsonText(spec_);
 }
 
-/* line 1768 */
+/* line 2991 */
 static FVal F_fn_347(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1287,7 +1287,7 @@ static FVal F_fn_347(const FCall& C)
 	return (T1 = Get(P0->V[4], A.tags_), IsNil(T1) ? FVal() : Send(T1, A.includes_, {t_}));
 }
 
-/* line 1770 */
+/* line 2993 */
 static FVal F_fn_348(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1295,7 +1295,7 @@ static FVal F_fn_348(const FCall& C)
 	return FVal(((!Same(Get(o_, A.id_), Get(P0->V[0], A.id_))) && !Truthy(Send(P0->V[2], A.includes_, {Get(o_, A.id_)}))));
 }
 
-/* line 1771 */
+/* line 2994 */
 static FVal F_fn_349(const FCall& C)
 {
 	FVal T1, T2;
@@ -1303,7 +1303,7 @@ static FVal F_fn_349(const FCall& C)
 	return FVal((Num((T2 = (T1 = Do(F_rec, {V(A.item_), Get(o_, A.item_)}), IsNil(T1) ? FVal() : Get(T1, A.weight_)), Truthy(T2) ? T2 : FVal(0.))) * Num(Get(o_, A.n_))));
 }
 
-/* line 1772 */
+/* line 2995 */
 static FVal F_fn_350(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1313,7 +1313,7 @@ static FVal F_fn_350(const FCall& C)
 	return (T1 = Get(P1->V[4], A.tags_), IsNil(T1) ? FVal() : Send(T1, A.includes_, {t_}));
 }
 
-/* line 1772 */
+/* line 2995 */
 static FVal F_fn_352(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1321,17 +1321,17 @@ static FVal F_fn_352(const FCall& C)
 	return FVal((Same(Get(q_, A.name_), P0->V[0])));
 }
 
-/* line 1772 */
+/* line 2995 */
 static FVal F_fn_351(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	FEnv* const P1 = P0->Up;
-	FEnvPtr E1230 = NewEnv(P0, 1);
-	E1230->V[0] = C[0];
-	return Send(Get(P1->V[3], A.slot_names_), A.findIndex_, {Fn(F_fn_352, E1230)});
+	FEnvPtr E1229 = NewEnv(P0, 1);
+	E1229->V[0] = C[0];
+	return Send(Get(P1->V[3], A.slot_names_), A.findIndex_, {Fn(F_fn_352, E1229)});
 }
 
-/* line 1772 */
+/* line 2995 */
 static FVal F_fn_354(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1340,7 +1340,7 @@ static FVal F_fn_354(const FCall& C)
 	return FVal((Same(Get(GetAt(Get(P1->V[3], A.slot_names_), P1->V[1]), A.name_), n_)));
 }
 
-/* line 1772 */
+/* line 2995 */
 static FVal F_fn_353(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1350,63 +1350,63 @@ static FVal F_fn_353(const FCall& C)
 	return (T1 = ((Same(Get(o_, A.x_), P1->V[1])) ? FVal(true) : Send(P0->V[0], A.includes_, {Get(o_, A.x_)})), Truthy(T1) ? T1 : Send((T3 = (T2 = Do(F_rec, {V(A.item_), Get(o_, A.item_)}), IsNil(T2) ? FVal() : Get(T2, A.also_fills_)), Truthy(T3) ? T3 : NewArr()), A.some_, {Fn(F_fn_354, P0)}));
 }
 
-/* cannotPlace, line 1765 */
+/* cannotPlace, line 2988 */
 FVal F_cannotPlace(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
-	FEnvPtr E1224 = NewEnv(nullptr, 5);
+	FEnvPtr E1223 = NewEnv(nullptr, 5);
 	const FVal& w_ = C[0];
 	const FVal& bag_ = C[1];
-	E1224->V[0] = C[2];
-	E1224->V[1] = C[3];
+	E1223->V[0] = C[2];
+	E1223->V[1] = C[3];
 	const FVal& y_ = C[4];
-	E1224->V[2] = C[5];
-	if (IsUndef(E1224->V[2])) E1224->V[2] = NewArr();
-	E1224->V[3] = Do(F_rec, {V(A.container_), Get(bag_, A.def_)});
-	E1224->V[4] = Do(F_rec, {V(A.item_), Get(E1224->V[0], A.item_)});
-	if ((!Truthy(E1224->V[3]) || !Truthy(E1224->V[4])))
+	E1223->V[2] = C[5];
+	if (IsUndef(E1223->V[2])) E1223->V[2] = NewArr();
+	E1223->V[3] = Do(F_rec, {V(A.container_), Get(bag_, A.def_)});
+	E1223->V[4] = Do(F_rec, {V(A.item_), Get(E1223->V[0], A.item_)});
+	if ((!Truthy(E1223->V[3]) || !Truthy(E1223->V[4])))
 	{
 		return V(A.not_known_);
 	}
-	if ((Truthy((T1 = Get(E1224->V[3], A.accepts_), IsNil(T1) ? FVal() : FVal(LenN(T1)))) && !Truthy(Send(Get(E1224->V[3], A.accepts_), A.some_, {Fn(F_fn_347, E1224)}))))
+	if ((Truthy((T1 = Get(E1223->V[3], A.accepts_), IsNil(T1) ? FVal() : FVal(LenN(T1)))) && !Truthy(Send(Get(E1223->V[3], A.accepts_), A.some_, {Fn(F_fn_347, E1223)}))))
 	{
 		return V(A.not_accepted_);
 	}
-	if ((Truthy(Get(E1224->V[4], A.inner_)) && (Same(Get(bag_, A.inside_), Get(E1224->V[0], A.id_)))))
+	if ((Truthy(Get(E1223->V[4], A.inner_)) && (Same(Get(bag_, A.inside_), Get(E1223->V[0], A.id_)))))
 	{
 		return V(A.not_possible_);
 	}
-	FVal others_ = Send(Get(bag_, A.stacks_), A.filter_, {Fn(F_fn_348, E1224)});
-	if ((Truthy(Get(E1224->V[3], A.max_weight_)) && (Gt((Add(Do(F_sum, {Send(others_, A.map_, {Fn(F_fn_349, E1224)})}), FVal((Num(Get(E1224->V[4], A.weight_)) * Num(Get(E1224->V[0], A.n_)))))), (Add(Get(E1224->V[3], A.max_weight_), FVal(1e-09)))))))
+	FVal others_ = Send(Get(bag_, A.stacks_), A.filter_, {Fn(F_fn_348, E1223)});
+	if ((Truthy(Get(E1223->V[3], A.max_weight_)) && (Gt((Add(Do(F_sum, {Send(others_, A.map_, {Fn(F_fn_349, E1223)})}), FVal((Num(Get(E1223->V[4], A.weight_)) * Num(Get(E1223->V[0], A.n_)))))), (Add(Get(E1223->V[3], A.max_weight_), FVal(1e-09)))))))
 	{
 		return V(A.too_heavy_);
 	}
-	if (Truthy((T2 = Get(E1224->V[3], A.slot_names_), IsNil(T2) ? FVal() : FVal(LenN(T2)))))
+	if (Truthy((T2 = Get(E1223->V[3], A.slot_names_), IsNil(T2) ? FVal() : FVal(LenN(T2)))))
 	{
-		FEnvPtr E1228 = NewEnv(E1224, 1);
-		FVal slot_ = GetAt(Get(E1224->V[3], A.slot_names_), E1224->V[1]);
+		FEnvPtr E1227 = NewEnv(E1223, 1);
+		FVal slot_ = GetAt(Get(E1223->V[3], A.slot_names_), E1223->V[1]);
 		if (!Truthy(slot_))
 		{
 			return V(A.no_place_);
 		}
-		if ((Truthy((T3 = Get(slot_, A.accepts_), IsNil(T3) ? FVal() : FVal(LenN(T3)))) && !Truthy(Send(Get(slot_, A.accepts_), A.some_, {Fn(F_fn_350, E1228)}))))
+		if ((Truthy((T3 = Get(slot_, A.accepts_), IsNil(T3) ? FVal() : FVal(LenN(T3)))) && !Truthy(Send(Get(slot_, A.accepts_), A.some_, {Fn(F_fn_350, E1227)}))))
 		{
 			return V(A.not_accepted_);
 		}
-		E1228->V[0] = Send((T4 = Get(E1224->V[4], A.also_fills_), Truthy(T4) ? T4 : NewArr()), A.map_, {Fn(F_fn_351, E1228)});
-		if (Truthy(Send(others_, A.some_, {Fn(F_fn_353, E1228)})))
+		E1227->V[0] = Send((T4 = Get(E1223->V[4], A.also_fills_), Truthy(T4) ? T4 : NewArr()), A.map_, {Fn(F_fn_351, E1227)});
+		if (Truthy(Send(others_, A.some_, {Fn(F_fn_353, E1227)})))
 		{
 			return V(A.no_place_);
 		}
 		return Null;
 	}
-	const FVal Q1 = Do(F_sizeOfStack, {E1224->V[0]});
+	const FVal Q1 = Do(F_sizeOfStack, {E1223->V[0]});
 	const FVal Q2 = AsList(Q1);
 	FVal W1_ = ItemAt(Q2, 0);
 	FVal H1_ = ItemAt(Q2, 1);
-	FVal cols_ = (T5 = Get(E1224->V[3], A.columns_), Truthy(T5) ? T5 : FVal(1.));
-	FVal rows_ = Do(F_rowsOfBag, {E1224->V[3]});
-	if (((((Lt(E1224->V[1], 0.)) || (Lt(y_, 0.))) || (Gt((Add(E1224->V[1], W1_)), cols_))) || (Gt((Add(y_, H1_)), rows_))))
+	FVal cols_ = (T5 = Get(E1223->V[3], A.columns_), Truthy(T5) ? T5 : FVal(1.));
+	FVal rows_ = Do(F_rowsOfBag, {E1223->V[3]});
+	if (((((Lt(E1223->V[1], 0.)) || (Lt(y_, 0.))) || (Gt((Add(E1223->V[1], W1_)), cols_))) || (Gt((Add(y_, H1_)), rows_))))
 	{
 		return V(A.no_place_);
 	}
@@ -1417,7 +1417,7 @@ FVal F_cannotPlace(const FCall& C)
 		const FVal Q5 = AsList(Q4);
 		FVal a_ = ItemAt(Q5, 0);
 		FVal b_ = ItemAt(Q5, 1);
-		if (((((Lt(E1224->V[1], (Add(Get(o_, A.x_), a_)))) && (Lt(Get(o_, A.x_), (Add(E1224->V[1], W1_))))) && (Lt(y_, (Add(Get(o_, A.y_), b_))))) && (Lt(Get(o_, A.y_), (Add(y_, H1_))))))
+		if (((((Lt(E1223->V[1], (Add(Get(o_, A.x_), a_)))) && (Lt(Get(o_, A.x_), (Add(E1223->V[1], W1_))))) && (Lt(y_, (Add(Get(o_, A.y_), b_))))) && (Lt(Get(o_, A.y_), (Add(y_, H1_))))))
 		{
 			return V(A.no_place_);
 		}
@@ -1425,7 +1425,7 @@ FVal F_cannotPlace(const FCall& C)
 	return Null;
 }
 
-/* findSpot, line 1778 */
+/* findSpot, line 3001 */
 FVal F_findSpot(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
@@ -1477,7 +1477,7 @@ FVal F_findSpot(const FCall& C)
 	return Null;
 }
 
-/* line 1789 */
+/* line 3012 */
 static FVal F_fn_355(const FCall& C)
 {
 	FVal T1, T2;
@@ -1485,14 +1485,14 @@ static FVal F_fn_355(const FCall& C)
 	return FVal(!Truthy((T1 = Arr({V(A.equipment_), V(A.socket_)}), Send(T1, A.includes_, {(T2 = Do(F_rec, {V(A.container_), Get(b_, A.def_)}), IsNil(T2) ? FVal() : Get(T2, A.role_))}))));
 }
 
-/* line 1790 */
+/* line 3013 */
 static FVal F_fn_356(const FCall& C)
 {
 	const FVal& s_ = C[0];
 	return FObjB().Spread(s_).End();
 }
 
-/* giveItem, line 1785 */
+/* giveItem, line 3008 */
 FVal F_giveItem(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
@@ -1507,7 +1507,7 @@ FVal F_giveItem(const FCall& C)
 	}
 	if ((Truthy(Get(it_, A.most_owned_)) && (Gt((Add(Do(F_countItem, {w_, o_, item_}), n_)), Get(it_, A.most_owned_)))))
 	{
-		return Obj({{A.ok_, FVal(false)}, {A.why_, V(A.too_many_)}, {A.say_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1406]), Get(it_, A.most_owned_), V(K[6]), Get(it_, A.title_)})}});
+		return Obj({{A.ok_, FVal(false)}, {A.why_, V(A.too_many_)}, {A.say_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1525]), Get(it_, A.most_owned_), V(K[6]), Get(it_, A.title_)})}});
 	}
 	FVal why_ = V(A.no_place_);
 	for (FIter Q1(Send(Do(F_bagsOf, {w_, o_}), A.filter_, {Fn(F_fn_355, nullptr)})); Q1.Next();)
@@ -1552,17 +1552,17 @@ FVal F_giveItem(const FCall& C)
 			return Obj({{A.ok_, FVal(true)}, {A.bag_, Get(bag_, A.id_)}});
 		}
 	}
-	return Obj({{A.ok_, FVal(false)}, {A.why_, why_}, {A.say_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1407]), n_, V(K[6]), Get(it_, A.title_)})}});
+	return Obj({{A.ok_, FVal(false)}, {A.why_, why_}, {A.say_, Cat({Send(P->W_, A.name_, {w_, o_}), V(K[1526]), n_, V(K[6]), Get(it_, A.title_)})}});
 }
 
-/* line 1801 */
+/* line 3024 */
 static FVal F_fn_357(const FCall& C)
 {
 	const FVal& s_ = C[0];
 	return FObjB().Spread(s_).End();
 }
 
-/* line 1801 */
+/* line 3024 */
 static FVal F_fn_358(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1578,36 +1578,36 @@ static FVal F_fn_358(const FCall& C)
 	return FVal((Gt(Get(s_, A.n_), 0.)));
 }
 
-/* takeItem, line 1797 */
+/* takeItem, line 3020 */
 FVal F_takeItem(const FCall& C)
 {
 	FVal T1, T2;
-	FEnvPtr E1253 = NewEnv(nullptr, 2);
+	FEnvPtr E1252 = NewEnv(nullptr, 2);
 	const FVal& w_ = C[0];
 	const FVal& o_ = C[1];
-	E1253->V[0] = C[2];
+	E1252->V[0] = C[2];
 	const FVal& n_ = C[3];
-	FVal have_ = Do(F_countItem, {w_, o_, E1253->V[0]});
-	FVal it_ = Do(F_rec, {V(A.item_), E1253->V[0]});
+	FVal have_ = Do(F_countItem, {w_, o_, E1252->V[0]});
+	FVal it_ = Do(F_rec, {V(A.item_), E1252->V[0]});
 	if ((Lt(have_, n_)))
 	{
-		return Obj({{A.ok_, FVal(false)}, {A.why_, V(A.missing_)}, {A.say_, Cat({V(K[1408]), n_, V(K[6]), (T2 = (T1 = it_, IsNil(T1) ? FVal() : Get(T1, A.title_)), Truthy(T2) ? T2 : E1253->V[0]), V(K[1409]), have_})}});
+		return Obj({{A.ok_, FVal(false)}, {A.why_, V(A.missing_)}, {A.say_, Cat({V(K[1527]), n_, V(K[6]), (T2 = (T1 = it_, IsNil(T1) ? FVal() : Get(T1, A.title_)), Truthy(T2) ? T2 : E1252->V[0]), V(K[1528]), have_})}});
 	}
-	E1253->V[1] = n_;
+	E1252->V[1] = n_;
 	for (FIter Q1(Do(F_bagsOf, {w_, o_})); Q1.Next();)
 	{
 		FVal b_ = Q1.Value;
-		if (!Truthy(E1253->V[1]))
+		if (!Truthy(E1252->V[1]))
 		{
 			break;
 		}
-		FVal list_ = Send(Send(Get(b_, A.stacks_), A.map_, {Fn(F_fn_357, E1253)}), A.filter_, {Fn(F_fn_358, E1253)});
+		FVal list_ = Send(Send(Get(b_, A.stacks_), A.map_, {Fn(F_fn_357, E1252)}), A.filter_, {Fn(F_fn_358, E1252)});
 		Put(Get(w_, A.bags_), Get(b_, A.id_), FObjB().Spread(b_).Set(A.stacks_, list_).End());
 	}
 	return Obj({{A.ok_, FVal(true)}});
 }
 
-/* line 1759 */
+/* line 2982 */
 static FVal F_fn_359(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1615,23 +1615,23 @@ static FVal F_fn_359(const FCall& C)
 	return FVal((Same(Get(b_, A.owner_), P0->V[0])));
 }
 
-/* bagsOf, line 1759 */
+/* bagsOf, line 2982 */
 FVal F_bagsOf(const FCall& C)
 {
-	FEnvPtr E1214 = NewEnv(nullptr, 1);
+	FEnvPtr E1213 = NewEnv(nullptr, 1);
 	const FVal& w_ = C[0];
-	E1214->V[0] = C[1];
-	return Send(Values(Get(w_, A.bags_)), A.filter_, {Fn(F_fn_359, E1214)});
+	E1213->V[0] = C[1];
+	return Send(Values(Get(w_, A.bags_)), A.filter_, {Fn(F_fn_359, E1213)});
 }
 
-/* line 1760 */
+/* line 2983 */
 static FVal F_fn_360(const FCall& C)
 {
 	const FVal& b_ = C[0];
 	return Get(b_, A.stacks_);
 }
 
-/* line 1760 */
+/* line 2983 */
 static FVal F_fn_361(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1639,24 +1639,24 @@ static FVal F_fn_361(const FCall& C)
 	return FVal((Same(Get(s_, A.item_), P0->V[0])));
 }
 
-/* line 1760 */
+/* line 2983 */
 static FVal F_fn_362(const FCall& C)
 {
 	const FVal& s_ = C[0];
 	return Get(s_, A.n_);
 }
 
-/* countItem, line 1760 */
+/* countItem, line 2983 */
 FVal F_countItem(const FCall& C)
 {
-	FEnvPtr E1216 = NewEnv(nullptr, 1);
+	FEnvPtr E1215 = NewEnv(nullptr, 1);
 	const FVal& w_ = C[0];
 	const FVal& o_ = C[1];
-	E1216->V[0] = C[2];
-	return Do(F_sum, {Send(Send(Send(Do(F_bagsOf, {w_, o_}), A.flatMap_, {Fn(F_fn_360, E1216)}), A.filter_, {Fn(F_fn_361, E1216)}), A.map_, {Fn(F_fn_362, E1216)})});
+	E1215->V[0] = C[2];
+	return Do(F_sum, {Send(Send(Send(Do(F_bagsOf, {w_, o_}), A.flatMap_, {Fn(F_fn_360, E1215)}), A.filter_, {Fn(F_fn_361, E1215)}), A.map_, {Fn(F_fn_362, E1215)})});
 }
 
-/* sizeOfStack, line 1761 */
+/* sizeOfStack, line 2984 */
 FVal F_sizeOfStack(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
@@ -1665,7 +1665,7 @@ FVal F_sizeOfStack(const FCall& C)
 	return (Truthy(Get(s_, A.turn_)) ? Arr({(T2 = Get(i_, A.height_), Truthy(T2) ? T2 : FVal(1.)), (T3 = Get(i_, A.width_), Truthy(T3) ? T3 : FVal(1.))}) : Arr({(T4 = Get(i_, A.width_), Truthy(T4) ? T4 : FVal(1.)), (T5 = Get(i_, A.height_), Truthy(T5) ? T5 : FVal(1.))}));
 }
 
-/* rowsOfBag, line 1762 */
+/* rowsOfBag, line 2985 */
 FVal F_rowsOfBag(const FCall& C)
 {
 	FVal T1, T2;
@@ -1673,7 +1673,7 @@ FVal F_rowsOfBag(const FCall& C)
 	return (Truthy(Get(d_, A.columns_)) ? FVal(FMath::CeilToDouble((Num((T1 = Get(d_, A.slots_), Truthy(T1) ? T1 : FVal(40.))) / Num(Get(d_, A.columns_))))) : (T2 = Get(d_, A.slots_), Truthy(T2) ? T2 : FVal(1.)));
 }
 
-/* line 1763 */
+/* line 2986 */
 static FVal F_fn_363(const FCall& C)
 {
 	FVal T1, T2;
@@ -1681,14 +1681,14 @@ static FVal F_fn_363(const FCall& C)
 	return FVal((Num((T2 = (T1 = Do(F_rec, {V(A.item_), Get(s_, A.item_)}), IsNil(T1) ? FVal() : Get(T1, A.weight_)), Truthy(T2) ? T2 : FVal(0.))) * Num(Get(s_, A.n_))));
 }
 
-/* bagWeight, line 1763 */
+/* bagWeight, line 2986 */
 FVal F_bagWeight(const FCall& C)
 {
 	const FVal& b_ = C[0];
 	return Do(F_sum, {Send(Get(b_, A.stacks_), A.map_, {Fn(F_fn_363, nullptr)})});
 }
 
-/* line 1811 */
+/* line 3034 */
 static FVal F_fn_364(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1696,14 +1696,14 @@ static FVal F_fn_364(const FCall& C)
 	return Do(F_judge, {k_, P0->V[1]});
 }
 
-/* line 1811 */
+/* line 3034 */
 static FVal F_fn_365(const FCall& C)
 {
 	const FVal& k_ = C[0];
 	return Get(k_, A.t_);
 }
 
-/* line 1818 */
+/* line 3041 */
 static FVal F_fn_366(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1712,42 +1712,42 @@ static FVal F_fn_366(const FCall& C)
 	return (IsNil(v_) ? Null : (Add(FVal((Num(v_) * Num((T1 = Get(GetAt(P0->V[0], P0->V[2]), A.times_), IsNil(T1) ? FVal(1.) : T1)))), (T2 = Get(GetAt(P0->V[0], P0->V[2]), A.plus_), Truthy(T2) ? T2 : FVal(0.)))));
 }
 
-/* judge, line 1808 */
+/* judge, line 3031 */
 FVal F_judge(const FCall& C)
 {
 	FVal T1, T2;
-	FEnvPtr E1258 = NewEnv(nullptr, 3);
-	E1258->V[0] = C[0];
-	E1258->V[1] = C[1];
-	if ((!Truthy(E1258->V[0]) || (IsArr(E1258->V[0]) && !Truthy(LenN(E1258->V[0])))))
+	FEnvPtr E1257 = NewEnv(nullptr, 3);
+	E1257->V[0] = C[0];
+	E1257->V[1] = C[1];
+	if ((!Truthy(E1257->V[0]) || (IsArr(E1257->V[0]) && !Truthy(LenN(E1257->V[0])))))
 	{
 		return Obj({{A.t_, FVal(true)}, {A.kids_, NewArr()}});
 	}
-	if (IsArr(E1258->V[0]))
+	if (IsArr(E1257->V[0]))
 	{
-		return Do(F_judge, {Obj({{A.all_, E1258->V[0]}}), E1258->V[1]});
+		return Do(F_judge, {Obj({{A.all_, E1257->V[0]}}), E1257->V[1]});
 	}
-	if ((Truthy(Get(E1258->V[0], A.all_)) || Truthy(Get(E1258->V[0], A.any_))))
+	if ((Truthy(Get(E1257->V[0], A.all_)) || Truthy(Get(E1257->V[0], A.any_))))
 	{
-		FVal kids_ = Send((T1 = Get(E1258->V[0], A.all_), Truthy(T1) ? T1 : Get(E1258->V[0], A.any_)), A.map_, {Fn(F_fn_364, E1258)});
-		FVal t_ = Send(kids_, A.map_, {Fn(F_fn_365, E1258)});
-		FVal any_ = FVal(!!Truthy(Get(E1258->V[0], A.any_)));
+		FVal kids_ = Send((T1 = Get(E1257->V[0], A.all_), Truthy(T1) ? T1 : Get(E1257->V[0], A.any_)), A.map_, {Fn(F_fn_364, E1257)});
+		FVal t_ = Send(kids_, A.map_, {Fn(F_fn_365, E1257)});
+		FVal any_ = FVal(!!Truthy(Get(E1257->V[0], A.any_)));
 		return Obj({{A.t_, (Truthy(Send(t_, A.includes_, {any_})) ? any_ : (Truthy(Send(t_, A.includes_, {Null})) ? Null : FVal(!Truthy(any_))))}, {A.kids_, kids_}});
 	}
-	if (Truthy(Get(E1258->V[0], A.not_)))
+	if (Truthy(Get(E1257->V[0], A.not_)))
 	{
-		FVal k_ = Do(F_judge, {Get(E1258->V[0], A.not_), E1258->V[1]});
+		FVal k_ = Do(F_judge, {Get(E1257->V[0], A.not_), E1257->V[1]});
 		return Obj({{A.t_, (IsNull(Get(k_, A.t_)) ? Null : FVal(!Truthy(Get(k_, A.t_))))}, {A.kids_, Arr({k_})}, {A.have_, Get(k_, A.have_)}});
 	}
-	FVal q_ = GetAt(P->QUESTIONS_, Get(E1258->V[0], A.ask_));
+	FVal q_ = GetAt(P->QUESTIONS_, Get(E1257->V[0], A.ask_));
 	if (!Truthy(q_))
 	{
-		return Obj({{A.t_, Null}, {A.why_, V(K[1419])}});
+		return Obj({{A.t_, Null}, {A.why_, V(K[1538])}});
 	}
-	FVal have_ = Do(F_answer, {E1258->V[0], E1258->V[1]});
+	FVal have_ = Do(F_answer, {E1257->V[0], E1257->V[1]});
 	if ((IsUndef(have_) || IsNull(have_)))
 	{
-		return Obj({{A.t_, Null}, {A.why_, V(K[1420])}});
+		return Obj({{A.t_, Null}, {A.why_, V(K[1539])}});
 	}
 	if (Is(Get(q_, A.cmp_), A.flag_))
 	{
@@ -1755,25 +1755,25 @@ FVal F_judge(const FCall& C)
 	}
 	if (Is(Get(q_, A.cmp_), A.enum_))
 	{
-		return Obj({{A.t_, FVal((Same(have_, Get(E1258->V[0], A.is_))))}, {A.have_, have_}, {A.need_, Get(E1258->V[0], A.is_)}});
+		return Obj({{A.t_, FVal((Same(have_, Get(E1257->V[0], A.is_))))}, {A.have_, have_}, {A.need_, Get(E1257->V[0], A.is_)}});
 	}
-	E1258->V[2] = Do(F_opOf, {E1258->V[0]});
-	FVal need_ = (Truthy(Do(F_isObj, {GetAt(E1258->V[0], E1258->V[2])})) ? Call(Fn(F_fn_366, E1258), {Do(F_answer, {GetAt(E1258->V[0], E1258->V[2]), E1258->V[1]})}) : (T2 = GetAt(E1258->V[0], E1258->V[2]), IsNil(T2) ? FVal(1.) : T2));
+	E1257->V[2] = Do(F_opOf, {E1257->V[0]});
+	FVal need_ = (Truthy(Do(F_isObj, {GetAt(E1257->V[0], E1257->V[2])})) ? Call(Fn(F_fn_366, E1257), {Do(F_answer, {GetAt(E1257->V[0], E1257->V[2]), E1257->V[1]})}) : (T2 = GetAt(E1257->V[0], E1257->V[2]), IsNil(T2) ? FVal(1.) : T2));
 	if (IsNil(need_))
 	{
 		return Obj({{A.t_, Null}, {A.have_, have_}});
 	}
-	return Obj({{A.t_, FVal((Is(E1258->V[2], A.at_most_) ? (Le(have_, need_)) : (Is(E1258->V[2], A.is_) ? (Same(have_, need_)) : (Ge(have_, need_)))))}, {A.have_, have_}, {A.need_, need_}, {A.op_, E1258->V[2]}});
+	return Obj({{A.t_, FVal((Is(E1257->V[2], A.at_most_) ? (Le(have_, need_)) : (Is(E1257->V[2], A.is_) ? (Same(have_, need_)) : (Ge(have_, need_)))))}, {A.have_, have_}, {A.need_, need_}, {A.op_, E1257->V[2]}});
 }
 
-/* line 1827 */
+/* line 3050 */
 static FVal F_fn_367(const FCall& C)
 {
 	const FVal& b_ = C[0];
 	return Get(b_, A.stacks_);
 }
 
-/* line 1827 */
+/* line 3050 */
 static FVal F_fn_368(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1782,14 +1782,14 @@ static FVal F_fn_368(const FCall& C)
 	return (T1 = Do(F_rec, {V(A.item_), Get(s_, A.item_)}), IsNil(T1) ? FVal() : (T2 = Get(T1, A.tags_), IsNil(T2) ? FVal() : Send(T2, A.includes_, {Get(P0->V[0], A.tag_)})));
 }
 
-/* line 1827 */
+/* line 3050 */
 static FVal F_fn_369(const FCall& C)
 {
 	const FVal& s_ = C[0];
 	return Get(s_, A.n_);
 }
 
-/* line 1830 */
+/* line 3053 */
 static FVal F_fn_371(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1797,7 +1797,7 @@ static FVal F_fn_371(const FCall& C)
 	return FVal((Same(Get(g_, A.label_), Get(P0->V[0], A.label_))));
 }
 
-/* line 1830 */
+/* line 3053 */
 static FVal F_fn_370(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1806,7 +1806,7 @@ static FVal F_fn_370(const FCall& C)
 	return Send((T2 = (T1 = Do(F_rec, {V(A.effect_), Get(L_, A.effect_)}), IsNil(T1) ? FVal() : Get(T1, A.gives_)), Truthy(T2) ? T2 : NewArr()), A.some_, {Fn(F_fn_371, P0)});
 }
 
-/* line 1831 */
+/* line 3054 */
 static FVal F_fn_372(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1814,7 +1814,7 @@ static FVal F_fn_372(const FCall& C)
 	return FVal((Same(Get(L_, A.effect_), Get(P0->V[0], A.effect_))));
 }
 
-/* line 1834 */
+/* line 3057 */
 static FVal F_fn_373(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1822,29 +1822,29 @@ static FVal F_fn_373(const FCall& C)
 	return FVal((Same(Get(r_, A.quest_), Get(P0->V[0], A.quest_))));
 }
 
-/* answer, line 1822 */
+/* answer, line 3045 */
 FVal F_answer(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19;
-	FEnvPtr E1264 = NewEnv(nullptr, 1);
-	E1264->V[0] = C[0];
+	FEnvPtr E1263 = NewEnv(nullptr, 1);
+	E1263->V[0] = C[0];
 	const FVal& x_ = C[1];
 	FVal w_ = Get(x_, A.w_);
-	FVal who_ = Send(P->W_, A.role_, {w_, x_, Get(E1264->V[0], A.of_)});
+	FVal who_ = Send(P->W_, A.role_, {w_, x_, Get(E1263->V[0], A.of_)});
 	FVal o_ = GetAt(Get(w_, A.owners_), who_);
 	FVal guest_ = FVal((Is(Get(w_, A.view_), A.guest_) && (!Same(who_, Get(w_, A.who_)))));
 	{
-		const FVal Q1 = Get(E1264->V[0], A.ask_);
+		const FVal Q1 = Get(E1263->V[0], A.ask_);
 		switch (Same(Q1, V(A.item_count_)) ? 0 : Same(Q1, V(A.item_tagged_)) ? 1 : Same(Q1, V(A.item_room_)) ? 2 : Same(Q1, V(A.attribute_amount_)) ? 3 : Same(Q1, V(A.effect_labels_)) ? 4 : Same(Q1, V(A.effect_live_)) ? 5 : Same(Q1, V(A.loot_times_)) ? 6 : Same(Q1, V(A.dialogue_seen_)) ? 7 : Same(Q1, V(A.quest_status_)) ? 8 : Same(Q1, V(A.progression_rank_)) ? 9 : Same(Q1, V(A.progression_known_)) ? 10 : Same(Q1, V(A.rule_fact_)) ? 11 : Same(Q1, V(A.rule_times_)) ? 12 : Same(Q1, V(A.rule_members_)) ? 13 : Same(Q1, V(A.world_day_)) ? 14 : Same(Q1, V(A.world_hour_)) ? 15 : Same(Q1, V(A.chance_)) ? 16 : Same(Q1, V(A.near_)) ? 17 : -1)
 		{
 		case 0:
 		{
-			return (Truthy(guest_) ? Null : Do(F_countItem, {w_, who_, Get(E1264->V[0], A.item_)}));
+			return (Truthy(guest_) ? Null : Do(F_countItem, {w_, who_, Get(E1263->V[0], A.item_)}));
 		}
 		break;
 		case 1:
 		{
-			return (Truthy(guest_) ? Null : Do(F_sum, {Send(Send(Send(Do(F_bagsOf, {w_, who_}), A.flatMap_, {Fn(F_fn_367, E1264)}), A.filter_, {Fn(F_fn_368, E1264)}), A.map_, {Fn(F_fn_369, E1264)})}));
+			return (Truthy(guest_) ? Null : Do(F_sum, {Send(Send(Send(Do(F_bagsOf, {w_, who_}), A.flatMap_, {Fn(F_fn_367, E1263)}), A.filter_, {Fn(F_fn_368, E1263)}), A.map_, {Fn(F_fn_369, E1263)})}));
 		}
 		break;
 		case 2:
@@ -1852,7 +1852,7 @@ FVal F_answer(const FCall& C)
 			{
 				FVal t_ = Do(F_clone, {w_});
 				double n_ = 0.;
-				while (((n_ < 99.) && Truthy(Get(Do(F_giveItem, {t_, who_, Get(E1264->V[0], A.item_), FVal(1.)}), A.ok_))))
+				while (((n_ < 99.) && Truthy(Get(Do(F_giveItem, {t_, who_, Get(E1263->V[0], A.item_), FVal(1.)}), A.ok_))))
 				{
 					(n_++);
 				}
@@ -1863,7 +1863,7 @@ FVal F_answer(const FCall& C)
 		case 3:
 		{
 			{
-				FVal d_ = Do(F_rec, {V(A.attribute_), Get(E1264->V[0], A.attribute_)});
+				FVal d_ = Do(F_rec, {V(A.attribute_), Get(E1263->V[0], A.attribute_)});
 				if (!Truthy(d_))
 				{
 					return Null;
@@ -1872,69 +1872,69 @@ FVal F_answer(const FCall& C)
 				{
 					return Null;
 				}
-				FVal a_ = Do(F_attrOf, {w_, who_, Get(E1264->V[0], A.attribute_)});
+				FVal a_ = Do(F_attrOf, {w_, who_, Get(E1263->V[0], A.attribute_)});
 				return (Truthy(Get(a_, A.held_)) ? Get(a_, A.value_) : FVal(0.));
 			}
 		}
 		[[fallthrough]];
 		case 4:
 		{
-			return (Truthy(guest_) ? Null : (T3 = Send((T2 = (T1 = o_, IsNil(T1) ? FVal() : Get(T1, A.labels_)), Truthy(T2) ? T2 : NewArr()), A.includes_, {Get(E1264->V[0], A.label_)}), Truthy(T3) ? T3 : Send((T5 = (T4 = o_, IsNil(T4) ? FVal() : Get(T4, A.live_)), Truthy(T5) ? T5 : NewArr()), A.some_, {Fn(F_fn_370, E1264)})));
+			return (Truthy(guest_) ? Null : (T3 = Send((T2 = (T1 = o_, IsNil(T1) ? FVal() : Get(T1, A.labels_)), Truthy(T2) ? T2 : NewArr()), A.includes_, {Get(E1263->V[0], A.label_)}), Truthy(T3) ? T3 : Send((T5 = (T4 = o_, IsNil(T4) ? FVal() : Get(T4, A.live_)), Truthy(T5) ? T5 : NewArr()), A.some_, {Fn(F_fn_370, E1263)})));
 		}
 		break;
 		case 5:
 		{
-			return Send(Do(F_liveOf, {w_, who_}), A.some_, {Fn(F_fn_372, E1264)});
+			return Send(Do(F_liveOf, {w_, who_}), A.some_, {Fn(F_fn_372, E1263)});
 		}
 		break;
 		case 6:
 		{
-			return (T7 = (T6 = Get(w_, A.opened_), IsNil(T6) ? FVal() : GetAt(T6, (Add((Add(who_, V(K[27]))), Get(E1264->V[0], A.loot_))))), Truthy(T7) ? T7 : FVal(0.));
+			return (T7 = (T6 = Get(w_, A.opened_), IsNil(T6) ? FVal() : GetAt(T6, (Add((Add(who_, V(K[27]))), Get(E1263->V[0], A.loot_))))), Truthy(T7) ? T7 : FVal(0.));
 		}
 		break;
 		case 7:
 		{
-			return FVal(!!Truthy((T8 = Get(w_, A.heard_), IsNil(T8) ? FVal() : GetAt(T8, (Add((Add(who_, V(K[27]))), Get(E1264->V[0], A.dialogue_)))))));
+			return FVal(!!Truthy((T8 = Get(w_, A.heard_), IsNil(T8) ? FVal() : GetAt(T8, (Add((Add(who_, V(K[27]))), Get(E1263->V[0], A.dialogue_)))))));
 		}
 		break;
 		case 8:
 		{
 			{
-				FVal r_ = Send(Send(Values((T9 = Get(w_, A.quests_), Truthy(T9) ? T9 : NewObj())), A.filter_, {Fn(F_fn_373, E1264)}), A.pop_, {});
+				FVal r_ = Send(Send(Values((T9 = Get(w_, A.quests_), Truthy(T9) ? T9 : NewObj())), A.filter_, {Fn(F_fn_373, E1263)}), A.pop_, {});
 				return (Truthy(r_) ? Get(r_, A.status_) : V(A.none_));
 			}
 		}
 		[[fallthrough]];
 		case 9:
 		{
-			return FVal((Gt((T13 = (T10 = o_, IsNil(T10) ? FVal() : (T11 = Get(T10, A.ranks_), IsNil(T11) ? FVal() : (T12 = GetAt(T11, Get(E1264->V[0], A.track_)), IsNil(T12) ? FVal() : GetAt(T12, Get(E1264->V[0], A.node_))))), Truthy(T13) ? T13 : FVal(0.)), 0.)));
+			return FVal((Gt((T13 = (T10 = o_, IsNil(T10) ? FVal() : (T11 = Get(T10, A.ranks_), IsNil(T11) ? FVal() : (T12 = GetAt(T11, Get(E1263->V[0], A.track_)), IsNil(T12) ? FVal() : GetAt(T12, Get(E1263->V[0], A.node_))))), Truthy(T13) ? T13 : FVal(0.)), 0.)));
 		}
 		break;
 		case 10:
 		{
-			return FVal(!!Truthy((T14 = o_, IsNil(T14) ? FVal() : (T15 = Get(T14, A.known_), IsNil(T15) ? FVal() : (T16 = GetAt(T15, Get(E1264->V[0], A.track_)), IsNil(T16) ? FVal() : Send(T16, A.includes_, {Get(E1264->V[0], A.node_)}))))));
+			return FVal(!!Truthy((T14 = o_, IsNil(T14) ? FVal() : (T15 = Get(T14, A.known_), IsNil(T15) ? FVal() : (T16 = GetAt(T15, Get(E1263->V[0], A.track_)), IsNil(T16) ? FVal() : Send(T16, A.includes_, {Get(E1263->V[0], A.node_)}))))));
 		}
 		break;
 		case 11:
 		{
 			{
-				FVal f_ = Do(F_rec, {V(A.fact_), Get(E1264->V[0], A.fact_)});
+				FVal f_ = Do(F_rec, {V(A.fact_), Get(E1263->V[0], A.fact_)});
 				if ((!Truthy(f_) || (Is(Get(w_, A.view_), A.guest_) && Is(Get(f_, A.seen_by_), A.server_))))
 				{
 					return Null;
 				}
-				return Do(F_factOf, {w_, Get(E1264->V[0], A.fact_), who_});
+				return Do(F_factOf, {w_, Get(E1263->V[0], A.fact_), who_});
 			}
 		}
 		[[fallthrough]];
 		case 12:
 		{
-			return Do(F_timesOf, {w_, Get(E1264->V[0], A.event_)});
+			return Do(F_timesOf, {w_, Get(E1263->V[0], A.event_)});
 		}
 		break;
 		case 13:
 		{
-			return FVal(!!Truthy(Send((T18 = (T17 = Do(F_rec, {V(A.group_), Get(E1264->V[0], A.group_)}), IsNil(T17) ? FVal() : Get(T17, A.members_)), Truthy(T18) ? T18 : NewArr()), A.includes_, {who_})));
+			return FVal(!!Truthy(Send((T18 = (T17 = Do(F_rec, {V(A.group_), Get(E1263->V[0], A.group_)}), IsNil(T17) ? FVal() : Get(T17, A.members_)), Truthy(T18) ? T18 : NewArr()), A.includes_, {who_})));
 		}
 		break;
 		case 14:
@@ -1949,12 +1949,12 @@ FVal F_answer(const FCall& C)
 		break;
 		case 16:
 		{
-			return (Truthy(Get(x_, A.rng_)) ? FVal((Lt(Send(x_, A.rng_, {}), Get(E1264->V[0], A.chance_)))) : Null);
+			return (Truthy(Get(x_, A.rng_)) ? FVal((Lt(Send(x_, A.rng_, {}), Get(E1263->V[0], A.chance_)))) : Null);
 		}
 		break;
 		case 17:
 		{
-			return (Is(Get(w_, A.view_), A.guest_) ? Null : Send((T19 = Get(w_, A.near_), Truthy(T19) ? T19 : NewArr()), A.includes_, {Get(E1264->V[0], A.place_)}));
+			return (Is(Get(w_, A.view_), A.guest_) ? Null : Send((T19 = Get(w_, A.near_), Truthy(T19) ? T19 : NewArr()), A.includes_, {Get(E1263->V[0], A.place_)}));
 		}
 		break;
 		}
@@ -1962,7 +1962,7 @@ FVal F_answer(const FCall& C)
 	return Null;
 }
 
-/* line 1850 */
+/* line 3073 */
 static FVal F_fn_374(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1970,7 +1970,7 @@ static FVal F_fn_374(const FCall& C)
 	return Do(F_condText, {k_, P0->V[0]});
 }
 
-/* line 1851 */
+/* line 3074 */
 static FVal F_fn_375(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1978,7 +1978,7 @@ static FVal F_fn_375(const FCall& C)
 	return Do(F_condText, {k_, P0->V[0]});
 }
 
-/* line 1852 */
+/* line 3075 */
 static FVal F_fn_376(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1986,39 +1986,39 @@ static FVal F_fn_376(const FCall& C)
 	return Do(F_condText, {k_, P0->V[0]});
 }
 
-/* condText, line 1848 */
+/* condText, line 3071 */
 FVal F_condText(const FCall& C)
 {
 	FVal T1, T2;
-	FEnvPtr E1294 = NewEnv(nullptr, 1);
+	FEnvPtr E1293 = NewEnv(nullptr, 1);
 	const FVal& c_ = C[0];
-	E1294->V[0] = C[1];
+	E1293->V[0] = C[1];
 	if ((!Truthy(c_) || (IsArr(c_) && !Truthy(LenN(c_)))))
 	{
 		return V(A.always_);
 	}
 	if (IsArr(c_))
 	{
-		return Send(Send(c_, A.map_, {Fn(F_fn_374, E1294)}), A.join_, {V(K[215])});
+		return Send(Send(c_, A.map_, {Fn(F_fn_374, E1293)}), A.join_, {V(K[213])});
 	}
 	if (Truthy(Get(c_, A.all_)))
 	{
-		return (T1 = Send(Send(Get(c_, A.all_), A.map_, {Fn(F_fn_375, E1294)}), A.join_, {V(K[215])}), Truthy(T1) ? T1 : V(A.always_));
+		return (T1 = Send(Send(Get(c_, A.all_), A.map_, {Fn(F_fn_375, E1293)}), A.join_, {V(K[213])}), Truthy(T1) ? T1 : V(A.always_));
 	}
 	if (Truthy(Get(c_, A.any_)))
 	{
-		return (Add((Add(V(K[193]), Send(Send(Get(c_, A.any_), A.map_, {Fn(F_fn_376, E1294)}), A.join_, {V(K[1421])}))), V(K[194])));
+		return (Add((Add(V(K[191]), Send(Send(Get(c_, A.any_), A.map_, {Fn(F_fn_376, E1293)}), A.join_, {V(K[1540])}))), V(K[192])));
 	}
 	if (Truthy(Get(c_, A.not_)))
 	{
 		FVal q_ = GetAt(P->QUESTIONS_, Get(Get(c_, A.not_), A.ask_));
-		return (Truthy((T2 = q_, IsNil(T2) ? FVal() : Get(T2, A.not_))) ? Do(F_sayText, {Get(q_, A.not_), Get(c_, A.not_), q_}) : (Add((Add(V(K[1422]), Do(F_condText, {Get(c_, A.not_), E1294->V[0]}))), V(K[194]))));
+		return (Truthy((T2 = q_, IsNil(T2) ? FVal() : Get(T2, A.not_))) ? Do(F_sayText, {Get(q_, A.not_), Get(c_, A.not_), q_}) : (Add((Add(V(K[1541]), Do(F_condText, {Get(c_, A.not_), E1293->V[0]}))), V(K[192]))));
 	}
 	FVal q_ = GetAt(P->QUESTIONS_, Get(c_, A.ask_));
 	return (Truthy(q_) ? Do(F_sayText, {Get(q_, A.say_), c_, q_}) : Do(F_words, {Get(c_, A.ask_)}));
 }
 
-/* line 1858 */
+/* line 3081 */
 static FVal F_fn_377(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -2033,36 +2033,36 @@ static FVal F_fn_377(const FCall& C)
 	}
 	if (Is(k_, A.node_))
 	{
-		return (T5 = (T2 = Do(F_rec, {V(A.track_), Get(P0->V[0], A.track_)}), IsNil(T2) ? FVal() : (T3 = Get(T2, A.nodes_), IsNil(T3) ? FVal() : (T4 = GetAt(T3, Get(P0->V[0], A.node_)), IsNil(T4) ? FVal() : Get(T4, A.title_)))), Truthy(T5) ? T5 : Do(F_words, {(T6 = Get(P0->V[0], A.node_), Truthy(T6) ? T6 : V(K[1358]))}));
+		return (T5 = (T2 = Do(F_rec, {V(A.track_), Get(P0->V[0], A.track_)}), IsNil(T2) ? FVal() : (T3 = Get(T2, A.nodes_), IsNil(T3) ? FVal() : (T4 = GetAt(T3, Get(P0->V[0], A.node_)), IsNil(T4) ? FVal() : Get(T4, A.title_)))), Truthy(T5) ? T5 : Do(F_words, {(T6 = Get(P0->V[0], A.node_), Truthy(T6) ? T6 : V(K[1477]))}));
 	}
 	return Do(F_argText, {GetAt(Get(P0->V[1], A.args_), k_), GetAt(P0->V[0], k_)});
 }
 
-/* sayText, line 1857 */
+/* sayText, line 3080 */
 FVal F_sayText(const FCall& C)
 {
-	FEnvPtr E1300 = NewEnv(nullptr, 2);
+	FEnvPtr E1299 = NewEnv(nullptr, 2);
 	const FVal& say_ = C[0];
-	E1300->V[0] = C[1];
-	E1300->V[1] = C[2];
-	return Send(say_, A.replace_, {Rx(40), Fn(F_fn_377, E1300)});
+	E1299->V[0] = C[1];
+	E1299->V[1] = C[2];
+	return Send(say_, A.replace_, {Rx(40), Fn(F_fn_377, E1299)});
 }
 
-/* argText, line 1856 */
+/* argText, line 3079 */
 FVal F_argText(const FCall& C)
 {
 	FVal T1, T2, T3;
 	const FVal& type_ = C[0];
 	const FVal& v_ = C[1];
-	return (Is(type_, A.role_) ? (T1 = GetAt(P->ROLES_, (Truthy(v_) ? v_ : V(A.me_))), Truthy(T1) ? T1 : Do(F_words, {(Truthy(v_) ? v_ : V(A.me_))})) : (Is(type_, A.place_) ? Do(F_placeName, {v_}) : (Truthy(GetAt(P->KINDS_, type_)) ? (T3 = (T2 = Do(F_rec, {type_, v_}), IsNil(T2) ? FVal() : Get(T2, A.title_)), Truthy(T3) ? T3 : Do(F_words, {(Truthy(v_) ? v_ : V(K[1358]))})) : (Is(type_, A.share_) ? Do(F_pct, {v_}) : (IsType(v_, A.number_) ? Do(F_fmt, {v_}) : Do(F_words, {(IsNil(v_) ? V(K[5]) : v_)}))))));
+	return (Is(type_, A.role_) ? (T1 = GetAt(P->ROLES_, (Truthy(v_) ? v_ : V(A.me_))), Truthy(T1) ? T1 : Do(F_words, {(Truthy(v_) ? v_ : V(A.me_))})) : (Is(type_, A.place_) ? Do(F_placeName, {v_}) : (Truthy(GetAt(P->KINDS_, type_)) ? (T3 = (T2 = Do(F_rec, {type_, v_}), IsNil(T2) ? FVal() : Get(T2, A.title_)), Truthy(T3) ? T3 : Do(F_words, {(Truthy(v_) ? v_ : V(K[1477]))})) : (Is(type_, A.share_) ? Do(F_pct, {v_}) : (IsType(v_, A.number_) ? Do(F_fmt, {v_}) : Do(F_words, {(IsNil(v_) ? V(K[5]) : v_)}))))));
 }
 
-/* answerText, line 1864 */
+/* answerText, line 3087 */
 FVal F_answerText(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
 	const FVal& v_ = C[0];
-	return Cat({(T2 = (T1 = Do(F_rec, {V(A.attribute_), Get(v_, A.attribute_)}), IsNil(T1) ? FVal() : Send(Get(T1, A.title_), A.toLowerCase_, {})), Truthy(T2) ? T2 : Do(F_words, {Get(v_, A.ask_)})), V(K[1423]), GetAt(P->ROLES_, (T3 = Get(v_, A.of_), Truthy(T3) ? T3 : V(A.me_))), (Truthy(Get(v_, A.plus_)) ? (T4 = ((Gt(Get(v_, A.plus_), 0.)) ? V(K[1424]) : V(K[1425])), Add(T4, Do(F_fmt, {FVal(FMath::Abs(Num(Get(v_, A.plus_))))}))) : V(K[5]))});
+	return Cat({(T2 = (T1 = Do(F_rec, {V(A.attribute_), Get(v_, A.attribute_)}), IsNil(T1) ? FVal() : Send(Get(T1, A.title_), A.toLowerCase_, {})), Truthy(T2) ? T2 : Do(F_words, {Get(v_, A.ask_)})), V(K[1542]), GetAt(P->ROLES_, (T3 = Get(v_, A.of_), Truthy(T3) ? T3 : V(A.me_))), (Truthy(Get(v_, A.plus_)) ? (T4 = ((Gt(Get(v_, A.plus_), 0.)) ? V(K[1543]) : V(K[1544])), Add(T4, Do(F_fmt, {FVal(FMath::Abs(Num(Get(v_, A.plus_))))}))) : V(K[5]))});
 }
 
 void Hoist_Rehearsal()
@@ -2121,7 +2121,7 @@ void Main_Rehearsal()
 		P->rowsOfBag_ = Fn(F_rowsOfBag, nullptr);
 		P->bagWeight_ = Fn(F_bagWeight, nullptr);
 		P->stackSeq_ = FVal(1000.);
-		P->WHY_ = Obj({{A.no_place_, V(K[1410])}, {A.too_heavy_, V(K[1411])}, {A.not_accepted_, V(K[1412])}, {A.missing_, V(K[1413])}, {A.not_known_, V(K[1414])}, {A.too_many_, V(K[1415])}, {A.not_possible_, V(K[1416])}, {A.not_free_, V(K[1417])}, {A.moved_on_, V(K[1418])}});
+		P->WHY_ = Obj({{A.no_place_, V(K[1529])}, {A.too_heavy_, V(K[1530])}, {A.not_accepted_, V(K[1531])}, {A.missing_, V(K[1532])}, {A.not_known_, V(K[1533])}, {A.too_many_, V(K[1534])}, {A.not_possible_, V(K[1535])}, {A.not_free_, V(K[1536])}, {A.moved_on_, V(K[1537])}});
 	}
 	{
 		P->argText_ = Fn(F_argText, nullptr);

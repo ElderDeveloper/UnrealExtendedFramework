@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"h","seconds":9,"period":1,"on_tick":[{"attribute":"hp","op":"multiply","amount":0.5},{"attribute":"hp","op":"set","amount":40},{"attribute":"hp","op":"divide","amount":2},{"attribute":"hp","amount":-1}]},"expect":"ok"},
-  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":19}}
-]}

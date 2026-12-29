@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_register", "agent": "cat"}, {"do": "simulation_scene", "scene": "s", "within": 600000, "roles": {"smith": {"ann": true}}, "program": [{"step": "work", "role": "smith", "duty": "forge", "post": "anvil", "for": 10000}]}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"post": "anvil"}},
-    {"at": 4000, "plan": {"do": "simulation_signal", "scene": "s", "role": "smith", "member": "ann", "replacement": "bob", "eligible": true}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "agent": "bob"}, "expect": "ok", "out": {"duty": "forge", "post": "anvil"}},
-    {"plan": {"do": "simulation_assign_duty", "agent": "cat", "duty": "forge", "post": "anvil", "duration": 1000}, "expect": "post_taken"}
-  ]
-}

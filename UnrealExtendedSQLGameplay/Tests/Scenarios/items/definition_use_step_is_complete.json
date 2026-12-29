@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": "item_define", "item": "tonic", "use": [{"do": "rule_change", "key": "health"}]}, "expect": "missing_argument_amount"},
-  {"plan": {"do": [{"do": "effect_define", "effect": "glow", "lifetime": "endless", "while_active": [{"attribute": "speed", "amount": 10}]}]}, "expect": "ok"},
-  {"plan": {"do": "item_define", "item": "lamp", "use": [{"do": "effect_apply", "effect": "glow"}]}, "expect": "ok"}
- ]
-}

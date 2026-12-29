@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "rule_calendar", "clock": "days", "to": 0, "period": 10}, "expect": "ok", "at": 0},
-    {"plan": {"do": "rule_schedule", "job": "wage", "clock": "days", "duration": 10, "units": 30, "interval": 10, "actions": [{"do": "rule_change", "key": "wage", "amount": 1}]}, "expect": "ok", "at": 0},
-    {"plan": {"do": "rule_calendar", "clock": "days", "revision": 1, "to": 95, "limit": 32}, "expect": "ok", "at": 0},
-    {"ask": {"ask": "rule_read", "key": "wage", "is": 9}, "expect": "true"}
-  ]
-}

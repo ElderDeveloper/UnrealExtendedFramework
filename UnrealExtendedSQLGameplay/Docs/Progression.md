@@ -268,4 +268,4 @@ Without declared travel, `progression_export` returns what a holder owns and `pr
 
 ## Tests
 
-Run `UnrealExtendedSQLGameplay.Progression` and `UnrealExtendedSQLGameplay.Played.progression`. The first compares the route search with every possible order of purchases, takes a character to another world and back, plays a world of the first layout and an old world with thousands of events. The second plays the scenario files in `Tests/Scenarios/progression`, each of them an example of one rule above. With `-ESGProgressionFixture=<file>` the test `ImportedRoutes` compares all routes of your own tree with an independent list: `nodes`, a granted node in `grant` and `cases`, each with a paid `offset`, a `total` and `answers` with `cost` and `path`.
+Run `UnrealExtendedSQLGameplay.Progression` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

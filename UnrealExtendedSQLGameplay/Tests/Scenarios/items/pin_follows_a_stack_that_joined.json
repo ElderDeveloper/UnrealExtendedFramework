@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 10}, {"do": "item_container_add", "container": "one", "owner": "alice"}, {"do": "item_container_add", "container": "two", "owner": "alice"}, {"do": "item_container_add", "container": "three", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "one", "count": 4, "stack": "a"}, {"do": "item_give", "item": "ore", "to": "one", "count": 3, "separate": true, "stack": "y"}, {"do": "item_pin", "pin": "quick", "stack": "y"}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "moves": [{"stack": "a", "from": "one", "to": "two", "count": 2}, {"stack": "a", "from": "one", "to": "three"}, {"stack": "y", "from": "one", "to": "two"}]}, "expect": "ok"},
-  {"out": {"value": true, "stack": "a"}, "plan": {"do": "item_pin_read", "pin": "quick"}, "expect": "ok"},
-  {"out": {"count": 5, "container": "two"}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"}
- ]
-}

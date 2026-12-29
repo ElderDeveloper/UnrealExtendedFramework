@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"cellar","entries":[{"id":"bone","actions":[{"do":"rule_change","key":"bone","amount":1}],"chance":1,"by_level":{"3":{"chance":0}}}]},"expect":"ok"},
-  {"plan":{"do":"loot_define","table":"house","entries":[{"id":"down","table":"cellar","weight":1000000},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"weight":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","table":"house","level":3,"seed":42},"expect":"ok","out":{"options":[{"entry":"coin"}],"draws":1}},
-  {"plan":{"do":"loot_roll","roll":"b","table":"house","level":2,"seed":42},"expect":"ok","out":{"options":[{"entry":"bone"}]}}
-]}

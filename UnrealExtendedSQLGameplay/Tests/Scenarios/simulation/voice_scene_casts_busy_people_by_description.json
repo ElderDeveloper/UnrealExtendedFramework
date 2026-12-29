@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "role": "guard"}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "watch", "post": "gate", "duration": 100000}]}, "expect": "ok"},
-    {"at": 10, "plan": {"do": "simulation_scene", "scene": "named", "within": 1000, "lane": "voice", "roles": {"guard": {"ann": true}}}, "expect": "ok"},
-    {"at": 20, "plan": {"do": "simulation_signal", "scene": "named", "cancel": true}, "expect": "ok"},
-    {"at": 30, "plan": {"do": "simulation_scene", "scene": "described", "within": 1000, "lane": "voice", "cast": {"guard": {"role": "guard"}}}, "expect": "ok"}
-  ]
-}

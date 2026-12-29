@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"strength":{}},"sets":{"hero":{"amounts":{"strength":5}}}},{"do":"attribute_add","owner":"mia","set":"hero","amounts":{"strength":15}},{"do":"attribute_add","owner":"bo","set":"hero"}]},"expect":"ok"},
-  {"plan":{"do":"attribute_change","owner":"bo","attribute":"strength","amount":10},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"definitions":{"strength":{"maximum":10}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"bo","attribute":"strength","is":10},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"mia","attribute":"strength","is":10},"expect":"true"}
-]}

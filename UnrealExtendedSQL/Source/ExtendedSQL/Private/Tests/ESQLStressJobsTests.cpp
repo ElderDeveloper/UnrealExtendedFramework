@@ -104,11 +104,7 @@ namespace ESQL::StressJobs
 		// Everything accepted so far is ready before the next Update, so its replies arrive together.
 		void Settle()
 		{
-#if ESQL_PROBE
-			Session->WaitForProbe(30);
-#else
 			FPlatformProcess::SleepNoStats(.05f);
-#endif
 		}
 
 		bool Copy(FString& Path)

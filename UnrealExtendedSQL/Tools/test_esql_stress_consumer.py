@@ -42,11 +42,6 @@ class Consumer(unittest.TestCase):
                 leaked = [p.relative_to(plugin).as_posix() for part in ("Tests", "Build") for p in rules(plugin / part)]
                 self.assertEqual(leaked, [], "Every project that contains the plugin gets these rules")
 
-    def test_the_prepared_host_keeps_its_targets(self):
-        # PrepareHost.ps1 copies this folder as it is.
-        found = {p.name for p in rules(SQL / "Tests/Host/Source")}
-        self.assertLessEqual({"ESQLProbe.Target.cs", "ESQLProbeEditor.Target.cs", "ESQLProbe.Build.cs"}, found)
-
 
 if __name__ == "__main__":
     unittest.main()

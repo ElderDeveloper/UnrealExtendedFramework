@@ -1,24 +1,25 @@
 """Handwritten contracts as both editors write them."""
 import json
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 
 from esql_contract import contract_text
 from esql_source import parse
+from esql_testing import project_files, write_tree
 from esql_work import execute
 
-SAMPLE = Path(__file__).resolve().parents[1] / "Samples/Expedition"
-PATH = "queries/mission_json.contract.json"
+PATH = "queries/rewards.contract.json"
 
 
 class Contracts(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root)
-        self.source = self.root / "src"
-        shutil.copytree(SAMPLE, self.source)
+        temp = tempfile.TemporaryDirectory(prefix="esql-contract-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        files = project_files()
+        files[PATH] = contract_text(parse(files[PATH]))
+        self.source = write_tree(self.root / "src", files)
 
     def call(self, action, **request):
         return execute(action, self.source, self.root / "work", request)
@@ -41,7 +42,7 @@ class Contracts(unittest.TestCase):
         self.call("init")
         before = (self.source / PATH).read_text(encoding="utf-8")
         contract = parse(before)
-        self.assertEqual(before, contract_text(contract), "The sample is already in this form")
+        self.assertEqual(before, contract_text(contract))
         contract["columns"][0].update(member="MissionId")
         contract["node"] = "Mission numbers"
         self.call("file_save", path=PATH, contract=contract, expected=before)

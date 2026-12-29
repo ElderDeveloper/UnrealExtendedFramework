@@ -1,7 +1,7 @@
 """Run with python -B Tools/test_esql.py. Every database lives under a private temporary path."""
 from contextlib import closing
 from pathlib import Path
-import shutil
+import json
 import sqlite3
 import subprocess
 import sys
@@ -11,10 +11,37 @@ from unittest.mock import patch
 
 from esql_publish import BASE, DRAFT, RECORD, DB_FILES, beside, fingerprint, read
 from esql_source import cell, compile_tree, encoded, manifest, parse, read_tree
+from esql_testing import write_tree
 from esql_work import execute
 
 TOOLS = Path(__file__).resolve().parent
-FIXTURE = TOOLS.parent / "Tests" / "Host" / "Database" / "Expedition"
+
+
+def workspace(root):
+    """Create private input for tests of editing, publication and command rehearsal."""
+    profile = dict(format=1, id="workspace", budgets=dict(image_mb=64), databases=dict(
+        catalog=dict(storage="image", tables=["mission", "perk"]),
+        world=dict(storage="memory", tables=["wallet", "owned_perk"], attach=["catalog"])))
+    read = dict(id="list_missions", version=1, mode="read", cardinality="many", budget={"class": "interaction"},
+                parameters=[dict(id="p", name="minimum", type="int64")],
+                columns=[dict(id=k, alias=k, type=v) for k, v in (("id", "text"), ("title", "text"), ("reward", "int64"))])
+    write = dict(id="buy_perk", version=1, mode="write", expect_rows=[1, 1], parameters=[dict(id="p", name="perk_id", type="text")])
+    write_tree(root, {
+        "profile.json": json.dumps(profile, indent=2) + "\n",
+        "schema/mission.sql": "CREATE TABLE mission(id TEXT PRIMARY KEY, title TEXT NOT NULL, reward INTEGER NOT NULL) STRICT;\n",
+        "schema/perk.sql": "CREATE TABLE perk(id TEXT PRIMARY KEY, cost INTEGER NOT NULL) STRICT;\n",
+        "schema/wallet.sql": "CREATE TABLE wallet(id INTEGER PRIMARY KEY, credits INTEGER NOT NULL) STRICT;\n",
+        "schema/owned_perk.sql": "CREATE TABLE owned_perk(perk_id TEXT PRIMARY KEY) STRICT;\n",
+        "rows/mission.rows.sql": 'INSERT INTO "mission" ("id","title","reward") VALUES (\'a1\',\'First\',120);\n'
+                                 'INSERT INTO "mission" ("id","title","reward") VALUES (\'a2\',\'Second\',80);\n',
+        "rows/perk.rows.sql": 'INSERT INTO "perk" ("id","cost") VALUES (\'k\',75);\n',
+        "seeds/world.sql": "INSERT INTO wallet VALUES(1,100);\n",
+        "queries/list_missions.sql": "SELECT id,title,reward FROM catalog.mission WHERE reward >= :minimum ORDER BY id;\n",
+        "queries/list_missions.contract.json": encoded(read).decode(),
+        "commands/buy_perk.sql": "UPDATE wallet SET credits=credits-cost FROM catalog.perk WHERE perk.id=:perk_id;\n"
+                                 "INSERT INTO owned_perk VALUES(:perk_id);\n",
+        "commands/buy_perk.contract.json": encoded(write).decode(),
+    })
 
 
 def child(script, *args, code=0):
@@ -30,7 +57,7 @@ class Workspace(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.src = self.root / "src"
-        shutil.copytree(FIXTURE, self.src)
+        workspace(self.src)
         self.work = self.root / "work"
         self.rows = self.src / "rows" / "mission.rows.sql"
         self.db = self.work / "work.db"
@@ -42,7 +69,7 @@ class Workspace(unittest.TestCase):
         return result() if callable(result) else result
 
     def edit(self, **kwargs):
-        return self.call("edit", **dict({"table": "mission", "key": [cell("beacon")],
+        return self.call("edit", **dict({"table": "mission", "key": [cell("a1")],
                                          "column": "reward", "value": cell(150)}, **kwargs))
 
     def external(self, sql):
@@ -95,21 +122,21 @@ class Workspace(unittest.TestCase):
 
     def test_draft_handoff_external_edit_checkout_revalidation(self):
         first = self.call("init", limit=1)
-        self.assertEqual(first["next"], [cell("beacon")])
-        self.assertEqual(self.call("page", after=first["next"])["rows"][0][0], cell("relay"))
+        self.assertEqual(first["next"], [cell("a1")])
+        self.assertEqual(self.call("page", after=first["next"])["rows"][0][0], cell("a2"))
         edit = self.edit()
         self.assertIn('UPDATE "mission"', edit["sql"])
         self.assertEqual(self.call("handoff")["path"], str(self.db))
-        self.external("UPDATE mission SET title='External' WHERE id='beacon'")
+        self.external("UPDATE mission SET title='External' WHERE id='a1'")
         with self.assertRaisesRegex(ValueError, "selected cell changed"):
-            self.edit(column="title", expected_cell=cell("Light the beacon"), value=cell("stale"))
+            self.edit(column="title", expected_cell=cell("First"), value=cell("stale"))
         self.assertEqual(self.call("page")["rows"][0][1:], [cell("External"), cell(150)])
         plan = self.call("preview")
         before = self.rows.read_bytes()
         with self.assertRaisesRegex(ValueError, "checkout"):
             self.call("sync", checked_out=[])
         self.assertEqual(self.rows.read_bytes(), before)
-        self.external("UPDATE mission SET title='New' WHERE id='beacon'")
+        self.external("UPDATE mission SET title='New' WHERE id='a1'")
         with self.assertRaisesRegex(ValueError, "changed"):
             self.call("sync", checked_out=plan["files"], expected_revision=plan["revision"])
         self.call("sync", checked_out=plan["files"])
@@ -119,16 +146,16 @@ class Workspace(unittest.TestCase):
 
     def test_field_conflicts_delete_insert_and_incompatible_schema(self):
         self.call("init")
-        self.external("UPDATE mission SET reward=130 WHERE id='beacon'")
+        self.external("UPDATE mission SET reward=130 WHERE id='a1'")
         data = self.rows.read_bytes()
-        self.rows.write_bytes(data.replace(b"Light the beacon", b"Revised").replace(b"120", b"145"))
+        self.rows.write_bytes(data.replace(b"First", b"Revised").replace(b"120", b"145"))
         issue, = self.call("preview")["conflicts"]
         self.assertEqual((issue["column"], issue["base"], issue["local"], issue["source"]), ("reward", "120", "130", "145"))
         with self.assertRaisesRegex(ValueError, "Resolve"):
             self.call("sync")
         self.call("sync", choices={issue["id"]: "local"})
         self.assertIn(b"'Revised',130", self.rows.read_bytes())
-        self.external("DELETE FROM mission WHERE id='beacon'")
+        self.external("DELETE FROM mission WHERE id='a1'")
         self.rows.write_bytes(self.rows.read_bytes().replace(b"130", b"150"))
         conflict, = self.call("preview")["conflicts"]
         self.assertEqual(conflict["local"], "(absent)")
@@ -142,8 +169,8 @@ class Workspace(unittest.TestCase):
 
     def test_ambiguous_key_rename_blocks_publication(self):
         self.call("init")
-        self.external("UPDATE mission SET id='torch' WHERE id='beacon'")
-        self.rows.write_bytes(self.rows.read_bytes().replace(b"'beacon'", b"'lamp'"))
+        self.external("UPDATE mission SET id='torch' WHERE id='a1'")
+        self.rows.write_bytes(self.rows.read_bytes().replace(b"'a1'", b"'lamp'"))
         with self.assertRaisesRegex(ValueError, "Ambiguous rename"):
             self.call("sync")
         self.assertNotIn(b"torch", self.rows.read_bytes())
@@ -151,7 +178,7 @@ class Workspace(unittest.TestCase):
     def test_draft_conflict_and_missing_base(self):
         self.call("init")
         self.edit()
-        self.external("UPDATE mission SET reward=170 WHERE id='beacon'")
+        self.external("UPDATE mission SET reward=170 WHERE id='a1'")
         conflict, = self.call("preview")["conflicts"]
         self.assertEqual(conflict["stage"], "draft")
         self.call("sync", choices={conflict["id"]: "local"})
@@ -175,7 +202,7 @@ class Workspace(unittest.TestCase):
         rows = [[cell(v) for v in row] for row in [
             ("a", "b|c", -(2**63), "", b"", 1.5),
             ("a|b", "c", 2**63-1, None, b"\x00\xff", 2.0),
-            ("x", "y", 0, "L'été\r\n雪, \"quoted\"", None, -0.125),
+            ("x", "y", 0, "L'ÃƒÂ©tÃƒÂ©\r\nÃ©â€ºÂª, \"quoted\"", None, -0.125),
             ("x", "z", None, "\\N", b"\0", None),
         ]]
         self.call("import", table="sample", columns=columns, rows=rows)
@@ -206,7 +233,7 @@ class Workspace(unittest.TestCase):
 import os, sqlite3, sys
 db = sqlite3.connect(sys.argv[1], isolation_level=None)
 assert db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
-db.execute("UPDATE mission SET reward=222 WHERE id='beacon'")
+db.execute("UPDATE mission SET reward=222 WHERE id='a1'")
 os._exit(0)
 """, self.db)
         before = {k: fingerprint(read(self.work / k)) for k in DB_FILES}
@@ -239,10 +266,11 @@ os._exit(0)
 
     def interrupt(self, step):
         self.edit()
-        self.edit(table="perk", key=[cell("pathfinder")], column="cost", value=cell(60))
+        self.edit(table="perk", key=[cell("k")], column="cost", value=cell(60))
         child("""
 import os, sys
 from pathlib import Path
+from esql_testing import write_tree
 from esql_work import execute
 execute("sync", Path(sys.argv[1]), Path(sys.argv[2]), {}, lambda i: os._exit(83) if i == int(sys.argv[3]) else None)
 """, self.src, self.work, str(step), code=83)
@@ -255,7 +283,7 @@ execute("sync", Path(sys.argv[1]), Path(sys.argv[2]), {}, lambda i: os._exit(83)
                 self.work = self.root / f"local{step}"
                 self.db = self.work / "work.db"
                 self.src = self.root / f"source{step}"
-                shutil.copytree(FIXTURE, self.src)
+                workspace(self.src)
                 self.call("init")
                 self.interrupt(step)
                 self.assertEqual(len(parse(read(self.work / RECORD))["changes"]), 5)
@@ -273,7 +301,7 @@ execute("sync", Path(sys.argv[1]), Path(sys.argv[2]), {}, lambda i: os._exit(83)
 
         def interfere(step):
             if step == 2:
-                self.external("UPDATE mission SET reward=444 WHERE id='beacon'")
+                self.external("UPDATE mission SET reward=444 WHERE id='a1'")
 
         with self.assertRaisesRegex(ValueError, "Changed during publication"):
             execute("sync", self.src, self.work, {}, interfere)

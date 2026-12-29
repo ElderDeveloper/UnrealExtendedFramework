@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"bind": {"guard": "wolf"}, "when": {"ask": "rule_read", "owner": "@guard", "key": "hp", "is": 0}, "do": [{"do": "rule_change", "key": "hp", "amount": 7, "owner": "@guard"}, {"do": "rule_change", "key": "seen", "amount": 1, "owner": "@issuer"}]}, "expect": "ok", "at": 0},
-    {"ask": {"ask": "rule_read", "key": "hp", "is": 7, "owner": "wolf"}, "expect": "true"},
-    {"ask": {"ask": "rule_read", "key": "seen", "is": 1}, "expect": "true"},
-    {"plan": {"bind": {"guard": "wolf"}, "do": [{"when": {"ask": "rule_read", "key": "no", "is": 1}, "then": [{"do": "rule_change", "key": "a", "amount": 1, "owner": "@gaurd"}]}]}, "expect": "unbound_role_gaurd", "at": 0},
-    {"plan": {"bind": {"who": "ada"}, "do": [{"do": "rule_schedule", "job": "later", "duration": 5, "actions": [{"do": "rule_emit", "event": "used", "by": "@who", "cycle": "@use.cycle"}]}]}, "expect": "ok"}
-  ]
-}

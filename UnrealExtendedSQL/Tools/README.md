@@ -4,7 +4,7 @@ Use Python 3.11 or later with SQLite 3.37 or later and database serialization su
 
 ## Build from a clean directory
 
-From the plugin root, set `$InputTree` to a profile directory and `$Local` to an independent, writable **local** directory outside the tracked tree. The sample is under `Tests/Host/Database/Expedition`. Use a disposable copy for edits. Use the same Python and SQLite versions when comparing physical build bytes.
+From the plugin root, set `$InputTree` to a profile directory and `$Local` to an independent, writable **local** directory outside the tracked tree. Use a disposable copy for edits. Use the same Python and SQLite versions when comparing physical build bytes.
 
 ```powershell
 python -B Tools/esql.py build --source $InputTree --out "$Local/builds/Catalog.db" --world-out "$Local/builds/World.sql" --manifest-out "$Local/builds/Manifest.json"
@@ -24,9 +24,9 @@ Each call returns a UTF-8 JSON object. Check both the exit code and `ok`. Use `-
 
 ## Create and deploy a starter
 
-The [editor setup wizard](../Studio.md#set-up-a-project) can create a project and update packaging settings in one pass. For automation, use `setup_project --source <project>/Database/sample_data` with a request containing `{"profile":"sample_data","durable":true,"preview":true}`. Inspect the returned file list and set `preview` to `false` to create the source. An identical request can reuse a previously created starter. The CLI leaves Unreal settings unchanged. With `"table":"items"` the project starts with one empty managed table instead of the example.
+The [editor setup wizard](../Studio.md#set-up-a-project) can create a project and update packaging settings in one pass. For automation, use `setup_project --source <project>/Database/project_data` with a request containing `{"profile":"project_data","durable":true,"preview":true}`. Inspect the returned file list and set `preview` to `false` to create the source. An identical request can reuse a previously created starter. The CLI leaves Unreal settings unchanged. Setup creates an empty managed catalog table named `entry` and an empty world. Set `table` to name the first table.
 
-`project_from_db` makes a project from any SQLite file, with `{"database":"C:/old.db","profile":"sample_data","world":["save_*"],"preview":true}`. It reads a private copy. `world` lists the tables, or patterns of names, that belong to the world. The reply says for each table whether it is managed and why not, and `notes` lists what was left out. A table stays handwritten if it has a collation, a calculated column or default, no primary key, values that do not fit its types, or in the world an index over several columns, a trigger or `ON DELETE`. Its rows can still be edited if it has a key.
+`project_from_db` makes a project from any SQLite file, with `{"database":"C:/old.db","profile":"project_data","world":["save_*"],"preview":true}`. It reads a private copy. `world` lists the tables, or patterns of names, that belong to the world. The reply says for each table whether it is managed and why not, and `notes` lists what was left out. A table stays handwritten if it has a collation, a calculated column or default, no primary key, values that do not fit its types, or in the world an index over several columns, a trigger or `ON DELETE`. Its rows can still be edited if it has a key.
 
 The `db_` actions open any SQLite file without a project. `--source` is the file and `--work` a new, empty session folder. `db_open` copies the last committed state, a write-ahead log or an unfinished write included, and never writes beside the original. The copy is version 0. `db_edit` writes the next version from `row`, `plan` or `sql`, with `{"version":0,"to":1,"keep":[0],"sql":"DELETE FROM log"}`, and removes it again if a constraint, a foreign key, a view or SQLite's integrity check fails that passed before. `keep` lists the versions that undo still needs. `db_page`, `db_cell`, `db_lookup`, `db_scan` and `db_check` only read. `db_plan` returns the SQL of a schema form for review and its result goes into `db_edit` as `plan`. `db_save` replaces the original after a copy to the folder `backups`, and refuses if the file changed since it was opened, is read-only or is open in another program. With `path` it writes a copy instead. `db_close` deletes the session.
 
@@ -53,7 +53,7 @@ To add an action write `do_name(session)` in a module and add the name to `READS
 
 ## Edit, review and recover
 
-For example, pass this request to `edit` in a disposable Expedition checkout.
+For example, pass this request to `edit` for a table with a text key and integer reward.
 
 ```json
 {
@@ -125,7 +125,7 @@ The query page uses three actions of `esql_preview.py`. They take a `design`, or
 - `query_preview` runs a read on a private copy, up to 200 rows, 256,000 characters or four seconds. `steps` is exact below a million. `wrong` says for each pin where the values differ from the contract. `plan` returns SQLite's plan as rows. A contract with `mode: write` is rehearsed like `query_run`.
 - `query_save` writes the SQL and its contract as one undo step. Send `new: true` for a new query, else `opened` with the two texts you started from. The contract follows the SQL: known pins keep their ID and type, new ones take the type of their column or of their values. A graph needs a higher version only when it breaks the published one.
 
-Use `query_info` to list named contracts and defaults. For example, pass the following fields to `query_run` and set `expected_revision` to the returned `revision` to run Expedition's mission read.
+Use `query_info` to list named contracts and defaults. For example, pass the following fields to `query_run` and set `expected_revision` to the returned `revision`.
 
 ```json
 {

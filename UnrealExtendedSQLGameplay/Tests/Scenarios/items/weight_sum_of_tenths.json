@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "a", "weight": 0.1}, {"do": "item_define", "item": "b", "weight": 0.2}, {"do": "item_define", "item": "c", "weight": 0.3}, {"do": "item_container_add", "container": "bag", "max_weight": 0.6, "owner": "alice"}]}, "expect": "ok"},
-  {"plan": {"do": [{"do": "item_give", "item": "a", "to": "bag"}, {"do": "item_give", "item": "b", "to": "bag"}, {"do": "item_give", "item": "c", "to": "bag"}]}, "expect": "ok"}
- ]
-}

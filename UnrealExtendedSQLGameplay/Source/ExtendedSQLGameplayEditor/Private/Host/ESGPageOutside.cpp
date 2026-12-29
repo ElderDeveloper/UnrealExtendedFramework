@@ -123,7 +123,6 @@ namespace ESG::Page
 		};
 		O.Picture = &Thumbnail;
 		O.Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ExtendedSQLGameplay"));
-		O.Example = FPaths::ConvertRelativePathToFull(FFonts::Folder() / TEXT("../Samples/Saltmere/Saltmere.db"));
 		return O;
 	}
 }

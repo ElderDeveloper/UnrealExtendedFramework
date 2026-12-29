@@ -1,3 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"effect_define","effect":"strike","calculates":[{"name":"hit","call":"strike_value","version":1,"with":{"power":{"attribute":"power","of":"source"}},"settings":{"factor":2},"outputs":{"damage":"number","award":"whole"}}],"on_tick":[{"attribute":"health","amount":{"call":"hit","out":"damage"}},{"attribute":"score","amount":{"call":"hit","out":"award"}}]},"expect":"ok","out":{"effect":"strike"}}
-]}

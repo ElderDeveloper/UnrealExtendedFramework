@@ -1,6 +1,5 @@
 """The Unreal window of the gameplay editor is made from the HTML page. These tests say when it has to be made again."""
-from contextlib import redirect_stdout
-from io import StringIO
+import sqlite3
 import os
 from pathlib import Path
 import sys
@@ -45,11 +44,18 @@ class Page(unittest.TestCase):
                 slatepage.make(self.html.replace(FIRST, script + " " + FIRST, 1), CODE)
             self.assertIn("line", str(caught.exception))
 
-    def test_the_page_carries_the_example_of_the_plugin(self):
-        sys.path.insert(0, str(PLUGIN / "Samples/Saltmere"))
-        import embed
-        with redirect_stdout(StringIO()) as said:
-            self.assertEqual(0, embed.main(["--check", str(PAGE)]), said.getvalue())
+    def test_new_database_has_schema_without_content(self):
+        db = sqlite3.connect(":memory:")
+        try:
+            for statement in slatepage.database_schema(self.html):
+                db.execute(statement)
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue({"item_def", "attribute_def", "quest_def", "editor_desk"} <= tables)
+            for table in tables:
+                self.assertIsNone(db.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone(), table)
+            self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
+        finally:
+            db.close()
 
 
 if __name__ == "__main__":

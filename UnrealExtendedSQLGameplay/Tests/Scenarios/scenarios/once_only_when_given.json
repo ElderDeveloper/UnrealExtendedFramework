@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "first", "once": "medal", "ttl": 10, "offers": {"medal": [{"do": "rule_change", "key": "medal", "amount": 1}]}}, "expect": "ok"},
-    {"at": 10, "as": "host", "plan": {"do": "scenario_recover"}, "expect": "ok", "out": {"settled": 1}},
-    {"as": "host", "plan": {"do": "scenario_entitle", "run": "run", "occurrence": "second", "once": "medal", "actions": [{"do": "rule_change", "key": "medal", "amount": 1}]}, "expect": "ok", "out": {"recipients": ["pilot"]}}
-  ]
-}

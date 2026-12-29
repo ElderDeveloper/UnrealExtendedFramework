@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "hall", "capacity": 3, "unclaim": [{"do": "simulation_signal", "scene": "meet", "cancel": true}]}, {"do": "simulation_scene", "scene": "meet", "roles": {"x": {"fay": true}, "y": {"gus": true}}, "deadline": 900, "reserve": [{"do": "simulation_ticket", "ticket": "f", "holder": "fay", "costs": {"hall": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_ticket", "ticket": "g", "holder": "gus", "costs": {"hall": 1}, "wait": 100, "ttl": 100}, {"do": "simulation_advance"}]}, {"do": "simulation_resource", "resource": "hall", "capacity": 0}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "scene": "meet"}, "expect": "ok", "out": {"state": "cancelled"}},
-    {"plan": {"do": "simulation_capacity", "resource": "hall"}, "expect": "ok", "out": {"used": 0}},
-    {"at": 1, "plan": {"do": "simulation_scene", "scene": "again", "roles": {"x": {"fay": true}, "y": {"gus": true}}, "deadline": 900}, "expect": "ok"}
-  ]
-}

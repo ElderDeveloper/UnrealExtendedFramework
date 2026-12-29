@@ -141,17 +141,3 @@ Run the [transfer tests](../Source/ExtendedSQLRules/Private/ESGTransferTests.cpp
 * `TwoFileTransfer` opens separate home and host databases. It discards confirmations, closes and reopens each authority and recovers durable results at each stage. The sample policy uses Rules facts for its wallet, inventory and local progress. It rejects an unattested balance, a duplicate record, an incompatible provider, a local inventory collision and a duplicate login. The test interrupts a paid attempt, blocks export and refund in turn, verifies rollback, rejects a fenced writer and an older checkpoint, and carries the settled claim on a second trip. It checks the final balance, retained home position, merged discoveries, returned loot, local quest and shop state, and expired host power.
 
 These are in-process SQL recovery tests. Separate machines, external authentication, transport and the project's actual inventory and progression adapters need their own integration coverage.
-
-## Live disconnection
-
-Prepare the [loopback host](../Tests/Network.md) with Rules, Scenarios and Simulation. Pass a new private run directory to the [driver](../Tests/ESGWorldProbe.py).
-
-```powershell
-python -B Tests/ESGWorldProbe.py $Editor $Project $Run --travel --mode listen --iris 0 --fps 60
-```
-
-The [test policy](../Tests/ESGWorldTransfer.inl) opens a second managed SQL session on the host. The original profile stays in `home.db` while a visit runs in `host.db`. The home writer is fenced before admission. An occupied pack blocks the first attempt. The host clears the conflict, compares preview to admission and rejects a second login. A guest activation commits a five-unit stake via `scenario_stake` together with one discovery and a new item. The driver terminates that guest before the reply. The replacement connection replays payment and the host voids the interrupted heat.
-
-Export transfers a single refund obligation out of the scenario, retires temporary power and fences the visiting writer. The export records payment custody through `scenario_claim`. The only wallet credit happens at home through `SettleClaim`. A full destination rolls back the return. Opening space still leaves the earlier refusal replayable. A fresh request succeeds, and repeating it has no further effect. The guest receives only home status, checkpoint number and balance.
-
-The driver reopens both files for read-only verification after stopping the host. It compares the export to both stored projections, links the stake and claim keys, checks both denial and payment receipts, and verifies retained position, progress, host-local facts and the final wallet. See `Results.json` under the run directory. The two guest processes connect over loopback with simulated loss and latency. The host runs both authorities, authenticates a single test seat and supplies committed source results in memory. For an off-host origin, the project must transmit and authenticate the approved source result separately.

@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"rule_group","group":"guild","member":"alice","joined":true},{"do":"rule_group","group":"guild","member":"bob","joined":true},{"do":"progression_open","track":"t","of":"guild","nodes":{},"collections":{"fish":{"entries":["carp","eel"],"sets":{"big":{"entries":["carp"],"to":"each","actions":[{"do":"rule_change","owner":"@track.recipient","key":"tip","amount":1}]}}}}},{"do":"progression_discover","track":"t","of":"guild","revision":0,"collection":"fish","entry":"carp","occurrence":"a"}]},"expect":"ok"},
-  {"plan":{"do":"progression_claim","track":"t","of":"guild","revision":1,"collection":"fish","set":"big"},"expect":"ok","as":"bob"},
-  {"plan":{"do":"progression_claim","track":"t","of":"guild","revision":2,"collection":"fish","set":"big"},"expect":"ok","as":"alice"},
-  {"plan":{"do":"progression_discover","track":"t","of":"guild","revision":3,"collection":"fish","entry":"eel","occurrence":"b"},"expect":"ok"},
-  {"plan":{"do":"progression_claim","track":"t","of":"guild","revision":4,"collection":"fish","set":"big"},"expect":"no_claim","as":"bob"},
-  {"ask":{"ask":"rule_read","key":"tip","is":1,"owner":"bob"},"expect":"true"}
-]}

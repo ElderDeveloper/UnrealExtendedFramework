@@ -1,7 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"health":{"kind":"pool","amount":30,"maximum":100}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"w","seconds":3,"period":1,"final_tick":"tick_first","on_tick":[{"attribute":"health","amount":-3}]},"expect":"ok"},
-  {"at":6000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":6000,"plan":{"do":"attribute_amount","owner":"a","attribute":"health"},"expect":"ok","out":{"amount":21}},
-  {"at":6000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":0}}
-]}

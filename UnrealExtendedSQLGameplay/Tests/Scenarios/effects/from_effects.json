@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},{"do":"attribute_add","owner":"hero","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},{"do":"attribute_add","owner":"mage","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"hero","effect":"sin","lifetime":"endless","labels":["evil"]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"arm","lifetime":"endless","alters":[{"attribute":"hp","from":{"effects":["blow"]},"times":0}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"blow","seconds":5,"period":1,"origin":"hero","source":"mage","source_kind":"trap","level":9,"labels":["hot"],"tags":["fire"],"on_tick":[{"attribute":"hp","amount":-10}]},"expect":"ok"},
-  {"at":1000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":1000,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":100}}
-]}

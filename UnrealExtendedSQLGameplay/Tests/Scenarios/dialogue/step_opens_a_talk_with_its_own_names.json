@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "t"}, "t": {"type": "step", "actions": [{"do": "dialogue_define", "dialogue": "made", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "inside", "shows": {"face": "@leader"}, "next": "x"}, "x": {"type": "end"}}}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok"},
-    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"phase": "closed"}},
-    {"as": "bo", "plan": {"do": "dialogue_start", "session": "t", "membership": "b", "dialogue": "made"}, "expect": "ok", "out": {"shows": {"face": "bo"}}}
-  ]
-}

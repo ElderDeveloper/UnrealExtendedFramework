@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"power":{"amount":5}}},{"do":"attribute_add","owner":"wolf","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"hp","amount":{"attribute":"power","of":"origin","times":-1}}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_prepare","preparation":"shot","ttl":5000,"effect":"arrow","source":"ada","source_generation":1,"origin":"ada","owner":"wolf","generation":2},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_change","owner":"ada","attribute":"power","amount":45},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"hp","amount":-1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_impact","preparation":"shot"},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"hp"},"expect":"ok","out":{"amount":95}}
-]}

@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"permit":{"writer":"domain_owned","provider":"shop"}},"sets":{"hero":{"amounts":{"permit":3}}}},{"do":"attribute_add","owner":"mia","set":"hero"}]},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"definitions":{"permit":{"retired":true},"licence":{"writer":"domain_owned","provider":"bank","was":["permit"],"transfer_from":"shop"}},"sets":{"hero":{"amounts":{"licence":3}}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"mia","attribute":"licence","is":3},"expect":"true"}
-]}

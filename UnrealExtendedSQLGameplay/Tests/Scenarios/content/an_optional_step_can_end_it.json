@@ -1,9 +1,0 @@
-{"content": "Saltmere/Saltmere.db", "steps":[
- {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "attribute_add", "owner": "eve", "player": "eve", "set": "scout"}, {"do": "item_container_add", "container": "eve_bag", "owner": "eve", "kind": "shoulder_bag"}]},
- {"content": ["UPDATE quest_step SET seconds=60, if_missed='fail', needs='[]' WHERE quest_step_id='spare_oil'"], "out": {"content": {"changed": 1}}},
- {"as": "ada", "plan": {"do": "quest_start", "run": "lamp", "quest_id": "lost_lantern"}},
- {"at": 30000, "wake": true},
- {"as": "ada", "plan": {"do": "quest_view", "run": "lamp"}, "out": {"status": "active"}},
- {"at": 62000, "wake": true, "events": ["quest_failed"]},
- {"as": "ada", "plan": {"do": "quest_view", "run": "lamp"}, "out": {"status": "failed", "reason": "missed"}}
-]}

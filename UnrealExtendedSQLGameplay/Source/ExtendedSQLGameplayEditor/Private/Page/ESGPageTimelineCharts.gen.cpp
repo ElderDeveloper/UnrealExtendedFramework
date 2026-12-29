@@ -19,7 +19,7 @@ static FVal F_at_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	const FVal& v_ = C[0];
-	return Cat({V(K[394]), Do(F_tidy, {FVal(((Num(v_) - Num(P0->V[0])) / Num(P0->V[6])))}), V(K[194])});
+	return Cat({V(K[392]), Do(F_tidy, {FVal(((Num(v_) - Num(P0->V[0])) / Num(P0->V[6])))}), V(K[192])});
 }
 
 /* wide, line 778 */
@@ -28,7 +28,7 @@ static FVal F_wide_1(const FCall& C)
 	FEnv* const P0 = C.Env;
 	const FVal& a_ = C[0];
 	const FVal& b_ = C[1];
-	return Cat({V(K[395]), Do(F_tidy, {FVal((JsMax({0., (Num(b_) - Num(a_))}) / Num(P0->V[6])))}), V(K[194])});
+	return Cat({V(K[393]), Do(F_tidy, {FVal((JsMax({0., (Num(b_) - Num(a_))}) / Num(P0->V[6])))}), V(K[192])});
 }
 
 /* un, line 778 */
@@ -137,7 +137,7 @@ FVal F_Timeline(const FCall& C)
 		}
 	}
 	FVal seek_ = Fn(F_seek_1, E411);
-	return Do(F_html, {Tpl(52), Do(F_cx, {V(A.tl_), cls_}), (Truthy(labelW_) ? Obj({{K[400], (Add(labelW_, V(A.px_)))}}) : NewObj()), corner_, (Truthy(E411->V[3]) ? seek_ : E411->V[3]), Send(E411->V[11], A.map_, {Fn(F_fn_123, E411)}), Send(E411->V[11], A.map_, {Fn(F_fn_124, E411)}), (!IsNil(E411->V[2]) ? Do(F_html, {Tpl(55), Obj({{A.left_, Call(E411->V[8], {E411->V[2]})}})}) : FVal(false)), Send(lanes_, A.map_, {Fn(F_fn_125, E411)})});
+	return Do(F_html, {Tpl(52), Do(F_cx, {V(A.tl_), cls_}), (Truthy(labelW_) ? Obj({{K[398], (Add(labelW_, V(A.px_)))}}) : NewObj()), corner_, (Truthy(E411->V[3]) ? seek_ : E411->V[3]), Send(E411->V[11], A.map_, {Fn(F_fn_123, E411)}), Send(E411->V[11], A.map_, {Fn(F_fn_124, E411)}), (!IsNil(E411->V[2]) ? Do(F_html, {Tpl(55), Obj({{A.left_, Call(E411->V[8], {E411->V[2]})}})}) : FVal(false)), Send(lanes_, A.map_, {Fn(F_fn_125, E411)})});
 }
 
 /* line 790 */
@@ -202,7 +202,7 @@ FVal F_Sized(const FCall& C)
 	FVal size_ = ItemAt(Q3, 0);
 	E424->V[1] = ItemAt(Q3, 1);
 	Do(F_useEffect, {Fn(F_fn_128, E424), NewArr()});
-	return Do(F_html, {Tpl(59), cls_, FObjB().Set(A.position_, V(A.relative_)).Set(A.minWidth_, FVal(0.)).Set(A.height_, (Truthy(h_) ? (Add(h_, V(A.px_))) : V(K[409]))).Spread(style_).End(), Fn(F_fn_132, E424), (T1 = (Truthy(size_) ? FVal((Gt(GetAt(size_, 0.), 4.))) : size_), Truthy(T1) ? Call(draw_, {GetAt(size_, 0.), GetAt(size_, 1.)}) : T1)});
+	return Do(F_html, {Tpl(59), cls_, FObjB().Set(A.position_, V(A.relative_)).Set(A.minWidth_, FVal(0.)).Set(A.height_, (Truthy(h_) ? (Add(h_, V(A.px_))) : V(K[407]))).Spread(style_).End(), Fn(F_fn_132, E424), (T1 = (Truthy(size_) ? FVal((Gt(GetAt(size_, 0.), 4.))) : size_), Truthy(T1) ? Call(draw_, {GetAt(size_, 0.), GetAt(size_, 1.)}) : T1)});
 }
 
 /* line 794 */
@@ -439,7 +439,7 @@ static FVal F_fn_150(const FCall& C)
 	FVal T1, T2, T3;
 	const FVal& d_ = C[0];
 	const FVal& i_ = C[1];
-	return Do(F_html, {Tpl(65), (Add(V(A.h_), i_)), P0->V[5], FVal((Num(P0->V[0]) - Num(P0->V[3]))), Call(P0->V[7], {Get(d_, A.y_)}), Call(P0->V[7], {Get(d_, A.y_)}), (T1 = Get(d_, A.tone_), Truthy(T1) ? T1 : V(K[371])), (T2 = Get(d_, A.label_), Truthy(T2) ? Do(F_html, {Tpl(66), FVal(((Num(P0->V[0]) - Num(P0->V[3])) - 4.)), FVal((Num(Call(P0->V[7], {Get(d_, A.y_)})) - 4.)), (T3 = Get(d_, A.tone_), Truthy(T3) ? T3 : V(K[371])), Get(d_, A.label_)}) : T2)});
+	return Do(F_html, {Tpl(65), (Add(V(A.h_), i_)), P0->V[5], FVal((Num(P0->V[0]) - Num(P0->V[3]))), Call(P0->V[7], {Get(d_, A.y_)}), Call(P0->V[7], {Get(d_, A.y_)}), (T1 = Get(d_, A.tone_), Truthy(T1) ? T1 : V(K[369])), (T2 = Get(d_, A.label_), Truthy(T2) ? Do(F_html, {Tpl(66), FVal(((Num(P0->V[0]) - Num(P0->V[3])) - 4.)), FVal((Num(Call(P0->V[7], {Get(d_, A.y_)})) - 4.)), (T3 = Get(d_, A.tone_), Truthy(T3) ? T3 : V(K[369])), Get(d_, A.label_)}) : T2)});
 }
 
 /* line 809 */
@@ -450,7 +450,7 @@ static FVal F_fn_151(const FCall& C)
 	FVal T1, T2, T3, T4, T5;
 	const FVal& s_ = C[0];
 	const FVal& i_ = C[1];
-	return Do(F_html, {Tpl(67), (Add(V(A.s_), i_)), (T1 = Get(s_, A.area_), Truthy(T1) ? Do(F_html, {Tpl(68), (T2 = Call(P0->V[8], {s_}), Add(T2, Cat({V(A.L_), Call(P0->V[6], {GetAt(GetAt(Get(s_, A.pts_), (LenN(Get(s_, A.pts_)) - 1.)), 0.)}), V(K[6]), Call(P0->V[7], {FVal(JsMax({Num(GetAt(P1->V[15], 0.)), 0.}))}), V(A.L_), Call(P0->V[6], {GetAt(GetAt(Get(s_, A.pts_), 0.), 0.)}), V(K[6]), Call(P0->V[7], {FVal(JsMax({Num(GetAt(P1->V[15], 0.)), 0.}))}), V(A.Z_)}))), (T3 = Get(s_, A.tone_), Truthy(T3) ? T3 : V(K[439]))}) : T1), Call(P0->V[8], {s_}), (T4 = Get(s_, A.tone_), Truthy(T4) ? T4 : V(K[439])), (T5 = Get(s_, A.width_), Truthy(T5) ? T5 : FVal(2.)), Get(s_, A.dash_)});
+	return Do(F_html, {Tpl(67), (Add(V(A.s_), i_)), (T1 = Get(s_, A.area_), Truthy(T1) ? Do(F_html, {Tpl(68), (T2 = Call(P0->V[8], {s_}), Add(T2, Cat({V(A.L_), Call(P0->V[6], {GetAt(GetAt(Get(s_, A.pts_), (LenN(Get(s_, A.pts_)) - 1.)), 0.)}), V(K[6]), Call(P0->V[7], {FVal(JsMax({Num(GetAt(P1->V[15], 0.)), 0.}))}), V(A.L_), Call(P0->V[6], {GetAt(GetAt(Get(s_, A.pts_), 0.), 0.)}), V(K[6]), Call(P0->V[7], {FVal(JsMax({Num(GetAt(P1->V[15], 0.)), 0.}))}), V(A.Z_)}))), (T3 = Get(s_, A.tone_), Truthy(T3) ? T3 : V(K[437]))}) : T1), Call(P0->V[8], {s_}), (T4 = Get(s_, A.tone_), Truthy(T4) ? T4 : V(K[437])), (T5 = Get(s_, A.width_), Truthy(T5) ? T5 : FVal(2.)), Get(s_, A.dash_)});
 }
 
 /* line 811 */
@@ -460,7 +460,7 @@ static FVal F_fn_152(const FCall& C)
 	FVal T1, T2, T3;
 	const FVal& m_ = C[0];
 	const FVal& i_ = C[1];
-	return Do(F_html, {Tpl(70), (Add(V(A.m_), i_)), Call(P0->V[6], {Get(m_, A.x_)}), Call(P0->V[7], {Get(m_, A.y_)}), (T1 = Get(m_, A.r_), Truthy(T1) ? T1 : FVal(4.)), (T2 = Get(m_, A.tone_), Truthy(T2) ? T2 : V(K[371])), (T3 = Get(m_, A.label_), Truthy(T3) ? Do(F_html, {Tpl(71), Call(P0->V[6], {Get(m_, A.x_)}), FVal((Num(Call(P0->V[7], {Get(m_, A.y_)})) - 8.)), ((Gt(Call(P0->V[6], {Get(m_, A.x_)}), (Num(P0->V[0]) - 60.))) ? V(A.end_) : V(A.middle_)), Get(m_, A.label_)}) : T3)});
+	return Do(F_html, {Tpl(70), (Add(V(A.m_), i_)), Call(P0->V[6], {Get(m_, A.x_)}), Call(P0->V[7], {Get(m_, A.y_)}), (T1 = Get(m_, A.r_), Truthy(T1) ? T1 : FVal(4.)), (T2 = Get(m_, A.tone_), Truthy(T2) ? T2 : V(K[369])), (T3 = Get(m_, A.label_), Truthy(T3) ? Do(F_html, {Tpl(71), Call(P0->V[6], {Get(m_, A.x_)}), FVal((Num(Call(P0->V[7], {Get(m_, A.y_)})) - 8.)), ((Gt(Call(P0->V[6], {Get(m_, A.x_)}), (Num(P0->V[0]) - 60.))) ? V(A.end_) : V(A.middle_)), Get(m_, A.label_)}) : T3)});
 }
 
 /* line 812 */
@@ -472,7 +472,7 @@ static FVal F_fn_153(const FCall& C)
 	const FVal& s_ = C[0];
 	const FVal& i_ = C[1];
 	FVal v_ = Call(P0->V[10], {s_, P1->V[12]});
-	return (IsNil(v_) ? Null : Do(F_html, {Tpl(73), i_, Call(P0->V[6], {P1->V[12]}), Call(P0->V[7], {v_}), (T1 = Get(s_, A.tone_), Truthy(T1) ? T1 : V(K[439]))}));
+	return (IsNil(v_) ? Null : Do(F_html, {Tpl(73), i_, Call(P0->V[6], {P1->V[12]}), Call(P0->V[7], {v_}), (T1 = Get(s_, A.tone_), Truthy(T1) ? T1 : V(K[437]))}));
 }
 
 /* line 813 */
@@ -492,7 +492,7 @@ static FVal F_fn_155(const FCall& C)
 	FVal T1, T2, T3;
 	const FVal& s_ = C[0];
 	const FVal& i_ = C[1];
-	return Do(F_html, {Tpl(76), i_, Obj({{A.background_, (T1 = Get(s_, A.tone_), Truthy(T1) ? T1 : V(K[439]))}}), (T2 = Get(s_, A.name_), Truthy(T2) ? T2 : V(K[5])), Call(P1->V[2], {Do(F_tidy, {(T3 = Call(P0->V[10], {s_, P1->V[12]}), IsNil(T3) ? FVal(0.) : T3)})})});
+	return Do(F_html, {Tpl(76), i_, Obj({{A.background_, (T1 = Get(s_, A.tone_), Truthy(T1) ? T1 : V(K[437]))}}), (T2 = Get(s_, A.name_), Truthy(T2) ? T2 : V(K[5])), Call(P1->V[2], {Do(F_tidy, {(T3 = Call(P0->V[10], {s_, P1->V[12]}), IsNil(T3) ? FVal(0.) : T3)})})});
 }
 
 /* line 798 */
@@ -587,7 +587,7 @@ static FVal F_fn_158(const FCall& C)
 	FEnvPtr E468 = NewEnv(P0, 1);
 	const FVal& d_ = C[0];
 	E468->V[0] = C[1];
-	return Do(F_html, {Tpl(78), E468->V[0], Do(F_cx, {V(A.barcol_), ((Same(P0->V[2], E468->V[0])) ? V(A.on_) : FVal(false))}), (T1 = Get(d_, A.tip_), Truthy(T1) ? T1 : Cat({Get(d_, A.k_), V(K[458]), Call(P0->V[1], {Get(d_, A.v_)})})), FVal(!Truthy(P0->V[3])), Fn(F_fn_159, E468), Obj({{A.height_, (Add(FVal(JsMax({((Gt(Get(d_, A.v_), 0.)) ? 2. : 0.), ((Num(Get(d_, A.v_)) / Num(P0->V[4])) * 100.)})), V(K[29])))}, {A.background_, (T3 = (T2 = Get(d_, A.tone_), Truthy(T2) ? T2 : P0->V[0]), Truthy(T3) ? T3 : V(K[439]))}}), Get(d_, A.k_)});
+	return Do(F_html, {Tpl(78), E468->V[0], Do(F_cx, {V(A.barcol_), ((Same(P0->V[2], E468->V[0])) ? V(A.on_) : FVal(false))}), (T1 = Get(d_, A.tip_), Truthy(T1) ? T1 : Cat({Get(d_, A.k_), V(K[456]), Call(P0->V[1], {Get(d_, A.v_)})})), FVal(!Truthy(P0->V[3])), Fn(F_fn_159, E468), Obj({{A.height_, (Add(FVal(JsMax({((Gt(Get(d_, A.v_), 0.)) ? 2. : 0.), ((Num(Get(d_, A.v_)) / Num(P0->V[4])) * 100.)})), V(K[29])))}, {A.background_, (T3 = (T2 = Get(d_, A.tone_), Truthy(T2) ? T2 : P0->V[0]), Truthy(T3) ? T3 : V(K[437]))}}), Get(d_, A.k_)});
 }
 
 /* Bars, line 816 */
@@ -675,7 +675,7 @@ FVal F_Meter(const FCall& C)
 	if (IsUndef(max_)) max_ = FVal(1.);
 	FVal tone_ = Get(Q1, A.tone_);
 	FVal h_ = Get(Q1, A.h_);
-	return Do(F_html, {Tpl(79), FObjB().Set(K[237], tone_).Spread((Truthy(h_) ? Obj({{A.height_, (Add(h_, V(A.px_)))}}) : NewObj())).End(), Obj({{A.width_, (Add(FVal((Num(Do(F_clamp, {FVal((Num(v_) / Num(max_))), FVal(0.), FVal(1.)})) * 100.)), V(K[29])))}})});
+	return Do(F_html, {Tpl(79), FObjB().Set(K[235], tone_).Spread((Truthy(h_) ? Obj({{A.height_, (Add(h_, V(A.px_)))}}) : NewObj())).End(), Obj({{A.width_, (Add(FVal((Num(Do(F_clamp, {FVal((Num(v_) / Num(max_))), FVal(0.), FVal(1.)})) * 100.)), V(K[29])))}})});
 }
 
 /* Art, line 901 */
@@ -709,7 +709,7 @@ FVal F_Tile(const FCall& C)
 	FVal b_ = ItemAt(Q3, 1);
 	FVal d_ = (T2 = GetAt(P->GLYPH_, glyph_), Truthy(T2) ? T2 : Get(P->GLYPH_, A.star_));
 	FVal line_ = FVal(Is(glyph_, A.boon_));
-	return Do(F_html, {Tpl(81), size_, size_, (Truthy(dead_) ? V(K[466]) : FVal()), Cat({V(K[467]), tone_, V(K[468]), a_, V(K[469]), b_, V(K[470]), FVal((Truthy(round_) ? 15.5 : 7.)), V(K[471]), tone_, V(K[472]), d_, V(K[473]), (Truthy(line_) ? V(A.none_) : V(K[474])), V(K[475]), (Truthy(line_) ? V(K[476]) : V(K[5])), V(K[477])})});
+	return Do(F_html, {Tpl(81), size_, size_, (Truthy(dead_) ? V(K[464]) : FVal()), Cat({V(K[465]), tone_, V(K[466]), a_, V(K[467]), b_, V(K[468]), FVal((Truthy(round_) ? 15.5 : 7.)), V(K[469]), tone_, V(K[470]), d_, V(K[471]), (Truthy(line_) ? V(A.none_) : V(K[472])), V(K[473]), (Truthy(line_) ? V(K[474]) : V(K[5])), V(K[475])})});
 }
 
 /* Face, line 923 */
@@ -726,21 +726,21 @@ FVal F_Face(const FCall& C)
 	FVal cls_ = Get(Q1, A.cls_);
 	if (Is(id_, A.wolf_))
 	{
-		return Do(F_html, {Tpl(82), Do(F_cx, {V(K[480]), cls_}), size_, size_, Obj({{A.borderRadius_, (Truthy(round_) ? V(K[481]) : V(K[482]))}}), P->WOLF_});
+		return Do(F_html, {Tpl(82), Do(F_cx, {V(K[478]), cls_}), size_, size_, Obj({{A.borderRadius_, (Truthy(round_) ? V(K[479]) : V(K[480]))}}), P->WOLF_});
 	}
 	FVal f_ = (T1 = GetAt(P->FACES_, id_), Truthy(T1) ? T1 : (T2 = (Truthy(id_) ? FVal(!Is(id_, A.narrator_)) : id_), Truthy(T2) ? GetAt(P->FACES_, (T3 = Send(Keys(P->FACES_), A.sort_, {}), GetAt(T3, (D1 = Num(Do(F_hash32, {ToText(id_)})), Mod(D1, LenN(Keys(P->FACES_))))))) : T2));
 	if (!Truthy(f_))
 	{
-		return Do(F_html, {Tpl(83), Do(F_cx, {V(A.face_), cls_}), Obj({{A.width_, (Add(size_, V(A.px_)))}, {A.height_, (Add(size_, V(A.px_)))}, {A.borderRadius_, (Truthy(round_) ? V(K[481]) : V(K[482]))}, {A.display_, V(K[483])}, {A.alignItems_, V(A.center_)}, {A.justifyContent_, V(A.center_)}, {A.background_, V(K[484])}, {A.color_, V(K[485])}, {A.flex_, V(A.none_)}}), Do(F_icon, {(Is(id_, A.narrator_) ? V(A.book_) : V(A.user_)), ((Lt(size_, 26.)) ? V(A.s_) : V(K[5]))})});
+		return Do(F_html, {Tpl(83), Do(F_cx, {V(A.face_), cls_}), Obj({{A.width_, (Add(size_, V(A.px_)))}, {A.height_, (Add(size_, V(A.px_)))}, {A.borderRadius_, (Truthy(round_) ? V(K[479]) : V(K[480]))}, {A.display_, V(K[481])}, {A.alignItems_, V(A.center_)}, {A.justifyContent_, V(A.center_)}, {A.background_, V(K[482])}, {A.color_, V(K[483])}, {A.flex_, V(A.none_)}}), Do(F_icon, {(Is(id_, A.narrator_) ? V(A.book_) : V(A.user_)), ((Lt(size_, 26.)) ? V(A.s_) : V(K[5]))})});
 	}
 	FVal h_ = Get(f_, A.hair_);
-	FVal sh_ = V(K[486]);
-	FVal g_ = (Add(V(K[487]), id_));
-	FVal back_ = (T4 = GetAt(Obj({{A.braid_, Cat({V(K[488]), h_, V(K[489])})}, {A.long_, Cat({V(K[490]), h_, V(K[489])})}, {A.bob_, Cat({V(K[491]), h_, V(K[489])})}, {A.bun_, Cat({V(K[492]), h_, V(K[489])})}, {A.tied_, Cat({V(K[493]), h_, V(K[489])})}}), Get(f_, A.style_)), Truthy(T4) ? T4 : V(K[5]));
-	FVal front_ = (T5 = GetAt(Obj({{A.braid_, Cat({V(K[494]), h_, V(K[489])})}, {A.short_, Cat({V(K[495]), h_, V(K[489])})}, {A.bob_, Cat({V(K[496]), h_, V(K[489])})}, {A.crop_, Cat({V(K[497]), h_, V(K[489])})}, {A.bun_, Cat({V(K[498]), h_, V(K[489])})}, {A.long_, Cat({V(K[499]), h_, V(K[489])})}, {A.tied_, Cat({V(K[500]), h_, V(K[489])})}, {A.side_, Cat({V(K[501]), h_, V(K[489])})}, {A.mess_, Cat({V(K[502]), h_, V(K[489])})}, {A.bald_, V(K[5])}}), Get(f_, A.style_)), Truthy(T5) ? T5 : V(K[5]));
-	FVal hats_ = (T6 = GetAt(Obj({{A.cap_, Cat({V(K[503]), Get(f_, A.hatc_), V(K[504]), Get(f_, A.hatc_), V(K[505])})}, {A.captain_, Cat({V(K[506]), Get(f_, A.hatc_), V(K[507])})}, {A.hood_, Cat({V(K[508]), Get(f_, A.hatc_), V(K[509])})}}), Get(f_, A.hat_)), Truthy(T6) ? T6 : V(K[5]));
-	FVal inner_ = Cat({V(K[510]), g_, V(K[468]), GetAt(Get(f_, A.bg_), 0.), V(K[469]), GetAt(Get(f_, A.bg_), 1.), V(K[511]), g_, V(K[512]), back_, V(K[513]), Get(f_, A.cloth_), V(K[514]), Get(f_, A.trim_), V(K[515]), Get(f_, A.skin_), V(K[516]), sh_, V(K[517]), Get(f_, A.skin_), V(K[518]), Get(f_, A.skin_), V(K[519]), Get(f_, A.skin_), V(K[520]), sh_, V(K[489]), (Truthy(Get(f_, A.beard_)) ? Cat({V(K[521]), Get(f_, A.beard_), V(K[522])}) : Cat({V(K[523])})), V(K[524]), Get(f_, A.hair_), V(K[525]), (Truthy(Get(f_, A.scar_)) ? V(K[526]) : V(K[5])), (Truthy(Get(f_, A.soot_)) ? V(K[527]) : V(K[5])), front_, hats_, (Truthy(Get(f_, A.glasses_)) ? V(K[528]) : V(K[5])), (Truthy(Get(f_, A.flower_)) ? V(K[529]) : V(K[5]))});
-	return Do(F_html, {Tpl(84), Do(F_cx, {V(K[480]), cls_}), size_, size_, Obj({{A.borderRadius_, (Truthy(round_) ? V(K[481]) : V(K[482]))}}), inner_});
+	FVal sh_ = V(K[484]);
+	FVal g_ = (Add(V(K[485]), id_));
+	FVal back_ = (T4 = GetAt(Obj({{A.braid_, Cat({V(K[486]), h_, V(K[487])})}, {A.long_, Cat({V(K[488]), h_, V(K[487])})}, {A.bob_, Cat({V(K[489]), h_, V(K[487])})}, {A.bun_, Cat({V(K[490]), h_, V(K[487])})}, {A.tied_, Cat({V(K[491]), h_, V(K[487])})}}), Get(f_, A.style_)), Truthy(T4) ? T4 : V(K[5]));
+	FVal front_ = (T5 = GetAt(Obj({{A.braid_, Cat({V(K[492]), h_, V(K[487])})}, {A.short_, Cat({V(K[493]), h_, V(K[487])})}, {A.bob_, Cat({V(K[494]), h_, V(K[487])})}, {A.crop_, Cat({V(K[495]), h_, V(K[487])})}, {A.bun_, Cat({V(K[496]), h_, V(K[487])})}, {A.long_, Cat({V(K[497]), h_, V(K[487])})}, {A.tied_, Cat({V(K[498]), h_, V(K[487])})}, {A.side_, Cat({V(K[499]), h_, V(K[487])})}, {A.mess_, Cat({V(K[500]), h_, V(K[487])})}, {A.bald_, V(K[5])}}), Get(f_, A.style_)), Truthy(T5) ? T5 : V(K[5]));
+	FVal hats_ = (T6 = GetAt(Obj({{A.cap_, Cat({V(K[501]), Get(f_, A.hatc_), V(K[502]), Get(f_, A.hatc_), V(K[503])})}, {A.captain_, Cat({V(K[504]), Get(f_, A.hatc_), V(K[505])})}, {A.hood_, Cat({V(K[506]), Get(f_, A.hatc_), V(K[507])})}}), Get(f_, A.hat_)), Truthy(T6) ? T6 : V(K[5]));
+	FVal inner_ = Cat({V(K[508]), g_, V(K[466]), GetAt(Get(f_, A.bg_), 0.), V(K[467]), GetAt(Get(f_, A.bg_), 1.), V(K[509]), g_, V(K[510]), back_, V(K[511]), Get(f_, A.cloth_), V(K[512]), Get(f_, A.trim_), V(K[513]), Get(f_, A.skin_), V(K[514]), sh_, V(K[515]), Get(f_, A.skin_), V(K[516]), Get(f_, A.skin_), V(K[517]), Get(f_, A.skin_), V(K[518]), sh_, V(K[487]), (Truthy(Get(f_, A.beard_)) ? Cat({V(K[519]), Get(f_, A.beard_), V(K[520])}) : Cat({V(K[521])})), V(K[522]), Get(f_, A.hair_), V(K[523]), (Truthy(Get(f_, A.scar_)) ? V(K[524]) : V(K[5])), (Truthy(Get(f_, A.soot_)) ? V(K[525]) : V(K[5])), front_, hats_, (Truthy(Get(f_, A.glasses_)) ? V(K[526]) : V(K[5])), (Truthy(Get(f_, A.flower_)) ? V(K[527]) : V(K[5]))});
+	return Do(F_html, {Tpl(84), Do(F_cx, {V(K[478]), cls_}), size_, size_, Obj({{A.borderRadius_, (Truthy(round_) ? V(K[479]) : V(K[480]))}}), inner_});
 }
 
 /* P, line 833 */
@@ -750,7 +750,7 @@ FVal F_P(const FCall& C)
 	const FVal& f_ = C[1];
 	FVal x_ = C[2];
 	if (IsUndef(x_)) x_ = V(K[5]);
-	return Cat({V(K[589]), d_, V(K[473]), f_, V(K[475]), x_, V(K[590])});
+	return Cat({V(K[587]), d_, V(K[471]), f_, V(K[473]), x_, V(K[588])});
 }
 
 /* bottle, line 834 */
@@ -763,7 +763,7 @@ FVal F_bottle(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[591]), V(K[592])}), Add(T1, Do(F_P, {V(K[593]), V(K[594]), V(K[595])}))), Add(T2, Do(F_P, {V(K[596]), b_}))), Add(T3, Do(F_P, {V(K[597]), l_}))), Add(T4, Do(F_P, {V(K[598]), d_}))), Add(T5, Do(F_P, {V(K[599]), V(K[600]), V(K[601])}))), Cat({V(K[602]), l_, V(K[603]), l_, V(K[489])})));
+	return (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[589]), V(K[590])}), Add(T1, Do(F_P, {V(K[591]), V(K[592]), V(K[593])}))), Add(T2, Do(F_P, {V(K[594]), b_}))), Add(T3, Do(F_P, {V(K[595]), l_}))), Add(T4, Do(F_P, {V(K[596]), d_}))), Add(T5, Do(F_P, {V(K[597]), V(K[598]), V(K[599])}))), Cat({V(K[600]), l_, V(K[601]), l_, V(K[487])})));
 }
 
 /* gemArt, line 835 */
@@ -776,7 +776,7 @@ FVal F_gemArt(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[604]), b_}), Add(T1, Do(F_P, {V(K[605]), l_}))), Add(T2, Do(F_P, {V(K[606]), b_}))), Add(T3, Do(F_P, {V(K[607]), d_}))), Add(T4, Do(F_P, {V(K[608]), b_, V(K[609])}))), Add(T5, Do(F_P, {V(K[610]), V(K[600]), V(K[611])}))), Add(T6, Do(F_P, {V(K[612]), V(K[600]), V(K[613])})));
+	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[602]), b_}), Add(T1, Do(F_P, {V(K[603]), l_}))), Add(T2, Do(F_P, {V(K[604]), b_}))), Add(T3, Do(F_P, {V(K[605]), d_}))), Add(T4, Do(F_P, {V(K[606]), b_, V(K[607])}))), Add(T5, Do(F_P, {V(K[608]), V(K[598]), V(K[609])}))), Add(T6, Do(F_P, {V(K[610]), V(K[598]), V(K[611])})));
 }
 
 /* fishArt, line 836 */
@@ -789,7 +789,7 @@ FVal F_fishArt(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (Add((T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[614]), d_}), Add(T1, Do(F_P, {V(K[615]), b_}))), Add(T2, Do(F_P, {V(K[616]), l_}))), Add(T3, Do(F_P, {V(K[617]), d_}))), Add(T4, Do(F_P, {V(K[618]), d_, V(K[601])}))), Cat({V(K[619])})));
+	return (Add((T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[612]), d_}), Add(T1, Do(F_P, {V(K[613]), b_}))), Add(T2, Do(F_P, {V(K[614]), l_}))), Add(T3, Do(F_P, {V(K[615]), d_}))), Add(T4, Do(F_P, {V(K[616]), d_, V(K[599])}))), Cat({V(K[617])})));
 }
 
 /* tonic, line 838 */
@@ -825,7 +825,7 @@ static FVal F_leaf_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[620]), b_}), Add(T1, Do(F_P, {V(K[621]), l_, V(K[609])}))), Add(T2, Do(F_P, {V(K[622]), d_}))), Add(T3, Do(F_P, {V(K[623]), V(A.none_), Cat({V(K[624]), d_, V(K[625])})}))), Cat({V(K[626])})));
+	return (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[618]), b_}), Add(T1, Do(F_P, {V(K[619]), l_, V(K[607])}))), Add(T2, Do(F_P, {V(K[620]), d_}))), Add(T3, Do(F_P, {V(K[621]), V(A.none_), Cat({V(K[622]), d_, V(K[623])})}))), Cat({V(K[624])})));
 }
 
 /* ore, line 840 */
@@ -837,7 +837,7 @@ static FVal F_ore_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[627]), b_}), Add(T1, Do(F_P, {V(K[628]), l_}))), Add(T2, Do(F_P, {V(K[629]), d_}))), Add(T3, Do(F_P, {V(K[630]), b_}))), Add(T4, Do(F_P, {V(K[631]), V(K[632])}))), Add(T5, Do(F_P, {V(K[633]), V(K[634])})));
+	return (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[625]), b_}), Add(T1, Do(F_P, {V(K[626]), l_}))), Add(T2, Do(F_P, {V(K[627]), d_}))), Add(T3, Do(F_P, {V(K[628]), b_}))), Add(T4, Do(F_P, {V(K[629]), V(K[630])}))), Add(T5, Do(F_P, {V(K[631]), V(K[632])})));
 }
 
 /* coal_ore, line 841 */
@@ -849,7 +849,7 @@ static FVal F_coal_ore_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T3 = (T2 = (T1 = Do(F_P, {V(K[627]), b_}), Add(T1, Do(F_P, {V(K[628]), l_}))), Add(T2, Do(F_P, {V(K[629]), d_}))), Add(T3, Do(F_P, {V(K[635]), V(K[636])})));
+	return (T3 = (T2 = (T1 = Do(F_P, {V(K[625]), b_}), Add(T1, Do(F_P, {V(K[626]), l_}))), Add(T2, Do(F_P, {V(K[627]), d_}))), Add(T3, Do(F_P, {V(K[633]), V(K[634])})));
 }
 
 /* bar, line 842 */
@@ -861,28 +861,28 @@ static FVal F_bar_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[637]), d_}), Add(T1, Do(F_P, {V(K[638]), b_}))), Add(T2, Do(F_P, {V(K[639]), l_}))), Add(T3, Do(F_P, {V(K[640]), d_}))), Add(T4, Do(F_P, {V(K[641]), V(K[600]), V(K[642])})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[635]), d_}), Add(T1, Do(F_P, {V(K[636]), b_}))), Add(T2, Do(F_P, {V(K[637]), l_}))), Add(T3, Do(F_P, {V(K[638]), d_}))), Add(T4, Do(F_P, {V(K[639]), V(K[598]), V(K[640])})));
 }
 
 /* sword, line 843 */
 static FVal F_sword_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6;
-	return (Add((T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[643]), V(K[644])}), Add(T1, Do(F_P, {V(K[645]), V(K[600])}))), Add(T2, Do(F_P, {V(K[646]), V(K[647])}))), Add(T3, Do(F_P, {V(K[648]), GetAt(Get(P->TONE_, A.gold_), 1.)}))), Add(T4, Do(F_P, {V(K[649]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T5, Do(F_P, {V(K[650]), GetAt(Get(P->TONE_, A.leather_), 1.)}))), Add(T6, Do(F_P, {V(K[651]), GetAt(Get(P->TONE_, A.leather_), 0.)}))), Cat({V(K[652]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[653]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[489])})));
+	return (Add((T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[641]), V(K[642])}), Add(T1, Do(F_P, {V(K[643]), V(K[598])}))), Add(T2, Do(F_P, {V(K[644]), V(K[645])}))), Add(T3, Do(F_P, {V(K[646]), GetAt(Get(P->TONE_, A.gold_), 1.)}))), Add(T4, Do(F_P, {V(K[647]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T5, Do(F_P, {V(K[648]), GetAt(Get(P->TONE_, A.leather_), 1.)}))), Add(T6, Do(F_P, {V(K[649]), GetAt(Get(P->TONE_, A.leather_), 0.)}))), Cat({V(K[650]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[651]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[487])})));
 }
 
 /* bow, line 844 */
 static FVal F_bow_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6;
-	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[654]), GetAt(Get(P->TONE_, A.ash_), 1.)}), Add(T1, Do(F_P, {V(K[655]), GetAt(Get(P->TONE_, A.ash_), 0.)}))), Add(T2, Do(F_P, {V(K[656]), V(A.none_), V(K[657])}))), Add(T3, Do(F_P, {V(K[658]), GetAt(Get(P->TONE_, A.leather_), 1.)}))), Add(T4, Do(F_P, {V(K[659]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.wood_), 0.), V(K[660])})}))), Add(T5, Do(F_P, {V(K[661]), V(K[662])}))), Add(T6, Do(F_P, {V(K[663]), V(K[551])})));
+	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[652]), GetAt(Get(P->TONE_, A.ash_), 1.)}), Add(T1, Do(F_P, {V(K[653]), GetAt(Get(P->TONE_, A.ash_), 0.)}))), Add(T2, Do(F_P, {V(K[654]), V(A.none_), V(K[655])}))), Add(T3, Do(F_P, {V(K[656]), GetAt(Get(P->TONE_, A.leather_), 1.)}))), Add(T4, Do(F_P, {V(K[657]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.wood_), 0.), V(K[658])})}))), Add(T5, Do(F_P, {V(K[659]), V(K[660])}))), Add(T6, Do(F_P, {V(K[661]), V(K[549])})));
 }
 
 /* shield, line 845 */
 static FVal F_shield_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[664]), GetAt(Get(P->TONE_, A.iron_), 1.)}), Add(T1, Do(F_P, {V(K[665]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T2, Do(F_P, {V(K[666]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T3, Do(F_P, {V(K[667]), V(K[668]), V(K[669])}))), Cat({V(K[670]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[671]), GetAt(Get(P->TONE_, A.iron_), 0.), V(K[489])}))), Add(T4, Do(F_P, {V(K[672]), V(K[600]), V(K[673])})));
+	return (T4 = (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[662]), GetAt(Get(P->TONE_, A.iron_), 1.)}), Add(T1, Do(F_P, {V(K[663]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T2, Do(F_P, {V(K[664]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T3, Do(F_P, {V(K[665]), V(K[666]), V(K[667])}))), Cat({V(K[668]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[669]), GetAt(Get(P->TONE_, A.iron_), 0.), V(K[487])}))), Add(T4, Do(F_P, {V(K[670]), V(K[598]), V(K[671])})));
 }
 
 /* line 846 */
@@ -890,14 +890,14 @@ static FVal F_fn_162(const FCall& C)
 {
 	FVal T1, T2;
 	const FVal& i_ = C[0];
-	return (T2 = (T1 = Do(F_P, {Cat({V(A.M_), FVal((5. + (Num(i_) * 3.2))), V(K[6]), FVal((24. + (Num(i_) * 1.5))), V(A.L_), FVal((20. + (Num(i_) * 2.6))), V(K[6]), FVal((7. + (Num(i_) * 3.2)))}), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.wood_), ((Same(i_, FVal(1.))) ? 0. : 1.)), V(K[660])})}), Add(T1, Do(F_P, {Cat({V(A.M_), FVal((19. + (Num(i_) * 2.6))), V(K[6]), FVal((4.5 + (Num(i_) * 3.2))), V(K[674])}), GetAt(Get(P->TONE_, A.steel_), ((Same(i_, FVal(1.))) ? 0. : 1.))}))), Add(T2, Do(F_P, {Cat({V(A.M_), FVal((3.5 + (Num(i_) * 3.2))), V(K[6]), FVal((23. + (Num(i_) * 1.5))), V(K[675])}), ((Same(i_, FVal(1.))) ? V(K[600]) : GetAt(Get(P->TONE_, A.red_), 0.))})));
+	return (T2 = (T1 = Do(F_P, {Cat({V(A.M_), FVal((5. + (Num(i_) * 3.2))), V(K[6]), FVal((24. + (Num(i_) * 1.5))), V(A.L_), FVal((20. + (Num(i_) * 2.6))), V(K[6]), FVal((7. + (Num(i_) * 3.2)))}), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.wood_), ((Same(i_, FVal(1.))) ? 0. : 1.)), V(K[658])})}), Add(T1, Do(F_P, {Cat({V(A.M_), FVal((19. + (Num(i_) * 2.6))), V(K[6]), FVal((4.5 + (Num(i_) * 3.2))), V(K[672])}), GetAt(Get(P->TONE_, A.steel_), ((Same(i_, FVal(1.))) ? 0. : 1.))}))), Add(T2, Do(F_P, {Cat({V(A.M_), FVal((3.5 + (Num(i_) * 3.2))), V(K[6]), FVal((23. + (Num(i_) * 1.5))), V(K[673])}), ((Same(i_, FVal(1.))) ? V(K[598]) : GetAt(Get(P->TONE_, A.red_), 0.))})));
 }
 
 /* arrow, line 846 */
 static FVal F_arrow_1(const FCall& C)
 {
 	FVal T1;
-	return (T1 = Send(Send(Arr({FVal(0.), FVal(1.), FVal(2.)}), A.map_, {Fn(F_fn_162, nullptr)}), A.join_, {V(K[5])}), Add(T1, Do(F_P, {V(K[676]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.leather_), 2.), V(K[677])})})));
+	return (T1 = Send(Send(Arr({FVal(0.), FVal(1.), FVal(2.)}), A.map_, {Fn(F_fn_162, nullptr)}), A.join_, {V(K[5])}), Add(T1, Do(F_P, {V(K[674]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.leather_), 2.), V(K[675])})})));
 }
 
 /* key, line 847 */
@@ -909,21 +909,21 @@ static FVal F_key_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[678]), b_, V(K[679])}), Add(T1, Do(F_P, {V(K[680]), l_}))), Add(T2, Do(F_P, {V(K[681]), b_}))), Add(T3, Do(F_P, {V(K[682]), l_}))), Add(T4, Do(F_P, {V(K[683]), d_})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[676]), b_, V(K[677])}), Add(T1, Do(F_P, {V(K[678]), l_}))), Add(T2, Do(F_P, {V(K[679]), b_}))), Add(T3, Do(F_P, {V(K[680]), l_}))), Add(T4, Do(F_P, {V(K[681]), d_})));
 }
 
 /* badge, line 848 */
 static FVal F_badge_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (T2 = (Add((T1 = Do(F_P, {V(K[684]), GetAt(Get(P->TONE_, A.blue_), 1.)}), Add(T1, Do(F_P, {V(K[685]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Cat({V(K[686]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[687]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[688]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[489])}))), Add(T2, Do(F_P, {V(K[689]), GetAt(Get(P->TONE_, A.brass_), 2.)})));
+	return (T2 = (Add((T1 = Do(F_P, {V(K[682]), GetAt(Get(P->TONE_, A.blue_), 1.)}), Add(T1, Do(F_P, {V(K[683]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Cat({V(K[684]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[685]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[686]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[487])}))), Add(T2, Do(F_P, {V(K[687]), GetAt(Get(P->TONE_, A.brass_), 2.)})));
 }
 
 /* seal, line 849 */
 static FVal F_seal_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (T2 = (Add((T1 = Do(F_P, {V(K[690]), GetAt(Get(P->TONE_, A.red_), 1.)}), Add(T1, Do(F_P, {V(K[691]), GetAt(Get(P->TONE_, A.red_), 0.)}))), Cat({V(K[692]), GetAt(Get(P->TONE_, A.red_), 2.), V(K[693]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[489])}))), Add(T2, Do(F_P, {V(K[694]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.red_), 2.), V(K[660])})})));
+	return (T2 = (Add((T1 = Do(F_P, {V(K[688]), GetAt(Get(P->TONE_, A.red_), 1.)}), Add(T1, Do(F_P, {V(K[689]), GetAt(Get(P->TONE_, A.red_), 0.)}))), Cat({V(K[690]), GetAt(Get(P->TONE_, A.red_), 2.), V(K[691]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[487])}))), Add(T2, Do(F_P, {V(K[692]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.red_), 2.), V(K[658])})})));
 }
 
 /* pack, line 850 */
@@ -935,7 +935,7 @@ static FVal F_pack_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T9 = (T8 = (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[695]), d_}), Add(T1, Do(F_P, {V(K[696]), b_}))), Add(T2, Do(F_P, {V(K[697]), l_}))), Add(T3, Do(F_P, {V(K[698]), d_}))), Add(T4, Do(F_P, {V(K[699]), l_}))), Add(T5, Do(F_P, {V(K[700]), d_}))), Add(T6, Do(F_P, {V(K[701]), b_}))), Add(T7, Do(F_P, {V(K[702]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T8, Do(F_P, {V(K[703]), d_}))), Add(T9, Do(F_P, {V(K[704]), d_})));
+	return (T9 = (T8 = (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[693]), d_}), Add(T1, Do(F_P, {V(K[694]), b_}))), Add(T2, Do(F_P, {V(K[695]), l_}))), Add(T3, Do(F_P, {V(K[696]), d_}))), Add(T4, Do(F_P, {V(K[697]), l_}))), Add(T5, Do(F_P, {V(K[698]), d_}))), Add(T6, Do(F_P, {V(K[699]), b_}))), Add(T7, Do(F_P, {V(K[700]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T8, Do(F_P, {V(K[701]), d_}))), Add(T9, Do(F_P, {V(K[702]), d_})));
 }
 
 /* crate, line 851 */
@@ -947,14 +947,14 @@ static FVal F_crate_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[705]), l_}), Add(T1, Do(F_P, {V(K[706]), b_}))), Add(T2, Do(F_P, {V(K[707]), d_}))), Add(T3, Do(F_P, {V(K[708]), l_, V(K[709])}))), Add(T4, Do(F_P, {V(K[710]), b_, V(K[711])}))), Add(T5, Do(F_P, {V(K[712]), V(A.none_), Cat({V(K[624]), l_, V(K[713])})}))), Add(T6, Do(F_P, {V(K[714]), V(A.none_), Cat({V(K[624]), d_, V(K[715])})})));
+	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[703]), l_}), Add(T1, Do(F_P, {V(K[704]), b_}))), Add(T2, Do(F_P, {V(K[705]), d_}))), Add(T3, Do(F_P, {V(K[706]), l_, V(K[707])}))), Add(T4, Do(F_P, {V(K[708]), b_, V(K[709])}))), Add(T5, Do(F_P, {V(K[710]), V(A.none_), Cat({V(K[622]), l_, V(K[711])})}))), Add(T6, Do(F_P, {V(K[712]), V(A.none_), Cat({V(K[622]), d_, V(K[713])})})));
 }
 
 /* lantern, line 852 */
 static FVal F_lantern_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7, T8;
-	return (T8 = (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[716]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[717])})}), Add(T1, Do(F_P, {V(K[718]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T2, Do(F_P, {V(K[719]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T3, Do(F_P, {V(K[720]), V(K[721]), V(K[722])}))), Add(T4, Do(F_P, {V(K[723]), V(K[724])}))), Add(T5, Do(F_P, {V(K[725]), V(K[726])}))), Add(T6, Do(F_P, {V(K[727]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T7, Do(F_P, {V(K[728]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T8, Do(F_P, {V(K[729]), GetAt(Get(P->TONE_, A.brass_), 0.)})));
+	return (T8 = (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[714]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[715])})}), Add(T1, Do(F_P, {V(K[716]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T2, Do(F_P, {V(K[717]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T3, Do(F_P, {V(K[718]), V(K[719]), V(K[720])}))), Add(T4, Do(F_P, {V(K[721]), V(K[722])}))), Add(T5, Do(F_P, {V(K[723]), V(K[724])}))), Add(T6, Do(F_P, {V(K[725]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T7, Do(F_P, {V(K[726]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T8, Do(F_P, {V(K[727]), GetAt(Get(P->TONE_, A.brass_), 0.)})));
 }
 
 /* hive, line 853 */
@@ -966,7 +966,7 @@ static FVal F_hive_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (Add((T6 = (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[730]), GetAt(Get(P->TONE_, A.wood_), 2.)}), Add(T1, Do(F_P, {V(K[731]), l_}))), Add(T2, Do(F_P, {V(K[732]), b_}))), Add(T3, Do(F_P, {V(K[733]), l_}))), Add(T4, Do(F_P, {V(K[734]), b_}))), Add(T5, Do(F_P, {V(K[735]), d_}))), Cat({V(K[736])}))), Add(T6, Do(F_P, {V(K[737]), V(K[600]), V(K[609])}))), Cat({V(K[738])})));
+	return (Add((T6 = (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[728]), GetAt(Get(P->TONE_, A.wood_), 2.)}), Add(T1, Do(F_P, {V(K[729]), l_}))), Add(T2, Do(F_P, {V(K[730]), b_}))), Add(T3, Do(F_P, {V(K[731]), l_}))), Add(T4, Do(F_P, {V(K[732]), b_}))), Add(T5, Do(F_P, {V(K[733]), d_}))), Cat({V(K[734])}))), Add(T6, Do(F_P, {V(K[735]), V(K[598]), V(K[607])}))), Cat({V(K[736])})));
 }
 
 /* honey, line 854 */
@@ -978,7 +978,7 @@ static FVal F_honey_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[739]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[740]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[741]), b_}))), Add(T3, Do(F_P, {V(K[742]), l_}))), Add(T4, Do(F_P, {V(K[743]), d_}))), Add(T5, Do(F_P, {V(K[744]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T6, Do(F_P, {V(K[745]), b_})));
+	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[737]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[738]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[739]), b_}))), Add(T3, Do(F_P, {V(K[740]), l_}))), Add(T4, Do(F_P, {V(K[741]), d_}))), Add(T5, Do(F_P, {V(K[742]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T6, Do(F_P, {V(K[743]), b_})));
 }
 
 /* fish, line 855 */
@@ -991,21 +991,21 @@ static FVal F_fish_1(const FCall& C)
 static FVal F_eel_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (T2 = (Add((T1 = Do(F_P, {V(K[746]), GetAt(Get(P->TONE_, A.dark_), 1.)}), Add(T1, Do(F_P, {V(K[747]), GetAt(Get(P->TONE_, A.teal_), 1.)}))), Cat({V(K[748])}))), Add(T2, Do(F_P, {V(K[749]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.teal_), 0.), V(K[750])})})));
+	return (T2 = (Add((T1 = Do(F_P, {V(K[744]), GetAt(Get(P->TONE_, A.dark_), 1.)}), Add(T1, Do(F_P, {V(K[745]), GetAt(Get(P->TONE_, A.teal_), 1.)}))), Cat({V(K[746])}))), Add(T2, Do(F_P, {V(K[747]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.teal_), 0.), V(K[748])})})));
 }
 
 /* rotten, line 856 */
 static FVal F_rotten_1(const FCall& C)
 {
 	FVal T1;
-	return (T1 = Do(F_fishArt, {V(A.rot_)}), Add(T1, Do(F_P, {V(K[751]), V(A.none_), V(K[752])})));
+	return (T1 = Do(F_fishArt, {V(A.rot_)}), Add(T1, Do(F_P, {V(K[749]), V(A.none_), V(K[750])})));
 }
 
 /* egg, line 857 */
 static FVal F_egg_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (Add((T2 = (T1 = Do(F_P, {V(K[753]), V(K[754])}), Add(T1, Do(F_P, {V(K[755]), V(K[756])}))), Add(T2, Do(F_P, {V(K[757]), GetAt(Get(P->TONE_, A.teal_), 1.)}))), Cat({V(K[758]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[759]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[760]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[489])})));
+	return (Add((T2 = (T1 = Do(F_P, {V(K[751]), V(K[752])}), Add(T1, Do(F_P, {V(K[753]), V(K[754])}))), Add(T2, Do(F_P, {V(K[755]), GetAt(Get(P->TONE_, A.teal_), 1.)}))), Cat({V(K[756]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[757]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[758]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[487])})));
 }
 
 /* gem, line 858 */
@@ -1029,14 +1029,14 @@ static FVal F_gem_green_1(const FCall& C)
 /* pearl, line 858 */
 static FVal F_pearl_1(const FCall& C)
 {
-	return Cat({V(K[761]), GetAt(Get(P->TONE_, A.pearl_), 2.), V(K[762]), GetAt(Get(P->TONE_, A.pearl_), 1.), V(K[763])});
+	return Cat({V(K[759]), GetAt(Get(P->TONE_, A.pearl_), 2.), V(K[760]), GetAt(Get(P->TONE_, A.pearl_), 1.), V(K[761])});
 }
 
 /* ring, line 859 */
 static FVal F_ring_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Cat({V(K[764]), GetAt(Get(P->TONE_, A.copper_), 1.), V(K[765])}), Add(T1, Do(F_P, {V(K[766]), GetAt(Get(P->TONE_, A.copper_), 0.)}))), Add(T2, Do(F_P, {V(K[767]), GetAt(Get(P->TONE_, A.blue_), 1.)}))), Add(T3, Do(F_P, {V(K[768]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Add(T4, Do(F_P, {V(K[769]), GetAt(Get(P->TONE_, A.blue_), 2.)})));
+	return (T4 = (T3 = (T2 = (T1 = Cat({V(K[762]), GetAt(Get(P->TONE_, A.copper_), 1.), V(K[763])}), Add(T1, Do(F_P, {V(K[764]), GetAt(Get(P->TONE_, A.copper_), 0.)}))), Add(T2, Do(F_P, {V(K[765]), GetAt(Get(P->TONE_, A.blue_), 1.)}))), Add(T3, Do(F_P, {V(K[766]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Add(T4, Do(F_P, {V(K[767]), GetAt(Get(P->TONE_, A.blue_), 2.)})));
 }
 
 /* line 860 */
@@ -1045,48 +1045,48 @@ static FVal F_fn_163(const FCall& C)
 	FVal T1;
 	const FVal& y_ = C[0];
 	const FVal& i_ = C[1];
-	return (T1 = Cat({V(K[770]), y_, V(K[771]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[772]), FVal((Num(y_) - 1.2)), V(K[771]), GetAt(Get(P->TONE_, A.ash_), 1.), V(K[489])}), Add(T1, Do(F_P, {Cat({V(K[773]), FVal((Num(y_) - 2.)), V(K[774]), (Add(y_, FVal(1.))), V(K[775]), (Add(y_, FVal(2.))), V(K[776]), (Add(y_, FVal(1.))), V(K[777])}), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[625])})})));
+	return (T1 = Cat({V(K[768]), y_, V(K[769]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[770]), FVal((Num(y_) - 1.2)), V(K[769]), GetAt(Get(P->TONE_, A.ash_), 1.), V(K[487])}), Add(T1, Do(F_P, {Cat({V(K[771]), FVal((Num(y_) - 2.)), V(K[772]), (Add(y_, FVal(1.))), V(K[773]), (Add(y_, FVal(2.))), V(K[774]), (Add(y_, FVal(1.))), V(K[775])}), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[623])})})));
 }
 
 /* rope, line 860 */
 static FVal F_rope_1(const FCall& C)
 {
-	return (Add(Send(Send(Arr({FVal(22.), FVal(16.5), FVal(11.)}), A.map_, {Fn(F_fn_163, nullptr)}), A.join_, {V(K[5])}), Cat({V(K[778]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[779])})));
+	return (Add(Send(Send(Arr({FVal(22.), FVal(16.5), FVal(11.)}), A.map_, {Fn(F_fn_163, nullptr)}), A.join_, {V(K[5])}), Cat({V(K[776]), GetAt(Get(P->TONE_, A.ash_), 2.), V(K[777])})));
 }
 
 /* map, line 861 */
 static FVal F_map_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[780]), GetAt(Get(P->TONE_, A.paper_), 1.)}), Add(T1, Do(F_P, {V(K[781]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T2, Do(F_P, {V(K[782]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.blue_), 1.), V(K[783])})}))), Add(T3, Do(F_P, {V(K[784]), V(A.none_), V(K[785])}))), Add(T4, Do(F_P, {V(K[786]), V(A.none_), V(K[787])})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[778]), GetAt(Get(P->TONE_, A.paper_), 1.)}), Add(T1, Do(F_P, {V(K[779]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T2, Do(F_P, {V(K[780]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.blue_), 1.), V(K[781])})}))), Add(T3, Do(F_P, {V(K[782]), V(A.none_), V(K[783])}))), Add(T4, Do(F_P, {V(K[784]), V(A.none_), V(K[785])})));
 }
 
 /* lens, line 862 */
 static FVal F_lens_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Cat({V(K[788]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[789]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[790])}), Add(T1, Do(F_P, {V(K[791]), V(K[600]), V(K[792])}))), Add(T2, Do(F_P, {V(K[793]), V(A.none_), V(K[794])}))), Add(T3, Do(F_P, {V(K[795]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[796]), GetAt(Get(P->TONE_, A.wood_), 0.)})));
+	return (T4 = (T3 = (T2 = (T1 = Cat({V(K[786]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[787]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[788])}), Add(T1, Do(F_P, {V(K[789]), V(K[598]), V(K[790])}))), Add(T2, Do(F_P, {V(K[791]), V(A.none_), V(K[792])}))), Add(T3, Do(F_P, {V(K[793]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[794]), GetAt(Get(P->TONE_, A.wood_), 0.)})));
 }
 
 /* bell, line 863 */
 static FVal F_bell_1(const FCall& C)
 {
 	FVal T1, T2, T3;
-	return (Add((T3 = (T2 = (T1 = Cat({V(K[797]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[798])}), Add(T1, Do(F_P, {V(K[799]), GetAt(Get(P->TONE_, A.gold_), 1.)}))), Add(T2, Do(F_P, {V(K[800]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T3, Do(F_P, {V(K[801]), GetAt(Get(P->TONE_, A.gold_), 2.)}))), Cat({V(K[802]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[489])})));
+	return (Add((T3 = (T2 = (T1 = Cat({V(K[795]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[796])}), Add(T1, Do(F_P, {V(K[797]), GetAt(Get(P->TONE_, A.gold_), 1.)}))), Add(T2, Do(F_P, {V(K[798]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T3, Do(F_P, {V(K[799]), GetAt(Get(P->TONE_, A.gold_), 2.)}))), Cat({V(K[800]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[487])})));
 }
 
 /* pick, line 864 */
 static FVal F_pick_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[803]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[804]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[805]), GetAt(Get(P->TONE_, A.steel_), 1.)}))), Add(T3, Do(F_P, {V(K[806]), GetAt(Get(P->TONE_, A.steel_), 0.)}))), Add(T4, Do(F_P, {V(K[807]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[801]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[802]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[803]), GetAt(Get(P->TONE_, A.steel_), 1.)}))), Add(T3, Do(F_P, {V(K[804]), GetAt(Get(P->TONE_, A.steel_), 0.)}))), Add(T4, Do(F_P, {V(K[805]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
 }
 
 /* rod, line 865 */
 static FVal F_rod_1(const FCall& C)
 {
 	FVal T1, T2, T3;
-	return (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[808]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.wood_), 1.), V(K[809])})}), Add(T1, Do(F_P, {V(K[810]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.leather_), 2.), V(K[811])})}))), Add(T2, Do(F_P, {V(K[812]), V(A.none_), V(K[813])}))), Add(T3, Do(F_P, {V(K[814]), V(A.none_), V(K[815])}))), Cat({V(K[816]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[817]), GetAt(Get(P->TONE_, A.iron_), 2.), V(K[818]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[489])})));
+	return (Add((T3 = (T2 = (T1 = Do(F_P, {V(K[806]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.wood_), 1.), V(K[807])})}), Add(T1, Do(F_P, {V(K[808]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.leather_), 2.), V(K[809])})}))), Add(T2, Do(F_P, {V(K[810]), V(A.none_), V(K[811])}))), Add(T3, Do(F_P, {V(K[812]), V(A.none_), V(K[813])}))), Cat({V(K[814]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[815]), GetAt(Get(P->TONE_, A.iron_), 2.), V(K[816]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[487])})));
 }
 
 /* line 866 */
@@ -1095,20 +1095,20 @@ static FVal F_fn_164(const FCall& C)
 	const FVal Q1 = AsList(C[0]);
 	FVal x_ = ItemAt(Q1, 0);
 	FVal y_ = ItemAt(Q1, 1);
-	return Cat({V(K[819]), x_, V(K[820]), (Add(y_, FVal(1.5))), V(K[821]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[822]), x_, V(K[820]), y_, V(K[821]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[489])});
+	return Cat({V(K[817]), x_, V(K[818]), (Add(y_, FVal(1.5))), V(K[819]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[820]), x_, V(K[818]), y_, V(K[819]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[487])});
 }
 
 /* coin, line 866 */
 static FVal F_coin_1(const FCall& C)
 {
-	return (Add(Send(Send(Arr({Arr({FVal(11.), FVal(22.)}), Arr({FVal(11.), FVal(19.)}), Arr({FVal(20.), FVal(24.)}), Arr({FVal(20.), FVal(21.)}), Arr({FVal(20.), FVal(18.)})}), A.map_, {Fn(F_fn_164, nullptr)}), A.join_, {V(K[5])}), Cat({V(K[823]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[824]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[825]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[826]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[827]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[489])})));
+	return (Add(Send(Send(Arr({Arr({FVal(11.), FVal(22.)}), Arr({FVal(11.), FVal(19.)}), Arr({FVal(20.), FVal(24.)}), Arr({FVal(20.), FVal(21.)}), Arr({FVal(20.), FVal(18.)})}), A.map_, {Fn(F_fn_164, nullptr)}), A.join_, {V(K[5])}), Cat({V(K[821]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[822]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[823]), GetAt(Get(P->TONE_, A.gold_), 2.), V(K[824]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[825]), GetAt(Get(P->TONE_, A.gold_), 0.), V(K[487])})));
 }
 
 /* scroll, line 867 */
 static FVal F_scroll_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5;
-	return (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[828]), GetAt(Get(P->TONE_, A.paper_), 1.)}), Add(T1, Do(F_P, {V(K[829]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T2, Do(F_P, {V(K[830]), GetAt(Get(P->TONE_, A.paper_), 2.)}))), Add(T3, Do(F_P, {V(K[831]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T4, Do(F_P, {V(K[832]), GetAt(Get(P->TONE_, A.paper_), 1.)}))), Add(T5, Do(F_P, {V(K[833]), V(A.none_), V(K[834])}))), Cat({V(K[835]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[489])})));
+	return (Add((T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[826]), GetAt(Get(P->TONE_, A.paper_), 1.)}), Add(T1, Do(F_P, {V(K[827]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T2, Do(F_P, {V(K[828]), GetAt(Get(P->TONE_, A.paper_), 2.)}))), Add(T3, Do(F_P, {V(K[829]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T4, Do(F_P, {V(K[830]), GetAt(Get(P->TONE_, A.paper_), 1.)}))), Add(T5, Do(F_P, {V(K[831]), V(A.none_), V(K[832])}))), Cat({V(K[833]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[487])})));
 }
 
 /* helmet, line 868 */
@@ -1120,7 +1120,7 @@ static FVal F_helmet_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[836]), b_}), Add(T1, Do(F_P, {V(K[837]), l_}))), Add(T2, Do(F_P, {V(K[838]), d_}))), Add(T3, Do(F_P, {V(K[839]), V(K[840])}))), Add(T4, Do(F_P, {V(K[841]), GetAt(Get(P->TONE_, A.gold_), 1.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[834]), b_}), Add(T1, Do(F_P, {V(K[835]), l_}))), Add(T2, Do(F_P, {V(K[836]), d_}))), Add(T3, Do(F_P, {V(K[837]), V(K[838])}))), Add(T4, Do(F_P, {V(K[839]), GetAt(Get(P->TONE_, A.gold_), 1.)})));
 }
 
 /* boots, line 869 */
@@ -1132,42 +1132,42 @@ static FVal F_boots_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[842]), b_}), Add(T1, Do(F_P, {V(K[843]), l_}))), Add(T2, Do(F_P, {V(K[844]), d_}))), Add(T3, Do(F_P, {V(K[845]), b_}))), Add(T4, Do(F_P, {V(K[846]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Add(T5, Do(F_P, {V(K[847]), GetAt(Get(P->TONE_, A.brass_), 1.)})));
+	return (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[840]), b_}), Add(T1, Do(F_P, {V(K[841]), l_}))), Add(T2, Do(F_P, {V(K[842]), d_}))), Add(T3, Do(F_P, {V(K[843]), b_}))), Add(T4, Do(F_P, {V(K[844]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Add(T5, Do(F_P, {V(K[845]), GetAt(Get(P->TONE_, A.brass_), 1.)})));
 }
 
 /* book, line 870 */
 static FVal F_book_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[848]), GetAt(Get(P->TONE_, A.violet_), 2.)}), Add(T1, Do(F_P, {V(K[849]), GetAt(Get(P->TONE_, A.violet_), 1.)}))), Add(T2, Do(F_P, {V(K[850]), GetAt(Get(P->TONE_, A.violet_), 0.)}))), Add(T3, Do(F_P, {V(K[851]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T4, Do(F_P, {V(K[852]), GetAt(Get(P->TONE_, A.gold_), 0.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[846]), GetAt(Get(P->TONE_, A.violet_), 2.)}), Add(T1, Do(F_P, {V(K[847]), GetAt(Get(P->TONE_, A.violet_), 1.)}))), Add(T2, Do(F_P, {V(K[848]), GetAt(Get(P->TONE_, A.violet_), 0.)}))), Add(T3, Do(F_P, {V(K[849]), GetAt(Get(P->TONE_, A.paper_), 0.)}))), Add(T4, Do(F_P, {V(K[850]), GetAt(Get(P->TONE_, A.gold_), 0.)})));
 }
 
 /* part, line 871 */
 static FVal F_part_1(const FCall& C)
 {
 	FVal T1;
-	return (T1 = Cat({V(K[853]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[854]), GetAt(Get(P->TONE_, A.iron_), 0.), V(K[855])}), Add(T1, Do(F_P, {V(K[856]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
+	return (T1 = Cat({V(K[851]), GetAt(Get(P->TONE_, A.iron_), 1.), V(K[852]), GetAt(Get(P->TONE_, A.iron_), 0.), V(K[853])}), Add(T1, Do(F_P, {V(K[854]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
 }
 
 /* flag, line 872 */
 static FVal F_flag_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (Add((T2 = (T1 = Do(F_P, {V(K[857]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[858]), GetAt(Get(P->TONE_, A.blue_), 1.)}))), Add(T2, Do(F_P, {V(K[859]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Cat({V(K[860]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[489])})));
+	return (Add((T2 = (T1 = Do(F_P, {V(K[855]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[856]), GetAt(Get(P->TONE_, A.blue_), 1.)}))), Add(T2, Do(F_P, {V(K[857]), GetAt(Get(P->TONE_, A.blue_), 0.)}))), Cat({V(K[858]), GetAt(Get(P->TONE_, A.gold_), 1.), V(K[487])})));
 }
 
 /* feather, line 873 */
 static FVal F_feather_1(const FCall& C)
 {
 	FVal T1, T2, T3;
-	return (T3 = (T2 = (T1 = Do(F_P, {V(K[861]), V(K[862])}), Add(T1, Do(F_P, {V(K[863]), V(K[600])}))), Add(T2, Do(F_P, {V(K[864]), V(A.none_), V(K[865])}))), Add(T3, Do(F_P, {V(K[866]), V(A.none_), V(K[867])})));
+	return (T3 = (T2 = (T1 = Do(F_P, {V(K[859]), V(K[860])}), Add(T1, Do(F_P, {V(K[861]), V(K[598])}))), Add(T2, Do(F_P, {V(K[862]), V(A.none_), V(K[863])}))), Add(T3, Do(F_P, {V(K[864]), V(A.none_), V(K[865])})));
 }
 
 /* hammer, line 874 */
 static FVal F_hammer_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[868]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[869]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[870]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T3, Do(F_P, {V(K[871]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T4, Do(F_P, {V(K[872]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[866]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[867]), GetAt(Get(P->TONE_, A.wood_), 0.)}))), Add(T2, Do(F_P, {V(K[868]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T3, Do(F_P, {V(K[869]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T4, Do(F_P, {V(K[870]), GetAt(Get(P->TONE_, A.iron_), 2.)})));
 }
 
 /* box, line 875 */
@@ -1185,35 +1185,35 @@ static FVal F_chest_1(const FCall& C)
 	FVal l_ = ItemAt(Q2, 0);
 	FVal b_ = ItemAt(Q2, 1);
 	FVal d_ = ItemAt(Q2, 2);
-	return (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[873]), b_}), Add(T1, Do(F_P, {V(K[874]), l_}))), Add(T2, Do(F_P, {V(K[875]), d_}))), Add(T3, Do(F_P, {V(K[876]), b_}))), Add(T4, Do(F_P, {V(K[877]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T5, Do(F_P, {V(K[878]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T6, Do(F_P, {V(K[879]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T7, Do(F_P, {V(K[880]), V(K[881])})));
+	return (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[871]), b_}), Add(T1, Do(F_P, {V(K[872]), l_}))), Add(T2, Do(F_P, {V(K[873]), d_}))), Add(T3, Do(F_P, {V(K[874]), b_}))), Add(T4, Do(F_P, {V(K[875]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T5, Do(F_P, {V(K[876]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T6, Do(F_P, {V(K[877]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T7, Do(F_P, {V(K[878]), V(K[879])})));
 }
 
 /* telescope, line 876 */
 static FVal F_telescope_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[882]), GetAt(Get(P->TONE_, A.brass_), 1.)}), Add(T1, Do(F_P, {V(K[883]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T2, Do(F_P, {V(K[884]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T3, Do(F_P, {V(K[885]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[886]), GetAt(Get(P->TONE_, A.dark_), 1.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[880]), GetAt(Get(P->TONE_, A.brass_), 1.)}), Add(T1, Do(F_P, {V(K[881]), GetAt(Get(P->TONE_, A.brass_), 0.)}))), Add(T2, Do(F_P, {V(K[882]), GetAt(Get(P->TONE_, A.brass_), 2.)}))), Add(T3, Do(F_P, {V(K[883]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[884]), GetAt(Get(P->TONE_, A.dark_), 1.)})));
 }
 
 /* sail, line 877 */
 static FVal F_sail_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
-	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[887]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[888]), V(K[889])}))), Add(T2, Do(F_P, {V(K[890]), V(K[891])}))), Add(T3, Do(F_P, {V(K[892]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[893]), GetAt(Get(P->TONE_, A.wood_), 0.)})));
+	return (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[885]), GetAt(Get(P->TONE_, A.wood_), 1.)}), Add(T1, Do(F_P, {V(K[886]), V(K[887])}))), Add(T2, Do(F_P, {V(K[888]), V(K[889])}))), Add(T3, Do(F_P, {V(K[890]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T4, Do(F_P, {V(K[891]), GetAt(Get(P->TONE_, A.wood_), 0.)})));
 }
 
 /* beacon, line 878 */
 static FVal F_beacon_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6;
-	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[894]), V(K[895])}), Add(T1, Do(F_P, {V(K[896]), V(K[600])}))), Add(T2, Do(F_P, {V(K[897]), GetAt(Get(P->TONE_, A.red_), 1.)}))), Add(T3, Do(F_P, {V(K[898]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Add(T4, Do(F_P, {V(K[899]), V(K[900])}))), Add(T5, Do(F_P, {V(K[901]), GetAt(Get(P->TONE_, A.red_), 2.)}))), Add(T6, Do(F_P, {V(K[902]), V(K[900]), V(K[903])})));
+	return (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[892]), V(K[893])}), Add(T1, Do(F_P, {V(K[894]), V(K[598])}))), Add(T2, Do(F_P, {V(K[895]), GetAt(Get(P->TONE_, A.red_), 1.)}))), Add(T3, Do(F_P, {V(K[896]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Add(T4, Do(F_P, {V(K[897]), V(K[898])}))), Add(T5, Do(F_P, {V(K[899]), GetAt(Get(P->TONE_, A.red_), 2.)}))), Add(T6, Do(F_P, {V(K[900]), V(K[898]), V(K[901])})));
 }
 
 /* anchor, line 879 */
 static FVal F_anchor_1(const FCall& C)
 {
 	FVal T1, T2, T3;
-	return (T3 = (T2 = (Add((T1 = Do(F_P, {V(K[904]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.steel_), 1.), V(K[905])})}), Add(T1, Do(F_P, {V(K[906]), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.steel_), 1.), V(K[907])})}))), Cat({V(K[908]), GetAt(Get(P->TONE_, A.steel_), 0.), V(K[909])}))), Add(T2, Do(F_P, {V(K[910]), GetAt(Get(P->TONE_, A.steel_), 1.)}))), Add(T3, Do(F_P, {V(K[911]), GetAt(Get(P->TONE_, A.steel_), 0.)})));
+	return (T3 = (T2 = (Add((T1 = Do(F_P, {V(K[902]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.steel_), 1.), V(K[903])})}), Add(T1, Do(F_P, {V(K[904]), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.steel_), 1.), V(K[905])})}))), Cat({V(K[906]), GetAt(Get(P->TONE_, A.steel_), 0.), V(K[907])}))), Add(T2, Do(F_P, {V(K[908]), GetAt(Get(P->TONE_, A.steel_), 1.)}))), Add(T3, Do(F_P, {V(K[909]), GetAt(Get(P->TONE_, A.steel_), 0.)})));
 }
 
 /* line 880 */
@@ -1223,42 +1223,42 @@ static FVal F_fn_165(const FCall& C)
 	double a_ = ((Num(i_) * UE_DOUBLE_PI) / 4.);
 	double c_ = FMath::Cos(a_);
 	double s_ = FMath::Sin(a_);
-	return Do(F_P, {Cat({V(A.M_), FVal((16. + (c_ * 3.))), V(K[6]), FVal((16. + (s_ * 3.))), V(A.L_), FVal((16. + (c_ * 14.))), V(K[6]), FVal((16. + (s_ * 14.)))}), V(A.none_), Cat({V(K[624]), GetAt(Get(P->TONE_, A.wood_), (Truthy((Mod(Num(i_), 2.))) ? 1. : 0.)), V(K[915])})});
+	return Do(F_P, {Cat({V(A.M_), FVal((16. + (c_ * 3.))), V(K[6]), FVal((16. + (s_ * 3.))), V(A.L_), FVal((16. + (c_ * 14.))), V(K[6]), FVal((16. + (s_ * 14.)))}), V(A.none_), Cat({V(K[622]), GetAt(Get(P->TONE_, A.wood_), (Truthy((Mod(Num(i_), 2.))) ? 1. : 0.)), V(K[913])})});
 }
 
 /* wheel, line 880 */
 static FVal F_wheel_1(const FCall& C)
 {
 	FVal T1;
-	return (Add((T1 = Cat({V(K[912]), GetAt(Get(P->TONE_, A.wood_), 1.), V(K[913]), GetAt(Get(P->TONE_, A.wood_), 0.), V(K[914])}), Add(T1, Send(Send(Do(F_range, {FVal(8.)}), A.map_, {Fn(F_fn_165, nullptr)}), A.join_, {V(K[5])}))), Cat({V(K[916]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[917]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[489])})));
+	return (Add((T1 = Cat({V(K[910]), GetAt(Get(P->TONE_, A.wood_), 1.), V(K[911]), GetAt(Get(P->TONE_, A.wood_), 0.), V(K[912])}), Add(T1, Send(Send(Do(F_range, {FVal(8.)}), A.map_, {Fn(F_fn_165, nullptr)}), A.join_, {V(K[5])}))), Cat({V(K[914]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[915]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[487])})));
 }
 
 /* compass, line 881 */
 static FVal F_compass_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (Add((T2 = (T1 = Cat({V(K[918]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[919]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[920]), GetAt(Get(P->TONE_, A.paper_), 0.), V(K[489])}), Add(T1, Do(F_P, {V(K[921]), GetAt(Get(P->TONE_, A.red_), 1.)}))), Add(T2, Do(F_P, {V(K[922]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Cat({V(K[923]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[489])})));
+	return (Add((T2 = (T1 = Cat({V(K[916]), GetAt(Get(P->TONE_, A.brass_), 2.), V(K[917]), GetAt(Get(P->TONE_, A.brass_), 1.), V(K[918]), GetAt(Get(P->TONE_, A.paper_), 0.), V(K[487])}), Add(T1, Do(F_P, {V(K[919]), GetAt(Get(P->TONE_, A.red_), 1.)}))), Add(T2, Do(F_P, {V(K[920]), GetAt(Get(P->TONE_, A.dark_), 1.)}))), Cat({V(K[921]), GetAt(Get(P->TONE_, A.brass_), 0.), V(K[487])})));
 }
 
 /* star, line 882 */
 static FVal F_star_1(const FCall& C)
 {
 	FVal T1, T2;
-	return (T2 = (T1 = Do(F_P, {V(K[924]), GetAt(Get(P->TONE_, A.gold_), 1.)}), Add(T1, Do(F_P, {V(K[925]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T2, Do(F_P, {V(K[926]), GetAt(Get(P->TONE_, A.gold_), 2.)})));
+	return (T2 = (T1 = Do(F_P, {V(K[922]), GetAt(Get(P->TONE_, A.gold_), 1.)}), Add(T1, Do(F_P, {V(K[923]), GetAt(Get(P->TONE_, A.gold_), 0.)}))), Add(T2, Do(F_P, {V(K[924]), GetAt(Get(P->TONE_, A.gold_), 2.)})));
 }
 
 /* bench, line 883 */
 static FVal F_bench_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7;
-	return (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[927]), GetAt(Get(P->TONE_, A.wood_), 0.)}), Add(T1, Do(F_P, {V(K[928]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T2, Do(F_P, {V(K[929]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T3, Do(F_P, {V(K[930]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T4, Do(F_P, {V(K[931]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T5, Do(F_P, {V(K[932]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T6, Do(F_P, {V(K[933]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T7, Do(F_P, {V(K[934]), GetAt(Get(P->TONE_, A.brass_), 0.)})));
+	return (T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[925]), GetAt(Get(P->TONE_, A.wood_), 0.)}), Add(T1, Do(F_P, {V(K[926]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T2, Do(F_P, {V(K[927]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T3, Do(F_P, {V(K[928]), GetAt(Get(P->TONE_, A.wood_), 2.)}))), Add(T4, Do(F_P, {V(K[929]), GetAt(Get(P->TONE_, A.wood_), 1.)}))), Add(T5, Do(F_P, {V(K[930]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T6, Do(F_P, {V(K[931]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T7, Do(F_P, {V(K[932]), GetAt(Get(P->TONE_, A.brass_), 0.)})));
 }
 
 /* press, line 884 */
 static FVal F_press_1(const FCall& C)
 {
 	FVal T1, T2, T3, T4, T5, T6, T7;
-	return (Add((T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[935]), GetAt(Get(P->TONE_, A.iron_), 2.)}), Add(T1, Do(F_P, {V(K[936]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T2, Do(F_P, {V(K[937]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T3, Do(F_P, {V(K[938]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T4, Do(F_P, {V(K[939]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T5, Do(F_P, {V(K[940]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T6, Do(F_P, {V(K[941]), GetAt(Get(P->TONE_, A.rock_), 1.)}))), Add(T7, Do(F_P, {V(K[942]), V(K[632])}))), Cat({V(K[943]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[489])})));
+	return (Add((T7 = (T6 = (T5 = (T4 = (T3 = (T2 = (T1 = Do(F_P, {V(K[933]), GetAt(Get(P->TONE_, A.iron_), 2.)}), Add(T1, Do(F_P, {V(K[934]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T2, Do(F_P, {V(K[935]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T3, Do(F_P, {V(K[936]), GetAt(Get(P->TONE_, A.brass_), 1.)}))), Add(T4, Do(F_P, {V(K[937]), GetAt(Get(P->TONE_, A.iron_), 1.)}))), Add(T5, Do(F_P, {V(K[938]), GetAt(Get(P->TONE_, A.iron_), 0.)}))), Add(T6, Do(F_P, {V(K[939]), GetAt(Get(P->TONE_, A.rock_), 1.)}))), Add(T7, Do(F_P, {V(K[940]), V(K[630])}))), Cat({V(K[941]), GetAt(Get(P->TONE_, A.red_), 1.), V(K[487])})));
 }
 
 /* bed, line 885 */
@@ -1287,17 +1287,17 @@ void Main_TimelineCharts()
 		P->Meter_ = Fn(F_Meter, nullptr);
 	}
 	{
-		P->TONE_ = Obj({{A.steel_, Arr({V(K[530]), V(K[531]), V(K[532])})}, {A.iron_, Arr({V(K[533]), V(K[534]), V(K[535])})}, {A.wood_, Arr({V(K[536]), V(K[537]), V(K[538])})}, {A.ash_, Arr({V(K[539]), V(K[540]), V(K[541])})}, {A.gold_, Arr({V(K[542]), V(K[389]), V(K[543])})}, {A.brass_, Arr({V(K[544]), V(K[545]), V(K[546])})}, {A.copper_, Arr({V(K[547]), V(K[548]), V(K[549])})}, {A.red_, Arr({V(K[550]), V(K[551]), V(K[552])})}, {A.blue_, Arr({V(K[553]), V(K[554]), V(K[555])})}, {A.teal_, Arr({V(K[556]), V(K[557]), V(K[558])})}, {A.green_, Arr({V(K[559]), V(K[560]), V(K[561])})}, {A.violet_, Arr({V(K[562]), V(K[563]), V(K[564])})}, {A.amber_, Arr({V(K[565]), V(K[566]), V(K[567])})}, {A.leather_, Arr({V(K[568]), V(K[569]), V(K[570])})}, {A.paper_, Arr({V(K[571]), V(K[572]), V(K[573])})}, {A.cloth_, Arr({V(K[574]), V(K[575]), V(K[576])})}, {A.rock_, Arr({V(K[577]), V(K[578]), V(K[579])})}, {A.pearl_, Arr({V(K[580]), V(K[581]), V(K[582])})}, {A.dark_, Arr({V(K[583]), V(K[584]), V(K[585])})}, {A.rot_, Arr({V(K[586]), V(K[587]), V(K[588])})}});
+		P->TONE_ = Obj({{A.steel_, Arr({V(K[528]), V(K[529]), V(K[530])})}, {A.iron_, Arr({V(K[531]), V(K[532]), V(K[533])})}, {A.wood_, Arr({V(K[534]), V(K[535]), V(K[536])})}, {A.ash_, Arr({V(K[537]), V(K[538]), V(K[539])})}, {A.gold_, Arr({V(K[540]), V(K[387]), V(K[541])})}, {A.brass_, Arr({V(K[542]), V(K[543]), V(K[544])})}, {A.copper_, Arr({V(K[545]), V(K[546]), V(K[547])})}, {A.red_, Arr({V(K[548]), V(K[549]), V(K[550])})}, {A.blue_, Arr({V(K[551]), V(K[552]), V(K[553])})}, {A.teal_, Arr({V(K[554]), V(K[555]), V(K[556])})}, {A.green_, Arr({V(K[557]), V(K[558]), V(K[559])})}, {A.violet_, Arr({V(K[560]), V(K[561]), V(K[562])})}, {A.amber_, Arr({V(K[563]), V(K[564]), V(K[565])})}, {A.leather_, Arr({V(K[566]), V(K[567]), V(K[568])})}, {A.paper_, Arr({V(K[569]), V(K[570]), V(K[571])})}, {A.cloth_, Arr({V(K[572]), V(K[573]), V(K[574])})}, {A.rock_, Arr({V(K[575]), V(K[576]), V(K[577])})}, {A.pearl_, Arr({V(K[578]), V(K[579]), V(K[580])})}, {A.dark_, Arr({V(K[581]), V(K[582]), V(K[583])})}, {A.rot_, Arr({V(K[584]), V(K[585]), V(K[586])})}});
 		P->P_ = Fn(F_P, nullptr);
 		P->bottle_ = Fn(F_bottle, nullptr);
 		P->gemArt_ = Fn(F_gemArt, nullptr);
 		P->fishArt_ = Fn(F_fishArt, nullptr);
 		P->ART_ = Obj({{A.tonic_, Fn(F_tonic_1, nullptr)}, {A.tonic_blue_, Fn(F_tonic_blue_1, nullptr)}, {A.tonic_green_, Fn(F_tonic_green_1, nullptr)}, {A.oil_, Fn(F_oil_1, nullptr)}, {A.leaf_, Fn(F_leaf_1, nullptr)}, {A.ore_, Fn(F_ore_1, nullptr)}, {A.coal_ore_, Fn(F_coal_ore_1, nullptr)}, {A.bar_, Fn(F_bar_1, nullptr)}, {A.sword_, Fn(F_sword_1, nullptr)}, {A.bow_, Fn(F_bow_1, nullptr)}, {A.shield_, Fn(F_shield_1, nullptr)}, {A.arrow_, Fn(F_arrow_1, nullptr)}, {A.key_, Fn(F_key_1, nullptr)}, {A.badge_, Fn(F_badge_1, nullptr)}, {A.seal_, Fn(F_seal_1, nullptr)}, {A.pack_, Fn(F_pack_1, nullptr)}, {A.crate_, Fn(F_crate_1, nullptr)}, {A.lantern_, Fn(F_lantern_1, nullptr)}, {A.hive_, Fn(F_hive_1, nullptr)}, {A.honey_, Fn(F_honey_1, nullptr)}, {A.fish_, Fn(F_fish_1, nullptr)}, {A.eel_, Fn(F_eel_1, nullptr)}, {A.rotten_, Fn(F_rotten_1, nullptr)}, {A.egg_, Fn(F_egg_1, nullptr)}, {A.gem_, Fn(F_gem_1, nullptr)}, {A.gem_blue_, Fn(F_gem_blue_1, nullptr)}, {A.gem_green_, Fn(F_gem_green_1, nullptr)}, {A.pearl_, Fn(F_pearl_1, nullptr)}, {A.ring_, Fn(F_ring_1, nullptr)}, {A.rope_, Fn(F_rope_1, nullptr)}, {A.map_, Fn(F_map_1, nullptr)}, {A.lens_, Fn(F_lens_1, nullptr)}, {A.bell_, Fn(F_bell_1, nullptr)}, {A.pick_, Fn(F_pick_1, nullptr)}, {A.rod_, Fn(F_rod_1, nullptr)}, {A.coin_, Fn(F_coin_1, nullptr)}, {A.scroll_, Fn(F_scroll_1, nullptr)}, {A.helmet_, Fn(F_helmet_1, nullptr)}, {A.boots_, Fn(F_boots_1, nullptr)}, {A.book_, Fn(F_book_1, nullptr)}, {A.part_, Fn(F_part_1, nullptr)}, {A.flag_, Fn(F_flag_1, nullptr)}, {A.feather_, Fn(F_feather_1, nullptr)}, {A.hammer_, Fn(F_hammer_1, nullptr)}, {A.box_, Fn(F_box_1, nullptr)}, {A.chest_, Fn(F_chest_1, nullptr)}, {A.telescope_, Fn(F_telescope_1, nullptr)}, {A.sail_, Fn(F_sail_1, nullptr)}, {A.beacon_, Fn(F_beacon_1, nullptr)}, {A.anchor_, Fn(F_anchor_1, nullptr)}, {A.wheel_, Fn(F_wheel_1, nullptr)}, {A.compass_, Fn(F_compass_1, nullptr)}, {A.star_, Fn(F_star_1, nullptr)}, {A.bench_, Fn(F_bench_1, nullptr)}, {A.press_, Fn(F_press_1, nullptr)}, {A.bed_, Fn(F_bed_1, nullptr)}});
-		P->GLYPH_ = Obj({{A.mend_, V(K[944])}, {A.bleed_, V(K[945])}, {A.fire_, V(K[946])}, {A.slow_, V(K[947])}, {A.rage_, V(K[948])}, {A.tired_, V(K[949])}, {A.thorns_, V(K[950])}, {A.armor_, V(K[951])}, {A.cleanse_, V(K[952])}, {A.strength_, V(K[953])}, {A.speed_, V(K[954])}, {A.regen_, V(K[955])}, {A.frost_, V(K[956])}, {A.stun_, V(K[957])}, {A.ward_, V(K[958])}, {A.luck_, V(K[959])}, {A.winded_, V(K[960])}, {A.curse_, V(K[961])}, {A.fear_, V(K[962])}, {A.dash_, V(K[963])}, {A.carry_, V(K[964])}, {A.star_, V(K[965])}, {A.hook_, V(K[966])}, {A.eye_, V(K[967])}, {A.boon_, V(K[968])}, {A.ally_, V(K[969])}});
-		P->TILE_ = Obj({{A.red_, Arr({V(K[970]), V(K[971])})}, {A.orange_, Arr({V(K[972]), V(K[973])})}, {A.gold_, Arr({V(K[974]), V(K[975])})}, {A.green_, Arr({V(K[976]), V(K[977])})}, {A.teal_, Arr({V(K[978]), V(K[979])})}, {A.blue_, Arr({V(K[980]), V(K[981])})}, {A.violet_, Arr({V(K[982]), V(K[983])})}, {A.pink_, Arr({V(K[984]), V(K[985])})}, {A.grey_, Arr({V(K[986]), V(K[987])})}});
+		P->GLYPH_ = Obj({{A.mend_, V(K[942])}, {A.bleed_, V(K[943])}, {A.fire_, V(K[944])}, {A.slow_, V(K[945])}, {A.rage_, V(K[946])}, {A.tired_, V(K[947])}, {A.thorns_, V(K[948])}, {A.armor_, V(K[949])}, {A.cleanse_, V(K[950])}, {A.strength_, V(K[951])}, {A.speed_, V(K[952])}, {A.regen_, V(K[953])}, {A.frost_, V(K[954])}, {A.stun_, V(K[955])}, {A.ward_, V(K[956])}, {A.luck_, V(K[957])}, {A.winded_, V(K[958])}, {A.curse_, V(K[959])}, {A.fear_, V(K[960])}, {A.dash_, V(K[961])}, {A.carry_, V(K[962])}, {A.star_, V(K[963])}, {A.hook_, V(K[964])}, {A.eye_, V(K[965])}, {A.boon_, V(K[966])}, {A.ally_, V(K[967])}});
+		P->TILE_ = Obj({{A.red_, Arr({V(K[968]), V(K[969])})}, {A.orange_, Arr({V(K[970]), V(K[971])})}, {A.gold_, Arr({V(K[972]), V(K[973])})}, {A.green_, Arr({V(K[974]), V(K[975])})}, {A.teal_, Arr({V(K[976]), V(K[977])})}, {A.blue_, Arr({V(K[978]), V(K[979])})}, {A.violet_, Arr({V(K[980]), V(K[981])})}, {A.pink_, Arr({V(K[982]), V(K[983])})}, {A.grey_, Arr({V(K[984]), V(K[985])})}});
 		P->artSeq_ = FVal(0.);
-		P->FACES_ = Obj({{A.ada_, Obj({{A.skin_, V(K[988])}, {A.hair_, V(K[989])}, {A.style_, V(A.braid_)}, {A.cloth_, V(K[990])}, {A.trim_, V(K[991])}, {A.bg_, Arr({V(K[992]), V(K[993])})}})}, {A.bo_, Obj({{A.skin_, V(K[994])}, {A.hair_, V(K[995])}, {A.style_, V(A.short_)}, {A.cloth_, V(K[996])}, {A.trim_, V(K[997])}, {A.bg_, Arr({V(K[998]), V(K[999])})}, {A.beard_, V(K[1000])}})}, {A.cy_, Obj({{A.skin_, V(K[1001])}, {A.hair_, V(K[1002])}, {A.style_, V(A.bob_)}, {A.cloth_, V(K[1003])}, {A.trim_, V(K[1004])}, {A.bg_, Arr({V(K[1005]), V(K[1006])})}, {A.hat_, V(A.cap_)}, {A.hatc_, V(K[1007])}})}, {A.dee_, Obj({{A.skin_, V(K[1008])}, {A.hair_, V(K[1009])}, {A.style_, V(A.crop_)}, {A.cloth_, V(K[1010])}, {A.trim_, V(K[1011])}, {A.bg_, Arr({V(K[1012]), V(K[1013])})}, {A.scar_, FVal(true)}})}, {A.wren_, Obj({{A.skin_, V(K[1014])}, {A.hair_, V(K[1015])}, {A.style_, V(A.bun_)}, {A.cloth_, V(K[1016])}, {A.trim_, V(K[389])}, {A.bg_, Arr({V(K[1017]), V(K[1018])})}, {A.hat_, V(A.captain_)}, {A.hatc_, V(K[1019])}})}, {A.osk_, Obj({{A.skin_, V(K[1020])}, {A.hair_, V(K[1021])}, {A.style_, V(A.bald_)}, {A.cloth_, V(K[1022])}, {A.trim_, V(K[1023])}, {A.bg_, Arr({V(K[1024]), V(K[1025])})}, {A.beard_, V(K[1026])}, {A.hat_, V(A.hood_)}, {A.hatc_, V(K[1027])}})}, {A.hale_, Obj({{A.skin_, V(K[1028])}, {A.hair_, V(K[1029])}, {A.style_, V(A.tied_)}, {A.cloth_, V(K[1030])}, {A.trim_, V(K[1031])}, {A.bg_, Arr({V(K[1032]), V(K[1033])})}, {A.soot_, FVal(true)}})}, {A.mira_, Obj({{A.skin_, V(K[1034])}, {A.hair_, V(K[1035])}, {A.style_, V(A.long_)}, {A.cloth_, V(K[1036])}, {A.trim_, V(K[1037])}, {A.bg_, Arr({V(K[1038]), V(K[1039])})}, {A.flower_, FVal(true)}})}, {A.pell_, Obj({{A.skin_, V(K[1040])}, {A.hair_, V(K[1041])}, {A.style_, V(A.side_)}, {A.cloth_, V(K[1042])}, {A.trim_, V(K[1043])}, {A.bg_, Arr({V(K[1044]), V(K[1045])})}, {A.glasses_, FVal(true)}})}, {A.tam_, Obj({{A.skin_, V(K[1046])}, {A.hair_, V(K[1047])}, {A.style_, V(A.mess_)}, {A.cloth_, V(K[1048])}, {A.trim_, V(K[1049])}, {A.bg_, Arr({V(K[1050]), V(K[1051])})}, {A.hat_, V(A.cap_)}, {A.hatc_, V(K[1052])}})}, {A.ellis_, Obj({{A.skin_, V(K[1053])}, {A.hair_, V(K[1054])}, {A.style_, V(A.short_)}, {A.cloth_, V(K[1055])}, {A.trim_, V(K[1056])}, {A.bg_, Arr({V(K[1057]), V(K[1058])})}})}, {A.ivo_, Obj({{A.skin_, V(K[1059])}, {A.hair_, V(K[1060])}, {A.style_, V(A.crop_)}, {A.cloth_, V(K[1061])}, {A.trim_, V(K[1062])}, {A.bg_, Arr({V(K[1063]), V(K[1064])})}, {A.beard_, V(K[1060])}})}});
-		P->WOLF_ = V(K[1065]);
+		P->FACES_ = Obj({{A.braid_, Obj({{A.skin_, V(K[986])}, {A.hair_, V(K[987])}, {A.style_, V(A.braid_)}, {A.cloth_, V(K[988])}, {A.trim_, V(K[989])}, {A.bg_, Arr({V(K[990]), V(K[991])})}})}, {A.short_, Obj({{A.skin_, V(K[992])}, {A.hair_, V(K[993])}, {A.style_, V(A.short_)}, {A.cloth_, V(K[994])}, {A.trim_, V(K[995])}, {A.bg_, Arr({V(K[996]), V(K[997])})}, {A.beard_, V(K[998])}})}, {A.cap_, Obj({{A.skin_, V(K[999])}, {A.hair_, V(K[1000])}, {A.style_, V(A.bob_)}, {A.cloth_, V(K[1001])}, {A.trim_, V(K[1002])}, {A.bg_, Arr({V(K[1003]), V(K[1004])})}, {A.hat_, V(A.cap_)}, {A.hatc_, V(K[1005])}})}, {A.crop_, Obj({{A.skin_, V(K[1006])}, {A.hair_, V(K[1007])}, {A.style_, V(A.crop_)}, {A.cloth_, V(K[1008])}, {A.trim_, V(K[1009])}, {A.bg_, Arr({V(K[1010]), V(K[1011])})}, {A.scar_, FVal(true)}})}, {A.captain_, Obj({{A.skin_, V(K[1012])}, {A.hair_, V(K[1013])}, {A.style_, V(A.bun_)}, {A.cloth_, V(K[1014])}, {A.trim_, V(K[387])}, {A.bg_, Arr({V(K[1015]), V(K[1016])})}, {A.hat_, V(A.captain_)}, {A.hatc_, V(K[1017])}})}, {A.hood_, Obj({{A.skin_, V(K[1018])}, {A.hair_, V(K[1019])}, {A.style_, V(A.bald_)}, {A.cloth_, V(K[1020])}, {A.trim_, V(K[1021])}, {A.bg_, Arr({V(K[1022]), V(K[1023])})}, {A.beard_, V(K[1024])}, {A.hat_, V(A.hood_)}, {A.hatc_, V(K[1025])}})}, {A.tied_, Obj({{A.skin_, V(K[1026])}, {A.hair_, V(K[1027])}, {A.style_, V(A.tied_)}, {A.cloth_, V(K[1028])}, {A.trim_, V(K[1029])}, {A.bg_, Arr({V(K[1030]), V(K[1031])})}, {A.soot_, FVal(true)}})}, {A.long_, Obj({{A.skin_, V(K[1032])}, {A.hair_, V(K[1033])}, {A.style_, V(A.long_)}, {A.cloth_, V(K[1034])}, {A.trim_, V(K[1035])}, {A.bg_, Arr({V(K[1036]), V(K[1037])})}, {A.flower_, FVal(true)}})}, {A.glasses_, Obj({{A.skin_, V(K[1038])}, {A.hair_, V(K[1039])}, {A.style_, V(A.side_)}, {A.cloth_, V(K[1040])}, {A.trim_, V(K[1041])}, {A.bg_, Arr({V(K[1042]), V(K[1043])})}, {A.glasses_, FVal(true)}})}, {A.mess_, Obj({{A.skin_, V(K[1044])}, {A.hair_, V(K[1045])}, {A.style_, V(A.mess_)}, {A.cloth_, V(K[1046])}, {A.trim_, V(K[1047])}, {A.bg_, Arr({V(K[1048]), V(K[1049])})}, {A.hat_, V(A.cap_)}, {A.hatc_, V(K[1050])}})}, {A.bob_, Obj({{A.skin_, V(K[1051])}, {A.hair_, V(K[1052])}, {A.style_, V(A.short_)}, {A.cloth_, V(K[1053])}, {A.trim_, V(K[1054])}, {A.bg_, Arr({V(K[1055]), V(K[1056])})}})}, {A.beard_, Obj({{A.skin_, V(K[1057])}, {A.hair_, V(K[1058])}, {A.style_, V(A.crop_)}, {A.cloth_, V(K[1059])}, {A.trim_, V(K[1060])}, {A.bg_, Arr({V(K[1061]), V(K[1062])})}, {A.beard_, V(K[1058])}})}});
+		P->WOLF_ = V(K[1063]);
 	}
 }
 #pragma optimize("", on)

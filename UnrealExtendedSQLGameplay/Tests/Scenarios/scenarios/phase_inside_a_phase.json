@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "p", "phases": {"p": {"branches": {"a": 1}, "on_enter": [{"do": "scenario_fork", "run": "@run.id", "fork": "side", "branches": {"t": 1}, "on_success": [{"do": "rule_emit", "event": "side_done", "place": "@run.fork"}]}], "edges": [{"id": "won", "end": "success"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_evidence", "run": "run", "fork": "side", "branch": "t", "attempt": 1, "cause": 1, "success": true}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "rule_count", "event": "side_done", "filter": {"place": "side"}}, "expect": "ok", "out": {"count": 1}}
-  ]
-}

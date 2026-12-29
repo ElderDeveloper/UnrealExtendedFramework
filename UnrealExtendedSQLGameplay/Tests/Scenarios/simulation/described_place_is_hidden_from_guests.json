@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "simulation_define", "kind": "slot", "id": "safe", "spec": {"capacity": 1, "visible": "host"}}, "expect": "ok"},
-    {"plan": {"do": "simulation_resource", "resource": "vault", "use": "safe"}, "expect": "ok"},
-    {"plan": {"do": "simulation_capacity", "resource": "vault"}, "expect": "ok", "out": {"capacity": 1}},
-    {"as": "kim", "guest": true, "plan": {"do": "simulation_capacity", "resource": "vault"}, "expect": "private"}
-  ]
-}

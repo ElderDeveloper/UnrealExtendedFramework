@@ -1,5 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l", "inputs": {"mood": "id"}}, "l": {"type": "line", "text": "hi", "speaker": "smith", "shows": {"portrait": "smith_angry", "voice": "smith_12", "mood": {"local": "mood"}, "look_at": "@leader"}, "next": "x"}, "x": {"type": "end"}}, "args": {"mood": "grim"}}, "expect": "ok", "out": {"speaker": "smith", "shows": {"portrait": "smith_angry", "voice": "smith_12", "mood": "grim", "look_at": "alice"}}}
-  ]
-}

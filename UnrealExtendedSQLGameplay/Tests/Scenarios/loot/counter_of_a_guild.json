@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"raid","entries":[{"id":"mount","actions":[{"do":"rule_change","key":"mount","amount":1}],"chance":1e-07,"help_after":2,"scope":"guild"}]},"expect":"ok"},
-  {"as":"alice","plan":{"do":"loot_roll","roll":"g0","seed":42,"table":"raid","scopes":{"guild":"wolves"}},"expect":"ok","out":{"options":[]}},
-  {"as":"bob","plan":{"do":"loot_roll","roll":"g1","seed":42,"table":"raid","scopes":{"guild":"wolves"}},"expect":"ok","out":{"options":[]}},
-  {"as":"cleo","plan":{"do":"loot_roll","roll":"g2","seed":42,"table":"raid","scopes":{"guild":"wolves"}},"expect":"ok","out":{"options":[{"entry":"mount"}]}},
-  {"plan":{"do":"loot_roll","roll":"h","seed":42,"table":"raid","scopes":{"guild":"bears"}},"expect":"ok","out":{"options":[]}},
-  {"plan":{"do":"loot_times","group":"mount","table":"raid","scope":"bears"},"expect":"ok","out":{"misses":1}},
-  {"plan":{"do":"loot_times","group":"mount","table":"raid","scope":"wolves"},"expect":"ok","out":{"misses":0}}
-]}

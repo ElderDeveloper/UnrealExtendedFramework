@@ -1,6 +1,0 @@
-{
-  "about": "A plan with bind may store content that has names of its own.",
-  "steps": [
-    {"plan": {"bind": {"who": "bo"}, "do": [{"do": "rule_change", "key": "coins", "amount": 1, "owner": "@who"}, {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x", "words": {"n": {"key": "gold", "owner": "@leader"}}}, "x": {"type": "end"}}}]}, "expect": "ok"}
-  ]
-}

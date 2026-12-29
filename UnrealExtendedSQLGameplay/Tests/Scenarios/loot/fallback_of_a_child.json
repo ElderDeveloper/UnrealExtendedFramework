@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"last","entries":[{"id":"bread","actions":[{"do":"rule_change","key":"bread","amount":1}],"weight":1},{"id":"salt","actions":[{"do":"rule_change","key":"salt","amount":1}],"weight":1},{"id":"oil","actions":[{"do":"rule_change","key":"oil","amount":1}],"weight":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_define","table":"rare","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"weight":1,"only_when":{"ask":"rule_read","key":"luck","at_least":1}}],"fallback":"last"},"expect":"ok"},
-  {"plan":{"do":"loot_define","table":"menu","entries":[{"id":"rare","table":"rare","weight":1},{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"weight":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"weight":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o","table":"menu","choose":1,"offer_size":3,"seed":42},"expect":"ok","out":{"options":[{},{},{}]}},
-  {"plan":{"do":"loot_define","table":"deep","entries":[{"id":"gem","actions":[{"do":"rule_change","key":"gem","amount":1}],"weight":1,"only_when":{"ask":"rule_read","key":"luck","at_least":1}}],"fallback":"rare"},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"p","table":"deep","choose":1,"offer_size":2,"seed":42},"expect":"ok","out":{"options":[{},{}]}},
-  {"plan":{"do":"loot_roll","roll":"q","table":"deep","choose":1,"offer_size":4,"seed":42},"expect":"short_offer"}
-]}

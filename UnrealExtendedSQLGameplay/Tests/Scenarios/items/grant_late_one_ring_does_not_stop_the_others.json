@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "effect_define", "effect": "light", "lifetime": "endless", "stacking": {"numbers": "each", "max": 1}, "while_active": [{"attribute": "speed", "amount": 10}]}, {"do": "effect_define", "effect": "might", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "speed", "amount": 5}]}, {"do": "item_define", "item": "ring", "gives": [{"effect": "light", "in": ["equipment"]}]}, {"do": "item_define", "item": "belt", "gives": [{"effect": "might", "in": ["equipment"]}]}, {"do": "item_container_add", "container": "gear", "role": "equipment", "owner": "alice"}, {"do": "item_give", "item": "ring", "to": "gear", "stack": "a"}, {"do": "item_give", "item": "ring", "to": "gear", "stack": "b"}, {"do": "item_give", "item": "belt", "to": "gear", "stack": "c"}]}, "expect": "ok"},
-  {"plan": {"do": "attribute_add", "owner": "alice", "attributes": {"speed": {"amount": 100}}}, "expect": "ok"},
-  {"out": {"amount": 115}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "speed"}, "expect": "ok"}
- ]
-}

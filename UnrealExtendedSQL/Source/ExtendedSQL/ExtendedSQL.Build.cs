@@ -13,8 +13,5 @@ public class ExtendedSQL : ModuleRules
 		{
 			PublicSystemLibraries.Add("bcrypt.lib");
 		}
-		// The forced-exit instrumentation exists only in the standalone acceptance host.
-		bool Probe = Target.Name == "ESQLProbe" || Target.Name == "ESQLProbeEditor";
-		PublicDefinitions.Add("ESQL_PROBE=" + (Probe ? "1" : "0"));
 	}
 }

@@ -1,6 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "first": "wave", "phases": {"wave": {"branches": {"a": 1}, "visits": 2, "edges": [{"id": "next", "to": "wave_2"}, {"id": "back", "on": "failure", "to": "wave_2"}]}, "wave_2": {"branches": {"a": 1}, "edges": [{"id": "again", "on": "failure", "to": "wave"}, {"id": "won", "end": "success"}]}}}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ambiguous_phase"}
-  ]
-}

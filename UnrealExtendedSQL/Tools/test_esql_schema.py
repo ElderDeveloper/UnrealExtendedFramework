@@ -32,7 +32,7 @@ class Schema(unittest.TestCase):
         self.call("init")
         self.apply(linked())
         return self.call("import", table="links", columns=["id", "mission"], insert=True,
-                         rows=[[cell(x), cell("beacon")] for x in ("a", "b")])
+                         rows=[[cell(x), cell("a1")] for x in ("a", "b")])
 
     def test_rehearsal_draft_history_and_clean_export(self):
         pristine = read_tree(self.src)
@@ -47,10 +47,10 @@ class Schema(unittest.TestCase):
         self.assertEqual(edited["rows"][0][3], page["rows"][0][3])
         design = linked()
         design["keys"] = ["mission", "id"]
-        design["columns"].append(dict(name="status", type="TEXT", not_null=True, default=cell("I’m 'ready'")))
+        design["columns"].append(dict(name="status", type="TEXT", not_null=True, default=cell("Iâ€™m 'ready'")))
         migrated = self.apply(design)
         self.assertTrue(migrated["can_undo"])
-        self.assertEqual(migrated["rows"][0][-1], cell("I’m 'ready'"))
+        self.assertEqual(migrated["rows"][0][-1], cell("Iâ€™m 'ready'"))
         self.assertEqual(self.call("undo", table="links")["rows"], edited["rows"])
         self.assertTrue(self.call("init")["can_redo"])
         self.assertEqual(self.call("redo", table="links")["rows"], migrated["rows"])
@@ -93,7 +93,7 @@ class Schema(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises((ValueError, sqlite3.Error)):
                 self.call("schema_preview", design=design)
             self.assertEqual(draft.read_bytes(), content)
-        for key, parent in (("a", "relay"), ("c", "unknown")):
+        for key, parent in (("a", "a2"), ("c", "unknown")):
             with self.assertRaises((ValueError, sqlite3.Error)):
                 self.call("import", table="links", columns=["id", "mission"], insert=True, rows=[[cell(key), cell(parent)]])
             self.assertEqual(draft.read_bytes(), content)
@@ -105,7 +105,7 @@ class Schema(unittest.TestCase):
     def test_existing_table_keeps_dependent_objects_and_converts_exact_numbers(self):
         self.create()
         design = linked()
-        design["columns"].extend([dict(name="perk", type="TEXT", default=cell("pathfinder")),
+        design["columns"].extend([dict(name="perk", type="TEXT", default=cell("k")),
                                   dict(name="weight", type="INTEGER", default=cell(3))])
         self.apply(design)
         self.call("sync")
@@ -123,7 +123,7 @@ class Schema(unittest.TestCase):
         revised = self.apply(design)
         self.assertEqual(revised["rows"][0][-1], cell(3.0))
         self.assertEqual(revised["metadata"]["foreign_keys"], design["references"])
-        self.call("import", table="links", columns=["id", "mission"], insert=True, rows=[[cell("c"), cell("relay")]])
+        self.call("import", table="links", columns=["id", "mission"], insert=True, rows=[[cell("c"), cell("a2")]])
         candidate = self.call("preview", include_candidate=True)["candidate"]
         self.assertEqual(candidate["tables"]["links"]["rows"][-1][-1], cell(5.5))
         self.call("sync")
@@ -204,7 +204,7 @@ class Schema(unittest.TestCase):
         design = linked()
         design["columns"].append(dict(name="distance", type="REAL", default=cell(90)))
         self.apply(design)
-        insert = dict(table="links", columns=["id", "mission"], insert=True, rows=[[cell("a"), cell("beacon")]])
+        insert = dict(table="links", columns=["id", "mission"], insert=True, rows=[[cell("a"), cell("a1")]])
         page = self.call("import", **insert)
         self.assertEqual(page["rows"][0][-1], cell(90.0))
         draft = self.work / DRAFT

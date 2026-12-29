@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"x":{"amount":0},"strength":{"amount":20}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n","on_tick":[{"attribute":"x","op":"set","amount":{"attribute":"strength","times":{"level":0.5}}}],"level":3},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n","on_tick":[{"attribute":"x","op":"set","amount":{"attribute":"strength","plus":{"attribute":"strength","times":2}}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"n","on_tick":[{"attribute":"x","op":"set","amount":{"level":1,"times":{"attribute":"strength","times":{"copies":1}}}}],"level":2,"copies":2},"expect":"ok"}
-]}

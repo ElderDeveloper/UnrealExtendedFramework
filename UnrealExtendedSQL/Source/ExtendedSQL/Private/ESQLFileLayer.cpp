@@ -1,7 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "ESQLFileLayer.h"
-#include "ESQLFault.h"
 #include "ESQLFunctionsInternal.h"
 
 #include "IncludeSQLite.h"
@@ -9,10 +8,6 @@
 #include "HAL/PlatformProcess.h"
 #include "Math/UnrealMathUtility.h"
 #include "Misc/Paths.h"
-
-#if ESQL_PROBE
-#include <atomic>
-#endif
 
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -35,22 +30,6 @@ namespace ESQL::FileLayer
 		return PLATFORM_WINDOWS != 0;
 	}
 
-#if ESQL_PROBE
-	static std::atomic<int32> StopAfter{-1};
-	static std::atomic<int32> OperationCount{0};
-
-	void SetStopAfter(int32 FileOperation)
-	{
-		OperationCount = 0;
-		StopAfter = FileOperation;
-	}
-
-	int32 GetOperationCount()
-	{
-		return OperationCount.load();
-	}
-#endif
-
 #if PLATFORM_WINDOWS
 	namespace
 	{
@@ -66,19 +45,6 @@ namespace ESQL::FileLayer
 		};
 
 		sqlite3_vfs Layer{};
-
-		inline int Finished(int Code = SQLITE_OK)
-		{
-#if ESQL_PROBE
-			const int32 Stop = StopAfter.load(std::memory_order_relaxed);
-			if (Stop >= 0 && ++OperationCount == Stop)
-			{
-				// A real process exit leaves the WAL or rollback journal for the next open.
-				::TerminateProcess(::GetCurrentProcess(), 83);
-			}
-#endif
-			return Code;
-		}
 
 		bool SharingError(DWORD Error)
 		{
@@ -130,7 +96,7 @@ namespace ESQL::FileLayer
 			auto* File = static_cast<FDiskFile*>(Raw);
 			const bool bClosed = ::CloseHandle(File->Handle) != 0;
 			File->pMethods = nullptr;
-			return bClosed ? Finished() : SQLITE_IOERR_CLOSE;
+			return bClosed ? SQLITE_OK : SQLITE_IOERR_CLOSE;
 		}
 
 		int ReadAt(sqlite3_file* Raw, void* Buffer, int Size, sqlite3_int64 Offset)
@@ -148,9 +114,9 @@ namespace ESQL::FileLayer
 			{
 				// SQLite requires every unread byte to be zero, including reads past EOF.
 				FMemory::Memzero(static_cast<uint8*>(Buffer) + Received, Size - Received);
-				return Finished(SQLITE_IOERR_SHORT_READ);
+				return SQLITE_IOERR_SHORT_READ;
 			}
-			return Finished();
+			return SQLITE_OK;
 		}
 
 		int WriteAt(sqlite3_file* Raw, const void* Buffer, int Size, sqlite3_int64 Offset)
@@ -164,12 +130,11 @@ namespace ESQL::FileLayer
 			At.Offset = static_cast<DWORD>(Offset);
 			At.OffsetHigh = static_cast<DWORD>(Offset >> 32);
 			DWORD Written = 0;
-			if (ESQL_FAULT("vfs.write")) return SQLITE_IOERR_WRITE;
 			if (!::WriteFile(File->Handle, Buffer, Size, &Written, &At))
 			{
 				return WriteError(SQLITE_IOERR_WRITE);
 			}
-			return Written == static_cast<DWORD>(Size) ? Finished() : SQLITE_IOERR_WRITE;
+			return Written == static_cast<DWORD>(Size) ? SQLITE_OK : SQLITE_IOERR_WRITE;
 		}
 
 		int TruncateFile(sqlite3_file* Raw, sqlite3_int64 Size)
@@ -181,19 +146,17 @@ namespace ESQL::FileLayer
 			}
 			LARGE_INTEGER End;
 			End.QuadPart = Size;
-			if (ESQL_FAULT("vfs.truncate")) return SQLITE_IOERR_TRUNCATE;
 			if (!::SetFilePointerEx(File->Handle, End, nullptr, FILE_BEGIN) || !::SetEndOfFile(File->Handle))
 			{
 				return WriteError(SQLITE_IOERR_TRUNCATE);
 			}
-			return Finished();
+			return SQLITE_OK;
 		}
 
 		int SyncFile(sqlite3_file* Raw, int)
 		{
 			const auto* File = static_cast<FDiskFile*>(Raw);
-			if (!File->bReadOnly && ESQL_FAULT("vfs.sync")) return SQLITE_IOERR_FSYNC;
-			return File->bReadOnly || ::FlushFileBuffers(File->Handle) ? Finished() : WriteError(SQLITE_IOERR_FSYNC);
+			return File->bReadOnly || ::FlushFileBuffers(File->Handle) ? SQLITE_OK : WriteError(SQLITE_IOERR_FSYNC);
 		}
 
 		int FileSize(sqlite3_file* Raw, sqlite3_int64* Out)
@@ -300,16 +263,15 @@ namespace ESQL::FileLayer
 			{
 				*OutFlags = Flags;
 			}
-			return Finished();
+			return SQLITE_OK;
 		}
 
 		int DeletePath(sqlite3_vfs*, const char* NameUtf8, int)
 		{
 			const FString Path = Native(UTF8_TO_TCHAR(NameUtf8));
-			if (ESQL_FAULT("vfs.delete")) return SQLITE_IOERR_DELETE;
 			if (Retry([&Path] { return ::DeleteFileW(*Path) != 0; }))
 			{
-				return Finished();
+				return SQLITE_OK;
 			}
 			const DWORD Error = ::GetLastError();
 			return Error == ERROR_FILE_NOT_FOUND || Error == ERROR_PATH_NOT_FOUND ? SQLITE_IOERR_DELETE_NOENT : SQLITE_IOERR_DELETE;
@@ -490,8 +452,7 @@ namespace ESQL::FileLayer
 		DWORD Error;
 		{
 			const FString Source = Native(From), Target = Native(To);
-			bDone = !ESQL_FAULT("slot.rename") &&
-				Retry([&] { return ::MoveFileExW(*Source, *Target, MOVEFILE_WRITE_THROUGH) != 0; });
+			bDone = Retry([&] { return ::MoveFileExW(*Source, *Target, MOVEFILE_WRITE_THROUGH) != 0; });
 			Error = ::GetLastError();
 		}
 		::SetLastError(Error);
@@ -510,7 +471,7 @@ namespace ESQL::FileLayer
 			const FString Target = Native(Path);
 			bGone = ::GetFileAttributesW(*Target) == INVALID_FILE_ATTRIBUTES
 				? ::GetLastError() == ERROR_FILE_NOT_FOUND || ::GetLastError() == ERROR_PATH_NOT_FOUND
-				: !ESQL_FAULT("slot.delete") && Retry([&Target] { return ::DeleteFileW(*Target) != 0; });
+				: Retry([&Target] { return ::DeleteFileW(*Target) != 0; });
 			Error = ::GetLastError();
 		}
 		::SetLastError(Error);
@@ -600,7 +561,6 @@ namespace ESQL::FileLayer
 			Raw && Raw->pMethods == &Methods && static_cast<FDiskFile*>(Raw)->bCreatedMain)
 		{
 			FILE_DISPOSITION_INFO Disposition{1};
-			if (ESQL_FAULT("vfs.discard")) return;
 			::SetFileInformationByHandle(static_cast<FDiskFile*>(Raw)->Handle, FileDispositionInfo,
 				&Disposition, sizeof(Disposition));
 		}

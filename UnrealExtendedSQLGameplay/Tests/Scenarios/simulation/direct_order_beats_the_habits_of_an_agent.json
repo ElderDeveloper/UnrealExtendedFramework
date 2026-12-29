@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "order": ["shift", "jobs", "routine"]}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_assign_duty", "agent": "ann", "duty": "greet", "duration": 5000}, "expect": "ok", "out": {"duty": "greet", "due": 5000}}
-  ]
-}

@@ -214,7 +214,7 @@ Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worl
 [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) runs plans against a scope in a persistent world. A plan can grant an item, apply an effect and advance a quest in one transaction. The game supplies identity, time and rules for what each player can see.
 
 - Build plans with [typed Blueprint nodes or C++ structs](UnrealExtendedSQLGameplay/Docs/TypedSteps.md). On the host, use **Watch Gameplay Scope** for [scheduled work](UnrealExtendedSQLGameplay/Docs/HostWork.md).
-- Try dialogue and loot simulations in **Extended Framework → SQL Gameplay → Gameplay Database** with the [Saltmere sample](UnrealExtendedSQLGameplay/Samples/Saltmere/README.md).
+- Create a blank [gameplay database](UnrealExtendedSQLGameplay/Docs/Editor.md) or open your own in **Extended Framework → SQL Gameplay → Gameplay Database**.
 - **Editor integration** — the [editor](UnrealExtendedSQLGameplay/Docs/Editor.md) writes design tables. Your project must convert those rows into plans for the runtime.
 
 ### 💾 Extended Save
@@ -377,7 +377,7 @@ PerfSentinel.AnalysisStatus
 | Plugin | Documented test environment | Setup |
 |:--|:--|:--|
 | [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
-| [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [acceptance host](UnrealExtendedSQL/Tests/Host/README.md) uses Python 3.11+ with SQLite 3.37+. |
+| [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [authoring tools](UnrealExtendedSQL/Tools/README.md) use Python 3.11+ with SQLite 3.37+. |
 | [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |
 
 Validate other engine versions, platforms and rendering backends in your own project.
@@ -422,7 +422,7 @@ YourProject/
 1. Download and extract the repository.
 2. Place the extracted folder at `YourProject/Plugins/ExtendedFramework`.
 3. Confirm that each selected plugin's `.uplugin` file is below that directory.
-4. Preserve `Tests/.ubtignore` in Animation, SQL and SQL Gameplay so UnrealBuildTool skips the nested test projects.
+4. Preserve `Tests/.ubtignore` in Animation, SQL and SQL Gameplay so UnrealBuildTool skips their test directories.
 
 ### Enable and build
 
@@ -685,8 +685,8 @@ Quest content can additionally be checked with the included validation and stati
 ### Dedicated test projects
 
 - **Animation** — follow the [trial instructions](UnrealExtendedAnimation/README.md). Run logic checks with NullRHI and check rendering separately with D3D12 SM6. The [frame timing report](UnrealExtendedAnimation/Tests/Evidence/FrameTiming/README.md) describes the tested hardware.
-- **SQL** — prepare the [Win64 acceptance host](UnrealExtendedSQL/Tests/Host/README.md) in a disposable directory. Use the [release guide](UnrealExtendedSQL/Tests/Release.md) for packaging and recovery checks.
-- **SQL Gameplay** — use [its own preparation script](UnrealExtendedSQLGameplay/Tests/PrepareHost.ps1) and [acceptance instructions](UnrealExtendedSQLGameplay/README.md#acceptance). The [recorded results](UnrealExtendedSQLGameplay/Tests/Results.json) cover one Win64 host. See [scenario tests](UnrealExtendedSQLGameplay/Docs/Testing.md) for project-specific rules.
+- **SQL** — run the [tooling and native checks](UnrealExtendedSQL/README.md#verification) and verify staging and recovery with your own profiles.
+- **SQL Gameplay** — run the [plugin checks](UnrealExtendedSQLGameplay/README.md#acceptance) with the features enabled. Use [scenario tests](UnrealExtendedSQLGameplay/Docs/Testing.md) for project-specific rules.
 
 ## 🔐 Credentials and Security
 

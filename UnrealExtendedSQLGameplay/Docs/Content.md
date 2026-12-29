@@ -247,15 +247,7 @@ Orders below 1000 belong to the plugin. A kind has one owner. A question of your
 
 ## Try and test
 
-A [scenario file](Testing.md) plays with a database of the editor when it names one:
-
-```json
-{"content":"Saltmere/Saltmere.db","steps":[
- {"do":[{"do":"attribute_add","owner":"ada","player":"ada","set":"scout"}]},
- {"content":["UPDATE item_def SET weight=2 WHERE item_id='rope'"],"out":{"content":{"changed":1}}}]}
-```
-
-The files in [Tests/Scenarios/content](../Tests/Scenarios/content) play the whole example of the plugin: a delivery from the talk to the reward, a day at the works, a voyage of four, a chest with three ways in. Others break a row in every table, delete definitions of every kind, and let two items change names under a running save.
+In a [scenario file](Testing.md), set the top-level `content` field to the absolute path of your database. The test works on a temporary copy. A step with `content` can change definitions on that copy and reopen the world.
 
 To see what a world makes of your file, run one test with it. The report has every problem and the time that the opening took.
 
@@ -263,13 +255,6 @@ To see what a world makes of your file, run one test with it. The report has eve
 & $Editor $Project -nullrhi -unattended "-ESGContent=C:/MyGame/Content.db" "-ESGContentReport=C:/MyGame/report.json" "-ExecCmds=Automation RunTests UnrealExtendedSQLGameplay.Content.File;Quit"
 ```
 
-## Size and speed
+## Capacity
 
-Measured in a Development editor, from the start of the watch to an open world:
-
-| File | Definitions | New world | Opened again |
-| --- | --- | --- | --- |
-| The example Saltmere | 181 | 0.05 s | 0.03 s |
-| A shop game with 11 MB of content | 3,042 | 0.9 s | 0.4 s |
-
-Definitions are rows of the scope and count in its [limits](HostWork.md#clean-up). The shop game takes 3,600 of the 8,192 rows and 1.5 of the 4 MB that the shipped profile allows. Raise both in a profile for a game of that size, and leave room for what is played.
+Definitions count against the [scope limits](HostWork.md#clean-up). Measure the row count and payload size after installing your catalog and leave room for saved progress.

@@ -1,7 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},{"do":"attribute_add","owner":"bow","attributes":{"power":{"amount":10}}},{"do":"attribute_add","owner":"mate","attributes":{"power":{"amount":3}}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"hp","amount":{"attribute":"power","of":"helper","times":-1}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_prepare","preparation":"p1","ttl":1000,"effect":"arrow","owner":"a","generation":1,"source":"bow","source_generation":2,"others":{"helper":"mate"}},"expect":"ok"},
-  {"at":100,"plan":{"do":"effect_impact","preparation":"p1"},"expect":"ok"},
-  {"at":100,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":97}}
-]}

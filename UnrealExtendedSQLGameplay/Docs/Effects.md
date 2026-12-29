@@ -269,4 +269,4 @@ A client can open these [views](GuestViews.md):
 
 ## Tests
 
-`Tests/Scenarios/effects` plays every rule on this page. The larger cases are native tests under `UnrealExtendedSQLGameplay.Effects`.
+Run `UnrealExtendedSQLGameplay.Effects` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

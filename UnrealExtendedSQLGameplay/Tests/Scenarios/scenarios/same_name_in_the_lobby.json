@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "seats": 2}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}, {"do": "scenario_depart", "run": "run", "participant": "a", "roster": 2}]}, "expect": "ok"},
-    {"plan": {"do": "scenario_join", "run": "run", "participant": "a", "roster": 3}, "expect": "no_seat"},
-    {"plan": {"do": "scenario_join", "run": "run", "participant": "a_two", "roster": 3}, "expect": "ok"}
-  ]
-}

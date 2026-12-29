@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "relic", "most_owned": 1}, {"do": "item_container_add", "container": "chest", "shared": true, "owner": "party"}, {"do": "item_container_add", "container": "a", "owner": "alice"}, {"do": "item_container_add", "container": "b", "owner": "bob"}, {"do": "item_give", "item": "relic", "to": "a", "stack": "ra"}, {"do": "item_give", "item": "relic", "to": "b", "stack": "rb"}, {"do": "item_open", "container": "chest", "verified": true, "ttl": 100}]}, "expect": "ok"},
-  {"plan": {"do": "item_open", "container": "chest", "verified": true, "ttl": 100}, "expect": "ok", "as": "bob"},
-  {"plan": {"do": "item_move", "stack": "ra", "from": "a", "to": "chest", "verified": true, "access": {"chest": 1}}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "rb", "from": "b", "to": "chest", "verified": true, "access": {"chest": 2}}, "expect": "ok", "as": "bob"}
- ]
-}

@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "nail", "max_stack": 100, "weight": 0.07}, {"do": "item_container_add", "container": "bag", "max_weight": 0.7, "owner": "alice"}]}, "expect": "ok"},
-  {"out": {"count": 10}, "plan": {"do": "item_room", "to": "bag", "item": "nail"}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "nail", "to": "bag", "count": 10}, "expect": "ok"}
- ]
-}

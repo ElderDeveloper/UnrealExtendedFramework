@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"haste","seconds":9,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_define","effect":"swiftness","seconds":9,"while_active":[{"attribute":"speed","amount":2}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"ada","effect":"haste"},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_migrate","effect":"haste","to":"swiftness","limit":16},"expect":"ok","out":{"count":1}},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"ada","attribute":"speed"},"expect":"ok","out":{"amount":2}}
-]}

@@ -55,7 +55,7 @@ Upgrade the host and guests together. The protocol number contributes to `LobbyT
 
 * Each transaction starts with an empty table context. The identity byte carries the number of key parts (1–63). Bit 7 reuses the preceding emitted identity's exact table name, including case. Otherwise the UTF-8 table name follows the byte. Bit 6 is reserved. Deletions use the same identity format. Skipped rows never change the context.
 * Integer keys and values use Unreal's signed variable-length encoding. The visible and changed column masks use the unsigned encoding. Each takes 1–9 bytes. The worker encodes directly into the batch buffer. Readers check the remaining length before accessing each field and reject overlong encodings. Type tags, key order, real values, text, blobs and the distinction between hidden and visible NULL remain intact.
-* Size depends on the data. A full-width integer can need one more byte than in version 1. Measure the [template workload](Tests/Templates.md) and the project's own projections before assigning a bandwidth budget.
+* Size depends on the data. A full-width integer can need one more byte than in version 1. Measure the project's own projections before assigning a bandwidth budget.
 
 ## Interrupted transactions
 
@@ -75,4 +75,4 @@ Packets hold at most 2,048 bytes including a 29-byte header. At most 32 packets 
 
 This implementation uses uncompressed batches of up to 4 MiB, with a 1 MiB cap per text or blob, up to 8,192 rows, 63 columns per row, 131,072 cells including key parts, and a 32 MiB estimated resident budget per projection. The caller must budget for multiple projections, staging and the SQL replica. Large attachments need a separate authorized transfer. The current codec sends catalog IDs in their original typed form.
 
-Run `Automation RunTests UnrealExtendedSQL.Network` in the independent host. The [stream tests](Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp) cover byte and packet limits, lost confirmations, merging, revocation, atomic apply, map travel, stale messages, world changes, damage and failed local commits. `CompactRows` checks the signed integer range, wide masks and 200 simultaneous changes from 63 to 64. `MalformedRows` checks version tags, invalid table references, truncated and overlong fields and preservation of the last applied state.
+Run `Automation RunTests UnrealExtendedSQL.Network` in a project with the plugin enabled. The [stream tests](Source/ExtendedSQLNet/Private/Tests/ESQLStreamTests.cpp) cover byte and packet limits, lost confirmations, merging, revocation, atomic apply, map travel, stale messages, world changes, damage and failed local commits. `CompactRows` checks the signed integer range, wide masks and 200 simultaneous changes from 63 to 64. `MalformedRows` checks version tags, invalid table references, truncated and overlong fields and preservation of the last applied state.

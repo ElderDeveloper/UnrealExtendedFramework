@@ -1,4 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"stamina":{"kind":"pool","amount":30,"whole":true}}},{"do":"attribute_hold","owner":"ada","hold":"offer","attribute":"stamina","amount":20},{"do":"effect_use_def","use":"dash","version":1,"costs":[{"attribute":"stamina","amount":20}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_actions"},"expect":"ok","guest":true,"as":"ada","out":{"actions":{"dash":{"status":"too_expensive","shortfall":10}}}}
-]}

@@ -26,10 +26,6 @@ public:
 	bool Pop(TArray<uint8>& Packet);
 	bool Acknowledge(const TArray<uint8>& Ack);
 	bool Pending() const { return Active.IsValid(); }
-#if ESQL_PROBE
-	/** Standalone headless measurement only. Never executes the job on the caller. */
-	bool WaitForProbe(double Seconds);
-#endif
 	bool Idle() const { return !Pending() && !bFailed && Sender.Idle(); }
 	bool IsBaseline() const { return !Pending() && !bFailed && Sender.IsBaseline(); }
 	double LastWorkerUs() const { return WorkerUs; }

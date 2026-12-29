@@ -1,15 +1,6 @@
 # Test rules without C++
 
-A scenario is a JSON file with steps in the order in which they happen. The automation test `UnrealExtendedSQLGameplay.Played` plays every file under `Tests/Scenarios` of this plugin, and every file of your own folder when you start the editor with `-ESGScenarios=<folder>`.
-
-```json
-{"steps":[
-  {"do":[{"do":"item_define","item":"ore","max_stack":20},{"do":"item_container_add","container":"bag","owner":"ada","slots":1}]},
-  {"as":"ada","at":10,"plan":{"do":"item_give","item":"ore","count":5,"to":"bag"},"expect":"ok","out":{"count":5}},
-  {"at":20,"plan":{"do":"item_take","item":"ore","count":9,"from":"bag"},"expect":"missing"},
-  {"ask":{"ask":"item_count","from":"bag","item":"ore","at_least":5},"expect":"true"}
-]}
-```
+A scenario is a JSON file with steps in the order in which they happen. Pass `-ESGScenarios=<folder>` when starting the editor. The automation group `UnrealExtendedSQLGameplay.Played` discovers JSON files recursively under that folder. Keep unrelated JSON outside it. Give each file a `steps` array and use the fields below to describe each action and expected result.
 
 Every plan runs six times: in memory, in memory after a save round trip, as a preview, in a database that is closed and opened again after each step, again under the same request, and finally the complete state in memory is compared with the one in the file. Any difference fails the test, also one that you did not ask for.
 
@@ -30,7 +21,7 @@ Every plan runs six times: in memory, in memory after a save round trip, as a pr
 
 A value `"@answer.quote"` in a plan is that field of the last answer, also a deeper one such as `"@answer.tap.offer"`. So a step sends back what a player was shown.
 
-At the top level `content` names a database of the Gameplay editor whose definitions the world begins with, in the `Samples` folder of this plugin or by its full path. `world` declares facts, for example `{"distance":{"version":1,"values":{"gate":3}}}`, or with `found` who is there: `{"allies":{"version":1,"found":{"ada":["bo","cy"]}}}`. `seed` changes the draws, `memory_only` leaves out the database and `no_reopen` keeps it open for long cases. Rolls repeat for the same seed.
+At the top level `content` names a database of the Gameplay editor whose definitions the world begins with, by its full path. `world` declares facts, for example `{"distance":{"version":1,"values":{"gate":3}}}`, or with `found` who is there: `{"allies":{"version":1,"found":{"ada":["bo","cy"]}}}`. `seed` changes the draws, `memory_only` leaves out the database and `no_reopen` keeps it open for long cases. Rolls repeat for the same seed.
 
 With `-ESGScenarioLog=<folder>` each file leaves its answers and events there, one line for each step. That is the quickest way to write a new one: play it without expectations first, read, and then write down what is right.
 

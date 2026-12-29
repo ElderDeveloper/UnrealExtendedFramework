@@ -1,5 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c", "inputs": {"tier": "integer", "who": "id", "vip": "bool"}}, "c": {"type": "check", "tests": [{"priority": 1, "when": {"local": "tier", "is": [5, 6]}, "to": "n"}, {"priority": 2, "when": [{"local": "tier", "at_least": 2, "at_most": 3}, {"local": "vip"}, {"any": [{"local": "who", "is": "bo"}, {"ask": "rule_read", "key": "gold", "at_least": {"ask": "rule_read", "key": "fare"}}]}], "to": "d"}], "no": "n"}, "d": {"type": "check", "when": {"not": {"ask": "rule_read", "key": "gold", "at_least": {"local": "tier"}}}, "yes": "x", "no": "n"}, "x": {"type": "end", "outcome": "yes"}, "n": {"type": "end", "outcome": "no"}}, "args": {"tier": 2, "who": "cara", "vip": true}}, "expect": "ok", "out": {"outcome": "yes"}}
-  ]
-}

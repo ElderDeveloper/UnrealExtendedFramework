@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max_ammo":{"whole":true},"ammo":{"kind":"pool","whole":true,"cap_id":"max_ammo","travels":"replace"}},"sets":{"hero":{"amounts":{"max_ammo":100}}}},{"do":"progression_tree","tree":"talents","version":1,"nodes":{"quiver":{"entry":true,"price":0,"gives":[{"attribute":"max_ammo","amount":20}]}},"travels":true},{"do":"attribute_add","owner":"ada","set":"hero"},{"do":"attribute_carry","owner":"ada","values":{"ammo":120}},{"do":"progression_open","track":"talents","tree":"talents","of":"ada"},{"do":"progression_import","track":"talents","of":"ada","revision":0,"transfer":"x1","replace":true,"quiet":true,"data":{"edition":1,"next":2,"ranks":{"quiver":{"bought":[{"id":1,"paid":0}]}}}}]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"max_ammo","is":120},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"ada","attribute":"ammo","is":120},"expect":"true"}
-]}

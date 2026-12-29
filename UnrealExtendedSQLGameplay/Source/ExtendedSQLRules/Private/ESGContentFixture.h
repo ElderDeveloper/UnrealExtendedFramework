@@ -5,7 +5,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGAlarm.h"
 #include "ESGSQLFixture.h"
-#include "Interfaces/IPluginManager.h"
 
 namespace ESG::Tests
 {
@@ -70,13 +69,6 @@ namespace ESG::Tests
 		}
 	};
 
-	/** The example of this plugin, or a file of another folder. */
-	inline FString ContentAt(const FString& Name)
-	{
-		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQLGameplay"));
-		return FPaths::IsRelative(Name) && Plugin ? FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Samples") / Name) : Name;
-	}
-
 	/** Open the scope as Watch Gameplay Scope does. Stalled receives what a feature could not settle. */
 	inline bool OpenScope(FSQLFixture& Sql, const FString& Scope, FJsonObject& Report, FString& Stalled)
 	{
@@ -119,7 +111,7 @@ namespace ESG::Tests
 
 		FContentWorld(FAutomationTestBase& Test, const FString& From) : File(Test), Sql(Test)
 		{
-			File.Take(ContentAt(From));
+			File.Take(FPaths::ConvertRelativePathToFull(From));
 			Sql.Profile.CatalogPath = File.Path;
 		}
 		~FContentWorld() { if (Sql.Db) Sql.Db->Close(); }
@@ -130,13 +122,6 @@ namespace ESG::Tests
 			Seconds = FPlatformTime::Seconds() - Began;
 			return bDone;
 		}
-		/** The designer saves something, and the world is opened again. */
-		bool Edit(const TArray<FString>& Statements)
-		{
-			Sql.Db->Close();
-			return File.Edit(Statements) && Sql.Reopen() && Watch();
-		}
-		int64 Count(const TCHAR* What) const { const auto* Row = Obj(*Report,TEXT("content")); return Row ? Int(*Row,What) : -1; }
 		TSharedRef<FJsonObject> Rows(const TCHAR* Scope = TEXT("test_world")) { return RowsOf(Sql,Scope); }
 	};
 }

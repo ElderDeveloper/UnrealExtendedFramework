@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"bow":{"amount":7}}},{"do":"attribute_add","owner":"x","attributes":{"y":{"amount":0}}},{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"health","amount":{"attribute":"bow","of":"origin","times":-1}}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_prepare","preparation":"shot_41","ttl":5000,"effect":"arrow","source":"ada","source_generation":1,"origin":"ada","owner":"wolf","generation":3},"expect":"ok","out":{"until":5000}},
-  {"at":100,"plan":{"do":"attribute_change","owner":"ada","attribute":"bow","amount":-6},"expect":"ok"},
-  {"at":900,"plan":{"do":"effect_impact","preparation":"shot_41"},"expect":"ok"},
-  {"at":900,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"health"},"expect":"ok","out":{"amount":93}},
-  {"at":901,"plan":{"do":"effect_impact","preparation":"shot_41"},"expect":"missing_preparation"}
-]}

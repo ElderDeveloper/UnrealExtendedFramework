@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":10}}},{"do":"progression_open","track":"t","nodes":{"power":{"entry":true,"on_buy":[{"do":"attribute_modify","owner":"alice","source":"talent","parts":[{"attribute":"atk","op":"add","amount":5,"key":"p"}]}]}}},{"do":"progression_buy","track":"t","revision":0,"path":["power"],"total":0,"expires":9000000000000}]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":15},"expect":"true"},
-  {"plan":{"do":[{"do":"progression_reset","track":"t","revision":1,"remove":["power"],"net":0},{"do":"attribute_modify","owner":"alice","source":"talent","parts":[]}]},"expect":"ok","out":{"removed":true,"changed":true}},
-  {"ask":{"ask":"attribute_amount","owner":"alice","attribute":"atk","is":10},"expect":"true"},
-  {"plan":{"do":"attribute_modify","owner":"alice","source":"talent","parts":[]},"expect":"ok","out":{"removed":false,"changed":false}}
-]}

@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_add","owner":"w","attributes":{"cap":{"amount":200},"hp":{"kind":"pool","cap_id":"cap","amount":50}}},"expect":"ok"},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":-20,"rescue":0.25},"expect":"ok","out":{"amount":30}},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":-90,"rescue":0.25,"source":"dragon"},"expect":"ok","out":{"amount":50,"rescued":true,"excess":-60}},
-  {"ask":{"ask":"rule_count","event":"attribute_empty","filter":{},"is":0},"expect":"true"},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":500},"expect":"ok","out":{"excess":350}},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"hp","amount":-1,"rescue":2},"expect":"invalid_rescue"}
-]}

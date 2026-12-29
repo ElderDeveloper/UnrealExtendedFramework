@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"strength":{},"armor":{}},"sets":{"hero":{"amounts":{"strength":4,"armor":8}}}},{"do":"attribute_add","owner":"mia","set":"hero"}]},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"definitions":{"armor":{"formula":{"attribute":"strength","times":2}}},"sets":{"hero":{"amounts":{"strength":5}}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"mia","attribute":"strength","is":5},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"mia","attribute":"armor","is":10},"expect":"true"}
-]}

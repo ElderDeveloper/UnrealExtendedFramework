@@ -294,15 +294,6 @@ class Merge(Project):
         self.call("recover")
         self.assertEqual((len(self.conflicts()), read_tree(self.src)), (1, published))
 
-    def test_the_example_changes_nothing(self):
-        entry = self.call("conflict_example")
-        self.assertEqual((entry["table"], entry["column"], entry["before"], entry["mine"], entry["theirs"], entry["example"]),
-                         ("mission", "reward", cell(120), cell(130), cell(145), True))
-        self.assertEqual((self.call("overview")["changes"]["total"], read(self.work / DRAFT)), (0, None))
-        self.apply("update", "progress", ("ada", "beacon"), stars=3)
-        entry = self.call("conflict_example")
-        self.assertEqual((entry["table"], entry["label"], entry["mine"], entry["theirs"]), ("progress", "ada / beacon", cell(3), cell(1)))
-
     def test_what_a_release_needs(self):
         self.apply("insert", "crew", id="nova", wins=1)
         info = self.call("release_info")

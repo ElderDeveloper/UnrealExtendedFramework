@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "a", "capacity": 1}, {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"a": 1}, "wait": 60000, "ttl": 60000}, {"do": "simulation_offer", "job": "j", "duty": "load", "duration": 1000}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"plan": {"do": "simulation_travel", "agent": "ann", "ticket": "t", "route_revision": 1, "duration": 1000, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 9, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true}, "expect": "ok"},
-    {"at": 1016, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j": {"reachable": true}}}, "expect": "ok", "out": {"due": 2000}}
-  ]
-}

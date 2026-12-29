@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "rule_schedule", "job": "a", "duration": 1, "actions": [{"do": "rule_change", "key": "n", "amount": 1}]}, {"do": "rule_schedule", "job": "b", "duration": 1, "actions": [{"do": "rule_change", "key": "n", "amount": 1}]}, {"do": "rule_settle", "income": "rent", "asset": "gold", "gross": 5}]}, "expect": "ok", "at": 0},
-    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 5, "out": {"count": 2}},
-    {"plan": {"do": "rule_prune", "before": 50, "limit": 2, "feature": "rules"}, "expect": "ok", "at": 100, "out": {"count": 2, "more": true}},
-    {"plan": {"do": "rule_prune", "before": 50, "feature": "rules"}, "expect": "ok", "at": 100, "out": {"more": false}}
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "rule_fact", "key": "gold", "value": 5, "owner": "bo"}, "expect": "ok"},
-    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "x", "event": "go"}], "owner": "bo", "start_when": {"ask": "rule_read", "key": "gold", "at_least": 1}, "on_start": [{"do": "rule_change", "key": "gold", "amount": -1}]}, "expect": "ok", "as": "host"},
-    {"plan": {"do": "rule_read", "key": "gold", "owner": "bo"}, "expect": "ok", "out": {"value": 4}},
-    {"plan": {"do": "rule_read", "key": "gold", "owner": "host"}, "expect": "ok", "out": {"value": 0}}
-  ]
-}

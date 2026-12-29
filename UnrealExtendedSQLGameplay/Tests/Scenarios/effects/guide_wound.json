@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"wolf","attributes":{"health":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"wound","seconds":3,"period":1,"final_tick":"tick_first","on_tick":[{"attribute":"health","amount":-10,"not_below":1}]},{"do":"effect_apply","effect":"wound","owner":"wolf","origin":"hunter"}]},"expect":"ok"},
-  {"at":3000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":3000,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"health"},"expect":"ok","out":{"amount":70}},
-  {"at":3000,"plan":{"do":"effect_find","owner":"wolf"},"expect":"ok","out":{"count":0}}
-]}

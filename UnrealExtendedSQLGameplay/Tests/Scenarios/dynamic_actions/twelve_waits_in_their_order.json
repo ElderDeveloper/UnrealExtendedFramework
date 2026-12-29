@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "dynamic_define", "action": "rain", "revision": 0, "definition": {"targets": true, "root": {"id": "fall", "type": "wait", "params": {"ms": 100}, "children": [{"id": "nth", "type": "periodic", "params": {"frequency": 12}, "children": [{"id": "big", "type": "action", "params": {"do": "rule_change", "key": "big", "owner": "$target", "amount": 1}}, {"id": "small", "type": "action", "params": {"do": "rule_change", "key": "small", "amount": 1}}]}]}}}, "expect": "ok"},
-    {"plan": {"do": "dynamic_start", "action": "rain", "activation": "a", "immediate": true, "candidates": {"t01": 1, "t02": 1, "t03": 1, "t04": 1, "t05": 1, "t06": 1, "t07": 1, "t08": 1, "t09": 1, "t10": 1, "t11": 1, "t12": 1}}, "expect": "ok"},
-    {"as": "alarm", "at": 100, "plan": {"do": "dynamic_advance", "limit": 16}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "key": "big", "is": 1, "owner": "t12"}, "expect": "true"},
-    {"ask": {"ask": "rule_read", "key": "small", "is": 11}, "expect": "true"}
-  ]
-}

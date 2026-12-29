@@ -4,7 +4,6 @@
 
 #include "ESQLConnection.h"
 #include "ESQLExecution.h"
-#include "ESQLFault.h"
 #include "ESQLFileLayer.h"
 #include "ESQLStorageInternal.h"
 #include "IncludeSQLite.h"
@@ -15,42 +14,6 @@
 #include "Misc/ScopeExit.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
-#endif
-
-#if ESQL_PROBE
-namespace
-{
-	FCriticalSection FaultLock;
-	TArray<FString> FaultTrace;
-	int32 FaultIndex = -1;
-	bool bExitAtFault = false;
-}
-void FESQLStorageProbe::Arm(int32 Index, bool bHardExit)
-{
-	FScopeLock Lock(&FaultLock);
-	FaultTrace.Reset();
-	FaultIndex = Index;
-	bExitAtFault = bHardExit;
-}
-
-TArray<FString> FESQLStorageProbe::Disarm()
-{
-	FScopeLock Lock(&FaultLock);
-	FaultIndex = -1;
-	return MoveTemp(FaultTrace);
-}
-
-bool FESQLStorageProbe::Point(const TCHAR* Operation)
-{
-	FScopeLock Lock(&FaultLock);
-	if (FaultIndex < 0) return false;
-	FaultTrace.Emplace(Operation);
-	if (FaultTrace.Num() != FaultIndex) return false;
-#if PLATFORM_WINDOWS
-	if (bExitAtFault) ::TerminateProcess(::GetCurrentProcess(), 84);
-#endif
-	return true;
-}
 #endif
 
 namespace ESQL::Slots
@@ -85,9 +48,9 @@ namespace ESQL::Slots
 		HANDLE File = FileLayer::OpenHandle(Path, GENERIC_WRITE, 0, Data ? CREATE_NEW : OPEN_EXISTING);
 		if (File == INVALID_HANDLE_VALUE) return false;
 		DWORD Written = 0;
-		const bool bDone = (!Data || Data->IsEmpty() || (!ESQL_FAULT("slot.write") &&
-			::WriteFile(File, Data->GetData(), Data->Num(), &Written, nullptr) && Written == DWORD(Data->Num()))) &&
-			!ESQL_FAULT("slot.sync") && ::FlushFileBuffers(File);
+		const bool bDone = (!Data || Data->IsEmpty() ||
+			(::WriteFile(File, Data->GetData(), Data->Num(), &Written, nullptr) && Written == DWORD(Data->Num()))) &&
+			::FlushFileBuffers(File);
 		const DWORD Error = ::GetLastError();
 		const bool bClosed = ::CloseHandle(File) != 0;
 		if (!bDone) ::SetLastError(Error);
@@ -428,7 +391,6 @@ namespace ESQL::Slots
 			if (Cancelled && Cancelled->Load()) return Dropped();
 			if (!FileLayer::Rename(Temp, Stem + TEXT(".db"))) return Refused(TEXT("Cannot publish generation."));
 			bPublished = true;
-			if (ESQL_FAULT("slot.published")) return Failure(TEXT("Reconcile slot after publication."), EESQLStatus::OutcomeUnknown);
 			Result = Read(Name, Out);
 			return Result.IsSuccess() ? Result : Failure(TEXT("Reopen slot to confirm publication."), EESQLStatus::OutcomeUnknown);
 		}

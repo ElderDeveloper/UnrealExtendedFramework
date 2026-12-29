@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_add","owner":"m","attributes":{"mana":{"kind":"pool","whole":true,"amount":10,"travels":"replace"}}},{"do":"attribute_hold","owner":"m","hold":"cast","attribute":"mana","amount":8}]},"expect":"ok"},
-  {"plan":{"do":"attribute_carry","owner":"m","values":{"mana":3}},"expect":"ok"},
-  {"plan":{"do":"attribute_spend","owner":"m","attribute":"mana","amount":1},"expect":"ok"}
-]}

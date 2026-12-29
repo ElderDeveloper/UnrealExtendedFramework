@@ -27,9 +27,6 @@ struct EXTENDEDSQLNET_API FESQLPeer
 	FESQLHostStream Sender;
 	FString Player;
 	double DetachedAt = 0;
-#if ESQL_PROBE
-	int32 FlushPolls = 0, FlushSends = 0;
-#endif
 };
 
 /** A guest binds this state to the replacement channel after travel. */
@@ -44,9 +41,6 @@ struct EXTENDEDSQLNET_API FESQLGuest
 	FESQLCatalogReport CatalogReport;
 	TFunction<void(int64, EESQLStatus, const FString&)> OnReply;
 	TFunction<void(const TArray<uint8>&)> InspectReceived;
-#if ESQL_PROBE
-	int32 FlushPolls = 0, FlushApplies = 0;
-#endif
 	/** Map travel keeps an idle view but discards the replica during a pending apply. */
 	void Disconnect();
 	/** Drop the view and every unanswered request, as at a logout. */

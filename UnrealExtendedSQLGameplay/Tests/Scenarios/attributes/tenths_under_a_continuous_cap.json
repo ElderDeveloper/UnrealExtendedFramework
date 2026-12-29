@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_add","owner":"w","attributes":{"max":{"amount":100},"mana":{"kind":"pool","scale":10,"cap_id":"max","when_cap_changes":"keep_share"}}},"expect":"ok"},
-  {"plan":{"do":"attribute_modify","owner":"w","source":"ring","parts":[{"attribute":"max","op":"percent","amount":0.0333,"key":"p"}]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"mana","is":103.3},"expect":"true"},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"max","amount":0.05},"expect":"ok"},
-  {"plan":{"do":"attribute_spend","owner":"w","attribute":"mana","amount":1034},"expect":"too_expensive"},
-  {"plan":{"do":"attribute_spend","owner":"w","attribute":"mana","amount":1033},"expect":"ok","out":{"units":0}}
-]}

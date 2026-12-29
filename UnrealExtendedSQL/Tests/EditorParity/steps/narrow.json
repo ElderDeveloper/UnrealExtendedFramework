@@ -1,7 +1,8 @@
 [
+ {"only": "html", "eval": "esqlProject.load(newProjectFiles('game_data','items',true),{folder:true,title:'game_data'})"},
  {"list": true, "shot": "narrow-data"},
  {"click": "left", "list": true, "shot": "narrow-explorer"},
- {"click": "open:pilot", "list": true, "shot": "narrow-table"},
+ {"click": "open:items", "list": true, "shot": "narrow-table"},
  {"click": "tab:schema", "list": true, "shot": "narrow-schema"},
  {"click": "tab:query", "wait": 600, "list": true, "shot": "narrow-query"},
  {"click": "tab:bp", "list": true, "shot": "narrow-blueprint"},

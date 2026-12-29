@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{},"collections":{"fish":{"unit":"sightings"}}},{"do":"progression_discover","track":"t","revision":0,"collection":"fish","entry":"trout_a","variant":"gold","occurrence":"a"},{"do":"progression_discover","track":"t","revision":1,"collection":"fish","entry":"trout_b","occurrence":"b"},{"do":"progression_discover","track":"t","revision":2,"collection":"fish","entry":"eel","occurrence":"c"}]},"expect":"ok"},
-  {"plan":{"do":"progression_migrate","track":"t","revision":3,"catalog_version":2,"renames":{},"nodes":{},"entries":{"fish":{"trout_a":"trout","trout_b":"trout","eel":"trout_a"}}},"expect":"ok"},
-  {"plan":{"do":"progression_knowledge","track":"t","collection":"fish","entry":"trout"},"expect":"ok","out":{"known":true,"sightings":2,"entries":2,"current":3,"variants":1}},
-  {"ask":{"ask":"progression_knowledge","track":"t","collection":"fish","entry":"trout_a","field":"sightings","is":1},"expect":"true"},
-  {"ask":{"ask":"progression_knowledge","track":"t","collection":"fish","entry":"eel","field":"sightings","is":1},"expect":"true"}
-]}

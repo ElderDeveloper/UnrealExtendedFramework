@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 3}]}, "expect": "ok"},
-  {"plan": {"do": "item_job_start", "job": "j", "price": [{"item": "ore"}], "output": {"item": "bar", "to": "bag", "bound": "bob"}, "from": "bag"}, "expect": "bound"},
-  {"plan": {"do": "item_job_start", "job": "j", "price": [{"item": "ore"}], "output": {"item": "bar", "to": "bag", "bound": "alice"}, "from": "bag"}, "expect": "ok"}
- ]
-}

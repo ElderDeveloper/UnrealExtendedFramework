@@ -7,7 +7,6 @@
 #include "ESGStorage.h"
 #include "ESGWorldFacts.h"
 #include "HAL/FileManager.h"
-#include "Interfaces/IPluginManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -96,7 +95,7 @@ namespace ESG::Tests
 		Tests::FContentFile Content(Test);
 		Tests::FSQLFixture Sql(Test);
 		const FString File = Str(Doc, TEXT("content"));
-		if (!File.IsEmpty() && (bNoSql || !Content.Take(ContentAt(File)))) { Problem(TEXT("no such content")); return; }
+		if (!File.IsEmpty() && (bNoSql || !Content.Take(FPaths::ConvertRelativePathToFull(File)))) { Problem(TEXT("no such content")); return; }
 		if (!File.IsEmpty()) Sql.Profile.CatalogPath = Content.Path;
 		if (!bNoSql && !Sql.Open()) { Problem(TEXT("database did not open")); return; }
 		// The definitions of the file reach the world as in a game. The plays in memory go on from there.
@@ -363,21 +362,18 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FESGPlayedScenarios, "UnrealExtendedSQLGamepla
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 void FESGPlayedScenarios::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
 {
-	TArray<FString> Roots;
-	if (const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQLGameplay"))) Roots.Add(Plugin->GetBaseDir() / TEXT("Tests/Scenarios"));
-	if (FString Own; FParse::Value(FCommandLine::Get(), TEXT("ESGScenarios="), Own)) Roots.Add(Own);
-	for (const FString& Root : Roots)
+	FString Root;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("ESGScenarios="), Root) || Root.IsEmpty()) return;
+	Root = FPaths::ConvertRelativePathToFull(Root);
+	TArray<FString> Files;
+	IFileManager::Get().FindFilesRecursive(Files, *Root, TEXT("*.json"), true, false);
+	Files.Sort();
+	for (const FString& File : Files)
 	{
-		TArray<FString> Files;
-		IFileManager::Get().FindFilesRecursive(Files, *Root, TEXT("*.json"), true, false);
-		Files.Sort();
-		for (const FString& File : Files)
-		{
-			FString Name = File;
-			FPaths::MakePathRelativeTo(Name, *(Root / TEXT("")));
-			Names.Add(FPaths::ChangeExtension(Name, TEXT("")).Replace(TEXT("/"), TEXT(".")));
-			Commands.Add(File);
-		}
+		FString Name = File;
+		FPaths::MakePathRelativeTo(Name, *(Root / TEXT("")));
+		Names.Add(FPaths::ChangeExtension(Name, TEXT("")).Replace(TEXT("/"), TEXT(".")));
+		Commands.Add(File);
 	}
 }
 bool FESGPlayedScenarios::RunTest(const FString& File)

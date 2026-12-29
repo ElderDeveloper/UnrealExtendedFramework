@@ -2,7 +2,7 @@
 //
 //   node html.mjs <page.html> <steps.json> <out folder> [--size 1600x960] [--project <folder>] [--files <folder>] [--browser chrome]
 //
-// --project opens a project folder instead of the page's own sample. --files writes the published files at the end.
+// --project opens a project folder on startup. --files writes the published files at the end.
 // <out>/result.json has one entry per step: the step, its controls and visible tables ("grids") after "list", the message and any error.
 // ESQLWindowDriver in the Unreal editor runs the same step files and writes the same result.
 //
@@ -101,7 +101,7 @@ async function open(size, given, wanted = '') {
 			let text = '';
 			child.stderr.on('data', d => { const m = (text += d).match(/ws:\/\/\S+/); if (m) ok(m[0]); });
 			child.on('exit', code => no(Error(`The browser ended with ${code}`)));
-			setTimeout(() => no(Error('The browser did not start')), 20000);
+			setTimeout(() => no(Error('The browser did not start')), 20000).unref();
 		});
 		const targets = await (await fetch(`http://${new URL(address).host}/json`)).json();
 		const socket = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);

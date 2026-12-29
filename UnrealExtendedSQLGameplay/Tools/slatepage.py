@@ -39,6 +39,24 @@ def split(html):
     return script[0][1].replace("\r\n", "\n"), css
 
 
+def database_schema(html):
+    """Read the same static DDL that the editor executes when it opens a blank database."""
+    script, _ = split(html)
+    for node in parse(script).body:
+        if node.type != "VariableDeclaration":
+            continue
+        for declaration in node.declarations:
+            if declaration.id.type != "Identifier" or declaration.id.name != "GAMEPLAY_SCHEMA":
+                continue
+            schema = declaration.init
+            if not schema or schema.type != "ArrayExpression" or not schema.elements:
+                raise PageError("GAMEPLAY_SCHEMA must be a nonempty array")
+            if any(sql.type != "TemplateLiteral" or sql.expressions for sql in schema.elements):
+                raise PageError("GAMEPLAY_SCHEMA must contain only literal SQL statements")
+            return [sql.texts[0] for sql in schema.elements]
+    raise PageError("The gameplay editor has no GAMEPLAY_SCHEMA")
+
+
 def strangers(tree, words):
     """The members that the script reads although neither it nor the C++ of the window has anything of that name: {name: position}."""
     reads, known = {}, set(ELSEWHERE)

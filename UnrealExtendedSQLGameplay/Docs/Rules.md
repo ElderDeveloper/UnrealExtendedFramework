@@ -1,6 +1,6 @@
 # Rules · contract 4
 
-The [plan API](../Source/ExtendedSQLRules/Public/ESGPlan.h) is host-only. The [Expedition example](Expedition.md) runs it against a durable world.
+The [plan API](../Source/ExtendedSQLRules/Public/ESGPlan.h) is host-only.
 
 ## Project questions and commands
 
@@ -155,7 +155,7 @@ For a lost reply, call **Pin Gameplay Intent** on a newly bound player's decisio
 
 The host can replay a prior epoch ticket in the same world only when its exact canonical input still has a durable receipt. The lookup bypasses plan resolution, projected execution and writes. A missing receipt gives a nonterminal `outcome_unknown`. This stops the lane until rebind. A different world or future epoch fails local pinning. Reconcile the business key and any external provider first. A new binding alone cannot establish whether an old debit committed.
 
-Authenticate and bind the new controller to the same scope and issuer. Retry that exact intent to recover the receipt without running the plan again. A changed request under the same GUID conflicts. The [loopback test](../Tests/Network.md) interrupts an actual connection between the commit and delivery.
+Authenticate and bind the new controller to the same scope and issuer. Retry that exact intent to recover the receipt without running the plan again. A changed request under the same GUID conflicts.
 
 **Gameplay Public Action** and the native `NativePublicAction` delegate let the host approve a zero-based action index on a terminal denial. Map the private reason and one-based internal step against the viewer’s currently authorized offer and its version. A combined command maps to its first visible source action. Return `-1` to withhold the index, which is the default. A guest reads `FailedStep` only when `HasFailedStep` is true. Index zero is valid. The component rejects indices outside 0–255 and reevaluates disclosure on every replay. Granting an index leaves the reason and output private unless a public reason is separately approved.
 

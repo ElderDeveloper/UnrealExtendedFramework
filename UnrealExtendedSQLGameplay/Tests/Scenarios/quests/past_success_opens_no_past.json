@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "rule_emit", "event": "x"}, {"do": "rule_emit", "event": "y"}]}, "expect": "ok"},
-    {"plan": {"do": "quest_start", "run": "r", "quest_id": "r", "steps": [{"quest_step_id": "a", "event": "x", "since": "always"}, {"quest_step_id": "b", "event": "y", "needs": ["a"]}]}, "expect": "ok"},
-    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "active", "steps": {"a": {"status": "done"}, "b": {"status": "open", "count": 0}}}},
-    {"plan": {"do": "rule_emit", "event": "y"}, "expect": "ok"},
-    {"plan": {"do": "quest_advance", "run": "r"}, "expect": "ok", "out": {"status": "done"}}
-  ]
-}

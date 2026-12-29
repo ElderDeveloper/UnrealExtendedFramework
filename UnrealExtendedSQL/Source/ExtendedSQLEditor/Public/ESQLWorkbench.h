@@ -35,8 +35,8 @@ public:
 	/** Use the same local directory for programmatic edits and the editor window. */
 	static FESQLWorkbench ForSource(const FString& SourceDirectory);
 
-	explicit FESQLWorkbench(const FString& SourceDirectory = FPaths::ProjectDir() / TEXT("Database/Expedition"),
-		const FString& WorkDirectory = FPaths::ProjectSavedDir() / TEXT("ExtendedSQL/Expedition"));
+	explicit FESQLWorkbench(const FString& SourceDirectory = FPaths::ProjectDir() / TEXT("Database"),
+		const FString& WorkDirectory = FPaths::ProjectSavedDir() / TEXT("ExtendedSQL/Database"));
 
 	/** Sync and recovery always verify checkout before replacing source files. */
 	bool Run(const FString& Action, TSharedRef<FJsonObject> Request,

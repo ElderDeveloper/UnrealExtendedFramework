@@ -104,7 +104,7 @@ bool FESQLFileOpenTest::RunTest(const FString&)
 	FOpened Of;
 	auto& D = Of.D;
 	const auto Before = Of.Bytes();
-	D.Click(TEXT("open:region"));
+	D.Click(TEXT("open:items"));
 	if (!TestTrue(TEXT("It opens. ") + Of.Message(), Of.Open())) return false;
 	STEP("The first table with JSON is shown", Lines(D).StartsWith(TEXT("1 | array | dusk | 110 | 9223372036854775807 | 1 | 2 keys | BLOB · 3 bytes | 220")));
 	STEP("Every object is listed", D.Label(TEXT("fileTable:1")) == TEXT("mission 3") && D.Label(TEXT("fileTable:3")) == TEXT("rich view"));
@@ -137,7 +137,7 @@ bool FESQLFileOpenTest::RunTest(const FString&)
 
 	// Back to the project
 	STEP("Close", D.Click(TEXT("endFile")) && D.Click(TEXT("closeFile")) && !D.Window().GetGuest().IsValid());
-	STEP("The project is where it was", D.Window().Table == TEXT("region") && D.Has(TEXT("menu:File")) && D.Has(TEXT("open:region")));
+	STEP("The project is where it was", D.Window().Table == TEXT("items") && D.Has(TEXT("menu:File")) && D.Has(TEXT("open:items")));
 	return !HasAnyErrors();
 }
 
@@ -157,7 +157,7 @@ bool FESQLFileRefuseTest::RunTest(const FString&)
 	STEP("No database", !Of.Open(Text) && D.Words(TEXT("modal")).Contains(TEXT("The header is not SQLite 3")));
 	STEP("Another file can be chosen", D.Has(TEXT("openFile")) && !Of.Open(Damaged) && D.Words(TEXT("modal")).Contains(TEXT("cannot be read")) && D.Click(TEXT("dismiss")));
 	STEP("No file", !Of.Open(Of.Project.Root / TEXT("missing.db")) && D.Words(TEXT("modal")).Contains(TEXT("Cannot find")) && D.Click(TEXT("dismiss")));
-	STEP("The project stays", D.Window().IsOpen() && D.Has(TEXT("open:mission")));
+	STEP("The project stays", D.Window().IsOpen() && D.Has(TEXT("open:items")));
 	D.Window().Outside.PickFile = [](const FString&, const FString&, const FString&, FString&) { return false; };
 	STEP("No choice changes nothing", D.Click(TEXT("openFile")) && !D.Window().HasModal());
 	{

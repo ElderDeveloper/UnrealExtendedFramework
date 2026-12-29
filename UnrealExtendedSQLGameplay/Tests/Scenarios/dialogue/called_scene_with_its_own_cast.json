@@ -1,5 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "talk", "speakers": {"host": "ferryman"}, "next": "l"}, "talk": {"type": "line", "text": "hello", "speaker": "host", "next": "back"}, "back": {"type": "end"}, "l": {"type": "line", "text": "bye", "speaker": "ferryman", "next": "x"}, "x": {"type": "end"}}, "speakers": {"ferryman": {"id": "npc_7", "generation": 2}}}, "expect": "ok", "out": {"speaker": "ferryman", "speakers": {"ferryman": {"id": "npc_7", "generation": 2}}}}
-  ]
-}

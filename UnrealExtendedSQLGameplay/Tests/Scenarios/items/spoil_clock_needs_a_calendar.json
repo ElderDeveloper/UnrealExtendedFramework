@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": "item_define", "item": "bread", "clock": "town"}, "expect": "invalid_item"},
-  {"plan": {"do": "item_define", "item": "bread", "lasts": 3, "clock": "world"}, "expect": "invalid_item"},
-  {"plan": {"do": [{"do": "item_define", "item": "bread", "max_stack": 9, "lasts": 3, "clock": "town"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "bread", "to": "bag", "stack": "b"}]}, "expect": "ok"},
-  {"out": {"expires": 3, "clock": "town"}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok"},
-  {"no_peek": true, "out": {"count": 0}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 5000}
- ]
-}

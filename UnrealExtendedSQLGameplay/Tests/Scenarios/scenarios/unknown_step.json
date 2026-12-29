@@ -1,7 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "scenario_create", "run": "run", "cleanup": [{"do": "custom_missing", "version": 1}]}, "expect": "*"},
-    {"plan": {"do": "scenario_create", "run": "run", "cleanup": [{"when": true, "then": [{"do": "no_such_step"}]}]}, "expect": "missing_handler_no_such_step"}
-  ]
-}

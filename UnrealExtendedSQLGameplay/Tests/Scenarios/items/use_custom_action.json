@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "rule_define", "name": "custom_heal", "version": 1, "params": {"n": "int"}, "actions": [{"do": "rule_change", "key": "hp", "amount": "$n"}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}]}, "expect": "ok"},
-  {"plan": {"do": "item_define", "item": "tonic", "use": [{"do": "custom_heal", "version": 1, "n": 5}]}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "tonic", "to": "bag", "stack": "t"}, "expect": "ok"},
-  {"plan": {"do": "item_use", "from": "bag", "stack": "t"}, "expect": "ok"},
-  {"out": {"value": 5}, "plan": {"do": "rule_read", "key": "hp"}, "expect": "ok"}
- ]
-}

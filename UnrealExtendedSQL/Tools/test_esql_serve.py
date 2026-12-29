@@ -74,7 +74,7 @@ class Serve(unittest.TestCase):
                  ("changes", {}), ("undo", dict(table="badge")), ("overview", {}), ("page", dict(view="board")), ("redo", {}), ("validate", {}),
                  ("query_run", dict(id="rewards", params=dict(least=cell(0)))), ("nothing", {}), ("preview", {}), ("sync", {}), ("overview", {}),
                  ("page", dict(table="mission")), ("undo", {}), ("migration_run", dict(sql="PRAGMA user_version=3;")),
-                 ("merge", {}), ("release_info", {}), ("conflict_example", {}), ("discard", {}), ("merge", {})]
+                 ("merge", {}), ("release_info", {}), ("discard", {}), ("merge", {})]
         volatile = ("elapsed_ms", "files")
 
         def plain(value):

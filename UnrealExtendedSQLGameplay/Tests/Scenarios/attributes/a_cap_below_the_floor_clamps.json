@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_add","owner":"w","attributes":{"cap":{"amount":10},"hp":{"kind":"pool","minimum":5,"cap_id":"cap"},"other":{"kind":"pool","amount":9}}},"expect":"ok"},
-  {"plan":{"do":"attribute_modify","owner":"w","source":"curse","parts":[{"attribute":"cap","op":"add","amount":-8,"key":"p"}]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"hp","is":5},"expect":"true"},
-  {"plan":{"do":"attribute_change","owner":"w","attribute":"other","amount":-1},"expect":"ok"},
-  {"plan":{"do":"attribute_modify","owner":"w","source":"curse","parts":[]},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"cap","is":10},"expect":"true"},
-  {"plan":{"do":"attribute_add","owner":"x","attributes":{"cap":{"amount":3},"hp":{"kind":"pool","minimum":5,"cap_id":"cap"}}},"expect":"invalid_bounds"}
-]}

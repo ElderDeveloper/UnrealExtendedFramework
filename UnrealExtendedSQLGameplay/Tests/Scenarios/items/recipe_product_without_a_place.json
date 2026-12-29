@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "bar"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}]}, "expect": "ok"},
-  {"plan": {"do": "item_recipe", "recipe": "r", "revision": 0, "route": "f", "lane": "l", "price": [{"item": "ore"}], "output": {"item": "bar", "slot": "5"}}, "expect": "unknown_argument_slot"}
- ]
-}

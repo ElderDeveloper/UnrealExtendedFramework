@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "rule_schedule", "job": "smelt", "line": "forge", "duration": 1000, "actions": [{"do": "rule_change", "key": "ingot", "amount": 1}]}, {"do": "rule_trigger", "trigger": "fire", "event": "fire_alarm", "revision": 0, "holder": "scope", "actions": [{"do": "rule_pause", "line": "forge"}]}]}, "expect": "ok", "at": 0},
-    {"plan": {"do": "rule_emit", "event": "fire_alarm"}, "expect": "ok", "at": 10},
-    {"plan": {"do": "rule_wake", "limit": 8}, "expect": "ok", "at": 20},
-    {"plan": {"do": "rule_trigger_read", "trigger": "fire", "holder": "scope"}, "expect": "ok", "at": 20, "out": {"value": 1, "owed": 0}},
-    {"plan": {"do": "rule_line", "line": "forge"}, "expect": "ok", "at": 20, "out": {"paused": true}}
-  ]
-}

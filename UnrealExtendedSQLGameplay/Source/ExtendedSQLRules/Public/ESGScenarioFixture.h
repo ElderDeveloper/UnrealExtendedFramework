@@ -10,7 +10,7 @@ namespace ESG::Tests
 	/** Plays a case that is written as a JSON file, so rules and content can be tested without C++. Every step runs in
 	 * memory, in memory after a save round trip, as a preview, in a database that is closed and opened again after each
 	 * step, and once more under the same request. All of them must agree. See Docs/Testing.md for the format.
-	 * The files under Tests/Scenarios of this plugin and in the folder of -ESGScenarios=<path> run as the automation
+	 * The files under -ESGScenarios=<path> run as the automation
 	 * tests UnrealExtendedSQLGameplay.Played. */
 	struct EXTENDEDSQLRULES_API FScenarioPlayer
 	{

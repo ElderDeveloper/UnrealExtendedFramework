@@ -141,40 +141,6 @@ bool FESQLStressDefaultsTest::RunTest(const FString&)
 	return TestEqual(TEXT("Defaults changed by the node"), Wrong, 0);
 }
 
-#if ESQL_PROBE // It writes a header into the source folder of the project, so it exists only in the test host.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressCheckoutTest, "UnrealExtendedSQL.Stress.Bindings.HeaderAfterCheckout", ESQL::Stress::Flags)
-
-bool FESQLStressCheckoutTest::RunTest(const FString&)
-{
-	using namespace ESQL::Stress;
-	FRandomStream Random(Seed());
-	const FScratch Scratch(TEXT("Checkout"));
-	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()) / TEXT("Source/ESQLStress_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-	if (!IFileManager::Get().MakeDirectory(*Folder, true)) return false;
-	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Folder, false, true); };
-	const FString File = Folder / TEXT("StressBindings.h");
-	TGuardValue<TArray<FString>> Sources(GetMutableDefault<UESQLCookSettings>()->SourceDirectories, TArray<FString>{Scratch.Source});
-	FString Error, Header;
-	if (!SaveProfile(Scratch, TEXT("checkout_stress"), {MakeContract(Random, TEXT("first"), 2, 2, false)}) ||
-		!UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error) || !FFileHelper::LoadFileToString(Header, *File))
-	{
-		AddError(Error);
-		return false;
-	}
-	// Git for Windows checks text files out with CRLF by default.
-	const FString Windows = Header.Replace(TEXT("\n"), TEXT("\r\n"));
-	if (!FFileHelper::SaveStringToFile(Windows, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
-	TestTrue(TEXT("An unchanged checkout is current. ") + Error, UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error));
-	if (!SaveProfile(Scratch, TEXT("checkout_stress"), {MakeContract(Random, TEXT("second"), 1, 3, false)})) return false;
-	TestFalse(TEXT("A changed contract still needs the opt-in"), UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error));
-	TestTrue(TEXT("The opt-in explains itself. ") + Error, Error.Contains(TEXT("opt into")));
-	TestTrue(TEXT("A checked out header can be regenerated. ") + Error, UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error, true));
-	TestTrue(TEXT("New contract written"), FFileHelper::LoadFileToString(Header, *File) && Header.Contains(TEXT("_second_Args")));
-	if (!FFileHelper::SaveStringToFile(TEXT("// Written by hand\r\n") + Windows, *File)) return false;
-	return TestFalse(TEXT("A foreign header stays refused"), UESQLCodegen::GenerateSQLHeader(TEXT("checkout_stress"), File, Error, true));
-}
-#endif
-
 namespace ESQL::Stress
 {
 	static int32 Decodes = 0;

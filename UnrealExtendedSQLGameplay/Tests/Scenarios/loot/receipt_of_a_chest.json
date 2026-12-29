@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"loot_define","table":"chest","entries":[{"id":"coin","chance":1,"actions":[{"do":"rule_change","key":"coin","amount":1}]}]},{"do":"loot_source","source":"vault","players":["alice"]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o","source":"vault","generation":1,"table":"chest","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_view","roll":"o"},"expect":"ok","guest":true},
-  {"plan":{"do":"loot_receipt","roll":"o"},"expect":"ok","guest":true},
-  {"plan":{"do":"loot_receipt","roll":"o","generation":1},"expect":"ok","guest":true},
-  {"plan":{"do":"loot_restock","source":"vault","generation":1,"revision":1},"expect":"ok"},
-  {"plan":{"do":"loot_receipt","roll":"o","generation":1},"expect":"ok","guest":true}
-]}

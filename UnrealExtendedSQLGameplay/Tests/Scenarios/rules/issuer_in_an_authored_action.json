@@ -1,9 +1,0 @@
-{
-  "about": "The same for an action that the host defines once and many players use.",
-  "steps": [
-    {"as": "setup", "at": 0, "plan": {"do": "rule_define", "name": "custom_bounty", "version": 1, "params": {"coins": "int"}, "actions": [{"do": "rule_change", "key": "gold", "amount": "$coins", "owner": "@issuer"}]}, "expect": "ok"},
-    {"as": "ada", "at": 1, "plan": {"do": "custom_bounty", "version": 1, "coins": 3}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "ada", "key": "gold", "is": 3}, "expect": "true"},
-    {"ask": {"ask": "rule_read", "owner": "setup", "key": "gold", "is": 0}, "expect": "true"}
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "interaction_register", "object": "z_door", "state": "shut", "verbs": {}, "states": ["shut", "open"], "timers": {"shut": {"after": 100, "next": "shut"}, "open": {"after": 5000, "next": "shut"}}}, {"do": "interaction_register", "object": "a_lever", "state": "down", "verbs": {}, "states": ["down"], "timers": {"down": {"after": 100, "actions": [{"do": "interaction_set", "object": "z_door", "state": "open"}]}}}]}, "expect": "ok"},
-    {"at": 100, "as": "host", "plan": {"do": "interaction_recover", "limit": 16}, "expect": "ok"},
-    {"plan": {"do": "interaction_read", "object": "z_door"}, "expect": "ok", "out": {"state": "open"}}
-  ]
-}

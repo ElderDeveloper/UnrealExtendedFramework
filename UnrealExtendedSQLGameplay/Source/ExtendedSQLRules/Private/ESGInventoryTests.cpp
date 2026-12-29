@@ -15,7 +15,7 @@ bool FESGInventorySQLTest::RunTest(const FString&)
 	auto Run = [&](const FString& ID, const FString& Input, int64 At = 0, const FString& Refusal = FString())
 	{
 		FESGRequest Request;
-		Request.Scope = TEXT("expedition");
+		Request.Scope = TEXT("test_world");
 		Request.Issuer = TEXT("alice");
 		Request.Request = ID;
 		Request.Input = Input;

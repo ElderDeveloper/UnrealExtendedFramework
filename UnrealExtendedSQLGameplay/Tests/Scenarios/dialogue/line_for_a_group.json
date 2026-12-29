@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": [{"do": "rule_group", "group": "crew", "member": "bo", "joined": true}, {"do": "rule_group", "group": "crew", "member": "cara", "joined": true}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "audience": "crew", "text": "all_aboard"}, "expect": "ok", "out": {"listeners": {"bo": {}, "cara": {}}}},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "audience": "nobody", "text": "all_aboard"}, "expect": "line_unavailable"}
-  ]
-}

@@ -1551,7 +1551,7 @@ static FVal F_fn_28(const FCall& C)
 	FVal inspW_ = Get(Q1, A.inspW_);
 	FVal r_ = Get(Q1, A.rec_);
 	FVal view_ = Get(Q1, A.view_);
-	Send(P->store_, A.set_, {Get(P->STORE_, A.layout_), JsonText(Obj({{A.lib_, lib_}, {A.insp_, insp_}, {A.dockUp_, dockUp_}, {A.dockH_, dockH_}, {A.libW_, libW_}, {A.inspW_, inspW_}, {A.rec_, (Is(Get(P->D_, A.key_), A.example_) ? r_ : NewObj())}, {A.view_, view_}}))});
+	Send(P->store_, A.set_, {Get(P->STORE_, A.layout_), JsonText(Obj({{A.lib_, lib_}, {A.insp_, insp_}, {A.dockUp_, dockUp_}, {A.dockH_, dockH_}, {A.libW_, libW_}, {A.inspW_, inspW_}, {A.key_, Get(P->D_, A.key_)}, {A.rec_, r_}, {A.view_, view_}}))});
 	return FVal();
 }
 
@@ -1931,7 +1931,7 @@ FVal F_drag(const FCall& C)
 /* reducedMotion, line 442 */
 FVal F_reducedMotion(const FCall& C)
 {
-	return Get(Call(W.matchMedia_, {V(K[69])}), A.matches_);
+	return Get(Call(W.matchMedia_, {V(K[67])}), A.matches_);
 }
 
 /* icon, line 471 */
@@ -1940,7 +1940,7 @@ FVal F_icon(const FCall& C)
 	FVal T1;
 	const FVal& name_ = C[0];
 	const FVal& cls_ = C[1];
-	return Obj({{A.t_, V(A.svg_)}, {A.p_, Obj({{A.class_, (Add(V(A.ico_), (Truthy(cls_) ? (Add(V(K[6]), cls_)) : V(K[5]))))}, {A.viewBox_, V(K[183])}, {K[184], V(A.true_)}})}, {A.k_, Arr({Obj({{A.t_, V(A.path_)}, {A.p_, FObjB().Set(A.d_, (T1 = GetAt(P->ICONS_, name_), Truthy(T1) ? T1 : Get(P->ICONS_, A.box_))).Spread(((Is(name_, A.more_) || Is(name_, A.drag_)) ? Obj({{K[185], FVal(2.6)}}) : NewObj())).Spread(((Is(name_, A.play_) || Is(name_, A.stop_)) ? Obj({{A.fill_, V(A.currentColor_)}}) : NewObj())).End()}, {A.k_, NewArr()}})})}});
+	return Obj({{A.t_, V(A.svg_)}, {A.p_, Obj({{A.class_, (Add(V(A.ico_), (Truthy(cls_) ? (Add(V(K[6]), cls_)) : V(K[5]))))}, {A.viewBox_, V(K[181])}, {K[182], V(A.true_)}})}, {A.k_, Arr({Obj({{A.t_, V(A.path_)}, {A.p_, FObjB().Set(A.d_, (T1 = GetAt(P->ICONS_, name_), Truthy(T1) ? T1 : Get(P->ICONS_, A.box_))).Spread(((Is(name_, A.more_) || Is(name_, A.drag_)) ? Obj({{K[183], FVal(2.6)}}) : NewObj())).Spread(((Is(name_, A.play_) || Is(name_, A.stop_)) ? Obj({{A.fill_, V(A.currentColor_)}}) : NewObj())).End()}, {A.k_, NewArr()}})})}});
 }
 
 /* btn, line 474 */
@@ -1980,7 +1980,7 @@ static FVal F_fn_32(const FCall& C)
 	FVal text_ = ItemAt(Q2, 1);
 	FVal ic_ = ItemAt(Q2, 2);
 	FVal tip_ = ItemAt(Q2, 3);
-	return Do(F_html, {Tpl(3), E206->V[0], (Truthy(P0->V[2]) ? (Add((Add(P0->V[2], V(K[192]))), E206->V[0])) : FVal()), ToText(FVal((Same(E206->V[0], P0->V[0])))), tip_, Fn(F_fn_33, E206), (Truthy(ic_) ? Do(F_icon, {ic_}) : ic_), text_});
+	return Do(F_html, {Tpl(3), E206->V[0], (Truthy(P0->V[2]) ? (Add((Add(P0->V[2], V(K[190]))), E206->V[0])) : FVal()), ToText(FVal((Same(E206->V[0], P0->V[0])))), tip_, Fn(F_fn_33, E206), (Truthy(ic_) ? Do(F_icon, {ic_}) : ic_), text_});
 }
 
 /* Seg, line 477 */
@@ -2002,7 +2002,7 @@ static FVal F_one_2(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	FVal t_ = GetAt(P0->V[0], Step(P0->V[1], 1, false));
-	if (Is(t_, K[192]))
+	if (Is(t_, K[190]))
 	{
 		return FVal((-Num(Call(P0->V[2], {}))));
 	}
@@ -2010,10 +2010,10 @@ static FVal F_one_2(const FCall& C)
 	{
 		return Call(P0->V[2], {});
 	}
-	if (Is(t_, K[193]))
+	if (Is(t_, K[191]))
 	{
 		FVal v_ = Call(P0->V[4], {});
-		return (Is(GetAt(P0->V[0], Step(P0->V[1], 1, false)), K[194]) ? v_ : FVal(NotANumber));
+		return (Is(GetAt(P0->V[0], Step(P0->V[1], 1, false)), K[192]) ? v_ : FVal(NotANumber));
 	}
 	return FVal((IsUndef(t_) ? NotANumber : ToNumber(t_)));
 }
@@ -2024,9 +2024,9 @@ static FVal F_product_1(const FCall& C)
 	FEnv* const P0 = C.Env;
 	double D1 = 0, D2 = 0;
 	FVal v_ = Call(P0->V[2], {});
-	while ((Is(GetAt(P0->V[0], P0->V[1]), K[195]) || Is(GetAt(P0->V[0], P0->V[1]), K[27])))
+	while ((Is(GetAt(P0->V[0], P0->V[1]), K[193]) || Is(GetAt(P0->V[0], P0->V[1]), K[27])))
 	{
-		(v_ = FVal((Is(GetAt(P0->V[0], Step(P0->V[1], 1, false)), K[195]) ? (D1 = Num(v_), D1 * Num(Call(P0->V[2], {}))) : (D2 = Num(v_), D2 / Num(Call(P0->V[2], {}))))));
+		(v_ = FVal((Is(GetAt(P0->V[0], Step(P0->V[1], 1, false)), K[193]) ? (D1 = Num(v_), D1 * Num(Call(P0->V[2], {}))) : (D2 = Num(v_), D2 / Num(Call(P0->V[2], {}))))));
 	}
 	return v_;
 }
@@ -2038,7 +2038,7 @@ static FVal F_sum_2(const FCall& C)
 	FVal T1;
 	double D1 = 0;
 	FVal v_ = Call(P0->V[3], {});
-	while ((Is(GetAt(P0->V[0], P0->V[1]), K[28]) || Is(GetAt(P0->V[0], P0->V[1]), K[192])))
+	while ((Is(GetAt(P0->V[0], P0->V[1]), K[28]) || Is(GetAt(P0->V[0], P0->V[1]), K[190])))
 	{
 		(v_ = (Is(GetAt(P0->V[0], Step(P0->V[1], 1, false)), K[28]) ? (T1 = v_, Add(T1, Call(P0->V[3], {}))) : FVal((D1 = Num(v_), D1 - Num(Call(P0->V[3], {}))))));
 	}
@@ -2064,7 +2064,7 @@ FVal F_arithmetic(const FCall& C)
 FVal F_readNumber(const FCall& C)
 {
 	const FVal& text_ = C[0];
-	FVal t_ = Send(Send(ToText(text_), A.trim_, {}), A.replace_, {Rx(18), V(K[192])});
+	FVal t_ = Send(Send(ToText(text_), A.trim_, {}), A.replace_, {Rx(18), V(K[190])});
 	(t_ = (Truthy(Send(Rx(19), A.test_, {t_})) ? Send(t_, A.replace_, {Rx(20), V(K[5])}) : Send(t_, A.replace_, {Rx(20), V(K[10])})));
 	if (!Truthy(t_))
 	{
@@ -2087,10 +2087,10 @@ FVal F_readNumber(const FCall& C)
 FVal F_heldBack(const FCall& C)
 {
 	FVal T1, T2, T3;
-	if ((Truthy((T1 = P->stuck_, IsNil(T1) ? FVal() : Get(T1, A.isConnected_))) && Is(Send(P->stuck_, A.getAttribute_, {V(K[196])}), A.true_)))
+	if ((Truthy((T1 = P->stuck_, IsNil(T1) ? FVal() : Get(T1, A.isConnected_))) && Is(Send(P->stuck_, A.getAttribute_, {V(K[194])}), A.true_)))
 	{
 		Send(P->stuck_, A.focus_, {});
-		Do(F_toast, {(Add((T3 = (T2 = Send(P->stuck_, A.closest_, {V(K[197])}), IsNil(T2) ? FVal() : Get(Get(T2, A.dataset_), A.tip_)), Truthy(T3) ? T3 : V(K[198])), V(K[199]))), V(A.bad_)});
+		Do(F_toast, {(Add((T3 = (T2 = Send(P->stuck_, A.closest_, {V(K[195])}), IsNil(T2) ? FVal() : Get(Get(T2, A.dataset_), A.tip_)), Truthy(T3) ? T3 : V(K[196])), V(K[197]))), V(A.bad_)});
 		return FVal(true);
 	}
 	(P->stuck_ = Null);
@@ -2204,7 +2204,7 @@ static FVal F_fn_39(const FCall& C)
 		FEnvPtr E229 = NewEnv(P0, 1);
 		Send(e_, A.stopPropagation_, {});
 		(P->stuck_ = Null);
-		Send(Get(e_, A.target_), A.removeAttribute_, {V(K[196])});
+		Send(Get(e_, A.target_), A.removeAttribute_, {V(K[194])});
 		E229->V[0] = Get(e_, A.target_);
 		Call(P0->V[9], {Null});
 		Call(W.setTimeout_, {Fn(F_fn_40, E229)});
@@ -2256,7 +2256,7 @@ FVal F_Num(const FCall& C)
 	FVal parsed_ = (IsNil(draft_) ? FVal() : Call(Fn(F_fn_34, E219), {Do(F_readNumber, {draft_})}));
 	E219->V[11] = FVal((!IsNil(draft_) && !Truthy(Call(E219->V[10], {parsed_}))));
 	E219->V[12] = Fn(F_nudge_1, E219);
-	return Do(F_html, {Tpl(4), Do(F_cx, {V(K[212]), (Truthy(E219->V[11]) ? V(A.bad_) : E219->V[11]), (Truthy(over_) ? V(A.set_) : over_), cls_}), (Truthy(E219->V[11]) ? ((Truthy(E219->V[7]) && !IsInteger(parsed_)) ? V(K[213]) : ((!IsNil(E219->V[2]) && !IsNil(E219->V[3])) ? Cat({V(K[214]), Do(F_fmt, {FVal((Num(E219->V[2]) * Num(E219->V[8])))}), V(K[215]), Do(F_fmt, {FVal((Num(E219->V[3]) * Num(E219->V[8])))})}) : (!IsNil(E219->V[2]) ? Cat({V(K[216]), Do(F_fmt, {FVal((Num(E219->V[2]) * Num(E219->V[8])))})}) : V(K[198])))) : FVal()), id_, label_, (Truthy(E219->V[11]) ? V(A.true_) : FVal()), shown_, (IsNil(E219->V[5]) ? V(K[5]) : (IsType(E219->V[5], A.string_) ? E219->V[5] : Do(F_fmt, {FVal((Num(E219->V[5]) * Num(E219->V[8])))}))), Fn(F_fn_35, E219), Fn(F_fn_36, E219), Fn(F_fn_37, E219), Fn(F_fn_39, E219), (Truthy(unit_) ? Do(F_html, {Tpl(5), unit_}) : unit_), Fn(F_fn_41, E219), Do(F_icon, {V(A.up_)}), Fn(F_fn_42, E219), Do(F_icon, {V(A.down_)})});
+	return Do(F_html, {Tpl(4), Do(F_cx, {V(K[210]), (Truthy(E219->V[11]) ? V(A.bad_) : E219->V[11]), (Truthy(over_) ? V(A.set_) : over_), cls_}), (Truthy(E219->V[11]) ? ((Truthy(E219->V[7]) && !IsInteger(parsed_)) ? V(K[211]) : ((!IsNil(E219->V[2]) && !IsNil(E219->V[3])) ? Cat({V(K[212]), Do(F_fmt, {FVal((Num(E219->V[2]) * Num(E219->V[8])))}), V(K[213]), Do(F_fmt, {FVal((Num(E219->V[3]) * Num(E219->V[8])))})}) : (!IsNil(E219->V[2]) ? Cat({V(K[214]), Do(F_fmt, {FVal((Num(E219->V[2]) * Num(E219->V[8])))})}) : V(K[196])))) : FVal()), id_, label_, (Truthy(E219->V[11]) ? V(A.true_) : FVal()), shown_, (IsNil(E219->V[5]) ? V(K[5]) : (IsType(E219->V[5], A.string_) ? E219->V[5] : Do(F_fmt, {FVal((Num(E219->V[5]) * Num(E219->V[8])))}))), Fn(F_fn_35, E219), Fn(F_fn_36, E219), Fn(F_fn_37, E219), Fn(F_fn_39, E219), (Truthy(unit_) ? Do(F_html, {Tpl(5), unit_}) : unit_), Fn(F_fn_41, E219), Do(F_icon, {V(A.up_)}), Fn(F_fn_42, E219), Do(F_icon, {V(A.down_)})});
 }
 
 /* line 525 */
@@ -2349,7 +2349,7 @@ FVal F_Text(const FCall& C)
 	FVal why_ = ((!IsNil(draft_) && Truthy(E233->V[3])) ? Call(E233->V[3], {draft_}) : Null);
 	E233->V[6] = Do(F_useRef, {Null});
 	Do(F_useEffect, {Fn(F_fn_43, E233)});
-	FVal props_ = Obj({{A.id_, id_}, {K[219], label_}, {A.placeholder_, placeholder_}, {A.spellcheck_, (Truthy(mono_) ? V(A.false_) : FVal())}, {A.value_, (T1 = (IsNil(draft_) ? value_ : draft_), IsNil(T1) ? V(K[5]) : T1)}, {A.class_, (Truthy(mono_) ? V(A.mono_) : FVal())}, {A.autofocus_, auto_}, {A.onInput_, Fn(F_onInput_1, E233)}, {A.onBlur_, Fn(F_onBlur_1, E233)}, {A.onKeyDown_, Fn(F_onKeyDown_1, E233)}});
+	FVal props_ = Obj({{A.id_, id_}, {K[217], label_}, {A.placeholder_, placeholder_}, {A.spellcheck_, (Truthy(mono_) ? V(A.false_) : FVal())}, {A.value_, (T1 = (IsNil(draft_) ? value_ : draft_), IsNil(T1) ? V(K[5]) : T1)}, {A.class_, (Truthy(mono_) ? V(A.mono_) : FVal())}, {A.autofocus_, auto_}, {A.onInput_, Fn(F_onInput_1, E233)}, {A.onBlur_, Fn(F_onBlur_1, E233)}, {A.onKeyDown_, Fn(F_onKeyDown_1, E233)}});
 	return Do(F_html, {Tpl(6), Do(F_cx, {V(A.inp_), (Truthy(E233->V[1]) ? V(A.area_) : E233->V[1]), (Truthy(why_) ? V(A.bad_) : why_), cls_}), (Truthy(why_) ? why_ : FVal()), (Truthy(E233->V[1]) ? Do(F_html, {Tpl(7), props_, E233->V[2], Fn(F_fn_44, E233)}) : Do(F_html, {Tpl(8), props_}))});
 }
 
@@ -2424,7 +2424,7 @@ FVal F_Slider(const FCall& C)
 	FVal id_ = Get(Q1, A.id_);
 	FVal at_ = Do(F_clamp, {FVal(((Num(E242->V[0]) - Num(E242->V[2])) / (Num(E242->V[3]) - Num(E242->V[2])))), FVal(0.), FVal(1.)});
 	E242->V[5] = Fn(F_put_1, E242);
-	return Do(F_html, {Tpl(9), id_, label_, E242->V[2], E242->V[3], E242->V[0], (Truthy(tone_) ? Obj({{K[237], tone_}}) : NewObj()), Fn(F_fn_45, E242), Fn(F_fn_46, E242), Obj({{A.width_, (Add(FVal((Num(at_) * 100.)), V(K[29])))}}), Obj({{A.left_, (Add(FVal((Num(at_) * 100.)), V(K[29])))}})});
+	return Do(F_html, {Tpl(9), id_, label_, E242->V[2], E242->V[3], E242->V[0], (Truthy(tone_) ? Obj({{K[235], tone_}}) : NewObj()), Fn(F_fn_45, E242), Fn(F_fn_46, E242), Obj({{A.width_, (Add(FVal((Num(at_) * 100.)), V(K[29])))}}), Obj({{A.left_, (Add(FVal((Num(at_) * 100.)), V(K[29])))}})});
 }
 
 /* move, line 543 */
@@ -2447,7 +2447,7 @@ static FVal F_fn_47(const FCall& C)
 	FEnvPtr E250 = NewEnv(P0, 1);
 	const FVal& e_ = C[0];
 	E250->V[0] = (IsFinite(Get(P0->V[0], A.value_)) ? Get(P0->V[0], A.value_) : (T1 = Get(P0->V[0], A.min_), IsNil(T1) ? FVal(0.) : T1));
-	Do(F_drag, {e_, Obj({{A.cursor_, V(K[243])}, {A.threshold_, FVal(3.)}, {A.move_, Fn(F_move_3, E250)}})});
+	Do(F_drag, {e_, Obj({{A.cursor_, V(K[241])}, {A.threshold_, FVal(3.)}, {A.move_, Fn(F_move_3, E250)}})});
 	return FVal();
 }
 
@@ -2465,7 +2465,7 @@ FVal F_Field(const FCall& C)
 	FVal top_ = Get(Q1, A.top_);
 	FVal wide_ = Get(Q1, A.wide_);
 	FVal id_ = Get(Q1, A.id_);
-	return Do(F_html, {Tpl(10), Do(F_cx, {V(A.fld_), (Truthy(tall_) ? V(A.tall_) : tall_), (Truthy(top_) ? V(A.atop_) : top_), (Truthy(wide_) ? V(A.wide_) : wide_)}), id_, Do(F_cx, {V(A.lab_), (Truthy(E249->V[0]) ? V(A.scrub_) : E249->V[0])}), tip_, (Truthy(E249->V[0]) ? Fn(F_fn_47, E249) : FVal()), label_, (Truthy(reset_) ? Do(F_html, {Tpl(11), (Add(V(K[245]), label_)), reset_, Do(F_icon, {V(A.undo_), V(A.s_)})}) : reset_), children_});
+	return Do(F_html, {Tpl(10), Do(F_cx, {V(A.fld_), (Truthy(tall_) ? V(A.tall_) : tall_), (Truthy(top_) ? V(A.atop_) : top_), (Truthy(wide_) ? V(A.wide_) : wide_)}), id_, Do(F_cx, {V(A.lab_), (Truthy(E249->V[0]) ? V(A.scrub_) : E249->V[0])}), tip_, (Truthy(E249->V[0]) ? Fn(F_fn_47, E249) : FVal()), label_, (Truthy(reset_) ? Do(F_html, {Tpl(11), (Add(V(K[243]), label_)), reset_, Do(F_icon, {V(A.undo_), V(A.s_)})}) : reset_), children_});
 }
 
 /* line 483 */
@@ -2610,14 +2610,14 @@ void Main_Rendering()
 	{
 		FVal T1;
 		P->HOST_ = (T1 = Get(W.window_, A.esgHost_), Truthy(T1) ? T1 : Null);
-		P->HOME_ = (Truthy(P->HOST_) ? Obj({{A.example_, V(K[59])}, {A.keeps_, V(K[60])}, {A.copy_, V(K[61])}, {A.who_, V(K[62])}, {A.other_, V(K[63])}}) : Obj({{A.example_, V(K[64])}, {A.keeps_, V(K[65])}, {A.copy_, V(K[66])}, {A.who_, V(K[67])}, {A.other_, V(K[68])}}));
+		P->HOME_ = (Truthy(P->HOST_) ? Obj({{A.keeps_, V(K[59])}, {A.copy_, V(K[60])}, {A.who_, V(K[61])}, {A.other_, V(K[62])}}) : Obj({{A.keeps_, V(K[63])}, {A.copy_, V(K[64])}, {A.who_, V(K[65])}, {A.other_, V(K[66])}}));
 	}
 	{
 		P->toastTimer_ = FVal(0.);
 		P->reducedMotion_ = Fn(F_reducedMotion, nullptr);
 	}
 	{
-		P->ICONS_ = Obj({{A.home_, V(K[70])}, {A.search_, V(K[71])}, {A.plus_, V(K[72])}, {A.minus_, V(K[73])}, {A.x_, V(K[74])}, {A.check_, V(K[75])}, {A.down_, V(K[76])}, {A.up_, V(K[77])}, {A.right_, V(K[78])}, {A.left_, V(K[79])}, {A.more_, V(K[80])}, {A.undo_, V(K[81])}, {A.redo_, V(K[82])}, {A.copy_, V(K[83])}, {A.trash_, V(K[84])}, {A.pen_, V(K[85])}, {A.link_, V(K[86])}, {A.open_, V(K[87])}, {A.eye_, V(K[88])}, {A.eyeoff_, V(K[89])}, {A.lock_, V(K[90])}, {A.unlock_, V(K[91])}, {A.play_, V(K[92])}, {A.pause_, V(K[93])}, {A.stop_, V(K[94])}, {A.next_, V(K[95])}, {A.prev_, V(K[96])}, {A.start_, V(K[96])}, {A.dice_, V(K[97])}, {A.clock_, V(K[98])}, {A.cal_, V(K[99])}, {A.sun_, V(K[100])}, {A.moon_, V(K[101])}, {A.grid_, V(K[102])}, {A.list_, V(K[103])}, {A.table_, V(K[104])}, {A.graph_, V(K[105])}, {A.map_, V(K[106])}, {A.layers_, V(K[107])}, {A.sliders_, V(K[108])}, {A.filter_, V(K[109])}, {A.sort_, V(K[110])}, {A.tag_, V(K[111])}, {A.globe_, V(K[112])}, {A.code_, V(K[113])}, {A.db_, V(K[114])}, {A.file_, V(K[115])}, {A.folder_, V(K[116])}, {A.save_, V(K[117])}, {A.down2_, V(K[118])}, {A.up2_, V(K[119])}, {A.alert_, V(K[120])}, {A.info_, V(K[121])}, {A.help_, V(K[122])}, {A.refresh_, V(K[123])}, {A.history_, V(K[124])}, {A.flag_, V(K[125])}, {A.target_, V(K[126])}, {A.pin_, V(K[127])}, {A.user_, V(K[128])}, {A.users_, V(K[129])}, {A.coin_, V(K[130])}, {A.heart_, V(K[131])}, {A.bolt_, V(K[132])}, {A.shield_, V(K[133])}, {A.key_, V(K[134])}, {A.gift_, V(K[135])}, {A.scroll_, V(K[136])}, {A.book_, V(K[137])}, {A.hand_, V(K[138])}, {A.gear_, V(K[139])}, {A.hammer_, V(K[140])}, {A.flask_, V(K[141])}, {A.leaf_, V(K[142])}, {A.box_, V(K[143])}, {A.crown_, V(K[144])}, {A.star_, V(K[145])}, {A.spark_, V(K[146])}, {A.branch_, V(K[147])}, {A.merge_, V(K[148])}, {A.arrow_, V(K[149])}, {A.back_, V(K[150])}, {A.max_, V(K[151])}, {A.fit_, V(K[152])}, {A.drag_, V(K[153])}, {A.note_, V(K[154])}, {A.mic_, V(K[155])}, {A.sound_, V(K[156])}, {A.wand_, V(K[157])}, {A.percent_, V(K[158])}, {A.scale_, V(K[159])}, {A.chart_, V(K[160])}, {A.wave_, V(K[161])}, {A.route_, V(K[162])}, {A.door_, V(K[163])}, {A.seat_, V(K[164])}, {A.bag_, V(K[165])}, {A.speech_, V(K[166])}, {A.sword_, V(K[167])}, {A.chest_, V(K[168])}, {A.tree_, V(K[169])}, {A.logic_, V(K[170])}, {A.radar_, V(K[171])}, {A.relay_, V(K[172])}, {A.factory_, V(K[173])}, {A.run_, V(K[174])}, {A.bug_, V(K[175])}, {A.skull_, V(K[176])}, {A.sheet_, V(K[177])}, {A.type_, V(K[178])}, {A.hash_, V(K[179])}, {A.ring_, V(K[180])}, {A.anchor_, V(K[181])}, {A.ear_, V(K[182])}});
+		P->ICONS_ = Obj({{A.home_, V(K[68])}, {A.search_, V(K[69])}, {A.plus_, V(K[70])}, {A.minus_, V(K[71])}, {A.x_, V(K[72])}, {A.check_, V(K[73])}, {A.down_, V(K[74])}, {A.up_, V(K[75])}, {A.right_, V(K[76])}, {A.left_, V(K[77])}, {A.more_, V(K[78])}, {A.undo_, V(K[79])}, {A.redo_, V(K[80])}, {A.copy_, V(K[81])}, {A.trash_, V(K[82])}, {A.pen_, V(K[83])}, {A.link_, V(K[84])}, {A.open_, V(K[85])}, {A.eye_, V(K[86])}, {A.eyeoff_, V(K[87])}, {A.lock_, V(K[88])}, {A.unlock_, V(K[89])}, {A.play_, V(K[90])}, {A.pause_, V(K[91])}, {A.stop_, V(K[92])}, {A.next_, V(K[93])}, {A.prev_, V(K[94])}, {A.start_, V(K[94])}, {A.dice_, V(K[95])}, {A.clock_, V(K[96])}, {A.cal_, V(K[97])}, {A.sun_, V(K[98])}, {A.moon_, V(K[99])}, {A.grid_, V(K[100])}, {A.list_, V(K[101])}, {A.table_, V(K[102])}, {A.graph_, V(K[103])}, {A.map_, V(K[104])}, {A.layers_, V(K[105])}, {A.sliders_, V(K[106])}, {A.filter_, V(K[107])}, {A.sort_, V(K[108])}, {A.tag_, V(K[109])}, {A.globe_, V(K[110])}, {A.code_, V(K[111])}, {A.db_, V(K[112])}, {A.file_, V(K[113])}, {A.folder_, V(K[114])}, {A.save_, V(K[115])}, {A.down2_, V(K[116])}, {A.up2_, V(K[117])}, {A.alert_, V(K[118])}, {A.info_, V(K[119])}, {A.help_, V(K[120])}, {A.refresh_, V(K[121])}, {A.history_, V(K[122])}, {A.flag_, V(K[123])}, {A.target_, V(K[124])}, {A.pin_, V(K[125])}, {A.user_, V(K[126])}, {A.users_, V(K[127])}, {A.coin_, V(K[128])}, {A.heart_, V(K[129])}, {A.bolt_, V(K[130])}, {A.shield_, V(K[131])}, {A.key_, V(K[132])}, {A.gift_, V(K[133])}, {A.scroll_, V(K[134])}, {A.book_, V(K[135])}, {A.hand_, V(K[136])}, {A.gear_, V(K[137])}, {A.hammer_, V(K[138])}, {A.flask_, V(K[139])}, {A.leaf_, V(K[140])}, {A.box_, V(K[141])}, {A.crown_, V(K[142])}, {A.star_, V(K[143])}, {A.spark_, V(K[144])}, {A.branch_, V(K[145])}, {A.merge_, V(K[146])}, {A.arrow_, V(K[147])}, {A.back_, V(K[148])}, {A.max_, V(K[149])}, {A.fit_, V(K[150])}, {A.drag_, V(K[151])}, {A.note_, V(K[152])}, {A.mic_, V(K[153])}, {A.sound_, V(K[154])}, {A.wand_, V(K[155])}, {A.percent_, V(K[156])}, {A.scale_, V(K[157])}, {A.chart_, V(K[158])}, {A.wave_, V(K[159])}, {A.route_, V(K[160])}, {A.door_, V(K[161])}, {A.seat_, V(K[162])}, {A.bag_, V(K[163])}, {A.speech_, V(K[164])}, {A.sword_, V(K[165])}, {A.chest_, V(K[166])}, {A.tree_, V(K[167])}, {A.logic_, V(K[168])}, {A.radar_, V(K[169])}, {A.relay_, V(K[170])}, {A.factory_, V(K[171])}, {A.run_, V(K[172])}, {A.bug_, V(K[173])}, {A.skull_, V(K[174])}, {A.sheet_, V(K[175])}, {A.type_, V(K[176])}, {A.hash_, V(K[177])}, {A.ring_, V(K[178])}, {A.anchor_, V(K[179])}, {A.ear_, V(K[180])}});
 		P->icon_ = Fn(F_icon, nullptr);
 	}
 	{

@@ -55,8 +55,8 @@ class Draft(unittest.TestCase):
     setUp = _Fixture.setUp
 
     def test_snapshot_and_persistent_checks(self):
-        self.rows.write_text(self.rows.read_text().replace("Light the beacon", "relay")
-                             .replace("Repair the relay", "beacon"))
+        self.rows.write_text(self.rows.read_text().replace("First", "a2")
+                             .replace("Second", "a1"))
         path = self.src / "columns/mission.json"
         path.parent.mkdir(exist_ok=True)
         metadata = parse(path.read_bytes()) if path.exists() else {}

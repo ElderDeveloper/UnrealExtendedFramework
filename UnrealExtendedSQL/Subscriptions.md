@@ -1,6 +1,6 @@
 # Watch SQL changes and named queries
 
-Open a profile through `UESQLSubsystem` for Blueprint access. To try the example, copy the [market folder](Samples/BlankSQL/Content/SQL/market) to `Content/SQL/market`, stage it as UFS and use **Open SQL Memory Profile** with `market`. A profile can combine tables held in memory with tables that only send changes.
+Open a profile through `UESQLSubsystem` for Blueprint access. A profile can combine tables held in memory with tables that only send changes.
 
 ```json
 {
@@ -87,7 +87,7 @@ Session->SetHistoryCapacity(0);
 
 Capture is off by default. Setting a capacity starts fresh. This session-local buffer holds up to 4,096 entries and an estimated 4 MiB, newest first on read. An oversized entry is skipped. Closing the session clears private row values. Avoid sending the contents to logs or support services. History records the net effect per key **per committed command**. Two commands that offset each other can therefore appear separately while the watcher sees no change. Rejected commands, retries that rolled back, and unchanged rows leave no entries.
 
-Named commands use their registered ID. Set `FESQLCommand::DebugName` for a direct write or use its ticket to correlate the default label. The history never stores SQL text or parameter lists. Replica changes show the guest's published values with the local label `replica`. For permanent gameplay facts, write explicit [ledger events](Tests/Host/Ledger.md).
+Named commands use their registered ID. Set `FESQLCommand::DebugName` for a direct write or use its ticket to correlate the default label. The history never stores SQL text or parameter lists. Replica changes show the guest's published values with the local label `replica`. For permanent gameplay facts, write explicit [ledger events](Ledger.md).
 
 ## Refresh a named query
 

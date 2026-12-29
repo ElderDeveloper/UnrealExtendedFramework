@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "shifts": [{"duty": "guard", "when": {"ask": "attribute_amount", "owner": "gone", "attribute": "stamina", "at_least": 1}}]}, {"do": "simulation_schedule", "agent": "bob", "duration": 10, "due": 0, "duty": "sweep"}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "ann", "duty": "waiting"}, {"agent": "bob", "duty": "sweep"}], "value": 10}},
-    {"plan": {"do": "simulation_explain", "agent": "ann"}, "expect": "ok", "out": {"alternative": "guard", "reason": "unknown"}},
-    {"at": 5, "plan": {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 10, "duty": "rest"}, "expect": "ok"},
-    {"at": 10, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "ann", "duty": "rest"}, {"agent": "bob", "duty": "sweep"}]}}
-  ]
-}

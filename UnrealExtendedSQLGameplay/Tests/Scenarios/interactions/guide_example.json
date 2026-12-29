@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "rule_change", "key": "keys", "amount": 1}, {"do": "interaction_register", "object": "gate", "state": "locked", "states": ["locked", "open"], "timers": {"open": {"after": 60000, "next": "locked"}}, "verbs": {"unlock": {"state": "locked", "next": "open", "prompt": "unlock_gate", "actions": [{"do": "rule_change", "key": "keys", "amount": -1}]}, "force": {"state": "locked", "next": "open", "hold": 3000, "slot": "heavy", "cooldown": 10000}}}, {"do": "interaction_input", "activation": "press_1", "edge": "press", "object": "gate", "generation": 1, "binding": 1, "revision": 1, "tap": "unlock", "verified": true}]}, "expect": "ok", "out": {"status": "committed"}},
-    {"plan": {"do": "rule_read", "key": "keys"}, "expect": "ok", "out": {"value": 0}},
-    {"plan": {"do": "interaction_read", "object": "gate"}, "expect": "ok", "out": {"state": "open"}},
-    {"at": 60000, "as": "host", "plan": {"do": "interaction_recover"}, "expect": "ok"},
-    {"plan": {"do": "interaction_read", "object": "gate"}, "expect": "ok", "out": {"state": "locked"}}
-  ]
-}

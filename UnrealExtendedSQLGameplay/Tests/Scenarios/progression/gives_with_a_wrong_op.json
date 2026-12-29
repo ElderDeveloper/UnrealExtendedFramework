@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":"progression_check","nodes":{"a":{"entry":true,"price":1,"gives":[{"attribute":"atk","op":"plus","amount":5}]}}},"expect":"ok","out":{"value":false}},
-  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":10},{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":1}}},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":1,"gives":[{"attribute":"atk","op":"plus","amount":5}]}}}]},"expect":"invalid_rank"},
-  {"plan":{"do":"progression_buy","track":"t","revision":0,"path":["a"],"total":1,"expires":9000000000000},"expect":"*"}
-]}

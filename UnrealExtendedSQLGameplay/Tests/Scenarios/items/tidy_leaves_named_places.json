@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ring", "tags": ["band"]}, {"do": "item_container_add", "container": "gear", "role": "equipment", "slot_names": [{"name": "left"}, {"name": "right"}], "owner": "alice"}, {"do": "item_give", "item": "ring", "to": "gear", "stack": "r", "slot_name": "right"}]}, "expect": "ok"},
-  {"plan": {"do": "item_tidy", "container": "gear"}, "expect": "fixed_places"},
-  {"out": {"slot": 1}, "plan": {"do": "item_inspect", "stack": "r"}, "expect": "ok"}
- ]
-}

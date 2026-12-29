@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "version": 1}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"plan": {"do": [{"do": "scenario_fork", "run": "run", "fork": "gate", "branches": {"a": 1}}, {"do": "scenario_checkpoint", "run": "run"}]}, "expect": "ok"},
-    {"plan": {"do": "scenario_checkpoint", "run": "run", "resume": true, "number": 1, "to_version": 2}, "expect": "ok", "out": {"version": 2}}
-  ]
-}

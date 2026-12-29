@@ -91,7 +91,8 @@ bool FESQLSetupTest::RunTest(const FString&)
 		AddError(Error);
 		return false;
 	}
-	TestTrue(TEXT("Preview confirms files without writes"), Result.Files.Num() == 9 && !Result.bConfigured &&
+	TestTrue(TEXT("Preview confirms files without writes"), Result.Files.Num() == 3 &&
+		Result.Files.Contains(TEXT("schema/entry.generated.sql")) && !Result.bConfigured &&
 		!FPaths::DirectoryExists(Result.SourceDirectory));
 	TestFalse(TEXT("Profile path refused"), UESQLSetupLibrary::SetupSQLProject(TEXT("../bad"), Result, Error));
 	const auto* Function = UESQLSetupLibrary::StaticClass()->FindFunctionByName(
@@ -127,7 +128,8 @@ bool FESQLSetupTest::RunTest(const FString&)
 	const FString Generation = Reply->GetStringField(TEXT("generation"));
 	TestTrue(TEXT("Complete bundle"), FPaths::FileExists(Folder / TEXT("Manifest.json")) &&
 		FPaths::FileExists(Folder / Generation / TEXT("Catalog.db")) &&
-		FPaths::FileExists(Folder / Generation / TEXT("binding_001.contract.json")));
+		FPaths::FileExists(Folder / Generation / TEXT("contracts.txt")) &&
+		!FPaths::FileExists(Folder / Generation / TEXT("binding_000.contract.json")));
 
 	EFTest::FScopedGameInstance Game;
 	auto* SQL = Game.GetSubsystem<UESQLSubsystem>();
@@ -139,24 +141,7 @@ bool FESQLSetupTest::RunTest(const FString&)
 		if (!TestTrue(TEXT("Open generated profile. ") + Opened.Message, Opened.IsSuccess())) return false;
 		const auto Session = SQL->FindSession(Id);
 		if (!Session) return false;
-		const auto Write = MakeShared<FESQLResult>();
-		const auto Read = MakeShared<FESQLResult>();
-		FESQLNamedCommand Command;
-		Command.Command = TEXT("increment_counter");
-		Command.Inputs.Add(TEXT("id"), FESQLValue::Text(TEXT("example")));
-		if (Pass == 0)
-			Session->WriteBatch({Command}, [Write](FESQLResult Value){ *Write = MoveTemp(Value); });
-		Session->ReadNamed(TEXT("read_counter"), Command.Inputs, [Read](FESQLResult Value){ *Read = MoveTemp(Value); });
-		const double End = FPlatformTime::Seconds() + 5;
-		while (Session->NumPending() && FPlatformTime::Seconds() < End)
-		{
-			Session->Update();
-			FPlatformProcess::SleepNoStats(0.001f);
-		}
-		TestTrue(TEXT("Counter persists through reopen. ") + Write->Message + Read->Message,
-			Session->NumPending() == 0 && Write->IsSuccess() && Read->IsSuccess() &&
-			Read->Rows.Num() == 1 && Read->Rows[0].Num() == 2 &&
-			Read->Rows[0][0].TextValue == TEXT("Example") && Read->Rows[0][1].IntegerValue == 1);
+		TestTrue(TEXT("The empty profile has a catalog"), Session->HasCatalog());
 		if (!SQL->CloseProfile(Id, Error)) return false;
 	}
 	const FString Invalid = FString::Printf(TEXT(R"({"id":"%s","generation":"../outside"})"), *Id);

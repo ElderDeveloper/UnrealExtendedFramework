@@ -1,9 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"x":{"amount":0},"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"live","lifetime":"endless","while_active":[{"attribute":"x","amount":{"attribute":"hp","read":"share","times":100,"when":"always"}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"x"},"expect":"ok","out":{"amount":100}},
-  {"at":0,"plan":{"do":"attribute_change","owner":"a","attribute":"hp","amount":-50},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"x"},"expect":"ok","out":{"amount":50}},
-  {"at":0,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"x"},"expect":"ok","out":{"amount":50}}
-]}

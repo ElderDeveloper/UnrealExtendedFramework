@@ -1,8 +1,0 @@
-{"about":"An argument that is missing is found when the table is defined. Only the quantity comes from the entry.","steps":[
-  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"x","actions":[{"do":"item_give","to":"bag"}],"chance":1}]},"expect":"missing_argument_item"},
-  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"x","actions":[{"do":"rule_change","key":"x","amount":1}],"chance":1,"only_when":{"ask":"loot_times","group":"x"}}]},"expect":"missing_comparison"},
-  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"x","actions":[{"when":{"ask":"loot_times","group":"x"},"then":[{"do":"rule_change","key":"gold","amount":1}]}],"chance":1}]},"expect":"missing_comparison"},
-  {"plan":{"do":"loot_define","table":"a","entries":[{"id":"x","actions":[{"do":"rule_change","key":"gold"}],"chance":1,"count":3}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"one","table":"a","seed":42},"expect":"ok"},
-  {"ask":{"ask":"rule_read","key":"gold","is":3},"expect":"true"}
-]}

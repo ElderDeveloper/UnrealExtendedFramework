@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"director_start","source":"square","region":{"enter":10,"leave":15,"forget":20000},"actions":{"any":[{"do":"rule_change","key":"hello","amount":1}]}},"expect":"ok"},
-  {"plan":{"do":"director_observe","source":"square","participant":"ada","distance":1},"expect":"ok","out":{"value":true,"changed":true}},
-  {"at":15000,"plan":{"do":"director_observe","source":"square","participant":"ada","distance":12},"expect":"ok","out":{"value":true,"changed":false}},
-  {"at":30000,"plan":{"do":"director_observe","source":"square","participant":"ada","distance":12},"expect":"ok","out":{"value":true,"changed":false}},
-  {"at":50000,"plan":{"do":"director_observe","source":"square","participant":"ada","distance":12},"expect":"ok","out":{"value":false,"changed":false}},
-  {"at":50001,"plan":{"do":"director_observe","source":"square","participant":"ada","distance":9},"expect":"ok","out":{"value":true,"changed":true,"fires":2}},
-  {"plan":{"do":"director_start","source":"odd","region":{"enter":1,"leave":2,"forget":5}},"expect":"invalid_region"}
-]}

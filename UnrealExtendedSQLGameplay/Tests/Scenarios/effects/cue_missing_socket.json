@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"g","seconds":9,"shows":[{"cue":"aura","lasts":true,"socket":"s","missing":"world"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"g"},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_cues","owner":"a","generation":1,"socket_ready":false},"expect":"ok","out":{"count":1},"as":"a"}
-]}

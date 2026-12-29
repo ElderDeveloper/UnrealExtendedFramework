@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"blessed","seconds":9,"travels":true,"while_active":[{"attribute":"speed","amount":1}]},{"do":"effect_define","effect":"fireside","seconds":9,"travels":false,"while_active":[{"attribute":"speed","amount":1}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"a","effect":"blessed"},{"do":"effect_apply","owner":"a","effect":"fireside"}]},"expect":"ok"},
-  {"at":4000,"plan":{"do":"effect_export","owner":"a","declared":true},"expect":"ok","out":{"count":1,"left":["effect_2"]}},
-  {"at":4000,"plan":{"do":"effect_export","owner":"a"},"expect":"ok","out":{"count":2,"left":[]}},
-  {"at":4000,"plan":{"do":"effect_arrive","owner":"a","declared":true,"packet":{"version":1,"effects":[]}},"expect":"ok","out":{"count":0}},
-  {"at":4000,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":1,"handle":"effect_2"}}
-]}

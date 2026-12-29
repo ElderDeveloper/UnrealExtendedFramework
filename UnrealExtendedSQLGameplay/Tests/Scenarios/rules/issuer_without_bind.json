@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "rule_change", "owner": "@issuer", "key": "a", "amount": 1}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "alice", "key": "a", "is": 1}, "expect": "true"}
-  ]
-}

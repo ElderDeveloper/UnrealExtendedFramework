@@ -1,9 +1,0 @@
-{"content": "Saltmere/Saltmere.db", "steps":[
- {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}]},
- {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "charm"}, "out": {"amount": 3}},
- {"content": ["DELETE FROM attribute_modifier", "DELETE FROM attribute_value", "DELETE FROM attribute_owner", "DELETE FROM item_stack", "DELETE FROM item_container", "DELETE FROM progression_owned", "DELETE FROM rule_fact", "UPDATE attribute_set SET amounts = '{\"max_health\":100,\"health\":60,\"max_energy\":100,\"strength\":9,\"armor\":2,\"speed\":5,\"heat\":0,\"focus\":12,\"fortune\":0,\"harvest\":1,\"license\":1}' WHERE attribute_set_id = 'scout'"], "out": {"content": {"changed": 1}}},
- {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "charm"}, "expect": "unheld"},
- {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 9}},
- {"content": ["UPDATE attribute_set SET amounts = '{\"max_health\":100,\"health\":60,\"max_energy\":100,\"strength\":9,\"armor\":2,\"speed\":5,\"heat\":0,\"focus\":12,\"fortune\":0,\"harvest\":1,\"license\":1,\"charm\":5}' WHERE attribute_set_id = 'scout'"], "out": {"content": {"changed": 1}}},
- {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "charm"}, "out": {"amount": 5}}
-]}

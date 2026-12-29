@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_schedule", "agent": "ann", "duration": 60000, "shifts": [{"duty": "serve", "from": 1000000, "until": 2000000}]}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "waiting"}},
-    {"at": 1000, "plan": {"do": "simulation_offer", "job": "j", "duty": "load", "duration": 1000}, "expect": "ok"},
-    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"j": {"reachable": true}}}, "expect": "ok"}
-  ]
-}

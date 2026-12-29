@@ -29,10 +29,4 @@ namespace ESQL::FileLayer
 
 	// Apply overrides only to our connections, including those opened in memory.
 	EXTENDEDSQL_API bool Configure(sqlite3* Db);
-
-#if ESQL_PROBE
-	// For isolated test processes only. Negative disables, zero counts, positive stops at N.
-	EXTENDEDSQL_API void SetStopAfter(int32 FileOperation);
-	EXTENDEDSQL_API int32 GetOperationCount();
-#endif
 }

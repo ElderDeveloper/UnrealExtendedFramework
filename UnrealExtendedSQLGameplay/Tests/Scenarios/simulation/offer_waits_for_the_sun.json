@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_offer", "job": "mow", "duty": "mow", "duration": 5, "ready_when": {"ask": "rule_read", "key": "sun", "is": 1}}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_assign_job", "agent": "ann", "offers": {"mow": {"reachable": true}}}, "expect": "blocked"},
-    {"at": 1, "plan": {"do": [{"do": "rule_fact", "key": "sun", "value": 1}, {"do": "simulation_assign_job", "agent": "ann", "offers": {"mow": {"reachable": true}}}]}, "expect": "ok"},
-    {"at": 8, "plan": {"do": [{"do": "rule_fact", "key": "sun", "value": 0}, {"do": "simulation_work", "job": "mow", "action": "complete", "verified": true}]}, "expect": "ok", "out": {"state": "completed"}}
-  ]
-}

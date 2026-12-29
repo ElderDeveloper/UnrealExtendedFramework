@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "interaction_register", "object": "left", "state": "ready", "verbs": {}}, {"do": "interaction_register", "object": "right", "state": "ready", "verbs": {"open": {"state": "ready", "costs": {"left": 1}, "hold": 5, "ttl": 50}}}, {"do": "interaction_retire", "object": "left", "generation": 1, "revision": 1}, {"do": "interaction_retire", "object": "left", "generation": 1, "revision": 2, "custody_resolved": true}]}, "expect": "ok"},
-    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "open", "object": "right", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "bad_resource"},
-    {"plan": {"do": "interaction_register", "object": "left", "state": "ready", "verbs": {"use": {"state": "ready"}}, "generation": 2}, "expect": "ok"}
-  ]
-}

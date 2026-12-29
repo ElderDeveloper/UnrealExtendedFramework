@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"director_start","source":"fair","interval":1000,"max_fires":1},"expect":"ok"},
-  {"at":1000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":1}},
-  {"at":2000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
-  {"at":3000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
-  {"at":4000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}},
-  {"at":5000,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":0}}
-]}

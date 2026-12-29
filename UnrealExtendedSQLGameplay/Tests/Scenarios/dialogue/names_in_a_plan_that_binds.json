@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"plan": {"bind": {"who": "bo"}, "do": [{"do": "rule_change", "key": "coins", "amount": 1, "owner": "@who"}, {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x", "words": {"n": {"key": "gold", "owner": "@leader"}}, "shows": {"face": "@payer"}}, "x": {"type": "end"}}, "members": [{"player": "bo", "membership": "b", "role": "payer"}]}]}, "expect": "ok"},
-    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"words": {"n": 0}, "shows": {"face": "bo"}}},
-    {"plan": {"do": "rule_read", "key": "coins", "owner": "bo"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

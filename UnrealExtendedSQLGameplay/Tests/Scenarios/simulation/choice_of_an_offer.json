@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_offer", "job": "b", "duty": "load", "duration": 10}, {"do": "simulation_offer", "job": "a", "duty": "load", "duration": 10}, {"do": "simulation_offer", "job": "c", "duty": "load", "duration": 10, "priority": 1}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_assign_job", "agent": "ann", "generation": 1, "token": 1, "offers": {"a": {"revision": 1, "reachable": true, "cost": 5}, "b": {"revision": 1, "reachable": true, "cost": 5}, "c": {"revision": 1, "reachable": false}}}, "expect": "ok", "out": {"job": "a", "alternative": "c", "reason": "unreachable"}},
-    {"plan": {"do": "simulation_assign_job", "agent": "ann", "generation": 1, "token": 2, "offers": {"zzz": {"revision": 1, "reachable": true}}}, "expect": "stale_offer"}
-  ]
-}

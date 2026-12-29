@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hi", "next": "x"}, "x": {"type": "end", "outcome": "met", "complete": true, "cap": 1, "per": "group"}}}, "expect": "ok"},
-    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 2, "offer": 1}, "expect": "ok", "out": {"outcome": "met"}},
-    {"plan": {"do": "rule_count", "event": "dialogue_completed"}, "expect": "ok", "out": {"count": 0}}
-  ]
-}

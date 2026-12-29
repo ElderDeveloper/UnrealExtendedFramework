@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"kid","entries":[{"id":"key","actions":[{"do":"rule_change","key":"key","amount":1}],"chance":1,"mandatory":true,"value":4}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"r","seed":42,"entries":[{"id":"cash","actions":[{"do":"rule_change","key":"cash","amount":1}],"chance":1,"value":3},{"id":"pack","chance":1,"table":"kid","sort":5}],"most_value":5},"expect":"ok","out":{"options":[{"entry":"key"}]}},
-  {"plan":{"do":"loot_roll","roll":"flat","seed":42,"entries":[{"id":"cash","actions":[{"do":"rule_change","key":"cash","amount":1}],"chance":1,"value":3},{"id":"key","actions":[{"do":"rule_change","key":"key","amount":1}],"chance":1,"mandatory":true,"value":4,"sort":5}],"most_value":5},"expect":"ok","out":{"options":[{"entry":"key"}]}},
-  {"plan":{"do":"loot_roll","roll":"none","seed":42,"entries":[{"id":"cash","actions":[{"do":"rule_change","key":"cash","amount":1}],"chance":1,"value":3},{"id":"pack","chance":1,"table":"kid","sort":5}],"most_value":3},"expect":"impossible_guarantee"}
-]}

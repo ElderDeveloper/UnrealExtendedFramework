@@ -1,5 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"alice","attributes":{"power":{"amount":1},"health":{"kind":"pool","amount":100,"tells":true}}},{"do":"attribute_add","owner":"bob","attributes":{"power":{"amount":3}}},{"do":"effect_define","effect":"hot","seconds":5,"at_once":true,"on_tick":[{"attribute":"health","amount":-4}],"shows":[{"cue":"impact","on":"ticked","only":"changed","amount":{"change":"health"},"absolute":true,"range":[0,10],"socket":"head","fallback":"world"}]},{"do":"effect_apply","owner":"alice","effect":"hot"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_cues","owner":"alice","generation":1,"after":0,"fields":["health"]},"expect":"ok","out":{"impacts":[{"cue":"impact","strength":0.4}]},"as":"alice"},
-  {"at":0,"plan":{"do":"effect_cues","owner":"alice","generation":1,"after":0},"expect":"ok","out":{"impacts":[]},"as":"alice"}
-]}

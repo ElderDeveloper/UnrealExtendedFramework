@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end", "outcome": "first", "next": "page", "args": {"n": 4}}, "page": {"type": "start", "next": "l", "inputs": {"n": "integer"}, "priority": 9}, "l": {"type": "line", "text": "second_page", "words": {"n": {"local": "n"}}, "next": "done"}, "done": {"type": "end", "outcome": "last"}}}, "expect": "ok", "out": {"phase": "waiting", "text": "second_page", "words": {"n": 4}}},
-    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 4, "offer": 1}, "expect": "ok", "out": {"outcome": "last"}}
-  ]
-}

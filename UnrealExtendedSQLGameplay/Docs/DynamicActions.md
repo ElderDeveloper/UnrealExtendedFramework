@@ -586,4 +586,4 @@ A world of an earlier release opens and goes on. Old rows are read where they ar
 
 ## Tests
 
-`UnrealExtendedSQLGameplay.DynamicActions` and `UnrealExtendedSQLGameplay.Played.dynamic_actions`. The second runs the files in [Tests/Scenarios/dynamic_actions](../Tests/Scenarios/dynamic_actions), which are also short examples of nearly everything on this page. [Compatibility checks](ActionCompatibility.md) describes the converter for an existing catalog and the network fixture.
+Run `UnrealExtendedSQLGameplay.DynamicActions` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

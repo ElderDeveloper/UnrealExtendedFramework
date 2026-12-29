@@ -1,131 +1,22 @@
 [
 	{
-		"only": "html",
-		"eval": "(() => { window.showSaveFilePicker = async o => { let bytes = new Uint8Array(); const file = {kind: 'file', name: o.suggestedName, getFile: async () => new File([bytes], file.name), queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async x => x === file, createWritable: async () => { const parts = []; return {write: async b => { parts.push(b); }, close: async () => { bytes = new Uint8Array(await new Blob(parts).arrayBuffer()); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = file.name; a.click(); }}; }}; return file; }; })()"
+		"list": true,
+		"shot": "narrow"
 	},
 	{
-		"click": "#open-items"
-	},
-	{
-		"wait": 100,
-		"list": true
-	},
-	{
-		"click": "#chooseRow",
-		"list": true
-	},
-	{
-		"click": "row:item:honey"
-	},
-	{
-		"click": "#showDetails",
-		"list": true
-	},
-	{
-		"type": "6",
-		"into": "#f-max_stack"
-	},
-	{
-		"click": "#inspEnd",
-		"list": true
-	},
-	{
-		"click": "#view-sheet",
-		"list": true
-	},
-	{
-		"click": "#view-card"
-	},
-	{
-		"key": "["
-	},
-	{
-		"wait": 100,
-		"list": true
-	},
-	{
-		"click": "#libEnd"
-	},
-	{
-		"key": "]"
-	},
-	{
-		"wait": 100,
-		"list": true
-	},
-	{
-		"key": "]"
-	},
-	{
-		"click": "#open-quests"
-	},
-	{
-		"click": "#chooseRow"
-	},
-	{
-		"click": "row:quest:tide_bells",
-		"list": true
-	},
-	{
-		"click": "#showDetails"
-	},
-	{
-		"type": "90",
-		"into": "#f-seconds"
-	},
-	{
-		"click": "#inspEnd"
-	},
-	{
-		"click": "#dock-run",
-		"list": true
-	},
-	{
-		"click": "#open-loot"
-	},
-	{
-		"click": "#rollOnce",
-		"list": true
-	},
-	{
-		"click": "#showDetails",
-		"list": true
-	},
-	{
-		"click": "#open-effects",
-		"list": true
-	},
-	{
-		"click": "#open-dialogue"
-	},
-	{
-		"wait": 100,
+		"click": "#open-items",
+		"wait": 300,
 		"list": true
 	},
 	{
 		"click": "#open-home"
 	},
 	{
+		"click": "#dbCard",
 		"wait": 300,
 		"list": true
 	},
 	{
-		"click": "#review"
-	},
-	{
-		"wait": 200,
-		"list": true,
-		"shot": "narrow-review"
-	},
-	{
 		"click": "#dialogClose"
-	},
-	{
-		"key": "Ctrl+Shift+S",
-		"wait": 600
-	},
-	{
-		"wait": 600,
-		"list": true
 	}
 ]

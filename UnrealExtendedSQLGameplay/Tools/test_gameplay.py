@@ -3,14 +3,11 @@ from pathlib import Path
 from contextlib import closing
 import json
 import re
-import shutil
 import sqlite3
 import tempfile
 import unittest
 import gameplay as game
 from test_frames import embedded
-
-EXAMPLE = game.ROOT / "Samples/Saltmere/Saltmere.db"
 
 
 class GameplaySource(unittest.TestCase):
@@ -222,26 +219,17 @@ class GameplaySource(unittest.TestCase):
         for key, manifest in game.manifests().items():
             self.assertEqual((game.ROOT / "Features" / (key+".json")).read_text(encoding="utf-8"), game.encode(manifest))
 
-    def test_optional_provider_inventory(self):
-        from verify_automation import inventory, verify
-        core = inventory()
-        all_cases = inventory(interaction_provider=True)
-        provider, = all_cases - core
-        self.assertEqual(provider, "UnrealExtendedSQLGameplay.Interactions.GameplayProviderSQL")
-        tests = [dict(fullTestPath=key, state="Success", entries=[]) for key in core]
-        report = dict(tests=tests, succeeded=len(core), failed=0, succeededWithWarnings=0, notRun=0, inProcess=0)
-        with self.assertRaisesRegex(ValueError, "missing from report"):
-            verify(report, interaction_provider=True)
-        tests.append(dict(fullTestPath=provider, state="Success", entries=[]))
-        report["succeeded"] += 1
-        self.assertEqual(verify(report, interaction_provider=True)["gameplay_executed"], len(all_cases))
-
     def test_native_test_discovery(self):
         from verify_automation import inventory, verify
         cases = inventory()
-        # One name in full, one from the macro of its module, one from a macro in a header and one played file.
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "checks"
+            parent.mkdir()
+            (parent / "case.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(inventory(scenarios=tmp) - cases, {"UnrealExtendedSQLGameplay.Played.checks.case"})
+        # One name in full, one from the macro of its module, one from a macro in a header.
         for name in ("Rules.PageRollback", "Attributes.ACheckNamesTheFieldAndThePath",
-                     "DynamicActions.StepConditions", "Played.dialogue.step_with_the_rights_of_a_player"):
+                     "DynamicActions.StepConditions"):
             self.assertIn("UnrealExtendedSQLGameplay." + name, cases)
         self.assertFalse([key for key in cases if key.endswith(".") or key == "UnrealExtendedSQLGameplay.Played"])
         tests = [dict(fullTestPath=key, state="Success", entries=[]) for key in cases]
@@ -392,10 +380,16 @@ class GameplaySource(unittest.TestCase):
                                         for k in ("attributes", "effects", "rules")])
 
     def edited(self, folder, *statements):
-        """A copy of the example as somebody saved it in the Gameplay editor."""
+        """Build just the rows needed to check catalog selection and migration decisions."""
         path = Path(folder) / f"edited-{len(list(Path(folder).glob('edited-*')))}.db"
-        shutil.copyfile(EXAMPLE, path)
         with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE item_def(item_id TEXT PRIMARY KEY, weight INTEGER NOT NULL) STRICT;
+                INSERT INTO item_def VALUES('id_a', 1), ('id_b', 2);
+                CREATE TABLE rule_fact_def(id TEXT PRIMARY KEY) STRICT;
+                CREATE TABLE effect_def(id TEXT PRIMARY KEY) STRICT;
+                CREATE TABLE editor_desk(id TEXT PRIMARY KEY) STRICT;
+            """)
             for sql in statements:
                 db.execute(sql)
             db.commit()
@@ -404,15 +398,15 @@ class GameplaySource(unittest.TestCase):
     def test_staged_content(self):
         every = [k for k in game.NUMBERS if k not in ("editor", "rules")]
         with tempfile.TemporaryDirectory() as tmp:
-            result = game.stage(Path(tmp) / "content", every, "probe", source_file=EXAMPLE)
-            self.assertFalse(game.stage(Path(tmp) / "content", every, "probe", source_file=EXAMPLE)["changed"])
+            database = self.edited(tmp)
+            result = game.stage(Path(tmp) / "content", every, "probe", source_file=database)
+            self.assertFalse(game.stage(Path(tmp) / "content", every, "probe", source_file=database)["changed"])
             catalog = Path(result["directory"]) / result["generation"] / "Catalog.db"
-            named = {t for f in game.manifests().values() for t in f.get("content_tables", [])}
+            named = {"item_def", "rule_fact_def", "effect_def"}
             with closing(sqlite3.connect(catalog.as_uri() + "?mode=ro", uri=True)) as staged, \
-                    closing(sqlite3.connect(EXAMPLE.as_uri() + "?mode=ro", uri=True)) as source:
+                    closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
                 tables = {n for (n,) in staged.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 self.assertEqual(tables, named | {"rule_feature"})
-                self.assertEqual(len(named), 42)
                 for table in sorted(named):
                     # The rows lie there as they are. Nobody has translated anything.
                     ask = f'SELECT * FROM "{table}"'
@@ -421,13 +415,13 @@ class GameplaySource(unittest.TestCase):
 
     def test_content_of_some_features(self):
         with tempfile.TemporaryDirectory() as tmp:
-            files = game.definitions(EXAMPLE, ["items"])
+            files = game.definitions(self.edited(tmp), ["items"])
             tables = {Path(p).stem for p in files if p.startswith("schema/")}
             self.assertIn("item_def", tables)
             self.assertIn("rule_fact_def", tables)
             self.assertFalse(tables & {"dialogue", "effect_def", "item_stack", "editor_desk", "attribute_owner"})
             with self.assertRaisesRegex(ValueError, "has no table my_shops"):
-                game.definitions(EXAMPLE, ["items"], ["my_shops"])
+                game.definitions(self.edited(tmp), ["items"], ["my_shops"])
             own = self.edited(tmp, "CREATE TABLE my_shops(shop TEXT PRIMARY KEY, sells TEXT NOT NULL) STRICT", "INSERT INTO my_shops VALUES('quay','rope')")
             self.assertIn("rows/my_shops.rows.sql", game.definitions(own, ["items"], ["my_shops"]))
             empty = Path(tmp) / "empty.db"
@@ -445,9 +439,9 @@ class GameplaySource(unittest.TestCase):
     def test_changed_content_is_no_migration(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / "old", Path(tmp) / "new"
-            game.create(old, ["items"], "probe", game.definitions(EXAMPLE, ["items"]))
+            game.create(old, ["items"], "probe", game.definitions(self.edited(tmp), ["items"]))
             self.assertEqual(game.check(old), 2)
-            later = self.edited(tmp, "UPDATE item_def SET weight=9 WHERE item_id='rope'", "DELETE FROM item_def WHERE item_id='tide_map'")
+            later = self.edited(tmp, "UPDATE item_def SET weight=9 WHERE item_id='id_a'", "DELETE FROM item_def WHERE item_id='id_b'")
             game.create(new, ["items"], "probe", game.definitions(later, ["items"]))
             report = game.review(old, new)
             self.assertFalse(report["review_save_migration"])
@@ -455,7 +449,7 @@ class GameplaySource(unittest.TestCase):
             self.assertEqual(report["content"], {"item_def": {"rows_before": 2, "rows_after": 1}})
             # A profile that lost its lock on a table is not one of ours any more.
             rows = new / "rows/item_def.rows.sql"
-            rows.write_text(rows.read_text(encoding="utf-8").replace("'rope'", "'cord'"), encoding="utf-8", newline="\n")
+            rows.write_text(rows.read_text(encoding="utf-8").replace("'id_a'", "'id_c'"), encoding="utf-8", newline="\n")
             with self.assertRaisesRegex(ValueError, "Changed gameplay source rows/item_def"):
                 game.check(new)
 

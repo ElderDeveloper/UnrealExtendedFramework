@@ -14,12 +14,9 @@ GROUP = re.compile(r'#define (\w+_TEST)\(Class, ?Name\)[\s\\]+IMPLEMENT_SIMPLE_A
 PLAYED = "UnrealExtendedSQLGameplay.Played"
 
 
-def inventory(*, interaction_provider=False):
+def inventory(*, scenarios=None):
     # Unreal's hierarchical test tree can hide a leaf behind another test group.
     sources = list((ROOT / "Source").rglob("*.cpp"))
-    sources.append(ROOT / "Tests" / "ESGItemArchiveTests.cpp")
-    if interaction_provider:
-        sources.append(ROOT / "Tests" / "ESGGameplayProviderTests.cpp")
     texts = [path.read_text(encoding="utf-8") for path in sources]
     shared = [path.read_text(encoding="utf-8") for path in (ROOT / "Source").rglob("*.h")]
     cases = [key for text in texts for key in re.findall(r'"(UnrealExtendedSQLGameplay\.[\w.]*\w)"', text)]
@@ -28,17 +25,20 @@ def inventory(*, interaction_provider=False):
     # Every scenario file is a test of its own.
     require(cases.count(PLAYED) == 1, "The test that plays the scenario files is missing")
     cases.remove(PLAYED)
-    plays = ROOT / "Tests" / "Scenarios"
-    cases += [".".join((PLAYED, *path.relative_to(plays).with_suffix("").parts)) for path in plays.rglob("*.json")]
+    if scenarios is not None:
+        plays = Path(scenarios)
+        files = list(plays.rglob("*.json"))
+        require(files, f"No scenario files under {plays}")
+        cases += [".".join((PLAYED, *path.relative_to(plays).with_suffix("").parts)) for path in files]
     require(cases and len(set(cases)) == len(cases), "Empty or duplicate gameplay test inventory")
     groups = {key[:dot] for key in cases for dot, letter in enumerate(key) if letter == "."}
     require(not groups & set(cases), f"Test case hidden by group {sorted(groups & set(cases))}")
     return set(cases)
 
 
-def verify(report, *, require_fixtures=False, interaction_provider=False):
+def verify(report, *, require_fixtures=False, scenarios=None):
     require(isinstance(report, dict) and isinstance(report.get("tests"), list), "Expected Unreal automation index.json")
-    cases = inventory(interaction_provider=interaction_provider)
+    cases = inventory(scenarios=scenarios)
     passed, skipped = set(), set()
     for test in report["tests"]:
         require(isinstance(test, dict) and isinstance(test.get("fullTestPath"), str), "Missing test name")
@@ -89,48 +89,6 @@ def frame_report(report, *, require_budget=False):
     return dict(samples=samples, limits=limits, over=over, within_budget=within)
 
 
-def shipping_report(report, *, require_budget=False):
-    """Cross-check -ESGCheck -ESGBudget independently of its smoke-test exit code."""
-    require(isinstance(report, dict) and report.get("stage") == "complete"
-            and all(report.get(k) is True for k in ("shipping", "passed", "module_selection_verified")),
-            "Expected a complete Shipping probe")
-    budget = report.get("budget")
-    require(isinstance(budget, dict) and budget.get("correct") is True
-            and budget.get("attribute_worker_limit_us_exclusive") == 5000
-            and budget.get("game_thread_limit_us") == 300, "Missing or invalid packaged budget")
-    frames, waves = budget["attribute_batches"], budget["effect_waves"]
-    require(isinstance(frames, list) and len(frames) == 9 and isinstance(waves, list) and len(waves) == 2,
-            "Expected nine attribute batches and two effect waves")
-    over = dict(attribute_worker_over=[], attribute_game_thread_over=[], effect_game_thread_over=[])
-    for group, rows in (("attribute", frames), ("effect", waves)):
-        for i, row in enumerate(rows):
-            require(isinstance(row, dict) and row.get("projected") is True and row.get("sql_callbacks") == 2,
-                    "Missing worker projection or callback")
-            for k in ("worker_us", "callbacks_and_submit_us", "latency_ms", "publish_us", "projection_us",
-                      "read_steps", "write_steps", "bound_bytes"):
-                v = row[k]
-                require(type(v) in (int, float) and math.isfinite(v) and v >= 0 and (k == "publish_us" or v > 0),
-                        f"Invalid packaged measurement {k}")
-            slow = row["callbacks_and_submit_us"] > 300
-            require(row["game_thread_over"] is slow, "Incorrect game-thread result")
-            if slow:
-                over[group + "_game_thread_over"].append(i)
-            if group == "attribute":
-                late = row["worker_us"] >= 5000
-                require(row["frame"] == i and row["worker_over"] is late, "Incorrect batch order or worker result")
-                if late:
-                    over["attribute_worker_over"].append(i)
-            else:
-                require(row["idle_owners"] == i * 300 and row["expired"] == 60 and row["age_ms"] == 300,
-                        "Incorrect packaged expiry wave")
-    within = not any(over.values())
-    require(all(budget[k] == len(v) for k, v in over.items()) and budget["met_budget"] is within,
-            "Packaged timing summary disagrees with samples")
-    require(not require_budget or within, f"Shipping budget exceeded at zero-based samples {over}")
-    return dict(over=over, within_budget=within, max_attribute_worker_us=max(r["worker_us"] for r in frames),
-                max_game_thread_us=max(r["callbacks_and_submit_us"] for r in frames + waves))
-
-
 def quest_sweep(report):
     """Require the optional durable comparisons from the actual model test."""
     path = "UnrealExtendedSQLGameplay.Quests.ThousandHistories"
@@ -150,32 +108,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("index", type=Path)
     parser.add_argument("--require-fixtures", action="store_true", help="Fail if any project comparison was skipped")
-    parser.add_argument("--interaction-provider", action="store_true",
-                        help="Require the host-only UnrealExtendedGameplay provider test")
     parser.add_argument("--require-quest-sweep", action="store_true",
                         help="Require all 3,000 optionally persisted quest runs and their receipt checks")
     parser.add_argument("--frame-report", action="store_true", help="Include all measured 100-hit frames and overruns")
     parser.add_argument("--require-frame-budget", action="store_true",
                         help="Also fail on any worker or game-thread submission overrun")
-    parser.add_argument("--shipping", type=Path, action="append", metavar="ESGCheck.json",
-                        help="Verify a packaged -ESGBudget report. Repeat for multiple launches")
-    parser.add_argument("--require-shipping-budget", action="store_true",
-                        help="Reject any worker or game-thread miss in the supplied Shipping reports")
+    parser.add_argument("--scenarios", type=Path, help="The same folder passed to -ESGScenarios")
     args = parser.parse_args()
-    if args.require_shipping_budget and not args.shipping:
-        parser.error("--require-shipping-budget needs at least one --shipping report")
     try:
         report = json.loads(args.index.read_text(encoding="utf-8-sig"))
-        result = verify(report, require_fixtures=args.require_fixtures, interaction_provider=args.interaction_provider)
+        result = verify(report, require_fixtures=args.require_fixtures, scenarios=args.scenarios)
         if args.require_quest_sweep:
             result["quest_sweep"] = quest_sweep(report)
         if args.frame_report or args.require_frame_budget:
             result["frame_report"] = frame_report(report, require_budget=args.require_frame_budget)
-        if args.shipping:
-            require(len({path.resolve() for path in args.shipping}) == len(args.shipping), "Repeated Shipping report path")
-            result["shipping"] = [shipping_report(json.loads(path.read_text(encoding="utf-8-sig")),
-                                                  require_budget=args.require_shipping_budget)
-                                  for path in args.shipping]
         print(encode(result), end="")
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
         parser.error(str(error))

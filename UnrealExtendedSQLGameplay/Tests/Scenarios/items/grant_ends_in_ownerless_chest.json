@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "attribute_add", "attributes": {"strength": {"amount": 10}}, "owner": "alice"}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "charm", "gives": [{"effect": "power"}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "chest", "owner": "party"}, {"do": "item_give", "item": "charm", "to": "bag", "stack": "c"}]}, "expect": "ok"},
-  {"out": {"amount": 12}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "c", "from": "bag", "to": "chest"}, "expect": "ok"},
-  {"out": {"amount": 10}, "plan": {"do": "attribute_amount", "owner": "alice", "attribute": "strength"}, "expect": "ok"}
- ]
-}

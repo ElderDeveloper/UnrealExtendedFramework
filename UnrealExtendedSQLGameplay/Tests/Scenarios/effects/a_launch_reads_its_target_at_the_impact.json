@@ -1,7 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"power":{"amount":5}}},{"do":"attribute_add","owner":"wolf","attributes":{"hp":{"kind":"pool","amount":100},"armor":{"amount":1}}},{"do":"effect_define","effect":"arrow","on_tick":[{"attribute":"hp","amount":{"attribute":"armor","of":"target","when":"start","times":-1}}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_prepare","preparation":"shot","ttl":5000,"effect":"arrow","source":"ada","source_generation":1,"origin":"ada","owner":"wolf","generation":2},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_change","owner":"wolf","attribute":"armor","amount":9},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_impact","preparation":"shot"},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"wolf","attribute":"hp"},"expect":"ok","out":{"amount":90}}
-]}

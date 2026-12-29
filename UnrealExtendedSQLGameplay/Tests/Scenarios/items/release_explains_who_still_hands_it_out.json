@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "crown"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "loot_define", "table": "chest", "entries": [{"id": "crown", "chance": 1, "actions": [{"do": "item_give", "item": "crown", "to": "bag"}]}]}]}, "expect": "ok"},
-  {"out": {"problems": [{"reason": "item_in_use", "where": "loot/catalog/chest"}]}, "plan": {"do": "item_migrate", "revision": 0, "updates": [{"item": "crown", "remove": true}], "explain": true}, "expect": "ok"}
- ]
-}

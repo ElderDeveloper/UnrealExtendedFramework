@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"leech","seconds":10,"period":1,"on_tick":[{"attribute":"hp","amount":{"attribute":"hp","when":"tick","times":-0.1}}]},{"do":"effect_apply","owner":"a","effect":"leech"},{"do":"effect_apply","owner":"b","effect":"leech"}]},"expect":"ok"},
-  {"at":1500,"plan":{"do":"attribute_change","owner":"a","attribute":"hp","amount":-50},"expect":"ok"},
-  {"at":1500,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":50}},
-  {"at":1500,"plan":{"do":"effect_hit","owner":"b","attribute":"hp","amount":-50},"expect":"ok"},
-  {"at":1500,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":45}},
-  {"at":1500,"plan":{"do":"attribute_amount","owner":"b","attribute":"hp"},"expect":"ok","out":{"amount":40}}
-]}

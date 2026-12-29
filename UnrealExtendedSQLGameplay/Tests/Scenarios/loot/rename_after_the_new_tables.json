@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"vault","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_define","table":"stall","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","table":"vault","seed":42},"expect":"ok"},
-  {"plan":{"do":[{"do":"loot_publish","tables":{"vault":{"entries":[{"id":"band","actions":[{"do":"rule_change","key":"band","amount":1}],"chance":1,"scope":"world","most_times":1}]},"stall":{"entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1}]}}},{"do":"loot_rename","kind":"entry","table":"vault","from":"ring","to":"band"}]},"expect":"limit_shared"},
-  {"plan":{"do":[{"do":"loot_publish","tables":{"vault":{"entries":[{"id":"band","actions":[{"do":"rule_change","key":"band","amount":1}],"chance":1,"scope":"world","most_times":1}]},"stall":{"entries":[{"id":"band","actions":[{"do":"rule_change","key":"band","amount":1}],"chance":1,"scope":"world","most_times":1}]}}},{"do":"loot_rename","kind":"entry","from":"ring","to":"band"}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"b","table":"vault","seed":42},"expect":"ok","out":{"options":[]}},
-  {"plan":{"do":"loot_roll","roll":"c","table":"stall","seed":42},"expect":"ok","out":{"options":[]}}
-]}

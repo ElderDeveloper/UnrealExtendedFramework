@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ring"}, {"do": "item_container_define", "kind": "vault", "revision": 0, "slots": 9}, {"do": "item_container_add", "container": "v", "kind": "vault", "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}, {"do": "item_give", "item": "ring", "to": "v", "stack": "r"}]}, "expect": "ok"},
-  {"plan": {"do": "item_container_define", "kind": "vault", "revision": 1, "slots": 9, "binds": true}, "expect": "ok"},
-  {"out": {"bound": "alice"}, "plan": {"do": "item_inspect", "stack": "r"}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "r", "from": "v", "to": "bobs"}, "expect": "bound"}
- ]
-}

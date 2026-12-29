@@ -7,7 +7,6 @@
 #include "ESQLCheckpoints.h"
 #include "ESQLPersistence.h"
 #include "ESQLSubsystem.h"
-#include "GameFramework/SaveGame.h"
 #include "HAL/Event.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -180,8 +179,6 @@ bool FESQLStressScheduleTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Commands"), Game.Session->LoadContract(TEXT("UPDATE purse SET turn=turn WHERE id=2"),
 		TEXT(R"({"id":"refuse","version":1,"mode":"write","expect_rows":[1],"parameters":[]})")).IsSuccess())) return false;
 
-	// A SaveGame class of the acceptance host. Without it the schedule only makes SQL saves.
-	UClass* PairedClass = FindObject<UClass>(nullptr, TEXT("/Script/ESQLProbeEditor.ESQLSaveProbe"));
 	FString Where, Error;
 	bool bConfigured = false, bSaving = false, bWanted = false, bPaused = false, bAuto = false, bRefuses = false;
 	TSet<FName> Blockers;
@@ -247,26 +244,21 @@ bool FESQLStressScheduleTest::RunTest(const FString&)
 		case 9: case 10:
 		{
 			FESQLCheckpointOptions Next;
-			const bool bPaired = Random.RandRange(0, 3) == 0 && PairedClass;
-			const bool bRefuse = !bPaired && Random.RandRange(0, 3) == 0;
-			Next.Directory = Folder.Root / (bPaired ? TEXT("paired") : TEXT("auto"));
+			const bool bRefuse = Random.RandRange(0, 3) == 0;
+			Next.Directory = Folder.Root / TEXT("auto");
 			Next.IntervalSeconds = Random.RandRange(0, 1) ? 1e-6 : 0;
 			Next.Retain = Random.RandRange(2, 3);
 			if (bRefuse) Next.Transform.AddDefaulted_GetRef().Command = TEXT("refuse");
-			// Nothing but the schedule refers to the object.
-			if (bPaired) Next.PairedSaveGame = NewObject<USaveGame>(GetTransientPackage(), PairedClass);
 			const bool bExpected = !bSaving && !bWanted;
 			const bool bDone = Game.Saves->ConfigureSQLCheckpoints(Game.Profile.Id, Next, Error);
 			TestEqual(Where + TEXT(" Configure while idle. ") + Error, bDone, bExpected);
 			if (bDone)
 			{
 				Options = Next;
-				Options.PairedSaveGame = nullptr;
 				bConfigured = true;
 				bRefuses = bRefuse;
 				bAuto = Next.IntervalSeconds > 0;
 			}
-			if (bPaired && Random.RandRange(0, 1)) CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
 			break;
 		}
 		case 11:

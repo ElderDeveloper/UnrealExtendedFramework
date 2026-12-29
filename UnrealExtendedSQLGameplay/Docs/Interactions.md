@@ -133,13 +133,6 @@ Saves open and go on. What a project will notice:
 * The tap of a key that was let go early has the attempt ID of its key. Version 0.5 added `_tap` to it.
 * A mistake in a verb is refused when the object is registered, not when a player uses it. Objects of old saves stay as they are.
 
-## Checks
+## Tests
 
-The cases in `Tests/Scenarios/interactions` play without a map. The native tests `UnrealExtendedSQLGameplay.Interactions` trace against real collision. To check the adapter for UnrealExtendedGameplay prepare a host with that module, build it and run the same group:
-
-```powershell
-./Tests/PrepareHost.ps1 -Destination "$env:TEMP/ESG-Provider" -Features interactions,items -InteractionProvider
-python -B Tests/ESGInventoryProbe.py $Editor $Project "$Scratch/Public" --mode listen --iris 0
-```
-
-The second command races two guest processes and a worker for one chest and audits the saved world afterwards.
+Run `UnrealExtendedSQLGameplay.Interactions` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

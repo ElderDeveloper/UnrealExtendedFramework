@@ -49,13 +49,3 @@ private:
 		const TOptional<FESQLActorSnapshot>& Actors, FESQLGeneration& Out, const TAtomic<bool>& Cancelled,
 		const FESQLLimits& Limits) const;
 };
-
-#if ESQL_PROBE
-/** Isolated test host only. Select a one-based mutation boundary. Zero traces without failing. */
-struct EXTENDEDSQL_API FESQLStorageProbe
-{
-	static void Arm(int32 Index, bool bHardExit);
-	static TArray<FString> Disarm();
-	static bool Point(const TCHAR* Operation);
-};
-#endif

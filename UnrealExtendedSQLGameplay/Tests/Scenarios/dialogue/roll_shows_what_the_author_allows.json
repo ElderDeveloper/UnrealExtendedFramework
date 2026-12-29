@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "r"}, "r": {"type": "roll", "bonus": 3, "threshold": 12, "reveal": ["die", "total", "passed"], "yes": "y", "no": "y"}, "y": {"type": "line", "text": "result", "next": "z"}, "z": {"type": "line", "text": "on", "next": "x"}, "x": {"type": "end"}}, "seed": 3}, "expect": "ok", "out": {"roll": {"step": 2, "die": 9, "total": 12, "passed": true}}},
-    {"plan": {"do": "dialogue_continue", "session": "s", "membership": "a", "step": 3, "offer": 1}, "expect": "ok", "out": {"text": "on"}}
-  ]
-}

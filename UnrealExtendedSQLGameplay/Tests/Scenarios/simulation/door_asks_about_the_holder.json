@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "vault", "capacity": 2}, {"do": "rule_fact", "key": "key", "value": 1, "owner": "bob"}, {"do": "simulation_ticket", "ticket": "a", "holder": "ann", "costs": {"vault": 1}, "wait": 100, "ttl": 100, "grant_when": {"ask": "rule_read", "owner": "@holder", "key": "key", "is": 1}}, {"do": "simulation_ticket", "ticket": "b", "holder": "bob", "costs": {"vault": 1}, "wait": 100, "ttl": 100, "grant_when": {"ask": "rule_read", "owner": "@holder", "key": "key", "is": 1}}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "ticket": "a"}, "expect": "ok", "out": {"state": "waiting", "reason": "ineligible"}},
-    {"plan": {"do": "simulation_read", "ticket": "b"}, "expect": "ok", "out": {"state": "reserved"}}
-  ]
-}

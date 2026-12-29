@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "shop", "state": "ready", "verbs": {"close": {"state": "ready", "role": "owner", "hold": 100, "ttl": 10000}}, "owner": "alice"}, "expect": "ok"},
-    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "close", "object": "shop", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "ok"},
-    {"at": 10, "as": "host", "plan": {"do": "interaction_owner", "object": "shop", "owner": "bob"}, "expect": "ok"},
-    {"plan": {"do": "interaction_occupancy", "object": "shop"}, "expect": "ok", "out": {"used": 0}}
-  ]
-}

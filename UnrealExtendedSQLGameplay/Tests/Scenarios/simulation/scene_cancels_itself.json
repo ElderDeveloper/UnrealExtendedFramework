@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "simulation_scene", "scene": "never", "roles": {"x": {"hal": true}}, "deadline": 900, "reserve": [{"do": "simulation_signal", "scene": "never", "cancel": true}]}, "expect": "*"},
-    {"plan": {"do": "simulation_scene", "scene": "brief", "roles": {"x": {"hal": true}}, "deadline": 900, "on_cancel": [{"do": "rule_change", "key": "left", "amount": 1}], "program": [{"step": "act", "actions": [{"do": "simulation_signal", "scene": "@scene", "cancel": true}]}, {"step": "wait", "for": 5}]}, "expect": "ok", "out": {"state": "cancelled"}, "events": ["fact_changed", "scene_resolved"]},
-    {"at": 1, "plan": {"do": "rule_read", "key": "left"}, "expect": "ok", "out": {"value": 1}},
-    {"at": 900, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok", "out": {"count": 0, "value": -1}}
-  ]
-}

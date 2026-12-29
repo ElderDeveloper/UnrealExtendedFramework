@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_container_add", "container": "bag", "slots": 8, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "a", "count": 2, "slot": 0}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "b", "count": 2, "slot": 1, "quality": 1}, {"do": "item_change", "stack": "a", "revision": 1, "locked": true}]}, "expect": "ok"},
-  {"plan": {"do": "item_take", "from": "bag", "item": "ore", "count": 3}, "expect": "ok"}
- ]
-}

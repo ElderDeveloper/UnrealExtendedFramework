@@ -219,4 +219,4 @@ Conditions of authored content can ask `director_load`, `director_capacity`, `di
 
 ## Tests
 
-`UnrealExtendedSQLGameplay.Director` holds the native tests, `UnrealExtendedSQLGameplay.Played.director` plays the cases under `Tests/Scenarios/director`. They use facts supplied by the test. Measure real terrain, pools and frame times in your own project.
+Run `UnrealExtendedSQLGameplay.Director` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

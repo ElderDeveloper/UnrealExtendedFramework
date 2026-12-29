@@ -14,20 +14,11 @@ Enable `UnrealExtendedSQLGameplay` in a project's plugin list. Add `ExtendedSQLR
 +Features=loot
 ```
 
-On the host, use **Open Gameplay Sandbox** with profile `trial` for a disposable world. Use **Run Gameplay Plan** with profile `trial`, scope `forge`, issuer `ada`, request ID `first`, world milliseconds 0, expected revision −1 and the following plan. Check **Accepted** and **Output**.
+Open **Extended Framework → SQL Gameplay → Gameplay Database** to create a blank database or open your own SQLite file. Save your definitions outside the plugin directory. The [editor guide](Docs/Editor.md) covers authoring and the [content guide](Docs/Content.md) explains how definitions are applied when a world opens.
 
-```json
-{"do":[
-  {"do":"item_define","item":"ore","max_stack":20},
-  {"do":"item_container_add","container":"bag","owner":"ada","slots":1},
-  {"do":"item_give","item":"ore","count":5,"to":"bag"},
-  {"do":"item_count","from":"bag","item":"ore"}
-]}
-```
+For a disposable session, call **Open Gameplay Sandbox** on the host with a profile ID. Leave **Content** empty to begin without definitions or pass the path of your database. Use **Watch Gameplay Scope** to open a scope and settle due work. For a persistent session, stage and open a managed save as described below.
 
-To begin with a whole town instead, give **Open Gameplay Sandbox** the path of [Saltmere.db](Samples/Saltmere/README.md) in `Content` and watch the scope: its items, quests, dialogues and all other definitions are there. Such a database is made in the [Gameplay editor](Docs/Editor.md), and no plan has to install it ([guide](Docs/Content.md)).
-
-The count is 5. The same plan can be built from [typed nodes](Docs/TypedSteps.md) in Blueprint or C++ instead of text. Submit the same intent and key to recover its original answer. Use a fresh key for a different action. Set **Preview** on a fresh request to execute validation and write checks without keeping the result. **Ask Gameplay Rule** and **Watch Gameplay Rule** accept a condition such as `{"ask":"item_count","from":"bag","at_least":5}`. They report unknown separately and consume no receipt. For one viewer, [Watch Gameplay Rule For Viewer](Docs/Extensions.md#show-a-decision-to-one-viewer) limits observation to approved comparisons.
+Build a plan with [typed nodes](Docs/TypedSteps.md) or JSON. Call **Run Gameplay Plan** with the host's scope, authenticated issuer, request ID and world time. Check **Accepted** and **Output**. Retry the same intent with the same key to recover the original answer. Give each new action a fresh key. Use **Preview** for a dry run. **Ask Gameplay Rule** and **Watch Gameplay Rule** report unknown separately and consume no receipt. [Watch Gameplay Rule For Viewer](Docs/Extensions.md#show-a-decision-to-one-viewer) limits observations to approved comparisons.
 
 ## Persist a world
 
@@ -82,64 +73,18 @@ For a custom native host use `ESG::Schema()` for the initial world, track `rule_
 
 Four guides belong to every project: [content](Docs/Content.md) brings what you make in the [Gameplay editor](Docs/Editor.md) into a world and into every save, [host work](Docs/HostWork.md) opens a world, settles what becomes due and cleans up, [guest views](Docs/GuestViews.md) show each player what they may see and carry decisions back, and [scenario files](Docs/Testing.md) test rules and content without C++.
 
-Additional guides cover [event triggers](Docs/Triggers.md), [typed traits](Docs/Traits.md), [project extensions](Docs/Extensions.md), [scheduling](Docs/Scheduling.md), [live state](Docs/Live.md), [character transfers](Docs/Transfer.md) and the [Expedition integration test](Docs/Expedition.md).
+Additional guides cover [event triggers](Docs/Triggers.md), [typed traits](Docs/Traits.md), [project extensions](Docs/Extensions.md), [scheduling](Docs/Scheduling.md), [live state](Docs/Live.md) and [character transfers](Docs/Transfer.md).
 
 ## Acceptance
 
-Use a new disposable directory for the [UE 5.6 probe](../UnrealExtendedSQL/Tests/Host/README.md). Substitute this plugin's `Tests/PrepareHost.ps1` for the host preparation command. Run `Automation RunTests UnrealExtendedSQLGameplay+UnrealExtendedSQL.Stress.Gameplay` with `-NullRHI`. The broader `UnrealExtendedSQL` filter covers the base regression suite including the parent audience policy. Run `python -B Tools/test_gameplay.py` to check feature metadata, dependency closure, source tampering and generated SQL. Regenerate the shipped operation indexes with `python -B Tools/gameplay.py manifests Features` when providers change. The indexes list explicit registrations with their declared arguments and answers, views and declared events. Projects can emit additional events. Run `python -B Tools/typednodes.py write` after a declaration changed.
+Run `python -B -m unittest discover -s Tools` in the plugin directory. When native provider declarations change, regenerate the feature indexes with `python -B Tools/gameplay.py manifests Features` and the typed steps with `python -B Tools/typednodes.py write`.
 
-When running the complete suite, pass an unused report directory to Unreal with `-ReportExportPath=<path>`. If another editor runs on the machine, add `-UDPMESSAGING_TRANSPORT_ENABLE=0`, or the messages between them can leave a warning that the verifier rejects. Run `python -B Tools/verify_automation.py <path>/index.json` after exit. The verifier compares discovered tests with the shipped source, flags missing or hidden cases and checks every status. The private project fixtures and the regenerated historical witness are optional for local runs. To exercise the real interaction provider, pass `-InteractionProvider` to the preparation script and `--interaction-provider` to the verifier. See the [provider guide](Docs/Interactions.md) for the host dependencies. For a comparison run, pass `--require-fixtures` to the verifier to reject any missing input. Keep project data out of this plugin.
+For a full native run, enable all runtime features in an editor project. Use `Automation RunTests UnrealExtendedSQLGameplay` with `-ESGVerifyImages` and a fresh `-ReportExportPath=<folder>`. Check the exported index with `python -B Tools/verify_automation.py <folder>/index.json`. Add `-ESGQuestSweep` and `--require-quest-sweep` for the persistent quest checks. Use `--frame-report` for attribute timings.
 
-Use `-ESGQuestSweep` on the Unreal command line and `--require-quest-sweep` on the verifier to require the additional SQL run for the 1,000 generated quest histories. This runs 3,000 quest instances with 64 session reopens, 1,000 rolled-back previews and 2,000 receipt replays. For a separate process interruption test, use [the two-process quest driver](Docs/Quests.md#process-interruption) on a newly prepared test host.
-
-Add `--frame-report` to print all nine 100-hit samples with the read, preparation, write, publication and callback timings. Add `--require-frame-budget` for a separate performance gate. It fails if any sample exceeds 5 ms on the worker or 0.3 ms for submission and game-thread callbacks. This gate uses the timings captured by the test in the supplied report. It does not rerun the benchmark.
-
-The probe enables all runtime features by default. Pass `-Features rules`, `-Features items,loot` or `-Features effects` to the preparation script and rebuild the editor target for smaller selections. Use a fresh user directory per run. For authored rules, [check plan rows and guest approvals](Docs/Extensions.md#check-viewer-coverage-before-publication) before staging. The [controller test](Tests/Network.md) uses two editor processes and checks the live replication driver on both.
-
-For the transaction smoke test use the host guide's variables and build steps. Launch with `-ESGCheck` in editor game mode or after packaging. It verifies the selected providers, a failed second debit, a successful purchase, reopening the database and returning the receipt on a retry. With Items disabled, the compass is a Rules counter. With all features it also opens a world on the staged [example of the editor](Samples/Saltmere/README.md), gives a player an item of it, and opens the save again.
-
-```powershell
-& $Editor $Project -game -ESGCheck -unattended -nop4 -nosound -nullrhi "-UserDir=$Work/GameplayRun"
-if ($LASTEXITCODE) { throw "Gameplay smoke test failed" }
-$Run = Start-Process -FilePath $Game -ArgumentList "-ESGCheck -nullrhi -unattended -nosound -UserDir=`"$Work/GameplayShipping`"" -WindowStyle Hidden -PassThru -Wait
-$Report = Get-Content -LiteralPath "$Work/GameplayShipping/Saved/ESGCheck.json" -Raw | ConvertFrom-Json
-if ($Run.ExitCode -ne 0 -or !$Report.shipping -or !$Report.passed) { throw "Shipping gameplay smoke test failed" }
-```
-
-To test a version mismatch in a **disposable all-feature host**, keep the compiled modules and INI unchanged. Stage a Rules-only catalog with `python -B Tools/gameplay.py stage "$Work/Host/Content" rules --id survey`. Run the editor game smoke test in a new user directory. It must fail at `open` with a feature mismatch, before any plan executes. Run the preparation script again with the original selection and rebuild to restore the matching project.
-
-Run `python -B -m unittest discover -s Tools` for the gameplay source and SQL authoring tests. The optional project comparisons take `-ESGProgressionFixture=<file>`, `-ESGAttributeDefs=<file>`, `-ESGEffectDefs=<file>`, `-ESGNarrativeFixture=<file>`, `-ESGActionFixture=<file>`, `-ESGLootFixture=<file>`, `-ESGQuestRouteFixture=<file>`, `-ESGWorldFixture=<file>`, `-ESGInventoryFixture=<file>` and `-ESGWorkshopFixture=<file>` on the Unreal test command. Add `-ESGWorldTrace=<output>` to compare the recorded balances with [verify_world.py](Tools/verify_world.py). Keep all private inputs and outputs outside the project. The [historical witness](Docs/Items.md) uses `-ESGItemArchive=<file>` in the prepared editor host. It is independent of the ten private inputs. The [automation verifier](Tools/verify_automation.py) reports missing external inputs separately. A local run without these fixtures still runs the independent synthetic models. The [editor tests](Tests/Editor/README.md) check the window and compare it with its HTML page.
-
-Start with the [Blueprint example](Docs/BlueprintWorkflow.md) to install a question and a command without adding native providers. See the [intent and receipt guide](Docs/Rules.md) before updating a controller. The binding and request payloads include world identity and epoch, so rebuild both endpoints together. The gameplay save schema stays at release 4.
-
-Use the [network cases](Tests/Network.md) for a live guest, including the [two-seat survey](Docs/Expedition.md) in a packaged Development game. For a packaged frame report append `-ESGBudget` to `-ESGCheck` in a full-feature build. Require both `budget.correct` and `budget.met_budget` for a timing pass. A successful smoke test by itself verifies functionality only.
-
-Pass the full automation index and each packaged report to the same verifier. For example, run `python -B Tools/verify_automation.py index.json --require-fixtures --require-quest-sweep --shipping run1/Saved/ESGCheck.json --shipping run2/Saved/ESGCheck.json --require-shipping-budget`. Omit the final flag to inspect timing misses while still checking completeness, correctness, expiry counts and the reported totals.
-
-The [recorded local results](Tests/Results.json) list the latest runs with their coverage and limits. Those of the release before are [kept beside them](Tests/Results-0.6.0.json), with the comparisons against private project inputs, the older worlds and the module selections. The [five paired journeys](Docs/Journeys.md) cover ten public and private variants. Use `-ESGJourneyTrace=<absolute prefix>` for a fresh run, then compare the control and interrupted records with [JourneyEvidence.json](Tests/JourneyEvidence.json).
+Keep project [scenarios](Docs/Testing.md) in a separate folder. Pass the same folder to Unreal with `-ESGScenarios=<folder>` and to the verifier with `--scenarios <folder>`. To check an authored database on its own, run [Content.File](Docs/Content.md#try-and-test).
 
 ## Boundaries
 
-The normal evaluator runs on the game thread over the rows of a scope, which stay in memory after the first plan. A plan copies only the rows that it changes. Checking and attaching a scope that is read from the file happens on the SQL worker. Eligible batches of independent whole-pool hits and selected effect advances can run on the SQL worker with detached data. Host lookups, project providers and Blueprint calls stay on the game thread. See the [attribute frame limits](Docs/Attributes.md#verification-and-limits) and [effect checks](Docs/Effects.md). A checked SQL transaction compares its revision and atomically stores changed facts, events, entity records, module headers, clock and receipt. Every writer for those records must use this API. Scopes are transaction boundaries. Avoid putting an unbounded world in one scope. Raw records, plans, events, rejection details and provider metadata are private. Only expose project-approved projections. The plugin has no dependency on Tales of Trade. Definitions come from the tables that the [editor window](Docs/Editor.md) edits, from plans of the game, or from both ([guide](Docs/Content.md)). The world tables of the same file belong to the test world of the editor, and the runtime does not read them.
+The normal evaluator runs on the game thread over the rows of a scope, which stay in memory after the first plan. A plan copies only the rows that it changes. Checking and attaching a scope that is read from the file happens on the SQL worker. Eligible batches of independent whole-pool hits and selected effect advances can run on the SQL worker with detached data. Host lookups, project providers and Blueprint calls stay on the game thread. See the [attribute frame limits](Docs/Attributes.md#verification-and-limits) and [effect checks](Docs/Effects.md). A checked SQL transaction compares its revision and atomically stores changed facts, events, entity records, module headers, clock and receipt. Every writer for those records must use this API. Scopes are transaction boundaries. Avoid putting an unbounded world in one scope. Raw records, plans, events, rejection details and provider metadata are private. Only expose project-approved projections. Definitions come from the tables that the [editor window](Docs/Editor.md) edits, from plans of the game, or from both ([guide](Docs/Content.md)). The world tables of the same file belong to the test world of the editor, and the runtime does not read them.
 
 The production plan's normalized table layouts, independent machine and network qualification, catalog-specific migrations, scale and performance targets, and editor workflows require additional work. Do not treat the native tests as a release qualification.
-
-## Test two independent installations
-
-Use [QualifyConsumers.ps1](Tests/QualifyConsumers.ps1) after building a standard Win64 Development Editor host. Supply its marked root and a fresh output directory. Both projects start with Rules. The content-only project uses the three plugins’ built binaries and enables Items and Loot. The C++ project uses source copies and enables Effects, which loads Attributes. Each run checks the Blueprint feature query against actual registrations. The expanded selections also run two provider tests each. These installations verify module selection without authoring any screen or Blueprint graph.
-
-```powershell
-& ./Tests/QualifyConsumers.ps1 -Engine $Engine -PreparedHost $HostPath -Results "$Results/Consumers"
-```
-
-## Repeat the module selection tests
-
-Use `Tests/QualifyProfiles.ps1` to build and launch eight selections using a disposable Unreal host. Provide the UE `Engine` folder, a fresh destination or an earlier marked probe, and a new results directory. The final preparation restores the full selection.
-
-```powershell
-& ./Tests/QualifyProfiles.ps1 -Engine $Engine -Destination "$Work/Probe" -Results "$Work/Profiles"
-```
-
-The full selection also runs the [Expedition survey](Docs/Expedition.md) with all thirteen modules. Each run checks the loaded modules against the expected dependency closure before and after play, a blocked purchase, replay after reopening, rejection of an older slot and a Blueprint upgrade to a new slot. The profiles cover Rules, trade, Effects, narrative, production, action, roguelike and full. These launches share the disposable native probe project. They measure module loading and persistence. Testing a specific game's gameplay or Blueprint integration requires that game's own inputs.
-
-For typed checks of authored calls, run `Tools/gameplay.py audit` as shown in the [extension guide](Docs/Extensions.md). The operation index in each feature manifest identifies the supported question subset as well as all registered actions.

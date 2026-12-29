@@ -4,7 +4,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGQuestPolicies.h"
 #include "Misc/CommandLine.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGQuestScaleTest, "UnrealExtendedSQLGameplay.Quests.FiveHundredRuns",
@@ -103,8 +102,7 @@ namespace ESG::Tests::QuestSweep
 
 	// Each lane owns a different scope. Callbacks capture result storage by value,
 	// never a stack frame that could be destroyed during a timeout or session close.
-	enum class EPass : uint8 { Standard, BeforeCut, AfterCut };
-	static bool Sweep(FSQLFixture& DB, TArray<FTrace>& Cases, EPass Pass = EPass::Standard)
+	static bool Sweep(FSQLFixture& DB, TArray<FTrace>& Cases)
 	{
 		const TCHAR* Last = TEXT(R"({"do":[
 			{"do":"quest_advance","run":"job_1","limit":1},
@@ -120,8 +118,7 @@ namespace ESG::Tests::QuestSweep
 		{
 			const bool bPayout = Phase == EPhase::Collect || Phase == EPhase::RetryCollect;
 			const bool bRetry = Phase == EPhase::RetrySettle || Phase == EPhase::RetryCollect;
-			if ((Pass == EPass::BeforeCut && bRetry) || (Pass == EPass::AfterCut && !bRetry)) continue;
-			if (Pass == EPass::Standard && (Phase == EPhase::Settle || Phase == EPhase::RetrySettle) && !DB.Reopen()) return false;
+			if ((Phase == EPhase::Settle || Phase == EPhase::RetrySettle) && !DB.Reopen()) return false;
 			TArray<TSharedRef<FESGResult>> Replies;
 			for (const auto& Trial : Cases)
 			{
@@ -244,38 +241,9 @@ bool FESGQuestModelTest::RunTest(const FString&)
 	using namespace ESG;
 	TUniquePtr<Tests::FSQLFixture> Database;
 	TArray<Tests::QuestSweep::FTrace> Lanes;
-	// The optional process test runs only in a disposable host prepared by ESGQuestCut.py.
-	// A new process computes fresh reference replies before retrying the interrupted file.
-	FString Cut;
-	FParse::Value(FCommandLine::Get(), TEXT("ESGQuestCut="), Cut);
-	const bool bWriter = Cut == TEXT("write");
-	const bool bReader = Cut == TEXT("read");
-	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ESGQuestCut"));
-	TUniquePtr<Tests::FSQLFixture> Recovered;
-	if (!Cut.IsEmpty())
-	{
-		FString Marker;
-		if (!TestTrue(TEXT("Isolated quest crash host"), (bWriter || bReader) &&
-			FFileHelper::LoadFileToString(Marker, *(Root / TEXT("arm"))) && Marker == Cut &&
-			IFileManager::Get().FileExists(*(Root / TEXT("world.db"))) == bReader)) return false;
-		if (bReader)
-		{
-			Recovered = MakeUnique<Tests::FSQLFixture>(*this);
-			Recovered->bKeepFiles = true;
-			Recovered->Profile.Path = Root / TEXT("world.db");
-			Recovered->Profile.InitialSchema.Reset();
-			Recovered->Profile.OpenMode = EESQLOpenMode::OpenExisting;
-			if (!Recovered->Open()) return false;
-		}
-	}
-	if (!Cut.IsEmpty() || FParse::Param(FCommandLine::Get(), TEXT("ESGQuestSweep")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("ESGQuestSweep")))
 	{
 		Database = MakeUnique<Tests::FSQLFixture>(*this);
-		if (bWriter)
-		{
-			Database->bKeepFiles = true;
-			Database->Profile.Path = Root / TEXT("world.db");
-		}
 		if (!Database->Open()) return false;
 	}
 	FRandomStream Random(201188);
@@ -328,9 +296,7 @@ bool FESGQuestModelTest::RunTest(const FString&)
 			Lanes.Emplace(Trial, Recipient, FMath::Min(7, Counts[0] + Counts[1]), End, History, *Start);
 			if (Lanes.Num() == 32 || Trial == 999)
 			{
-				using Tests::QuestSweep::EPass;
-				if (!Tests::QuestSweep::Sweep(*Database, Lanes, bWriter ? EPass::BeforeCut : EPass::Standard)) return false;
-				if (Recovered && !Tests::QuestSweep::Sweep(*Recovered, Lanes, EPass::AfterCut)) return false;
+				if (!Tests::QuestSweep::Sweep(*Database, Lanes)) return false;
 				Lanes.Reset();
 			}
 		}
@@ -391,17 +357,6 @@ bool FESGQuestModelTest::RunTest(const FString&)
 			if (!TestEqual(TEXT("One badge after restore"), Int(Balances, TEXT("badges")), int64(1))) return false;
 		}
 	}
-	if (bWriter)
-	{
-		if (HasAnyErrors() || !FFileHelper::SaveStringToFile(TEXT("ready"), *(Root / TEXT("ready")),
-			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
-		// The driver stops its own child here. Never exit or hang an interactive editor.
-		for (int32 Wait = 0; Wait < 100 && FParse::Param(FCommandLine::Get(), TEXT("unattended")); ++Wait)
-			FPlatformProcess::SleepNoStats(0.05f);
-		AddError(TEXT("Missing process interruption"));
-		return false;
-	}
-	if (Recovered) AddInfo(TEXT("ESGQuestCut recovered=1000 runs=3000 matching_receipts=2000"));
 	if (Database)
 		AddInfo(TEXT("ESGQuestSweep histories=1000 runs=3000 session_reopens=64 preview_rollbacks=1000 receipt_replays=2000"));
 	return true;

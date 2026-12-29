@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 10}, {"do": "item_container_add", "container": "p", "owner": "alice"}, {"do": "item_container_add", "container": "q", "slots": 3, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "p", "stack": "a", "count": 4, "cost": 4, "slot": 0}, {"do": "item_give", "item": "ore", "to": "p", "stack": "b", "count": 4, "cost": 40, "slot": 1, "separate": true}, {"do": "item_give", "item": "ore", "to": "q", "stack": "c", "count": 5, "cost": 0}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "ordered": true, "moves": [{"stack": "a", "from": "p", "to": "q"}, {"stack": "b", "from": "p", "to": "q"}]}, "expect": "ok"},
-  {"out": {"count": 10, "cost": 14}, "plan": {"do": "item_inspect", "stack": "c"}, "expect": "ok"},
-  {"plan": {"do": "item_inspect", "stack": "a"}, "expect": "missing"},
-  {"out": {"count": 3, "cost": 30, "container": "q", "slot": 1}, "plan": {"do": "item_inspect", "stack": "b"}, "expect": "ok"}
- ]
-}

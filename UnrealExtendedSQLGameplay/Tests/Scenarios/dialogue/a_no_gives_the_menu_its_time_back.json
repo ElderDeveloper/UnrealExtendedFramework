@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["buy", "go"]}, "buy": {"type": "option", "button": "buy", "next": "x", "price": {"payer": "@leader", "key": "gold", "amount": 5, "timeout": 5000}}, "go": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}}}, "expect": "ok"},
-    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "buy"}, "expect": "ok", "out": {"phase": "confirming", "ends_at": 6000}, "at": 1000},
-    {"plan": {"do": "dialogue_confirm", "session": "s", "membership": "a", "step": 2, "offer": 2, "accept": false}, "expect": "ok", "out": {"phase": "waiting", "ends_at": 0}, "at": 2000},
-    {"as": "alarm", "plan": {"do": "dialogue_advance"}, "expect": "ok", "out": {"count": 0}, "at": 7000},
-    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"phase": "waiting"}}
-  ]
-}

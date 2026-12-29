@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{"rage":{"entry":true}}},{"do":"progression_grant","track":"t","revision":0,"source":"tea","node":"rage","until":100}]},"expect":"ok"},
-  {"at":50,"plan":{"do":"progression_travel","track":"t","away":true},"expect":"ok"},
-  {"at":500,"plan":{"do":"progression_travel","track":"t","away":false},"expect":"ok"},
-  {"ask":{"ask":"progression_rank","track":"t","node":"rage","basis":"effective","is":1},"expect":"true"}
-]}

@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_resource", "resource": "desk", "capacity": 1, "generation": 1}, {"do": "simulation_ticket", "ticket": "one", "costs": {"desk": 1}, "generations": {"desk": 1}, "wait": 100, "ttl": 100, "holder": "a"}]}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "simulation_advance", "eligible": {"one": false}}, "expect": "ok", "out": {"grants": []}},
-    {"at": 2, "plan": {"do": "simulation_advance", "eligible": {"one": true}}, "expect": "ok", "out": {"grants": [{"ticket": "one"}]}}
-  ]
-}

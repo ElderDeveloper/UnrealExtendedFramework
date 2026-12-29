@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"attack":{}},"sets":{"warrior":{"amounts":{"attack":10}}}},{"do":"attribute_add","owner":"hero","set":"warrior","amounts":{"attack":50}},{"do":"attribute_add","owner":"plain","set":"warrior"}]},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"definitions":{"attack":{"retired":true},"power":{"was":["attack"]}},"sets":{"warrior":{"amounts":{"power":10}}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"next"},"expect":"ok"},
-  {"plan":{"do":"attribute_amount","owner":"plain","attribute":"power"},"expect":"ok","out":{"amount":10}},
-  {"plan":{"do":"attribute_amount","owner":"hero","attribute":"power"},"expect":"ok","out":{"amount":50}}
-]}

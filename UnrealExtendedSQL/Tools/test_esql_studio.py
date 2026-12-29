@@ -24,7 +24,11 @@ class Studio(unittest.TestCase):
             stage = stage_catalog(source, self.root / "Content", created["source_revision"])
             self.assertTrue(stage["changed"])
             self.assertTrue(setup_project(source, profile, durable, False)["existing"])
-            changed = source / "rows/entry.rows.sql"
+            self.assertEqual(created["files"], ["columns/entry.json", "profile.json", "schema/entry.generated.sql"])
+            state, _, ddl = compile_tree(read_tree(source))
+            self.assertEqual(state["tables"]["entry"]["rows"], [])
+            self.assertNotIn("INSERT", ddl)
+            changed = source / "schema/entry.generated.sql"
             changed.write_text("-- project edits")
             with self.assertRaisesRegex(ValueError, "Preserving"):
                 setup_project(source, profile, durable, False)
@@ -32,13 +36,21 @@ class Studio(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup_project(self.root / "unsafe", "../unsafe", False, False)
 
+    def test_setup_honors_an_explicit_table_name(self):
+        from esql_setup import setup_project
+        source = self.root / "Database" / "custom"
+        setup_project(source, "custom", True, False, table="records")
+        state, _, _ = compile_tree(read_tree(source))
+        self.assertEqual(list(state["tables"]), ["records"])
+        self.assertEqual(state["tables"]["records"]["rows"], [])
+
     def test_catalog_freshness_and_source_isolation(self):
         revision = self.call("init")["source_revision"]
         self.edit()
         content = self.root / "Content"
         result = stage_catalog(self.src, content, revision)
         target = Path(result["directory"])
-        self.assertEqual(target, content / "ExtendedSQLGenerated/expedition")
+        self.assertEqual(target, content / "ExtendedSQLGenerated/workspace")
         base = target
         target /= result["generation"]
         self.assertTrue(result["changed"])
@@ -116,7 +128,7 @@ class Studio(unittest.TestCase):
         self.assertEqual(old.read_bytes(), image)
 
         def crash(*args):
-            if (base.parent / ".publish-expedition/pending.json").exists():
+            if (base.parent / ".publish-workspace/pending.json").exists():
                 raise OSError("cleanup interrupted")
 
         with patch("esql_deploy._recover", crash), self.assertRaisesRegex(OSError, "cleanup interrupted"):
@@ -187,7 +199,7 @@ class Studio(unittest.TestCase):
         self.assertEqual(stats["baseline"]["mean"], 100)
         self.assertEqual(stats["median"], 100)
         self.assertEqual(stats["histogram"], [121, 0, 0, 0, 1])
-        self.assertEqual(stats["outliers"][0], dict(key=[cell("beacon")], value=900))
+        self.assertEqual(stats["outliers"][0], dict(key=[cell("a1")], value=900))
         self.assertEqual(len(stats["groups"]), 3)
         with self.assertRaisesRegex(ValueError, "bins"):
             self.call("profile_table", table="mission", bins=0)

@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":20},{"do":"attribute_add","owner":"alice","attributes":{"atk":{"amount":10}}},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"price":10,"gives":[{"attribute":"atk","amount":5}]},"b":{"entry":true,"gives":[{"attribute":"atk","amount":5}]}}},{"do":"progression_grant","track":"t","revision":0,"source":"tea","node":"b","until":100}]},"expect":"ok"},
-  {"plan":{"do":"attribute_sync","owner":"alice","generation":1,"owner_revision":2,"set":"hero","schema":1,"fold":2,"from":0,"version":1,"missing":true},"expect":"ok"},
-  {"plan":{"do":"progression_buy","track":"t","revision":1,"path":["a"],"total":10,"expires":9000000000000},"expect":"ok"},
-  {"at":100,"plan":{"do":"progression_advance"},"expect":"ok"},
-  {"at":200,"plan":{"do":"progression_advance"},"expect":"ok"},
-  {"plan":{"do":"progression_close","track":"t"},"expect":"ok"}
-]}

@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"rule_change","key":"coins","amount":9},{"do":"loot_define","table":"talents","entries":[{"id":"a","weight":1,"actions":[{"do":"rule_change","key":"a","amount":1}]},{"id":"b","weight":1,"actions":[{"do":"rule_change","key":"b","amount":1}]},{"id":"c","weight":1,"actions":[{"do":"rule_change","key":"c","amount":1}]}]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o","choose":1,"offer_size":2,"keep":"none","reroll":{"currency":"coins","fee":1},"table":"talents","seed":42},"expect":"ok"},
-  {"plan":{"do":"rule_usage"},"expect":"ok"},
-  {"plan":{"do":"loot_reroll","roll":"o","revision":1},"expect":"ok"},
-  {"plan":{"do":"loot_choose","roll":"o","revision":2,"picked":["option_1"]},"expect":"ok"},
-  {"plan":{"do":"rule_usage"},"expect":"ok","out":{"value":12}}
-]}

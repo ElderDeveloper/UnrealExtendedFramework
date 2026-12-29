@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"director_define","definition":"patrol","revision":0,"max_fires":1},"expect":"ok"},
-  {"plan":{"do":"rule_schedule","job":"night","due":50,"actions":[{"do":"director_start","source":"gate","base":"patrol"}]},"expect":"ok"},
-  {"plan":{"do":"director_define","definition":"patrol","revision":1,"remove":true},"expect":"definition_in_use"},
-  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
-  {"plan":{"do":"director_read","source":"gate"},"expect":"ok","out":{"state":"open"}},
-  {"plan":{"do":"director_define","definition":"patrol","revision":1,"remove":true},"expect":"ok","out":{"revision":0}}
-]}

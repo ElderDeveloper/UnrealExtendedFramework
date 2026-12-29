@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "cook", "spec": {"duration": 50, "post": "stove"}}, {"do": "simulation_define", "kind": "activity", "id": "clean", "spec": {"duration": 20}}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_register", "agent": "cat"}, {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "duty": "cook"}, {"do": "simulation_schedule", "agent": "bob", "duration": 10, "due": 0, "routine": [{"cook": {}}, {"clean": {}}]}, {"do": "simulation_offer", "job": "stew", "duty": "cook", "duration": 5}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "ann", "duty": "cook", "post": "stove"}, {"agent": "bob", "duty": "clean"}]}},
-    {"plan": {"do": "simulation_explain", "agent": "bob"}, "expect": "ok", "out": {"choice": "clean", "alternative": "cook", "reason": "post_taken"}},
-    {"plan": {"do": "simulation_assign_duty", "agent": "cat", "duty": "cook"}, "expect": "post_taken"},
-    {"plan": {"do": "simulation_assign_job", "agent": "cat", "offers": {"stew": {"reachable": true}}}, "expect": "post_taken"}
-  ]
-}

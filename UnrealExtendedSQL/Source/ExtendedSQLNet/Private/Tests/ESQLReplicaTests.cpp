@@ -36,7 +36,7 @@ bool FESQLNetworkReplicaTest::RunTest(const FString&)
 	const auto Compiled = Policy->Compile(Schema, {Rule});
 	if (!TestTrue(TEXT("Compile parcel rule. ") + Compiled.Message, Compiled.IsSuccess())) return false;
 
-	const FESQLJoin Join{Policy->Fingerprint, TEXT("purchase"), TEXT("missions"), TEXT("expedition")};
+	const FESQLJoin Join{Policy->Fingerprint, TEXT("purchase"), TEXT("missions"), TEXT("packs")};
 	const FString Scope = Join.LobbyTag();
 	TestTrue(TEXT("Reproducible lobby tag"), !Scope.IsEmpty() && Join.Mismatch(Join).IsEmpty() && Scope == Join.LobbyTag());
 	for (const FString& Field : TArray<FString>{TEXT("projection"), TEXT("commands"), TEXT("catalog"), TEXT("packs")})

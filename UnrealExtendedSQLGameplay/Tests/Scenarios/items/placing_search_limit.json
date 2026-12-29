@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "plate", "width": 2, "height": 2}, {"do": "item_define", "item": "dot"}, {"do": "item_container_add", "container": "g", "slots": 100, "columns": 10, "owner": "alice"}, {"do": "item_container_add", "container": "h", "slots": 100, "columns": 10, "owner": "alice"}]}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "plate", "to": "g", "count": 26}, "expect": "search_limit"},
-  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "g"}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "plate", "to": "g", "count": 25}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "dot", "to": "g"}, "expect": "no_room"}
- ]
-}

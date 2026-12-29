@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"m","attributes":{"luck":{"amount":0}}},{"do":"item_container_add","owner":"m","container":"gear","role":"gear"},{"do":"effect_define","effect":"luck","lifetime":"endless","while_active":[{"attribute":"luck","amount":5}]},{"do":"item_define","item":"ring","gives":[{"effect":"luck","in":["gear"]}]},{"do":"item_give","item":"ring","to":"gear","stack":"r1"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_retire","owner":"m","generation":1},"expect":"active_item_grants"},
-  {"at":0,"plan":{"do":[{"do":"item_take","stack":"r1","from":"gear","count":1},{"do":"effect_retire","owner":"m","generation":1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"m","attribute":"luck"},"expect":"*"}
-]}

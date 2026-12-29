@@ -1,6 +1,6 @@
 # SQL checkpoints and repeatable random decisions
 
-Use `UESQLCheckpointSubsystem` on the game instance with an open [managed world](Tests/Host/Slots.md). The scheduler uses the existing game-thread collection callback and SQL worker. The current slot storage implementation supports Win64.
+Use `UESQLCheckpointSubsystem` on the game instance with an open [managed world](Slots.md). The scheduler uses the existing game-thread collection callback and SQL worker. The current slot storage implementation supports Win64.
 
 ## Set up saves in Blueprints
 
@@ -11,7 +11,7 @@ Use `UESQLCheckpointSubsystem` on the game instance with an open [managed world]
 5. Call **Set SQL Save Blocked** with a unique name per system before an operation that spans frames. Release that same name afterward. All blockers must clear before the next save starts. Repeat requests coalesce into one pending save. An in-flight save finishes normally.
 6. **Pause SQL Autosave** stops the timer. Manual checkpoints remain available. Resume starts a fresh interval. **Get SQL Checkpoint State** reports blockers, pending work and active publication. **Stop SQL Checkpoints** removes an idle schedule and any deferred request. Closing the session also removes its schedule.
 
-The timer runs during session updates, including while the game is paused if the session is still updated. Each completed attempt resets the timer. An already busy session retries a deferred submission on its next update. The scheduler uses one slot per profile. Reconfigure an idle schedule to select another slot. Set **Paired Save Game** to [capture a USaveGame alongside SQL](QueriesAndSaves.md#pair-a-savegame-with-sql). Leave it empty for SQL-only saves and transforms. The [native paired save API](Tests/Host/Slots.md) also accepts opaque actor bytes.
+The timer runs during session updates, including while the game is paused if the session is still updated. Each completed attempt resets the timer. An already busy session retries a deferred submission on its next update. The scheduler uses one slot per profile. Reconfigure an idle schedule to select another slot. Set **Paired Save Game** to [capture a USaveGame alongside SQL](QueriesAndSaves.md#pair-a-savegame-with-sql). Leave it empty for SQL-only saves and transforms. The [native paired save API](Slots.md) also accepts opaque actor bytes.
 
 ## Build a continue menu
 

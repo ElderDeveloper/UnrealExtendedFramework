@@ -24,7 +24,6 @@ namespace ESG::Tests
 		FESQLProfile Profile;
 		TSharedPtr<FESQLSession> Db;
 		int32 Notifications = 0, Looks = 0;
-		bool bKeepFiles = false;
 		TArray<FString> Copies;
 
 		explicit FSQLFixture(FAutomationTestBase& InTest) : Test(InTest)
@@ -39,7 +38,6 @@ namespace ESG::Tests
 		~FSQLFixture()
 		{
 			if (Db) Db->Close();
-			if (bKeepFiles) return;
 			Copies.Add(Profile.Path);
 			for (const FString& File : Copies) for (auto End : {TEXT(""), TEXT("-wal"), TEXT("-shm"), TEXT(".proof")}) IFileManager::Get().Delete(*(File + End));
 		}

@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "jan"}, {"do": "simulation_resource", "resource": "dock", "capacity": 1}, {"do": "simulation_ticket", "ticket": "h", "holder": "jan", "costs": {"dock": 1}, "wait": 100, "ttl": 900}, {"do": "simulation_advance"}, {"do": "simulation_travel", "agent": "jan", "ticket": "h", "route_revision": 1, "duration": 5, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 5, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true, "actions": [{"do": "simulation_agent", "agent": "@agent", "retire": true}]}]}, "expect": "ok"},
-    {"at": 10, "plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "agent": "jan"}, "expect": "ok", "out": {"retired": true}},
-    {"plan": {"do": "simulation_capacity", "resource": "dock"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

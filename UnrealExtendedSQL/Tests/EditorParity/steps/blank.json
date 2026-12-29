@@ -1,0 +1,9 @@
+[
+ {"only": "html", "eval": "esqlProject.load(newProjectFiles('game_data','items',true),{folder:true,title:'game_data'})"},
+ {"list": true, "shot": "empty-table"},
+ {"click": "tab:sync", "list": true, "shot": "changes"},
+ {"click": "browseData"},
+ {"click": "tab:pie", "list": true, "shot": "inspector"},
+ {"click": "pieDiff", "list": true, "shot": "compare"},
+ {"click": "tab:data", "list": true}
+]

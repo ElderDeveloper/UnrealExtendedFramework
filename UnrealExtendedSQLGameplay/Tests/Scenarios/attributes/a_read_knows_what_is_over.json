@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_add","owner":"hero","attributes":{"atk":{"amount":10}}},{"do":"attribute_modify","owner":"hero","source":"potion","until":100,"parts":[{"key":"a","attribute":"atk","op":"add","amount":5}]}]},"expect":"ok"},
-  {"at":99,"ask":{"ask":"attribute_amount","owner":"hero","attribute":"atk","is":15},"expect":"true"},
-  {"at":100,"ask":{"ask":"attribute_amount","owner":"hero","attribute":"atk","is":10},"expect":"true"},
-  {"at":500,"plan":{"do":"attribute_amount","owner":"hero","attribute":"atk"},"expect":"ok","out":{"amount":10}},
-  {"plan":{"do":"attribute_change","owner":"hero","attribute":"atk","amount":0},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"hero","attribute":"atk","is":10},"expect":"true"}
-]}

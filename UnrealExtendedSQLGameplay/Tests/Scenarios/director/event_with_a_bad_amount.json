@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_start","source":"rage","event":"hurt","threshold":3}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"rule_emit","event":"hurt","amount":2},{"do":"rule_emit","event":"hurt","amount":2.5},{"do":"rule_emit","event":"hurt","amount":2}]},"expect":"ok"},
-  {"at":1,"plan":{"do":"director_poll","source":"rage"},"expect":"ok","out":{"matched":2,"skipped":1,"missed":0,"through":3,"fires":1,"progress":1,"more":false}},
-  {"plan":{"do":"director_read","source":"rage"},"expect":"ok","out":{"skipped":{"count":1,"last":[{"seq":2,"reason":"bad_progress"}]}}},
-  {"at":2,"plan":{"do":[{"do":"rule_emit","event":"hurt","amount":2}]},"expect":"ok"},
-  {"at":3,"plan":{"do":"director_poll","source":"rage"},"expect":"ok","out":{"matched":1,"fires":2,"progress":0}}
-]}

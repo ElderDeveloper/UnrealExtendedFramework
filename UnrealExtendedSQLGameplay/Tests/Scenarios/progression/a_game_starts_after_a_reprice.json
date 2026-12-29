@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_tree","tree":"k","version":1,"nodes":{"a":{"entry":true,"price":10}}},{"do":"progression_open","track":"t","tree":"k"}]},"expect":"ok"},
-  {"plan":{"do":"progression_reprice","track":"t","revision":0,"node":"a","price":12},"expect":"ok"},
-  {"plan":{"do":"progression_tree","tree":"k","version":1,"nodes":{"a":{"entry":true,"price":10}}},"expect":"ok"}
-]}

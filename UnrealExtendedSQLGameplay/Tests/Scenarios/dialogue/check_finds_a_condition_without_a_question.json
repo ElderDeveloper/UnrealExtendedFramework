@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "when": {"key": "rank", "at_least": 1}, "yes": "x", "no": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "when", "reason": "missing_question"}]}},
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "check", "when": {"all": [{"ask": "rule_read", "key": "a", "is": 1}, {"not": {"aks": "rule_read"}}]}, "yes": "x", "no": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "when.all[1].not", "reason": "missing_question"}]}},
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "t"}, "t": {"type": "step", "actions": [{"when": {"aks": "rule_read", "key": "a"}, "then": [{"do": "rule_change", "key": "g", "amount": 1}]}], "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "t", "field": "actions[0].when", "reason": "missing_question"}]}},
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["g", "h"]}, "g": {"type": "option", "button": "go", "next": "x", "when": {"aks": "rule_read", "key": "rank", "is": 1}}, "h": {"type": "option", "button": "h", "next": "x"}, "x": {"type": "end"}}}, "expect": "missing_question"}
-  ]
-}

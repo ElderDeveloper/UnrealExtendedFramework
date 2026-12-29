@@ -1,6 +1,6 @@
 # Allow commands from authenticated players
 
-Create one [FESQLAuthority](Source/ExtendedSQLNet/Public/ESQLAuthority.h) per open managed durable world. Pass the world session and epoch from [world preparation](Tests/Host/Worlds.md). Keep the authority in the game instance across map changes and disconnections. End it when changing or restoring worlds.
+Create one [FESQLAuthority](Source/ExtendedSQLNet/Public/ESQLAuthority.h) per open managed durable world. Pass the world session and epoch from [world preparation](Worlds.md). Keep the authority in the game instance across map changes and disconnections. End it when changing or restoring worlds.
 
 ## Bind a connection
 
@@ -31,7 +31,7 @@ Call `Connect(Handle, Player, Evicted)`. Refuse the join on failure. Retire the 
 
 ## Process a request
 
-Call `Submit(Handle, World, Epoch, Number, Name, Version, Args, Reply)` on the game thread. Carry the request's original world and epoch on every retry. The guest never supplies SQL. The authority builds a checked, full-sync command for the authenticated player and uses the [durable ledger](Tests/Host/Ledger.md) for both initial execution and retries. Use consecutive numbers from one per player, world and epoch. Keep the exact request across reconnects. A guest that restarts must continue after its last number. If it starts at one again, it gets the stored answers of its old requests without any new effect. A different input on an existing request cannot spend again.
+Call `Submit(Handle, World, Epoch, Number, Name, Version, Args, Reply)` on the game thread. Carry the request's original world and epoch on every retry. The guest never supplies SQL. The authority builds a checked, full-sync command for the authenticated player and uses the [durable ledger](Ledger.md) for both initial execution and retries. Use consecutive numbers from one per player, world and epoch. Keep the exact request across reconnects. A guest that restarts must continue after its last number. If it starts at one again, it gets the stored answers of its old requests without any new effect. A different input on an existing request cannot spend again.
 
 Keep calling `Session->Update()` on the game thread. The reply can also run synchronously. Capture a weak transport and its original handle. Deliver replies only to that live transport, after applying the last visible change required by the command. Send only the returned status and optional registered public refusal. Never send a SQLite code, SQL error, affected row count, global revision or internal failure description.
 
@@ -47,4 +47,4 @@ Each authenticated player has 16 pending calls, 20 starts per rolling second and
 
 Call `BeginBaseline(Handle)` before starting a baseline and `EndBaseline(Handle)` on completion or cancellation. Only one baseline may run per player and at most two may start per minute. Reconnecting keeps the original limits. Eight malformed envelopes or limit violations in a rolling second invalidate the connection. The authority retains at most 4,096 active or recent player records and reclaims idle detached records at subsequent logins after one minute.
 
-Run [UnrealExtendedSQL.Network.Authority](Source/ExtendedSQLNet/Private/Tests/ESQLAuthorityTests.cpp) in the independent host. It verifies lost replies across a database reopen, duplicate and changed requests, connection replacement, stale scope, public refusal text, independent limits and proof failure.
+Run [UnrealExtendedSQL.Network.Authority](Source/ExtendedSQLNet/Private/Tests/ESQLAuthorityTests.cpp) in a project with the plugin enabled. It verifies lost replies across a database reopen, duplicate and changed requests, connection replacement, stale scope, public refusal text, independent limits and proof failure.

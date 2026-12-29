@@ -33,7 +33,7 @@ class EXTENDEDSQLEDITOR_API UESQLSetupLibrary final : public UBlueprintFunctionL
 	GENERATED_BODY()
 public:
 	/** With Preview enabled this validates the project without creating source files or changing project settings.
-	 * A first table makes a project with that one empty table instead of the example.
+	 * New projects contain one empty catalog table named FirstTable or "entry" when omitted.
 	 * A SQLite file makes a project with all its tables and rows. The file stays as it is. */
 	UFUNCTION(BlueprintCallable, Category="Extended SQL|Project", meta=(DisplayName="Set Up SQL Project"))
 	static bool SetupSQLProject(const FString& ProfileId, FESQLSetupResult& Result, FString& Error,

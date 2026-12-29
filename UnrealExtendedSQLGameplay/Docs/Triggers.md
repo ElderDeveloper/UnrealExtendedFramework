@@ -44,5 +44,3 @@ An event that matches but cannot count is reported as `trigger_skipped` with its
 ## Who runs it
 
 `rule_wake` reads events and settles triggers after due jobs and offers. The [scope alarm](HostWork.md) does this by itself. One call handles `limit` events, holders or windows that have ended, and the next call continues exactly there. A plan or a `count_when` that does not fit behind the others waits for the next call. A reader that falls behind keeps the events that it still needs. After 4,096 of them new events are refused with `reader_behind`, so let the alarm run while triggers exist.
-
-The scenarios under `Tests/Scenarios/triggers` play every field above, with the numbers of this page.

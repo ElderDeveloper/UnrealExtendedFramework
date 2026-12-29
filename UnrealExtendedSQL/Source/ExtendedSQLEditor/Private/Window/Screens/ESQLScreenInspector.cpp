@@ -57,25 +57,18 @@ namespace
 		{
 			const auto Page = [this](const TCHAR* Act, const TCHAR* Label, const TCHAR* Icon, const TCHAR* Which) { return Btn(Act, Label, Icon, Mode == Which ? TEXT("active") : TEXT("clear")); };
 			const FWidget State = Mode == TEXT("diff") ? Tag(TEXT("Read-only"), TEXT("info")) : Mode != TEXT("live") ? Tag(TEXT("Simulated"), TEXT("warn")) : Player() ? Tag(TEXT("Running"), TEXT("ok")) : Tag(TEXT("Not running"));
-			FItems Result = {Ic(TEXT("pulse"), TEXT("green")), Text(TEXT("Play In Editor"), TEXT("h3")), State, Grow(), Page(TEXT("pieLive"), TEXT("Live"), TEXT("play"), TEXT("live")),
-				Page(TEXT("pieDiff"), TEXT("Compare copies"), TEXT("fork"), TEXT("diff")), Page(TEXT("pieCompare"), TEXT("Recipients"), TEXT("net"), TEXT("recipients")),
-				Page(TEXT("pieExample"), TEXT("Late join example"), TEXT("history"), TEXT("example"))};
-			if (Mode == TEXT("example"))
-				Result.Add(Select(TEXT("bind:pieRole"), {FOption(TEXT("server"), TEXT("Server")), FOption(TEXT("ada"), TEXT("Client 1 · Ada")), FOption(TEXT("bo"), TEXT("Client 2 · Bo"))}, Role, Named(TEXT("Viewer"))));
-			return Result;
+			return {Ic(TEXT("pulse"), TEXT("green")), Text(TEXT("Play In Editor"), TEXT("h3")), State, Grow(), Page(TEXT("pieLive"), TEXT("Live"), TEXT("play"), TEXT("live")),
+				Page(TEXT("pieDiff"), TEXT("Compare copies"), TEXT("fork"), TEXT("diff")), Page(TEXT("pieCompare"), TEXT("Recipients"), TEXT("net"), TEXT("recipients"))};
 		}
 
 		virtual FWidget Body() override
 		{
-			if (Mode == TEXT("example")) return ExamplePage();
 			if (Mode == TEXT("recipients")) return RecipientsPage();
 			return SNew(SPulse, Mode == TEXT("diff") ? Copies.Page(Player()) : LivePage(), [this] { Beat(); });
 		}
 
 		virtual FItems Foot() override
 		{
-			if (Mode == TEXT("example"))
-				return {Small(TEXT("Read-only demonstration")), Grow(), Btn(FString::Printf(TEXT("stage:%d"), (Stage + 1) % 6), Stage == 5 ? TEXT("Restart") : TEXT("Next event"), TEXT("right"))};
 			if (Mode == TEXT("recipients")) return {Small(TEXT("Read-only projection · no live network")), Grow(), Btn(TEXT("tab:net"), TEXT("Edit policy"), TEXT("net"))};
 			return {W.Live(TEXT("pieNote"), [this] { return Small(Mode == TEXT("diff") ? Copies.Note() : LiveNote()); })};
 		}
@@ -83,12 +76,12 @@ namespace
 		virtual FPanel Details() override
 		{
 			if (Mode == TEXT("diff")) return {TEXT("Comparison details"), Copies.Details()};
-			return {TEXT("Session details"), Mode == TEXT("example") ? ExampleDetails() : Mode == TEXT("recipients") ? RecipientsDetails() : LiveDetails()};
+			return {TEXT("Session details"), Mode == TEXT("recipients") ? RecipientsDetails() : LiveDetails()};
 		}
 
 		virtual bool Act(const FString& Name, const FString& Key, const FString& Sub) override
 		{
-			static const TMap<FString, FString> Pages = {{TEXT("pieLive"), TEXT("live")}, {TEXT("pieDiff"), TEXT("diff")}, {TEXT("pieCompare"), TEXT("recipients")}, {TEXT("pieExample"), TEXT("example")}};
+			static const TMap<FString, FString> Pages = {{TEXT("pieLive"), TEXT("live")}, {TEXT("pieDiff"), TEXT("diff")}, {TEXT("pieCompare"), TEXT("recipients")}};
 			if (const FString* Page = Pages.Find(Name))
 			{
 				Mode = *Page;
@@ -97,8 +90,7 @@ namespace
 				return true;
 			}
 			if (W.Tab != TEXT("pie")) return false;
-			if (Name == TEXT("stage")) { Stage = FMath::Clamp(FCString::Atoi(*Key), 0, 5); W.Redraw(); }
-			else if (Name == TEXT("pieView")) { View = Key; Picked = INDEX_NONE; if (View == TEXT("rows")) LoadRows(); W.Redraw(); }
+			if (Name == TEXT("pieView")) { View = Key; Picked = INDEX_NONE; if (View == TEXT("rows")) LoadRows(); W.Redraw(); }
 			else if (Name == TEXT("pieRecord")) Record(Key);
 			else if (Name == TEXT("pieTake")) Copies.Capture(Key == TEXT("b"), Player());
 			else if (Name == TEXT("pieApply")) AskApply();
@@ -118,8 +110,7 @@ namespace
 
 		virtual void OnChange(const FString& Id, const FString& Value) override
 		{
-			if (Id == TEXT("bind:pieRole")) { Role = Value; W.Redraw(); }
-			else if (Id == TEXT("bind:pieSession")) { Current = Value; Forget(); LoadTables(); W.Redraw(); }
+			if (Id == TEXT("bind:pieSession")) { Current = Value; Forget(); LoadTables(); W.Redraw(); }
 			else if (Id == TEXT("bind:pieLiveTable")) { Table = Value; Picked = INDEX_NONE; Rows = FESQLResult(); LoadRows(); W.Redraw(); }
 			else if (Id == TEXT("bind:pieTable")) { W.PolicyTable = Value; W.Redraw(); }
 		}
@@ -132,7 +123,7 @@ namespace
 		}
 
 	private:
-		/** live diff recipients example */
+		/** live diff recipients */
 		FString Mode = TEXT("live");
 		/** rows changes costs */
 		FString View = TEXT("rows");
@@ -155,10 +146,6 @@ namespace
 		TSharedRef<bool> Alive = MakeShared<bool>(true);
 
 		FCopies Copies;
-
-		// Late join example
-		FString Role = TEXT("ada");
-		int32 Stage = 0;
 
 		static FInput Named(const TCHAR* Label) { FInput Options; Options.Label = Label; return Options; }
 		const FPlayer* Player() const { return Players.FindByPredicate([this](const FPlayer& Item) { return Item.Id() == Current; }); }
@@ -357,7 +344,7 @@ namespace
 				return Col({Head, Grow(Flex({Text(bRunning ? TEXT("The game has no open SQL session") : TEXT("No game is running"), TEXT("h3")),
 					SNew(SBox).MaxDesiredWidth(560)[P(bRunning ? TEXT("Open a profile in the game, for example with Open SQL Durable Profile. It appears here at once.") :
 						TEXT("Press Play in the Unreal Editor. Every SQL session of the game then appears here with its role, costs, rows and changes."), TEXT("mute"))],
-					Wrap({Btn(TEXT("pieDiff"), TEXT("Compare copies"), TEXT("fork"), TEXT("primary")), Btn(TEXT("pieCompare"), TEXT("Recipients"), TEXT("net"), TEXT("")), Btn(TEXT("pieExample"), TEXT("Late join example"), TEXT("history"), TEXT(""))})}, Middle))}, 0);
+					Wrap({Btn(TEXT("pieDiff"), TEXT("Compare copies"), TEXT("fork"), TEXT("primary")), Btn(TEXT("pieCompare"), TEXT("Recipients"), TEXT("net"), TEXT(""))})}, Middle))}, 0);
 			}
 			const auto Part = [this](const TCHAR* Key, const TCHAR* Label, const TCHAR* Icon) { return Btn(FString(TEXT("pieView:")) + Key, Label, Icon, View == Key ? TEXT("active") : TEXT("clear")); };
 			FItems Line = {Seg({Part(TEXT("rows"), TEXT("Rows"), TEXT("table")), Part(TEXT("changes"), TEXT("Changes"), TEXT("history")), Part(TEXT("costs"), TEXT("Costs"), TEXT("pulse"))}), Grow()};
@@ -586,40 +573,9 @@ namespace
 				const FSeen Got = Seen->See(Name, Person);
 				Lines.Add(Field(Person.Id, Text(Got.Problem.IsEmpty() ? FString::Printf(TEXT("%d row%s"), Got.Rows.Num(), Got.Rows.Num() == 1 ? TEXT("") : TEXT("s")) : FString(TEXT("Broken rule")))));
 			}
-			Lines.Add(P(TEXT("This comparison uses the active rules. Late join is a separate fixed scenario."), TEXT("mute small")));
+			Lines.Add(P(TEXT("This comparison uses the active rules."), TEXT("mute small")));
 			return {Section(TEXT("Visibility"), {Field(TEXT("Source"), Text(TEXT("Draft rows"))), Field(TEXT("Audience"), Text(Seen->Audience(Name))), Field(TEXT("Table"), Text(Name)),
 				Btn(TEXT("tab:net"), TEXT("Edit policy"), TEXT("net"), TEXT("primary")), Btn(TEXT("browse:") + Name, TEXT("Browse data"), TEXT("table"), TEXT(""))}), Section(TEXT("Recipients"), Lines)};
-		}
-
-		// Late join example
-
-		FWidget ExamplePage()
-		{
-			static const TCHAR* Stages[] = {TEXT("Join"), TEXT("Partial batch"), TEXT("Commit"), TEXT("Ownership moves"), TEXT("Lost connection"), TEXT("Reconnected")};
-			static const TCHAR* Notes[] = {TEXT("Receive a baseline at one consistent revision."), TEXT("Ada is missing part of the transaction. Her replica keeps the last complete values."),
-				TEXT("The full transaction is visible. A repeated batch number has no effect."), TEXT("The owner changed. Remove Ada’s record and send the new row to Bo."),
-				TEXT("Ada’s connection dropped. Her replica keeps its last complete state, marked as stale."),
-				TEXT("Ada resumes from her last applied batch. She sees nine wins. Bo keeps the beacon record and the audit stays on the server.")};
-			// The wins of the crew and the beacon record, for the server, Ada and Bo.
-			struct FSeen { const TCHAR* Wins; const TCHAR* Beacon; };
-			static const FSeen Values[6][3] = {{{TEXT("6"), TEXT("Ada · 2")}, {TEXT("6"), TEXT("2")}, {TEXT("6"), nullptr}}, {{TEXT("7"), TEXT("Ada · 3")}, {TEXT("6"), TEXT("2")}, {TEXT("7"), nullptr}},
-				{{TEXT("7"), TEXT("Ada · 3")}, {TEXT("7"), TEXT("3")}, {TEXT("7"), nullptr}}, {{TEXT("7"), TEXT("Bo · 3")}, {TEXT("7"), nullptr}, {TEXT("7"), TEXT("3")}},
-				{{TEXT("9"), TEXT("Bo · 3")}, {TEXT("7 · stale"), nullptr}, {TEXT("9"), TEXT("3")}}, {{TEXT("9"), TEXT("Bo · 3")}, {TEXT("9"), nullptr}, {TEXT("9"), TEXT("3")}}};
-			const FSeen& Now = Values[Stage][Role == TEXT("server") ? 0 : Role == TEXT("ada") ? 1 : 2];
-			FItems Buttons, Lines;
-			for (int32 I = 0; I < 6; ++I) Buttons.Add(Btn(FString::Printf(TEXT("stage:%d"), I), FString::Printf(TEXT("%d · %s"), I + 1, Stages[I]), {}, I == Stage ? TEXT("active") : TEXT("")));
-			for (int32 I = 0; I <= Stage; ++I) Lines.Add(Row({Text(FString::Printf(TEXT("0%d"), I + 1), TEXT("mono blue")), Clip(P(Notes[I]))}, 10));
-			const TArray<TArray<FCell>> Seen = {{FCell(TEXT("crew_state")), FCell(TEXT("orion")), FCell(Now.Wins)}, {FCell(TEXT("progress")), FCell(TEXT("beacon")), FCell(Now.Beacon ? Now.Beacon : TEXT("No visible record"))},
-				{FCell(TEXT("audit_log")), FCell(TEXT("server only")), FCell(Role == TEXT("server") ? TEXT("Visible") : TEXT("Excluded"))}};
-			return Window::Page(TEXT("example"), {Text(TEXT("Late join and ownership transfer"), TEXT("h2")), Wrap(Buttons), Notice(Notes[Stage]),
-				Card({Text(TEXT("Visible state · ") + Role, TEXT("h3"))}, {SimpleGrid({TEXT("Relation"), TEXT("Key"), TEXT("Value")}, Seen)}), Card({Text(TEXT("Session history"), TEXT("h3"))}, {Fields(Lines)})});
-		}
-
-		FItems ExampleDetails()
-		{
-			const bool bWait = Role == TEXT("ada") && (Stage == 1 || Stage == 4);
-			return {Section(TEXT("Connection"), {Field(TEXT("Role"), Tag(Role, TEXT("info"))), Field(TEXT("Status"), Tag(!bWait ? TEXT("Ready") : Stage == 4 ? TEXT("Stale") : TEXT("Buffering"), bWait ? TEXT("warn") : TEXT("ok"))), Field(TEXT("Scope"), Text(TEXT("Owner only")))}),
-				Section(TEXT("Scenario"), {P(TEXT("Fixed scenario using the research fixture. No live world, network session or gameplay save is connected."), TEXT("mute small")), Btn(TEXT("tab:net"), TEXT("Edit policies"), TEXT("net"), TEXT(""))})};
 		}
 	};
 

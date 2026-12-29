@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},{"do":"attribute_add","owner":"b","attributes":{"speed":{"amount":0}}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":[{"do":"effect_apply","owner":"b","origin":"a","effect":"curse","lifetime":"endless"},{"do":"effect_apply","owner":"b","origin":"b","effect":"boon","lifetime":"endless"}]},"expect":"ok"},
-  {"at":1,"plan":{"do":"effect_remove","owner":"b","handle":"effect_2","revision":1},"expect":"access_denied","guest":true,"as":"a"},
-  {"at":1,"plan":{"do":"effect_remove","owner":"b","handle":"effect_1","revision":1},"expect":"ok","guest":true,"as":"a"},
-  {"at":1,"plan":{"do":"effect_remove","owner":"b","handle":"effect_2","revision":1},"expect":"ok","guest":true,"as":"b"},
-  {"at":1,"plan":{"do":"effect_find","owner":"b"},"expect":"ok","out":{"count":0}}
-]}

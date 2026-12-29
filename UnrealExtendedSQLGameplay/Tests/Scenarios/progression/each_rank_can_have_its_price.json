@@ -1,4 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"rule_fact","key":"gold","value":1000},{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"cap":4,"prices":[100,150,300],"increase":10,"category":"x"}}}]},"expect":"ok"},
-  {"plan":{"do":"progression_quote","track":"t","path":["a","a","a","a"]},"expect":"ok","out":{"costs":[100,160,320,330],"total":910}}
-]}

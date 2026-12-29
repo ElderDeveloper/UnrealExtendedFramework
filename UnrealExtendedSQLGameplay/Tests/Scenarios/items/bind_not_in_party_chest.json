@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "sword", "bind": true}, {"do": "item_container_add", "container": "chest", "shared": true, "owner": "party"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_open", "container": "chest", "verified": true, "ttl": 100}, {"do": "item_give", "item": "sword", "to": "chest", "stack": "s", "verified": true, "access": {"chest": 1}}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "s", "from": "chest", "to": "bag", "verified": true, "access": {"chest": 1}}, "expect": "ok"}
- ]
-}

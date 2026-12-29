@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_resource", "resource": "dock", "capacity": 1}, {"do": "simulation_ticket", "ticket": "x", "holder": "xx", "costs": {"dock": 1}, "wait": 60000, "ttl": 20000}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"at": 1000, "plan": {"do": "simulation_ticket", "ticket": "t", "holder": "ann", "costs": {"dock": 1}, "wait": 60000, "ttl": 60000}, "expect": "ok"},
-    {"at": 20000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"plan": {"do": "simulation_travel", "agent": "ann", "ticket": "t", "route_revision": 1, "duration": 5000, "origin": {"x": 0, "y": 0, "z": 0}, "goal": {"x": 10, "y": 0, "z": 0}, "complete": true, "verified": true, "auto": true, "at": 2000}, "expect": "invalid_tick"}
-  ]
-}

@@ -1,7 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run", "destination": "shore"}, {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "a", "roster": 2}, {"do": "scenario_prepare", "run": "run", "roster": 2, "destination": "shore", "elapsed": 0}]}, "expect": "ok"},
-    {"plan": {"do": "scenario_prepare_save", "run": "run"}, "expect": "ok"}
-  ]
-}

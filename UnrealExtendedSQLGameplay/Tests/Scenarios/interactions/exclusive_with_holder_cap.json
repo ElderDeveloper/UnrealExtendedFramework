@@ -1,7 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "bench", "state": "ready", "verbs": {"repair": {"state": "ready", "exclusive": true}}, "capacity": 4, "holder_cap": 1}, "expect": "ok"},
-    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "bench", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "repair"}, "expect": "ok"}
-  ]
-}

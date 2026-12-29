@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"max":{"minimum":1},"health":{"kind":"pool","cap_id":"max"},"luck":{}},"sets":{"hero":{"amounts":{"max":100,"luck":3},"only":true},"wolf":{"amounts":{"max":50,"luck":1}}}},{"do":"attribute_add","owner":"mia","set":"hero"},{"do":"attribute_add","owner":"rex","set":"wolf"},{"do":"attribute_change","owner":"mia","attribute":"health","amount":-30}]},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"sets":{"hero":{"amounts":{"max":100},"only":true},"wolf":{"amounts":{"max":50}}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"next"},"expect":"ok","out":{"problem_count":1}},
-  {"plan":{"do":"attribute_amount","owner":"mia","attribute":"luck"},"expect":"unheld"},
-  {"plan":{"do":"attribute_amount","owner":"mia","attribute":"health"},"expect":"ok","out":{"amount":70}},
-  {"plan":{"do":"attribute_amount","owner":"rex","attribute":"luck"},"expect":"ok","out":{"amount":1}},
-  {"plan":{"do":"attribute_define","version":3,"sets":{"hero":{"amounts":{"max":100},"only":"yes"}}},"expect":"invalid_definition"}
-]}

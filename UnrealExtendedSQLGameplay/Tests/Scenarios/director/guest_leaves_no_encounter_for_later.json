@@ -1,9 +1,0 @@
-{"about":"Only the host starts encounters, now and later. A trigger may wait in the plan of a guest.","steps":[
-  {"plan":{"do":"director_start","source":"door"},"expect":"ok"},
-  {"plan":{"do":"rule_schedule","job":"raid","due":50,"actions":[{"do":"director_start","source":"raid"}]},"expect":"host_only","guest":true},
-  {"plan":{"do":"rule_schedule","job":"raid","due":50,"actions":[{"do":"director_start","source":"raid"}]},"expect":"ok"},
-  {"plan":{"do":"rule_schedule","job":"knock","due":50,"actions":[{"do":"director_trigger","source":"door","occurrence":"knock","amount":1}]},"expect":"ok","guest":true},
-  {"at":50,"plan":{"do":"rule_wake","limit":8},"expect":"ok"},
-  {"plan":{"do":"director_read","source":"raid"},"expect":"ok","out":{"state":"open"}},
-  {"plan":{"do":"director_read","source":"door"},"expect":"ok","out":{"fires":1}}
-]}

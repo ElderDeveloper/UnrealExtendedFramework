@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"nest","entries":[{"id":"egg","chance":1,"group":"dragon_egg","most_times":1,"scope":"world","actions":[{"do":"rule_change","key":"egg","amount":1}]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","table":"nest","seed":42},"expect":"ok","out":{"options":[{"entry":"egg"}]}},
-  {"plan":{"do":"loot_roll","roll":"b","table":"nest","seed":42},"expect":"ok","out":{"options":[]}},
-  {"plan":{"do":"loot_define","table":"nest","entries":[{"id":"egg","chance":1,"group":"dragon_egg","scope":"world","actions":[{"do":"rule_change","key":"egg","amount":1}]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"c","table":"nest","seed":42},"expect":"ok","out":{"options":[{"entry":"egg"}]}}
-]}

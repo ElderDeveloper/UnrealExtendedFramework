@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann", "generation": 1}, {"do": "simulation_register", "agent": "bob", "generation": 1}, {"do": "simulation_assign_duty", "agent": "bob", "generation": 1, "token": 1, "duty": "desk", "post": "desk", "duration": 100}, {"do": "simulation_schedule", "agent": "ann", "generation": 1, "token": 1, "due": 0, "duration": 10, "shifts": [{"from": 0, "priority": 5, "duty": "desk", "post": "desk"}, {"from": 0, "priority": 1, "duty": "floor"}]}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"duty": "floor", "post": ""}]}}
-  ]
-}

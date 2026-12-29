@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "sack"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "sack", "to": "bag", "stack": "s"}, {"do": "item_container_add", "container": "outer", "parent": "s"}, {"do": "item_give", "item": "sack", "to": "outer", "stack": "t"}, {"do": "item_container_add", "container": "inner", "parent": "t"}, {"do": "item_give", "item": "ore", "to": "inner", "count": 6}, {"do": "item_give", "item": "ore", "to": "outer", "count": 2}, {"do": "rule_trigger", "trigger": "lost", "revision": 0, "event": "item_lost", "filter": {"owner": "alice", "item": "ore", "cause": "destroyed"}, "holder": "scope", "repeat": "always", "actions": [{"do": "rule_change", "key": "lost", "amount": "@event.count"}]}]}, "expect": "ok"},
-  {"out": {"stacks": 3}, "plan": {"do": "item_container_remove", "container": "outer", "contents": "destroy"}, "expect": "ok"},
-  {"no_peek": true, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok", "as": "alarm"},
-  {"out": {"value": 8}, "plan": {"do": "rule_read", "key": "lost"}, "expect": "ok"},
-  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"}
- ]
-}

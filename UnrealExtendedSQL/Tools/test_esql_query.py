@@ -46,7 +46,7 @@ class QueryWorkbench(unittest.TestCase):
         before = self.call("query_info")
         read = dict(id="list_missions", params=dict(minimum=cell(0)), limit=1)
         result = self.call("query_run", **read)
-        self.assertEqual(result["rows"], [[cell("beacon"), cell("Light the beacon"), cell(120)]])
+        self.assertEqual(result["rows"], [[cell("a1"), cell("First"), cell(120)]])
         self.assertEqual(result["count"], 2)
         self.assertTrue(result["more"] and result["steps"] > 0 and result["plan"])
         self.assertEqual(result["revision"], before["revision"])
@@ -73,17 +73,17 @@ class QueryWorkbench(unittest.TestCase):
         contract.write_bytes(encoded(spec))
         self.call("init")
         for _ in range(2):
-            result = self.call("query_run", id="buy_perk", params={"perk_id": cell("pathfinder")})
-            self.assertEqual(result["rows"], [[cell("pathfinder")]])
+            result = self.call("query_run", id="buy_perk", params={"perk_id": cell("k")})
+            self.assertEqual(result["rows"], [[cell("k")]])
             self.assertEqual(result["affected"], [1, 1])
 
     def test_command_rehearsal_isolated_with_diff_and_refusal(self):
         self.call("init")
-        self.edit(table="perk", key=[cell("pathfinder")], column="cost", value=cell(60))
+        self.edit(table="perk", key=[cell("k")], column="cost", value=cell(60))
         draft, world = (self.work / DRAFT).read_bytes(), self.db.read_bytes()
         source = read_tree(self.src)
         for _ in range(2):
-            result = self.call("query_run", id="buy_perk", params={"perk_id": cell("pathfinder")})
+            result = self.call("query_run", id="buy_perk", params={"perk_id": cell("k")})
             self.assertEqual(result["affected"], [1, 1])
             self.assertIn('"credits"=40', result["diff"])
             self.assertIn('INTO "owned_perk"', result["diff"])

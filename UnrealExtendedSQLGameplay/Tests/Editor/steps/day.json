@@ -4,245 +4,16 @@
 		"eval": "(() => { window.showSaveFilePicker = async o => { let bytes = new Uint8Array(); const file = {kind: 'file', name: o.suggestedName, getFile: async () => new File([bytes], file.name), queryPermission: async () => 'granted', requestPermission: async () => 'granted', isSameEntry: async x => x === file, createWritable: async () => { const parts = []; return {write: async b => { parts.push(b); }, close: async () => { bytes = new Uint8Array(await new Blob(parts).arrayBuffer()); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = file.name; a.click(); }}; }}; return file; }; })()"
 	},
 	{
-		"click": "#open-items"
+		"list": true,
+		"shot": "blank"
 	},
 	{
-		"click": "row:item:field_tonic"
+		"click": "#homeSave",
+		"wait": 350
 	},
 	{
-		"type": "Harbour draught",
-		"into": "#title"
-	},
-	{
-		"type": "Restores a little health. Tastes of salt.",
-		"into": "#f-description"
-	},
-	{
-		"type": "12",
-		"into": "#f-max_stack"
-	},
-	{
-		"type": "0.5",
-		"into": "#f-weight"
-	},
-	{
-		"type": "9",
-		"into": "#f-value"
-	},
-	{
-		"click": "#tryUse"
-	},
-	{
-		"click": "#tryUse",
-		"list": true
-	},
-	{
-		"click": "#rename"
-	},
-	{
-		"type": "harbour_draught",
-		"into": "#newId"
-	},
-	{
-		"click": "#applyId"
-	},
-	{
-		"click": "#uses",
-		"list": true
-	},
-	{
-		"click": "#dialogClose"
-	},
-	{
-		"click": "row:item:rope"
-	},
-	{
-		"key": "Ctrl+D"
-	},
-	{
-		"type": "Long rope",
-		"into": "#title"
-	},
-	{
-		"type": "4",
-		"into": "#f-weight",
-		"list": true
-	},
-	{
-		"click": "#find"
-	},
-	{
-		"type": "New item",
-		"into": "#findQuery"
-	},
-	{
-		"key": "Enter"
-	},
-	{
-		"type": "Tin whistle",
-		"into": "#title"
-	},
-	{
-		"click": "#addBehaviour"
-	},
-	{
-		"key": "Enter"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"click": "row:item:spoiled_fish"
-	},
-	{
-		"click": "#more"
-	},
-	{
-		"click": "#delete",
-		"list": true
-	},
-	{
-		"click": "#dialogClose"
-	},
-	{
-		"click": "row:item:rope_copy"
-	},
-	{
-		"key": "Delete"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"key": "Ctrl+Z"
-	},
-	{
-		"key": "Ctrl+Y"
-	},
-	{
-		"click": "#view-bag",
-		"list": true
-	},
-	{
-		"click": "#view-sheet",
-		"list": true
-	},
-	{
-		"click": "#view-card"
-	},
-	{
-		"click": "row:container:backpack",
-		"list": true
-	},
-	{
-		"click": "row:recipe:smelt_iron",
-		"list": true
-	},
-	{
-		"click": "#open-attributes"
-	},
-	{
-		"click": "row:set:courier",
-		"list": true
-	},
-	{
-		"click": "#view-all",
-		"list": true
-	},
-	{
-		"click": "#view-one"
-	},
-	{
-		"click": "row:attribute:armor"
-	},
-	{
-		"type": "Toughness",
-		"into": "#title"
-	},
-	{
-		"type": "5",
-		"into": "#f-minimum"
-	},
-	{
-		"click": "#f-tells",
-		"list": true
-	},
-	{
-		"click": "#open-effects"
-	},
-	{
-		"click": "row:effect:regeneration",
-		"list": true
-	},
-	{
-		"click": "row:effect:burning"
-	},
-	{
-		"click": "#lifetime-endless"
-	},
-	{
-		"click": "#lifetime-timed"
-	},
-	{
-		"click": "#f-ends_on_death"
-	},
-	{
-		"click": "#addPart"
-	},
-	{
-		"key": "Enter"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"click": "#open-loot"
-	},
-	{
-		"click": "row:loot:deep_lode"
-	},
-	{
-		"click": "#rollOnce"
-	},
-	{
-		"click": "#rollOnce"
-	},
-	{
-		"click": "#dock-pity"
-	},
-	{
-		"click": "#dock-forecast",
-		"list": true
-	},
-	{
-		"type": "Old lode",
-		"into": "#title"
-	},
-	{
-		"click": "#open-dialogue"
-	},
-	{
-		"click": "row:dialogue:smith_order"
-	},
-	{
-		"click": "#playTalk"
-	},
-	{
-		"click": "#answer-1",
-		"list": true
-	},
-	{
-		"click": "#view-script",
-		"list": true
-	},
-	{
-		"click": "#view-graph"
-	},
-	{
-		"click": "#f-after_load"
+		"click": "#firstItem",
+		"wait": 300
 	},
 	{
 		"key": "ArrowDown"
@@ -251,312 +22,70 @@
 		"key": "Enter"
 	},
 	{
-		"click": "#open-quests"
+		"type": "Record",
+		"into": "#newName"
 	},
 	{
-		"click": "row:quest:wolf_watch"
-	},
-	{
-		"click": "#startQuest"
-	},
-	{
-		"click": "#dock-run",
-		"list": true
-	},
-	{
-		"type": "240",
-		"into": "#f-seconds"
-	},
-	{
-		"click": "#f-can_give_up"
-	},
-	{
-		"click": "#addStep"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"click": "#open-progression"
-	},
-	{
-		"click": "row:track:navigation"
-	},
-	{
-		"click": "#node-beacon"
-	},
-	{
-		"click": "#buyRoute"
-	},
-	{
-		"click": "#dock-prices",
-		"list": true
-	},
-	{
-		"click": "row:track:guild_standing",
-		"list": true
-	},
-	{
-		"click": "#open-rules"
-	},
-	{
-		"click": "row:rule:guild_trust"
-	},
-	{
-		"click": "#runRule"
-	},
-	{
-		"click": "#retryRule",
-		"list": true
-	},
-	{
-		"click": "#view-vocab",
-		"list": true
-	},
-	{
-		"click": "#view-rule"
-	},
-	{
-		"click": "row:setting:market_tax"
-	},
-	{
-		"type": "8",
-		"into": "#settingDefault"
-	},
-	{
-		"click": "#pinJob",
-		"list": true
-	},
-	{
-		"click": "row:schedule:harbour_dues",
-		"list": true
-	},
-	{
-		"click": "row:fact:trust",
-		"list": true
-	},
-	{
-		"click": "row:group:dock_crew",
-		"list": true
-	},
-	{
-		"click": "#open-dynamic"
-	},
-	{
-		"click": "row:action:mine_ore"
-	},
-	{
-		"click": "#stack-echo"
-	},
-	{
-		"click": "#press"
-	},
-	{
-		"click": "#dock-diff",
-		"list": true
-	},
-	{
-		"click": "#view-write",
-		"list": true
-	},
-	{
-		"click": "#view-build"
-	},
-	{
-		"click": "row:modifier:charm",
-		"list": true
-	},
-	{
-		"click": "#open-director"
-	},
-	{
-		"click": "row:director:festival_square",
-		"list": true
-	},
-	{
-		"type": "14",
-		"into": "#f-limits-load"
-	},
-	{
-		"type": "3",
-		"into": "#f-base",
-		"list": true
-	},
-	{
-		"click": "#open-interactions"
-	},
-	{
-		"click": "row:object:dock_chest"
-	},
-	{
-		"click": "#verb-smash-ada"
-	},
-	{
-		"click": "#verb-smash-ada",
-		"list": true
-	},
-	{
-		"click": "#dock-support",
-		"list": true
-	},
-	{
-		"type": "4",
-		"into": "#f-stock-count"
-	},
-	{
-		"click": "#open-scenarios"
-	},
-	{
-		"click": "row:scenario:first_voyage"
-	},
-	{
-		"wait": 100,
-		"list": true
-	},
-	{
-		"type": "3",
-		"into": "#f-lives"
-	},
-	{
-		"click": "#addPhase"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"click": "#open-simulation"
-	},
-	{
-		"click": "row:site:harbour_works"
-	},
-	{
-		"type": "6",
-		"into": "#f-walk"
-	},
-	{
-		"click": "#agent-ivo",
-		"list": true
-	},
-	{
-		"click": "#shut-inn"
-	},
-	{
-		"click": "#dock-why",
-		"list": true
-	},
-	{
-		"click": "#dock-problems",
-		"list": true
-	},
-	{
-		"click": "#dock-ledger",
-		"list": true
-	},
-	{
-		"click": "#dock-query"
-	},
-	{
-		"click": "#runQuery",
-		"list": true
-	},
-	{
-		"click": "#database"
-	},
-	{
-		"click": "#languages"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"key": "Escape"
-	},
-	{
-		"click": "#database"
-	},
-	{
-		"click": "#places"
-	},
-	{
-		"wait": 200,
-		"list": true
-	},
-	{
-		"key": "Escape"
-	},
-	{
-		"click": "#review"
-	},
-	{
+		"key": "Enter",
 		"wait": 300,
-		"list": true,
-		"shot": "day-review"
+		"list": true
+	},
+	{
+		"click": "#review",
+		"list": true
 	},
 	{
 		"click": "#dialogClose"
 	},
 	{
-		"key": "Ctrl+Shift+S",
-		"wait": 600
-	},
-	{
-		"wait": 600,
-		"list": true,
-		"shot": "day-saved"
-	},
-	{
-		"click": "#open-home"
-	},
-	{
-		"wait": 300,
-		"list": true
-	},
-	{
-		"click": "#story-delivery"
-	},
-	{
-		"click": "#nextStep"
-	},
-	{
+		"click": "#undo",
 		"wait": 300
+	},
+	{
+		"click": "#open-attributes"
 	},
 	{
 		"click": "#open-effects"
 	},
 	{
-		"click": "row:effect:burning"
+		"click": "#open-loot"
 	},
 	{
-		"click": "#play"
+		"click": "#open-dialogue"
 	},
 	{
-		"wait": 300
+		"click": "#open-quests"
+	},
+	{
+		"click": "#open-progression"
+	},
+	{
+		"click": "#open-rules"
+	},
+	{
+		"click": "#open-dynamic"
+	},
+	{
+		"click": "#open-director"
+	},
+	{
+		"click": "#open-interactions"
 	},
 	{
 		"click": "#open-scenarios"
 	},
 	{
-		"click": "row:scenario:first_voyage"
-	},
-	{
-		"click": "#runIt"
-	},
-	{
-		"wait": 300
-	},
-	{
 		"click": "#open-simulation"
 	},
 	{
-		"click": "#playDay"
-	},
-	{
-		"wait": 300
-	},
-	{
 		"click": "#open-home"
+	},
+	{
+		"click": "#database"
+	},
+	{
+		"click": "#newDb",
+		"wait": 300,
+		"list": true
 	}
 ]

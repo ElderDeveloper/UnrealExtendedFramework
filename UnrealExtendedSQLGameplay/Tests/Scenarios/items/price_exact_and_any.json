@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "gem"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "a", "count": 2}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "q", "count": 2, "quality": 1}]}, "expect": "ok"},
-  {"out": {"selection": [{"stack": "a", "count": 2}, {"stack": "q", "count": 2}]}, "plan": {"do": "item_take", "from": "bag", "price": [{"item": "ore", "count": 2}, {"stack": "a", "count": 2}]}, "expect": "ok"},
-  {"out": {"count": 0}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok"}
- ]
-}

@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_set_capacity","bucket":"room","capacity":9},{"do":"director_start","source":"gate"}]},"expect":"ok"},
-  {"plan":{"do":"director_reserve","source":"gate","revision":1,"entry":"a","subject":"guard","sites":{"m":{"safe":true,"cells":["c1","c2"]}},"costs":{"room":1}},"expect":"ok","out":{"cells":["c1","c2"]}},
-  {"plan":{"do":"director_reserve","source":"gate","revision":1,"entry":"b","subject":"guard","sites":{"c2":{"safe":true},"n":{"safe":true,"cells":["c1"],"score":5},"o":{"safe":true,"cells":["c3"]}},"costs":{"room":1}},"expect":"ok","out":{"destination":"o"}},
-  {"plan":{"do":"director_redirect","source":"gate","entry":"a","generation":1,"delivery":1,"sites":{"p":{"safe":true,"cells":["c2"]}}},"expect":"ok","out":{"destination":"p","delivery":2}},
-  {"plan":{"do":"director_reserve","source":"gate","revision":1,"entry":"c","subject":"guard","sites":{"m":{"safe":true,"cells":["c1"]}},"costs":{"room":1}},"expect":"ok"},
-  {"plan":{"do":"director_query","sites":{"c2":{"safe":true},"c1":{"safe":true}}},"expect":"ok","out":{"value":false,"checked":2}}
-]}

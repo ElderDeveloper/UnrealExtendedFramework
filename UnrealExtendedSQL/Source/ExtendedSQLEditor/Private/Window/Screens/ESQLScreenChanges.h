@@ -41,8 +41,6 @@ namespace ESQL::Window
 		/** Pages that a visible card waits for. */
 		TSet<int32> Wanted;
 		FString Known;
-		/** A conflict that nobody made, to try the choices. */
-		TSharedPtr<FJsonObject> Example;
 
 		bool Load();
 		int32 Total(const TCHAR* Part) const;
@@ -53,7 +51,6 @@ namespace ESQL::Window
 		FWidget FileCard(const FJsonObject& Item) const;
 		FWidget RowCard(int32 Index);
 		void Resolve(const FString& Which, const FString& Side);
-		void FinishExample(const FString& Side);
 		void Edit(const FString& Path);
 		void Revert(const FString& Id);
 

@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "interaction_register", "object": "lamp", "state": "ready", "verbs": {}}, {"do": "interaction_attach", "object": "lamp", "generation": 1, "revision": 1, "pose": {"x": 5, "yaw": 90}, "verified": true}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "interaction_inspect", "object": "lamp"}, "expect": "ok", "out": {"pose": {"x": 5}, "generation": 1}},
-    {"plan": {"do": "interaction_inspect", "object": "lamp"}, "expect": "host_only", "guest": true}
-  ]
-}

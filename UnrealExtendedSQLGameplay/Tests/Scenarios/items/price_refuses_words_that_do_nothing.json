@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 9}, {"do": "item_define", "item": "coal", "max_stack": 9}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "oven", "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag", "count": 9}, {"do": "item_give", "item": "coal", "to": "bag", "count": 9}]}, "expect": "ok"},
-  {"plan": {"do": "item_take", "from": "bag", "price": [{"item": "ore"}], "count": 5}, "expect": "bad_price"},
-  {"plan": {"do": "item_job_start", "job": "j", "price": [{"item": "ore"}, {"item": "coal", "fuel": true}], "output": {"item": "ore", "to": "bag"}, "from": "bag"}, "expect": "bad_price"},
-  {"plan": {"do": "item_job_start", "job": "j", "price": [{"item": "ore"}], "fuel_from": "oven", "output": {"item": "ore", "to": "bag"}, "from": "bag"}, "expect": "invalid_job"}
- ]
-}

@@ -4,7 +4,7 @@ Select **Project Settings → Extended Framework → Extended SQL Cooking**. Add
 
 ```ini
 [/Script/ExtendedSQLEditor.ESQLCookSettings]
-+SourceDirectories=Database/Expedition
++SourceDirectories=Database/project_data
 bScanText=True
 ```
 
@@ -30,7 +30,7 @@ The same property checks used for publication verify declared paths, classes and
 
 **Scan Text** also collects existing packages named in plain text and JSON, including plugin mounts. The notes identify those columns. This scan is a convenience for literal paths. It cannot validate the intended object or discover dynamically assembled paths. Turn it off for strict metadata-only discovery. Supply dynamic dependencies through Unreal's Asset Manager or project cook rules.
 
-The default behavior registers Unreal asset packages. To also build and stage matching SQL bundles on startup and cook, run **Configure SQL Catalog Staging** from an Editor Utility. See [generated runtime bundles](Studio.md#build-a-runtime-bundle). Projects using their own [packaging workflow](Samples/README.md) can leave automatic generation disabled. World saves, user content and runtime packs require their own asset policies.
+The default behavior registers Unreal asset packages. To also build and stage matching SQL bundles on startup and cook, run **Configure SQL Catalog Staging** from an Editor Utility. See [generated runtime bundles](Studio.md#build-a-runtime-bundle). Projects using their own packaging workflow can leave automatic generation disabled. World saves, user content and runtime packs require their own asset policies.
 
 ## Preview in Blueprint or C++
 

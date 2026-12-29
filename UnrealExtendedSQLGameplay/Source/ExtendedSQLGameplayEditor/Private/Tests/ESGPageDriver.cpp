@@ -70,11 +70,10 @@ namespace ESG::Page
 		bool Flag(const FJsonObject& O, const TCHAR* Name) { bool bOut = false; O.TryGetBoolField(Name, bOut); return bOut; }
 	}
 
-	FOutside FDriver::Quiet(const FString& Folder, const FString& Example)
+	FOutside FDriver::Quiet(const FString& Folder)
 	{
 		FOutside O;
 		O.Folder = Folder;
-		O.Example = Example;
 		O.Copy = [](const FString&) {};
 		O.Open = [](const FString&, const FString&) { return FString(); };
 		O.Save = [](const FString&, const FString&, const FString&) { return FString(); };

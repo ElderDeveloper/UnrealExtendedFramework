@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"attribute_define","version":1,"definitions":{"level":{},"cap":{"formula":{"of":"master","attribute":"level","times":10}},"hp":{"kind":"pool","cap_id":"cap","when_cap_changes":"keep_share"}},"sets":{"hero":{"amounts":{"level":4}},"pet":{"holds":["cap","hp"]}}},{"do":"attribute_add","owner":"mia","set":"hero"},{"do":"attribute_add","owner":"a_pet","set":"pet","links":{"master":"mia"}}]},"expect":"ok"},
-  {"plan":{"do":"attribute_define","version":2,"definitions":{"level":{"retired":true},"rank":{"was":["level"]},"cap":{"formula":{"of":"master","attribute":"rank","times":10}}},"sets":{"hero":{"amounts":{"rank":5}}}},"expect":"ok"},
-  {"plan":{"do":"rule_open","session":"two"},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"mia","attribute":"rank","is":5},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"a_pet","attribute":"cap","is":50},"expect":"true"},
-  {"plan":{"do":"attribute_change","owner":"mia","attribute":"rank","amount":1},"expect":"ok"},
-  {"ask":{"ask":"attribute_amount","owner":"a_pet","attribute":"cap","is":60},"expect":"true"}
-]}

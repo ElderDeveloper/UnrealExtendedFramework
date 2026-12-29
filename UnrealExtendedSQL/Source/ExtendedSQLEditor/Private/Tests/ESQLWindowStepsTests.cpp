@@ -28,7 +28,7 @@ bool FESQLWindowStepsTest::RunTest(const FString&)
 	FParse::Value(Line, TEXT("-ESQLOut="), Out);
 	FParse::Value(Line, TEXT("-ESQLSize="), SizeText);
 	FParse::Value(Line, TEXT("-ESQLProject="), Folder);
-	FString Text = TEXT(R"([{"list":true},{"click":"tab:schema","list":true},{"click":"menu:File","list":true},{"click":"dismiss"},{"type":"mis","into":"#treeFind","list":true}])");
+	FString Text = TEXT(R"([{"list":true},{"click":"tab:schema","list":true},{"click":"menu:File","list":true},{"click":"dismiss"},{"type":"ite","into":"#treeFind","list":true}])");
 	if (!StepFile.IsEmpty() && !FFileHelper::LoadFileToString(Text, *StepFile)) { AddError(TEXT("Cannot read ") + StepFile); return false; }
 	TArray<TSharedPtr<FJsonValue>> Steps, Results;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Steps)) { AddError(TEXT("The step file is not a JSON list.")); return false; }

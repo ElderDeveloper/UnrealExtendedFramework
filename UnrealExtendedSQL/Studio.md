@@ -4,18 +4,18 @@ The editor APIs live in the Win64 `ExtendedSQLEditor` module. Use an Editor Util
 
 ## Set up a project
 
-1. Open **Extended Framework → SQL → SQL Workbench**, choose **File → New SQL project…** and enter a unique lowercase profile ID such as `sample_data` and the name of its first table. **Start from an existing .db…** takes over all tables and rows of a SQLite file instead. Keep **Save changes between launches** for a durable world or disable it for a memory world.
+1. Open **Extended Framework → SQL → SQL Workbench**, choose **File → New SQL project…** and enter a unique lowercase profile ID such as `project_data` and the name of its first table. **Start from an existing .db…** takes over all tables and rows of a SQLite file instead. Keep **Save changes between launches** for a durable world or disable it for a memory world.
 2. Leave **Build and configure packaging** checked to register the source folder, refresh all configured catalogs and set up UFS staging. Choose **Continue**, check the files and confirm with **Create project**. With packaging disabled, follow the manual steps below before play.
-3. To try the runtime, create the example project with the **Set Up SQL Project** node below. In a game Blueprint call **Open SQL Durable Profile** with slot `main` or **Open SQL Memory Profile**, using the profile ID from setup. Run `read_counter` with text input `id` set to `example`. The first read returns the label `Example` and value 0. Execute `increment_counter` with the same input, then read again after success. The world seed preserves an existing counter when reopening a durable slot.
+3. Add your tables and [named operations](Flow.md) in the workbench. Publish the draft. In a game Blueprint, use **Open SQL Durable Profile** with a slot ID or **Open SQL Memory Profile** with the profile ID from setup.
 
-The example has nine editable files in `Database/<id>`, including the catalog and world schemas, one catalog row, a world seed and the two [named operations](Flow.md). Check in the source and the packaging settings. Setup rejects conflicting profile IDs and preserves existing work. If configuration fails after creation, fix the reported issue and repeat setup with identical options to reuse unchanged starter files.
+Setup creates one empty managed catalog table and an empty world in `Database/<id>`. The setup API uses `entry` as the default table name. Check in the source and the packaging settings. Setup rejects conflicting profile IDs. Repeat with identical options to reuse unchanged files.
 
 For an Editor Utility Blueprint use **Set Up SQL Project**. Leave **Preview** enabled to inspect the file list and instructions, then call again with it disabled to apply. In an editor module include `ESQLSetup.h` and use the same two calls.
 
 ```cpp
 FESQLSetupResult Result;
 FString Error;
-const FString Id = TEXT("sample_data");
+const FString Id = TEXT("project_data");
 if (!UESQLSetupLibrary::SetupSQLProject(Id, Result, Error)) return;
 // After reviewing Result.Files, create a durable world and configure staging.
 const bool bCreated = UESQLSetupLibrary::SetupSQLProject(Id, Result, Error, true, true, false);
@@ -27,13 +27,13 @@ const bool bCreated = UESQLSetupLibrary::SetupSQLProject(Id, Result, Error, true
 2. Run **Configure SQL Catalog Staging** once from an Editor Utility. It validates and builds the published sources, enables automatic startup and cook generation, and adds one UFS entry per profile. Save the two config files in source control. Rerun after adding profiles. Remove obsolete staging entries when retiring profiles.
 3. Reopen the editor or cook from a clean checkout. Use **Build SQL Catalogs** to refresh immediately after publishing. **Validate SQL Cook Profiles** remains a read-only asset preview.
 
-For example, the following project settings enable automatic builds for the Expedition fixture. UAT reads staging rules before launching a cooker, so these settings must already be present on the build machine.
+The following settings enable automatic builds for the configured profile. UAT reads staging rules before launching a cooker, so these settings must already be present on the build machine.
 
 `Config/DefaultEditor.ini`
 
 ```ini
 [/Script/ExtendedSQLEditor.ESQLCookSettings]
-+SourceDirectories=Database/Expedition
++SourceDirectories=Database/project_data
 bBuildCatalogs=True
 bScanText=True
 ```
@@ -42,7 +42,7 @@ bScanText=True
 
 ```ini
 [/Script/UnrealEd.ProjectPackagingSettings]
-+DirectoriesToAlwaysStageAsUFS=(Path="ExtendedSQLGenerated/expedition")
++DirectoriesToAlwaysStageAsUFS=(Path="ExtendedSQLGenerated/project_data")
 ```
 
 The corresponding editor calls are
@@ -75,11 +75,11 @@ Use **Open SQL Memory Profile** with the profile ID in the game Blueprint, then 
 #include "ESQLSubsystem.h"
 
 UESQLSubsystem* SQL = GameInstance->GetSubsystem<UESQLSubsystem>();
-const FESQLResult Opened = SQL->OpenMemoryProfile(TEXT("expedition"));
+const FESQLResult Opened = SQL->OpenMemoryProfile(TEXT("project_data"));
 if (Opened.IsSuccess())
 {
-    TSharedPtr<FESQLSession> Session = SQL->FindSession(TEXT("expedition"));
-    // The list_missions query is registered on this session.
+    TSharedPtr<FESQLSession> Session = SQL->FindSession(TEXT("project_data"));
+    // Use the contracts published by this profile.
 }
 ```
 

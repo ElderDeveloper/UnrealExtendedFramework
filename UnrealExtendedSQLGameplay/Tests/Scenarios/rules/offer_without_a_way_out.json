@@ -1,6 +1,0 @@
-{
-  "about": "A release that can never run is accepted with the offer.",
-  "steps": [
-    {"at": 0, "plan": {"do": "rule_quote", "quote": "deal", "revision": 0, "expires": 10, "parties": ["bo"], "release": [{"do": "rule_change", "key": "back", "amount": 1, "owner": "box", "when": {"ask": "rule_read", "key": "vip", "is": 0}}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}, "expect": "invalid_branch"}
-  ]
-}

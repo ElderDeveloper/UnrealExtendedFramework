@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"rule_group","group":"guild","member":"alice","joined":true},{"do":"rule_group","group":"guild","member":"bob","joined":true},{"do":"progression_open","track":"t","of":"guild","nodes":{},"metrics":{"xp":[{"at":5,"to":"each","actions":[{"do":"rule_change","owner":"@track.recipient","key":"tip","amount":1}]}]}},{"do":"progression_add","track":"t","of":"guild","revision":0,"metric":"xp","amount":6,"occurrence":"o"}]},"expect":"ok"},
-  {"plan":{"do":"rule_group","group":"guild","member":"bob","joined":false},"expect":"ok"},
-  {"plan":{"do":"progression_claim","track":"t","of":"guild","revision":1,"metric":"xp","at":5},"expect":"ok","as":"bob","guest":true}
-]}

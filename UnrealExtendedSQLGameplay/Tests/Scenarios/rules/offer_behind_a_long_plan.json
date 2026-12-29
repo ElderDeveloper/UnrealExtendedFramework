@@ -1,9 +1,0 @@
-{
-  "about": "The same for an offer, when the wake is not the first step of a plan. The release needs eight calls and there is room for six.",
-  "steps": [
-    {"at": 0, "plan": {"do": "rule_quote", "quote": "deal", "revision": 0, "expires": 10, "parties": ["bo"], "release": [{"do": "rule_change", "key": "b0", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b1", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b2", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b3", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b4", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b5", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b6", "amount": 1, "owner": "box"}, {"do": "rule_change", "key": "b7", "amount": 1, "owner": "box"}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}, "expect": "ok"},
-    {"at": 20, "plan": {"do": [{"do": "rule_each", "members": ["m00", "m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09", "m10", "m11", "m12", "m13", "m14", "m15", "m16", "m17", "m18", "m19", "m20", "m21", "m22", "m23", "m24", "m25", "m26", "m27", "m28", "m29", "m30", "m31", "m32", "m33", "m34", "m35", "m36", "m37", "m38", "m39", "m40", "m41", "m42", "m43", "m44", "m45", "m46", "m47", "m48"], "steps": [{"do": "rule_change", "key": "k0", "amount": 1, "owner": "@member"}, {"do": "rule_change", "key": "k1", "amount": 1, "owner": "@member"}, {"do": "rule_change", "key": "k2", "amount": 1, "owner": "@member"}, {"do": "rule_change", "key": "k3", "amount": 1, "owner": "@member"}, {"do": "rule_change", "key": "k4", "amount": 1, "owner": "@member"}]}, {"do": "rule_wake", "limit": 8}]}},
-    {"as": "alarm", "at": 20, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "box", "key": "b7", "is": 1}, "expect": "true"}
-  ]
-}

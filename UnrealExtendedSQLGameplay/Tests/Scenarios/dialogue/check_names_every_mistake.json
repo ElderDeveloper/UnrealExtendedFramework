@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "a"}, "a": {"type": "line", "text": "hello", "next": "b"}, "b": {"type": "step", "actions": [{"do": "rule_chnage"}], "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["o"]}, "o": {"type": "option", "button": "button", "next": "x", "guard": {"key": "k", "min": 3, "max": 1}}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Hi"}}}, "expect": "ok", "out": {"valid": false, "count": 3, "problems": [{"node": "b", "field": "actions[0]", "reason": "missing_handler_rule_chnage"}, {"node": "m", "field": "text", "reason": "missing_text"}, {"node": "o", "field": "guard", "reason": "invalid_bounds"}], "warnings": [{"node": "o", "field": "button", "reason": "missing_text"}]}},
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "c"}, "c": {"type": "call", "entry": "gone", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "problems": [{"node": "c", "field": "entry", "reason": "missing_target"}, {"node": "c", "field": "entry", "reason": "missing_target"}]}},
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end"}}}, "expect": "ok", "out": {"valid": true, "count": 0}}
-  ]
-}

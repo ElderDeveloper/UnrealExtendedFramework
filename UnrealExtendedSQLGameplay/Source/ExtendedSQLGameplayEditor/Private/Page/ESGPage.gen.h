@@ -170,7 +170,6 @@ namespace ESG::Page
 		FStr* inspW_;
 		FStr* view_;
 		FStr* layout_;
-		FStr* example_;
 		FStr* over_;
 		FStr* Blob_;
 		FStr* endsWith_;
@@ -668,18 +667,6 @@ namespace ESG::Page
 		FStr* orange_;
 		FStr* pink_;
 		FStr* grey_;
-		FStr* ada_;
-		FStr* bo_;
-		FStr* cy_;
-		FStr* dee_;
-		FStr* wren_;
-		FStr* osk_;
-		FStr* hale_;
-		FStr* mira_;
-		FStr* pell_;
-		FStr* tam_;
-		FStr* ellis_;
-		FStr* ivo_;
 		FStr* refs_;
 		FStr* issues_;
 		FStr* make_;
@@ -755,11 +742,8 @@ namespace ESG::Page
 		FStr* not_;
 		FStr* stunned_;
 		FStr* effect_live_;
-		FStr* burning_;
 		FStr* loot_times_;
-		FStr* supply_cache_;
 		FStr* dialogue_seen_;
-		FStr* arrival_;
 		FStr* quest_status_;
 		FStr* is_;
 		FStr* active_;
@@ -767,26 +751,17 @@ namespace ESG::Page
 		FStr* done_;
 		FStr* failed_;
 		FStr* enum_;
-		FStr* first_delivery_;
 		FStr* progression_rank_;
-		FStr* navigation_;
-		FStr* coast_;
 		FStr* progression_known_;
-		FStr* sky_atlas_;
-		FStr* red_moon_;
 		FStr* rule_fact_;
-		FStr* trust_;
 		FStr* rule_times_;
-		FStr* delivered_;
 		FStr* rule_members_;
-		FStr* dock_crew_;
 		FStr* world_day_;
 		FStr* world_hour_;
 		FStr* chance_;
 		FStr* share_;
 		FStr* near_;
 		FStr* place_;
-		FStr* north_depot_;
 		FStr* host_;
 		FStr* item_give_;
 		FStr* item_take_;
@@ -795,7 +770,6 @@ namespace ESG::Page
 		FStr* health_;
 		FStr* effect_apply_;
 		FStr* inputs_;
-		FStr* power_;
 		FStr* effect_remove_;
 		FStr* loot_roll_;
 		FStr* dialogue_start_;
@@ -808,8 +782,6 @@ namespace ESG::Page
 		FStr* seconds_;
 		FStr* plan_;
 		FStr* object_set_;
-		FStr* dock_chest_;
-		FStr* unlocked_;
 		FStr* at_most_;
 		FStr* exactly_;
 		FStr* any_;
@@ -1066,9 +1038,9 @@ namespace ESG::Page
 		FStr* opened_;
 		FStr* columns_;
 		FStr* slot_names_;
-		FStr* Ada_;
-		FStr* Bo_;
+		FStr* preview__;
 		FStr* SQL_;
+		FStr* blank_;
 		FStr* handle_;
 		FStr* bytes_;
 		FStr* savedAt_;
@@ -1086,8 +1058,10 @@ namespace ESG::Page
 		FStr* getItem_;
 		FStr* removeItem_;
 		FStr* setItem_;
-		FStr* exampleName_;
 		FStr* Database_;
+		FStr* BEGIN_;
+		FStr* COMMIT_;
+		FStr* export_;
 		FStr* values_;
 		FStr* ok_;
 		FStr* wal_;
@@ -1127,14 +1101,12 @@ namespace ESG::Page
 		FStr* denied_;
 		FStr* File_;
 		FStr* NotFoundError_;
-		FStr* sql_;
-		FStr* export_;
-		FStr* BEGIN_;
-		FStr* COMMIT_;
+		FStr* untitled_;
 		FStr* ROLLBACK_;
 		FStr* TEXT_;
 		FStr* column_;
 		FStr* tbl_name_;
+		FStr* sql_;
 		FStr* insert_;
 		FStr* update_;
 		FStr* unshift_;
@@ -1368,9 +1340,6 @@ namespace ESG::Page
 		FStr* Containers_;
 		FStr* storage_;
 		FStr* Recipes_;
-		FStr* herb_table_;
-		FStr* moonleaf_;
-		FStr* field_tonic_;
 		FStr* fee_;
 		FStr* policy_;
 		FStr* reserve_;
@@ -1446,16 +1415,13 @@ namespace ESG::Page
 		FStr* Wait_;
 		FStr* give_;
 		FStr* Give_;
-		FStr* iron_ore_;
 		FStr* allies_;
 		FStr* enemies_;
 		FStr* sites_;
 		FStr* range_;
 		FStr* send_;
 		FStr* Send_;
-		FStr* light_tower_;
 		FStr* Report_;
-		FStr* swing_landed_;
 		FStr* repeat_;
 		FStr* Repeat_;
 		FStr* channel_;
@@ -1482,20 +1448,16 @@ namespace ESG::Page
 		FStr* gap_;
 		FStr* warn_;
 		FStr* Encounters_;
-		FStr* saltmere_square_;
-		FStr* place_entered_;
-		FStr* old_pier_;
 		FStr* refill_;
 		FStr* intensity_;
-		FStr* brine_wolf_;
-		FStr* cost_;
-		FStr* stays_;
 		FStr* limits_;
 		FStr* load_;
 		FStr* heads_;
 		FStr* east_;
 		FStr* East_;
 		FStr* score_;
+		FStr* arrival_;
+		FStr* cost_;
 		FStr* Objects_;
 		FStr* idle_;
 		FStr* Idle_;
@@ -1542,7 +1504,6 @@ namespace ESG::Page
 		FStr* Worker_;
 		FStr* wage_;
 		FStr* takes_;
-		FStr* iron_bar_;
 		FStr* holds_;
 		FStr* person_;
 		FStr* opens_;
@@ -1665,7 +1626,6 @@ namespace ESG::Page
 		FStr* chip_;
 		FStr* openDb_;
 		FStr* recent__;
-		FStr* openExample_;
 		FStr* newDb_;
 		FStr* Save_;
 		FStr* saveDb_;
@@ -1702,11 +1662,11 @@ namespace ESG::Page
 		FStr* Restores_;
 		FStr* Takes_;
 		FStr* Held_;
+		FStr* stays_;
 		FStr* Resize_;
 		FStr* fieldbad_;
 		FStr* Fixed_;
 		FStr* bonus__;
-		FStr* momentum_;
 		FStr* spoil_;
 		FStr* hands_;
 		FStr* surface_;
@@ -1752,7 +1712,6 @@ namespace ESG::Page
 		FStr* Ground_;
 		FStr* Worn_;
 		FStr* Carried_;
-		FStr* backpack_;
 		FStr* off_hand_;
 		FStr* Recipe_;
 		FStr* Container_;
@@ -1812,6 +1771,7 @@ namespace ESG::Page
 		FStr* apps_;
 		FStr* guards_;
 		FStr* seq_;
+		FStr* power_;
 		FStr* damage_;
 		FStr* tick_;
 		FStr* want_;
@@ -1841,7 +1801,6 @@ namespace ESG::Page
 		FStr* rc_;
 		FStr* wound_;
 		FStr* Another_;
-		FStr* exhausted_;
 		FStr* maxWidth_;
 		FStr* sparkle_;
 		FStr* sec_;
@@ -1932,7 +1891,6 @@ namespace ESG::Page
 		FStr* script_;
 		FStr* Script_;
 		FStr* Play_;
-		FStr* depot_;
 		FStr* qnode_;
 		FStr* hue_;
 		FStr* trow_;
@@ -1941,8 +1899,7 @@ namespace ESG::Page
 		FStr* credited_;
 		FStr* faint_;
 		FStr* _step__;
-		FStr* silver_perch_;
-		FStr* night_eel_;
+		FStr* place_entered_;
 		FStr* elsewhere_;
 		FStr* reward__;
 		FStr* Place_;
@@ -1951,11 +1908,9 @@ namespace ESG::Page
 		FStr* Any_;
 		FStr* Yes_;
 		FStr* No_;
-		FStr* depot_opened_;
 		FStr* Never_;
 		FStr* after_failure_;
 		FStr* Always_;
-		FStr* rail_delivered_;
 		FStr* Amounts_;
 		FStr* low_;
 		FStr* high_;
@@ -2117,7 +2072,6 @@ namespace ESG::Page
 		FStr* aa_;
 		FStr* _a_;
 		FStr* _b_;
-		FStr* sighting_;
 		FStr* way__;
 		FStr* Phase_;
 		FStr* addPhase_;
@@ -2131,7 +2085,6 @@ namespace ESG::Page
 		FStr* twice_;
 		FStr* deadline_;
 		FStr* saves_;
-		FStr* blue_pearl_;
 		FStr* tool_;
 		FStr* pit_;
 		FStr* faded_;
@@ -2202,9 +2155,6 @@ namespace ESG::Page
 		FStr* Pause_;
 		FStr* nextStep_;
 		FStr* firstItem_;
-		FStr* homeSample_;
-		FStr* shot_;
-		FStr* field_draught_;
 		FStr* _tiles_;
 		FStr* web_;
 		FStr* rest_;
@@ -2214,7 +2164,7 @@ namespace ESG::Page
 	extern FAtoms A;
 
 	/** All other texts. */
-	extern FStr* K[6046];
+	extern FStr* K[6070];
 
 	/** What the window brings. */
 	struct FNames
@@ -2442,7 +2392,6 @@ namespace ESG::Page
 		FVal settle_;
 		FVal createRecord_;
 		FVal go_;
-		FVal SHOW_;
 		FVal current_;
 		FVal COLS_;
 		FVal LAY_;
@@ -2466,6 +2415,7 @@ namespace ESG::Page
 		FVal HIDDEN_;
 		FVal STORE_;
 		FVal store_;
+		FVal GAMEPLAY_SCHEMA_;
 		FVal loadEngine_;
 		FVal startEngine_;
 		FVal digest_;
@@ -2476,14 +2426,12 @@ namespace ESG::Page
 		FVal readAll_;
 		FVal peek_;
 		FVal openDatabase_;
-		FVal openExample_;
 		FVal recents_;
 		FVal remember_;
 		FVal forget_;
 		FVal openFile_;
 		FVal pickDatabase_;
 		FVal openRecent_;
-		FVal swapToExample_;
 		FVal newDatabase_;
 		FVal ddlOf_;
 		FVal grow_;
@@ -2728,7 +2676,6 @@ namespace ESG::Page
 		FVal readHash_;
 		FVal boot_;
 		FVal openSheet_;
-		FVal isExample_;
 		FVal loadRecent_;
 		FVal waiting_;
 		FVal databaseMenu_;
@@ -2796,7 +2743,7 @@ namespace ESG::Page
 		FVal TABLE_LEVELS_;
 		FVal LootInspect_;
 		FVal simEffect_;
-		FVal SRC_;
+		FVal sourceTone_;
 		FVal MOMENTS_;
 		FVal AMOUNTS_;
 		FVal amountKind_;
@@ -2963,7 +2910,6 @@ namespace ESG::Page
 		FVal COLUMNS_;
 		FVal web_;
 		FVal Home_;
-		FVal reviewSteps_;
 	};
 	extern FGlobals* P;
 
@@ -3303,7 +3249,6 @@ namespace ESG::Page
 	FVal F_inspect(const FCall& C);
 	FVal F_invalidate(const FCall& C);
 	FVal F_isChanged(const FCall& C);
-	FVal F_isExample(const FCall& C);
 	FVal F_isObj(const FCall& C);
 	FVal F_issuesOf(const FCall& C);
 	FVal F_joinPath(const FCall& C);
@@ -3362,7 +3307,6 @@ namespace ESG::Page
 	FVal F_openCopy(const FCall& C);
 	FVal F_openDatabase(const FCall& C);
 	FVal F_openDock(const FCall& C);
-	FVal F_openExample(const FCall& C);
 	FVal F_openFile(const FCall& C);
 	FVal F_openHours(const FCall& C);
 	FVal F_openPalette(const FCall& C);
@@ -3432,7 +3376,6 @@ namespace ESG::Page
 	FVal F_reporterOf(const FCall& C);
 	FVal F_resetWorld(const FCall& C);
 	FVal F_restoreDraft(const FCall& C);
-	FVal F_reviewSteps(const FCall& C);
 	FVal F_rewardItem(const FCall& C);
 	FVal F_rollLoot(const FCall& C);
 	FVal F_routesTo(const FCall& C);
@@ -3494,6 +3437,7 @@ namespace ESG::Page
 	FVal F_siteWhy(const FCall& C);
 	FVal F_sizeOfStack(const FCall& C);
 	FVal F_slug(const FCall& C);
+	FVal F_sourceTone(const FCall& C);
 	FVal F_span(const FCall& C);
 	FVal F_speakerOf(const FCall& C);
 	FVal F_sqlLine(const FCall& C);
@@ -3521,7 +3465,6 @@ namespace ESG::Page
 	FVal F_subjectName(const FCall& C);
 	FVal F_subjectRef(const FCall& C);
 	FVal F_sum(const FCall& C);
-	FVal F_swapToExample(const FCall& C);
 	FVal F_syncAll(const FCall& C);
 	FVal F_syncDraft(const FCall& C);
 	FVal F_syncWorld(const FCall& C);

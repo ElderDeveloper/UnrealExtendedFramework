@@ -107,7 +107,6 @@ void FChangesScreen::Reset()
 	Loaded.Reset();
 	Wanted.Reset();
 	Known.Reset();
-	Example.Reset();
 	Faults.Reset();
 	Plan.Reset();
 	Import.Reset();
@@ -159,9 +158,8 @@ FItems FChangesScreen::Tools()
 {
 	Load();
 	const int32 Count = Total(TEXT("total"));
-	const bool bOpen = Example || !Conflicts().IsEmpty(), bShort = Style::Below(1100);
+	const bool bOpen = !Conflicts().IsEmpty(), bShort = Style::Below(1100);
 	return {Ic(TEXT("fork"), TEXT("blue")), Text(TEXT("Change review"), TEXT("h3")), Tag(FString::Printf(TEXT("%d local"), Count)), Grow(),
-		Btn(TEXT("example"), bShort ? FString() : FString(TEXT("Try a conflict")), TEXT("fork"), TEXT("clear"), TEXT("Try a conflict with a change that nobody made"), bOpen || !W.Project.Problem.IsEmpty()),
 		Btn(TEXT("discard"), bShort ? FString() : FString(TEXT("Discard draft")), TEXT("undo"), TEXT("clear"), TEXT("Go back to the published state"), !Count && Conflicts().IsEmpty()),
 		Btn(TEXT("sync"), TEXT("Publish"), TEXT("check"), TEXT("primary"), bOpen ? TEXT("Resolve the conflicts first") : TEXT("Write the changed files into the project"),
 			bOpen || !Count || !W.Project.Problem.IsEmpty())};
@@ -170,7 +168,6 @@ FItems FChangesScreen::Tools()
 FWidget FChangesScreen::ConflictCard(const FJsonObject& Item, const FString& Name) const
 {
 	const FString Kind = Str(Item, TEXT("kind")), Column = Str(Item, TEXT("column"));
-	const bool bExample = Flag(Item, TEXT("example"));
 	const auto Before = Member(Item, TEXT("before")), Mine = Member(Item, TEXT("mine")), Theirs = Member(Item, TEXT("theirs"));
 	FString Title = Str(Item, TEXT("table"));
 	for (const FString& Part : {Str(Item, TEXT("label")), Column}) if (!Part.IsEmpty()) Title += (Title.IsEmpty() ? TEXT("") : TEXT(" / ")) + Part;
@@ -209,9 +206,8 @@ FWidget FChangesScreen::ConflictCard(const FJsonObject& Item, const FString& Nam
 		Body.Add(Inset({Panes({{TEXT("Before"), TEXT("mute"), Words(TEXT("before"))}, {TEXT("Yours"), TEXT("green"), Words(TEXT("mine"))}, {TEXT("Theirs"), TEXT("red"), Words(TEXT("theirs"))}})}));
 	}
 	FItems Choices = {Btn(TEXT("resolve:") + Name + TEXT(":local"), TEXT("Keep mine"), {}, TEXT("")), Btn(TEXT("resolve:") + Name + TEXT(":source"), TEXT("Use theirs"), {}, TEXT("primary"))};
-	if (bExample) Choices.Add(Btn(TEXT("cancelConflict"), TEXT("Cancel example")));
 	Body.Add(Inset({Wrap(Choices)}));
-	return Card({Clip(Text(Title, TEXT("h3"))), Grow(), Tag(bExample ? TEXT("Example") : TEXT("Resolve conflict"), bExample ? TEXT("info") : TEXT("warn"))}, Body);
+	return Card({Clip(Text(Title, TEXT("h3"))), Grow(), Tag(TEXT("Resolve conflict"), TEXT("warn"))}, Body);
 }
 
 FWidget FChangesScreen::SchemaCard(const FJsonObject& Item) const
@@ -293,7 +289,6 @@ FWidget FChangesScreen::Body()
 			return Bar({Clip(P(FString::Printf(TEXT("%d places changed on both sides. Choose a version for each."), Count))), Grow(),
 				Btn(TEXT("resolveAll:local"), TEXT("Keep mine for all"), {}, TEXT("")), Btn(TEXT("resolveAll:source"), TEXT("Use theirs for all"), {}, TEXT(""))});
 		});
-	if (Example) Cards.Add([this] { return ConflictCard(*Example, TEXT("example")); });
 	for (int32 I = 0; I < Open.Num(); ++I) Cards.Add([this, Item = Open[I]->AsObject(), I] { return ConflictCard(*Item, LexToString(I)); });
 	for (const auto& Item : Items(*Review, TEXT("schema"))) Cards.Add([this, Item = Item->AsObject()] { return SchemaCard(*Item); });
 	for (const auto& Item : Items(*Review, TEXT("files"))) Cards.Add([this, Item = Item->AsObject()] { return FileCard(*Item); });
@@ -302,7 +297,7 @@ FWidget FChangesScreen::Body()
 		Cards.Add([]
 		{
 			return Card({}, {Inset({Text(TEXT("No local changes"), TEXT("h3")), P(TEXT("Edit a table or a record to compare the new values with the published files."), TEXT("mute")),
-				Row({Btn(TEXT("beaconEdit"), TEXT("Browse data"), TEXT("table"), TEXT("primary"))})})});
+				Row({Btn(TEXT("browseData"), TEXT("Browse data"), TEXT("table"), TEXT("primary"))})})});
 		});
 	const int32 First = Cards.Num();
 	const float Side = Style::Below(745) ? 10 : 18;
@@ -357,19 +352,6 @@ void FChangesScreen::Resolve(const FString& Which, const FString& Side)
 	W.Redraw();
 	const int32 Left = Int(*Reply, TEXT("conflicts"));
 	W.Tell(Left ? Plural(Left, TEXT("conflict")) + TEXT(" left.") : TEXT("All conflicts are resolved. Review the changes, then publish."));
-}
-
-/** The choice of an example is a real edit of the draft, as it would be after a real conflict. */
-void FChangesScreen::FinishExample(const FString& Side)
-{
-	const auto Item = Example;
-	const auto Chosen = Member(*Item, Side == TEXT("source") ? TEXT("theirs") : TEXT("mine"));
-	const auto Values = MakeShared<FJsonObject>();
-	Values->SetObjectField(Str(*Item, TEXT("column")), Chosen);
-	if (!W.Call(TEXT("row_apply"), Json({{TEXT("table"), Str(*Item, TEXT("table"))}, {TEXT("op"), TEXT("update")}, {TEXT("key"), Items(*Item, TEXT("key"))}, {TEXT("values"), Values}}))) return;
-	Example.Reset();
-	W.Redraw();
-	W.Tell(TEXT("The draft has the chosen value. Undo takes it back."));
 }
 
 /** Opens the editor of a source file. */
@@ -452,10 +434,8 @@ bool FChangesScreen::Act(const FString& Name, const FString& Key, const FString&
 
 	if (Name == TEXT("merge")) { W.Reload(); return true; }
 	if (Name == TEXT("mergeNoted")) { W.Remember(TEXT("merge notes"), {}, false); W.Redraw(); return true; }
-	if (Name == TEXT("resolve")) { if (Key == TEXT("example") && Example) FinishExample(Sub); else Resolve(Key, Sub); return true; }
+	if (Name == TEXT("resolve")) { Resolve(Key, Sub); return true; }
 	if (Name == TEXT("resolveAll")) { Resolve({}, Key); return true; }
-	if (Name == TEXT("example")) { Example = W.Call(TEXT("conflict_example")); W.Redraw(); return true; }
-	if (Name == TEXT("cancelConflict")) { Example.Reset(); W.Redraw(); return true; }
 	if (Name == TEXT("editChange"))
 	{
 		if (const auto Item = RowAt(FCString::Atoi(*Key))) W.OpenTable(Str(*Item, TEXT("table")), Items(*Item, TEXT("key")));

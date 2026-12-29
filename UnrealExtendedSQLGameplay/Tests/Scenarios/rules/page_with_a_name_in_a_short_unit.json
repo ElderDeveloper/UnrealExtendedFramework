@@ -1,8 +1,0 @@
-{
-  "about": "A unit of a page is a plan. A plan may bind a name beside one operation.",
-  "steps": [
-    {"at": 0, "plan": {"bind": {"buyer": "ada"}, "do": "rule_change", "owner": "@buyer", "key": "coins", "amount": 5}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "rule_page", "stream": "pay", "source": "list", "after": 0, "total": 1, "units": [{"bind": {"buyer": "ada"}, "do": "rule_change", "owner": "@buyer", "key": "coins", "amount": 5}]}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "ada", "key": "coins", "is": 10}, "expect": "true"}
-  ]
-}

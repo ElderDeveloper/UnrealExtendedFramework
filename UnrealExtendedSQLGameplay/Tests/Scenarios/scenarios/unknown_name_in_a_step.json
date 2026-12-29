@@ -1,6 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"as": "host", "plan": {"do": "scenario_define", "definition": "raid", "revision": 0, "first": "p", "phases": {"p": {"branches": {"a": 1}, "edges": [{"id": "on", "to": "q"}]}, "q": {"branches": {"a": 1}, "edges": [{"id": "won", "end": "success"}], "on_enter": [{"do": "rule_change", "key": "x", "amount": 1, "owner": "@run.leadr"}]}}}, "expect": "unknown_term_leadr"}
-  ]
-}

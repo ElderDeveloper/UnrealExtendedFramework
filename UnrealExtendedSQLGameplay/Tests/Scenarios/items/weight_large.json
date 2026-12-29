@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "dust", "max_stack": 1000000, "weight": 0.001}, {"do": "item_container_add", "container": "bag", "max_weight": 1000, "owner": "alice"}, {"do": "item_give", "item": "dust", "to": "bag", "count": 1000000}]}, "expect": "ok"},
-  {"out": {"value": 1000}, "plan": {"do": "item_weight", "from": "bag"}, "expect": "ok"}
- ]
-}

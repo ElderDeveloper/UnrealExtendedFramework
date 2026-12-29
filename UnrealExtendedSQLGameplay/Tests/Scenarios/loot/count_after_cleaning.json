@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"coin","chance":1,"actions":[{"do":"rule_change","key":"coin","amount":1}],"group":"coins"}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"b","table":"chest","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"c","table":"chest","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_times","group":"coins"},"expect":"ok","out":{"issued":3}},
-  {"at":200,"plan":{"do":"rule_prune","before":100},"expect":"ok"},
-  {"plan":{"do":"loot_times","group":"coins"},"expect":"ok","out":{"issued":3}}
-]}

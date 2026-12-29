@@ -331,15 +331,6 @@ public:
 	FESQLLimits GetLimits() const;
 	const FString& GetId() const;
 
-#if ESQL_PROBE
-	/** For a standalone probe awaiting one callback. Update still delivers on the game thread. */
-	bool WaitForProbe(double Seconds);
-	/** Standalone headless measurement only. The normal pump still publishes. */
-	bool WaitForReplicaProbe(double Seconds);
-	static void SetStopAfter(int32 Operation);
-	static int32 GetOperationCount();
-#endif
-
 private:
 	friend class UESQLFrameWriter;
 	friend class UESQLSubsystem;

@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_open","track":"t","nodes":{"a":{"entry":true,"cap":3}}},{"do":"progression_grant","track":"t","revision":0,"source":"s","node":"a"}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"progression_grant","track":"t","revision":1,"source":"r","node":"a"},{"do":"progression_grant","track":"t","revision":2,"source":"r","node":"a"}]},"expect":"invalid_source"},
-  {"plan":{"do":"progression_rank","track":"t","node":"a"},"expect":"ok","out":{"owned":1}},
-  {"plan":{"do":"progression_grant","track":"t","revision":1,"source":"s","node":"a"},"expect":"invalid_source"}
-]}

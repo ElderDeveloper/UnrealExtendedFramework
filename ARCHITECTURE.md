@@ -143,7 +143,7 @@ module during startup.
 reads the `Features` array from `[ExtendedSQLGameplay]` in `Config/DefaultGame.ini`.
 For example, `+Features=effects` also loads Attributes through
 [`ESG::Enable`](UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGContext.cpp).
-The [first-run example](UnrealExtendedSQLGameplay/README.md#first-run) enables Items and Loot.
+See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for feature selection and loading.
 
 - **Definitions** — the [gameplay editor](UnrealExtendedSQLGameplay/Docs/Editor.md) writes design
   tables. The runtime takes definitions through plans. Projects using those tables must convert
@@ -245,8 +245,8 @@ UnrealBuildTool from discovering test targets inside a consuming project.
 | Change | Check |
 |:--|:--|
 | Animation logic or shaders | Prepare [AnimationTrial](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) and follow the [trial instructions](UnrealExtendedAnimation/README.md). Use NullRHI for logic and D3D12 SM6 for rendering. |
-| SQL storage, staging or networking | Prepare a fresh [SQL host](UnrealExtendedSQL/Tests/Host/README.md) with `UnrealExtendedSQL/Tests/PrepareHost.ps1`. Follow the [release checks](UnrealExtendedSQL/Tests/Release.md) for package and recovery coverage. |
-| SQL Gameplay rules or features | Use [SQL Gameplay's host script](UnrealExtendedSQLGameplay/Tests/PrepareHost.ps1) and the [acceptance checks](UnrealExtendedSQLGameplay/README.md#acceptance). Add [scenario tests](UnrealExtendedSQLGameplay/Docs/Testing.md) for changed behavior. |
+| SQL storage, staging or networking | Run the [SQL checks](UnrealExtendedSQL/README.md#verification) and verify packaging and recovery in the consuming project. |
+| SQL Gameplay rules or features | Run the [gameplay checks](UnrealExtendedSQLGameplay/README.md#acceptance). Keep [scenario files](UnrealExtendedSQLGameplay/Docs/Testing.md) in the consuming project. |
 
 Record the engine build, target, platform and rendering mode with test results. A passing
 NullRHI run covers only the checks that ran in that configuration.

@@ -56,8 +56,6 @@ bool UESQLSetupLibrary::SetupSQLProject(const FString& ProfileId, FESQLSetupResu
 	Result.Instructions = bDurable ? TEXT("Open SQL Durable Profile with slot main and profile ") :
 		TEXT("Open SQL Memory Profile with profile ");
 	Result.Instructions += ProfileId + TEXT(".");
-	if (FirstTable.IsEmpty() && DatabaseFile.IsEmpty())
-		Result.Instructions += TEXT(" Run read_counter or increment_counter with the text input id set to example.");
 	if (!bConfigurePackaging)
 	{
 		Result.Instructions = TEXT("Register this folder in Extended SQL Cooking and run Configure SQL Catalog Staging before play. ") +

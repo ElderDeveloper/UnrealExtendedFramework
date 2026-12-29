@@ -5,8 +5,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && PLATFORM_WINDOWS
 
-#include "ESQLEvents.h"
-#include "ESQLSettings.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/AutomationTest.h"
@@ -145,52 +143,6 @@ bool FESQLBundlesTest::RunTest(const FString&)
 			Replacement && Replacement != Original && Replacement->IsOpen());
 	}
 	TestTrue(TEXT("Both frame groups persisted to prior slot"), Check(TEXT("a"), false, 14));
-#if ESQL_PROBE
-	// Exercise the actual content-only sample in the isolated acceptance host.
-	const FString Campaign = TEXT("campaign");
-	const auto RunCampaign = [&](bool bPurchase)
-	{
-		const auto Status = Owner->OpenBundle(Campaign, TEXT("demo"), bPurchase, FPaths::ProjectContentDir() / TEXT("SQL"), Saved);
-		if (!TestTrue(TEXT("Campaign bundle. ") + Status.Message, Status.IsSuccess())) return false;
-		const auto Session = Owner->FindSession(Campaign);
-		ON_SCOPE_EXIT { Owner->CloseProfile(Campaign, Error); };
-		int32 Delivered = 0;
-		FESQLEventOptions Options;
-		Options.Table = TEXT("events");
-		Options.Reader = TEXT("statistics");
-		Options.Types = {TEXT("purchase")};
-		auto Consumer = FESQLEventConsumer::Subscribe(Session.ToSharedRef(), Options,
-			[&](int64 Through, const TArray<FESQLRecord>& Records)
-			{
-				TestEqual(TEXT("Purchase ID"), Through, int64(1));
-				Delivered += Records.Num();
-			}, [this](FESQLResult Result){ AddError(Result.Message); });
-		if (!Consumer) return false;
-		if (bPurchase)
-		{
-			const int64 Price = UESQLSettings::GetSQLConfigInteger(Owner, Campaign, TEXT("prices.ticket"));
-			TArray<FESQLNamedCommand> Purchase;
-			for (const TCHAR* Name : {TEXT("charge"), TEXT("record_purchase")})
-			{
-				auto& Call = Purchase.AddDefaulted_GetRef();
-				Call.Command = Name;
-				Call.Inputs = UESQLRead::BindInteger(TEXT("amount"), Price);
-			}
-			Session->WriteBatch(MoveTemp(Purchase), [this](FESQLResult Result){ TestTrue(TEXT("Purchase"), Result.IsSuccess()); });
-		}
-		const double End = FPlatformTime::Seconds() + 5;
-		while (Session->NumPending() && FPlatformTime::Seconds() < End)
-		{
-			Session->Update();
-			FPlatformProcess::SleepNoStats(0.001f);
-		}
-		Consumer->Stop();
-		const auto* Wallet = Session->FindRow(TEXT("wallet"), FESQLKey({ FESQLValue::Text(TEXT("main")) }));
-		return !Session->NumPending() && Delivered == (bPurchase ? 1 : 0) && Wallet && (*Wallet)[1].IntegerValue == 15;
-	};
-	if (TestTrue(TEXT("Campaign records a purchase"), RunCampaign(true)))
-		TestTrue(TEXT("Durable consumer resumes without replay"), RunCampaign(false));
-#endif
 	return true;
 }
 

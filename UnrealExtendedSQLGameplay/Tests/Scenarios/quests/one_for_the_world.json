@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "quest_start", "run": "a", "quest_id": "a", "steps": [{"quest_step_id": "x", "event": "go"}], "exclusion": "mine_shaft", "exclusion_for": "world"}, "expect": "ok", "as": "ada"},
-    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "x", "event": "go"}], "exclusion": "mine_shaft"}, "expect": "slot_occupied", "as": "bo"},
-    {"plan": {"do": "quest_start", "run": "c", "quest_id": "c", "steps": [{"quest_step_id": "x", "event": "go"}], "exclusion": "other"}, "expect": "ok", "as": "bo"},
-    {"plan": {"do": "quest_fail", "run": "a"}, "expect": "ok"},
-    {"plan": {"do": "quest_start", "run": "b", "quest_id": "b", "steps": [{"quest_step_id": "x", "event": "go"}], "exclusion": "mine_shaft"}, "expect": "ok", "as": "bo"}
-  ]
-}

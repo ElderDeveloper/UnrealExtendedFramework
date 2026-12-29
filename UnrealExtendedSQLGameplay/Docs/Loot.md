@@ -181,4 +181,4 @@ A timeout proves nothing, so the delivery stays pending. Until it is settled the
 
 ## Tests
 
-`UnrealExtendedSQLGameplay.Loot` holds the native tests, `UnrealExtendedSQLGameplay.Played.loot` plays the cases under `Tests/Scenarios/loot`. Some of these were computed by an independent model of the rules on this page.
+Run `UnrealExtendedSQLGameplay.Loot` in the editor. Use [scenario files](Testing.md) to test your own definitions and expected outcomes.

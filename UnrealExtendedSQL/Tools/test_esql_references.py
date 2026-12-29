@@ -15,9 +15,9 @@ class References(unittest.TestCase):
 
     def setUp(self):
         self.setup_fixture()
-        self.route = r'{ "weight": 3.00, "targets": [{"id":"relay","ref":"\/Game\/A.A"},{"id":"beacon","ref":"/Game/A.A_C"}], "note":"keep /Game/A.A"}'
-        self.rows.write_text(self.rows.read_text().replace("Light the beacon", self.route)
-                             .replace("Repair the relay", '{"targets":[]}'))
+        self.route = r'{ "weight": 3.00, "targets": [{"id":"a2","ref":"\/Game\/A.A"},{"id":"a1","ref":"/Game/A.A_C"}], "note":"keep /Game/A.A"}'
+        self.rows.write_text(self.rows.read_text().replace("First", self.route)
+                             .replace("Second", '{"targets":[]}'))
         path = self.src / "columns/mission.json"
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(encoded(dict(columns=dict(title=dict(type="json")),
@@ -31,8 +31,8 @@ class References(unittest.TestCase):
                                  "--request", req, "--source", self.src], capture_output=True, timeout=30)
         response = parse(result.stdout)
         self.assertTrue(response["ok"], response)
-        self.assertEqual(response["links"][0], dict(table="mission", key=[cell("relay")],
-                                                   location="mission['beacon'].title.targets[0].id"))
+        self.assertEqual(response["links"][0], dict(table="mission", key=[cell("a2")],
+                                                   location="mission['a1'].title.targets[0].id"))
         self.assertEqual(len(response["links"]), 2)
         self.assertFalse(self.work.exists())
         self.assertEqual(self.initial, read_tree(self.src))

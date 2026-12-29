@@ -1,4 +1,0 @@
-CREATE TABLE perk (
-    id TEXT PRIMARY KEY NOT NULL,
-    cost INTEGER NOT NULL CHECK (cost > 0)
-) STRICT;

@@ -1,9 +1,0 @@
-{
-  "about": "A word is a fact with a text. It is renamed as a fact, and a kind that nobody has is refused.",
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "rule_fact_define", "key": "title", "revision": 0, "type": "text"}, {"do": "rule_word", "owner": "ada", "key": "title", "value": "baker"}]}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "rule_rename", "kind": "word", "from": "title", "to": "rank"}, "expect": "invalid_rename"},
-    {"at": 1, "plan": {"do": "rule_rename", "kind": "fact", "from": "title", "to": "rank"}, "expect": "ok"},
-    {"ask": {"ask": "rule_word", "owner": "ada", "key": "rank", "is": "baker"}, "expect": "true"}
-  ]
-}

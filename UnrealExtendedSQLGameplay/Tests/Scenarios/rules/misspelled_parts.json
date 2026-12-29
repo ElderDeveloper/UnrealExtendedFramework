@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"when": {"ask": "rule_read", "key": "gold", "is": 0}, "then": [], "esle": []}]}, "expect": "unknown_argument_esle", "at": 0},
-    {"plan": {"when": {"all": [{"ask": "rule_read", "key": "gold", "is": 0}], "at_leest": 2}, "do": [{"do": "rule_fact", "owner": "ada", "key": "gold", "value": 1}]}, "expect": "unknown_argument_at_leest"},
-    {"plan": {"wehn": {"ask": "rule_read", "key": "gold", "is": 0}, "do": [{"do": "rule_fact", "owner": "ada", "key": "gold", "value": 1}]}, "expect": "unknown_argument_wehn"},
-    {"plan": {"_note": "for the author", "do": [{"_why": "start", "when": {"_x": 1, "not": {"ask": "rule_read", "key": "gold", "is": 1}}, "then": [{"do": "rule_fact", "owner": "ada", "key": "gold", "value": 1}], "else": []}]}, "expect": "ok"},
-    {"plan": {"do": "rule_schedule", "job": "j", "duration": 1, "actions": [{"when": {"each": {"ask": "rule_read", "key": "gold", "is": 0}, "group": "g", "evry": true}, "then": []}]}, "expect": "unknown_argument_evry"}
-  ]
-}

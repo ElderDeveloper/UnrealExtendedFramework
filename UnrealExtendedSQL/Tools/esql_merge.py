@@ -5,8 +5,8 @@ keeps its own changes, and where both sides changed the same thing it keeps its 
 then an ordinary edit with undo, and "keep mine" only closes the entry."""
 from esql_design import converted, edit_profile, forget, list_table
 import esql_rows as rows
-from esql_schema import default, managed, owners, typed
-from esql_source import cell, decode, digest, encoded, key, parse, require
+from esql_schema import default, managed, owners
+from esql_source import cell, digest, encoded, key, parse, require
 
 MINE, THEIRS = "local", "source"
 OWN = ("schema/{0}.generated.sql", "schema/{0}.sql")
@@ -312,51 +312,3 @@ def take(s, entry):
         del info["rows"][at]
     if theirs:
         rows.insert(info, [theirs[c] for c in info["columns"]])
-
-
-def do_conflict_example(s):
-    """A cell that somebody else could have changed too, to try the choices. Nothing on disk or in the draft changes."""
-    from esql_review import Review
-    review = Review(s)
-    for change in review.rows():
-        if change.mapped and change.after:
-            info = s.state["tables"][change.table]
-            for at, column in enumerate(info["columns"]):
-                before, after = change.mapped[at], change.after[at]
-                theirs = before != after and other_value(s, change.table, column, before, after)
-                if theirs:
-                    return example(change.table, key(change.after, info), column, before, after, theirs)
-    for table in owners(s.files):
-        info = s.state["tables"].get(table)
-        if not info or not info["rows"] or rows.locked(s, table):
-            continue
-        for at, column in enumerate(info["columns"]):
-            before = info["rows"][0][at]
-            mine = other_value(s, table, column, before, before)
-            theirs = mine and other_value(s, table, column, before, mine)
-            if theirs:
-                return example(table, key(info["rows"][0], info), column, before, mine, theirs)
-    raise ValueError("The example needs a managed table with a row and a number column")
-
-
-def example(table, identity, column, before, mine, theirs):
-    return dict(conflict("cell", table, identity, column, (before, mine, theirs)), example=True)
-
-
-def other_value(s, table, column, *taken):
-    """A number that the column accepts and nobody has yet, or None."""
-    info = s.state["tables"][table]
-    field = next((f for f in (managed(s.files, table) or {}).get("columns", []) if f["name"] == column), None)
-    if not field or field["type"] not in ("INTEGER", "REAL") or field.get("choices") or field.get("unique") or column in info["keys"] \
-            or any(column in link["columns"] for link in s.links() if link["child"] == table):
-        return None
-    if taken[0]["type"] not in ("integer", "real"):
-        return None
-    for step in (10, 25, 1, 2, -1, -2):
-        value = cell(decode(taken[0]) + step)
-        try:
-            if value not in taken and typed(value, field) == value:
-                return value
-        except ValueError:
-            pass
-    return None

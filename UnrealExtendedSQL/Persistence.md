@@ -12,7 +12,7 @@ On success the subsystem closes the previous session, sends `Extended.SQL.Closed
 
 ## Preview a migration
 
-Build a [world plan](Tests/Host/Worlds.md) with **Make ESQL World Plan** and one **ESQL Release** per schema version. On the destination release add a **Copy Rule** per changed table. For example, release 1 stored `timers(id, minutes, obsolete)`. Release 2 stores `clocks(id, elapsed, seconds)`.
+Build a [world plan](Worlds.md) with **Make ESQL World Plan** and one **ESQL Release** per schema version. On the destination release add a **Copy Rule** per changed table. For example, release 1 stored `timers(id, minutes, obsolete)`. Release 2 stores `clocks(id, elapsed, seconds)`.
 
 ```cpp
 #include "ESQLPersistence.h"
@@ -124,4 +124,4 @@ Set **Upgrade Player Profiles** on the world plan to opt into this process autom
 
 Use trusted checkpoints. Identity checks prevent accidental mismatches. They do not authenticate a file or establish that progression was earned. The project controls network authorization, provenance, transport and replay policy.
 
-Run `UnrealExtendedSQL.Session.Bundles`, `UnrealExtendedSQL.World.ScopedReferences`, `UnrealExtendedSQL.World.LinkedPlayerUpgrade`, `UnrealExtendedSQL.World.DeclarativeCopy`, `UnrealExtendedSQL.World.CheckArchive` and `UnrealExtendedSQL.World.PlayerProfile` in the [independent test host](Tests/Host). These tests create synthetic files in temporary folders.
+Run `UnrealExtendedSQL.Session.Bundles`, `UnrealExtendedSQL.World.ScopedReferences`, `UnrealExtendedSQL.World.LinkedPlayerUpgrade`, `UnrealExtendedSQL.World.DeclarativeCopy`, `UnrealExtendedSQL.World.CheckArchive` and `UnrealExtendedSQL.World.PlayerProfile` in a project with the SQL plugin enabled. These tests create synthetic files in temporary folders.

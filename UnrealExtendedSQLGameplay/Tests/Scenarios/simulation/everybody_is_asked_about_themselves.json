@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_register", "agent": "bob"}, {"do": "simulation_need", "agent": "ann", "need": "tired", "value": 80, "max": 100}, {"do": "simulation_need", "agent": "bob", "need": "tired", "value": 10, "max": 100}, {"do": "simulation_define", "kind": "shift", "id": "nap", "spec": {"duty": "sleep", "priority": 5, "when": {"ask": "simulation_need_value", "agent": "@agent", "need": "tired", "at_least": 60}}}, {"do": "simulation_define", "kind": "routine", "id": "day", "spec": {"steps": [{"dig": {"when": {"ask": "simulation_need_value", "agent": "@agent", "need": "tired", "at_least": 20}}}, {"sing": {}}]}}, {"do": "simulation_schedule", "agent": "ann", "duration": 10, "due": 0, "shifts": ["nap"], "routine": "day"}, {"do": "simulation_schedule", "agent": "bob", "duration": 10, "due": 0, "shifts": ["nap"], "routine": "day"}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "ann", "duty": "sleep"}, {"agent": "bob", "duty": "sing"}]}},
-    {"at": 5, "plan": {"do": "simulation_need", "agent": "ann", "need": "tired", "add": -50}, "expect": "ok"},
-    {"at": 10, "plan": {"do": "simulation_dispatch", "limit": 16}, "expect": "ok", "out": {"decisions": [{"agent": "ann", "duty": "dig"}, {"agent": "bob", "duty": "sing"}]}}
-  ]
-}

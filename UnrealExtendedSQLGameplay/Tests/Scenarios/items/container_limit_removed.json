@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "weight": 2}, {"do": "item_container_add", "container": "bag", "slots": 2, "max_weight": 3, "owner": "alice"}, {"do": "item_give", "item": "ore", "to": "bag"}]}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "ore", "to": "bag"}, "expect": "too_heavy"},
-  {"plan": {"do": "item_container_set", "container": "bag", "clear": ["max_weight"]}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "ore", "to": "bag"}, "expect": "ok"}
- ]
-}

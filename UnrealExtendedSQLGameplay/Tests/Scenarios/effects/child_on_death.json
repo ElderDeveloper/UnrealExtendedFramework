@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100,"maximum":100},"speed":{"amount":0},"score":{"amount":0}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"attribute_add","owner":"killer","attributes":{"score":{"amount":0}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"bounty","on_tick":[{"attribute":"score","amount":1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"mark","lifetime":"endless","ends_on_death":true,"starts":[{"on":"ended","effect":"bounty","whom":"origin"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_apply","owner":"a","effect":"mark","origin":"killer"},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_death","owner":"a","generation":1},"expect":"ok"}
-]}

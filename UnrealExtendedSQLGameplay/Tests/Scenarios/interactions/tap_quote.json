@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 1000, "quote": "cost_five"}}}, "expect": "ok"},
-    {"plan": {"do": "interaction_input", "activation": "p", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "quote": "cost_five", "tap": "price", "hold": "take"}, "expect": "ok"},
-    {"at": 100, "plan": {"do": "interaction_input", "activation": "p", "edge": "release", "verified": true, "quote": "cost_five"}, "expect": "ok", "out": {"verb": "price"}}
-  ]
-}

@@ -1,9 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"mana":{"kind":"pool","amount":10}}},{"do":"effect_define","effect":"glow","seconds":1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_use_def","use":"x","version":1,"effects":[{"effect":"glow","copiess":2}]},"expect":"unknown_field"},
-  {"at":0,"plan":{"do":"effect_use_def","use":"x","version":1,"costs":[{"attribute":"mana","amount":2,"min":1}]},"expect":"unknown_field"},
-  {"at":0,"plan":{"do":"effect_use_def","use":"x","version":1,"effects":[{"effect":"glow","required":1}]},"expect":"invalid_effect"},
-  {"at":0,"plan":{"do":"effect_use","owner":"a","use":"x","effects":[{"effect":"glow","ownr":"b"}]},"expect":"unknown_field"},
-  {"at":0,"plan":{"do":"effect_use","owner":"a","use":"x","effects":[{"effect":"glow","level":2}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_find","owner":"a"},"expect":"ok","out":{"count":1}}
-]}

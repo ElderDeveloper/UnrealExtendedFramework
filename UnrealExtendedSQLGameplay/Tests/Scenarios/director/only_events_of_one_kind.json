@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_start","source":"hunt","event":"slain","filter":{"kind":["wolf","bear"],"elite":true},"threshold":2}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"rule_emit","event":"slain","kind":"wolf","elite":true},{"do":"rule_emit","event":"slain","kind":"wolf"},{"do":"rule_emit","event":"slain","kind":"crow","elite":true},{"do":"rule_emit","event":"slain","kind":"bear","elite":true}]},"expect":"ok"},
-  {"at":1,"plan":{"do":"director_poll","source":"hunt"},"expect":"ok","out":{"matched":2,"through":4,"fires":1}},
-  {"plan":{"do":"director_trigger","source":"hunt","occurrence":"x"},"expect":"event_required"}
-]}

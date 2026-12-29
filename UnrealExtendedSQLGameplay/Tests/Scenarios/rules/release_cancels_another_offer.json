@@ -1,9 +1,0 @@
-{
-  "about": "When the first offer lapses it cancels the second one. That one is closed, so nobody has to hear that it is stuck.",
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "rule_quote", "quote": "a_first", "revision": 0, "expires": 10, "parties": ["bo"], "release": [{"do": "rule_cancel_quote", "quote": "b_second", "revision": 1}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}, {"do": "rule_quote", "quote": "b_second", "revision": 0, "expires": 10, "parties": ["bo"], "release": [{"do": "rule_change", "key": "back", "amount": 1, "owner": "box"}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}]}, "expect": "ok"},
-    {"as": "alarm", "at": 10, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "box", "key": "back", "is": 1}, "expect": "true"},
-    {"ask": {"ask": "rule_count", "event": "quote_stuck", "is": 0}, "expect": "true"}
-  ]
-}

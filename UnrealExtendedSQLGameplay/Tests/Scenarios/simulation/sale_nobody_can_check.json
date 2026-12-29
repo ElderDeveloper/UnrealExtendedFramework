@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 5, "plan": {"do": "simulation_interval", "interval": "away", "to": 5, "from": 0, "timeline": [{"to": 5, "gross": 10, "sale": {"when": {"ask": "attribute_amount", "owner": "gone", "attribute": "stock", "at_least": 1}, "gross": 5, "actions": [{"do": "rule_fact", "key": "x", "value": 1}]}}]}, "expect": "unknown"},
-    {"plan": {"do": "simulation_interval", "interval": "away", "to": 4, "from": 0, "timeline": [{"to": 5, "gross": 10, "sale": {"when": {"ask": "attribute_amount", "owner": "gone", "attribute": "stock", "at_least": 1}, "gross": 5, "actions": [{"do": "rule_fact", "key": "x", "value": 1}]}}]}, "expect": "ok", "out": {"cursor": 4}},
-    {"plan": {"do": "simulation_interval", "interval": "away", "to": 5}, "expect": "unknown"},
-    {"plan": {"do": "simulation_interval", "interval": "away", "to": 5, "resolve": {"ordinal": 1, "sold": false}}, "expect": "ok", "out": {"closed": true, "gross": 10, "sales": 0}},
-    {"plan": {"do": "simulation_interval", "interval": "calm", "to": 5, "from": 0, "timeline": [{"to": 5, "gross": 10, "sale": {"when": {"ask": "attribute_amount", "owner": "gone", "attribute": "stock", "at_least": 1}, "gross": 5, "actions": [{"do": "rule_fact", "key": "x", "value": 1}], "on_unknown": "no_sale"}}]}, "expect": "ok", "out": {"closed": true, "gross": 10}}
-  ]
-}

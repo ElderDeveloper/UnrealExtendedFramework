@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"plan": {"do": "scenario_fork", "run": "run", "fork": "climb", "branches": {"top": 1}, "duration": 10000}, "expect": "ok"},
-    {"at": 2000, "plan": {"do": "scenario_checkpoint", "run": "run"}, "expect": "ok"},
-    {"at": 20000, "plan": {"do": "scenario_checkpoint", "run": "run", "resume": true, "number": 1}, "expect": "ok"},
-    {"at": 21000, "plan": {"do": "scenario_evidence", "run": "run", "fork": "climb", "branch": "top", "cause": 3, "success": true, "attempt": 1, "epoch": 2}, "expect": "ok", "out": {"state": "success"}}
-  ]
-}

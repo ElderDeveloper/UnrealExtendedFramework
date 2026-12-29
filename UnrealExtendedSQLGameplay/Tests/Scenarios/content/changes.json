@@ -1,8 +1,0 @@
-{"content":"Saltmere/Saltmere.db","steps":[
- {"at": 1000, "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_give", "item": "rope", "count": 3, "to": "bag"}, {"do": "effect_apply", "owner": "ada", "effect": "band_strength"}]},
- {"content": ["UPDATE item_def SET weight=0.5, max_stack=2 WHERE item_id='rope'"]},
- {"as": "ada", "plan": {"do": "item_count", "item": "rope", "owner": "ada"}},
- {"content": ["UPDATE effect_def SET effect_id='ring_strength', was='[\"band_strength\"]' WHERE effect_id='band_strength'", "UPDATE item_def SET gives=replace(gives,'\"band_strength\"','\"ring_strength\"')"]},
- {"as": "ada", "plan": {"do": "effect_count", "owner": "ada", "effect": "ring_strength"}},
- {"content": ["UPDATE item_recipe_def SET inputs='[{\"item\":\"no_such_thing\",\"count\":1}]' WHERE item_recipe_id='smelt_iron'", "UPDATE item_def SET weight=0.75 WHERE item_id='rope'"]}
-]}

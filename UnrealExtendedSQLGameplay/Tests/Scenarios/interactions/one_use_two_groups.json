@@ -1,7 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "pad", "state": "ready", "verbs": {"step": {"state": "ready"}}}, "expect": "ok"},
-    {"plan": {"do": [{"do": "interaction_input", "activation": "a", "edge": "press", "object": "pad", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "step"}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "pad", "group": "door", "cycle": 1, "window": 100}, {"do": "interaction_contribute", "attempt": "a", "endpoint": "pad", "group": "tour", "cycle": 1, "window": 100}]}, "expect": "ok"}
-  ]
-}

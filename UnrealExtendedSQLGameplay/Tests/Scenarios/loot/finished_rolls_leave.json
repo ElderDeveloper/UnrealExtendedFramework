@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_roll","roll":"a","seed":42,"entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"b","seed":42,"entries":[{"id":"a","actions":[{"do":"rule_change","key":"a","amount":1}],"chance":1},{"id":"b","actions":[{"do":"rule_change","key":"b","amount":1}],"chance":1},{"id":"c","actions":[{"do":"rule_change","key":"c","amount":1}],"chance":1}],"choose":1},"expect":"ok"},
-  {"at":500,"plan":{"do":"loot_roll","roll":"c","seed":42,"entries":[{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
-  {"at":600,"plan":{"do":"rule_prune","before":400,"feature":"loot"},"expect":"ok"},
-  {"plan":{"do":"loot_receipt","roll":"a"},"expect":"*"},
-  {"plan":{"do":"loot_receipt","roll":"c"},"expect":"ok"},
-  {"plan":{"do":"loot_choose","roll":"b","revision":1,"picked":["option_1"]},"expect":"ok"}
-]}

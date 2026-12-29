@@ -1,6 +1,6 @@
 # Checked writes, routed events and timed jobs
 
-Use these features in the `ExtendedSQL` module on the local authority. A profile supplies its own SQL, contracts and data. [The test host](Source/ExtendedSQL/Private/Tests/ESQLFlowTests.cpp) builds small independent examples. [The Blueprint graph test](Tests/Host/Source/ESQLProbeEditor/Private/Tests/ESQLBlueprintFeatureTests.cpp) connects the same APIs.
+Use these features in the `ExtendedSQL` module on the local authority. A profile supplies its own SQL, contracts and data.
 
 ## Return a row from a command
 

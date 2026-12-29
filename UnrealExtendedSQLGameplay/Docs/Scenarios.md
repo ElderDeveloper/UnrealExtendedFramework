@@ -205,5 +205,3 @@ Saves open and go on, with their members, phases, cargo, stakes and checkpoints.
 * A phase that nobody can enter, for example because its `on_enter` is refused, does not lose the evidence that led to it. The run waits until it works, or until you settle it.
 * Everything a member carries out is only a claim. Decide whether your exit plan claims it at once or a screen does it later.
 * A run holds 1,024 admissions, 256 phases that are open or still asked for, 256 lots that somebody carries, 256 rounds and 2,048 rewards at one time.
-
-Follow a complete mission in [Expedition](Expedition.md). The cases in `Tests/Scenarios/scenarios` show every operation without a map.

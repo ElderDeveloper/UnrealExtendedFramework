@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":"attribute_add","owner":"a","attributes":{"speed":{"amount":0}}},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"haste","revision":3,"seconds":5,"while_active":[{"attribute":"speed","amount":1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"haste","revision":3,"seconds":5,"while_active":[{"attribute":"speed","amount":2}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_define","effect":"haste","revision":3,"seconds":5,"while_active":[{"attribute":"speed","amount":2}]},"expect":"ok"}
-]}

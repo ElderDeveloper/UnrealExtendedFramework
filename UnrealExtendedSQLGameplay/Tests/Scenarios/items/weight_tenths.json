@@ -1,8 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "herb", "max_stack": 20, "weight": 0.1}, {"do": "item_container_add", "container": "bag", "max_weight": 0.3, "owner": "alice"}]}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "herb", "to": "bag", "stack": "h", "count": 2}, "expect": "ok"},
-  {"plan": {"do": "item_give", "item": "herb", "to": "bag", "count": 1}, "expect": "ok"},
-  {"plan": {"do": [{"do": "item_define", "item": "nut", "weight": 0.1}, {"do": "item_container_add", "container": "box", "max_weight": 0.6, "owner": "alice"}, {"do": "item_give", "item": "nut", "to": "box"}, {"do": "item_give", "item": "nut", "to": "box"}, {"do": "item_give", "item": "nut", "to": "box"}, {"do": "item_give", "item": "nut", "to": "box"}, {"do": "item_give", "item": "nut", "to": "box"}, {"do": "item_give", "item": "nut", "to": "box"}]}, "expect": "ok"}
- ]
-}

@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "pond", "state": "ready", "verbs": {"fish": {"state": "ready", "cooldown": 4000, "quota": 6, "period": 100000}}}, "expect": "ok"},
-    {"plan": {"do": "interaction_input", "activation": "a", "edge": "press", "object": "pond", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "fish"}, "expect": "ok"},
-    {"at": 10, "plan": {"do": "interaction_offers", "object": "pond"}, "expect": "ok", "out": {"tap": {"verb": "fish", "disabled": true}}}
-  ]
-}

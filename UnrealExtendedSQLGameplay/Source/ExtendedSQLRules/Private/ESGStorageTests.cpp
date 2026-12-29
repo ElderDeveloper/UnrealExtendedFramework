@@ -3,7 +3,6 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGStorage.h"
-#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 
 namespace ESG::Tests
@@ -330,22 +329,6 @@ bool FESGUpgradeRecoveryTest::RunTest(const FString&)
 {
 	using namespace ESG;
 	Tests::FSQLFixture Old(*this), Split(*this), Third(*this), Current(*this);
-	FString Cut;
-	FParse::Value(FCommandLine::Get(),TEXT("ESGUpgradeCut="),Cut);
-	const bool bReader=Cut==TEXT("read");
-	const FString Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ESGUpgradeCut"));
-	if (!Cut.IsEmpty())
-	{
-		FString Arm;
-		if (!TestTrue(TEXT("Disposable staged upgrade only"),
-			(bReader || Cut==TEXT("write")) && FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
-			FPaths::FileExists(FPaths::ProjectDir()/TEXT(".esql-acceptance-host")) &&
-			FFileHelper::LoadFileToString(Arm,*(Root/TEXT("arm"))) && Arm==Cut &&
-			FPaths::FileExists(Root/TEXT("world.db"))==bReader && FPaths::FileExists(Root/TEXT("mid.db"))==bReader)) return false;
-		Old.bKeepFiles=Split.bKeepFiles=true;
-		Old.Profile.Path=Root/TEXT("world.db");
-		Split.Profile.Path=Root/TEXT("mid.db");
-	}
 	FESQLWorldPlan Plan;
 	Plan.ProfileId=Old.Profile.Id;
 	const auto History=Releases();
@@ -359,7 +342,6 @@ bool FESGUpgradeRecoveryTest::RunTest(const FString&)
 		return TestTrue(TEXT("stage ") + LexToString(Version) + TEXT(" ") + Result.Message,
 			Result.IsSuccess() && Report.Version==Version && (Version==1 || Report.SourceVersion==Version-1));
 	};
-	if (!bReader)
 	{
 		if (!Stage({},Old.Profile.Path,1)) return false;
 		Old.Profile.InitialSchema.Reset();
@@ -395,15 +377,6 @@ bool FESGUpgradeRecoveryTest::RunTest(const FString&)
 		Old.Db->Close();
 		Old.Db.Reset();
 		if (!Stage(Old.Profile.Path,Split.Profile.Path,2)) return false;
-		if (Cut==TEXT("write"))
-		{
-			// Neither file is published. The driver terminates this writer between releases.
-			if (HasAnyErrors() || !FFileHelper::SaveStringToFile(TEXT("ready"),*(Root/TEXT("ready")),
-				FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
-			for (int32 I=0; I<200; ++I) FPlatformProcess::SleepNoStats(.05f);
-			AddError(TEXT("Missed upgrade interruption"));
-			return false;
-		}
 	}
 	if (!Stage(Split.Profile.Path,Third.Profile.Path,3) || !Stage(Third.Profile.Path,Current.Profile.Path,4)) return false;
 	int32 Version=0;
@@ -454,7 +427,6 @@ bool FESGUpgradeRecoveryTest::RunTest(const FString&)
 		if (!TestTrue(TEXT("one reward and completion"),Rows.IsSuccess() && Rows.Rows.Num()==1 &&
 			Rows.Rows[0][0].IntegerValue==7 && Rows.Rows[0][1].IntegerValue==1)) return false;
 	}
-	if (bReader) AddInfo(TEXT("ESGUpgradeCut recovered=4 paused=1 paid=1"));
 	return !HasAnyErrors();
 }
 

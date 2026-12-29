@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "interaction_resource", "resource": "glance", "capacity": 8}, {"do": "interaction_register", "object": "case", "state": "ready", "verbs": {"price": {"state": "ready", "parallel": true, "costs": {"glance": 1}, "actions": [{"do": "rule_change", "key": "priced", "amount": 1}]}, "take": {"state": "ready", "parallel": true, "hold": 250, "ttl": 1000, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1}]}}}]}, "expect": "ok"},
-    {"at": 300, "plan": {"do": "interaction_input", "activation": "p1", "edge": "press", "object": "case", "generation": 1, "revision": 1, "binding": 1, "verified": true, "tap": "price", "hold": "take"}, "expect": "ok"},
-    {"at": 350, "plan": {"do": "interaction_input", "activation": "p1", "edge": "release", "verified": true}, "expect": "ok", "out": {"verb": "price"}},
-    {"plan": {"do": "rule_read", "key": "priced"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

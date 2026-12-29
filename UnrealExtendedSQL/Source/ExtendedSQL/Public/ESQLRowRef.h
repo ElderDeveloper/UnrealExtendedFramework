@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "ESQLRowRef.generated.h"
 
-/** A reference to an authored SQL row. Add meta=(ESQLTable="mission", ESQLProfile="expedition",
+/** A reference to an authored SQL row. Add meta=(ESQLTable="<table>", ESQLProfile="<profile>",
  * ESQLAllowNone="true") to an FESQLRowRef property or UPARAM to scope its editor picker. */
 USTRUCT(BlueprintType)
 struct EXTENDEDSQL_API FESQLRowRef

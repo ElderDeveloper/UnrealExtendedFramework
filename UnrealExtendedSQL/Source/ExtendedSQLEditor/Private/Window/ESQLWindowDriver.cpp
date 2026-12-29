@@ -13,7 +13,6 @@
 #include "HAL/PlatformFileManager.h"
 #include "ImageUtils.h"
 #include "Input/HittestGrid.h"
-#include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
 #include "Rendering/DrawElements.h"
 #include "Slate/WidgetRenderer.h"
@@ -27,16 +26,25 @@ namespace ESQL::Window
 FProjectCopy::FProjectCopy(const FString& From)
 	: Root(FPaths::Combine(FPlatformProcess::UserTempDir(), TEXT("ESQL-Window-") + FGuid::NewGuid().ToString()))
 {
-	FString Folder = From;
-	if (Folder.IsEmpty())
-	{
-		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQL"));
-		Folder = Plugin ? Plugin->GetBaseDir() / TEXT("Samples/Expedition") : FString();
-		if (!FPaths::FileExists(Folder / TEXT("profile.json"))) Folder = FPaths::ProjectDir() / TEXT("Database/Expedition");
-	}
-	Folder = FPaths::ConvertRelativePathToFull(Folder);
-	Source = Root / FPaths::GetCleanFilename(Folder);
 	Work = Root / TEXT("Work");
+	if (From.IsEmpty())
+	{
+		Source = Root / TEXT("Database/game_data");
+		const auto Request = MakeShared<FJsonObject>();
+		Request->SetStringField(TEXT("profile"), TEXT("game_data"));
+		Request->SetStringField(TEXT("table"), TEXT("items"));
+		Request->SetBoolField(TEXT("durable"), true);
+		Request->SetBoolField(TEXT("preview"), false);
+		TSharedPtr<FJsonObject> Reply;
+		FString Error;
+		if (!Bench().Run(TEXT("setup_project"), Request, Reply, Error))
+		{
+			UE_LOG(LogTemp, Error, TEXT("Could not create an empty SQL project: %s"), *Error);
+		}
+		return;
+	}
+	const FString Folder = FPaths::ConvertRelativePathToFull(From);
+	Source = Root / FPaths::GetCleanFilename(Folder);
 	auto& Files = FPlatformFileManager::Get().GetPlatformFile();
 	if (!Files.CreateDirectoryTree(*Source) || !Files.CopyDirectoryTree(*Source, *Folder, true)) UE_LOG(LogTemp, Error, TEXT("Could not copy %s"), *Folder);
 }

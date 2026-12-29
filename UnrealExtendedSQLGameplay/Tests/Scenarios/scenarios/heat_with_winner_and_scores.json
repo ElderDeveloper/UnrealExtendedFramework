@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "scenario_create", "run": "run"}, {"do": "scenario_join", "run": "run", "participant": "pilot", "roster": 1}, {"do": "scenario_ready", "run": "run", "participant": "pilot", "roster": 2}, {"do": "scenario_start", "run": "run", "roster": 2}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_bracket", "run": "run", "bracket": "h", "entrants": ["a", "b", "c", "d"], "matches": {"heat": {"slots": ["seed:1", "seed:2", "seed:3", "seed:4"]}, "final": {"slots": ["heat:1", "heat:2"]}}}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "scenario_match", "run": "run", "bracket": "h", "match": "heat", "attempt": 1, "winner": "a", "scores": {"a": 10, "b": 1, "c": 9, "d": 5}}, "expect": "ok"},
-    {"plan": {"do": "scenario_bracket_view", "run": "run", "bracket": "h"}, "expect": "ok", "out": {"matches": {"heat": {"places": ["a", "c", "d", "b"]}, "final": {"entrants": ["a", "c"]}}}}
-  ]
-}

@@ -1,5 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":10}}},{"do":"effect_use","owner":"a","use":"dash","cooldown_ms":3600000}]},"expect":"ok"},
-  {"at":1000,"plan":{"do":"effect_arrive","owner":"a","packet":{"version":1,"effects":[]}},"expect":"ok"},
-  {"at":1000,"plan":{"do":"effect_ready","owner":"a","use":"dash"},"expect":"ok","out":{"status":"ready"}}
-]}

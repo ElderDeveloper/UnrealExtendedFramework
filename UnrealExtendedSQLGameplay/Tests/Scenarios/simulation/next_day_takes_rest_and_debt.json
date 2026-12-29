@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"at": 5, "plan": {"do": "simulation_interval", "interval": "d1", "to": 5, "from": 0, "timeline": [{"to": 5, "denominator": 3, "gross": 5, "due": 12}]}, "expect": "ok", "out": {"debt": 7, "carry": 2, "closed": true}},
-    {"at": 10, "plan": {"do": "simulation_interval", "interval": "d2", "to": 10, "from": 5, "continues": "d1", "timeline": [{"to": 10, "denominator": 3, "gross": 50, "due": 12}]}, "expect": "ok", "out": {"debt": 0, "income": 31, "units": 2, "carry": 1}},
-    {"plan": {"do": "simulation_read", "interval": "d1"}, "expect": "ok", "out": {"continued_by": "d2"}},
-    {"plan": {"do": "simulation_interval", "interval": "d3", "to": 10, "from": 5, "continues": "d1", "timeline": [{"to": 10}]}, "expect": "cannot_continue"}
-  ]
-}

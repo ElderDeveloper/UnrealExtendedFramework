@@ -21,7 +21,7 @@ namespace ESG::Page
 	{
 	public:
 		/** Puts the parts that ask a person in place of the real ones. */
-		static FOutside Quiet(const FString& Folder, const FString& Example);
+		static FOutside Quiet(const FString& Folder);
 
 		FDriver(const FOutside& InOutside, FIntPoint InSize, float InScale = 1);
 		~FDriver();

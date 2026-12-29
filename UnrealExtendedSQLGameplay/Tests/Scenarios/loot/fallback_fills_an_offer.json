@@ -1,6 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"loot_define","table":"basics","entries":[{"id":"a","weight":1,"actions":[{"do":"rule_change","key":"a","amount":1}]},{"id":"b","weight":1,"actions":[{"do":"rule_change","key":"b","amount":1}]},{"id":"c","weight":1,"actions":[{"do":"rule_change","key":"c","amount":1}]},{"id":"d","weight":1,"actions":[{"do":"rule_change","key":"d","amount":1}]}]},{"do":"loot_define","table":"talents","entries":[{"id":"rare","weight":1,"actions":[{"do":"rule_change","key":"rare","amount":1}]}],"fallback":"basics"}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o1","choose":1,"offer_size":3,"table":"talents","seed":42},"expect":"ok","out":{"options":[{},{},{}]}},
-  {"plan":{"do":[{"do":"loot_define","table":"basics","entries":[{"id":"a","weight":1,"actions":[{"do":"rule_change","key":"a","amount":1}]},{"id":"b","weight":1,"actions":[{"do":"rule_change","key":"b","amount":1}]},{"id":"c","weight":1,"actions":[{"do":"rule_change","key":"c","amount":1}]},{"id":"d","weight":1,"actions":[{"do":"rule_change","key":"d","amount":1}]}],"picks":3}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"o2","choose":1,"offer_size":3,"table":"talents","seed":42},"expect":"ok","out":{"options":[{},{},{}]}}
-]}

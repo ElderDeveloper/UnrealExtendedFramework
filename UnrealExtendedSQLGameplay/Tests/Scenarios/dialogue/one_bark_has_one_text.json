@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o1", "per": "speaker", "picks": "sequence", "listeners": ["ada", "bo", "cy"], "key": "bark", "variants": ["mind_the_step", "what_a_day", "watch_out"], "speaker": "guard", "seed": 4}, "expect": "ok", "out": {"listeners": {"ada": {"text": "mind_the_step"}, "bo": {"text": "mind_the_step"}, "cy": {"text": "mind_the_step"}}}},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o2", "per": "speaker", "picks": "sequence", "listeners": ["ada", "bo", "cy"], "key": "bark", "variants": ["mind_the_step", "what_a_day", "watch_out"], "speaker": "guard", "seed": 4}, "expect": "ok", "out": {"listeners": {"ada": {"text": "what_a_day"}, "bo": {"text": "what_a_day"}, "cy": {"text": "what_a_day"}}}},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "per": "speaker", "picks": "sequence", "listeners": ["ada", "bo", "cy"], "key": "bark", "variants": ["mind_the_step", "what_a_day", "watch_out"], "speaker": "guard", "seed": 4}, "expect": "ok", "out": {"listeners": {"ada": {"text": "watch_out"}, "bo": {"text": "watch_out"}, "cy": {"text": "watch_out"}}}},
-    {"as": "host", "plan": {"do": "dialogue_say_line", "occurrence": "o3", "per": "speaker", "picks": "sequence", "listener": "dee", "key": "bark", "variants": ["mind_the_step", "what_a_day", "watch_out"], "speaker": "guard"}, "expect": "ok", "out": {"text": "watch_out"}}
-  ]
-}

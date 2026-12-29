@@ -1,7 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "mush", "max_stack": 10}, {"do": "item_define", "item": "fruit", "max_stack": 5, "lasts": 100, "turns_into": "mush"}, {"do": "item_container_add", "container": "pack", "owner": "alice"}, {"do": "item_give", "item": "fruit", "to": "pack", "stack": "f", "count": 3, "cost": 9, "bound": "alice", "provenance": "farm"}]}, "expect": "ok"},
-  {"plan": {"do": "item_expire", "stack": "f"}, "expect": "ok", "at": 100},
-  {"out": {"count": 3, "cost": 9, "bound": "alice"}, "plan": {"do": "item_inspect", "stack": "stack_1"}, "expect": "ok", "at": 100}
- ]
-}

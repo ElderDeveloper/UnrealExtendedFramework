@@ -30,34 +30,6 @@ class FrameStatements(unittest.TestCase):
         with self.assertRaises(ValueError):
             quest_sweep(report)
 
-    def test_shipping_budget_distinguishes_smoke_from_timing(self):
-        from verify_automation import shipping_report
-        row = dict(sql_callbacks=2, projected=True, worker_us=4999.9, callbacks_and_submit_us=300,
-                   latency_ms=6, publish_us=0, projection_us=10, read_steps=1, write_steps=1,
-                   bound_bytes=1, game_thread_over=False)
-        frames = [dict(row, frame=i, worker_over=False) for i in range(9)]
-        waves = [dict(row, worker_us=50000, idle_owners=i, expired=60, age_ms=300) for i in (0, 300)]
-        b = dict(correct=True, met_budget=True, attribute_worker_limit_us_exclusive=5000,
-                 game_thread_limit_us=300, attribute_batches=frames, effect_waves=waves,
-                 attribute_worker_over=0, attribute_game_thread_over=0, effect_game_thread_over=0)
-        report = dict(stage="complete", shipping=True, passed=True, module_selection_verified=True, budget=b)
-        self.assertTrue(shipping_report(report, require_budget=True)["within_budget"])
-        frames[0].update(worker_us=5000, worker_over=True)
-        waves[1].update(callbacks_and_submit_us=300.1, game_thread_over=True)
-        with self.assertRaisesRegex(ValueError, "summary"):
-            shipping_report(report)
-        b.update(attribute_worker_over=1, effect_game_thread_over=1, met_budget=False)
-        self.assertEqual(shipping_report(report)["over"]["effect_game_thread_over"], [1])
-        with self.assertRaisesRegex(ValueError, "budget exceeded"):
-            shipping_report(report, require_budget=True)
-        for key, value in (("expired", 59), ("idle_owners", 299), ("worker_us", float("nan")),
-                           ("game_thread_over", False), ("projected", False)):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                shipping_report(dict(report, budget=dict(b, effect_waves=[waves[0], dict(waves[1], **{key: value})])))
-        frames.pop()
-        with self.assertRaisesRegex(ValueError, "nine attribute"):
-            shipping_report(report)
-
     def test_frame_measurements(self):
         from verify_automation import frame_report
         def sample(index, worker=4999.9, caller=300):

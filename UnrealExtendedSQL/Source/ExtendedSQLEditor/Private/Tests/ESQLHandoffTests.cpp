@@ -32,7 +32,7 @@ bool FESQLHandoffTest::RunTest(const FString& Parameters)
 	};
 	const FString Original = TEXT("INSERT INTO \"mission\" (\"id\",\"title\",\"reward\") VALUES ('beacon','Light',120);\n");
 	if (!FS.CreateDirectoryTree(*(Source / TEXT("schema"))) || !FS.CreateDirectoryTree(*(Source / TEXT("rows"))) ||
-		!Save(Source / TEXT("profile.json"), TEXT(R"({"format":1,"id":"expedition","databases":{"catalog":{"storage":"image","tables":["mission"]}}})")) ||
+		!Save(Source / TEXT("profile.json"), TEXT(R"({"format":1,"id":"handoff","databases":{"catalog":{"storage":"image","tables":["mission"]}}})")) ||
 		!Save(Source / TEXT("schema/mission.sql"), TEXT("CREATE TABLE mission(id TEXT PRIMARY KEY NOT NULL,title TEXT NOT NULL,reward INTEGER NOT NULL) STRICT;\n")) ||
 		!Save(Rows, Original)) return false;
 	FESQLWorkbench Bench(Source, Work);

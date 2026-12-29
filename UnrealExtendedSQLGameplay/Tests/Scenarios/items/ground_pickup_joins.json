@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ore", "max_stack": 5}, {"do": "item_container_add", "container": "bag", "slots": 3, "owner": "alice"}, {"do": "item_container_add", "container": "field", "world": true, "owner": "world"}, {"do": "item_give", "item": "ore", "to": "bag", "stack": "a", "count": 2}, {"do": "item_give", "item": "ore", "to": "field", "stack": "d", "count": 4, "verified": true}, {"do": "item_give", "item": "ore", "to": "field", "stack": "e", "count": 1, "verified": true}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "d", "from": "field", "to": "bag", "spawn": 1, "verified": true}, "expect": "ok"},
-  {"out": {"count": 5}, "plan": {"do": "item_inspect", "stack": "a"}, "expect": "ok"},
-  {"out": {"count": 1}, "plan": {"do": "item_inspect", "stack": "d"}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "e", "from": "field", "to": "bag", "spawn": 2, "verified": true, "separate": true}, "expect": "ok"}
- ]
-}

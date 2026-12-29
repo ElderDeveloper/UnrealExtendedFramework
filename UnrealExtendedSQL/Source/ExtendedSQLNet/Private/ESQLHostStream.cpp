@@ -121,14 +121,6 @@ void FESQLHostStream::Start()
 	}, true);
 }
 
-#if ESQL_PROBE
-bool FESQLHostStream::WaitForProbe(double Seconds)
-{
-	check(IsInGameThread());
-	return Active && Seconds > 0 && Active->Ready.WaitFor(UE::FMonotonicTimeSpan::FromSeconds(Seconds));
-}
-#endif
-
 bool FESQLHostStream::Pump()
 {
 	check(IsInGameThread());

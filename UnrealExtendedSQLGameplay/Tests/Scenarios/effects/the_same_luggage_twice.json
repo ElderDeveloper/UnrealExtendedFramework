@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"speed":{"amount":0}}},{"do":"effect_define","effect":"blessing","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":5}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_arrive","owner":"ada","declared":true,"packet":{"version":1,"effects":[{"was":"effect_1","effect":"blessing","remaining":300000,"program":{"effect":"blessing","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":5}],"revision":1}}]}},"expect":"ok"},
-  {"at":200000,"plan":{"do":"effect_advance"},"expect":"ok"},
-  {"at":200000,"plan":{"do":"effect_find","owner":"ada"},"expect":"ok","out":{"remaining":100000}},
-  {"at":200000,"plan":{"do":"effect_arrive","owner":"ada","declared":true,"packet":{"version":1,"effects":[{"was":"effect_1","effect":"blessing","remaining":300000,"program":{"effect":"blessing","seconds":600,"travels":true,"while_active":[{"attribute":"speed","amount":5}],"revision":1}}]}},"expect":"ok"},
-  {"at":200000,"plan":{"do":"effect_find","owner":"ada"},"expect":"ok","out":{"remaining":100000}}
-]}

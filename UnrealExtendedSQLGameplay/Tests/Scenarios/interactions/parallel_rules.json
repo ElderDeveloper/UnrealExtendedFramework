@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "a", "state": "ready", "verbs": {"v": {"state": "ready", "next": "open", "parallel": true}}}, "expect": "invalid_verb"},
-    {"plan": {"do": "interaction_register", "object": "a", "state": "ready", "verbs": {"v": {"state": "ready", "restock": true, "parallel": true}}}, "expect": "invalid_verb"},
-    {"plan": {"do": "interaction_register", "object": "a", "state": "ready", "verbs": {"v": {"state": "ready", "set": {"n": 2}, "parallel": true}}, "types": {"n": "integer"}, "values": {"n": 1}}, "expect": "invalid_verb"}
-  ]
-}

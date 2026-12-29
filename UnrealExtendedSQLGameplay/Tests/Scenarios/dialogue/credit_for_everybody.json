@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "hello", "decides": "anyone", "options": ["a"]}, "a": {"type": "option", "button": "nice_to_meet_you", "next": "t"}, "t": {"type": "step", "actions": [{"do": "rule_change", "key": "smile", "amount": 1}], "next": "x"}, "x": {"type": "end", "outcome": "met_keeper", "complete": true, "credit": "everyone"}}, "members": [{"player": "bo", "membership": "b"}, {"player": "eve", "membership": "e", "observer": true}]}, "expect": "ok"},
-    {"as": "bo", "plan": {"do": "dialogue_choose", "session": "s", "membership": "b", "step": 2, "offer": 1, "edge": "a"}, "expect": "ok"},
-    {"plan": {"do": "rule_count", "event": "dialogue_completed"}, "expect": "ok", "out": {"count": 2}},
-    {"plan": {"do": "rule_count", "event": "dialogue_completed", "filter": {"actor": "eve"}}, "expect": "ok", "out": {"count": 0}}
-  ]
-}

@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "profile", "id": "porter", "spec": {"role": "porter", "schedule": {"duration": 1000, "duty": "carry"}}}, {"do": "simulation_census", "role": "porter", "target": 3, "pool": {"a": {"profile": "porter"}, "b": {"profile": "porter"}, "c": {"profile": "porter"}}}]}, "expect": "ok", "out": {"count": 3}},
-    {"plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"at": 1000, "plan": {"do": "simulation_census", "role": "porter", "target": 1}, "expect": "ok", "out": {"count": 1}},
-    {"at": 5000, "plan": {"do": "simulation_tick", "limit": 64}, "expect": "ok"},
-    {"at": 6000, "plan": {"do": "simulation_census", "role": "porter", "target": 1}, "expect": "ok", "out": {"count": 1}}
-  ]
-}

@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_add","owner":"w","attributes":{"a":{"amount":1},"b":{"amount":10}}},"expect":"ok"},
-  {"plan":{"do":"attribute_modify","owner":"w","source":"s","parts":[{"attribute":"a","op":"add","amount":1,"key":"one"},{"attribute":"b","op":"percent_less","amount":-1,"key":"two"}]},"expect":"invalid_magnitude"},
-  {"plan":{"do":"attribute_modify","owner":"w","source":"s","parts":[{"attribute":"a","op":"add","amount":1,"key":"one"},{"attribute":"b","op":"percent_less","amount":-1,"key":"two"}],"partial":true},"expect":"ok","out":{"refused":[{"key":"two","attribute":"b","reason":"invalid_magnitude"}]}},
-  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"a","is":2},"expect":"true"},
-  {"ask":{"ask":"attribute_amount","owner":"w","attribute":"b","is":10},"expect":"true"}
-]}

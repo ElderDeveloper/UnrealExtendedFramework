@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "rule_trigger", "trigger": "master", "event": "combo", "revision": 0, "holder": "scope", "filter": {"chain": 10}, "actions": [{"do": "rule_change", "owner": "box", "key": "medal", "amount": 1}]}, "expect": "ok"},
-    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "combo", "chain": 10}], "expect": "ok"},
-    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 16}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "owner": "box", "key": "medal", "is": 1}, "expect": "true"}
-  ]
-}

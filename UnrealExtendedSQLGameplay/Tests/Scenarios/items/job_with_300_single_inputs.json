@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "pelt"}, {"do": "item_define", "item": "coat"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_give", "item": "pelt", "to": "bag", "count": 300}]}, "expect": "ok"},
-  {"plan": {"do": "item_job_start", "job": "j", "duration": 5, "price": [{"item": "pelt", "count": 300}], "output": {"item": "coat", "to": "bag"}, "from": "bag"}, "expect": "ok"},
-  {"no_peek": true, "out": {"count": 1}, "plan": {"do": "item_wake"}, "expect": "ok", "as": "alarm", "at": 5},
-  {"plan": {"do": "item_job_collect", "job": "j"}, "expect": "ok", "at": 5},
-  {"out": {"count": 1}, "plan": {"do": "item_count", "from": "bag"}, "expect": "ok", "at": 5}
- ]
-}

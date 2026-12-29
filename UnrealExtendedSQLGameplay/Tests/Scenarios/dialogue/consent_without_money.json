@@ -1,8 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["duel"]}, "duel": {"type": "option", "button": "duel", "next": "x", "price": {"payer": "bo"}}, "x": {"type": "end", "outcome": "fight"}}, "members": [{"player": "bo", "membership": "b"}]}, "expect": "ok"},
-    {"plan": {"do": "dialogue_choose", "session": "s", "membership": "a", "step": 2, "offer": 1, "edge": "duel"}, "expect": "ok", "out": {"phase": "confirming"}},
-    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"button": "duel"}},
-    {"as": "bo", "plan": {"do": "dialogue_confirm", "session": "s", "membership": "b", "step": 2, "offer": 2, "accept": true}, "expect": "ok", "out": {"outcome": "fight"}}
-  ]
-}

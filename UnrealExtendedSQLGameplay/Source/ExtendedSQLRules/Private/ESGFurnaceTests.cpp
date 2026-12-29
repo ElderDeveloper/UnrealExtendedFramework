@@ -2,8 +2,6 @@
 #include "ESGSQLFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/CommandLine.h"
-#include "Misc/FileHelper.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGFurnaceTest, "UnrealExtendedSQLGameplay.Rules.Scheduler.FurnaceSQL",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FESGFurnaceTest::RunTest(const FString&)
@@ -11,25 +9,6 @@ bool FESGFurnaceTest::RunTest(const FString&)
 	using namespace ESG;
 	if (OwnerOf(TEXT("item_room")).IsEmpty()) { AddInfo(TEXT("Requires Items.")); return true; }
 	Tests::FSQLFixture F(*this);
-	FString Cut;
-	FParse::Value(FCommandLine::Get(),TEXT("ESGFurnaceCut="),Cut);
-	const bool bReader=Cut==TEXT("read");
-	const FString Root=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ESGFurnaceCut"));
-	if (!Cut.IsEmpty())
-	{
-		FString Marker;
-		if (!TestTrue(TEXT("Isolated interrupted furnace"),
-			(bReader || Cut==TEXT("write")) && FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
-			FFileHelper::LoadFileToString(Marker,*(Root/TEXT("arm"))) && Marker==Cut &&
-			IFileManager::Get().FileExists(*(Root/TEXT("world.db")))==bReader)) return false;
-		F.bKeepFiles=true;
-		F.Profile.Path=Root/TEXT("world.db");
-		if (bReader)
-		{
-			F.Profile.InitialSchema.Reset();
-			F.Profile.OpenMode=EESQLOpenMode::OpenExisting;
-		}
-	}
 	if (!F.Open()) return false;
 	const auto Load=F.Send(TEXT("load"),TEXT(R"({"do":[
 		{"do":"item_define","item":"ingot"},
@@ -49,7 +28,7 @@ bool FESGFurnaceTest::RunTest(const FString&)
 		 "if_cancelled":[{"do":"rule_change","key":"fuel","amount":1}],
 		 "actions":[{"do":"rule_change","key":"spare","amount":1}]}
 	]})"));
-	if (!TestTrue(TEXT("load once"),Load.bAccepted && Load.bReplay==bReader)) return false;
+	if (!TestTrue(TEXT("load once"),Load.bAccepted && !Load.bReplay)) return false;
 	const TCHAR* Cancel=TEXT(R"({"do":"rule_cancel","job":"spare"})");
 	F.Send(TEXT("cancel"),Cancel,3);
 	F.Send(TEXT("pause"),TEXT(R"({"do":"rule_pause","line":"furnace"})"),4);
@@ -65,16 +44,7 @@ bool FESGFurnaceTest::RunTest(const FString&)
 	if (!F.Reopen()) return false;
 	const TCHAR* Collect=TEXT(R"({"do":"rule_collect","job":"smelt"})");
 	const auto Blocked=F.Send(TEXT("blocked"),Collect,37,TEXT("not_ready"));
-	TestTrue(TEXT("wake, claim and refusal recovered together"),Due.bReplay==bReader && Pending.bReplay==bReader && Blocked.bReplay==bReader);
-	if (Cut==TEXT("write"))
-	{
-		if (HasAnyErrors() || !FFileHelper::SaveStringToFile(TEXT("ready"),*(Root/TEXT("ready")),
-			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
-		// The external driver interrupts only its own disposable writer. Bound the wait if it fails.
-		for (int32 Wait=0;Wait<100;++Wait) FPlatformProcess::SleepNoStats(.05f);
-		AddError(TEXT("Missed furnace interruption"));
-		return false;
-	}
+	TestTrue(TEXT("wake, claim and refusal are new"),!Due.bReplay && !Pending.bReplay && !Blocked.bReplay);
 	F.Send(TEXT("clear"),TEXT(R"({"do":"item_take","from":"bag","stack":"blocker","count":1})"),38);
 	F.Send(TEXT("take"),Collect,39);
 	if (!F.Reopen()) return false;
@@ -85,7 +55,6 @@ bool FESGFurnaceTest::RunTest(const FString&)
 		{"ask":"rule_read","key":"spare","is":0}]},
 		"do":"item_count","item":"ingot","from":"bag"})"),41);
 	TestEqual(TEXT("one delivered item"),Int(*Parse(Final.Output),TEXT("count")),int64(1));
-	if (bReader) AddInfo(TEXT("ESGFurnaceCut recovered=1 heated=1 fuel=1 ingots=1"));
 	return true;
 }
 

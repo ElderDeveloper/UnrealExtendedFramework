@@ -429,10 +429,7 @@ namespace ESG::Page
 	// ---- functions of the page that the window has in its own way ----
 	FVal N_loadEngine(const FCall& C)
 	{
-		TArray<uint8> Example;
-		const FString& Path = Now().Outside.Example;
-		if (!FFileHelper::LoadFileToArray(Example, *Path)) ThrowError(FString::Printf(TEXT("%s is not there."), *Path));
-		return Obj({{A.SQL_, MakeSqlite()}, {A.example_, FVal(new FBytes(MoveTemp(Example)))}, {A.name_, Text(FPaths::GetCleanFilename(Path))}});
+		return MakeSqlite();
 	}
 
 	static FString RecentPath() { return Now().Outside.Folder / TEXT("Recent.json"); }

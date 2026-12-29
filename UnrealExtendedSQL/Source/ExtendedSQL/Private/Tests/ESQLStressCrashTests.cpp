@@ -7,7 +7,6 @@
 #include "ESQLSession.h"
 #include "ESQLSubsystem.h"
 #include "IncludeSQLite.h"
-#include "GameFramework/SaveGame.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Testing/EFTestHelpers.h"
@@ -67,7 +66,6 @@ namespace ESQL::StressCrash
 		FState Now;
 		int64 Epoch = 1;
 		int64 Place = 0;
-		int32 PairedSaves = 0;
 
 		explicit FVoyage(const FString& Folder) : Root(Folder)
 		{
@@ -145,17 +143,10 @@ namespace ESQL::StressCrash
 				Answer = MoveTemp(Result);
 				Out = MoveTemp(Generation);
 			};
-			// The acceptance host has a SaveGame class. Alternate between it and plain actor bytes.
-			UClass* Class = FindObject<UClass>(nullptr, TEXT("/Script/ESQLProbeEditor.ESQLSaveProbe"));
-			if (bPaired && Class && (++PairedSaves & 1) == 0)
-				Session->SaveGameSlot(Slot, NewObject<USaveGame>(GetTransientPackage(), Class), Reply);
-			else
-			{
-				TOptional<FESQLActorSnapshot> Actors;
-				// The collection that belongs to this save commits first and advances the revision once.
-				if (bPaired) Actors = FESQLActorSnapshot{Session->GetWorldId(), Session->GetRevision() + 1, {1, 3, 7}};
-				Session->SaveSlot(Slot, MoveTemp(Actors), Reply);
-			}
+			TOptional<FESQLActorSnapshot> Actors;
+			// The collection that belongs to this save commits first and advances the revision once.
+			if (bPaired) Actors = FESQLActorSnapshot{Session->GetWorldId(), Session->GetRevision() + 1, {1, 3, 7}};
+			Session->SaveSlot(Slot, MoveTemp(Actors), Reply);
 			Pump();
 			return Answer;
 		}
@@ -658,61 +649,5 @@ bool FESQLStressNewFileTest::RunTest(const FString&)
 		Steps.Num(), First, *Reason), Broken, 0);
 	return true;
 }
-
-#if ESQL_PROBE
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLStressNewProfileTest, "UnrealExtendedSQL.Stress.Crash.NewProfile",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
-
-bool FESQLStressNewProfileTest::RunTest(const FString&)
-{
-	using namespace ESQL::StressCrash;
-	// The player starts a new game through Open SQL Durable Profile and the process ends at any file call of the first
-	// start. The same call has to work at the next start, because the player has no other way to use this slot again.
-	const FString Id = TEXT("campaign"), Slot = TEXT("stress_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
-	EFTest::FScopedGameInstance Game;
-	auto* Owner = Game.GetSubsystem<UESQLSubsystem>();
-	const FString Path = Owner ? Owner->GetDurableProfilePath(Id, Slot) : FString();
-	if (!TestFalse(TEXT("Sample profile of the acceptance host"), Path.IsEmpty())) return false;
-	const FString Root = FPaths::GetPath(Path);
-	const auto Clear = [&]
-	{
-		TArray<FString> Files;
-		IFileManager::Get().FindFiles(Files, *(Path + TEXT("*")), true, false);
-		for (const FString& File : Files) IFileManager::Get().Delete(*(Root / File));
-	};
-	ON_SCOPE_EXIT { Clear(); };
-	FString Error;
-	TArray<FStep> Steps;
-	{
-		FDisk Disk(Root);
-		Disk.bRecord = true;
-		if (!TestTrue(TEXT("First start. ") + Error, Disk.IsInstalled() && Owner->OpenDurableProfile(Id, Slot, Error) &&
-			Owner->CloseProfile(Id, Error))) return false;
-		Steps = MoveTemp(Disk.Steps);
-	}
-	int32 Broken = 0, First = 0;
-	FString Reason;
-	FDiskImage Image;
-	for (int32 I = 0; I < Steps.Num(); ++I)
-	{
-		Image.Apply(Steps[I]);
-		if (Steps[I].Kind == ECall::Sync || Steps[I].Kind == ECall::Note) continue;
-		Clear();
-		if (!TestTrue(TEXT("Write case"), Image.Save(Root))) return false;
-		const bool bOpened = Owner->OpenDurableProfile(Id, Slot, Error);
-		const auto Session = Owner->FindSession(Id);
-		const auto* Wallet = Session ? Session->FindRow(TEXT("wallet"), FESQLKey({FESQLValue::Text(TEXT("main"))})) : nullptr;
-		if (!bOpened || !Wallet)
-		{
-			if (!Broken++) { First = I + 1; Reason = Error; }
-		}
-		FString Ignored;
-		Owner->CloseProfile(Id, Ignored);
-	}
-	TestEqual(FString::Printf(TEXT("Starts that fail for ever after a crash in the first one, of %d. First at operation %d. %s"), Steps.Num(),
-		First, *Reason), Broken, 0);
-	return true;
-}
-#endif
 
 #endif

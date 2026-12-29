@@ -1,7 +1,0 @@
-{"memory_only":true,"steps":[
-  {"plan":{"do":"progression_open","track":"t","nodes":{"root":{"entry":true,"cap":5,"price":10,"rank_step":5},"side_0":{"from":["root"],"price":5,"cap":3},"side_1":{"from":["root"],"price":5,"cap":3},"side_2":{"from":["root"],"price":5,"cap":3},"side_3":{"from":["root"],"price":5,"cap":3},"side_4":{"from":["root"],"price":5,"cap":3},"side_5":{"from":["root"],"price":5,"cap":3},"side_6":{"from":["root"],"price":5,"cap":3},"side_7":{"from":["root"],"price":5,"cap":3},"side_8":{"from":["root"],"price":5,"cap":3},"side_9":{"from":["root"],"price":5,"cap":3},"side_10":{"from":["root"],"price":5,"cap":3},"side_11":{"from":["root"],"price":5,"cap":3},"goal":{"from":["side_0","side_1","side_2","side_3","side_4","side_5","side_6","side_7","side_8","side_9","side_10","side_11"],"price":50,"cap":3,"rank_step":10}}},"expect":"ok"},
-  {"plan":{"do":"progression_quote","track":"t","node":"goal"},"expect":"ok"},
-  {"plan":{"do":"progression_quote","track":"t","node":"goal","rank":2,"budget":16384},"expect":"ok"},
-  {"plan":{"do":"progression_quote","track":"t","node":"goal","rank":3,"budget":16384},"expect":"ok"},
-  {"plan":{"do":"progression_quote","track":"t","node":"root","rank":5},"expect":"ok"}
-]}

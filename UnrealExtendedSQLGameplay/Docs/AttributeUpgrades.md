@@ -57,4 +57,4 @@ The shop gets the highest base among its own and those of the players, once per 
 
 ## Tests
 
-[ESGAttributeUpgradeTests](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeTests.cpp) covers refusal in the middle, preview, reopening, missing sets and providers. With `-ESGAttributeDefs=<file>` the [catalog comparison](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeProjectTests.cpp) moves every set of your own project in memory and compares each value. The file holds `mapping` from original to flat names, and `sets` with the numbers of each set under their original names. Without it the test reports a skip.
+[ESGAttributeUpgradeTests](../Source/ExtendedSQLAttributes/Private/ESGAttributeUpgradeTests.cpp) covers refusal in the middle, preview, reopening, missing sets and providers.

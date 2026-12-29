@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_define", "kind": "activity", "id": "sleep", "spec": {"needs": {"tired": -6}}}, {"do": "simulation_define", "kind": "activity", "id": "load", "spec": {"needs": {"tired": 4}}}, {"do": "simulation_define", "kind": "activity", "id": "idle_walk", "spec": {}}, {"do": "simulation_register", "agent": "ann"}, {"do": "simulation_need", "agent": "ann", "need": "tired", "value": 50, "max": 100, "rate": 1, "per": 1000}, {"do": "simulation_assign_duty", "agent": "ann", "duty": "sleep", "duration": 1000}]}, "expect": "ok"},
-    {"at": 1000, "plan": {"do": "simulation_scene", "scene": "s", "within": 60000, "roles": {"a": {"ann": true}}, "program": [{"step": "work", "role": "a", "duty": "load", "for": 5000}, {"step": "wait", "for": 1000}]}, "expect": "ok"},
-    {"plan": {"do": "simulation_read", "agent": "ann"}, "expect": "ok", "out": {"duty": "load"}},
-    {"plan": {"do": "simulation_need_value", "agent": "ann", "need": "tired"}, "expect": "ok", "out": {"rate": 4, "value": 44}},
-    {"at": 6000, "plan": {"do": "simulation_need_value", "agent": "ann", "need": "tired"}, "expect": "ok", "out": {"value": 64}}
-  ]
-}

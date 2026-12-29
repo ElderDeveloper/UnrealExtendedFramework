@@ -1,5 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_check", "nodes": {"start": {"type": "start", "next": "hello"}, "hello": {"type": "line", "text": "hello", "nxet": "bye", "next": "bye"}, "bye": {"type": "end"}}}, "expect": "ok", "out": {"valid": false, "count": 1, "problems": [{"node": "hello", "field": "nxet", "reason": "unknown_argument_nxet"}]}}
-  ]
-}

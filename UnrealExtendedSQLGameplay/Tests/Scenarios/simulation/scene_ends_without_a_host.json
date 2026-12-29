@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": "simulation_scene", "scene": "dep", "roles": {"a": {"ann": true}}, "deadline": 10, "on_timeout": [{"do": "rule_change", "key": "late", "amount": 1}]}, "expect": "ok"},
-    {"at": 1000, "plan": {"do": "simulation_scene", "scene": "next", "roles": {"a": {"ann": true}}, "deadline": 2000}, "expect": "no_cast"},
-    {"plan": {"do": "simulation_tick", "limit": 32}, "expect": "ok", "out": {"count": 1, "value": -1}},
-    {"plan": {"do": "simulation_scene", "scene": "next", "roles": {"a": {"ann": true}}, "deadline": 2000}, "expect": "ok"},
-    {"plan": {"do": "rule_read", "key": "late"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": [{"do": "rule_word", "owner": "alice", "key": "name", "value": "{gold} {who}|plural(one=x)"}]}, "expect": "ok"},
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "hello", "words": {"who": {"ask": "rule_word", "key": "name"}, "gold": {"key": "gold"}}, "next": "x"}, "x": {"type": "end"}}, "texts": {"hello": {"en": "Hello {who}, {gold}!"}}}, "expect": "ok", "out": {"localized": "Hello {gold} {who}|plural(one=x), 0!"}}
-  ]
-}

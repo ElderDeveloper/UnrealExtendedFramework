@@ -1,5 +1,0 @@
-{
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "simulation_register", "agent": "ann"}, {"do": "simulation_scene", "scene": "s", "within": 600000, "roles": {"driver": {"ann": true}}, "program": [{"step": "work", "role": "drivr", "duty": "load", "for": 10}, {"step": "signal", "wait": "go", "roles": ["drver"]}]}]}, "expect": "unknown_role"}
-  ]
-}

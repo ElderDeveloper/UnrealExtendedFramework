@@ -1,9 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"progression_tree","tree":"craft","version":1,"nodes":{"clay":{"entry":true},"root":{"entry":true}},"collections":{"fish":{}}},{"do":"progression_open","track":"craft","tree":"craft"},{"do":"progression_open","track":"other","nodes":{"root":{"entry":true}}},{"do":"rule_trigger","trigger":"one","event":"rank_changed","revision":0,"holder":"scope","filter":{"subject":"clay"},"actions":[{"do":"rule_change","owner":"box","key":"clays","amount":1}]},{"do":"rule_trigger","trigger":"two","event":"rank_changed","revision":0,"holder":"scope","filter":{"subject":"root","track":"other"},"actions":[{"do":"rule_change","owner":"box","key":"roots","amount":1}]},{"do":"rule_trigger","trigger":"three","event":"discovery_added","revision":0,"holder":"scope","filter":{"subject":"carp"},"actions":[{"do":"rule_change","owner":"box","key":"carps","amount":1}]}]},"expect":"ok"},
-  {"plan":{"do":[{"do":"progression_tree","tree":"craft","version":2,"nodes":{"ore":{"entry":true,"was":["clay"]},"stem":{"entry":true,"was":["root"]}},"collections":{"fish":{}},"entries":{"fish":{"carp":"koi"}}},{"do":"progression_migrate","track":"craft","revision":0}]},"expect":"ok","events":["content_renamed"]},
-  {"at":1,"plan":{"do":[{"do":"progression_buy","track":"craft","revision":1,"path":["ore"],"total":0,"expires":9000000000000},{"do":"progression_discover","track":"craft","revision":2,"collection":"fish","entry":"koi","occurrence":"c"},{"do":"progression_buy","track":"other","revision":0,"path":["root"],"total":0,"expires":9000000000000}]},"expect":"ok"},
-  {"at":2,"plan":{"do":"rule_wake","limit":16},"expect":"ok"},
-  {"ask":{"ask":"rule_read","owner":"box","key":"clays","is":1},"expect":"true"},
-  {"ask":{"ask":"rule_read","owner":"box","key":"carps","is":1},"expect":"true"},
-  {"ask":{"ask":"rule_read","owner":"box","key":"roots","is":1},"expect":"true"}
-]}

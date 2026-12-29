@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": [{"do": "rule_fact", "key": "gold", "value": 7, "owner": "bo"}]}, "expect": "ok"},
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "shared", "speaker": "guide", "by_role": {"payer": {"text": "terms", "words": {"gold": {"key": "gold"}}}}, "next": "e"}, "e": {"type": "end"}}, "members": [{"player": "bo", "membership": "b", "roles": ["rower", "payer"]}], "texts": {"shared": {"en": "Hi"}, "terms": {"en": "You hold {gold}"}}}, "expect": "ok", "out": {"localized": "Hi"}},
-    {"as": "bo", "plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"localized": "You hold 7", "speaker": "guide"}}
-  ]
-}

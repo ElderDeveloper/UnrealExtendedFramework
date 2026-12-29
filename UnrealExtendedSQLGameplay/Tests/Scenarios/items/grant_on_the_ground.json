@@ -1,6 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "attribute_add", "attributes": {"strength": {"amount": 10}}, "owner": "alice"}, {"do": "effect_define", "effect": "power", "lifetime": "endless", "stacking": {"by": "source"}, "while_active": [{"attribute": "strength", "amount": 2}]}, {"do": "item_define", "item": "lamp", "gives": [{"effect": "power", "in": ["placed"]}]}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "field", "world": true, "role": "placed", "owner": "world"}, {"do": "item_give", "item": "lamp", "to": "bag", "stack": "c"}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "c", "from": "bag", "to": "field", "verified": true}, "expect": "ok"}
- ]
-}

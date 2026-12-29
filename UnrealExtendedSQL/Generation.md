@@ -16,29 +16,13 @@ You can also search an Event Graph under **Extended SQL → Generated → <profi
 
 ## C++ and Editor Utilities
 
-Call `UESQLCodegen` from `ESQLCodegen.h` in a module depending on `ExtendedSQLEditor`, or use its **Extended SQL → Generation** Editor Utility Blueprint functions. **Preview SQL Header** takes the profile ID and an ASCII header stem such as `GeneratedExpedition`. **Generate SQL Header** takes a file path under an existing project `Source` directory. The commandlet offers the same file generation.
+Call `UESQLCodegen` from `ESQLCodegen.h` in a module depending on `ExtendedSQLEditor`, or use its **Extended SQL → Generation** Editor Utility Blueprint functions. **Preview SQL Header** takes the profile ID and an ASCII header stem such as `GeneratedSQL`. **Generate SQL Header** takes a file path under an existing project `Source` directory. The commandlet offers the same file generation.
 
 ```powershell
-& $EditorCmd $Project '-run=ESQLGenerateBindings' '-Profile=expedition' '-Output=Source/ESQLProbe/GeneratedExpedition.h' -unattended -nop4 -nullrhi
+& $EditorCmd $Project '-run=ESQLGenerateBindings' '-Profile=project_data' '-Output=Source/MyGame/GeneratedSQL.h' -unattended -nop4 -nullrhi
 ```
 
 Choose a unique stem per header. Review the preview before using **Replace Generated** or `-ReplaceGenerated` to update a changed file. The generator refuses unrelated files and accepts its own header with either Git line ending. Include the generated header in your consuming module, add `ExtendedSQL` to its dependencies and rebuild with UnrealHeaderTool. Generated args and rows are reflected Blueprint types.
-
-```cpp
-#include "GeneratedExpedition.h"
-
-int64 ReadMissions(FESQLSession& Session)
-{
-    FGeneratedExpedition_list_missions_Args Args;
-    Args.Input_minimum = 25;
-    return Args.Run(Session, [](FESQLResult Result, TArray<FGeneratedExpedition_list_missions_Row> Rows)
-    {
-        if (!Result.IsSuccess()) return;
-        for (const auto& Row : Rows)
-            UE_LOG(LogTemp, Display, TEXT("%s"), *Row.Field_title);
-    });
-}
-```
 
 `Profile()`, `Contract()` and `Id_<name>()` expose identifiers. `Bind()` creates a parameter map. Optional inputs use the contract default until you set `bUseDefault_<name>` to false. Nullable fields have `bNull_<name>`. A command's `Command()` creates a named step for batching. `Run()` returns a request ID and decodes results by stable ID. Passing the wrong profile immediately invokes the callback with `InvalidProfile` and returns zero. A decoding failure returns `SchemaMismatch` and no typed rows. Check the result before retrying a write because it may already have committed.
 

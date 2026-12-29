@@ -1,9 +1,0 @@
-{
-  "steps": [
-    {"plan": {"do": "dialogue_start", "session": "s", "membership": "a", "nodes": {"start": {"type": "start", "next": "m"}, "m": {"type": "line", "text": "menu", "options": ["a"], "timeout": 100, "late": "late", "interrupts": [{"priority": 30, "when": {"ask": "rule_read", "key": "al", "owner": "town", "is": 1}, "to": "low"}, {"priority": 10, "when": {"ask": "rule_read", "key": "al", "owner": "town", "is": 1}, "to": "high"}]}, "a": {"type": "option", "button": "go", "next": "x"}, "x": {"type": "end", "outcome": "done"}, "late": {"type": "end", "outcome": "late"}, "low": {"type": "end", "outcome": "low"}, "high": {"type": "end", "outcome": "high"}}}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "dialogue_refresh", "session": "s", "step": 2, "offer": 1}, "expect": "ok", "at": 60},
-    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"ends_at": 100, "offer": 2}},
-    {"as": "host", "plan": {"do": "dialogue_refresh", "session": "s", "step": 2, "offer": 2}, "expect": "ok", "at": 100},
-    {"plan": {"do": "dialogue_view", "session": "s"}, "expect": "ok", "out": {"outcome": "late"}}
-  ]
-}

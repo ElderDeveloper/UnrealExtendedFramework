@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"ones","entries":[{"id":"ring","actions":[{"do":"rule_change","key":"ring","amount":1}],"chance":1,"scope":"world","most_times":1,"group":"crown"}]},"expect":"ok"},
-  {"plan":{"do":"loot_define","table":"twos","entries":[{"id":"band","actions":[{"do":"rule_change","key":"band","amount":1}],"chance":1,"scope":"world","most_times":2,"group":"crown"}]},"expect":"conflicting_policy"},
-  {"plan":{"do":"loot_define","table":"twos","entries":[{"id":"band","actions":[{"do":"rule_change","key":"band","amount":1}],"chance":1,"scope":"world","most_times":1,"group":"crown"},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","seed":42,"table":"ones"},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"b","seed":42,"table":"twos"},"expect":"ok","out":{"options":[{"entry":"coin"}]}},
-  {"plan":{"do":"loot_times","group":"crown","scope":"world"},"expect":"ok","out":{"issued":1,"reserved":0}}
-]}

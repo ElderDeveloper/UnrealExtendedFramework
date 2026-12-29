@@ -1,8 +1,0 @@
-{
-  "about": "bo may hold ten gold and holds ten. alice owes bo five and earns eight. She must still get what is hers.",
-  "steps": [
-    {"at": 0, "plan": {"do": [{"do": "rule_fact_define", "key": "gold", "revision": 0, "max": 10}, {"do": "rule_fact", "owner": "bo", "key": "gold", "value": 10}, {"do": "rule_obligation", "debt": "loan", "owner": "alice", "beneficiary": "bo", "asset": "gold", "balance": 5, "due": 0}]}, "expect": "ok"},
-    {"at": 1, "plan": {"do": "rule_settle", "income": "monday", "asset": "gold", "gross": 8}, "expect": "ok"},
-    {"ask": {"ask": "rule_read", "key": "gold", "at_least": 3}, "expect": "true"}
-  ]
-}

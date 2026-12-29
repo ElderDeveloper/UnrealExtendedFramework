@@ -64,7 +64,7 @@ public:
 		bool bInputs, const FESQLMappingOptions& Options, FString& Error);
 };
 
-/** -run=ESQLGenerateBindings -Profile=expedition -Output=Source/MyGame/ExpeditionSQL.h [-ReplaceGenerated] */
+/** -run=ESQLGenerateBindings -Profile=<profile> -Output=<generated-header-path> [-ReplaceGenerated] */
 UCLASS()
 class EXTENDEDSQLEDITOR_API UESQLGenerateBindingsCommandlet final : public UCommandlet
 {

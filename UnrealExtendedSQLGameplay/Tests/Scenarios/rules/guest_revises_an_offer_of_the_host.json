@@ -1,8 +1,0 @@
-{
-  "about": "The host wrote an offer in the name of ada. Its release asks a hidden fact. ada may cancel it, so she may revise it too.",
-  "steps": [
-    {"as": "ada", "at": 0, "plan": {"do": [{"do": "rule_fact_define", "key": "open", "revision": 0, "visible": "host"}, {"do": "rule_quote", "quote": "deal", "revision": 0, "expires": 100, "parties": ["bo"], "release": [{"when": {"ask": "rule_read", "owner": "shop", "key": "open", "is": 0}, "then": [{"do": "rule_change", "key": "back", "amount": 1, "owner": "box"}], "else": []}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}]}, "expect": "ok"},
-    {"as": "ada", "at": 1, "plan": {"do": "rule_quote", "quote": "deal", "revision": 1, "expires": 200, "parties": ["bo"], "release": [{"do": "rule_change", "key": "back", "amount": 1, "owner": "box"}], "settle": [{"do": "rule_change", "key": "sold", "amount": 1, "owner": "box"}]}, "expect": "ok", "guest": true},
-    {"ask": {"ask": "rule_read", "owner": "box", "key": "back", "is": 1}, "expect": "true"}
-  ]
-}

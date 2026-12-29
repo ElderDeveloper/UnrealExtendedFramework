@@ -121,7 +121,7 @@ Request.Version = 1;
 UESQLReceipt::Submit(Session.ToSharedRef(), Request, {Claim}, OnReply);
 ```
 
-The last command provides the typed `RETURNING` rows. A serialized result over 44 KiB rolls back the command and leaves the request number available. Return only essential fields. The result revision reflects the current session. Read `bReceiptReplay` on a native reply. Keep a [receipt retention policy](Tests/Host/Ledger.md) appropriate for the longest retry window.
+The last command provides the typed `RETURNING` rows. A serialized result over 44 KiB rolls back the command and leaves the request number available. Return only essential fields. The result revision reflects the current session. Read `bReceiptReplay` on a native reply. Keep a [receipt retention policy](Ledger.md) appropriate for the longest retry window.
 
 ## Synchronize frame writes
 
@@ -144,6 +144,6 @@ if (Saves->ConfigureSQLCheckpoints(ProfileId, Checkpoint, Error))
 
 Use **Load Paired SQL Save** with the trusted slot directory and expected class at a loading barrier. It returns the object and **Save → Path** for the same verified SQL generation. Prepare a writable copy from that immutable source and apply the object to your game after opening the matching world. Loading the object alone leaves the current session untouched. Never deserialize untrusted files. Collect dependent state at the same boundary and reconcile actor state explicitly during migrations.
 
-For one-off native capture use `FESQLSession::SaveGameSlot`. Keep the serialized object within 64 MiB. SQL-only transforms are incompatible with a paired save. See [save generations](Tests/Host/Slots.md) and [scheduled checkpoints](Checkpoints.md).
+For one-off native capture use `FESQLSession::SaveGameSlot`. Keep the serialized object within 64 MiB. SQL-only transforms are incompatible with a paired save. See [save generations](Slots.md) and [scheduled checkpoints](Checkpoints.md).
 
-The [query tests](Source/ExtendedSQL/Private/Tests/ESQLQueryStreamTests.cpp) and [save tests](Tests/Host/Source/ESQLProbeEditor/Private/Tests/ESQLSaveTests.cpp) use isolated data.
+The [query tests](Source/ExtendedSQL/Private/Tests/ESQLQueryStreamTests.cpp) use isolated data.

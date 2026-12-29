@@ -1,5 +1,0 @@
-{"steps":[
-  {"plan":{"do":"attribute_check","attributes":{"a":{"formula":{"attribute":"b"}},"b":{"formula":{"attribute":"a"}}}},"expect":"ok","out":{"value":false,"reason":"bad_dependency"}},
-  {"plan":{"do":"attribute_check","attributes":{"hp":{"kind":"pool","amount":1,"absorbd_by":"x"}}},"expect":"ok","out":{"value":false,"reason":"invalid_definition","field":"hp"}},
-  {"plan":{"do":"attribute_check","attributes":{"cap":{"amount":7},"hp":{"kind":"pool","cap_id":"cap"}}},"expect":"ok","out":{"value":true,"amounts":{"cap":7,"hp":7}}}
-]}

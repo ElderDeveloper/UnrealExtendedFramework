@@ -1,9 +1,0 @@
-{"content": "Saltmere/Saltmere.db", "steps":[
- {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "attribute_add", "owner": "eve", "player": "eve", "set": "scout"}, {"do": "item_container_add", "container": "eve_bag", "owner": "eve", "kind": "shoulder_bag"}]},
- {"content": ["UPDATE quest_def SET rewards='[{\"id\": \"pay\", \"allocation\": \"holder\", \"actions\": [{\"do\": \"item_give\", \"item\": \"coin\", \"count\": 10}]}]' WHERE quest_id='first_delivery'"], "out": {"content": {"changed": 1}}},
- {"as": "bo", "plan": {"do": "quest_start", "run": "crate", "quest_id": "first_delivery", "owner": "party"}},
- {"as": "ada", "plan": {"do": "rule_emit", "event": "delivered", "subject": "north_depot", "amount": 1}},
- {"wake": true, "events": ["quest_done", "quest_reward_paid"]},
- {"as": "bo", "plan": {"do": "item_count", "owner": "bo", "item": "coin"}, "out": {"count": 10}},
- {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 0}}
-]}

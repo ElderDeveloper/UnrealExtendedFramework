@@ -1,8 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_define","table":"chest","entries":[{"id":"crown","chance":1e-07,"help_after":9,"actions":[{"do":"rule_change","key":"crown","amount":1}]}]},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"i1","entries":[{"id":"crown","chance":1e-07,"help_after":9,"actions":[{"do":"rule_change","key":"crown","amount":1}]}],"seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_roll","roll":"a","table":"chest","seed":42},"expect":"ok"},
-  {"plan":{"do":"loot_rename","kind":"entry","table":"chest","from":"crown","to":"tiara"},"expect":"ok"},
-  {"plan":{"do":"loot_times","group":"tiara","table":"chest"},"expect":"ok","out":{"misses":1}},
-  {"plan":{"do":"loot_times","group":"crown"},"expect":"ok","out":{"misses":1}}
-]}

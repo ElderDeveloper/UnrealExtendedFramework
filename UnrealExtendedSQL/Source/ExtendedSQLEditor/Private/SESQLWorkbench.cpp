@@ -215,10 +215,10 @@ private:
 	{
 		if (!Ready()) return;
 		ClearReview();
-		const auto Profile = SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Profile ID, e.g. adventure")));
+		const auto Profile = SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Profile ID")));
 		const auto Durable = SNew(SCheckBox).IsChecked(ECheckBoxState::Checked)[Label(TEXT("Save changes between launches"))];
 		const auto Package = SNew(SCheckBox).IsChecked(ECheckBoxState::Checked)[Label(TEXT("Build and configure packaging"))];
-		Detail->AddSlot().AutoHeight().Padding(4)[Label(TEXT("Create a catalog and a world with a sample counter."))];
+		Detail->AddSlot().AutoHeight().Padding(4)[Label(TEXT("Create a catalog with one empty table and an empty world."))];
 		Detail->AddSlot().AutoHeight().Padding(4)[Profile];
 		Detail->AddSlot().AutoHeight().Padding(4)[Durable];
 		Detail->AddSlot().AutoHeight().Padding(4)[Package];

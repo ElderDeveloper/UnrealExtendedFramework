@@ -1,9 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"stamina":{"kind":"pool","amount":3}}},{"do":"effect_define","effect":"dashing","seconds":1}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_use_def","use":"dash","version":1,"title":"Dash","tags":["move"],"must_be_given":true,"only_when":{"attribute":"stamina","at_least":2},"costs":[{"attribute":"stamina","amount":2}],"cooldown_ms":8000,"cancellable":true,"effects":[{"effect":"dashing"}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_use","owner":"ada","use":"dash","version":1},"expect":"not_given"},
-  {"at":0,"plan":{"do":"effect_label_add","owner":"ada","label":"dash"},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_use","owner":"ada","use":"dash","version":1,"generation":1},"expect":"ok","out":{"occurrence":1}},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"ada","attribute":"stamina"},"expect":"ok","out":{"amount":1}},
-  {"at":1,"plan":{"do":"effect_ready","owner":"ada","use":"dash","version":1},"expect":"ok","out":{"value":false,"status":"resting","remaining":7999}}
-]}

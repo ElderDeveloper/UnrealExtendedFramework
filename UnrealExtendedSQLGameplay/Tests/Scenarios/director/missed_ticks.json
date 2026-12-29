@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":[{"do":"director_start","source":"all","interval":10},{"do":"director_start","source":"skip","interval":10,"missed":"skip"},{"do":"director_start","source":"sum","interval":10,"missed":"coalesce","threshold":100}]},"expect":"ok"},
-  {"at":35,"plan":{"do":"director_tick"},"expect":"ok","out":{"count":3}},
-  {"plan":{"do":"director_read","source":"all"},"expect":"ok","out":{"fires":3,"timer":40,"boundary":3}},
-  {"plan":{"do":"director_read","source":"skip"},"expect":"ok","out":{"fires":1,"timer":40,"boundary":3}},
-  {"plan":{"do":"director_read","source":"sum"},"expect":"ok","out":{"fires":0,"progress":3,"timer":40,"boundary":3}}
-]}

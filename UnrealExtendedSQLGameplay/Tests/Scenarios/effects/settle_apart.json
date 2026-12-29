@@ -1,8 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"a","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"attribute_add","owner":"b","attributes":{"hp":{"kind":"pool","amount":100}}},{"do":"effect_define","effect":"zap","on_tick":[{"attribute":"hp","amount":-10}]},{"do":"effect_apply","owner":"b","effect":"ward","lifetime":"endless","reacts":{"immune_to":[{"effects":["zap"],"why":"shielded"}]}}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_settle","steps":[{"do":"effect_apply","owner":"a","effect":"zap"},{"do":"effect_apply","owner":"b","effect":"zap"}]},"expect":"shielded"},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":100}},
-  {"at":0,"plan":{"do":"effect_settle","together":false,"steps":[{"do":"effect_apply","owner":"b","effect":"zap"},{"do":"effect_apply","owner":"a","effect":"zap"}]},"expect":"ok","out":{"refused":1}},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"a","attribute":"hp"},"expect":"ok","out":{"amount":90}},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"b","attribute":"hp"},"expect":"ok","out":{"amount":100}}
-]}

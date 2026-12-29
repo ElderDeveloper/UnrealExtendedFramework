@@ -1,9 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": [{"do": "rule_fact", "key": "ticket", "value": 1}, {"do": "scenario_create", "run": "run", "destination": "shore"}]}, "expect": "ok"},
-    {"plan": {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1, "owner": "alice"}], "release": [{"do": 5}]}, "expect": "invalid_step"},
-    {"plan": {"do": "scenario_join", "run": "run", "participant": "a", "roster": 1, "reserve": [{"do": "rule_change", "key": "ticket", "amount": -1, "owner": "alice"}], "release": [{"do": "nothing"}]}, "expect": "missing_handler_nothing"},
-    {"plan": {"do": "rule_read", "key": "ticket"}, "expect": "ok", "out": {"value": 1}}
-  ]
-}

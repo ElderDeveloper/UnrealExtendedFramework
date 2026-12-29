@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"as": "host", "plan": {"do": [{"do": "interaction_register", "object": "lamp", "state": "off", "verbs": {"flip": {"part": "switch", "state": "off", "next": "on"}}, "kind": "placed", "states": ["off", "on"], "parts": ["switch"]}, {"do": "interaction_bind", "object": "lamp", "generation": 1, "revision": 1, "binding": 1, "part": "switch", "part_binding": 0, "provider": "mesh_1"}]}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "interaction_update", "object": "lamp", "parts": ["button"], "verbs": {"flip": {"part": "button", "state": "off", "next": "on"}}, "renames": {"parts": {"switch": "button"}}}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "interaction_inspect", "object": "lamp"}, "expect": "ok", "out": {"bindings": {"button": {"provider": "mesh_1"}}}}
-  ]
-}

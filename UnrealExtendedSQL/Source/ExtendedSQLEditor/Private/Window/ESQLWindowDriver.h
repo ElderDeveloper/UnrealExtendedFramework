@@ -16,7 +16,7 @@ namespace ESQL::Window
 	class FProjectCopy
 	{
 	public:
-		/** Without a folder: Samples/Expedition, else the test host's Database/Expedition. */
+		/** Without a folder, create a temporary project with a single empty table. */
 		explicit FProjectCopy(const FString& From = {});
 		~FProjectCopy();
 		FProjectCopy(const FProjectCopy&) = delete;
@@ -30,11 +30,7 @@ namespace ESQL::Window
 	};
 
 	/** Uses the window as a person does: real pointer and key events, real layout, any size. It needs no desktop window.
-	 * With a renderer it takes pictures, without one everything else works the same.
-	 *
-	 * FProjectCopy Project;
-	 * FDriver Driver(Project);
-	 * TestTrue(TEXT("Search"), Driver.Type(TEXT("#treeFind"), TEXT("mis")) && Driver.Has(TEXT("open:mission")) && !Driver.Has(TEXT("open:perk"))); */
+	 * With a renderer it takes pictures. */
 	class FDriver
 	{
 	public:

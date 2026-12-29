@@ -1,6 +1,0 @@
-{
-  "steps": [
-    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"start": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "old", "next": "x"}, "x": {"type": "end", "outcome": "end"}}}, "expect": "ok"},
-    {"as": "host", "plan": {"do": "dialogue_define", "dialogue": "chat", "nodes": {"x": {"outcome": "end", "type": "end"}, "l": {"next": "x", "text": "old", "type": "line"}, "start": {"next": "l", "type": "start"}}}, "expect": "ok", "out": {"changed": false}}
-  ]
-}

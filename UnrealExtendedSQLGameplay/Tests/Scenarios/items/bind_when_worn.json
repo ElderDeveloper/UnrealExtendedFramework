@@ -1,9 +1,0 @@
-{
- "steps": [
-  {"plan": {"do": [{"do": "item_define", "item": "ring", "bind": true, "binds_on": "equip"}, {"do": "item_container_add", "container": "bag", "owner": "alice"}, {"do": "item_container_add", "container": "gear", "role": "equipment", "owner": "alice"}, {"do": "item_container_add", "container": "bobs", "owner": "bob"}, {"do": "item_give", "item": "ring", "to": "bag", "stack": "r"}]}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "r", "from": "bag", "to": "bobs"}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "r", "from": "bobs", "to": "gear"}, "expect": "ok"},
-  {"out": {"bound": "alice"}, "plan": {"do": "item_inspect", "stack": "r"}, "expect": "ok"},
-  {"plan": {"do": "item_move", "stack": "r", "from": "gear", "to": "bobs"}, "expect": "bound"}
- ]
-}

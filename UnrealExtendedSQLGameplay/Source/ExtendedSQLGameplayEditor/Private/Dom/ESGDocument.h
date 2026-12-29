@@ -26,7 +26,6 @@ namespace ESG::Page
 		TFunction<bool(const FString& Asset, int32 Size, TArray<FColor>& Pixels)> Picture;
 		/** Holds the drafts and the list of recent files. */
 		FString Folder;
-		FString Example;
 		static FOutside Real();
 		/** What the window in the editor takes. A test puts its own in place. */
 		static TFunction<FOutside()>& Source();

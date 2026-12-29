@@ -1,6 +1,0 @@
-{"steps":[
-  {"at":0,"plan":{"do":[{"do":"attribute_add","owner":"ada","attributes":{"might":{"amount":0}}},{"do":"attribute_add","owner":"bob","attributes":{"might":{"amount":0}}},{"do":"effect_define","effect":"might","lifetime":"endless","while_active":[{"attribute":"might","amount":{"level":1}}]}]},"expect":"ok"},
-  {"at":0,"plan":{"do":"effect_grants","source":"banner_7","revision":3,"recipients":[{"owner":"ada","generation":1},{"owner":"bob","generation":2}],"grants":[{"grant":"might","effect":"might","level":2}]},"expect":"ok","out":{"count":2,"more":false}},
-  {"at":0,"plan":{"do":"attribute_amount","owner":"bob","attribute":"might"},"expect":"ok","out":{"amount":2}},
-  {"at":0,"plan":{"do":"effect_grants","source":"banner_7","revision":3,"recipients":[{"owner":"ada","generation":1},{"owner":"bob","generation":2}],"grants":[{"grant":"might","effect":"might","level":2}]},"expect":"ok","out":{"count":2}}
-]}

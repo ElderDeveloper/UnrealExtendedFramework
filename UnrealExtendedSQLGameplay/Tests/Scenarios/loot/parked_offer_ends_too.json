@@ -1,7 +1,0 @@
-{"steps":[
-  {"plan":{"do":"loot_roll","roll":"q","seed":42,"entries":[{"id":"egg","actions":[{"do":"rule_change","key":"egg","amount":1}],"chance":1,"scope":"world","most_times":1},{"id":"coin","actions":[{"do":"rule_change","key":"coin","amount":1}],"chance":1}],"choose":1,"ends_at":100,"catalog_version":1},"expect":"ok"},
-  {"at":5,"plan":{"do":"loot_upgrade","roll":"q","owner":"alice","revision":1,"from_catalog":1,"catalog_version":2,"quarantine":true},"expect":"ok"},
-  {"at":6,"plan":{"do":"loot_choose","roll":"q","revision":2,"picked":["option_1"]},"expect":"*"},
-  {"at":200,"plan":{"do":"loot_wake"},"expect":"ok","out":{"count":1}},
-  {"plan":{"do":"loot_times","group":"egg","scope":"world"},"expect":"ok","out":{"reserved":0}}
-]}

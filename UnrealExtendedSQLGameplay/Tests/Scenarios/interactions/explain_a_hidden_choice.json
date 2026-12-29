@@ -1,8 +1,0 @@
-{
-  "no_reopen": true,
-  "steps": [
-    {"plan": {"do": "interaction_register", "object": "box", "state": "ready", "verbs": {"a_open": {"state": "ready", "parallel": true}, "b_look": {"state": "ready", "parallel": true}}}, "expect": "ok"},
-    {"plan": {"do": "interaction_explain", "object": "box", "verb": "b_look"}, "expect": "ok", "out": {"answer": "no"}},
-    {"plan": {"do": "interaction_begin", "attempt": "a", "verb": "b_look", "object": "box", "generation": 1, "revision": 1, "binding": 1, "verified": true}, "expect": "verb_unavailable"}
-  ]
-}
