@@ -30,7 +30,7 @@ enum class EEGQuestCompositeMode : uint8
 
 /**
  * Stateful evaluation contract. Authored instances are inline templates; active objectives own a
- * transient duplicate. All persistent state is written through the objective into its run-record line.
+ * transient duplicate. Progress lives in the run record. Checkpoints also retain child satisfaction.
  */
 UCLASS(Abstract, Blueprintable, BlueprintType, EditInlineNew, DefaultToInstanced)
 class UNREALEXTENDEDQUEST_API UEGQuestTracker : public UObject
@@ -68,6 +68,7 @@ protected:
 
 private:
 	friend class UEGQuestTracker_Composite;
+	friend class UEGQuestNode_Objective;
 	UPROPERTY(Transient) TWeakObjectPtr<UEGQuestNode_Objective> Binding;
 	UPROPERTY(Transient) TWeakObjectPtr<UEGQuestTracker> ParentTracker;
 	UPROPERTY(Transient) bool bSatisfied = false;
@@ -78,7 +79,10 @@ class UNREALEXTENDEDQUEST_API UEGQuestTracker_Immediate : public UEGQuestTracker
 {
 	GENERATED_BODY()
 protected:
-	void OnActivated_Implementation(EEGQuestActivationReason Reason) override { Satisfy(); }
+	void OnActivated_Implementation(EEGQuestActivationReason Reason) override
+	{
+		if (Reason != EEGQuestActivationReason::Restored) Satisfy();
+	}
 };
 
 UCLASS(BlueprintType, EditInlineNew)

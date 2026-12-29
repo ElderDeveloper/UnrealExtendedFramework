@@ -206,6 +206,65 @@ UEGQuestComponent* UEGQuestNode_Objective::GetQuestComponent() const
 	return EvaluatorOwner.Get();
 }
 
+namespace
+{
+	void GatherCheckpointTrackers(UEGQuestTracker* Root, TArray<UEGQuestTracker*>& Out)
+	{
+		if (!Root) return;
+		Out.Add(Root);
+		if (const UEGQuestTracker_Composite* Composite = Cast<UEGQuestTracker_Composite>(Root))
+		{
+			for (UEGQuestTracker* Child : Composite->Children)
+				GatherCheckpointTrackers(Child, Out);
+		}
+	}
+
+	bool MatchesTrackerFlags(const TArray<UEGQuestTracker*>& Trackers, const TArray<uint8>& State)
+	{
+		return State.Num() == Trackers.Num() && !State.ContainsByPredicate([](uint8 Flag) { return Flag > 1; });
+	}
+}
+
+void UEGQuestNode_Objective::GetTrackerCheckpoint(TArray<uint8>& OutState) const
+{
+	TArray<UEGQuestTracker*> Trackers;
+	GatherCheckpointTrackers(Tracker, Trackers);
+	GatherCheckpointTrackers(FailureTracker, Trackers);
+	OutState.Reset(Trackers.Num());
+	for (const UEGQuestTracker* Item : Trackers)
+		OutState.Add(Item->IsSatisfied() ? 1 : 0);
+}
+
+bool UEGQuestNode_Objective::IsTrackerCheckpointValid(const TArray<uint8>& State, double EndServerTime) const
+{
+	TArray<UEGQuestTracker*> Trackers;
+	GatherCheckpointTrackers(Tracker, Trackers);
+	GatherCheckpointTrackers(FailureTracker, Trackers);
+	if (!MatchesTrackerFlags(Trackers, State)) return false;
+
+	for (int32 Index = 0; Index < Trackers.Num(); ++Index)
+	{
+		const UEGQuestTracker* Item = Trackers[Index];
+		// A satisfied root would already have resolved the objective. Composite children may be done.
+		if (State[Index] && (Item == Tracker.Get() || Item == FailureTracker.Get())) return false;
+		if (Item->IsA<UEGQuestTracker_Timer>() && (!FMath::IsFinite(EndServerTime) || EndServerTime <= 0.0))
+			return false;
+	}
+	return true;
+}
+
+bool UEGQuestNode_Objective::ApplyTrackerCheckpoint(const TArray<uint8>& State)
+{
+	TArray<UEGQuestTracker*> Trackers;
+	GatherCheckpointTrackers(Tracker, Trackers);
+	GatherCheckpointTrackers(FailureTracker, Trackers);
+	if (!MatchesTrackerFlags(Trackers, State)) return false;
+
+	for (int32 Index = 0; Index < Trackers.Num(); ++Index)
+		Trackers[Index]->bSatisfied = State[Index] != 0;
+	return true;
+}
+
 void UEGQuestNode_Objective::ActivateEvaluator(UEGQuestComponent& InOwner, const FGuid& InInstanceGuid,
 	EEGQuestActivationReason Reason)
 {
@@ -215,6 +274,10 @@ void UEGQuestNode_Objective::ActivateEvaluator(UEGQuestComponent& InOwner, const
 	{
 		if (Tracker) Tracker->Activate(*this, Reason);
 		if (FailureTracker) FailureTracker->Activate(*this, Reason);
+	}
+	else if (Reason == EEGQuestActivationReason::Restored)
+	{
+		OnRestored();
 	}
 	else
 	{

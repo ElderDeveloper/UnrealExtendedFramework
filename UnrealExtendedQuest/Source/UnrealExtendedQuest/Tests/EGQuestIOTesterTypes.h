@@ -32,7 +32,7 @@ public:
 	}
 };
 
-// Dynamic-delegate sink for UEGQuestComponent::OnQuestGameplayNotify automation coverage.
+// Dynamic-delegate sink for gameplay notifications and quest lifecycle tests.
 UCLASS()
 class UEGQuestTestGameplayNotifySink : public UObject
 {
@@ -46,6 +46,11 @@ public:
 		ReceivedMagnitudes.Add(Magnitude);
 	}
 
+	UFUNCTION() void HandleStarted(FGuid RunId) { StartedRuns.Add(RunId); }
+	UFUNCTION() void HandleRestored(FGuid RunId) { RestoredRuns.Add(RunId); }
+
+	TArray<FGuid> StartedRuns;
+	TArray<FGuid> RestoredRuns;
 	TArray<FGuid> ReceivedInstances;
 	TArray<FGameplayTag> ReceivedTags;
 	TArray<float> ReceivedMagnitudes;

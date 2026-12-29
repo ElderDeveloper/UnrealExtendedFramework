@@ -9,9 +9,7 @@
 /**
  * The nodes one quest context has entered.
  *
- * Context-local scratch, and the only copy: UEGQuestContext::History is a plain member rather than a
- * UPROPERTY, so nothing here is ever reflected or serialized. The run record used to mirror it for
- * save/resume; the plugin no longer persists runs, so this is where visited history begins and ends.
+ * The component copies these GUIDs into the track checkpoint when saving an active run.
  */
 USTRUCT(BlueprintType)
 struct UNREALEXTENDEDQUEST_API FEGQuestHistory

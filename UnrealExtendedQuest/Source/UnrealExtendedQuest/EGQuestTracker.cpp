@@ -23,7 +23,7 @@ namespace
 void UEGQuestTracker::Activate(UEGQuestNode_Objective& InBinding, EEGQuestActivationReason Reason)
 {
 	Binding = &InBinding;
-	bSatisfied = false;
+	if (Reason != EEGQuestActivationReason::Restored) bSatisfied = false;
 	OnActivated(Reason);
 }
 
@@ -87,7 +87,8 @@ void UEGQuestTracker_Fact::OnActivated_Implementation(EEGQuestActivationReason R
 			}
 		}
 	}
-	OnPulse_Implementation();
+	// Rebind on restore, but wait for the next fact change or normal pulse to evaluate.
+	if (Reason != EEGQuestActivationReason::Restored) OnPulse_Implementation();
 }
 
 void UEGQuestTracker_Fact::OnDeactivated_Implementation(EEGQuestDeactivationReason Reason)
@@ -152,6 +153,8 @@ void UEGQuestTracker_EventCount::OnGameplayEvent_Implementation(const FEGQuestGa
 
 void UEGQuestTracker_Timer::OnActivated_Implementation(EEGQuestActivationReason Reason)
 {
+	// The restored objective already owns a deadline in the new server clock.
+	if (Reason == EEGQuestActivationReason::Restored) return;
 	UEGQuestNode_Objective* Objective = GetBinding();
 	if (!Objective) return;
 	if (Objective->GetTrackerEndServerTime() <= 0.0)
@@ -204,7 +207,7 @@ void UEGQuestTracker_Composite::OnActivated_Implementation(EEGQuestActivationRea
 		Child->ParentTracker = this;
 		Child->Activate(*GetBinding(), Reason);
 	}
-	EvaluateChildren();
+	if (Reason != EEGQuestActivationReason::Restored) EvaluateChildren();
 }
 
 void UEGQuestTracker_Composite::OnDeactivated_Implementation(EEGQuestDeactivationReason Reason)
@@ -243,7 +246,7 @@ void UEGQuestTracker_Predicate::OnActivated_Implementation(EEGQuestActivationRea
 		if (UWorld* World = Context.Component->GetWorld())
 			if (UEGQuestFactsSubsystem* Facts = World->GetSubsystem<UEGQuestFactsSubsystem>())
 				Facts->OnFactChanged.AddDynamic(this, &UEGQuestTracker_Predicate::HandleFactChanged);
-	OnPulse_Implementation();
+	if (Reason != EEGQuestActivationReason::Restored) OnPulse_Implementation();
 }
 
 void UEGQuestTracker_Predicate::OnDeactivated_Implementation(EEGQuestDeactivationReason Reason)

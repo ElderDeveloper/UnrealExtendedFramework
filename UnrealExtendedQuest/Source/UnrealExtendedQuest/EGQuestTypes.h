@@ -319,7 +319,7 @@ struct UNREALEXTENDEDQUEST_API FEGQuestSnapshotObjective
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Quest")
 	int32 SequenceIndex = 0;
 
-	/** Distinct tracker keys and compact composite child state. Authority/save state. */
+	/** Distinct tracker keys. Authority/save state. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Quest")
 	TArray<FName> DistinctKeys;
 
@@ -540,6 +540,40 @@ struct UNREALEXTENDEDQUEST_API FEGQuestRunRecord
 			LifecycleState == EEGQuestLifecycleState::Failed ||
 			LifecycleState == EEGQuestLifecycleState::Abandoned;
 	}
+};
+
+/** Satisfaction flags of the live tracker tree, including partially completed composites. */
+USTRUCT()
+struct UNREALEXTENDEDQUEST_API FEGQuestTrackerCheckpoint
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<uint8> Flags;
+};
+
+/** Execution history never belongs in a replicated journal. */
+USTRUCT()
+struct UNREALEXTENDEDQUEST_API FEGQuestTrackCheckpoint
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid RunId;
+	UPROPERTY() FName TrackName;
+	UPROPERTY() int32 DefinitionVersion = 0;
+	UPROPERTY() TSet<FGuid> VisitedNodes;
+	UPROPERTY() TMap<FGuid, FEGQuestTrackerCheckpoint> Pending;
+};
+
+/** Opaque Blueprint value for a trusted authority save. Store one per host, separately from facts. */
+USTRUCT(BlueprintType)
+struct UNREALEXTENDEDQUEST_API FEGQuestSaveData
+{
+	GENERATED_BODY()
+
+	static constexpr int32 CurrentVersion = 1;
+
+	UPROPERTY(SaveGame) int32 Version = CurrentVersion;
+	UPROPERTY(SaveGame) double CapturedServerTime = 0.0;
+	UPROPERTY(SaveGame) TArray<FEGQuestRunRecord> Runs;
+	UPROPERTY(SaveGame) TArray<FEGQuestTrackCheckpoint> Tracks;
 };
 
 /** Audience-built journal projection. Authority-only history, cursors and overrides never enter it. */

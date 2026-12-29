@@ -165,7 +165,14 @@ public:
 	// node, which is shared by every quest instance in the process.
 	//
 
-	/** Internal, component only: binds this evaluator to its quest instance and fires OnActivated. */
+	/** One satisfaction flag per tracker in preorder, primary tree before failure tree. */
+	void GetTrackerCheckpoint(TArray<uint8>& OutState) const;
+	/** Validate a pending objective against its authored tracker trees before installing a save. */
+	bool IsTrackerCheckpointValid(const TArray<uint8>& State, double EndServerTime) const;
+	/** Restore a duplicate before activation. Invalid states leave every tracker unchanged. */
+	bool ApplyTrackerCheckpoint(const TArray<uint8>& State);
+
+	/** Internal, component only: binds this evaluator to its quest instance. */
 	void ActivateEvaluator(UEGQuestComponent& InOwner, const FGuid& InInstanceGuid,
 		EEGQuestActivationReason Reason = EEGQuestActivationReason::Started);
 	/** Internal, component only: fires OnDeactivated and unbinds. Safe to call on inactive objects. */
@@ -243,13 +250,17 @@ protected:
 	//
 
 	//
-	// These two run only for an objective with no tracker - one that authors nothing to evaluate -
-	// so both native defaults are empty and exist purely as the Blueprint subclass hook.
+	// Trackerless objectives can use these Blueprint hooks for custom evaluation.
 
 	/** The stage was entered and this evaluator is live. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Quest|Objective")
 	void OnActivated();
 	virtual void OnActivated_Implementation();
+
+	/** Rebind a restored evaluator without repeating stage-entry work. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Quest|Objective")
+	void OnRestored();
+	virtual void OnRestored_Implementation() {}
 
 	/**
 	 * The authority accepted a gameplay event while this objective is pending. ProgressDelta is the
@@ -259,7 +270,7 @@ protected:
 	void OnQuestGameplayEvent(const FEGQuestGameplayEvent& Event, int32 ProgressDelta);
 	virtual void OnQuestGameplayEvent_Implementation(const FEGQuestGameplayEvent& Event, int32 ProgressDelta);
 
-	/** The stage is being left (resolved, cancelled or the quest ended). Undo any bindings made in OnActivated. */
+	/** The stage is being left. Undo any bindings made in OnActivated or OnRestored. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Quest|Objective")
 	void OnDeactivated();
 	virtual void OnDeactivated_Implementation() {}

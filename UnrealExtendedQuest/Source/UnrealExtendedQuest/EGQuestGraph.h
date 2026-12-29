@@ -336,6 +336,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Quest")
 	bool IsDefinitionIdWellFormed() const;
 
+	int32 GetCheckpointVersion() const { return CheckpointVersion; }
+
 	EEGQuestAutoTrackPolicy GetAutoTrackPolicy() const { return AutoTrackPolicy; }
 	void SetAutoTrackPolicy(EEGQuestAutoTrackPolicy InPolicy) { AutoTrackPolicy = InPolicy; }
 
@@ -500,6 +502,10 @@ protected:
 	// editable catalog key is a typo away from breaking every save that references it.
 	UPROPERTY(EditAnywhere, Category = "Quest")
 	FName DefinitionId;
+
+	/** Increment when changes to this graph invalidate saved progress, e.g. reordering composite children. */
+	UPROPERTY(EditAnywhere, Category = "Quest|Save", meta = (ClampMin = "1"))
+	int32 CheckpointVersion = 1;
 
 	/** Player-facing journal selection policy; the component still enforces exactly one tracked run. */
 	UPROPERTY(EditAnywhere, Category = "Quest|Presentation")

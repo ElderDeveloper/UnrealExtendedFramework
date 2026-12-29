@@ -67,7 +67,7 @@ The **16 plugins** in this repository declare **60 modules**. Start with the fea
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
-| [**UnrealExtendedQuest**](UnrealExtendedQuest/) | Runtime and editor quest framework | Custom graph editor, stages/objectives, facts, replication, JSON I/O, simulator, search, debugger, commandlets | `1.0` |
+| [**UnrealExtendedQuest**](UnrealExtendedQuest/) | Runtime and editor quest framework | Custom graph editor, stages/objectives, active quest saves, facts, replication, JSON I/O, simulator, search, debugger, commandlets | `1.0` |
 | [**UnrealExtendedSQL**](UnrealExtendedSQL/README.md) | SQLite storage and tooling | Profiles, catalog generation, typed queries, migrations, checkpoints and co-op | `0.2.0` experimental |
 | [**UnrealExtendedSQLGameplay**](UnrealExtendedSQLGameplay/README.md) | Gameplay rules over SQL worlds | Typed plans, scoped transactions, 12 optional feature modules and a gameplay database editor | `0.6.0` experimental |
 | [**UnrealExtendedPlayFab**](UnrealExtendedPlayFab/) | PlayFab client integration | Authentication, player data, inventory, currency, matchmaking, CloudScript, groups, analytics, async Blueprint actions | `1.0` |
@@ -243,6 +243,7 @@ A server-authoritative, graph-authored quest system with a dedicated editor:
 
 - Quest graphs composed from stages, objectives, start/end nodes, custom nodes, predicates, events, and directives.
 - Replicated immutable view snapshots for client UI.
+- [Save and resume active quests](UnrealExtendedQuest/README.md) with per-track history, tracker progress and remaining time. The server restores a whole batch without replaying stage entry or rewards.
 - Facts, roles, target registry, clocks, memory, trackers, and gameplay-event processing.
 - Runtime simulation and diagnostics.
 - JSON parsing and writing for quest data pipelines.

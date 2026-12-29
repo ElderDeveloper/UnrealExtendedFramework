@@ -119,6 +119,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Quest|Time")
 	double GetQuestServerTime() const { return GetServerTime(); }
 
+	/** Capture active runs between transactions. Store the result in a SaveGame property. */
+	UFUNCTION(BlueprintCallable, BlueprintPure = false, BlueprintAuthorityOnly, Category = "Quest|Save")
+	bool ExtractQuestSaveData(FEGQuestSaveData& OutData) const;
+
+	/** Catalog entries to resolve before restoring this checkpoint. Does not load assets. */
+	UFUNCTION(BlueprintPure, Category = "Quest|Save")
+	static TArray<FName> GetSavedQuestDefinitionIds(const FEGQuestSaveData& Data);
+
+	/**
+	 * Resume on an empty authority host with previously loaded graphs. No entry effects are replayed.
+	 * Returns Rejected with a diagnostic and leaves the host empty if a run is incompatible.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Quest|Save")
+	FEGQuestOperationResult RestoreQuestSaveData(const FEGQuestSaveData& Data, const TArray<UEGQuestGraph*>& Definitions);
+
 	/** Owner policy. Override to host shared quests on a custom always-relevant replicated actor. */
 	virtual bool CanHostSharedQuests() const;
 	/** Owner policy. Override to host private quests on something other than a PlayerState. */
@@ -238,7 +253,9 @@ public:
 
 	/** Fires whenever any snapshot changes. Coarse; prefer the per-instance delegates below. */
 	UPROPERTY(BlueprintAssignable, Category = "Quest") FEGQuestSnapshotsChanged OnQuestSnapshotsChanged;
-	/** A quest instance appeared (started/resumed on authority, replicated-in on clients). */
+	/** Authority only. Rebind game-owned state after a checkpoint is projected. */
+	UPROPERTY(BlueprintAssignable, Category = "Quest|Save") FEGQuestInstanceEvent OnQuestRestored;
+	/** A quest instance started on authority or appeared through replication on a client. */
 	UPROPERTY(BlueprintAssignable, Category = "Quest") FEGQuestInstanceEvent OnQuestStarted;
 	/** A quest instance's snapshot changed (progress, values, options, lifecycle). */
 	UPROPERTY(BlueprintAssignable, Category = "Quest") FEGQuestInstanceEvent OnQuestUpdated;
@@ -295,8 +312,7 @@ protected:
 	UPROPERTY(Transient)
 	TMap<FGuid, TObjectPtr<AEGQuestRunActor>> ActiveRunActors;
 
-	// Authority-only objective evaluators for each instance's active stage. Never replicated, never
-	// saved: their counters live in the snapshot lines, so a resumed quest just gets fresh ones.
+	// Evaluators are recreated from the graph. The checkpoint supplies their progress and tracker flags.
 	UPROPERTY(Transient)
 	TMap<FGuid, FEGQuestObjectiveEvaluatorSet> ActiveObjectiveEvaluators;
 

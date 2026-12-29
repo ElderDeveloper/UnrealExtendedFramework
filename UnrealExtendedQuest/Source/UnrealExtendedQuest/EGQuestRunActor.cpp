@@ -80,6 +80,14 @@ void AEGQuestRunActor::HandleQuestStarted()
 	OnQuestStarted();
 }
 
+void AEGQuestRunActor::HandleQuestRestored(const FGuid& StageGuid, FName StageId)
+{
+	bQuestStartedDispatched = true;
+	LastStageGuid = StageGuid;
+	LastStageId = StageId;
+	OnQuestRestored();
+}
+
 void AEGQuestRunActor::HandleStageEntered(const FGuid& StageGuid, const FName StageId, const FText& StageTitle)
 {
 	LastStageGuid = StageGuid;

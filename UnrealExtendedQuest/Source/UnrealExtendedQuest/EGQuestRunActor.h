@@ -29,7 +29,7 @@ class UEGQuestComponent;
  * through the snapshot or encoded into integer facts - replicate it here and read it directly off
  * UEGQuestComponent::GetRunActor.
  *
- * **It exists on clients, also on purpose.** Every lifecycle hook fires on the authority *and* on each
+ * **It exists on clients, also on purpose.** Except for the authority-only restore hook, lifecycle hooks fire on the authority and on each
  * client the run is relevant to, so per-client work (spawning a local effect for a private quest, say)
  * is just work in a hook. Check HasAuthority() where a hook should only do one side. What stays
  * authority-only is quest *state*: EmitQuestEvent, CompleteObjective, SetObjectiveRequiredCount and the
@@ -38,8 +38,8 @@ class UEGQuestComponent;
  * Relevancy follows the run: a shared run is always relevant, a private run is owned by its
  * PlayerState and relevant only to that connection.
  *
- * Nothing here is saved. The plugin persists only the fact ledger; a run actor that wants durable
- * state writes facts, or the game saves whatever it likes off this actor in its own SaveGame.
+ * Checkpoints restore the run and recreate its actor. Store custom actor state in facts or in
+ * the game's SaveGame and rebind it in OnQuestRestored.
  */
 UCLASS(Abstract, Blueprintable, BlueprintType, ClassGroup = "Quest", NotPlaceable, Transient)
 class UNREALEXTENDEDQUEST_API AEGQuestRunActor : public AActor
@@ -56,11 +56,11 @@ public:
 	void Initialize(UEGQuestComponent* InOwnerComponent, const FGuid& InQuestInstanceGuid);
 
 	//
-	// Entry points for the owning component. Authority side; each fires the matching hook below and
-	// lets replication carry the same hook to the clients that can see this run.
+	// Authority entry points. Restored runs appear as new runs to clients through replication.
 	//
 
 	void HandleQuestStarted();
+	void HandleQuestRestored(const FGuid& StageGuid, FName StageId);
 	void HandleStageEntered(const FGuid& StageGuid, FName StageId, const FText& StageTitle);
 	void HandleStageExited(const FGuid& StageGuid, FName StageId, EEGQuestStageExitReason Reason);
 	void HandleObjectiveProgress(const FEGQuestSnapshotObjective& Objective);
@@ -85,7 +85,7 @@ public:
 	bool GetQuestSnapshot(FEGQuestViewSnapshot& OutSnapshot) const;
 
 	//
-	// Facts: the ledger of what has happened. The one thing the plugin persists.
+	// Facts are saved separately from the active runs.
 	//
 
 	UFUNCTION(BlueprintPure, Category = "Quest Run|Facts")
@@ -149,6 +149,11 @@ protected:
 	// The lifecycle, in the order it arrives. Fires on the authority and on every client the run is
 	// relevant to. Check HasAuthority() inside a hook that should only run on one side.
 	//
+
+	/** Authority only. Resume stage-local bindings without replaying startup or stage rewards. */
+	UFUNCTION(BlueprintNativeEvent, Category = "Quest Run")
+	void OnQuestRestored();
+	virtual void OnQuestRestored_Implementation() {}
 
 	/** The quest instance started. On a client, fires as soon as this actor and its binding arrive. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Quest Run")
