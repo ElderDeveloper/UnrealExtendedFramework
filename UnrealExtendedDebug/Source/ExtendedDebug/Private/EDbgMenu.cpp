@@ -3,9 +3,11 @@
 #include "EDbgMenu.h"
 
 #include "Analytics/EFAnalyticsSubsystem.h"
+#include "CoreGlobals.h"
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -19,6 +21,7 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SViewport.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "ExtendedDebugMenu"
@@ -348,25 +351,90 @@ FText SEDbgMenu::GetAnalyticsText() const
 FText SEDbgMenu::GetWatchesText() const
 {
 	const UEDbgSubsystem* Debug = Subsystem.Get();
-	if (!Debug || Debug->GetWatches().Num() == 0)
+	const TMap<FString, FEDbgWatch>* Watches = Debug ? &Debug->GetWatches() : nullptr;
+	if (!Watches || Watches->IsEmpty())
 	{
 		return LOCTEXT("NoWatches", "No watches. Set Debug Watch (or EDBG_WATCH in C++) adds one.");
 	}
 
 	TArray<FString> Keys;
-	Debug->GetWatches().GetKeys(Keys);
+	Watches->GetKeys(Keys);
 	Keys.Sort();
 	const double Now = FPlatformTime::Seconds();
 	FString Text;
 	for (const FString& Key : Keys)
 	{
-		const FEDbgWatch& Watch = Debug->GetWatches().FindChecked(Key);
+		const FEDbgWatch& Watch = Watches->FindChecked(Key);
 		Text += FString::Printf(TEXT("%s = %s   (%.1fs ago)\n"), *Key, *Watch.Value, Now - Watch.UpdatedSeconds);
 	}
 	return FText::FromString(Text);
 }
 
 // Input processor
+
+bool FEDbgInputProcessor::OwnsFocus(TSharedPtr<SWidget> Focus, const SWidget* Viewport, const SWidget* MenuRoot)
+{
+	for (; Focus.IsValid(); Focus = Focus->GetParentWidget())
+	{
+		if (Focus.Get() == Viewport || Focus.Get() == MenuRoot)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FEDbgInputProcessor::CanHandleInput(FSlateApplication& SlateApp) const
+{
+	UEDbgSubsystem* Debug = Subsystem.Get();
+	UGameInstance* GameInstance = Debug ? Debug->GetGameInstance() : nullptr;
+	UGameViewportClient* Viewport = GameInstance ? GameInstance->GetGameViewportClient() : nullptr;
+	if (!Viewport)
+	{
+		return false;
+	}
+#if WITH_EDITOR
+	if (GIsEditor)
+	{
+		// Slate preprocessors are application-wide. Route both shortcuts to the foreground PIE client.
+		const TSharedPtr<SViewport> Widget = Viewport->GetGameViewportWidget();
+		return OwnsFocus(SlateApp.GetKeyboardFocusedWidget(), Widget.Get(), Debug->MenuRoot.Get());
+	}
+#endif
+	return true;
+}
+
+void FEDbgInputProcessor::ResetChord()
+{
+	bLeftStickDown = false;
+	bRightStickDown = false;
+}
+
+bool FEDbgInputProcessor::PressStick(bool bLeft, uint32 UserIndex)
+{
+	if (ChordUserIndex != UserIndex)
+	{
+		ResetChord();
+		ChordUserIndex = UserIndex;
+	}
+	if (bLeft)
+	{
+		bLeftStickDown = true;
+	}
+	else
+	{
+		bRightStickDown = true;
+	}
+	return bLeftStickDown && bRightStickDown;
+}
+
+void FEDbgInputProcessor::Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor)
+{
+	if ((bLeftStickDown || bRightStickDown) && !CanHandleInput(SlateApp))
+	{
+		ResetChord();
+	}
+}
 
 bool FEDbgInputProcessor::HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent)
 {
@@ -378,37 +446,37 @@ bool FEDbgInputProcessor::HandleKeyDownEvent(FSlateApplication& SlateApp, const 
 
 	const UEDbgSettings* Settings = UEDbgSettings::Get();
 	const FKey Key = InKeyEvent.GetKey();
-	if (Settings->MenuKey.IsValid() && Key == Settings->MenuKey)
+	const bool bMenuKey = Settings->MenuKey.IsValid() && Key == Settings->MenuKey;
+	const bool bStick = Settings->bGamepadChord && (Key == EKeys::Gamepad_LeftThumbstick || Key == EKeys::Gamepad_RightThumbstick);
+	if (!bMenuKey && !bStick)
+	{
+		return false;
+	}
+	if (!CanHandleInput(SlateApp))
+	{
+		ResetChord();
+		return false;
+	}
+	if (bMenuKey)
 	{
 		Debug->ToggleMenu();
 		return true;
 	}
 
-	if (Settings->bGamepadChord)
+	if (PressStick(Key == EKeys::Gamepad_LeftThumbstick, InKeyEvent.GetUserIndex()))
 	{
-		if (Key == EKeys::Gamepad_LeftThumbstick)
-		{
-			bLeftStickDown = true;
-		}
-		else if (Key == EKeys::Gamepad_RightThumbstick)
-		{
-			bRightStickDown = true;
-		}
-		else
-		{
-			return false;
-		}
-		if (bLeftStickDown && bRightStickDown)
-		{
-			Debug->ToggleMenu();
-			return true;
-		}
+		Debug->ToggleMenu();
+		return true;
 	}
 	return false;
 }
 
 bool FEDbgInputProcessor::HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent)
 {
+	if (ChordUserIndex != static_cast<uint32>(InKeyEvent.GetUserIndex()))
+	{
+		return false;
+	}
 	const FKey Key = InKeyEvent.GetKey();
 	if (Key == EKeys::Gamepad_LeftThumbstick)
 	{

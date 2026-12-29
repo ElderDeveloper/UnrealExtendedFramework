@@ -67,9 +67,12 @@ void FExtendedDebugModule::StartupModule()
 			const FString Id = Context.GetString(0);
 			if (Platform && !Id.IsEmpty())
 			{
-				Platform->UnlockAchievement(FName(*Id), [Id](const FEFResult& Result)
+				Platform->UnlockAchievement(FName(*Id), [](const FEFResult& Result)
 				{
-					UE_LOG(LogExtendedDebug, Display, TEXT("UnlockAchievement %s: %s"), *Id, *Result.ToString());
+					// The provider's free-form message may also echo the command argument.
+					const TCHAR* Status = Result.IsSuccess() ? TEXT("succeeded") : Result.IsCancelled() ? TEXT("cancelled")
+						: Result.IsTimedOut() ? TEXT("timed out") : TEXT("failed");
+					UE_LOG(LogExtendedDebug, Display, TEXT("UnlockAchievement %s."), Status);
 				});
 			}
 		});

@@ -75,6 +75,8 @@ Open it with F10, both thumbsticks or `Extended.Debug.Menu`. It has these tabs:
 
 While the menu is open, the mouse cursor is shown and input goes to both the game and the menu.
 Closing it (Escape, the gamepad's B button, or Close) restores what it changed.
+In PIE the shortcut is handled by the focused game viewport or its menu. Both thumbstick
+presses must come from the same Slate user.
 
 ## Watches
 
@@ -86,10 +88,42 @@ In Blueprint, use **Set Debug Watch** (key, value) and **Clear Debug Watch**. Wa
 at the top right. Call them every frame for live values; a watch nobody updates disappears after
 `WatchTimeoutSeconds`. `Extended.Debug.Watches 0/1` hides or shows the overlay.
 
+## Validate a scenario
+
+Call `EDbgScenario::Validate` on the game thread with the contents of a scenario and the
+identifiers your project accepts. This example matches [DepotDoor.json](Tests/Fixtures/DepotDoor.json).
+
+```cpp
+#include "EDbgScenario.h"
+
+#if EXTENDED_DEBUG_ENABLED
+bool CheckDepotScenario(const FString& JsonText, FString& Error)
+{
+    FEDbgScenarioPolicy Policy;
+    Policy.Map = TEXT("L_DepotTest");
+    Policy.Profile = TEXT("DepotTemporary");
+    Policy.Actions = { TEXT("ResetDepot"), TEXT("Interact") };
+    Policy.Observations.Add(TEXT("Door.Open"), EEDbgObservationType::Boolean);
+    Policy.Observations.Add(TEXT("KeyCount"), EEDbgObservationType::Int32);
+    return EDbgScenario::Validate(JsonText, Policy, Error);
+}
+#endif
+```
+
+Version 1 accepts up to 16,384 TCHARs, 1–10 repeats and 1–32 steps. Each step has a project
+action, a timeout of 1–30,000 ms and 1–8 typed expectations. The optional seed is an int32.
+Use short identifiers starting with a letter and containing ASCII letters, digits or underscores
+(64 characters maximum). Dotted segments are allowed for observations. Built-in cheats are reserved.
+Validation returns the first error and performs no file access, gameplay actions or replay.
+It returns false when Debug is disabled. Shipping excludes this API.
+
 ## Tests
 
-Run `Automation RunTests UnrealExtendedDebug` (offline): cheat registration and arguments,
-owned and global cheats, and watches.
+Run `Automation RunTests UnrealExtendedDebug` in an editor with `bEnabled=true`. The offline
+tests cover cheats, watch expiry without a viewport, shortcut focus, scenario validation and the disabled profile.
+The enabled tests fail if their subsystem is missing. In a deliberately disabled profile run
+only `Automation RunTests UnrealExtendedDebug.Disabled`. This test temporarily disables the
+tools for its own game instance and restores the previous setting.
 
 ## Conventions
 

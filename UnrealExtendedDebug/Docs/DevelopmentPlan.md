@@ -1,5 +1,7 @@
 # Unreal Extended Debug geliştirme planı
 
+**Uygulama durumu.** Komut, izleme ve giriş testleri artık etkin bir alt sistem gerektiriyor. Devre dışı yapılandırmanın kontrolü ayrı bir testte. Süresi geçen değerler ekrana çizilmeden de temizleniyor. PIE kısayolları odaktaki oyun penceresini denetliyor. İlk senaryo doğrulayıcısı ve örnek kapı senaryosu hazır. Otomatik çalıştırma ve sonuç kaydı planlanıyor. Gerçek editör ve paket doğrulaması bekliyor.
+
 ## İlk hedef
 
 Bir testçi, paketlenmiş Development sürümünde aynı kapıyı üç kez açmayı deneyip hangi denemede anahtarın tüketildiğini ve kapının kapalı kaldığını gösterebilmeli. Geliştirici, testçinin gönderdiği senaryoyu aynı başlangıç koşullarında yeniden çalıştırıp düzeltmeyi doğrulayabilmeli.
@@ -35,7 +37,7 @@ Bir testçi, paketlenmiş Development sürümünde aynı kapıyı üç kez açma
 
 ### Uygulama sırası
 
-1. **Senaryoyu doğrula.** Sürümlü JSON belgesinde kimlik, harita, geçici profil, isteğe bağlı rastgelelik tohumu ve sıralı adımlar bulunsun. Dosyayı okumadan önce boyutu sınırla. [EFJson::ParseObject](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Json/EFJsonTypes.h) ile ayrıştır. Sürümü, adım sayısını, süre ve tekrar sınırlarını, türleri ve izin verilen eylemleri ilk adımdan önce doğrula. Dosyadan serbest komut, nesne yolu veya çalıştırılabilir kod kabul etme.
+1. **Senaryoyu doğrula.** [EDbgScenario::Validate](../Source/ExtendedDebug/Public/EDbgScenario.h) oyun iş parçacığında bellekteki JSON metnini [EFJson::ParseObject](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Json/EFJsonTypes.h) ile denetliyor. Sürüm 1 için sınırlar 16.384 TCHAR, 1–10 tekrar, 1–32 adım, adım başına 1–30.000 ms ve 1–8 gözlem. Proje haritayı, geçici profili, izin verilen eylemleri ve gözlem türlerini belirliyor. İsteğe bağlı tohum bir int32. [Depo kapısı örneğinde](../Tests/Fixtures/DepotDoor.json) ilk blok başlangıç koşullarını, ikinci blok etkileşimi ve sonrasındaki gözlemleri tarif ediyor. [Testler](../Source/ExtendedDebug/Private/Tests/EDbgScenarioTests.cpp) geçersiz girdileri de kapsıyor. Dosyadan okuma eklendiğinde boyutu okuma öncesinde de sınırla.
 2. **Çalıştırıcıyı oyun örneğine bağla.** `UEDbgSubsystem` her `GameInstance` için tek etkin senaryo tutsun. İkinci başlatma isteği ilkini bozmadan reddedilsin. Oyun yalnızca test için izin verdiği eylemleri ve türü belli gözlemleri kaydetsin. Test dosyası [yerleşik](../Source/ExtendedDebug/Private/ExtendedDebugModule.cpp) `UnlockAchievement` ve `AnalyticsConsent` komutlarını çağıramasın. `RunCheat` sonucundan oyun eyleminin başarılı olduğu çıkarılamaz. İstemci, sunucu isteğini gönderdiğinde de `true` alabilir.
 3. **Olayı kaçırmadan bekle.** [Foundation mesajları](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFMessageSubsystem.h) eşzamanlı ve iç içe iletilebilir. Beklenen adım ile dinleyicisini eylemden önce kaydet. Eşleşen sonucu bir kez al, eylem çağrısı döndükten sonra gözlemleri kontrol et. Beklemeyi duraklatma ve `TimeDilation` değerinden bağımsız, monoton saatle ölç. Geç kalan veya yinelenen olayın sonraki adımı ilerletemediğini sına.
 4. **Tek sonuç üret.** Başarı, koşul hatası, zaman aşımı, iptal ve hazırlık hatasını ayır. Beklenmedik harita değişiminde, eylem sahibi yok edildiğinde ve alt sistem kapanırken işlemi sonlandır. Her çıkışta dinleyicileri kaldır, geçici profili temizle ve sonucu bir kez bildir. Temizlik başarısızsa yeni deneme başlatma.
@@ -49,7 +51,7 @@ Bir testçi, paketlenmiş Development sürümünde aynı kapıyı üç kez açma
 
 ### Zaman çizelgesi ve hata raporu
 
-Her olayda deneme ve adım kimliği, yerel sıra numarası, başlangıçtan geçen süre, kare ve ağ rolü bulunsun. Eylem, onay ve değer değişimini ayrı satırlarda göster. İlk sapmayı halka tampondan ayrı sakla. [Mesaj geçmişi](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFMessageSubsystem.h) yalnızca kanal, veri türü, dinleyici sayısı ve zamanı tutar. Olay anında izin verilen değerleri kopyala. `DrawWatches` eski değerleri çizim sırasında temizler. Gösterge kapalıyken veya sunucuda güncelliği ayrıca denetle. Sayısal kontrollerde oyunun türü belli değerlerini kullan.
+Her olayda deneme ve adım kimliği, yerel sıra numarası, başlangıçtan geçen süre, kare ve ağ rolü bulunsun. Eylem, onay ve değer değişimini ayrı satırlarda göster. İlk sapmayı halka tampondan ayrı sakla. [Mesaj geçmişi](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFMessageSubsystem.h) yalnızca kanal, veri türü, dinleyici sayısı ve zamanı tutar. Olay anında izin verilen değerleri kopyala. `GetWatches` süresi dolmuş değerleri okuma sırasında temizliyor. Yalnızca yazan sunucularda yazma işlemi de saniyede en çok bir kez temizlik yapıyor. Her okuma eski girdileri kaldırabileceğinden bir listeyi dolaşırken tek okumanın sonucunu kullan. Sayısal kontrollerde oyunun türü belli değerlerini kullan.
 
 **Önerilen CI akışı**
 
@@ -63,7 +65,7 @@ Her olayda deneme ve adım kimliği, yerel sıra numarası, başlangıçtan geç
 
 Testçi kaydı F10 menüsünden açıkça başlatsın. Oyun, izin verilen eylem adını, yerel oyuncu numarasını, basma veya bırakma evresini ve gerekiyorsa eksen değerini bildirsin. Menü açıkken, metin alanında veya odak kaybında kaydı duraklat. Sohbeti, parolaları ve sistem genelindeki tuşları toplama. Yeniden oynatma aynı oyun eylemi işleyicisini kullansın. Oynatma sırasında canlı girdilerin aynı eylemi ikinci kez tetiklemesini önle ve iptal tuşunu erişilebilir tut. Odak kaybında ve iptalde basılı kalan eylemleri bırak.
 
-**Odak testi.** Bugün her oyun örneği Slate giriş dinleyicisini uygulama genelinde kaydediyor. F10 denetimi odaklanan pencereyi ayırmıyor ve menü ilk yerel oyuncuyu kullanıyor. İki PIE penceresinde ikinci pencereye odaklan. Bölünmüş ekranda ikinci oyuncuyu seç. Her iki durumda da yalnızca seçilen oyuncu etkilenmeli.
+**Odak testi.** F10 ve kumanda kısayolları PIE içinde odaktaki viewport veya menüye yönlendiriliyor. Farklı kullanıcıların kumanda tuşları birleşmiyor. Bölünmüş ekranda menü hâlâ ilk yerel oyuncuyu kullanıyor. İki PIE penceresinde ikinci pencereye odaklan. Bölünmüş ekranda ikinci oyuncuyu seç. Her iki durumda da yalnızca seçilen oyuncu etkilenmeli.
 
 **Senaryo düzenleyicisi** mevcut Slate menüsünde kayıt kırpma, adım sıralama, gözlem ekleme ve doğrulama sunabilir. Testçi uzun bir beklemeyi “kapı hazır olana kadar bekle” koşuluna çevirebilsin. Değişiklikleri yeni bir sürüme yaz. Uyumsuz eylem eşlemesini başlamadan bildir. Fizik ve kare süreleri farklılaşabildiği için 30 ve 60 FPS denemelerinde aynı oyun sonuçlarını ve ilk sapmayı karşılaştır.
 
@@ -94,14 +96,14 @@ Testçi kaydı F10 menüsünden açıkça başlatsın. Oyun, izin verilen eylem 
 ## Güvenlik, maliyet ve sürüm kabulü
 
 - [Derleme kuralı](../Source/ExtendedDebug/ExtendedDebug.Build.cs) Shipping hedefinde `EXTENDED_DEBUG_ENABLED=0` tanımlar. Yeni davranışları Shipping derlemesinin dışında tut. [Blueprint düğümleri](../Source/ExtendedDebug/Public/EDbgLibrary.h) yüklenebilmeli. Shipping ve `bEnabled=false` denemelerinde yeni kayıt, dosya, girdi dinleyicisi veya ağ isteği oluşmamalı.
-- [Ayarlarda](../Source/ExtendedDebug/Public/EDbgSettings.h) bugün `bAllowRemoteCheats` varsayılan olarak açık. Herkese açık testlerde bunu kapat. Yeni uzak test eylemleri varsayılan olarak kapalı olsun. Sunucu, isteği gönderen oyuncunun ilgili denetleyicinin sahibi olduğunu, yetkisini, argüman sınırlarını ve istek sıklığını denetlesin. Mevcut komut günlükleri ham argüman içerebildiği için rapora yalnızca izin verilen alanları ekle.
+- [Ayarlarda](../Source/ExtendedDebug/Public/EDbgSettings.h) bugün `bAllowRemoteCheats` varsayılan olarak açık. Herkese açık testlerde bunu kapat. Yeni uzak test eylemleri varsayılan olarak kapalı olsun. Sunucu, isteği gönderen oyuncunun ilgili denetleyicinin sahibi olduğunu, yetkisini, argüman sınırlarını ve istek sıklığını denetlesin. `ExecuteCheatHere` argümanlar için yalnızca sayıyı, `UnlockAchievement` ise yalnızca sonuç durumunu günlüğe yazıyor. Rapora yalnızca izin verilen alanları ekle.
 - Başlangıç bütçesi olarak 2.048 olay veya 2 MiB ile sınırlı bir halka tampon ve seçili alanlar için saniyede beş örnek önerilir. Önce dolan sınırı uygula ve atılan olay sayısını göster. Kayıt kapalıyken ek örnekleme yapma. Yoğun sahnede açık ve kapalı ölçümlerinin kare süresiyle bellek farkını raporla.
 
 ### UE 5.6 ve 5.8 için ayrı ayrı doğrulanacaklar
 
 | Ortam | Kabul koşulu |
 |---|---|
-| Editor | `Automation RunTests UnrealExtendedDebug` altında geçersiz dosya, eşzamanlı ve yinelenen onay, zaman aşımı, iptal ve kapanışı sına. Mevcut iki test `EditorContext` kullanıyor ve Debug kapalıysa erken dönüyor. Etkin test profilinde çalıştırıcının oluştuğunu ve en az bir senaryonun tamamlandığını ayrıca doğrula. |
+| Editor | `Automation RunTests UnrealExtendedDebug` altında geçersiz dosya, eşzamanlı ve yinelenen onay, zaman aşımı, iptal ve kapanışı sına. Etkin profil için `Cheats`, `Watches`, `Input` ve `Scenario` testlerinin gerçekten çalıştığını doğrula. Kapalı profilde yalnızca `Automation RunTests UnrealExtendedDebug.Disabled` çalıştır. Etkin test profilinde çalıştırıcının oluştuğunu ve en az bir senaryonun tamamlandığını ayrıca doğrula. |
 | PIE ve Development paketi | [Boş test dünyası](../../UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Testing/EFTestHelpers.h) menü ve yükleme katmanını doğrulamaya yetmez. Gerçek görüntü alanında odak, ekran ve kapanışı sına. Kapı senaryosunu paketlenmiş oyunda menüden ve CI üzerinden aynı sonuçla tamamla. |
 | Adanmış sunucu ve iki istemci | Ağ aşamasında yetkili yanıtı, reddedilen isteği ve bağlantı kopmasını ayır. Sunucu menüye veya çizim döngüsüne ihtiyaç duymamalı. |
 | Shipping | Debug düğümleri içeren örnek Blueprint yüklenmeli. Senaryo parametresi verilse bile test başlamamalı, test haritası ve verileri paket dışında kalmalı. |

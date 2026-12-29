@@ -37,6 +37,11 @@ public class ExtendedDebug : ModuleRules
 			});
 
 		bool bEnabled = Target.Configuration != UnrealTargetConfiguration.Shipping;
+		if (bEnabled)
+		{
+			// Scenario preflight validates the JSON types returned by EFJson.
+			PrivateDependencyModuleNames.Add("Json");
+		}
 		PublicDefinitions.Add("EXTENDED_DEBUG_ENABLED=" + (bEnabled ? "1" : "0"));
 	}
 }

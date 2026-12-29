@@ -52,19 +52,27 @@ private:
 	mutable double CachedStatusSeconds = -1.0;
 };
 
-/** Opens the debug menu on the menu key or the thumbstick chord, whatever has focus. */
+/** In PIE only the focused game viewport or its menu may consume the shortcut. */
 class FEDbgInputProcessor : public IInputProcessor
 {
 public:
 	explicit FEDbgInputProcessor(TWeakObjectPtr<UEDbgSubsystem> InSubsystem) : Subsystem(InSubsystem) {}
 
-	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override;
 	virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override;
 	virtual bool HandleKeyUpEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override;
 	virtual const TCHAR* GetDebugName() const override { return TEXT("ExtendedDebug"); }
 
 private:
+	friend class FEDbgInputTest;
+
+	static bool OwnsFocus(TSharedPtr<SWidget> Focus, const SWidget* Viewport, const SWidget* MenuRoot);
+	bool CanHandleInput(FSlateApplication& SlateApp) const;
+	bool PressStick(bool bLeft, uint32 UserIndex);
+	void ResetChord();
+
 	TWeakObjectPtr<UEDbgSubsystem> Subsystem;
+	uint32 ChordUserIndex = 0;
 	bool bLeftStickDown = false;
 	bool bRightStickDown = false;
 };

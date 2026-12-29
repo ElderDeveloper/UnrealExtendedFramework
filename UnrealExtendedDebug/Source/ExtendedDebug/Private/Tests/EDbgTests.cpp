@@ -4,10 +4,58 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && EXTENDED_DEBUG_ENABLED
 
+#include "EDbgLibrary.h"
+#include "EDbgMenu.h"
+#include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Testing/EFTestHelpers.h"
+#include "Widgets/Layout/SBox.h"
+
+namespace EDbgTests
+{
+	bool HasWorld(FAutomationTestBase& Test, const EFTest::FScopedGameInstance& Game)
+	{
+		return Test.TestNotNull(TEXT("The test created a game instance"), Game.Get())
+			&& Test.TestNotNull(TEXT("The test game instance has a world"), Game.GetWorld());
+	}
+
+	UEDbgSubsystem* RequireEnabledSubsystem(FAutomationTestBase& Test, const EFTest::FScopedGameInstance& Game)
+	{
+		if (!Test.TestTrue(TEXT("This test requires Extended Debug bEnabled=true. For disabled builds run only UnrealExtendedDebug.Disabled."), UEDbgSettings::Get()->bEnabled)
+			|| !HasWorld(Test, Game))
+		{
+			return nullptr;
+		}
+		UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+		Test.TestNotNull(TEXT("Extended Debug is enabled and must create a subsystem"), Debug);
+		return Debug;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgDisabledTest, "UnrealExtendedDebug.Disabled",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDbgDisabledTest::RunTest(const FString& Parameters)
+{
+	// Set the policy before subsystem creation and restore the project default after teardown.
+	TGuardValue<bool> Disabled(GetMutableDefault<UEDbgSettings>()->bEnabled, false);
+	EFTest::FScopedGameInstance Game;
+	if (!EDbgTests::HasWorld(*this, Game))
+	{
+		return false;
+	}
+
+	TestNull(TEXT("No subsystem is created when disabled"), Game.GetSubsystem<UEDbgSubsystem>());
+	TestFalse(TEXT("Blueprint reports disabled tools"), UEDbgLibrary::AreDebugToolsEnabled(Game.Get()));
+	TestTrue(TEXT("No cheats are exposed"), UEDbgLibrary::GetCheats(Game.Get()).IsEmpty());
+	TestFalse(TEXT("A built-in cheat cannot execute"), UEDbgLibrary::RunCheat(Game.Get(), TEXT("ShowStatus"), {}));
+	int32 Evaluations = 0;
+	EDBG_WATCH(Game.Get(), TEXT("Skipped"), TEXT("%d"), ++Evaluations);
+	TestEqual(TEXT("Disabled watch formatting arguments are skipped"), Evaluations, 0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgCheatTest, "UnrealExtendedDebug.Cheats",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -15,13 +63,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgCheatTest, "UnrealExtendedDebug.Cheats",
 bool FEDbgCheatTest::RunTest(const FString& Parameters)
 {
 	EFTest::FScopedGameInstance Game;
-	UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+	UEDbgSubsystem* Debug = EDbgTests::RequireEnabledSubsystem(*this, Game);
 	if (!Debug)
 	{
-		AddInfo(TEXT("Extended Debug is turned off in the project settings; nothing to test."));
-		return true;
+		return false;
 	}
 
+	TestTrue(TEXT("Blueprint reports enabled tools"), UEDbgLibrary::AreDebugToolsEnabled(Game.Get()));
 	TestTrue(TEXT("the built-in cheats are there"), Debug->HasCheat(TEXT("TimeDilation")) && Debug->HasCheat(TEXT("ShowStatus")));
 
 	// A game-instance cheat runs here with its arguments.
@@ -49,6 +97,10 @@ bool FEDbgCheatTest::RunTest(const FString& Parameters)
 
 	// A cheat owned by an object disappears with it.
 	AActor* Owner = Game.GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("The owner spawned in the test world"), Owner))
+	{
+		return false;
+	}
 	FEDbgCheatInfo OwnedInfo;
 	OwnedInfo.Name = TEXT("ExtendedOwnedCheat");
 	Debug->RegisterCheat(OwnedInfo, [](const FEDbgCheatContext&) {}, Owner);
@@ -81,21 +133,84 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgWatchTest, "UnrealExtendedDebug.Watches",
 bool FEDbgWatchTest::RunTest(const FString& Parameters)
 {
 	EFTest::FScopedGameInstance Game;
-	UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+	UEDbgSubsystem* Debug = EDbgTests::RequireEnabledSubsystem(*this, Game);
 	if (!Debug)
 	{
-		AddInfo(TEXT("Extended Debug is turned off in the project settings; nothing to test."));
-		return true;
+		return false;
 	}
 
+	TGuardValue<float> Timeout(GetMutableDefault<UEDbgSettings>()->WatchTimeoutSeconds, 10.f);
+	Debug->SetWatchesVisible(false);
 	EDBG_WATCH(Game.Get(), TEXT("Speed"), TEXT("%d cm/s"), 350);
 	const FEDbgWatch* Watch = Debug->GetWatches().Find(TEXT("Speed"));
 	TestTrue(TEXT("EDBG_WATCH sets a watch"), Watch && Watch->Value == TEXT("350 cm/s"));
 	Debug->SetWatch(TEXT("Speed"), TEXT("400 cm/s"));
-	TestEqual(TEXT("setting it again replaces the value"), Debug->GetWatches().FindChecked(TEXT("Speed")).Value, FString(TEXT("400 cm/s")));
+	Watch = Debug->GetWatches().Find(TEXT("Speed"));
+	TestTrue(TEXT("setting it again replaces the value"), Watch && Watch->Value == TEXT("400 cm/s"));
 	Debug->ClearWatch(TEXT("Speed"));
 	TestEqual(TEXT("a cleared watch is gone"), Debug->GetWatches().Num(), 0);
+
+	// Age the stored timestamp directly. No viewport, sleeps or wall-clock races are needed.
+	Debug->SetWatch(TEXT("Old"), TEXT("1"));
+	FEDbgWatch* Old = Debug->Watches.Find(TEXT("Old"));
+	if (!TestNotNull(TEXT("A hidden watch was stored"), Old))
+	{
+		return false;
+	}
+	Old->UpdatedSeconds -= 60.0;
+	{
+		TGuardValue<float> NoExpiry(GetMutableDefault<UEDbgSettings>()->WatchTimeoutSeconds, 0.f);
+		TestTrue(TEXT("A zero timeout keeps watches"), Debug->GetWatches().Contains(TEXT("Old")));
+	}
+	TestFalse(TEXT("Reading expires a stale watch even when hidden"), Debug->GetWatches().Contains(TEXT("Old")));
+
+	Debug->SetWatch(TEXT("Server"), TEXT("one shot"));
+	FEDbgWatch* Server = Debug->Watches.Find(TEXT("Server"));
+	if (!TestNotNull(TEXT("A server watch was stored"), Server))
+	{
+		return false;
+	}
+	Server->UpdatedSeconds -= 60.0;
+	Debug->NextWatchSweepSeconds = 0.0;
+	Debug->SetWatch(TEXT("Live"), TEXT("fresh"));
+	TestFalse(TEXT("Periodic writes alone remove stale entries"), Debug->Watches.Contains(TEXT("Server")));
+	TestTrue(TEXT("A fresh watch survives a sweep"), Debug->GetWatches().Contains(TEXT("Live")));
+	Debug->ClearAllWatches();
+	TestTrue(TEXT("Clearing all watches empties the store"), Debug->GetWatches().IsEmpty());
 	TestFalse(TEXT("the menu is closed without a viewport"), Debug->IsMenuOpen());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgInputTest, "UnrealExtendedDebug.Input",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDbgInputTest::RunTest(const FString& Parameters)
+{
+	EFTest::FScopedGameInstance Game;
+	UEDbgSubsystem* Debug = EDbgTests::RequireEnabledSubsystem(*this, Game);
+	if (!Debug)
+	{
+		return false;
+	}
+
+	// Synthetic widget trees avoid changing the editor's actual keyboard focus.
+	const TSharedPtr<SWidget> First = SNew(SBox);
+	const TSharedRef<SBox> GameUI = SNew(SBox);
+	const TSharedPtr<SWidget> Second = SNew(SBox)[GameUI];
+	const TSharedRef<SBox> MenuUI = SNew(SBox);
+	const TSharedPtr<SWidget> Menu = SNew(SBox)[MenuUI];
+	TestFalse(TEXT("The first viewport ignores the second"), FEDbgInputProcessor::OwnsFocus(Second, First.Get(), nullptr));
+	TestTrue(TEXT("The focused viewport owns the shortcut"), FEDbgInputProcessor::OwnsFocus(Second, Second.Get(), nullptr));
+	TestTrue(TEXT("Focus in a game widget belongs to its viewport"), FEDbgInputProcessor::OwnsFocus(GameUI, Second.Get(), nullptr));
+	TestTrue(TEXT("Focus in the menu can close it"), FEDbgInputProcessor::OwnsFocus(MenuUI, Second.Get(), Menu.Get()));
+	TestFalse(TEXT("No focus leaves the shortcut to the editor"), FEDbgInputProcessor::OwnsFocus(nullptr, Second.Get(), Menu.Get()));
+
+	FEDbgInputProcessor Processor(Debug);
+	TestFalse(TEXT("One stick is not a chord"), Processor.PressStick(true, 0));
+	TestFalse(TEXT("Two users cannot complete a chord together"), Processor.PressStick(false, 1));
+	TestTrue(TEXT("One user can complete a chord"), Processor.PressStick(true, 1));
+	Processor.ResetChord();
+	TestFalse(TEXT("Reset discards held sticks"), Processor.PressStick(false, 1));
 	return true;
 }
 

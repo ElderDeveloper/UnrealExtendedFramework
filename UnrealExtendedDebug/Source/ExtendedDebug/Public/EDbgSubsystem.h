@@ -85,7 +85,8 @@ public:
 	void SetWatch(const FString& Key, const FString& Value);
 	void ClearWatch(const FString& Key);
 	void ClearAllWatches();
-	const TMap<FString, FEDbgWatch>& GetWatches() const { return Watches; }
+	/** Live watches, even without a viewport. Read once per iteration as the next read can remove expired entries. */
+	const TMap<FString, FEDbgWatch>& GetWatches() const;
 
 	/** Shows or hides the watch overlay for this game instance. */
 	void SetWatchesVisible(bool bVisible) { bWatchesVisible = bVisible; }
@@ -99,6 +100,9 @@ public:
 	bool IsMenuOpen() const { return MenuRoot.IsValid(); }
 
 private:
+	friend class FEDbgInputProcessor;
+	friend class FEDbgWatchTest;
+
 	struct FCheatEntry
 	{
 		FEDbgCheatInfo Info;
@@ -112,10 +116,12 @@ private:
 	const FCheatEntry* FindCheat(FName CheatName) const;
 	void PruneDeadCheats();
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
+	void PruneExpiredWatches(double Now) const;
 	void DrawWatches(UCanvas* Canvas, APlayerController* PlayerController);
 
 	TArray<FCheatEntry> Cheats;
-	TMap<FString, FEDbgWatch> Watches;
+	mutable TMap<FString, FEDbgWatch> Watches;
+	double NextWatchSweepSeconds = 0.0;
 	TSharedPtr<SWidget> MenuRoot;
 	TSharedPtr<SEDbgMenu> Menu;
 	TSharedPtr<FEDbgInputProcessor> InputProcessor;

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "DepotDoor",
+  "map": "L_DepotTest",
+  "profile": "DepotTemporary",
+  "seed": 42,
+  "repeats": 3,
+  "steps": [
+    {
+      "action": "ResetDepot",
+      "timeout_ms": 2000,
+      "expect": { "Door.Open": false, "KeyCount": 1 }
+    },
+    {
+      "action": "Interact",
+      "timeout_ms": 2000,
+      "expect": { "Door.Open": true, "KeyCount": 0 }
+    }
+  ]
+}

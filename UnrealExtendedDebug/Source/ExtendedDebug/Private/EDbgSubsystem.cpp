@@ -335,7 +335,7 @@ bool UEDbgSubsystem::ExecuteCheatHere(APlayerController* Player, FName CheatName
 
 	// Copy: the handler may register or unregister cheats.
 	const FCheatEntry Entry = *Found;
-	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s %s (player %s)"), *CheatName.ToString(), *FString::Join(Arguments, TEXT(" ")), *GetNameSafe(Player));
+	UE_LOG(LogExtendedDebug, Log, TEXT("Cheat %s (%d arguments, player %s)"), *CheatName.ToString(), Arguments.Num(), *GetNameSafe(Player));
 
 	if (Entry.Handler)
 	{
@@ -381,13 +381,23 @@ void UEDbgSubsystem::HandlePostLogin(AGameModeBase* GameMode, APlayerController*
 
 void UEDbgSubsystem::SetWatch(const FString& Key, const FString& Value)
 {
+#if EXTENDED_DEBUG_ENABLED
 	if (Key.IsEmpty())
 	{
 		return;
 	}
+	const double Now = FPlatformTime::Seconds();
 	FEDbgWatch& Watch = Watches.FindOrAdd(Key);
 	Watch.Value = Value;
-	Watch.UpdatedSeconds = FPlatformTime::Seconds();
+	Watch.UpdatedSeconds = Now;
+
+	// Bound stale entries on write-only servers without scanning the whole map on every update.
+	if (Now >= NextWatchSweepSeconds)
+	{
+		PruneExpiredWatches(Now);
+		NextWatchSweepSeconds = Now + 1.0;
+	}
+#endif
 }
 
 void UEDbgSubsystem::ClearWatch(const FString& Key)
@@ -400,21 +410,23 @@ void UEDbgSubsystem::ClearAllWatches()
 	Watches.Reset();
 }
 
-void UEDbgSubsystem::DrawWatches(UCanvas* Canvas, APlayerController* PlayerController)
+const TMap<FString, FEDbgWatch>& UEDbgSubsystem::GetWatches() const
 {
-	if (!Canvas || !bWatchesVisible || Watches.Num() == 0)
+#if EXTENDED_DEBUG_ENABLED
+	if (!Watches.IsEmpty())
 	{
-		return;
+		PruneExpiredWatches(FPlatformTime::Seconds());
 	}
-	if (PlayerController && PlayerController->GetGameInstance() != GetGameInstance())
-	{
-		return;  // another game instance's viewport (PIE with several clients)
-	}
+#endif
+	return Watches;
+}
 
+void UEDbgSubsystem::PruneExpiredWatches(double Now) const
+{
 	const float Timeout = UEDbgSettings::Get()->WatchTimeoutSeconds;
 	if (Timeout > 0.f)
 	{
-		const double Oldest = FPlatformTime::Seconds() - Timeout;
+		const double Oldest = Now - Timeout;
 		for (auto It = Watches.CreateIterator(); It; ++It)
 		{
 			if (It.Value().UpdatedSeconds < Oldest)
@@ -423,15 +435,28 @@ void UEDbgSubsystem::DrawWatches(UCanvas* Canvas, APlayerController* PlayerContr
 			}
 		}
 	}
+}
 
+void UEDbgSubsystem::DrawWatches(UCanvas* Canvas, APlayerController* PlayerController)
+{
+	if (!Canvas || !bWatchesVisible || Watches.IsEmpty())
+	{
+		return;
+	}
+	if (PlayerController && PlayerController->GetGameInstance() != GetGameInstance())
+	{
+		return;  // another game instance's viewport (PIE with several clients)
+	}
+
+	const TMap<FString, FEDbgWatch>& LiveWatches = GetWatches();
 	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
-	if (!Font || Watches.Num() == 0)
+	if (!Font || LiveWatches.IsEmpty())
 	{
 		return;
 	}
 
 	TArray<FString> Keys;
-	Watches.GetKeys(Keys);
+	LiveWatches.GetKeys(Keys);
 	Keys.Sort();
 
 	const float X = FMath::Max(Canvas->ClipX - 420.f, 10.f);
@@ -442,7 +467,7 @@ void UEDbgSubsystem::DrawWatches(UCanvas* Canvas, APlayerController* PlayerContr
 	Canvas->SetDrawColor(FColor::White);
 	for (const FString& Key : Keys)
 	{
-		Canvas->DrawText(Font, FString::Printf(TEXT("%s = %s"), *Key, *Watches.FindChecked(Key).Value), X, Y);
+		Canvas->DrawText(Font, FString::Printf(TEXT("%s = %s"), *Key, *LiveWatches.FindChecked(Key).Value), X, Y);
 		Y += 12.f;
 	}
 }
