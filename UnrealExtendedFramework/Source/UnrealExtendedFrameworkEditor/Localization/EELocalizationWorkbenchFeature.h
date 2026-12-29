@@ -15,8 +15,7 @@ class SDockTab;
  *
  * Registers the workbench nomad tab under the shared "Extended Framework" workspace group.
  * Provides localization discovery, context, authoring, validation, and pipeline orchestration
- * on top of the standard Unreal localization pipeline (see
- * Documents/DevilOfPlagueUILabAndLocalizationWorkbenchImplementationPlan.md, Part B).
+ * on top of the standard Unreal localization pipeline.
  */
 class FEELocalizationWorkbenchFeature
 {

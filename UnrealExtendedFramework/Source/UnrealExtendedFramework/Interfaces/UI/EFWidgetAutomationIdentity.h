@@ -15,9 +15,8 @@ class UEFWidgetAutomationIdentity : public UInterface
 /**
  * Stable automation identity for widgets.
  *
- * UI Lab interaction scripts, the focus visualizer, and automation assertions address widgets
- * through this identity instead of screen coordinates or widget-tree paths, so tests survive
- * layout and hierarchy changes. Runtime UI may also use it for analytics or accessibility ids.
+ * Automation tests can use this identity across layout and hierarchy changes.
+ * Runtime UI may also use it for analytics or accessibility IDs.
  */
 class UNREALEXTENDEDFRAMEWORK_API IEFWidgetAutomationIdentity
 {

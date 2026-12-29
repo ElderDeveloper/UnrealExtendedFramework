@@ -44,23 +44,14 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"KismetWidgets",
 				"Projects",
 
-				// Shared editor feature infrastructure (UI Lab, Localization Workbench)
-				"ToolMenus",
+				// Shared editor feature infrastructure
 				"WorkspaceMenuStructure",
 				"Json",
 				"DeveloperSettings",
 				"PropertyEditor",
 
-				// UI Lab
-				"UMG",
-				"UMGEditor",
-				"ContentBrowser",
-				"EnhancedInput",
-				"ApplicationCore",
-				"AutomationDriver",
-				"AutomationController",
-
 				// Localization Workbench
+				"AssetRegistry",
 				"Localization",
 				"LocalizationCommandletExecution",
 				"LocalizationService",
@@ -68,6 +59,7 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"SourceControl",
 
 				// Extended Log window
+				"ApplicationCore",
 				"UnrealExtendedFrameworkLog",
 				"ExtendedFoundation",
 				"DirectoryWatcher",

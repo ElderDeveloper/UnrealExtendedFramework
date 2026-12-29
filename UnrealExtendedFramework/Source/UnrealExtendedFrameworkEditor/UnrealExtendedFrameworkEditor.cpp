@@ -15,7 +15,6 @@
 #include "Preferences/UnrealEdOptions.h"
 #include "Localization/EELocalizationWorkbenchFeature.h"
 #include "LogViewer/EELogViewerFeature.h"
-#include "UILab/EEUILabFeature.h"
 #include "WorkspaceMenuStructure.h"
 #include "WorkspaceMenuStructureModule.h"
 #endif
@@ -118,10 +117,6 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
             FSlateIcon(),
             true);
 
-    // Each feature registers independently; one failing feature must never block the module.
-    UILabFeature = MakeUnique<FEEUILabFeature>();
-    UILabFeature->Register(ExtendedFrameworkGroup);
-
     LocalizationWorkbenchFeature = MakeUnique<FEELocalizationWorkbenchFeature>();
     LocalizationWorkbenchFeature->Register(ExtendedFrameworkGroup);
 
@@ -132,12 +127,6 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
 
 void FUnrealExtendedFrameworkEditorModule::UnregisterEditorFeatures()
 {
-    if (UILabFeature)
-    {
-        UILabFeature->Unregister();
-        UILabFeature.Reset();
-    }
-
     if (LocalizationWorkbenchFeature)
     {
         LocalizationWorkbenchFeature->Unregister();

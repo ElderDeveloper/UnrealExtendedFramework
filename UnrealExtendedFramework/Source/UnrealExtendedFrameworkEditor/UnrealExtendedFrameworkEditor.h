@@ -30,7 +30,6 @@ private:
 
 
 #if WITH_EDITOR
-class FEEUILabFeature;
 class FEELocalizationWorkbenchFeature;
 class FEELogViewerFeature;
 #endif
@@ -49,11 +48,10 @@ public:
 
 private:
 #if WITH_EDITOR
-	/** Registers the Extended Framework editor feature tabs (UI Lab, Localization Workbench, Extended Log). */
+	/** Registers the Localization Workbench and Extended Log tabs. */
 	void RegisterEditorFeatures();
 	void UnregisterEditorFeatures();
 
-	TUniquePtr<FEEUILabFeature> UILabFeature;
 	TUniquePtr<FEELocalizationWorkbenchFeature> LocalizationWorkbenchFeature;
 	TUniquePtr<FEELogViewerFeature> LogViewerFeature;
 #endif

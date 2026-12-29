@@ -5,11 +5,8 @@
 #include "CoreMinimal.h"
 
 /**
- * Semantic UI command/event names shared by runtime UI and the editor UI Lab.
- *
- * Interaction scripts record these semantic operations instead of raw keys, and runtime widgets
- * may emit them as analytics/telemetry events. Kept as plain FNames (not gameplay tags) so the
- * runtime module gains no new dependencies.
+ * Shared names for input intent and widget events. Runtime widgets can emit them
+ * as telemetry without a dependency on gameplay tags.
  */
 namespace EFUISemantics
 {

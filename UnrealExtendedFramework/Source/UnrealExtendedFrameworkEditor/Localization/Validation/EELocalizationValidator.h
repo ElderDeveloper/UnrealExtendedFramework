@@ -41,10 +41,7 @@ public:
 	virtual void ValidateSession(const FEELocalizationSession& Session, TArray<FEELocIssue>& OutIssues) const {}
 };
 
-/**
- * Integration hook (plan section 7): UI Lab can register UI-aware validation (clipping,
- * expansion, glyph coverage in real widgets). The workbench functions fully without it.
- */
+/** Optional project hook for validation against specific widget layouts and fonts. */
 class IEELocalizationUIValidationHook
 {
 public:
@@ -55,7 +52,7 @@ public:
 /**
  * LW-4 validation engine: runs registered rules over an open localization session.
  * Built-in rules cover translation integrity (missing/stale/identical, placeholder and
- * rich-text-tag mismatches, whitespace and line-break policy) and identity conflicts.
+ * rich-text-tag mismatches, whitespace and line-break policy), text expansion and identity conflicts.
  * Additional rules and the optional UI hook register through this class.
  */
 class UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocValidator

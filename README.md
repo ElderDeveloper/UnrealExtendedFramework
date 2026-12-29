@@ -61,7 +61,7 @@ The **16 plugins** in this repository declare **60 modules**. Start with the fea
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
 | [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.4.0` |
-| [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, UI Lab, localization tooling, log viewer | `1.0` |
+| [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
@@ -155,7 +155,6 @@ The core plugin supplies runtime and editor systems for game projects and `Unrea
 
 **Editor systems**
 
-- UI Lab fixtures, providers, focus/input tooling, scripted interaction, and automation support.
 - Localization workbench with glossary, context, validation, review, pseudo-localization, providers, and pipeline tooling.
 - Log viewer for browsing and filtering Unreal log files inside the editor.
 - Editor utilities and cheat-manager helpers.

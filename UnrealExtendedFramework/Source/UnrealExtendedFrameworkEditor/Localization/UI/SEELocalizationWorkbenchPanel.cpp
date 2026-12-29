@@ -10,9 +10,6 @@
 #include "Localization/Pipeline/EELocPipeline.h"
 #include "Localization/Providers/EELocTranslationProvider.h"
 #include "Misc/ConfigCacheIni.h"
-#include "UILab/EEUILabFeature.h"
-#include "UObject/SoftObjectPath.h"
-#include "WidgetBlueprint.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Input/SComboButton.h"
 #include "Widgets/Input/SButton.h"
@@ -1411,43 +1408,6 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeContextInspector()
 					{
 						FEELocContextProviderRegistry::Get().OpenUsage(*SelectedEntry);
 					}
-					return FReply::Handled();
-				})
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(4.0f)
-			[
-				SNew(SButton)
-				.Text(LOCTEXT("PreviewInUILab", "Preview in UI Lab"))
-				.ToolTipText(LOCTEXT("PreviewInUILabTooltip", "Host the owning Widget Blueprint in the UI Lab with this culture's preview."))
-				.OnClicked_Lambda([this]()
-				{
-					if (!SelectedEntry.IsValid())
-					{
-						return FReply::Handled();
-					}
-
-					// Owner asset path is the leading "/Game/..." portion of the source location.
-					FString AssetPath = SelectedEntry->SourceLocation;
-					int32 SpaceIndex;
-					if (AssetPath.FindChar(TEXT(' '), SpaceIndex))
-					{
-						AssetPath.LeftInline(SpaceIndex);
-					}
-					int32 ColonIndex;
-					if (AssetPath.FindChar(TEXT(':'), ColonIndex))
-					{
-						AssetPath.LeftInline(ColonIndex);
-					}
-
-					const UWidgetBlueprint* WidgetBlueprint = Cast<UWidgetBlueprint>(FSoftObjectPath(AssetPath).TryLoad());
-					if (!WidgetBlueprint || !WidgetBlueprint->GeneratedClass)
-					{
-						StatusNote = TEXT("The selected entry's owner is not a Widget Blueprint.");
-						return FReply::Handled();
-					}
-
-					FEEUILabFeature::OpenWidgetInLab(WidgetBlueprint->GeneratedClass, SelectedCulture);
 					return FReply::Handled();
 				})
 			]

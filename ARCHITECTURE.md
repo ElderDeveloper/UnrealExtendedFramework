@@ -10,7 +10,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | Plugins | Require | Responsibility |
 |:--|:--|:--|
 | Foundation | Engine modules only | `ExtendedFoundation` provides shared contracts and utilities. `UnrealExtendedFrameworkLog` provides category logs. |
-| Framework | Foundation | Settings, libraries, AI/EQS, subtitles, loading, pooling, UI Lab and localization |
+| Framework | Foundation | Settings, libraries, AI/EQS, subtitles, loading, pooling and localization |
 | Gameplay | Foundation, Framework | Gameplay components and animation helpers that use the core trace and math libraries |
 | GAS, Quest, Save | Foundation | Ability extensions, quest graphs and save slots |
 | Animation | Foundation | Rig binding, motion playback, shaders and asset editors |

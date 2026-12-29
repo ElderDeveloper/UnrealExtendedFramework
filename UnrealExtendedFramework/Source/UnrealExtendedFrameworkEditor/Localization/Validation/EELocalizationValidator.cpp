@@ -4,7 +4,11 @@
 
 #if WITH_EDITOR
 
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Localization/Model/EELocalizationSession.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
 
 namespace
 {
@@ -169,6 +173,34 @@ namespace
 		}
 	};
 
+	/** Flag likely clipping using a reference font when Slate is available. */
+	class FEETextExpansionRule final : public IEELocValidationRule
+	{
+	public:
+		virtual FName GetRuleId() const override { return TEXT("UIExpansion"); }
+
+		virtual void ValidateTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
+			const FString& SourceText, const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const override
+		{
+			if (SourceText.IsEmpty() || TranslationText.IsEmpty() || !IsInGameThread()
+				|| !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer())
+			{
+				return;
+			}
+
+			const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+			const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Regular", 10);
+			const float SourceWidth = FontMeasure->Measure(SourceText, Font).X;
+			const float TranslationWidth = FontMeasure->Measure(TranslationText, Font).X;
+			if (SourceWidth > 1.0f && TranslationWidth > SourceWidth * 1.6f && TranslationWidth - SourceWidth > 40.0f)
+			{
+				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Warning,
+					FString::Printf(TEXT("Unsafe expansion: renders at %.0fpx vs source %.0fpx (%.0f%%). Check layouts that fit the source text."),
+						TranslationWidth, SourceWidth, TranslationWidth / SourceWidth * 100.0f)});
+			}
+		}
+	};
+
 	class FEEStateRule final : public IEELocValidationRule
 	{
 	public:
@@ -239,6 +271,7 @@ FEELocValidator::FEELocValidator()
 	Rules.Add(MakeShared<FEEPlaceholderRule>());
 	Rules.Add(MakeShared<FEERichTextTagRule>());
 	Rules.Add(MakeShared<FEEWhitespaceRule>());
+	Rules.Add(MakeShared<FEETextExpansionRule>());
 }
 
 FEELocValidator& FEELocValidator::Get()
