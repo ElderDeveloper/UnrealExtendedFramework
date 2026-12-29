@@ -135,11 +135,11 @@ See [Dependencies](#-dependencies) for engine plugins and [Architecture](ARCHITE
 
 Each plan links to the current implementation and proposes changes within the existing plugin. The three plans share a loading-screen example that a game can use to test the plugins together.
 
-| Plugin | First proposed change |
+| Plugin | Implementation progress |
 |:--|:--|
-| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | Apply the loading-screen timeout when a hold is never released and the map stays the same. |
-| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | Replay a gameplay test and report the first step where the observed result differs from the expected one. |
-| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Compare a capture with a baseline and trace regressions back to individual frames in the existing report tab. |
+| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | Loading holds time out without map travel. Scoped travel failures clear only the affected game instance’s holds. |
+| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | C++ can now validate a scenario against allowed actions and observations. Replay is planned. |
+| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | The report tab shows baseline changes and budget checks. Frame drill-down is planned. |
 
 ## 🚀 Feature Highlights
 
