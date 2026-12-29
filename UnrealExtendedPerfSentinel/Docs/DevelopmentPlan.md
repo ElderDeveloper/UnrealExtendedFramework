@@ -2,6 +2,8 @@
 
 Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıldı ve o sırada hangi işler çalışıyordu? **İlk teslimat, mevcut rapor sekmesinde bu soruları yanıtlayan bir performans panosu olacak.**
 
+**Uygulama durumu.** İlk aşamanın karşılaştırma düzeltmeleri ve bütçe özeti kodda. [Rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) P99 farkını, ölçüm kaynaklarını ve denetim sınırlarını gösteriyor. Oturum seçimi, arka planda okuma ve kare ayrıntılarına geçiş sıradaki işler. Python kontrolleri yapay verilerle çalıştırıldı. UE 5.6 ve 5.8 üzerinde editör ve oyun doğrulaması bekliyor.
+
 ## Bugün elimizde ne var?
 
 | Alan | Mevcut yetenek | Açık kalan soru |
@@ -11,11 +13,11 @@ Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıld
 | Ağ | [Bağlantı örnekleyicisi](../Source/UnrealExtendedPerfSentinel/PerfSentinelNetworkSampler.cpp) gecikme, trafik, kayıp ve güvenilir iletilerde birikmeyi ölçüyor. Ağ izi, içeriğin bit maliyetini gösteriyor. | Bir etkileşimin hangi aşamasında gecikme oluştu? |
 | Blueprint, shader ve materyal | [Rapor özeti](../Scripts/perf_sentinel_brief.py) zamanlayıcı adlarından olası takılma nedenlerini sınıflandırıyor. [Runtime Monitor](../Source/UnrealExtendedPerfSentinel/PerfSentinelRuntimeMonitor.cpp) derleme kuyruğunu ve PSO önbelleğine ilişkin verileri topluyor. | Maliyet hangi Blueprint işlevine veya materyale güvenle bağlanabilir? |
 | Cook boyutu ve World Partition | Yükleme sırasındaki bayt sayıları ve seviye olayları var. Paketlenmiş içeriğin disk maliyeti ve tek tek hücrelerin yaşam döngüsü için ek veri gerekiyor. | Yeni sürümde hangi içerik büyüdü ve hangi hücre geç hazırlandı? |
-| Raporlama | [Slate rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) en yeni raporu açıyor. P99, takılmalar, kapsam uyarıları, ağ özeti, bulgular ve CI sonucu görülebiliyor. | Hangi referans kullanıldı, hangi sınır aşıldı ve bunu hangi kayıt destekliyor? |
+| Raporlama | [Slate rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) en yeni raporu açıyor. P99, takılmalar, kapsam uyarıları, ağ özeti, bulgular ve CI sonucu görülebiliyor. | Aşım görülen ölçümden hangi kareye ve iş parçacığına gidilmeli? |
 
 ## 1. aşama · Performans panosu
 
-Önce referans karşılaştırması ve veri kapsamıyla ilgili dört kabul testini tamamla. İlk pano **P99 kare süresini, dakika başına takılma sayısını, bellek değişimini ve ağ bütçesini** gösterecek. P99, karelerin yaklaşık yüzde 99'unun altında kaldığı süreyi ifade eder. Her göstergede birim, kaynak, ölçüm aralığı ve varsa proje sınırı yer alacak. Üst satırda senaryo, harita, rol, derleme, kayıt profili ve karşılaştırma durumu görünecek.
+İlk pano **P99 kare süresini, dakika başına takılma sayısını, bellek değişimini ve ağ bütçesini** gösterecek. P99, karelerin yaklaşık yüzde 99'unun altında kaldığı süreyi ifade eder. Her göstergede birim, kaynak, ölçüm aralığı ve varsa proje sınırı yer alacak. Üst satırda senaryo, harita, rol, derleme, kayıt profili ve karşılaştırma durumu görünecek.
 
 ### Örnek kayıt · L_Menu → L_Harbor
 
@@ -37,28 +39,29 @@ Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıld
 
 ### Referans ve sürekli entegrasyon (CI)
 
-[Python analizi](../Scripts/perf_sentinel_analyze.py) için referans ve adayda aynı `--baseline-dir` ve `--baseline-key HarborEntry` değerlerini açıkça ver. Editör son oturumda senaryo adını, dosyadan açılan izde dosya adını anahtar olarak kullanıyor. Her kaydın kendi `--trace`, `--metadata`, `--native-evidence` ve `--out` yollarını ver. `--frame-budget-ms` ve `--hitch-threshold-ms` değerlerini sabit tut. Takılma eşiği, TraceServices çözümlemesinde kullanılan değerle eşleşsin.
+[Python analizi](../Scripts/perf_sentinel_analyze.py) için referans ve adayda aynı `--baseline-dir` ve `--baseline-key HarborEntry` değerlerini açıkça ver. Editör son oturumda senaryo adını, yeniden açılan izde yanındaki `.metadata.json` dosyasının `scenario` alanını kullanıyor. Senaryo belirlenemiyorsa rapor üretilir, referans okuma ve yazma kapatılır. CI açıkken zorunlu referans denetimi başarısız olur. Her kaydın kendi `--trace`, `--metadata`, `--native-evidence` ve `--out` yollarını ver. `--frame-budget-ms` ve `--hitch-threshold-ms` değerlerini sabit tut. Takılma eşiği, TraceServices çözümlemesinde kullanılan değerle eşleşsin.
 
 | Çalıştırma | Beklenen sonuç |
 | --- | --- |
 | Onaylanmış referans | Bağlamı ve örnekleri doğrulayıp `--update-baseline` ile kaydet. İlk kayıtta `--ci` kapalı kalsın çünkü denetim mevcut bir referans gerektirir. |
 | Aday | `--ci` ile karşılaştır. Aday referansı güncellemesin. Başarıda çıkış kodu `0`, başarısız denetimde `10` bekle. Kod `10` olduğunda üretilen raporu da sakla. |
 | Etkileşimli inceleme | CI kapalıyken `advisory_all_passed` ve tekil denetimleri kullan. Bu durumda `ci.passed` her zaman doğrudur. |
+| Çakışan anahtar | `Harbor Entry` ve `Harbor_Entry` aynı dosya adına dönüşür. İkinci kayıtta güncelleme açık olsa bile uyumsuz bağlam ilk referansı değiştirmez. Özette `regression.baseline_updated` değeri `false` kalır. |
 
 Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal liman girişini `HarborEntry` ile kaydet. `InventorySync` yanıtının bilerek kesildiği denemeye ayrı bir senaryo adı ver. Debug beklenen zaman aşımını doğrulasa bile bu kaydı başarılı geçişin referansı olarak kullanma.
 
 ### Uygulama sırası
 
-1. [Rapor sözleşmesindeki](../Scripts/perf_sentinel_contract.py) `agent_overview.json` zaten oturum metriklerini ve kanıt kimliklerini içeriyor. Bu özete `compare_baseline` ve `evaluate_ci_gates` sonuçlarından sınırları, referans değerlerini ve karşılaştırılabilirlik gerekçesini geriye uyumlu alanlarla ekle. Ayrıntılar `evidence.sqlite` içinde kalsın.
-2. Aşağıdaki dört karşılaştırma ve kapsam sorununu önce analiz katmanında düzelt. Komut satırı, [rapor sorgusu](../Scripts/perf_sentinel_query.py) ve Slate aynı veriyi aynı kurallarla yorumlasın.
-3. Mevcut Slate sekmesinde özeti arka planda oku. Oturum seçicisi rapor klasörünün kısa adını kullansın. Yeni rapor gelince açık oturumu koru. Eski raporlarda mevcut `findings.json` görünümünü ve yeniden analiz seçeneğini sun.
-4. [Editör sorgu servisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAgentService.h) üzerinden ölçümleri ve kanıtları sayfalı getir. Her sayfaya önceki `report_generation_id` değerini `expected_generation_id` olarak ilet. `analysis_in_progress` yanıtında eski sayfaları yeni raporla birleştirme. Yenileme öner ve sekme kapanırken bekleyen sorguları iptal et.
+1. **Uygulandı.** [Rapor sözleşmesindeki](../Scripts/perf_sentinel_contract.py) `agent_overview.json` özetinde `budgets`, `regression` ve `ci` alanları bulunuyor. Referans anahtarı dosya yolu olmadan aktarılıyor. Ayrıntılı ölçümler `evidence.sqlite` içinde kalıyor.
+2. **Uygulandı.** Komut satırı ile [rapor sorgusu](../Scripts/perf_sentinel_query.py) ortak karşılaştırma kurallarını kullanıyor. Slate bütçe değerlendirmesini rapordan okuyor. CI kapalıyken öneri niteliğindeki kontroller ayrı gösteriliyor.
+3. **Planlandı.** Mevcut Slate sekmesinde özeti arka planda oku. Oturum seçicisi rapor klasörünün kısa adını kullansın. Yeni rapor gelince açık oturumu koru. Eski raporlarda mevcut `findings.json` görünümünü ve yeniden analiz seçeneğini sun.
+4. **Planlandı.** [Editör sorgu servisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAgentService.h) üzerinden ölçümleri ve kanıtları sayfalı getir. Her sayfaya önceki `report_generation_id` değerini `expected_generation_id` olarak ilet. `analysis_in_progress` yanıtında eski sayfaları yeni raporla birleştirme. Yenileme öner ve sekme kapanırken bekleyen sorguları iptal et.
 
 ### İlk sürümün kabul testleri
 
-[Mevcut Python test verisi](../Scripts/tests/test_perf_sentinel_analyze.py) ile yapılan ek kontrollerde aşağıdaki sonuçlar alındı. Bunlar yapay kayıtlardır. Motor sürümlerindeki gerçek kayıtları ayrıca doğrula.
+[Python testleri](../Scripts/tests/test_perf_sentinel_analyze.py) yapay kayıtları kullanır. Editör tarafında [referans anahtarı testi](../Source/UnrealExtendedPerfSentinel/PerfSentinelAnalysisTests.cpp) ve rapor satırları için `Automation RunTests PerfSentinel.Analysis` çalıştır. Motor sürümlerindeki gerçek kayıtları ayrıca doğrula.
 
-| Deneme | Bugünkü sonuç | Düzeltmeden sonra beklenen |
+| Deneme | Düzeltme öncesi | Kabul koşulu |
 |---|---|---|
 | Diğer bütçeler geçerken referans P99 değeri 0 ms, aday 78,8 ms | Analiz %0 artış veriyor ve CI başarılı oluyor. | Mutlak fark +78,8 ms kalır. Yüzde JSON'da `null`, Markdown ve Slate'te “hesaplanamadı” olur. Etkin P99 denetimi başarısız olur. |
 | Aynı aday önce `HarborEntry`, sonra dosya adını temsil eden `TraceFile123` anahtarıyla karşılaştırılıyor. | İlk anahtarda referans bulunuyor. İkincisinde `missing` ve çıkış kodu `10` alınıyor. | Editördeki iki analiz yolu aynı açık senaryo anahtarını kullanabilir. Anahtar bilinmiyorsa karşılaştırma yapılamadığı gösterilir. |
@@ -115,6 +118,6 @@ Paylaşılabilir özete yalnızca izin verilen alanları al. Hesap kimliği, eri
 
 [Framework](../../UnrealExtendedFramework/Source/UnrealExtendedFramework/Systems/Loading/EFLoadingScreenSubsystem.h) yükleme ve oyun yaşam döngüsünü yönetir. [Debug](../../UnrealExtendedDebug/Source/ExtendedDebug/Public/EDbgSubsystem.h) bugün canlı gözlemleri sunuyor. Önerilen senaryo adımlarını da aynı araç çalıştıracak. PerfSentinel kanıt toplar, analiz eder ve raporlar. Proje bu araçları birlikte kullanıyorsa işaretleri ve kimlikleri mevcut telemetri çağrılarıyla iletir. [Mevcut iki modül](../UnrealExtendedPerfSentinel.uplugin) korunur. Yeni eklenti veya zorunlu bağımlılık eklenmez.
 
-- [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. Uyuşmayan donanım, sıfır referans, bozuk rapor, değişen rapor kimliği ve ölçülemeyen bütçe örneklerini ekle.
+- [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. Bozuk rapor ve sayfalar arasında değişen rapor kimliğini oturum seçici eklenirken ayrıca sına.
 - UE 5.6 ve 5.8'de Editor ve Development Game derlemelerini al. [Ayar testlerini](../Source/UnrealExtendedPerfSentinel/PerfSentinelSettingsTests.cpp) `PerfSentinel.Settings` filtresiyle çalıştır. Paketli oyunda kayıt alıp aynı motor sürümündeki editörde analiz et.
 - UE 5.6’da yukarıdaki sağlayıcı denetimini gerçek bir iz üzerinde tekrarla. Ağ örneklerinde `raw_ping_ms` bulunmadığını doğrula. UE 5.8’de sağlayıcıların veri ürettiği ve erişilemediği durumları ayrı dene. [ToolsetRegistry entegrasyonu](../Source/UnrealExtendedPerfSentinelEditor/UnrealExtendedPerfSentinelEditor.Build.cs) olmadan da pano çalışmalı. UE 5.8 derleme kuralı sürümü ve ek kaynak dizinini denetliyor. Motor eklentisinin bulunmadığı kurulumda bağımlılığın gerçekten devre dışı kaldığını derlemeyle doğrula.

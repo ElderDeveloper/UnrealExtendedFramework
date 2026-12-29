@@ -12,12 +12,13 @@ import os
 import sqlite3
 import uuid
 from collections import defaultdict
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 CONTRACT_VERSION = "4.0.0"
 RULESET_VERSION = "1.0.0"
 STATUSES = {"measured", "unavailable", "unsupported", "disabled", "truncated"}
+COMPARISON_BUILD_FIELDS = ("build_configuration", "build_target", "engine_build_version", "platform")
 
 # Evidence levels describe what the observations establish, not probabilities.
 RULES = {
@@ -125,19 +126,32 @@ def status(value: Any, default: str = "unavailable") -> str:
     return result if result in STATUSES else default
 
 
-def comparison_readiness(capture_context: dict[str, Any]) -> dict[str, Any]:
-    required = ("map_name", "cpu_brand", "platform", "capture_profile", "process_role", "scenario",
-                "build_configuration", "build_target", "engine_build_version")
-    unknown = [key for key in required if capture_context.get(key) is None or
-               (isinstance(capture_context.get(key), str) and capture_context[key].strip().lower() in {"", "unknown", "unavailable", "none"})]
-    # Connection workload matters for networked roles. A standalone or editor capture without network samples
-    # would otherwise never be comparable at all.
-    networked_role = str(capture_context.get("process_role") or "").lower() not in {"standalone", "editor"}
-    if networked_role and capture_context.get("peak_connection_workload") is None and capture_context.get("trace_connection_workload") is None:
-        unknown.append("observed_connection_workload")
+def comparison_readiness(capture_context: dict[str, Any], collector_status: dict[str, Any] | None = None) -> dict[str, Any]:
+    """File baselines store observed workloads. Indexed sessions also carry their collector status."""
+    def known(value: Any) -> bool:
+        if value is None or value == [] or value == {}:
+            return False
+        if isinstance(value, str):
+            return value.strip().casefold() not in {"", "unknown", "unavailable", "unsupported", "none", "null", "n/a"}
+        return not isinstance(value, float) or math.isfinite(value)
+
+    def observed_workload(collector: str, key: str) -> bool:
+        if collector_status is not None and collector_status.get(collector) != "measured":
+            return False
+        count = number(capture_context.get(key))
+        return count is not None and count >= 0
+
+    required = ["map_name", "cpu_brand", "capture_profile", "process_role", "scenario", *COMPARISON_BUILD_FIELDS]
+    unknown = [key for key in required if not known(capture_context.get(key))
+               or (key == "scenario" and not isinstance(capture_context.get(key), str))]
+    if str(capture_context.get("process_role")).strip().casefold() not in {"standalone", "editor"}:
+        required.append("observed_connection_workload")
+        if not (observed_workload("runtime.network", "peak_connection_workload")
+                or observed_workload("native.network", "trace_connection_workload")):
+            unknown.append("observed_connection_workload")
     gpu_required = ("gpu_brand", "rhi", "render_resolution")
-    gpu_unknown = [key for key in gpu_required if not capture_context.get(key) or str(capture_context.get(key)).strip().lower() in {"unknown", "unavailable", "none"}]
-    return {"ready": not unknown, "required_fields": [*required, "observed_connection_workload"], "unknown_required_fields": unknown,
+    gpu_unknown = [key for key in gpu_required if not known(capture_context.get(key))]
+    return {"ready": not unknown, "required_fields": required, "unknown_required_fields": unknown,
             "domain_requirements": {"gpu": {"ready": not unknown and not gpu_unknown, "required_fields": list(gpu_required), "unknown_required_fields": gpu_unknown}},
             "policy": "Matching unknown values do not establish capture parity. Build revision may differ; configuration, workload, hardware, role and coverage must match."}
 
@@ -588,7 +602,7 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
                   "build_configuration": context["build_configuration"], "build_target": context["build_target"],
                   "engine_build_version": context["engine_build_version"], "platform": context["platform"],
                   "unknown_fields_policy": "unknown is not proof of equal hardware/build/workload", "build_id_policy": "recorded separately; differing builds are allowed for code regression"}
-    readiness = comparison_readiness(comparison["capture_context"])
+    readiness = comparison_readiness(comparison["capture_context"], comparison["collector_status"])
     report.update({"metric_records": records, "collector_catalog": collectors, "findings": findings, "causal_operations": operations,
                    "comparison_readiness": readiness,
                    "comparison_fingerprint": {"id": digest(comparison), "fields": comparison},
@@ -602,12 +616,18 @@ def finalize_agent_contract(report: dict[str, Any], native: dict[str, Any], meta
                                   "population_evidence_id": store.summaries.get(table)} for table, rows in sorted(store.by_table.items())]}
     priority = {"error": 0, "warning": 1, "info": 2}
     selected_metrics = [row for row in records if row["scope"]["level"] == "session"]
+    # Omit the local baseline path and duplicate context payloads from the compact summary.
+    regression = report.get("regression", {})
+    compact_regression = {key: regression[key] for key in ("status", "reason", "deltas", "network_deltas") if key in regression}
+    if regression.get("baseline_path"):
+        compact_regression["baseline_key"] = PureWindowsPath(regression["baseline_path"]).stem
     overview = {"schema_version": 4, "contract_version": CONTRACT_VERSION, "ruleset_version": RULESET_VERSION, "report_generation_id": generation,
                 "session_id": context["session_id"], "run_id": context["run_id"], "context": context,
                 "comparison_fingerprint": report["comparison_fingerprint"], "coverage": {"collectors": collectors,
                 "complete_for_requested_profile": report.get("coverage", {}).get("complete_for_requested_profile", False)},
                 "collectors": collectors, "domains": sorted({row["domain"] for row in records}),
                 "comparison_readiness": readiness,
+                "regression": compact_regression, "budgets": report.get("budgets", {}), "ci": report.get("ci", {}),
                 "metrics": selected_metrics[:64], "metrics_total": len(records), "session_metrics_truncated": len(selected_metrics) > 64,
                 "top_findings": [{**{key: row.get(key) for key in ("finding_id", "rule_id", "rule_version", "domain", "severity", "evidence_level", "title", "suggested_next_step")},
                                   "evidence_ids": row["evidence_ids"][:20], "evidence_ids_truncated": len(row["evidence_ids"]) > 20}

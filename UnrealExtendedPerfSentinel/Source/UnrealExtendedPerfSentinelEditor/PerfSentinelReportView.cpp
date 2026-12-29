@@ -4,6 +4,8 @@
 
 #include "PerfSentinelSettings.h"
 
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
@@ -16,6 +18,10 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 #define LOCTEXT_NAMESPACE "PerfSentinelReportView"
 
@@ -33,6 +39,107 @@ double ReadNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, dou
 {
 	double Value = Default;
 	return Object.IsValid() && Object->TryGetNumberField(Field, Value) ? Value : Default;
+}
+
+TSharedPtr<FJsonObject> ReportObject(const TSharedPtr<FJsonObject>& Parent, const TCHAR* Field)
+{
+	const TSharedPtr<FJsonObject>* Child = nullptr;
+	return Parent.IsValid() && Parent->TryGetObjectField(Field, Child) && Child ? *Child : nullptr;
+}
+
+FString FormatReportMetric(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, const TCHAR* Unit, bool bSigned = false)
+{
+	double Value = 0.0;
+	if (!Object.IsValid() || !Object->HasTypedField<EJson::Number>(Field)
+		|| !Object->TryGetNumberField(Field, Value) || !FMath::IsFinite(Value))
+	{
+		return TEXT("unavailable");
+	}
+	return FString::Printf(TEXT("%s%.2f%s"), bSigned && Value > 0.0 ? TEXT("+") : TEXT(""), Value, Unit);
+}
+
+// These rows read the analyzer's decisions. In particular, ci.passed is always true in advisory mode.
+TArray<FString> BuildBudgetRows(const TSharedPtr<FJsonObject>& Root)
+{
+	TArray<FString> Rows;
+	const TSharedPtr<FJsonObject> Metrics = ReportObject(Root, TEXT("metrics"));
+	const TSharedPtr<FJsonObject> Context = ReportObject(Metrics, TEXT("capture_context"));
+	if (Context.IsValid())
+	{
+		Rows.Add(FString::Printf(TEXT("%s  |  %s  |  %s  |  frames: %s  |  memory: %s"),
+			*ReadString(Context, TEXT("map_name")), *ReadString(Context, TEXT("process_role")),
+			*ReadString(Context, TEXT("build_configuration")), *ReadString(Metrics, TEXT("frame_source")),
+			*ReadString(Metrics, TEXT("memory_source"))));
+	}
+	const TSharedPtr<FJsonObject> Regression = ReportObject(Root, TEXT("regression"));
+	const TSharedPtr<FJsonObject> P99 = ReportObject(ReportObject(Regression, TEXT("deltas")), TEXT("p99"));
+	const bool bInvalidReference = P99.IsValid() && ReadNumber(P99, TEXT("baseline")) <= 0.0;
+	if (P99.IsValid())
+	{
+		// Older reports incorrectly recorded a zero percent change from a zero reference.
+		const FString Percent = bInvalidReference ? FString(TEXT("unavailable"))
+			: FormatReportMetric(P99, TEXT("percent"), TEXT("%"), true);
+		Rows.Add(FString::Printf(TEXT("P99 baseline %s  |  current %s  |  change %s (%s)"),
+			*FormatReportMetric(P99, TEXT("baseline"), TEXT(" ms")), *FormatReportMetric(P99, TEXT("current"), TEXT(" ms")),
+			*FormatReportMetric(P99, TEXT("absolute_ms"), TEXT(" ms"), true), *Percent));
+	}
+	else if (Regression.IsValid())
+	{
+		Rows.Add(FString::Printf(TEXT("Baseline comparison  |  %s  %s"),
+			*ReadString(Regression, TEXT("status")), *ReadString(Regression, TEXT("reason"), TEXT(""))));
+	}
+	bool bUpdated = false;
+	if (Regression.IsValid() && Regression->TryGetBoolField(TEXT("baseline_updated"), bUpdated))
+	{
+		Rows.Add(bUpdated ? TEXT("Baseline update: saved") : TEXT("Baseline update: skipped"));
+	}
+
+	const TSharedPtr<FJsonObject> Ci = ReportObject(Root, TEXT("ci"));
+	bool bEnabled = false;
+	if (!Ci.IsValid() || !Ci->TryGetBoolField(TEXT("enabled"), bEnabled))
+	{
+		return Rows;
+	}
+	bool bPassed = false;
+	if (bInvalidReference && P99->HasTypedField<EJson::Number>(TEXT("percent")))
+	{
+		Rows.Add(TEXT("Invalid P99 reference. Reanalyze this legacy report before using its gate result."));
+	}
+	else if (Ci->TryGetBoolField(bEnabled ? TEXT("passed") : TEXT("advisory_all_passed"), bPassed))
+	{
+		Rows.Add(bEnabled ? (bPassed ? TEXT("CI gates: PASS") : TEXT("CI gates: FAIL"))
+			: (bPassed ? TEXT("Advisory checks: PASS") : TEXT("Advisory checks: review required")));
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Gates = nullptr;
+	if (Ci->TryGetArrayField(TEXT("gates"), Gates) && Gates)
+	{
+		for (const TSharedPtr<FJsonValue>& Item : *Gates)
+		{
+			if (!Item.IsValid() || Item->Type != EJson::Object)
+			{
+				continue;
+			}
+			const TSharedPtr<FJsonObject> Gate = Item->AsObject();
+			const FString Name = ReadString(Gate, TEXT("name"));
+			if (Name == TEXT("baseline_available") || Name == TEXT("frame_metrics_available")
+				|| (Name == TEXT("p99_regression_percent") && bInvalidReference && Gate->HasTypedField<EJson::Number>(TEXT("value"))))
+			{
+				continue;
+			}
+			const TCHAR* Unit = Name.EndsWith(TEXT("_percent")) ? TEXT("%")
+				: Name.EndsWith(TEXT("_ms")) ? TEXT(" ms")
+				: Name == TEXT("memory_growth_mb") ? TEXT(" MiB")
+				: Name.EndsWith(TEXT("_kib_per_second")) ? TEXT(" KiB/s") : TEXT("");
+			bool bGatePassed = false;
+			const bool bKnown = Gate.IsValid() && Gate->TryGetBoolField(TEXT("passed"), bGatePassed);
+			const FString Label = Name == TEXT("p99_regression_percent") ? FString(TEXT("P99 regression"))
+				: Name == TEXT("memory_growth_mb") ? FString(TEXT("Memory growth")) : Name.Replace(TEXT("_"), TEXT(" "));
+			Rows.Add(FString::Printf(TEXT("%s  |  %s  |  limit %s  |  %s"), *Label,
+				*FormatReportMetric(Gate, TEXT("value"), Unit), *FormatReportMetric(Gate, TEXT("limit"), Unit),
+				!bKnown ? TEXT("unknown") : bGatePassed ? TEXT("pass") : bEnabled ? TEXT("fail") : TEXT("review")));
+		}
+	}
+	return Rows;
 }
 
 FLinearColor SeverityColor(const FString& Severity)
@@ -174,10 +281,6 @@ void SPerfSentinelReportView::RefreshReport()
 	const FString Scenario = ReadString(Root, TEXT("scenario"));
 	const FString Status = ReadString(Summary, TEXT("status"), TEXT("not_available"));
 	const int32 FindingCount = static_cast<int32>(ReadNumber(Summary, TEXT("finding_count")));
-	const double P99Ms = ReadNumber(Summary, TEXT("p99_frame_ms"));
-	const double HitchesPerMinute = ReadNumber(Summary, TEXT("hitches_per_minute"));
-	double ObservedHitchRate = 0.0;
-	const bool bHitchRateAvailable = Summary.IsValid() && Summary->TryGetNumberField(TEXT("hitches_per_minute"), ObservedHitchRate);
 	const TSharedPtr<FJsonObject>* MetricsPtr = nullptr;
 	bool bFrameMetricsAvailable = false;
 	if (Root->TryGetObjectField(TEXT("metrics"), MetricsPtr) && MetricsPtr && MetricsPtr->IsValid())
@@ -185,22 +288,14 @@ void SPerfSentinelReportView::RefreshReport()
 		(*MetricsPtr)->TryGetBoolField(TEXT("frame_metrics_available"), bFrameMetricsAvailable);
 	}
 	StatusText->SetText(FText::Format(
-		LOCTEXT("Summary", "{0}  |  {1}  |  {2} findings  |  p99 {3} ms  |  {4} hitches/min\n{5}"),
+		LOCTEXT("Summary", "{0}  |  {1}  |  {2} findings  |  p99 {3}  |  {4} hitches/min\n{5}"),
 		FText::FromString(Scenario), FText::FromString(Status), FText::AsNumber(FindingCount),
-		bFrameMetricsAvailable ? FText::AsNumber(P99Ms) : LOCTEXT("UnavailableFrameMetric", "unavailable"),
-		bFrameMetricsAvailable && bHitchRateAvailable ? FText::AsNumber(HitchesPerMinute) : LOCTEXT("UnavailableHitchMetric", "unavailable"), FText::FromString(ReportPath)));
+		bFrameMetricsAvailable ? FText::FromString(FormatReportMetric(Summary, TEXT("p99_frame_ms"), TEXT(" ms"))) : LOCTEXT("UnavailableFrameMetric", "unavailable"),
+		bFrameMetricsAvailable ? FText::FromString(FormatReportMetric(Summary, TEXT("hitches_per_minute"), TEXT(""))) : LOCTEXT("UnavailableHitchMetric", "unavailable"), FText::FromString(ReportPath)));
 
-	const TSharedPtr<FJsonObject>* CiPtr = nullptr;
-	if (Root->TryGetObjectField(TEXT("ci"), CiPtr) && CiPtr && CiPtr->IsValid())
+	for (const FString& Row : BuildBudgetRows(Root))
 	{
-		bool bEnabled = false;
-		bool bPassed = true;
-		(*CiPtr)->TryGetBoolField(TEXT("enabled"), bEnabled);
-		(*CiPtr)->TryGetBoolField(TEXT("passed"), bPassed);
-		if (bEnabled)
-		{
-			AddMessage(FText::FromString(bPassed ? TEXT("CI gates: PASS") : TEXT("CI gates: FAIL")));
-		}
+		AddMessage(FText::FromString(Row));
 	}
 
 	const TSharedPtr<FJsonObject>* CoveragePtr = nullptr;
@@ -329,5 +424,42 @@ void SPerfSentinelReportView::RefreshReport()
 		];
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPerfSentinelBudgetRowsTest,
+	"PerfSentinel.Analysis.ReportBudgetRows",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPerfSentinelBudgetRowsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FString Fixture = TEXT(R"json({
+		"regression":{"baseline_updated":false,"deltas":{"p99":{"baseline":0,"current":78.8,"absolute_ms":78.8,"percent":null}}},
+		"ci":{"enabled":false,"passed":true,"advisory_all_passed":false,
+			"gates":[{"name":"p99_regression_percent","value":null,"limit":15,"passed":false}]}
+	})json");
+	TSharedPtr<FJsonObject> Root;
+	if (!TestTrue(TEXT("Read budget fixture"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Fixture), Root)))
+	{
+		return false;
+	}
+	const FString Rows = FString::Join(BuildBudgetRows(Root), TEXT("\n"));
+	TestTrue(TEXT("Absolute change is preserved"), Rows.Contains(TEXT("+78.80 ms (unavailable)")));
+	TestTrue(TEXT("Missing percentage is not zero"), Rows.Contains(TEXT("unavailable  |  limit 15.00%")));
+	TestTrue(TEXT("Skipped update remains visible"), Rows.Contains(TEXT("Baseline update: skipped")));
+	TestTrue(TEXT("Use advisory outcome when CI is off"), Rows.Contains(TEXT("Advisory checks: review required")));
+	TestFalse(TEXT("No false CI pass"), Rows.Contains(TEXT("CI gates: PASS")));
+	const TSharedPtr<FJsonObject> Ci = ReportObject(Root, TEXT("ci"));
+	if (!Ci.IsValid())
+	{
+		return false;
+	}
+	Ci->SetBoolField(TEXT("enabled"), true);
+	Ci->SetBoolField(TEXT("passed"), false);
+	TestTrue(TEXT("Honor explicit failure"), BuildBudgetRows(Root).Contains(FString(TEXT("CI gates: FAIL"))));
+	return true;
+}
+#endif
 
 #undef LOCTEXT_NAMESPACE

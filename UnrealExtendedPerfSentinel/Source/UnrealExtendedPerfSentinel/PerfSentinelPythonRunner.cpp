@@ -6,8 +6,10 @@
 #include "PerfSentinelTraceController.h"
 
 #include "Dom/JsonObject.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/PlatformFileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Json/EFJsonTypes.h"
 #include "Misc/App.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
@@ -27,6 +29,55 @@ bool LooksLikePath(const FString& Value)
 {
 	return Value.Contains(TEXT("/")) || Value.Contains(TEXT("\\")) || Value.Contains(TEXT(":"));
 }
+
+FString ReadCaptureScenario(const FString& MetadataPath)
+{
+	// Request construction can run on the editor thread. Only inspect a small metadata sidecar.
+	const int64 Size = FPlatformFileManager::Get().GetPlatformFile().FileSize(*MetadataPath);
+	if (Size <= 0 || Size > 1024 * 1024)
+	{
+		return FString();
+	}
+
+	FString Contents;
+	TSharedPtr<FJsonObject> Metadata;
+	FString Scenario;
+	if (FFileHelper::LoadFileToString(Contents, *MetadataPath) && EFJson::ParseObject(Contents, Metadata)
+		&& Metadata.IsValid() && Metadata->HasTypedField<EJson::String>(TEXT("scenario")))
+	{
+		Metadata->TryGetStringField(TEXT("scenario"), Scenario);
+	}
+	return Scenario;
+}
+
+void SetBaselineScenario(FPerfSentinelAnalysisRequest& Request, const FString& Scenario)
+{
+	// Trace filenames contain a timestamp and a GUID. Only the recorded scenario is repeatable.
+	Request.BaselineKey = FPaths::MakeValidFileName(Scenario.TrimStartAndEnd());
+	// The analyzer reduces non-ASCII characters to separators. Don't let an imported
+	// name collapse to its "default" key, or be parsed as an option instead of a value.
+	bool bHasIdentifier = false;
+	for (const TCHAR Character : Request.BaselineKey)
+	{
+		if (Character < TEXT(' ') || Character == TEXT('"'))
+		{
+			bHasIdentifier = false;
+			break;
+		}
+		bHasIdentifier |= (Character >= TEXT('0') && Character <= TEXT('9'))
+			|| (Character >= TEXT('A') && Character <= TEXT('Z')) || (Character >= TEXT('a') && Character <= TEXT('z'));
+	}
+	// Leave room for the .json extension and the unique suffix used for atomic writes.
+	if (!bHasIdentifier || Request.BaselineKey.Len() > 200 || Request.BaselineKey.StartsWith(TEXT("-")))
+	{
+		// Omitting the directory also prevents the analyzer from selecting its default key.
+		// Leave CI enabled so that a required, missing baseline still fails the gate.
+		Request.BaselineKey.Reset();
+		Request.BaselineDirectory.Reset();
+		Request.bUpdateBaseline = false;
+		UE_LOG(LogPerfSentinel, Log, TEXT("No usable capture scenario. Baseline comparison and updates are disabled for this trace."));
+	}
+}
 }
 
 bool FPerfSentinelPythonRunner::BuildRequestForSession(const FPerfSentinelTraceSession& Session, FPerfSentinelAnalysisRequest& OutRequest, FString& OutError) const
@@ -45,7 +96,7 @@ bool FPerfSentinelPythonRunner::BuildRequestForSession(const FPerfSentinelTraceS
 	{
 		OutRequest.OutputReportDirectory = Session.ReportDirectory;
 	}
-	OutRequest.BaselineKey = FPaths::MakeValidFileName(Session.ScenarioName.IsEmpty() ? FPaths::GetBaseFilename(Session.TracePath) : Session.ScenarioName);
+	SetBaselineScenario(OutRequest, Session.ScenarioName);
 	return true;
 }
 
@@ -61,7 +112,12 @@ bool FPerfSentinelPythonRunner::BuildRequestForTrace(const FString& TracePath, F
 	FPaths::NormalizeFilename(ResolvedTracePath);
 
 	const FString MetadataPath = FPaths::ChangeExtension(ResolvedTracePath, TEXT(".metadata.json"));
-	return BuildCommonRequest(ResolvedTracePath, MetadataPath, FString(), FString(), OutRequest, OutError);
+	if (!BuildCommonRequest(ResolvedTracePath, MetadataPath, FString(), FString(), OutRequest, OutError))
+	{
+		return false;
+	}
+	SetBaselineScenario(OutRequest, ReadCaptureScenario(OutRequest.InputMetadataPath));
+	return true;
 }
 
 bool FPerfSentinelPythonRunner::RunAnalysis(
@@ -91,9 +147,15 @@ bool FPerfSentinelPythonRunner::RunAnalysis(
 	}
 
 	FPerfSentinelAnalysisRequest MutableRequest = Request;
-	if (!FPaths::FileExists(MutableRequest.InputMetadataPath) && !GenerateFallbackMetadata(MutableRequest, OutError))
+	if (!FPaths::FileExists(MutableRequest.InputMetadataPath))
 	{
-		return false;
+		// A session's metadata may have disappeared since the request was prepared.
+		// A generated sidecar has neither the recorded scenario nor its workload context.
+		SetBaselineScenario(MutableRequest, FString());
+		if (!GenerateFallbackMetadata(MutableRequest, OutError))
+		{
+			return false;
+		}
 	}
 
 	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
@@ -120,6 +182,16 @@ bool FPerfSentinelPythonRunner::RunAnalysis(
 
 	FString InsightsExecutable;
 	TryFindUnrealInsightsExecutable(InsightsExecutable);
+
+	// A queued job and native extraction can outlive the original metadata.
+	if (!MutableRequest.BaselineDirectory.IsEmpty())
+	{
+		const FString RecordedKey = FPaths::MakeValidFileName(ReadCaptureScenario(MutableRequest.InputMetadataPath).TrimStartAndEnd());
+		if (RecordedKey.IsEmpty() || !RecordedKey.Equals(MutableRequest.BaselineKey, ESearchCase::CaseSensitive))
+		{
+			SetBaselineScenario(MutableRequest, FString());
+		}
+	}
 
 	const FString Arguments = BuildAnalyzerArguments(MutableRequest, InsightsExecutable);
 	UE_LOG(LogPerfSentinel, Log, TEXT("PythonRunner: Launching analyzer: %s %s"), *MutableRequest.PythonExecutablePath, *Arguments);
@@ -300,7 +372,6 @@ bool FPerfSentinelPythonRunner::BuildCommonRequest(
 	OutRequest.BaselineDirectory = (Settings->bCompareAgainstBaseline || Settings->bUpdateBaselineAfterSuccessfulAnalysis || Settings->bCiMode)
 		? Settings->GetResolvedBaselineDirectory()
 		: FString();
-	OutRequest.BaselineKey = FPaths::MakeValidFileName(FPaths::GetBaseFilename(ResolvedTracePath));
 	OutRequest.bUpdateBaseline = Settings->bUpdateBaselineAfterSuccessfulAnalysis;
 	OutRequest.bCiMode = Settings->bCiMode;
 	OutRequest.MaxP99RegressionPercent = Settings->MaxP99RegressionPercent;
@@ -345,7 +416,6 @@ bool FPerfSentinelPythonRunner::GenerateFallbackMetadata(FPerfSentinelAnalysisRe
 
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("trace_file"), InOutRequest.InputTracePath);
-	Root->SetStringField(TEXT("scenario"), FPaths::GetBaseFilename(InOutRequest.InputTracePath));
 	Root->SetStringField(TEXT("started_at"), TEXT(""));
 	Root->SetStringField(TEXT("stopped_at"), TEXT(""));
 	Root->SetNumberField(TEXT("duration_seconds"), 0.0);

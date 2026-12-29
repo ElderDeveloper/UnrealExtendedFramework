@@ -64,6 +64,14 @@ Connection sampling defaults to once per second and is independent of generic ru
 
 ## Budgets and comparison
 
+Use the same scenario name for comparable captures. The editor reads it from the completed session or the adjacent `.metadata.json` file when reopening a trace. Keep each scenario name short and unique after filename normalization. The editor skips comparison and baseline updates for missing or unusable scenario names, including names with no ASCII letters or digits, keys starting with a dash, keys over 200 characters and metadata over 1 MiB. A missing required baseline fails CI. For direct Python runs, pass the same explicit `--baseline-key` and `--baseline-dir` to both runs. Only an explicit key can supply a missing scenario.
+
+An incompatible capture cannot replace an existing baseline, even with CI off. For example, `Harbor Entry` and `Harbor_Entry` share a filename but describe different scenarios. Check `regression.baseline_updated` when requesting an update. Choose a fresh key or directory for a new capture context.
+
+The report tab distinguishes advisory checks from CI. A zero reference P99 has no relative change. The absolute change remains available and CI fails the percentage check. `agent_overview.json` includes `regression`, `budgets` and `ci`. Use `ci.advisory_all_passed` when `ci.enabled` is false.
+
+Run `python -m unittest discover -s tests` from `Scripts` for offline analyzer checks. Run `Automation RunTests PerfSentinel.Analysis` in the editor for scenario selection and budget formatting.
+
 Networking budgets default to zero (disabled). Establish representative measurements, then set outgoing/incoming KiB/s, RTT, loss, reliable-backlog, and regression limits in settings. Enabled limits with missing measurements are reported as unevaluable and must not pass CI as healthy zeros. Compare the same map, role, capture profile, hardware, player count, and scenario.
 
 The reports retain native evidence and structured tables for follow-up in Unreal Insights or SQLite. Schema v4 metric records declare unit, aggregation, time window, scope, source, and measurement status. Unknown values are `null`; measured zero requires an observation. Findings cite stable evidence IDs and declared diagnostic rules, with measured/attributed/correlated/hypothesis evidence levels. Network CSVs contain bounded exported detail; consult coverage and truncation fields before extrapolating rankings or samples. Empty captures and absent providers are visible.

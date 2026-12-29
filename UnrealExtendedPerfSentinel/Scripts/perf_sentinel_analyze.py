@@ -80,7 +80,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--insights-exe", type=Path)
     parser.add_argument("--native-evidence", type=Path)
     parser.add_argument("--baseline-dir", type=Path)
-    parser.add_argument("--baseline-key", default="default")
+    parser.add_argument("--baseline-key", help="Baseline filename key. Only an explicit key can stand in for a missing scenario.")
     parser.add_argument("--update-baseline", action="store_true")
     parser.add_argument("--ci", action="store_true")
     parser.add_argument("--max-p99-regression-percent", type=float, default=15.0)
@@ -1118,6 +1118,9 @@ def build_coverage_manifest(metadata: dict[str, Any], native: dict[str, Any]) ->
         exported_subset = bool(raw.get("count_is_exported_subset")) or provider in ("timing", "logs", "load_time")
         empty = available and raw.get("count") == 0 and not exported_subset
         status = "empty" if empty else ("available" if available else ("missing" if requested_here else "not_requested"))
+        # Older TraceServices versions explicitly mark providers they cannot expose.
+        if raw.get("status") == "not_applicable":
+            status = "not_applicable"
         reasons = sorted({channel_reasons[channel] for channel in requested & channels if channel in channel_reasons})
         if requested_here and status in ("missing", "empty") and reasons and all(channel in channel_reasons for channel in requested & channels):
             status = "unavailable_not_elevated" if reasons == ["process_not_elevated"] else "unavailable"
@@ -1438,7 +1441,7 @@ def compare_baseline(args: argparse.Namespace, metrics: dict[str, Any], log: Ana
     if not args.baseline_dir:
         return {"status": "disabled"}, None
     args.baseline_dir.mkdir(parents=True, exist_ok=True)
-    baseline_path = args.baseline_dir / f"{safe_baseline_key(args.baseline_key)}.json"
+    baseline_path = args.baseline_dir / f"{safe_baseline_key(args.baseline_key or 'default')}.json"
     comparison: dict[str, Any] = {"status": "missing", "baseline_path": str(baseline_path), "deltas": {}}
     if baseline_path.exists():
         baseline = load_json_file(baseline_path, log)
@@ -1446,7 +1449,7 @@ def compare_baseline(args: argparse.Namespace, metrics: dict[str, Any], log: Ana
         previous_context = previous_metrics.get("capture_context")
         current_context = metrics.get("capture_context")
         readiness = comparison_readiness(current_context or {})
-        previous_readiness = comparison_readiness(previous_context or {})
+        previous_readiness = comparison_readiness(previous_context if isinstance(previous_context, dict) else {})
         if not readiness["ready"] or not previous_readiness["ready"]:
             return {"status": "incompatible_context", "baseline_path": str(baseline_path), "deltas": {},
                     "reason": "Unknown required map, hardware, role or workload fields do not establish comparable captures.",
@@ -1467,7 +1470,7 @@ def compare_baseline(args: argparse.Namespace, metrics: dict[str, Any], log: Ana
                 "baseline": previous,
                 "current": current,
                 "absolute_ms": round(current - previous, 4),
-                "percent": round((current - previous) / previous * 100.0, 3) if previous > 0 else 0.0,
+                "percent": round((current - previous) / previous * 100.0, 3) if previous > 0 else None,
             }
         network_deltas: dict[str, Any] = {}
         for key, current in (metrics.get("network") or {}).items():
@@ -2138,7 +2141,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("| Collector | Status | Observations |")
         lines.append("| --- | --- | ---: |")
         for collector in report["collector_catalog"]:
-            lines.append(f"| {md_escape(collector.get('collector_id'))} | {md_escape(collector.get('status'))} | {collector.get('observed_count', 'unavailable')} |")
+            lines.append(f"| {md_escape(collector.get('collector_id'))} | {md_escape(collector.get('status'))} | {format_measurement(collector.get('observed_count'), 0)} |")
         lines.append("")
         lines.append("Metric records keep nullable values, units, aggregation, timebase, scope and evidence IDs. Zero is a measurement; unavailable, disabled, unsupported and truncated remain distinct. Indexed row lookup uses evidence.sqlite; the compact evidence_index.json describes its tables.")
         lines.append("")
@@ -2279,8 +2282,15 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append(f"- Baseline: `{regression.get('baseline_path')}`")
     if regression.get("reason"):
         lines.append(f"- Comparability: {regression.get('reason')}")
+    if "baseline_updated" in regression:
+        lines.append("- Baseline update: " + ("saved" if regression["baseline_updated"] else "skipped"))
     for key, delta in (regression.get("deltas") or {}).items():
-        lines.append(f"- {key}: {float(delta.get('current', 0)):.3f} ms ({float(delta.get('percent', 0)):+.2f}% vs baseline)")
+        percent = float_or_none(delta.get("percent"))
+        relative = f"{percent:+.2f}% vs baseline" if percent is not None else "relative delta unavailable"
+        change = float_or_none(delta.get("absolute_ms"))
+        absolute = f"{change:+.3f} ms" if change is not None else "unavailable"
+        lines.append(f"- {key}: {format_measurement(delta.get('current'))} ms ({relative}), "
+                     f"baseline {format_measurement(delta.get('baseline'))} ms, change {absolute}")
     for key, delta in (regression.get("network_deltas") or {}).items():
         percent = float_or_none(delta.get("percent"))
         lines.append(f"- {key}: {delta.get('current')} ({percent:+.2f}% vs baseline)" if percent is not None else f"- {key}: {delta.get('current')} (relative delta unavailable from zero baseline)")
@@ -2632,20 +2642,28 @@ def main() -> int:
     # about 11 MB per minute of capture, which the editor's report view parses on the game thread.
     report["metric_records"] = {"count": len(report.get("metric_records") or []), "stored_in": "evidence.sqlite table metric_records"}
 
-    if args.update_baseline and baseline_path and (not args.ci or ci_gates.get("passed", True)):
-        baseline_payload = {
-            "schema_version": SCHEMA_VERSION,
-            "updated_at": utc_now_iso(),
-            "scenario": metadata.get("scenario", args.baseline_key),
-            "trace": str(args.trace),
-            "metrics": metrics,
-        }
-        atomic_write_json(baseline_path, baseline_payload)
-        regression["baseline_updated"] = True
-        log.write(f"updated baseline {baseline_path}")
-    elif args.update_baseline and args.ci and not ci_gates.get("passed", True):
+    # Different scenarios can normalize to the same filename. An advisory run must
+    # never replace a reference that the comparison itself rejected.
+    if args.update_baseline:
         regression["baseline_updated"] = False
-        log.write("baseline update skipped because CI gates failed")
+        if args.ci and not ci_gates.get("passed"):
+            log.write("baseline update skipped because CI gates failed")
+        elif not baseline_path or regression["status"] not in {"missing", "compared"}:
+            log.write("baseline update skipped because comparison is disabled or the capture context is incompatible")
+        elif "scenario" in report["comparison_readiness"]["unknown_required_fields"]:
+            log.write("baseline update skipped because the scenario is unknown")
+        else:
+            baseline_payload = {
+                "schema_version": SCHEMA_VERSION,
+                "updated_at": utc_now_iso(),
+                "scenario": metrics["capture_context"]["scenario"],
+                "trace": str(args.trace),
+                "metrics": metrics,
+            }
+            atomic_write_json(baseline_path, baseline_payload)
+            regression["baseline_updated"] = True
+            log.write(f"updated baseline {baseline_path}")
+        bundle["overview"]["regression"]["baseline_updated"] = regression["baseline_updated"]
 
     # Re-render after database/baseline generation so every referenced artifact is guaranteed to exist.
     atomic_write_json(network_summary_path, {**network, "report_generation_id": report["report_generation_id"], "session_id": report["context"]["session_id"]})

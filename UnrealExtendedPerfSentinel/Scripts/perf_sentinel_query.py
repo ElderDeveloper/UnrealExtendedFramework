@@ -13,6 +13,8 @@ import sqlite3
 import time
 from typing import Any
 
+from perf_sentinel_contract import COMPARISON_BUILD_FIELDS, comparison_readiness
+
 SCHEMA_VERSION = 1
 MAX_PAGE = 200
 MAX_OFFSET = 1_000_000
@@ -312,25 +314,16 @@ def comparison_fingerprint(overview: dict[str, Any]) -> dict[str, Any]:
 
 def unknown_comparison_fields(fingerprint: dict[str, Any], domain: str) -> list[str]:
     capture = fingerprint.get("capture_context", {})
-    capture = capture if isinstance(capture, dict) else {}
-    required = {key: fingerprint.get(key) for key in ("build_configuration", "build_target", "engine_build_version", "platform")}
-    required.update({"capture_context." + key: capture.get(key) for key in
-                     ("map_name", "cpu_brand", "capture_profile", "process_role", "scenario")})
+    capture = dict(capture) if isinstance(capture, dict) else {}
+    # The runtime sidecar can supply the platform even when the metadata omitted it.
+    capture.update({key: fingerprint[key] for key in COMPARISON_BUILD_FIELDS if fingerprint.get(key) is not None})
     collectors = fingerprint.get("collector_status", {})
-    collectors = collectors if isinstance(collectors, dict) else {}
-    workload = capture.get("peak_connection_workload") if collectors.get("runtime.network") == "measured" else None
-    if workload is None:
-        workload = capture.get("trace_connection_workload") if collectors.get("native.network") == "measured" else None
-    required["capture_context.connection_workload"] = workload
+    readiness = comparison_readiness(capture, collectors if isinstance(collectors, dict) else {})
+    unknown = readiness["unknown_required_fields"]
     if domain in {"", "gpu"}:
-        required.update({"capture_context." + key: capture.get(key) for key in ("gpu_brand", "rhi", "render_resolution")})
-    def known(value: Any) -> bool:
-        if value is None or value == [] or value == {}:
-            return False
-        if isinstance(value, str):
-            return value.strip().casefold() not in {"", "unknown", "unavailable", "unsupported", "none", "null", "n/a"}
-        return not isinstance(value, float) or math.isfinite(value)
-    return sorted(key for key, value in required.items() if not known(value))
+        unknown.extend(readiness["domain_requirements"]["gpu"]["unknown_required_fields"])
+    return sorted(key if key in COMPARISON_BUILD_FIELDS else "capture_context." + key.removeprefix("observed_")
+                  for key in unknown)
 
 
 def window_span(record: dict[str, Any]) -> float | None:

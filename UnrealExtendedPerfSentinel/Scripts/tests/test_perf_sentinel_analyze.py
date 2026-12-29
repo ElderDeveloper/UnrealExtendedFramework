@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import importlib.util
 import sqlite3
 import subprocess
 import sys
@@ -11,10 +10,12 @@ from pathlib import Path
 
 
 ANALYZER = Path(__file__).resolve().parents[1] / "perf_sentinel_analyze.py"
-MODULE_SPEC = importlib.util.spec_from_file_location("perf_sentinel_analyze", ANALYZER)
-assert MODULE_SPEC and MODULE_SPEC.loader
-MODULE = importlib.util.module_from_spec(MODULE_SPEC)
-MODULE_SPEC.loader.exec_module(MODULE)
+sys.path.insert(0, str(ANALYZER.parent))
+try:
+    import perf_sentinel_analyze as MODULE
+    import perf_sentinel_query as QUERY
+finally:
+    sys.path.pop(0)
 
 
 def coverage_entry(count: int = 1) -> dict[str, object]:
@@ -97,7 +98,8 @@ def native_evidence(frame_scale: float = 1.0) -> dict[str, object]:
 
 
 class PerfSentinelAnalyzerTests(unittest.TestCase):
-    def run_analyzer(self, root: Path, native: dict[str, object], *extra: str, comparable: bool = False) -> subprocess.CompletedProcess[str]:
+    def run_analyzer(self, root: Path, native: dict[str, object], *extra: str, comparable: bool = False,
+                     scenario: str | int | None = "HitchFixture") -> subprocess.CompletedProcess[str]:
         trace = root / "capture.utrace"
         metadata = root / "capture.metadata.json"
         native_path = root / "native_evidence.json"
@@ -105,11 +107,12 @@ class PerfSentinelAnalyzerTests(unittest.TestCase):
         trace.write_bytes(b"synthetic trace placeholder")
         fields: dict[str, object] = {
             "project": "PerfSentinelTests",
-            "scenario": "HitchFixture",
             "channels": ["frame", "cpu", "gpu", "counters", "bookmark", "task", "file", "loadtime", "log", "contextswitch", "stacksampling", "memory", "metadata", "assetmetadata", "net"],
             "required_launch_arguments": ["-trace=default,memory,net"],
             "budgets": {"frame_budget_ms": 33.33, "hitch_threshold_ms": 50.0, "severe_frame_budget_ms": 66.66},
         }
+        if scenario is not None:
+            fields["scenario"] = scenario
         if comparable:
             # Everything comparison_readiness requires, so a baseline comparison can actually happen.
             context = root / "runtime_context.json"
@@ -198,6 +201,174 @@ class PerfSentinelAnalyzerTests(unittest.TestCase):
             self.assertIn("p99_regression_percent", failed)
             self.assertIn("hitches_per_minute", failed)
             self.assertIn("memory_growth_mb", failed)
+            self.assertEqual(report["regression"]["deltas"]["p99"]["percent"], 300.0)
+            overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+            self.assertEqual(overview["ci"], report["ci"])
+            self.assertEqual(overview["budgets"], report["budgets"])
+            self.assertEqual(overview["regression"]["baseline_key"], "ci")
+            self.assertEqual(overview["regression"]["deltas"], report["regression"]["deltas"])
+            self.assertEqual(overview["regression"]["network_deltas"], report["regression"]["network_deltas"])
+            self.assertNotIn("baseline_path", overview["regression"])
+
+    def test_zero_baseline_preserves_absolute_delta_and_fails_only_relative_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = ("--baseline-dir", str(root / "baselines"), "--baseline-key", "Zero reference")
+            seed = self.run_analyzer(root, native_evidence(0.0), *args, "--update-baseline", comparable=True)
+            self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
+            (root / "report").rename(root / "reference")
+            result = self.run_analyzer(root, native_evidence(), *args, "--ci", "--max-hitches-per-minute", "1000", comparable=True)
+            self.assertEqual(result.returncode, 10, result.stdout + result.stderr)
+            report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["regression"]["deltas"]["p99"],
+                             {"baseline": 0.0, "current": 78.8, "absolute_ms": 78.8, "percent": None})
+            failed = [gate for gate in report["ci"]["gates"] if not gate["passed"]]
+            self.assertEqual([gate["name"] for gate in failed], ["p99_regression_percent"])
+            self.assertEqual(failed[0]["status"], "unavailable")
+            self.assertIsNone(failed[0]["value"])
+            overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+            self.assertEqual(overview["regression"]["baseline_key"], "Zero_reference")
+            self.assertEqual(overview["regression"]["deltas"], report["regression"]["deltas"])
+            self.assertEqual(overview["ci"], report["ci"])
+            markdown = (root / "report" / "findings.md").read_text(encoding="utf-8")
+            self.assertIn("p99: 78.800 ms (relative delta unavailable), baseline 0.000 ms, change +78.800 ms", markdown)
+            self.assertIn("FAIL p99_regression_percent: unavailable", markdown)
+            self.assertIn("fps unavailable", (root / "reference" / "llm_brief.md").read_text(encoding="utf-8"))
+            indexed = QUERY.compare(root, root / "report", {"baseline_session_id": "reference", "domain": "frame", "metric_id": "frame.duration.p99"})
+            self.assertEqual(indexed["rows"][0]["delta"], 78.8)
+            self.assertIsNone(indexed["rows"][0]["delta_percent"])
+
+    def test_incompatible_baseline_overview_explains_failure_without_paths_or_context_copies(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = ("--baseline-dir", str(root / "baselines"), "--baseline-key", "hardware")
+            seed = self.run_analyzer(root, native_evidence(), *args, "--update-baseline", comparable=True)
+            self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
+            path = root / "baselines" / "hardware.json"
+            baseline = json.loads(path.read_text(encoding="utf-8"))
+            baseline["metrics"]["capture_context"]["cpu_brand"] = "OtherCPU"
+            path.write_text(json.dumps(baseline), encoding="utf-8")
+            result = self.run_analyzer(root, native_evidence(), *args, "--ci", comparable=True)
+            self.assertEqual(result.returncode, 10, result.stdout + result.stderr)
+            report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
+            overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+            self.assertEqual(overview["ci"], report["ci"])
+            self.assertEqual(overview["regression"], {"status": "incompatible_context", "baseline_key": "hardware",
+                                                      "reason": report["regression"]["reason"], "deltas": {}})
+
+    def test_incompatible_update_preserves_baseline_when_scenario_names_collide(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = ("--baseline-dir", str(root / "baselines"), "--update-baseline", "--baseline-key")
+            path = root / "baselines" / "Harbor_Entry.json"
+            for name, scale, updated in (("Harbor Entry", 0.5, True), ("Harbor_Entry", 1.0, False), ("Harbor Entry", 1.0, True)):
+                before = path.read_bytes() if path.exists() else None
+                result = self.run_analyzer(root, native_evidence(scale), *args, name, comparable=True, scenario=name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["regression"]["baseline_updated"], updated)
+                overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+                self.assertEqual(overview["regression"]["baseline_updated"], updated)
+                self.assertEqual(path.read_bytes() != before, updated)
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["scenario"], "Harbor Entry")
+                if not updated:
+                    self.assertEqual(report["regression"]["status"], "incompatible_context")
+                    self.assertIn("Baseline update: skipped", (root / "report" / "findings.md").read_text(encoding="utf-8"))
+
+    def test_unknown_scenario_does_not_identify_an_indexed_session_or_seed_a_baseline(self) -> None:
+        for scenario in (None, 123, "  "):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                args = ("--baseline-dir", str(root / "baselines"), "--update-baseline")
+                for run in range(2):
+                    result = self.run_analyzer(root, native_evidence(), *args, comparable=True, scenario=scenario)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+                    self.assertIn("scenario", overview["comparison_readiness"]["unknown_required_fields"])
+                    self.assertFalse(overview["regression"]["baseline_updated"])
+                    if run == 0:
+                        (root / "report").rename(root / "reference")
+                self.assertFalse((root / "baselines" / "default.json").exists())
+                indexed = QUERY.compare(root, root / "report", {"baseline_session_id": "reference", "domain": "frame"})
+                self.assertEqual(indexed["status"], "not_comparable", indexed)
+                if scenario is None:
+                    result = self.run_analyzer(root, native_evidence(), *args, "--baseline-key", "Explicit", comparable=True, scenario=None)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertTrue((root / "baselines" / "Explicit.json").exists())
+
+    def test_standalone_frame_comparisons_agree_without_network_observations(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = ("--baseline-dir", str(root / "baselines"), "--baseline-key", "offline")
+            for scale, flags in ((0.5, ("--update-baseline",)), (1.0, ())):
+                native = native_evidence(scale)
+                native.pop("network_connections")
+                native["coverage"]["network"] = coverage_entry(0)
+                result = self.run_analyzer(root, native, *args, *flags, comparable=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                if flags:
+                    (root / "report").rename(root / "reference")
+            report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["regression"]["status"], "compared")
+            indexed = QUERY.compare(root, root / "report", {"baseline_session_id": "reference", "domain": "frame", "metric_id": "frame.duration.p99"})
+            self.assertEqual(indexed["status"], "compared", indexed)
+            self.assertEqual(indexed["rows"][0]["status"], "comparable")
+            self.assertAlmostEqual(indexed["rows"][0]["delta_percent"], report["regression"]["deltas"]["p99"]["percent"])
+            self.assertNotIn("observed_connection_workload", report["comparison_readiness"]["required_fields"])
+            overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+            self.assertEqual(overview["ci"], report["ci"])
+            self.assertFalse(overview["ci"]["enabled"])
+            self.assertTrue(overview["ci"]["passed"])
+            self.assertFalse(overview["ci"]["advisory_all_passed"])
+
+    def test_role_and_domain_requirements_preserve_measured_zero_and_unknowns(self) -> None:
+        build = {"platform": "Windows", "build_configuration": "Development", "build_target": "Game", "engine_build_version": "fixture-1"}
+        capture = {**build, "map_name": "Map", "cpu_brand": "FixtureCPU", "capture_profile": 0, "scenario": "Entry", "process_role": "Editor"}
+        fingerprint = {**build, "capture_context": capture, "collector_status": {}}
+        self.assertTrue(MODULE.comparison_readiness(capture)["ready"])
+        self.assertEqual(QUERY.unknown_comparison_fields(fingerprint, "cpu"), [])
+        self.assertIn("capture_context.gpu_brand", QUERY.unknown_comparison_fields(fingerprint, "gpu"))
+        capture["process_role"] = "client"
+        self.assertFalse(MODULE.comparison_readiness(capture)["ready"])
+        self.assertEqual(QUERY.unknown_comparison_fields(fingerprint, "frame"), ["capture_context.connection_workload"])
+        capture["peak_connection_workload"] = 0
+        self.assertTrue(MODULE.comparison_readiness(capture)["ready"])
+        self.assertEqual(QUERY.unknown_comparison_fields(fingerprint, "frame"), ["capture_context.connection_workload"])
+        fingerprint["collector_status"]["runtime.network"] = "measured"
+        self.assertEqual(QUERY.unknown_comparison_fields(fingerprint, "frame"), [])
+        capture["cpu_brand"] = "unavailable"
+        self.assertFalse(MODULE.comparison_readiness(capture)["ready"])
+        self.assertEqual(QUERY.unknown_comparison_fields(fingerprint, "frame"), ["capture_context.cpu_brand"])
+
+    def test_ue56_unsupported_providers_survive_analysis_catalog_and_query(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            native = native_evidence()
+            for key in ("object_snapshots", "object_classes", "stack_frames", "stack_sample_events"):
+                native.pop(key)
+            for key in ("objects", "stack_samples"):
+                native["coverage"][key] = {"available": False, "status": "not_applicable"}
+            result = self.run_analyzer(root, native)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads((root / "report" / "findings.json").read_text(encoding="utf-8"))
+            coverage = report["coverage"]
+            self.assertTrue(coverage["complete_for_requested_profile"])
+            self.assertFalse(coverage["missing_requested_providers"])
+            indexed = QUERY.overview_or_coverage(root / "report", True)
+            markdown = (root / "report" / "findings.md").read_text(encoding="utf-8")
+            for key in ("objects", "stack_samples"):
+                self.assertEqual(coverage["providers"][key]["status"], "not_applicable")
+                self.assertIn(f"| native.{key} | unsupported | unavailable |", markdown)
+                for catalog in (report["collector_catalog"], indexed["collectors"]):
+                    collector = next(item for item in catalog if item["collector_id"] == "native." + key)
+                    self.assertEqual(collector["status"], "unsupported")
+                    self.assertIsNone(collector["observed_count"])
+            metadata = {"channels": ["stacksampling", "contextswitch"],
+                        "unavailable_channel_reasons": {"stacksampling": "process_not_elevated", "contextswitch": "process_not_elevated"}}
+            native["coverage"]["context_switches"] = coverage_entry(0)
+            providers = MODULE.build_coverage_manifest(metadata, native)["providers"]
+            self.assertEqual(providers["stack_samples"]["status"], "not_applicable")
+            self.assertEqual(providers["context_switches"]["status"], "unavailable_not_elevated")
 
     def test_network_costs_preserve_direction_unknown_status_and_runtime_latency(self) -> None:
         native = native_evidence()

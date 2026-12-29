@@ -642,8 +642,8 @@ def _observations(frame_dist, bound_share, hitches, cause_counts, memory, loadin
     """Ranked plain statements. Each says what was measured and, when it is an inference, the evidence."""
     notes: list[tuple[int, str, str]] = []
     if frame_dist:
-        fps = 1000.0 / frame_dist["mean"] if frame_dist["mean"] else None
-        notes.append((0, "info", f"Frame time mean {frame_dist['mean']:.1f} ms ({fps:.0f} fps), p95 {frame_dist['p95']:.1f}, p99 {frame_dist['p99']:.1f}, "
+        fps = f"{1000.0 / frame_dist['mean']:.0f} fps" if frame_dist["mean"] > 0 else "fps unavailable"
+        notes.append((0, "info", f"Frame time mean {frame_dist['mean']:.1f} ms ({fps}), p95 {frame_dist['p95']:.1f}, p99 {frame_dist['p99']:.1f}, "
                                  f"max {frame_dist['max']:.1f} ms over {frame_dist['count']:,} frames"
                                  + (f" ({analysed_seconds:.1f} s analysed)." if analysed_seconds else ".")))
     if bound_share:
