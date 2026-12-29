@@ -1,12 +1,11 @@
 # Unreal Extended Debug
 
-Debug tools that work in **packaged development builds**, where QA actually tests, not only in
-the editor:
+Debug tools for **packaged Development builds** and the editor.
 
-- cheats you can run from the console or a menu, including on the server for the player who asked;
-- an in-game debug menu;
-- on-screen watches;
-- live views of `Extended.Status`, message bus traffic and analytics events.
+- Run approved scenarios from F10 or CI and review per-attempt evidence.
+- Record, trim and replay project-defined game actions for one local player.
+- Inspect selected actors, save summaries, network decisions and visual comparisons.
+- Run local or server cheats and view watches, service status, messages and analytics.
 
 Shipping builds compile all of it out (`EXTENDED_DEBUG_ENABLED` is 0). The module and its
 Blueprint nodes still exist there, but they do nothing, so Blueprints that call them keep loading.
@@ -65,18 +64,20 @@ BeginPlay. The cheat goes away when the object that owns the event is destroyed.
 
 ## Debug menu
 
-Open it with F10, both thumbsticks or `Extended.Debug.Menu`. It has these tabs:
+Open it with F10, both thumbsticks or `Extended.Debug.Menu`. Use **Player** to cycle local players.
 
 - **Cheats**
 - **Status**: every Extended service, refreshed live.
 - **Messages**: the latest message bus traffic.
 - **Analytics**: the session, consent and the latest events.
 - **Watches**
+- **Scenarios** for running a scenario, editing a draft and recording inputs.
+- **Inspect** for [read-only diagnostics and visual checks](Docs/Inspection.md).
 
-While the menu is open, the mouse cursor is shown and input goes to both the game and the menu.
-Closing it (Escape, the gamepad's B button, or Close) restores what it changed.
-In PIE the shortcut is handled by the focused game viewport or its menu. Both thumbstick
-presses must come from the same Slate user.
+The single-player menu shows a cursor and routes input to the game and UI. In split screen
+the selected Slate user gets focus and the other players keep their viewport input mode.
+Close with Escape, the gamepad's B button, or Close. Both thumbstick presses must come from
+the same Slate user. PIE routes shortcuts to the focused game viewport or menu.
 
 ## Watches
 
@@ -87,6 +88,20 @@ EDBG_WATCH(this, TEXT("Speed"), TEXT("%.0f cm/s"), GetVelocity().Size());   // n
 In Blueprint, use **Set Debug Watch** (key, value) and **Clear Debug Watch**. Watches are drawn
 at the top right. Call them every frame for live values; a watch nobody updates disappears after
 `WatchTimeoutSeconds`. `Extended.Debug.Watches 0/1` hides or shows the overlay.
+
+## Run the depot example
+
+Use an isolated Development game with a cooked standalone map named `L_DepotTest`.
+The host project supplies the map. Launch with `L_DepotTest -EDbgDepotExample`, then
+open **F10 → Scenarios → Run**. The [example](Source/ExtendedDebug/Private/EDbgDepotExample.cpp)
+uses in-memory test state. It leaves player saves and game actors untouched.
+Add `-EDbgDoorFault` to reproduce a consumed key and closed door on attempt two.
+Reopen Scenarios to see the outcome and timeline. Each run publishes
+`Saved/ExtendedDebug/Runs/<RunId>/result.json`.
+
+The [playtest guide](Docs/Playtests.md) covers game bindings, the editor, action recording,
+command-line execution and the CI verifier. The [Turkish development plan](Docs/DevelopmentPlan.md)
+tracks engine and host-project acceptance checks.
 
 ## Validate a scenario
 
@@ -114,16 +129,21 @@ Version 1 accepts up to 16,384 TCHARs, 1–10 repeats and 1–32 steps. Each ste
 action, a timeout of 1–30,000 ms and 1–8 typed expectations. The optional seed is an int32.
 Use short identifiers starting with a letter and containing ASCII letters, digits or underscores
 (64 characters maximum). Dotted segments are allowed for observations. Built-in cheats are reserved.
+Set `wait` to `true` to poll checks after acknowledgement. Use `arrival_map` only
+for a destination in `Policy.ArrivalMaps`.
 Validation returns the first error and performs no file access, gameplay actions or replay.
 It returns false when Debug is disabled. Shipping excludes this API.
 
 ## Tests
 
 Run `Automation RunTests UnrealExtendedDebug` in an editor with `bEnabled=true`. The offline
-tests cover cheats, watch expiry without a viewport, shortcut focus, scenario validation and the disabled profile.
+tests cover cheats, watch expiry, shortcut focus, scenario validation, runner outcomes,
+action recording, inspection and the disabled profile.
 The enabled tests fail if their subsystem is missing. In a deliberately disabled profile run
 only `Automation RunTests UnrealExtendedDebug.Disabled`. This test temporarily disables the
 tools for its own game instance and restores the previous setting.
+From the repository root, run `python3 -B -m unittest discover -s UnrealExtendedDebug/Scripts -v`
+for the standalone CI verifier tests.
 
 ## Conventions
 

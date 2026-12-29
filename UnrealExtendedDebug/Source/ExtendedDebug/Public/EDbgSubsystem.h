@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "EDbgTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "EDbgSubsystem.generated.h"
@@ -10,6 +11,8 @@
 class AGameModeBase;
 class APlayerController;
 class FEDbgInputProcessor;
+class FEDbgPlaytest;
+class FEDbgInspect;
 class SEDbgMenu;
 class SWidget;
 class UCanvas;
@@ -98,6 +101,15 @@ public:
 	void CloseMenu();
 	void ToggleMenu();
 	bool IsMenuOpen() const { return MenuRoot.IsValid(); }
+	int32 GetSelectedPlayerIndex() const { return SelectedPlayerIndex; }
+	bool SelectLocalPlayer(int32 Index);
+	APlayerController* GetSelectedPlayer() const;
+	int32 GetSlateUserIndex(int32 LocalIndex) const;
+
+#if EXTENDED_DEBUG_ENABLED
+	TSharedPtr<FEDbgPlaytest> GetPlaytest() const { return Playtest; }
+	TSharedPtr<FEDbgInspect> GetInspector() const { return Inspector; }
+#endif
 
 private:
 	friend class FEDbgInputProcessor;
@@ -118,6 +130,8 @@ private:
 	void HandlePostLogin(AGameModeBase* GameMode, APlayerController* NewPlayer);
 	void PruneExpiredWatches(double Now) const;
 	void DrawWatches(UCanvas* Canvas, APlayerController* PlayerController);
+	void FocusMenu(const TSharedPtr<SWidget>& Focus);
+	void RestoreMenuFocus();
 
 	TArray<FCheatEntry> Cheats;
 	mutable TMap<FString, FEDbgWatch> Watches;
@@ -125,6 +139,17 @@ private:
 	TSharedPtr<SWidget> MenuRoot;
 	TSharedPtr<SEDbgMenu> Menu;
 	TSharedPtr<FEDbgInputProcessor> InputProcessor;
+	TWeakObjectPtr<APlayerController> MenuController;
+	TWeakPtr<SWidget> PreviousUserFocus;
+	int32 MenuUserIndex = INDEX_NONE;
+	int32 SelectedPlayerIndex = 0;
+#if EXTENDED_DEBUG_ENABLED
+	bool TickDevelopment(float DeltaSeconds);
+	TSharedPtr<FEDbgPlaytest> Playtest;
+	TSharedPtr<FEDbgInspect> Inspector;
+	FTSTicker::FDelegateHandle DevelopmentTicker;
+	bool bInstallDepotExample = false;
+#endif
 	FDelegateHandle PostLoginHandle;
 	FDelegateHandle DrawHandle;
 	bool bWatchesVisible = true;

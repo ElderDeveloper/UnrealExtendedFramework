@@ -67,7 +67,7 @@ private:
 	friend class FEDbgInputTest;
 
 	static bool OwnsFocus(TSharedPtr<SWidget> Focus, const SWidget* Viewport, const SWidget* MenuRoot);
-	bool CanHandleInput(FSlateApplication& SlateApp) const;
+	bool CanHandleInput(FSlateApplication& SlateApp, uint32 UserIndex, int32* OutLocalIndex = nullptr) const;
 	bool PressStick(bool bLeft, uint32 UserIndex);
 	void ResetChord();
 

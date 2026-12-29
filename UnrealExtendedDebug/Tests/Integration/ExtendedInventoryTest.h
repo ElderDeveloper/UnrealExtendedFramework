@@ -1,0 +1,195 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#pragma once
+
+// Example for a consuming project with both Framework and Debug enabled.
+// Install explicitly in an offline test GameInstance. No plugin imports this header.
+#if EXTENDED_DEBUG_ENABLED
+
+#include "Containers/Ticker.h"
+#include "EDbgPlaytest.h"
+#include "EDbgSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "HAL/PlatformTime.h"
+#include "Kismet/GameplayStatics.h"
+#include "Systems/Loading/Data/EFLoadingScreenSettings.h"
+#include "Systems/Loading/EFLoadingScreenSubsystem.h"
+
+namespace ExtendedInventoryTest
+{
+	using FBookmark = TFunction<void(const FString&)>;
+
+	struct FAttempt
+	{
+		TWeakObjectPtr<UEFLoadingScreenSubsystem> Screen;
+		FTSTicker::FDelegateHandle Ticker;
+		FString Prefix;
+		FBookmark Mark;
+		FName Harbor;
+		int64 Id = 0;
+		int32 Hold = 0;
+		double StartingTime = 0;
+		double ArrivedTime = 0;
+		bool bTravel = false;
+		bool bDispatched = false;
+		bool bHeldSample = false;
+		bool bNamed = false;
+		bool bTimedOut = false;
+		bool bObserved = false;
+
+		void Emit(const TCHAR* Name) const
+		{
+			if (Mark) Mark(Prefix + Name);
+		}
+
+		bool Begin(int32 Instance, const FEDbgActionContext& Context, bool bTravelToHarbor, bool bCheckMenu, UEDbgSubsystem* Debug)
+		{
+			auto* Loading = Screen.Get();
+			if (!Loading || !Debug || !Loading->GetGameInstance()->GetGameViewportClient()
+				|| Loading->HasLoadingScreenHolds() || Loading->IsLoadingScreenVisible() || Loading->GetActiveLoadingTransition().TransitionId) return false;
+			bTravel = bTravelToHarbor;
+			bDispatched = bHeldSample = bNamed = bTimedOut = bObserved = false;
+			ArrivedTime = 0;
+			StartingTime = FPlatformTime::Seconds();
+			Hold = Loading->RequestLoadingScreenHold(TEXT("InventorySync"));
+			Id = Loading->GetActiveLoadingTransition().TransitionId;
+			if (Hold <= 0 || Id <= 0 || !Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible()) return false;
+			Prefix = FString::Printf(TEXT("I%d_A%d_T%lld_"), Instance, Context.Attempt, Id);
+			Emit(TEXT("InventorySyncStart"));
+			if (bCheckMenu)
+			{
+				Debug->OpenMenu();
+				const bool bUnaffected = Debug->IsMenuOpen() && Loading->HasLoadingScreenHolds() && Loading->IsLoadingScreenVisible();
+				Debug->CloseMenu();
+				if (!bUnaffected || !Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible()) return false;
+			}
+			return true;
+		}
+
+		bool Poll(const FEDbgAcknowledge& Ack)
+		{
+			auto* Loading = Screen.Get();
+			FEFLoadingTransition Info;
+			if (!Loading || !Loading->FindLoadingTransition(Id, Info))
+			{
+				Ack(false);
+				return false;
+			}
+			const double Now = FPlatformTime::Seconds();
+			if (Info.Phase == EEFLoadingPhase::Finished)
+			{
+				const double Start = bTravel ? ArrivedTime : StartingTime;
+				bNamed = Info.Blockers.ContainsByPredicate([](const FString& Name) { return Name.Contains(TEXT("InventorySync")); });
+				bTimedOut = Info.Result.IsTimedOut();
+				bObserved = true;
+				if (bTimedOut) Emit(TEXT("FrameworkTimeout"));
+				Emit(TEXT("InventorySyncEnd"));
+				Emit(bTravel ? TEXT("HarborScreenHidden") : TEXT("InventoryScreenHidden"));
+				const double Elapsed = Info.FinishedAtSeconds - Start;
+				Ack(Start > 0 && bHeldSample && Elapsed >= 0.999 && Elapsed < 2.0);
+				return false;
+			}
+			if (bTravel && !bDispatched && Now - StartingTime >= 0.4)
+			{
+				bDispatched = true;
+				Emit(TEXT("HarborTravelStart"));
+				UGameplayStatics::OpenLevel(Loading->GetGameInstance(), Harbor);
+			}
+			const double Start = bTravel ? ArrivedTime : StartingTime;
+			if (Start > 0 && Now - Start < 1.0)
+			{
+				if (!Loading->HasLoadingScreenHolds() || !Loading->IsLoadingScreenVisible())
+				{
+					Ack(false);
+					return false;
+				}
+				bHeldSample = true;
+			}
+			return true;
+		}
+
+		void Detach()
+		{
+			if (Ticker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(Ticker);
+			Ticker.Reset();
+		}
+
+		bool Cleanup()
+		{
+			Detach();
+			auto* Loading = Screen.Get();
+			if (!Loading) return false;
+			if (Id && Loading->GetActiveLoadingTransition().TransitionId == Id) Loading->CancelLoadingTransition(Id);
+			if (Hold) Loading->ReleaseLoadingScreenHold(Hold);
+			Id = 0;
+			Hold = 0;
+			return true;
+		}
+	};
+
+	/** HarborPackage must point to the project's approved cooked L_Harbor map. */
+	inline bool Install(UGameInstance* Game, FName HarborPackage, int32 Instance, FBookmark Mark = {})
+	{
+		if (!Game || !Game->GetWorld() || Game->GetWorld()->GetNetMode() != NM_Standalone || Instance < 1
+			|| !HarborPackage.ToString().EndsWith(TEXT("/L_Harbor"))) return false;
+		auto* Debug = Game->GetSubsystem<UEDbgSubsystem>();
+		auto* Loading = Game->GetSubsystem<UEFLoadingScreenSubsystem>();
+		if (!Debug || !Loading || !Debug->GetPlaytest() || Debug->GetPlaytest()->IsConfigured()) return false;
+
+		const auto Attempt = MakeShared<FAttempt>();
+		Attempt->Screen = Loading;
+		Attempt->Harbor = HarborPackage;
+		Attempt->Mark = MoveTemp(Mark);
+		FEDbgTestBindings Bindings;
+		Bindings.Map = TEXT("L_Menu");
+		Bindings.Profile = TEXT("InventoryTemporary");
+		Bindings.ArrivalMaps.Add(TEXT("L_Harbor"));
+		Bindings.Prepare = [Attempt](const FEDbgActionContext&)
+		{
+			const auto* Settings = GetDefault<UEFLoadingScreenSettings>();
+			const auto* Screen = Attempt->Screen.Get();
+			return Screen && !Screen->HasLoadingScreenHolds() && !Screen->IsLoadingScreenVisible()
+				&& Settings->WorldReadinessMaxWaitTime == 1.f && Settings->WorldReadinessPollInterval == .1f
+				&& Settings->HideDelayAfterWorldReady == 0.f;
+		};
+		Bindings.Cleanup = [Attempt](const FEDbgActionContext&) { return Attempt->Cleanup(); };
+		Bindings.OnArrival = [Attempt](UWorld*, const FEDbgActionContext&)
+		{
+			Attempt->ArrivedTime = FPlatformTime::Seconds();
+			Attempt->Emit(TEXT("HarborMapLoaded"));
+		};
+		auto Add = [&](const TCHAR* Name, bool bTravel, bool bMenu)
+		{
+			Bindings.Actions.Add(Name, [Attempt, Instance, bTravel, bMenu, Weak = TWeakObjectPtr<UEDbgSubsystem>(Debug)]
+				(const FEDbgActionContext& Context, FEDbgAcknowledge Ack) -> FEDbgDetach
+			{
+				if (!Attempt->Begin(Instance, Context, bTravel, bMenu, Weak.Get()))
+				{
+					Ack(false);
+					return {};
+				}
+				Attempt->Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+					[Attempt, Ack](float) { return Attempt->Poll(Ack); }));
+				return [Attempt]() { Attempt->Detach(); };
+			});
+		};
+		Add(TEXT("HoldInventory"), false, false);
+		Add(TEXT("TravelWithInventory"), true, false);
+		Add(TEXT("CheckMenuIsolation"), false, true);
+		auto Probe = [&](const TCHAR* Name, TFunction<bool(const FAttempt&)> Read)
+		{
+			Bindings.Probes.Add(Name, FEDbgProbe{EEDbgObservationType::Boolean, [Attempt, Read](int32) -> TOptional<FEDbgValue>
+			{
+				if (!Attempt->Screen.IsValid() || !Attempt->bObserved) return {};
+				return FEDbgValue::Boolean(Read(*Attempt));
+			}});
+		};
+		Probe(TEXT("Loading.Visible"), [](const FAttempt& A) { return A.Screen->IsLoadingScreenVisible(); });
+		Probe(TEXT("Loading.Held"), [](const FAttempt& A) { return A.Screen->HasLoadingScreenHolds(); });
+		Probe(TEXT("Loading.TimedOut"), [](const FAttempt& A) { return A.bTimedOut; });
+		Probe(TEXT("Loading.NamedBlocker"), [](const FAttempt& A) { return A.bNamed; });
+		return Debug->GetPlaytest()->Configure(Game, MoveTemp(Bindings));
+	}
+}
+#endif

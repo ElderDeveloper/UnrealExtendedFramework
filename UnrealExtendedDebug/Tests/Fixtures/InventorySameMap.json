@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "InventorySameMap",
+  "map": "L_Menu",
+  "profile": "InventoryTemporary",
+  "repeats": 1,
+  "steps": [
+    {
+      "action": "HoldInventory",
+      "timeout_ms": 2000,
+      "expect": {
+        "Loading.Visible": false,
+        "Loading.Held": false,
+        "Loading.TimedOut": true,
+        "Loading.NamedBlocker": true
+      }
+    }
+  ]
+}

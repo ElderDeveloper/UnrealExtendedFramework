@@ -12,9 +12,7 @@
 
 namespace EDbgScenario
 {
-namespace
-{
-	bool IsIdentifier(const FString& Id, bool bAllowDots = false)
+	bool IsIdentifier(const FString& Id, bool bAllowDots)
 	{
 		if (Id.IsEmpty() || Id.Len() > 64)
 		{
@@ -38,6 +36,21 @@ namespace
 		return !bStart;
 	}
 
+	bool IsReservedAction(const FString& Action)
+	{
+		for (const TCHAR* Name : { TEXT("TimeDilation"), TEXT("ShowStatus"), TEXT("UnlockAchievement"),
+			TEXT("AnalyticsConsent"), TEXT("ToggleWatches") })
+		{
+			if (Action.Equals(Name, ESearchCase::IgnoreCase))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+namespace
+{
 	// Compare the stored spelling explicitly for both JSON keys and project identifiers.
 	template <typename T>
 	const T* FindExact(const TMap<FString, T>& Fields, const FString& Key)
@@ -74,37 +87,41 @@ namespace
 		return FMath::IsFinite(Number) && Number >= Min && Number <= Max && Number == static_cast<int32>(Number);
 	}
 
-	bool IsProjectAction(const FString& Action, const FEDbgScenarioPolicy& Policy)
+	bool Allows(const TSet<FString>& Ids, const FString& Id)
 	{
-		// Built-in cheats are reserved even if accidentally included by the game.
-		for (const TCHAR* Name : { TEXT("TimeDilation"), TEXT("ShowStatus"), TEXT("UnlockAchievement"),
-			TEXT("AnalyticsConsent"), TEXT("ToggleWatches") })
-		{
-			if (Action.Equals(Name, ESearchCase::IgnoreCase))
-			{
-				return false;
-			}
-		}
-		const FString* Allowed = Policy.Actions.Find(Action);
-		return Allowed && Allowed->Equals(Action, ESearchCase::CaseSensitive);
+		const FString* Allowed = Ids.Find(Id);
+		return Allowed && Allowed->Equals(Id, ESearchCase::CaseSensitive);
 	}
 
-	const TCHAR* CheckStep(const TSharedPtr<FJsonValue>& Value, const FEDbgScenarioPolicy& Policy, int32& MemberCount)
+	const TCHAR* CheckStep(const TSharedPtr<FJsonValue>& Value, const FEDbgScenarioPolicy& Policy, int32& MemberCount, FEDbgScenarioStep& Out)
 	{
 		const auto Step = Value.IsValid() && Value->Type == EJson::Object ? Value->AsObject() : nullptr;
-		if (!Step.IsValid() || Step->Values.Num() != 3)
+		if (!Step.IsValid())
 		{
-			return TEXT("Expected exactly action, timeout_ms and expect.");
+			return TEXT("Expected a step object.");
 		}
-		FString Action;
-		if (!ReadId(*Step, TEXT("action"), Action) || !IsProjectAction(Action, Policy))
+		const auto Wait = Field(*Step, TEXT("wait"));
+		const auto Arrival = Field(*Step, TEXT("arrival_map"));
+		if (Step->Values.Num() != 3 + int32(Wait.IsValid()) + int32(Arrival.IsValid())
+			|| (Wait.IsValid() && Wait->Type != EJson::Boolean))
+		{
+			return TEXT("Expected action, timeout_ms, expect and optional wait (boolean) or arrival_map.");
+		}
+		Out.bWait = Wait.IsValid() && Wait->AsBool();
+		if (Arrival.IsValid() && (!ReadId(*Step, TEXT("arrival_map"), Out.ArrivalMap) || !Allows(Policy.ArrivalMaps, Out.ArrivalMap)))
+		{
+			return TEXT("Unapproved arrival map.");
+		}
+		if (!ReadId(*Step, TEXT("action"), Out.Action) || IsReservedAction(Out.Action) || !Allows(Policy.Actions, Out.Action))
 		{
 			return TEXT("Action must be an allowed project identifier.");
 		}
-		if (!IsInteger(Field(*Step, TEXT("timeout_ms")), 1, 30000))
+		const auto Timeout = Field(*Step, TEXT("timeout_ms"));
+		if (!IsInteger(Timeout, 1, 30000))
 		{
 			return TEXT("timeout_ms must be an integer from 1 to 30000.");
 		}
+		Out.TimeoutMs = int32(Timeout->AsNumber());
 		const auto Expected = Field(*Step, TEXT("expect"));
 		const auto Expect = Expected.IsValid() && Expected->Type == EJson::Object ? Expected->AsObject() : nullptr;
 		if (!Expect.IsValid() || Expect->Values.IsEmpty() || Expect->Values.Num() > 8)
@@ -124,6 +141,8 @@ namespace
 			{
 				return TEXT("Observation value does not match the registered type.");
 			}
+			Out.Expect.Add(Pair.Key, *Type == EEDbgObservationType::Boolean
+				? FEDbgValue::Boolean(Pair.Value->AsBool()) : FEDbgValue::Integer(int32(Pair.Value->AsNumber())));
 		}
 		return nullptr;
 	}
@@ -131,6 +150,13 @@ namespace
 
 bool Validate(const FString& Json, const FEDbgScenarioPolicy& Policy, FString& OutError)
 {
+	FEDbgScenario Ignored;
+	return Parse(Json, Policy, Ignored, OutError);
+}
+
+bool Parse(const FString& Json, const FEDbgScenarioPolicy& Policy, FEDbgScenario& Out, FString& OutError)
+{
+	FEDbgScenario Plan;
 	auto Reject = [&OutError](const TCHAR* Reason)
 	{
 		OutError = Reason;
@@ -158,16 +184,18 @@ bool Validate(const FString& Json, const FEDbgScenarioPolicy& Policy, FString& O
 	{
 		return Reject(TEXT("Expected version, id, map, profile, repeats, steps and optionally an int32 seed."));
 	}
-	FString Id, Map, Profile;
-	if (!ReadId(*Root, TEXT("id"), Id) || !ReadId(*Root, TEXT("map"), Map) || !Map.Equals(Policy.Map, ESearchCase::CaseSensitive)
-		|| !ReadId(*Root, TEXT("profile"), Profile) || !Profile.Equals(Policy.Profile, ESearchCase::CaseSensitive))
+	if (Seed.IsValid()) Plan.Seed = int32(Seed->AsNumber());
+	if (!ReadId(*Root, TEXT("id"), Plan.Id) || !ReadId(*Root, TEXT("map"), Plan.Map) || !Plan.Map.Equals(Policy.Map, ESearchCase::CaseSensitive)
+		|| !ReadId(*Root, TEXT("profile"), Plan.Profile) || !Plan.Profile.Equals(Policy.Profile, ESearchCase::CaseSensitive))
 	{
 		return Reject(TEXT("Invalid scenario identifier or unapproved map and profile."));
 	}
-	if (!IsInteger(Field(*Root, TEXT("repeats")), 1, 10))
+	const auto Repeats = Field(*Root, TEXT("repeats"));
+	if (!IsInteger(Repeats, 1, 10))
 	{
 		return Reject(TEXT("repeats must be an integer from 1 to 10."));
 	}
+	Plan.Repeats = int32(Repeats->AsNumber());
 	const auto Steps = Field(*Root, TEXT("steps"));
 	if (!Steps.IsValid() || Steps->Type != EJson::Array || Steps->AsArray().IsEmpty() || Steps->AsArray().Num() > 32)
 	{
@@ -177,7 +205,8 @@ bool Validate(const FString& Json, const FEDbgScenarioPolicy& Policy, FString& O
 	const auto& Blocks = Steps->AsArray();
 	for (int32 Index = 0; Index < Blocks.Num(); ++Index)
 	{
-		if (const TCHAR* Error = CheckStep(Blocks[Index], Policy, MemberCount))
+		FEDbgScenarioStep& Step = Plan.Steps.AddDefaulted_GetRef();
+		if (const TCHAR* Error = CheckStep(Blocks[Index], Policy, MemberCount, Step))
 		{
 			OutError = FString::Printf(TEXT("Step %d. %s"), Index + 1, Error);
 			return false;
@@ -198,7 +227,38 @@ bool Validate(const FString& Json, const FEDbgScenarioPolicy& Policy, FString& O
 		return Reject(TEXT("Duplicate JSON members are not allowed."));
 	}
 	OutError.Reset();
+	Out = MoveTemp(Plan);
 	return true;
+}
+
+FString Serialize(const FEDbgScenario& Plan)
+{
+	TSharedPtr<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("version"), 1);
+	Root->SetStringField(TEXT("id"), Plan.Id);
+	Root->SetStringField(TEXT("map"), Plan.Map);
+	Root->SetStringField(TEXT("profile"), Plan.Profile);
+	Root->SetNumberField(TEXT("repeats"), Plan.Repeats);
+	if (Plan.Seed.IsSet()) Root->SetNumberField(TEXT("seed"), Plan.Seed.GetValue());
+	TArray<TSharedPtr<FJsonValue>> Steps;
+	for (const FEDbgScenarioStep& Step : Plan.Steps)
+	{
+		TSharedPtr<FJsonObject> Item = MakeShared<FJsonObject>();
+		Item->SetStringField(TEXT("action"), Step.Action);
+		Item->SetNumberField(TEXT("timeout_ms"), Step.TimeoutMs);
+		if (Step.bWait) Item->SetBoolField(TEXT("wait"), true);
+		if (!Step.ArrivalMap.IsEmpty()) Item->SetStringField(TEXT("arrival_map"), Step.ArrivalMap);
+		TSharedPtr<FJsonObject> Expect = MakeShared<FJsonObject>();
+		for (const auto& Pair : Step.Expect)
+		{
+			if (Pair.Value.Type == EEDbgObservationType::Boolean) Expect->SetBoolField(Pair.Key, Pair.Value.Number != 0);
+			else Expect->SetNumberField(Pair.Key, Pair.Value.Number);
+		}
+		Item->SetObjectField(TEXT("expect"), Expect);
+		Steps.Add(MakeShared<FJsonValueObject>(Item));
+	}
+	Root->SetArrayField(TEXT("steps"), Steps);
+	return EFJson::ObjectToString(Root);
 }
 }
 

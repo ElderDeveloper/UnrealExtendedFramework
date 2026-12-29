@@ -6,6 +6,11 @@
 #include "CoreGlobals.h"
 #include "EDbgSettings.h"
 #include "EDbgSubsystem.h"
+#if EXTENDED_DEBUG_ENABLED
+#include "EDbgInspectPanel.h"
+#include "EDbgPlaytest.h"
+#include "EDbgScenarioPanel.h"
+#endif
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -28,7 +33,11 @@
 
 namespace EDbgMenuPrivate
 {
-	const TCHAR* const TabNames[] = { TEXT("Cheats"), TEXT("Status"), TEXT("Messages"), TEXT("Analytics"), TEXT("Watches") };
+	const TCHAR* const TabNames[] = { TEXT("Cheats"), TEXT("Status"), TEXT("Messages"), TEXT("Analytics"), TEXT("Watches")
+#if EXTENDED_DEBUG_ENABLED
+		, TEXT("Scenarios"), TEXT("Inspect")
+#endif
+	};
 	constexpr int32 MaxLines = 40;
 
 	FSlateFontInfo Font(float Size, const TCHAR* Typeface = TEXT("Regular"))
@@ -99,6 +108,24 @@ void SEDbgMenu::Construct(const FArguments& InArgs)
 					]
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
+					.Padding(0.f, 0.f, 8.f, 0.f)
+					[
+						SNew(SButton)
+						.Text_Lambda([Weak = Subsystem]()
+						{
+							return FText::Format(LOCTEXT("Player", "Player {0}"), FText::AsNumber(Weak.IsValid() ? Weak->GetSelectedPlayerIndex() + 1 : 1));
+						})
+						.OnClicked_Lambda([Weak = Subsystem]()
+						{
+							if (UEDbgSubsystem* Debug = Weak.Get())
+							{
+								if (!Debug->SelectLocalPlayer(Debug->GetSelectedPlayerIndex() + 1)) Debug->SelectLocalPlayer(0);
+							}
+							return FReply::Handled();
+						})
+					]
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
 					[
 						SNew(SButton)
 						.Text(LOCTEXT("Close", "Close"))
@@ -139,6 +166,16 @@ void SEDbgMenu::Construct(const FArguments& InArgs)
 					[
 						EDbgMenuPrivate::MakeTextPage(TAttribute<FText>::CreateSP(this, &SEDbgMenu::GetWatchesText))
 					]
+#if EXTENDED_DEBUG_ENABLED
+					+ SWidgetSwitcher::Slot()
+					[
+						MakeEDbgScenarioPanel(Subsystem.Get())
+					]
+					+ SWidgetSwitcher::Slot()
+					[
+						MakeEDbgInspectPanel(Subsystem.Get())
+					]
+#endif
 				]
 			]
 		]
@@ -277,8 +314,7 @@ FReply SEDbgMenu::HandleRunCheat(FName CheatName)
 		}
 	}
 
-	UGameInstance* GameInstance = Debug->GetGameInstance();
-	Debug->RunCheat(GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr, CheatName, Arguments);
+	Debug->RunCheat(Debug->GetSelectedPlayer(), CheatName, Arguments);
 	return FReply::Handled();
 }
 
@@ -384,13 +420,25 @@ bool FEDbgInputProcessor::OwnsFocus(TSharedPtr<SWidget> Focus, const SWidget* Vi
 	return false;
 }
 
-bool FEDbgInputProcessor::CanHandleInput(FSlateApplication& SlateApp) const
+bool FEDbgInputProcessor::CanHandleInput(FSlateApplication& SlateApp, uint32 UserIndex, int32* OutLocalIndex) const
 {
 	UEDbgSubsystem* Debug = Subsystem.Get();
 	UGameInstance* GameInstance = Debug ? Debug->GetGameInstance() : nullptr;
 	UGameViewportClient* Viewport = GameInstance ? GameInstance->GetGameViewportClient() : nullptr;
 	if (!Viewport)
 	{
+		return false;
+	}
+	if (GameInstance->GetLocalPlayers().Num() > 1)
+	{
+		for (int32 Index = 0; Index < GameInstance->GetLocalPlayers().Num(); ++Index)
+		{
+			if (Debug->GetSlateUserIndex(Index) != int32(UserIndex)) continue;
+			if (Debug->IsMenuOpen() && Index != Debug->GetSelectedPlayerIndex()) return false;
+			if (OutLocalIndex) *OutLocalIndex = Index;
+			const TSharedPtr<SViewport> Widget = Viewport->GetGameViewportWidget();
+			return OwnsFocus(SlateApp.GetUserFocusedWidget(UserIndex), Widget.Get(), Debug->MenuRoot.Get());
+		}
 		return false;
 	}
 #if WITH_EDITOR
@@ -430,7 +478,7 @@ bool FEDbgInputProcessor::PressStick(bool bLeft, uint32 UserIndex)
 
 void FEDbgInputProcessor::Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor)
 {
-	if ((bLeftStickDown || bRightStickDown) && !CanHandleInput(SlateApp))
+	if ((bLeftStickDown || bRightStickDown) && !CanHandleInput(SlateApp, ChordUserIndex))
 	{
 		ResetChord();
 	}
@@ -447,24 +495,33 @@ bool FEDbgInputProcessor::HandleKeyDownEvent(FSlateApplication& SlateApp, const 
 	const UEDbgSettings* Settings = UEDbgSettings::Get();
 	const FKey Key = InKeyEvent.GetKey();
 	const bool bMenuKey = Settings->MenuKey.IsValid() && Key == Settings->MenuKey;
+#if EXTENDED_DEBUG_ENABLED
+	int32 CancelPlayer = INDEX_NONE;
+	if (!bMenuKey && Key == EKeys::Escape && !Debug->IsMenuOpen() && CanHandleInput(SlateApp, InKeyEvent.GetUserIndex(), &CancelPlayer)
+		&& (CancelPlayer == INDEX_NONE || CancelPlayer == Debug->GetSelectedPlayerIndex()))
+	{
+		const TSharedPtr<FEDbgPlaytest> Session = Debug->GetPlaytest();
+		if (Session && (Session->IsRunning() || Session->IsRecording() || Session->IsReplaying()))
+		{
+			Session->Cancel();
+			return true;
+		}
+	}
+#endif
 	const bool bStick = Settings->bGamepadChord && (Key == EKeys::Gamepad_LeftThumbstick || Key == EKeys::Gamepad_RightThumbstick);
 	if (!bMenuKey && !bStick)
 	{
 		return false;
 	}
-	if (!CanHandleInput(SlateApp))
+	int32 LocalIndex = INDEX_NONE;
+	if (!CanHandleInput(SlateApp, InKeyEvent.GetUserIndex(), &LocalIndex))
 	{
 		ResetChord();
 		return false;
 	}
-	if (bMenuKey)
+	if (bMenuKey || PressStick(Key == EKeys::Gamepad_LeftThumbstick, InKeyEvent.GetUserIndex()))
 	{
-		Debug->ToggleMenu();
-		return true;
-	}
-
-	if (PressStick(Key == EKeys::Gamepad_LeftThumbstick, InKeyEvent.GetUserIndex()))
-	{
+		if (LocalIndex != INDEX_NONE && !Debug->SelectLocalPlayer(LocalIndex)) return false;
 		Debug->ToggleMenu();
 		return true;
 	}

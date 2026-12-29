@@ -6,22 +6,31 @@
 #include "CoreGlobals.h"
 #include "Debug/DebugDrawService.h"
 #include "EDbgCheatComponent.h"
+#include "EDbgDepotExample.h"
+#include "EDbgInspect.h"
 #include "EDbgMenu.h"
+#include "EDbgPlaytest.h"
 #include "EDbgSettings.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "ExtendedDebugModule.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Subsystems/EFSubsystems.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/SViewport.h"
 
 // FEDbgCheatContext
 
@@ -119,6 +128,31 @@ namespace EDbgPrivate
 				Debug->SetWatchesVisible(Args.Num() > 0 ? Args[0].ToBool() : !Debug->AreWatchesVisible());
 			}
 		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ScenarioCommand(
+		TEXT("Extended.Debug.Run"),
+		TEXT("Run an approved local scenario by id. Extended.Debug.Run DepotDoor [RunId]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UEDbgSubsystem* Debug = UEDbgSubsystem::Get(World);
+			if (!Debug || !Debug->GetPlaytest()) return;
+			FString Error;
+			if ((Args.Num() != 1 && Args.Num() != 2) || !Debug->GetPlaytest()->StartFile(
+				Args[0], Debug->GetSelectedPlayerIndex(), Error, Args.Num() == 2 ? Args[1] : FString()))
+			{
+				UE_LOG(LogExtendedDebug, Display, TEXT("Extended.Debug.Run <ScenarioId> [RunId]. %s"), *Error);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs CancelCommand(
+		TEXT("Extended.Debug.Cancel"), TEXT("Cancel the current scenario, input recording or replay."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			if (UEDbgSubsystem* Debug = UEDbgSubsystem::Get(World))
+			{
+				if (Debug->GetPlaytest()) Debug->GetPlaytest()->Cancel();
+			}
+		}));
 }
 #endif // EXTENDED_DEBUG_ENABLED
 
@@ -167,6 +201,10 @@ void UEDbgSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 #if EXTENDED_DEBUG_ENABLED
 	bWatchesVisible = UEDbgSettings::Get()->bShowWatches;
+	Playtest = MakeShared<FEDbgPlaytest>(this);
+	Inspector = MakeShared<FEDbgInspect>();
+	bInstallDepotExample = FParse::Param(FCommandLine::Get(), TEXT("EDbgDepotExample"));
+	DevelopmentTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UEDbgSubsystem::TickDevelopment));
 	PostLoginHandle = FGameModeEvents::GameModePostLoginEvent.AddUObject(this, &UEDbgSubsystem::HandlePostLogin);
 
 	if (!IsRunningDedicatedServer())
@@ -181,8 +219,33 @@ void UEDbgSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 #endif
 }
 
+#if EXTENDED_DEBUG_ENABLED
+bool UEDbgSubsystem::TickDevelopment(float DeltaSeconds)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (bInstallDepotExample && GetGameInstance()->GetWorld()
+		&& UGameplayStatics::GetCurrentLevelName(GetGameInstance(), true) == TEXT("L_DepotTest"))
+	{
+		bInstallDepotExample = false;
+		EDbgDepotExample::Install(*this, FParse::Param(FCommandLine::Get(), TEXT("EDbgDoorFault")));
+	}
+	// Keep the session alive if a project callback triggers game-instance shutdown.
+	if (const TSharedPtr<FEDbgPlaytest> Session = Playtest) Session->Tick(Now);
+	if (const TSharedPtr<FEDbgInspect> Tools = Inspector) Tools->Tick(this, Now);
+	return Playtest.IsValid();
+}
+#endif
+
 void UEDbgSubsystem::Deinitialize()
 {
+#if EXTENDED_DEBUG_ENABLED
+	FTSTicker::GetCoreTicker().RemoveTicker(DevelopmentTicker);
+	DevelopmentTicker.Reset();
+	if (Playtest) Playtest->Shutdown();
+	if (Inspector) Inspector->Shutdown();
+	Playtest.Reset();
+	Inspector.Reset();
+#endif
 	CloseMenu();
 
 	if (InputProcessor.IsValid() && FSlateApplication::IsInitialized())
@@ -474,6 +537,39 @@ void UEDbgSubsystem::DrawWatches(UCanvas* Canvas, APlayerController* PlayerContr
 
 // Menu
 
+APlayerController* UEDbgSubsystem::GetSelectedPlayer() const
+{
+	UGameInstance* GI = GetGameInstance();
+	if (!GI || !GI->GetLocalPlayers().IsValidIndex(SelectedPlayerIndex)) return nullptr;
+	ULocalPlayer* Player = GI->GetLocalPlayers()[SelectedPlayerIndex];
+	return Player ? Player->GetPlayerController(GI->GetWorld()) : nullptr;
+}
+
+int32 UEDbgSubsystem::GetSlateUserIndex(int32 LocalIndex) const
+{
+	UGameInstance* GI = GetGameInstance();
+	if (!GI || !GI->GetLocalPlayers().IsValidIndex(LocalIndex)) return INDEX_NONE;
+	ULocalPlayer* Local = GI->GetLocalPlayers()[LocalIndex];
+	if (!Local || !FSlateApplication::IsInitialized()) return INDEX_NONE;
+	const TSharedPtr<FSlateUser> User = Local->GetSlateUser();
+	return User ? User->GetUserIndex() : INDEX_NONE;
+}
+
+bool UEDbgSubsystem::SelectLocalPlayer(int32 Index)
+{
+#if EXTENDED_DEBUG_ENABLED
+	if (!GetGameInstance() || !GetGameInstance()->GetLocalPlayers().IsValidIndex(Index)) return false;
+	if (Index == SelectedPlayerIndex) return true;
+	if (MenuRoot && GetSlateUserIndex(Index) == INDEX_NONE) return false;
+	if (MenuRoot) RestoreMenuFocus();
+	SelectedPlayerIndex = Index;
+	if (Menu) FocusMenu(Menu);
+	return true;
+#else
+	return false;
+#endif
+}
+
 void UEDbgSubsystem::OpenMenu()
 {
 #if EXTENDED_DEBUG_ENABLED
@@ -489,6 +585,7 @@ void UEDbgSubsystem::OpenMenu()
 		return;
 	}
 
+	if (!GameInstance->GetLocalPlayers().IsValidIndex(SelectedPlayerIndex)) SelectedPlayerIndex = 0;
 	const TSharedRef<SEDbgMenu> NewMenu = SNew(SEDbgMenu).Subsystem(this);
 	Menu = NewMenu;
 	MenuRoot = SNew(SBox)
@@ -501,9 +598,29 @@ void UEDbgSubsystem::OpenMenu()
 	Viewport->AddViewportWidgetContent(MenuRoot.ToSharedRef(), 10000);
 
 	const TSharedPtr<SWidget> Focus = NewMenu->GetInitialFocus().IsValid() ? NewMenu->GetInitialFocus() : TSharedPtr<SWidget>(NewMenu);
+	FocusMenu(Focus);
+#endif
+}
+
+void UEDbgSubsystem::FocusMenu(const TSharedPtr<SWidget>& Focus)
+{
 	bMenuShowedCursor = false;
-	if (APlayerController* Player = GameInstance->GetFirstLocalPlayerController())
+	if (GetGameInstance()->GetLocalPlayers().Num() > 1)
 	{
+		// Input mode changes affect the shared viewport. Focus just this Slate user.
+		MenuUserIndex = GetSlateUserIndex(SelectedPlayerIndex);
+		if (MenuUserIndex != INDEX_NONE)
+		{
+			FSlateApplication& App = FSlateApplication::Get();
+			PreviousUserFocus = App.GetUserFocusedWidget(MenuUserIndex);
+			if (!App.SetUserFocus(MenuUserIndex, Focus, EFocusCause::SetDirectly))
+				App.SetUserFocus(MenuUserIndex, Menu, EFocusCause::SetDirectly);
+		}
+		return;
+	}
+	if (APlayerController* Player = GetSelectedPlayer())
+	{
+		MenuController = Player;
 		bMenuShowedCursor = !Player->ShouldShowMouseCursor();
 		Player->SetShowMouseCursor(true);
 		FInputModeGameAndUI Mode;
@@ -515,16 +632,39 @@ void UEDbgSubsystem::OpenMenu()
 	{
 		FSlateApplication::Get().SetKeyboardFocus(Focus, EFocusCause::SetDirectly);
 	}
-#endif
+}
+
+void UEDbgSubsystem::RestoreMenuFocus()
+{
+	if (MenuUserIndex != INDEX_NONE && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication& App = FSlateApplication::Get();
+		const TSharedPtr<SWidget> Prior = PreviousUserFocus.Pin();
+		if (!Prior || !App.SetUserFocus(MenuUserIndex, Prior, EFocusCause::SetDirectly))
+		{
+			if (UGameViewportClient* Viewport = GetGameInstance()->GetGameViewportClient())
+				App.SetUserFocus(MenuUserIndex, Viewport->GetGameViewportWidget(), EFocusCause::SetDirectly);
+		}
+	}
+	MenuUserIndex = INDEX_NONE;
+	PreviousUserFocus.Reset();
+	if (bMenuShowedCursor)
+	{
+		// Only undo what opening the menu changed.
+		if (APlayerController* Player = MenuController.Get())
+		{
+			Player->SetShowMouseCursor(false);
+			Player->SetInputMode(FInputModeGameOnly());
+		}
+		bMenuShowedCursor = false;
+	}
+	MenuController.Reset();
 }
 
 void UEDbgSubsystem::CloseMenu()
 {
-	if (!MenuRoot.IsValid())
-	{
-		return;
-	}
-
+	if (!MenuRoot.IsValid()) return;
+	RestoreMenuFocus();
 	UGameInstance* GameInstance = GetGameInstance();
 	if (UGameViewportClient* Viewport = GameInstance ? GameInstance->GetGameViewportClient() : nullptr)
 	{
@@ -532,17 +672,6 @@ void UEDbgSubsystem::CloseMenu()
 	}
 	MenuRoot.Reset();
 	Menu.Reset();
-
-	if (bMenuShowedCursor)
-	{
-		// Only undo what opening the menu changed.
-		if (APlayerController* Player = GameInstance ? GameInstance->GetFirstLocalPlayerController() : nullptr)
-		{
-			Player->SetShowMouseCursor(false);
-			Player->SetInputMode(FInputModeGameOnly());
-		}
-		bMenuShowedCursor = false;
-	}
 }
 
 void UEDbgSubsystem::ToggleMenu()

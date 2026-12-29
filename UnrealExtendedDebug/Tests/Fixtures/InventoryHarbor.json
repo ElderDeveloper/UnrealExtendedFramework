@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "InventoryHarbor",
+  "map": "L_Menu",
+  "profile": "InventoryTemporary",
+  "repeats": 1,
+  "steps": [
+    {
+      "action": "TravelWithInventory",
+      "timeout_ms": 30000,
+      "arrival_map": "L_Harbor",
+      "expect": {
+        "Loading.Visible": false,
+        "Loading.Held": false,
+        "Loading.TimedOut": true,
+        "Loading.NamedBlocker": true
+      }
+    }
+  ]
+}

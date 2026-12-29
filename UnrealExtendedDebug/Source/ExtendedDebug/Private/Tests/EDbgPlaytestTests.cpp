@@ -1,0 +1,283 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS && EXTENDED_DEBUG_ENABLED
+
+#include "EDbgDepotExample.h"
+#include "EDbgPlaytest.h"
+#include "EDbgRun.h"
+#include "EDbgSettings.h"
+#include "EDbgSubsystem.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "Json/EFJsonTypes.h"
+#include "Misc/Paths.h"
+#include "Testing/EFTestHelpers.h"
+
+namespace EDbgPlaytestTests
+{
+	// Remove only successful publications made under the random IDs owned by this test.
+	struct FOutputs
+	{
+		TArray<FString> Runs;
+		TArray<FString> Clips;
+		TArray<FString> Copies;
+		~FOutputs()
+		{
+			const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ExtendedDebug"));
+			auto& Files = IFileManager::Get();
+			for (const FString& Id : Runs)
+			{
+				const FString Directory = Root / TEXT("Runs") / Id;
+				Files.Delete(*(Directory / TEXT("result.json")));
+				Files.DeleteDirectory(*Directory, false, false);
+			}
+			for (const FString& Id : Clips) Files.Delete(*(Root / TEXT("Recordings") / (Id + TEXT(".json"))));
+			for (const FString& Id : Copies) Files.Delete(*(Root / TEXT("Scenarios") / (Id + TEXT(".json"))));
+		}
+	};
+
+	FEDbgTestBindings Bindings()
+	{
+		FEDbgTestBindings B;
+		B.Map = TEXT("L_DepotTest");
+		B.Profile = TEXT("DepotTemporary");
+		B.Prepare = [](const FEDbgActionContext&) { return true; };
+		B.Cleanup = [](const FEDbgActionContext&) { return true; };
+		B.Actions.Add(TEXT("Interact"), [](const FEDbgActionContext&, FEDbgAcknowledge Ack)
+		{
+			Ack(true);
+			return FEDbgDetach();
+		});
+		B.Probes.Add(TEXT("Door.Open"), FEDbgProbe{EEDbgObservationType::Boolean, [](int32)
+		{
+			return TOptional<FEDbgValue>(FEDbgValue::Boolean(true));
+		}});
+		return B;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgRunnerTest, "UnrealExtendedDebug.Runner",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDbgRunnerTest::RunTest(const FString& Parameters)
+{
+	EDbgPlaytestTests::FOutputs Outputs;
+	FString Error;
+	for (bool bFault : {true, false})
+	{
+		EFTest::FScopedGameInstance Game;
+		UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+		if (!TestNotNull(TEXT("Enabled subsystem"), Debug) || !TestTrue(TEXT("Create depot adapter"), EDbgDepotExample::Install(*Debug, bFault))) return false;
+		auto Session = Debug->GetPlaytest();
+		Session->TestMap = TEXT("L_DepotTest");
+		const FEDbgScenario Draft = Session->EditDraft();
+		if (!TestTrue(TEXT("Start depot test"), Session->Start(Draft, 0, Error))) return false;
+		const FString OriginalId = Session->Result.RunId;
+		TestFalse(TEXT("Reject concurrent run"), Session->Start(Draft, 0, Error));
+		TestEqual(TEXT("The first run is untouched"), Session->Result.RunId, OriginalId);
+		for (int32 Frame = 0; Frame < 24 && Session->IsRunning(); ++Frame) Session->Tick(FPlatformTime::Seconds());
+		const auto& Result = Session->GetResult();
+		if (!TestTrue(TEXT("Report published"), Result.bReportWritten)) return false;
+		Outputs.Runs.Add(Result.RunId);
+		TestEqual(TEXT("All attempts ran"), Result.Attempts, 3);
+		TestEqual(TEXT("Single injected failure"), Result.FailedAttempts, bFault ? 1 : 0);
+		TestTrue(TEXT("Aggregate outcome"), Result.Outcome == (bFault ? EEDbgOutcome::Mismatch : EEDbgOutcome::Passed));
+		TestTrue(TEXT("First mismatch identifies the failed door check"), bFault
+			? Result.FirstMismatch.Contains(TEXT("Attempt 2, block 2, Door.Open expected true, observed false"))
+			: Result.FirstMismatch.IsEmpty());
+		FString Report;
+		TSharedPtr<FJsonObject> Root;
+		if (!TestTrue(TEXT("Read complete report"), EDbgRun::Read(EDbgRun::EFile::Result, Result.RunId, Report, Error)
+			&& EFJson::ParseObject(Report, Root))) return false;
+		TestEqual(TEXT("The report carries the run id"), Root->GetStringField(TEXT("run_id")), OriginalId);
+		TestEqual(TEXT("Attempt evidence"), Root->GetArrayField(TEXT("attempts")).Num(), 3);
+		TestTrue(TEXT("Complete"), Root->GetBoolField(TEXT("complete")));
+		TestFalse(TEXT("Never overwrite a run"), Session->Start(Draft, 0, Error, OriginalId));
+		TestFalse(TEXT("No path traversal"), Session->Start(Draft, 0, Error, TEXT("../wrong")));
+		const FString CopyId = TEXT("Copy_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		if (!TestTrue(TEXT("Save a new draft"), Session->SaveCopy(Draft, CopyId, Error))) return false;
+		Outputs.Copies.Add(CopyId);
+		FEDbgScenario Copy;
+		TestTrue(TEXT("Load saved scenario"), Session->Load(CopyId, Copy, Error) && Copy.Id == CopyId && Copy.Steps.Num() == 2);
+		TestFalse(TEXT("Do not overwrite a scenario"), Session->SaveCopy(Draft, CopyId, Error));
+	}
+
+	struct FCalls
+	{
+		bool bClean = true;
+		bool bObserved = false;
+		bool bSynchronous = false;
+		int32 Detached = 0;
+		int32 Cleaned = 0;
+		int32 Finished = 0;
+		FEDbgAcknowledge Reply;
+	};
+	const auto Calls = MakeShared<FCalls>();
+	EFTest::FScopedGameInstance Game;
+	UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+	if (!TestNotNull(TEXT("Game instance has debug tools"), Debug)) return false;
+	auto Session = Debug->GetPlaytest();
+	Session->TestMap = TEXT("L_DepotTest");
+	FEDbgTestBindings Bindings = EDbgPlaytestTests::Bindings();
+	Bindings.Actions.Add(TEXT("Interact"), [Calls](const FEDbgActionContext&, FEDbgAcknowledge Ack)
+	{
+		Calls->Reply = Ack;
+		if (Calls->bSynchronous)
+		{
+			Ack(true);
+			Ack(false);
+			Calls->bObserved = true;
+		}
+		return FEDbgDetach([Calls]() { ++Calls->Detached; });
+	});
+	Bindings.Probes.Add(TEXT("Door.Open"), FEDbgProbe{EEDbgObservationType::Boolean, [Calls](int32)
+	{
+		return TOptional<FEDbgValue>(FEDbgValue::Boolean(Calls->bObserved));
+	}});
+	Bindings.Cleanup = [Calls](const FEDbgActionContext&) { ++Calls->Cleaned; return Calls->bClean; };
+	Bindings.OnFinished = [Calls](const FEDbgRunResult&) { ++Calls->Finished; };
+	if (!TestTrue(TEXT("Configure a project handler"), Session->Configure(Game.Get(), Bindings))) return false;
+	FEDbgScenario Plan = Session->EditDraft();
+	Plan.Id = TEXT("AsyncDoor");
+	auto& Step = Plan.Steps.AddDefaulted_GetRef();
+	Step.Action = TEXT("Interact");
+	Step.Expect.Add(TEXT("Door.Open"), FEDbgValue::Boolean(true));
+
+	auto Tick = [&]() { Session->Tick(FPlatformTime::Seconds()); };
+	auto Start = [&]()
+	{
+		if (!TestTrue(TEXT("Start asynchronous case"), Session->Start(Plan, 0, Error))) return false;
+		Outputs.Runs.Add(Session->Result.RunId);
+		Tick();
+		Tick();
+		return true;
+	};
+	auto Done = [&](EEDbgOutcome Expected)
+	{
+		return TestTrue(TEXT("Terminal result emitted once"), !Session->IsRunning() && Session->Result.Outcome == Expected
+			&& Session->Result.bReportWritten && Calls->Cleaned == Calls->Detached);
+	};
+	Calls->bSynchronous = true;
+	if (!Start() || !Done(EEDbgOutcome::Passed)) return false;
+	Calls->bSynchronous = false;
+	Calls->bObserved = false;
+	if (!Start()) return false;
+	const auto Late = Calls->Reply;
+	Session->Tick(FPlatformTime::Seconds() + 10.0);
+	if (!Done(EEDbgOutcome::Timeout) || !Start()) return false;
+	Late(true);
+	Tick();
+	TestTrue(TEXT("Late acknowledgement cannot finish the next run"), Session->IsRunning());
+	Calls->Reply(false);
+	Calls->Reply(true);
+	Tick();
+	if (!Done(EEDbgOutcome::Rejected) || !Start()) return false;
+	Session->Cancel();
+	Session->Cancel();
+	Tick();
+	if (!Done(EEDbgOutcome::Cancelled) || !Start()) return false;
+	TestEqual(TEXT("Synchronous, late, rejected and cancelled callbacks publish once each"), Calls->Finished, 4);
+	for (int32 I = 0; I < FEDbgRun::Capacity + 1; ++I) Session->Event(TEXT("sample"));
+	Calls->Reply(true);
+	Tick();
+	if (!Done(EEDbgOutcome::Mismatch)) return false;
+	TestTrue(TEXT("Ring loss is counted separately"), Session->Result.DroppedEvents > 0 && !Session->Result.FirstMismatch.IsEmpty());
+	Step.bWait = true;
+	if (!Start()) return false;
+	Calls->Reply(true);
+	Tick();
+	TestTrue(TEXT("Wait mode tolerates transient values"), Session->IsRunning());
+	Calls->bObserved = true;
+	Session->Tick(FPlatformTime::Seconds() + 0.4);
+	if (!Done(EEDbgOutcome::Passed)) return false;
+	Calls->bClean = false;
+	Plan.Repeats = 3;
+	if (!Start()) return false;
+	Calls->Reply(true);
+	Tick();
+	if (!Done(EEDbgOutcome::CleanupError)) return false;
+	TestEqual(TEXT("Cleanup failure prevents retry"), Session->Result.Attempts, 1);
+
+	Calls->bClean = true;
+	Plan.Repeats = 1;
+	if (!Start()) return false;
+	Session->OnMapLoaded(Game.GetWorld());
+	Tick();
+	if (!Done(EEDbgOutcome::SetupError)) return false;
+	AActor* Owner = Game.GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Spawn transient owner"), Owner) || !Session->Configure(Owner, Bindings) || !Start()) return false;
+	Owner->Destroy();
+	Owner->MarkAsGarbage();
+	Tick();
+	if (!Done(EEDbgOutcome::SetupError)) return false;
+	if (!Session->Configure(Game.Get(), Bindings) || !Start()) return false;
+	Session->Shutdown();
+	Calls->Reply(true);
+	return Done(EEDbgOutcome::Cancelled);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgRecordingTest, "UnrealExtendedDebug.Recording",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDbgRecordingTest::RunTest(const FString& Parameters)
+{
+	EDbgPlaytestTests::FOutputs Outputs;
+	EFTest::FScopedGameInstance Game;
+	UEDbgSubsystem* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+	if (!TestNotNull(TEXT("Enabled debug subsystem"), Debug)) return false;
+	auto Session = Debug->GetPlaytest();
+	auto Bindings = EDbgPlaytestTests::Bindings();
+	Bindings.MappingId = TEXT("Controls_v1");
+	auto Received = MakeShared<TArray<FEDbgInputSample>>();
+	Bindings.Inputs.Add(TEXT("Interact"), [Received](const FEDbgInputSample& Sample) { Received->Add(Sample); });
+	if (!TestTrue(TEXT("Install input bindings"), Session->Configure(Game.Get(), Bindings))) return false;
+	Session->TestMap = TEXT("L_DepotTest");
+	Session->TestFocus = true;
+	const EEDbgInputPhase Press = EEDbgInputPhase::Pressed;
+	const EEDbgInputPhase Release = EEDbgInputPhase::Released;
+	if (!TestTrue(TEXT("Begin explicit recording"), Session->BeginRecording(0))) return false;
+	TestFalse(TEXT("Unknown input is ignored"), Session->RouteInput(TEXT("Chat"), 0, Press));
+	TestTrue(TEXT("Press delivered"), Session->RouteInput(TEXT("Interact"), 0, Press));
+	Session->TestFocus = false;
+	Session->Tick(FPlatformTime::Seconds());
+	TestTrue(TEXT("Focus loss releases held controls"), Received->Num() == 2 && Received->Last().Phase == Release);
+	Session->RouteInput(TEXT("Interact"), 0, Press);
+	TestEqual(TEXT("No UI text or paused input"), Received->Num(), 2);
+	Session->TestFocus = true;
+	Session->RouteInput(TEXT("Interact"), 0, Press);
+	Session->InputStart -= 1.0;
+	Session->RouteInput(TEXT("Interact"), 0, Release);
+	Session->StopInput();
+	if (!TestTrue(TEXT("Trim and rebase"), Session->Trim(2, 3) && Session->Samples[0].Milliseconds == 0)) return false;
+	FString Error;
+	const FString Id = TEXT("Clip_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	if (!TestTrue(TEXT("Publish recording"), Session->SaveRecording(Id, Error))) return false;
+	Outputs.Clips.Add(Id);
+	if (!TestTrue(TEXT("Read recording"), Session->LoadRecording(Id, Error))) return false;
+	for (int32 FrameRate : {30, 60})
+	{
+		Received->Reset();
+		if (!TestTrue(TEXT("Replay"), Session->Replay(0))) return false;
+		const double Now = FPlatformTime::Seconds();
+		Session->Tick(Now);
+		Session->RouteInput(TEXT("Interact"), 0, Press);
+		TestEqual(TEXT("Live duplicates suppressed"), Received->Num(), 1);
+		for (int32 Frame = 1; Frame <= FrameRate + 2; ++Frame) Session->Tick(Now + double(Frame) / FrameRate);
+		TestTrue(TEXT("Same action ordering at both frame rates"), Received->Num() == 2 && Received->Last().Phase == Release && !Session->IsReplaying());
+	}
+	if (!Session->Replay(0)) return false;
+	Session->Tick(FPlatformTime::Seconds());
+	Session->Cancel();
+	TestTrue(TEXT("Cancellation releases controls"), Received->Last().Phase == Release);
+	Bindings.MappingId = TEXT("Controls_v2");
+	if (!Session->Configure(Game.Get(), MoveTemp(Bindings))) return false;
+	TestFalse(TEXT("Mapping revision must match"), Session->LoadRecording(Id, Error));
+	TestFalse(TEXT("No recording path input"), Session->LoadRecording(TEXT("../Clip"), Error));
+	return true;
+}
+
+#endif
