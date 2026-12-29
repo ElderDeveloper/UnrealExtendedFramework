@@ -7,6 +7,11 @@
 #include "Framework/Docking/TabManager.h"
 #include "Misc/AutomationTest.h"
 #include "Modules/ModuleManager.h"
+#include "ToolMenu.h"
+#include "ToolMenuEntry.h"
+#include "ToolMenuSection.h"
+#include "ToolMenus.h"
+#include "UObject/UObjectGlobals.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFEditorMenuTest, "UnrealExtendedFoundation.Editor.Menu",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

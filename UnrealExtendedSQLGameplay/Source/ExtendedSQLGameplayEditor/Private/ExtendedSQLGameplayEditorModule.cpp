@@ -1,13 +1,16 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
+#include "Brushes/SlateImageBrush.h"
 #include "Framework/Docking/TabManager.h"
 #include "Misc/MessageDialog.h"
 #include "Modules/ModuleManager.h"
 #include "Styling/SlateStyle.h"
 #include "Styling/SlateStyleRegistry.h"
+#include "Textures/SlateIcon.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Window/SESGPage.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
 
 namespace
 {

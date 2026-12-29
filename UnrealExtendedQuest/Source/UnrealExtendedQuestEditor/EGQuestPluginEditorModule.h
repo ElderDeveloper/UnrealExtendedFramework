@@ -9,6 +9,7 @@
 #include "Logging/LogMacros.h"
 
 class FSpawnTabArgs;
+class UBlueprint;
 class UK2Node;
 class UEGQuestGraph;
 struct FGraphPanelNodeFactory;

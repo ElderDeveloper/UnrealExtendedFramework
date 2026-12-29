@@ -5,6 +5,8 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EGQuestSearchUtilities.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
+#include "ToolMenuSection.h"
 #include "Framework/Docking/TabManager.h"
 #include "EdGraphNode_Comment.h"
 
@@ -612,7 +614,7 @@ void FEGQuestSearchManager::AddGlobalFindResultsMenu(FToolMenuSection& Section) 
 		}));
 }
 
-void FEGQuestSearchManager::EnableGlobalFindResults()
+void FEGQuestSearchManager::EnableGlobalFindResults(TSharedPtr<FWorkspaceItem> /*ParentTabCategory*/)
 {
 	const TSharedRef<FGlobalTabmanager>& GlobalTabManager = FGlobalTabmanager::Get();
 	const FSlateIcon GlobalFindResultsIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestSearch_TabIcon);
@@ -659,7 +661,7 @@ void FEGQuestSearchManager::DisableGlobalFindResults()
 	}
 }
 
-void FEGQuestSearchManager::Initialize()
+void FEGQuestSearchManager::Initialize(TSharedPtr<FWorkspaceItem> ParentTabCategory)
 {
 	// Must ensure we do not attempt to load the AssetRegistry Module while saving a package, however, if it is loaded already we can safely obtain it
 	AssetRegistry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>(NAME_MODULE_AssetRegistry).Get();
@@ -680,7 +682,7 @@ void FEGQuestSearchManager::Initialize()
 	OnAssetLoadedHandle = FCoreUObjectDelegates::OnAssetLoaded.AddRaw(this, &Self::HandleOnAssetLoaded);
 
 	// Register global find results tabs
-	EnableGlobalFindResults();
+	EnableGlobalFindResults(MoveTemp(ParentTabCategory));
 }
 
 void FEGQuestSearchManager::UnInitialize()

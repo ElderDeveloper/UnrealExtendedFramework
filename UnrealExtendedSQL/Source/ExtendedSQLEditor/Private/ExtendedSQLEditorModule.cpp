@@ -14,6 +14,7 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "Window/ESQLWindow.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedSQL");
 DEFINE_LOG_CATEGORY_STATIC(LogESQLCook, Log, All);

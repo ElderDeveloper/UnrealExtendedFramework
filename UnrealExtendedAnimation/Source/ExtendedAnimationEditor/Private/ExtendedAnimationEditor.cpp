@@ -7,6 +7,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Docking/TabManager.h"
 #include "Styling/AppStyle.h"
+#include "Textures/SlateIcon.h"
+#include "ToolMenu.h"
 
 #include "EFFoundationVersion.h"
 #include "Engine/DataAsset.h"

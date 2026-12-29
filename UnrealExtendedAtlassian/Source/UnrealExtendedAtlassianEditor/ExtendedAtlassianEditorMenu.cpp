@@ -11,6 +11,9 @@
 #include "ISettingsModule.h"
 #include "LevelEditor.h"
 #include "Modules/ModuleManager.h"
+#include "ToolMenu.h"
+#include "ToolMenuSection.h"
+#include "ToolMenus.h"
 
 #define LOCTEXT_NAMESPACE "ExtendedAtlassianEditorMenu"
 

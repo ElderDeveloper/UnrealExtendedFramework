@@ -22,6 +22,10 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "EFEditorMenu.h"
+#include "Modules/ModuleManager.h"
+#include "ToolMenu.h"
+#include "ToolMenuEntry.h"
+#include "ToolMenuSection.h"
 
 #define LOCTEXT_NAMESPACE "PerfSentinelEditorMenu"
 

@@ -6,6 +6,8 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "ScopedTransaction.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Docking/TabManager.h"
+#include "Framework/Docking/WorkspaceItem.h"
 #include "PropertyEditorModule.h"
 #include "GraphEditor.h"
 #include "Toolkits/IToolkitHost.h"

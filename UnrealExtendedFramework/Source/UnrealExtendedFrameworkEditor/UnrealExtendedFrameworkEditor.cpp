@@ -16,6 +16,7 @@
 #include "Localization/EELocalizationWorkbenchFeature.h"
 #include "LogViewer/EELogViewerFeature.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
 #endif
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedFrameworkEditorModule"

@@ -18,6 +18,7 @@
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SBoxPanel.h"

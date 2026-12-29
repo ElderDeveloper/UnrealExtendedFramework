@@ -4,7 +4,11 @@
 
 #include "Framework/Commands/UIAction.h"
 #include "Framework/Docking/TabManager.h"
+#include "Framework/Docking/WorkspaceItem.h"
 #include "Modules/ModuleManager.h"
+#include "ToolMenu.h"
+#include "ToolMenuSection.h"
+#include "ToolMenus.h"
 
 #define LOCTEXT_NAMESPACE "EFEditorMenu"
 
@@ -97,7 +101,7 @@ void FEFEditorMenu::AddTab(FToolMenuSection& Section, FName TabId, const FText& 
 	Section.AddMenuEntry(TabId, Label.IsEmpty() ? Spawner->GetDisplayName() : Label,
 		Spawner->GetTooltipText(), Spawner->GetIcon(), FUIAction(FExecuteAction::CreateLambda([TabId]()
 		{
-			FGlobalTabmanager::Get()->TryInvokeTab(TabId);
+			FGlobalTabmanager::Get()->TryInvokeTab(FTabId(TabId));
 		})));
 }
 

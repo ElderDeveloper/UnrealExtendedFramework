@@ -3,7 +3,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "ToolMenus.h"
+#include "ToolMenuDelegates.h"
+
+struct FToolMenuSection;
 
 /** One submenu per editor plugin under the level editor's Extended Framework menu. */
 class EXTENDEDFOUNDATIONEDITOR_API FEFEditorMenu

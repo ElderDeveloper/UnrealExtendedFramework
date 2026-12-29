@@ -11,6 +11,8 @@ static constexpr int32 MAX_GLOBAL_QUEST_SEARCH_RESULTS = 4;
 
 class SEGQuestFindInQuests;
 class FAssetRegistryModule;
+class FSpawnTabArgs;
+class FWorkspaceItem;
 
 struct FToolMenuSection;
 class UEGQuestGraphNode;
@@ -116,12 +118,13 @@ public:
 	// Find or create the global find results widget
 	TSharedPtr<SEGQuestFindInQuests> GetGlobalFindResults();
 
-	void EnableGlobalFindResults();
+	// Retain the optional workspace parameter for existing callers. Extended Framework owns menu placement.
+	void EnableGlobalFindResults(TSharedPtr<FWorkspaceItem> ParentTabCategory = nullptr);
 	void DisableGlobalFindResults();
 	void AddGlobalFindResultsMenu(FToolMenuSection& Section) const;
 
 	// Initializes the manager. Should only be called once in the FEGQuestPluginEditorModule::StartupModule()
-	void Initialize();
+	void Initialize(TSharedPtr<FWorkspaceItem> ParentTabCategory = nullptr);
 
 	// Uninitializes the manager. Should only be called once in the FEGQuestPluginEditorModule::ShutdownModule()
 	void UnInitialize();

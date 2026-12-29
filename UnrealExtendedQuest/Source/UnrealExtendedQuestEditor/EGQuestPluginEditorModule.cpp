@@ -1,7 +1,7 @@
 // Copyright Csaba Molnar, Daniel Butum. All Rights Reserved.
 #include "EGQuestPluginEditorModule.h"
 
-#include "Engine/BlueprintCore.h"
+#include "Engine/Blueprint.h"
 #include "EdGraphUtilities.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/EngineVersionComparison.h"
@@ -12,6 +12,8 @@
 #include "PropertyEditorModule.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "EFEditorMenu.h"
+#include "ToolMenu.h"
+#include "ToolMenuSection.h"
 #include "Framework/Docking/TabManager.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Framework/MultiBox/MultiBoxExtender.h"

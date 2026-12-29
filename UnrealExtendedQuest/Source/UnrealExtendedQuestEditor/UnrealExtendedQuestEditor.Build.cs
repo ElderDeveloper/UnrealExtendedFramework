@@ -72,6 +72,8 @@ public class UnrealExtendedQuestEditor : ModuleRules
 				// graph stuff
 				"GraphEditor",
 				"ContentBrowser",
+				"AssetRegistry",
+				"AssetTools",
 
 				// e.g. FPlatformApplicationMisc::ClipboardCopy
 				"ApplicationCore",
@@ -83,12 +85,6 @@ public class UnrealExtendedQuestEditor : ModuleRules
 #if UE_5_0_OR_LATER
 		PrivateDependencyModuleNames.Add("EditorFramework");
 #endif
-
-		PrivateIncludePathModuleNames.AddRange(
-			new string[] {
-				"AssetRegistry",
-				"AssetTools",
-			});
 
 		DynamicallyLoadedModuleNames.AddRange(
 			new string[] {

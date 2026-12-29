@@ -13,6 +13,10 @@
 #include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopedSlowTask.h"
 #include "EFEditorMenu.h"
+#include "Framework/Commands/UIAction.h"
+#include "Textures/SlateIcon.h"
+#include "ToolMenu.h"
+#include "ToolMenuSection.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
 #define LOCTEXT_NAMESPACE "ExtendedEOSEditor"
