@@ -1,42 +1,41 @@
 # Architecture and conventions
 
-How the Extended plugins fit together, and the rules every plugin follows. Every new plugin follows the
-layering, module, async, settings, and testing rules below.
+Use this guide when adding a module or changing a public API. See the [plugin catalog](README.md#-the-suite) for versions and the [dependency table](README.md#-dependencies) for engine plugins.
 
 ## Layers
 
-```text
-UnrealExtendedFoundation        engine modules only, no plugin dependencies
-  ├─ UnrealExtendedFrameworkLog   EF_LOG category log files
-  └─ ExtendedFoundation           HTTP, JSON, results, async nodes, settings, credentials, status, tests,
-                                  and the shared contracts: message bus, analytics, platform layer
-        ▲
-        │  every Extended plugin may depend on the foundation
-        │
-UnrealExtendedFramework (core)  settings system, libraries, AI/EQS, subtitles, loading screen, object pool, UI Lab
-        ▲
-        │  only plugins that need the core's features depend on it
-        │
-Gameplay                        uses the core's trace and math libraries
-GAS · Quest · Save · Animation · Debug · PerfSentinel · Atlassian   depend on the foundation only (or nothing)
-PlayFab · EOS · Steam · Firebase   service plugins: the foundation only
-```
+The 16 plugin descriptors declare 60 modules across runtime, editor and uncooked targets.
+The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
+
+| Plugins | Require | Responsibility |
+|:--|:--|:--|
+| Foundation | Engine modules only | `ExtendedFoundation` provides shared contracts and utilities. `UnrealExtendedFrameworkLog` provides category logs. |
+| Framework | Foundation | Settings, libraries, AI/EQS, subtitles, loading, pooling, UI Lab and localization |
+| Gameplay | Foundation, Framework | Gameplay components and animation helpers that use the core trace and math libraries |
+| GAS, Quest, Save | Foundation | Ability extensions, quest graphs and save slots |
+| Animation | Foundation | Rig binding, motion playback, shaders and asset editors |
+| SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
+| SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
+| EOS, Firebase, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
+
+Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
+and turning in place. [Animation](UnrealExtendedAnimation/README.md) owns Motion Programs and pose
+rendering. Likewise, [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) uses SQL directly and can
+run without Framework, Gameplay, Quest, GAS or Save.
 
 - **The foundation stays light.** It may depend only on modules every engine install has without a
   plugin (Core, CoreUObject, Engine, DeveloperSettings, GameplayTags, HTTP, Json, JsonUtilities,
   Projects). Anything tied to gameplay, UI, AI, audio or a specific online service belongs in the
   plugin that needs it.
 - **Shared contracts live in the foundation.** When several plugins must meet without depending on
-  each other, the meeting point goes in the foundation and the plugins depend on it. Examples: a
-  result type, a status report, a message channel, an analytics sink, a platform provider. Steam,
+  each other, put the contract in Foundation. Examples include a result type, a status report,
+  a message channel, an analytics sink and a platform provider. Steam,
   EOS, PlayFab and Firebase each implement `UEFPlatformProviderSubsystem`, and none of them knows the
   others.
-- **The core is not a dependency dump.** Do not add a module to the core's Build.cs because a
-  dependent plugin needs it; the dependent declares its own.
-- A plugin that uses a module from another plugin lists that plugin in its `.uplugin`.
-- `ExtendedFoundation` loads at `PostConfigInit`, the earliest phase any Extended module uses, so
-  every module can derive from its classes. A module must never load earlier than a module it
-  depends on.
+- **Declare dependencies where they are used.** List other plugins in the consuming plugin's
+  `.uplugin` and link their modules in the consuming module's `Build.cs`. Keep dependencies specific
+  to a game, an editor tool or an online service out of Foundation and the core.
 
 ## What the foundation gives you
 
@@ -67,6 +66,8 @@ PlayFab · EOS · Steam · Firebase   service plugins: the foundation only
 | `EG` | Gameplay and Quest |
 | `ESave` | Save |
 | `EAnim` | Animation |
+| `ESQL` | SQL |
+| `ESG` | SQL Gameplay |
 | `EDbg` | Debug |
 | `EGAS` | GAS extensions |
 | `EPF` | PlayFab |
@@ -76,19 +77,72 @@ PlayFab · EOS · Steam · Firebase   service plugins: the foundation only
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
 
-Plugins are named `UnrealExtended<Name>`; their main runtime module is `Extended<Name>` (older
-plugins keep the plugin name as the module name). Each source file starts with the plugin's
-copyright line; third-party and vendored code keeps its original notice.
+Plugin folders follow `UnrealExtended<Name>`. Module names come from the descriptor.
+For example, a C++ consumer of `UnrealExtendedSQLGameplay` starts with `ExtendedSQLRules`.
+Each source file starts with the plugin's copyright line. Third-party and vendored code keeps
+its original notice.
 
 ## Modules and Build.cs
 
-- `Public/` holds headers other modules may include; everything else goes in `Private/`.
-- Public dependencies are exactly the modules whose types appear in public headers. Everything used
-  only in `.cpp` files is private.
-- Editor-only code lives in an `Editor` or `UncookedOnly` module, never behind `WITH_EDITOR` in a
-  runtime module's dependency list.
-- Each plugin's module `.cpp` declares the foundation version it needs with
-  `EF_REQUIRE_FOUNDATION_VERSION`.
+- Put headers that other modules may include in `Public/` and implementation details in `Private/`.
+- Declare a dependency as public when a public header requires it. Keep dependencies used only
+  in implementation files private. For example, [ExtendedSQLRules.Build.cs](UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/ExtendedSQLRules.Build.cs)
+  exposes `ExtendedSQL` and keeps `ExtendedSQLNet` private.
+- Keep editor dependencies in `Editor` or `UncookedOnly` modules. Runtime modules must build
+  for packaged games without linking editor tools.
+- Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
+  [Foundation 1.4.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
+  satisfies the 1.3 minimum declared by Animation and SQL.
+
+### Loading phases and targets
+
+A descriptor controls when a module starts and which targets can load it. A build dependency alone
+does not guarantee that a service has finished initialization. Check both before using another
+module during startup.
+
+| Example | Loading and target constraints |
+|:--|:--|
+| [Foundation](UnrealExtendedFoundation/UnrealExtendedFoundation.uplugin) | `ExtendedFoundation` loads at `PostConfigInit`. `UnrealExtendedFrameworkLog` loads at `PreDefault`. |
+| [Framework](UnrealExtendedFramework/UnrealExtendedFramework.uplugin) | `ExtendedDeviceProfileSelector` loads at `PostConfigInit` on Win64, Linux and Mac outside commandlets. Core and its uncooked tools load at `Default`. |
+| [Animation](UnrealExtendedAnimation/UnrealExtendedAnimation.uplugin) | `ExtendedAnimationShaders` registers at `PostConfigInit` outside server targets. Playback loads at `Default` and the editor declares `PostEngineInit`. |
+| [SQL](UnrealExtendedSQL/UnrealExtendedSQL.uplugin) | `ExtendedSQL` links SQLiteCore privately. The descriptor restricts `ExtendedSQLNet`, `ExtendedSQLNodes` and `ExtendedSQLEditor` to Win64. |
+| [SQL Gameplay](UnrealExtendedSQLGameplay/UnrealExtendedSQLGameplay.uplugin) | All 14 modules target Win64. Rules and the editor declare `Default`. The 12 optional runtime modules declare `None` and load on demand. |
+
+## SQL storage and gameplay
+
+### From source data to a world
+
+1. Author SQL profiles and catalog sources in [SQL Studio](UnrealExtendedSQL/Studio.md).
+   Keep the source directory in version control and local working databases under
+   `Saved/ExtendedSQL` out of it.
+2. [Generate typed calls](UnrealExtendedSQL/Generation.md) and [stage catalogs](UnrealExtendedSQL/Cooking.md)
+   for the game. `ExtendedSQLNodes` supplies uncooked graph nodes and `ExtendedSQLEditor` supplies
+   authoring tools. Packaged code uses `ExtendedSQL` for sessions and `ExtendedSQLNet` for
+   [server-authoritative networking](UnrealExtendedSQL/Networking.md).
+3. Keep read-only catalogs separate from writable world data. Review [save migrations](UnrealExtendedSQL/Persistence.md)
+   before deploying a changed schema. Test upgrades against existing saves.
+
+### SQL Gameplay execution
+
+[Rules startup](UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ExtendedSQLRulesModule.cpp)
+reads the `Features` array from `[ExtendedSQLGameplay]` in `Config/DefaultGame.ini`.
+For example, `+Features=effects` also loads Attributes through
+[`ESG::Enable`](UnrealExtendedSQLGameplay/Source/ExtendedSQLRules/Private/ESGContext.cpp).
+The [first-run example](UnrealExtendedSQLGameplay/README.md#first-run) enables Items and Loot.
+
+- **Definitions** — the [gameplay editor](UnrealExtendedSQLGameplay/Docs/Editor.md) writes design
+  tables. The runtime takes definitions through plans. Projects using those tables must convert
+  their rows into plans before submitting them. Keep that conversion independent of editor modules.
+- **Transactions** — a scope is the transaction boundary. Submit a [plan](UnrealExtendedSQLGameplay/Docs/TypedSteps.md)
+  with its expected revision and request ID. The transaction checks the revision and commits
+  changes, events and the receipt together. Reuse the ID to retry the same intent and issue a new
+  ID for a different action.
+- **Execution** — the ordinary evaluator runs on the game thread. Keep Blueprint calls and project
+  lookups there. The SQL worker handles loading and checking persisted scopes and can process
+  eligible batches on detached data. See [runtime boundaries](UnrealExtendedSQLGameplay/README.md#boundaries).
+- **Authority** — the host supplies trusted time and identity. Install definitions before calling
+  [Watch Gameplay Scope](UnrealExtendedSQLGameplay/Docs/HostWork.md). Expose only [approved views](UnrealExtendedSQLGameplay/Docs/GuestViews.md)
+  to guests. Keep raw plans, records and private events on the host.
 
 ## Asynchronous APIs
 
@@ -155,15 +209,29 @@ copyright line; third-party and vendored code keeps its original notice.
 
 ## Tests and checks
 
-- Automation tests live in each module's `Private/Tests` (or the plugin's test module), run offline,
-  and use `FEFScopedHttpMock` instead of real services. New test names start with the plugin name
-  (`UnrealExtendedPlayFab.`, `UnrealExtendedFirebase.`, `ExtendedFoundation.`), so
-  `Automation RunTests <prefix>` runs one plugin. Older suites use `ExtendedFramework.` (Log, Log
-  Viewer, UI Lab), `ExtendedAtlassian.`, `QuestPlugin.` and `PerfSentinel.`.
-- Building and running the automation tests requires Unreal Engine, so validate changes by compiling
-  the affected plugin modules on the supported engine versions (UE 5.6 and UE 5.8) and running the
-  automation suite:
+- Put automation tests in the owning module's `Private/Tests` or a dedicated test module.
+  Use `FEFScopedHttpMock` to test HTTP clients offline. Keep tests that require external
+  services or emulators opt-in.
+- Give each test a stable prefix so `Automation RunTests <prefix>` selects the intended suite.
+  Examples include `ExtendedFoundation.`, `UnrealExtendedPlayFab.` and `UnrealExtendedFirebase.`.
+  Existing suites also use `ExtendedFramework.`, `ExtendedAtlassian.`, `QuestPlugin.` and `PerfSentinel.`.
+- Build affected modules for the [documented engine and platform](README.md#-requirements).
+  For offline checks in a consuming project, run the groups available in its editor target.
 
   ```text
-  UnrealEditor-Cmd.exe YourProject.uproject -ExecCmds="Automation RunTests ExtendedFoundation+ExtendedFramework+UnrealExtended+ExtendedAtlassian+QuestPlugin+PerfSentinel;Quit" -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"
+  UnrealEditor-Cmd.exe YourProject.uproject -ExecCmds="Automation RunTests ExtendedFoundation+ExtendedFramework+UnrealExtended+ExtendedAtlassian+QuestPlugin+PerfSentinel" -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"
   ```
+
+### Isolated test hosts
+
+Preserve `Tests/.ubtignore` when copying Animation, SQL and SQL Gameplay. It prevents
+UnrealBuildTool from discovering test targets inside a consuming project.
+
+| Change | Check |
+|:--|:--|
+| Animation logic or shaders | Prepare [AnimationTrial](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) and follow the [trial instructions](UnrealExtendedAnimation/README.md). Use NullRHI for logic and D3D12 SM6 for rendering. |
+| SQL storage, staging or networking | Prepare a fresh [SQL host](UnrealExtendedSQL/Tests/Host/README.md) with `UnrealExtendedSQL/Tests/PrepareHost.ps1`. Follow the [release checks](UnrealExtendedSQL/Tests/Release.md) for package and recovery coverage. |
+| SQL Gameplay rules or features | Use [SQL Gameplay's host script](UnrealExtendedSQLGameplay/Tests/PrepareHost.ps1) and the [acceptance checks](UnrealExtendedSQLGameplay/README.md#acceptance). Add [scenario tests](UnrealExtendedSQLGameplay/Docs/Testing.md) for changed behavior. |
+
+Record the engine build, target, platform and rendering mode with test results. A passing
+NullRHI run covers only the checks that ran in that configuration.

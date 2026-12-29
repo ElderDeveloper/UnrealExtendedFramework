@@ -5,17 +5,17 @@
 <h1 align="center">Unreal Extended Framework</h1>
 
 <p align="center">
-  <strong>A modular gameplay, online-services, tooling, and performance suite for Unreal Engine 5.8.</strong>
+  <strong>Modular gameplay, animation, persistence, online services and tools for Unreal Engine.</strong>
 </p>
 
 <p align="center">
-  Build the parts your project needs. Keep the parts it does not out of the way.
+  Choose the plugins your project needs and use them from C++ or Blueprint.
 </p>
 
 <p align="center">
   <img alt="Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?style=for-the-badge&logo=unrealengine&logoColor=white">
   <img alt="C++ and Blueprint" src="https://img.shields.io/badge/API-C%2B%2B%20%2B%20Blueprint-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
-  <img alt="Thirteen plugins" src="https://img.shields.io/badge/Suite-13%20Plugins-00A6A6?style=for-the-badge">
+  <img alt="Sixteen plugins" src="https://img.shields.io/badge/Suite-16%20Plugins-00A6A6?style=for-the-badge">
   <img alt="Mixed licensing" src="https://img.shields.io/badge/License-MIT%20%2B%20Additional%20Terms-F2C94C?style=for-the-badge">
 </p>
 
@@ -31,24 +31,22 @@
 
 ---
 
-Unreal Extended Framework is a collection of focused Unreal Engine plugins for projects that need more than a small utility library but do not want a single, tightly coupled framework. It combines:
+The **16 plugins** in this repository declare **60 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 15 plugins. Only Gameplay requires the core Framework.
 
-- reusable runtime systems;
-- the parts every game shares whatever its genre: save games, a message bus, analytics, one platform API over every store, object pooling, and debug tools for packaged builds;
-- gameplay building blocks and a Gameplay Ability System layer;
-- a graph-based quest system;
-- online-service integrations;
-- editor workflows, including Jira/Confluence collaboration inside the editor;
-- evidence-driven performance tooling.
-
-Each plugin has its own descriptor and module boundary. Install the full repository once, then enable only the capabilities your project needs.
+| I want to… | Start here |
+|:--|:--|
+| Add settings, loading screens, subtitles or actor pooling | [Framework](UnrealExtendedFramework/) |
+| Add gameplay abilities, interactions or graph-based quests | [GAS](UnrealExtendedGAS/), [Gameplay](UnrealExtendedGameplay/), [Quest](UnrealExtendedQuest/) |
+| Save actors and objects in slots or sync them to the cloud | [Save](UnrealExtendedSave/README.md) |
+| Build SQLite catalogs and persistent worlds, then run gameplay rules | [SQL](UnrealExtendedSQL/README.md) and [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) |
+| Bake motion, layer poses and preview a Motion Program | [Animation](UnrealExtendedAnimation/README.md) |
 
 > [!IMPORTANT]
-> This repository targets **Unreal Engine 5.8**. Earlier engine versions may require API and build-rule changes. `UnrealExtendedAtlassian` was developed against UE 5.6 and is documented as such in [its own README](UnrealExtendedAtlassian/README.md).
+> The main suite targets **Unreal Engine 5.8**. Check the [requirements](#-requirements) before choosing a build. The experimental Animation, SQL and SQL Gameplay plugins have separate Win64 test results on **UE 5.6.1**.
 
 ## ✨ Why Extended Framework?
 
-- **Modular by design** — thirteen separately enableable plugins instead of one monolith, on a shared foundation that depends on no other plugin.
+- **Shared foundation** — logging, HTTP, JSON, async actions, messaging and analytics work without the core Framework.
 - **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it.
 - **Blueprint-friendly** — subsystems, async actions, actor components, settings, and data types are exposed where appropriate.
 - **C++ ready** — explicit module boundaries and reusable public APIs for native projects.
@@ -56,7 +54,7 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 - **Online-service breadth** — EOS, Firebase, PlayFab, and Steam integrations live behind dedicated modules.
 - **Team workflow in the editor** — Jira and Confluence work, sprint boards, and annotated bug capture without leaving Unreal.
 - **Production-minded systems** — persistence, replication, diagnostics, commandlets, automation tests, and performance evidence are first-class concerns.
-- **Selective adoption** — the core is useful by itself, while several specialized plugins can also stand alone.
+- **Selective adoption** — Animation and the SQL plugins are experimental and disabled by default.
 
 ## 🧩 The Suite
 
@@ -67,8 +65,11 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
+| [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
 | [**UnrealExtendedGAS**](UnrealExtendedGAS/) | Gameplay Ability System extensions | Ability sets, ASC/attribute bases, effect components, async listeners, ability tasks, debug UI | `1.0` |
 | [**UnrealExtendedQuest**](UnrealExtendedQuest/) | Runtime and editor quest framework | Custom graph editor, stages/objectives, facts, replication, JSON I/O, simulator, search, debugger, commandlets | `1.0` |
+| [**UnrealExtendedSQL**](UnrealExtendedSQL/README.md) | SQLite storage and tooling | Profiles, catalog generation, typed queries, migrations, checkpoints and co-op | `0.2.0` experimental |
+| [**UnrealExtendedSQLGameplay**](UnrealExtendedSQLGameplay/README.md) | Gameplay rules over SQL worlds | Typed plans, scoped transactions, 12 optional feature modules and a gameplay database editor | `0.6.0` experimental |
 | [**UnrealExtendedPlayFab**](UnrealExtendedPlayFab/) | PlayFab client integration | Authentication, player data, inventory, currency, matchmaking, CloudScript, groups, analytics, async Blueprint actions | `1.0` |
 | [**UnrealExtendedEOS**](UnrealExtendedEOS/) | Epic Online Services integration | Auth/connect, sessions, lobbies, matchmaking, social, stats, achievements, storage, voice, anti-cheat, e-commerce | `1.0` |
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
@@ -78,52 +79,40 @@ Each plugin has its own descriptor and module boundary. Install the full reposit
 
 ### How the pieces fit together
 
+Arrows point from a prerequisite to the plugins that use it. Plugins grouped in a box share the same Extended dependencies.
+
 ```mermaid
 flowchart TB
-    UE["Unreal Engine 5.8"]
-    Foundation["UnrealExtendedFoundation<br/>log · HTTP · JSON · results · async · settings · credentials<br/>messages · analytics · platform layer"]
-    Core["UnrealExtendedFramework<br/>core systems + editor tools"]
-    Gameplay["UnrealExtendedGameplay"]
-    GAS["UnrealExtendedGAS"]
-    Quest["UnrealExtendedQuest"]
-    Save["UnrealExtendedSave"]
-    Debug["UnrealExtendedDebug<br/>development builds"]
-    PlayFab["UnrealExtendedPlayFab"]
-    EOS["UnrealExtendedEOS"]
-    Steam["UnrealExtendedSteam"]
-    Firebase["UnrealExtendedFirebase"]
-    Perf["UnrealExtendedPerfSentinel"]
-    Atlassian["UnrealExtendedAtlassian<br/>editor-only"]
-    Vendor["Optional vendor upscalers<br/>DLSS · FSR · XeSS"]
+    F["UnrealExtendedFoundation"]
+    C["Framework"]
+    G["Gameplay"]
+    S["SQL"]
+    SG["SQL Gameplay"]
+    Game["Animation · GAS · Quest · Save"]
+    Services["EOS · Firebase · PlayFab · Steam"]
+    Tools["Atlassian · Debug · Perf Sentinel"]
 
-    UE --> Foundation
-    Foundation --> GAS
-    Foundation --> Core
-    Foundation --> Quest
-    Foundation --> Save
-    Foundation --> Debug
-    Foundation --> Steam
-    Foundation --> Perf
-    Foundation --> Atlassian
-    Foundation --> PlayFab
-    Foundation --> EOS
-    Foundation --> Firebase
-    Core -->|required| Gameplay
-    Vendor -. compile-time integration .-> Core
-    Perf -. profiles the whole project .-> Core
+    F --> C
+    F --> G
+    C --> G
+    F --> S
+    F --> SG
+    S --> SG
+    F --> Game
+    F --> Services
+    F --> Tools
 
-    classDef foundation fill:#0B3D5C,stroke:#39A9DB,color:#fff,stroke-width:2px;
-    classDef gameplay fill:#123524,stroke:#5AC878,color:#fff;
-    classDef online fill:#3D234A,stroke:#C084FC,color:#fff;
-    classDef tooling fill:#4A3215,stroke:#F5B942,color:#fff;
-    class Foundation,Core foundation;
-    class Gameplay,GAS,Quest,Save gameplay;
-    class PlayFab,EOS,Steam,Firebase online;
-    class Perf,Vendor,Atlassian,Debug tooling;
+    classDef foundation fill:#0B3D5C,stroke:#39A9DB,color:#fff,stroke-width:2px
+    classDef gameplay fill:#123524,stroke:#5AC878,color:#fff
+    classDef online fill:#3D234A,stroke:#C084FC,color:#fff
+    classDef tooling fill:#4A3215,stroke:#F5B942,color:#fff
+    class F,C foundation
+    class G,Game,S,SG gameplay
+    class Services online
+    class Tools tooling
 ```
 
-> [!NOTE]
-> `UnrealExtendedFoundation` depends on no other plugin, so every plugin can use it. Only Gameplay also requires the core framework. Steam, EOS, PlayFab and Firebase each implement the foundation's platform provider, so game code talks to one API and never to a specific store. See [ARCHITECTURE.md](ARCHITECTURE.md) for the layering rules.
+See [Dependencies](#-dependencies) for engine plugins and [Architecture](ARCHITECTURE.md#layers) for module boundaries and loading phases.
 
 ## 🚀 Feature Highlights
 
@@ -141,13 +130,13 @@ The small shared base every plugin builds on. It uses only engine modules that e
 - **Status**: the `Extended.Status` console command reports every registered service: EOS login, PlayFab session, Steam client and game server, and HTTP requests in flight (`Extended.Status brief` for one line each). `Extended.Status.Overlay 1` draws the same on screen in development builds.
 - **Message bus**: `UEFMessageSubsystem` sends any USTRUCT on gameplay-tag channels, with exact or parent-channel listening and payload-type filters. Blueprint has **Broadcast Message** and **Listen For Message**. One "enemy killed" message can feed quests, achievements, the HUD and analytics without any of them referencing the others.
 - **Analytics**: `UEFAnalyticsSubsystem` batches events to every sink: log, JSON-lines file, an HTTP endpoint with offline persistence, PlayFab. It handles opt-in consent, session ids, sequence numbers and build attributes, and can forward message bus channels as events automatically.
-- **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS and PlayFab, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, and every call has a matching async Blueprint node.
+- **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, and every call has a matching async Blueprint node.
 - **Logging**: the `UnrealExtendedFrameworkLog` module (`EF_LOG` category log files and the Extended Log settings).
 - **Testing**: a test game instance with initialized subsystems, a wait-until latent command, and plugin fixture loading.
 
 ### 🧱 Core Framework
 
-The core plugin supplies runtime and editor systems shared by the gameplay-facing plugins.
+The core plugin supplies runtime and editor systems for game projects and `UnrealExtendedGameplay`.
 
 **Runtime systems**
 
@@ -162,7 +151,7 @@ The core plugin supplies runtime and editor systems shared by the gameplay-facin
 - Object pooling (`UEFObjectPoolSubsystem`): acquire and release actors instead of spawning and destroying them. It covers prewarming, per-class limits, automatic release after a lifetime, `IEFPoolable` callbacks and `Extended.Pool.Stats`.
 - Behavior Tree composites, decorators, services, and tasks.
 - EQS contexts, generators, and tests for tactical AI queries.
-- Custom animation nodes and editor graph-node support.
+- Loading screens and a desktop device profile selector for Win64, Linux and macOS.
 
 **Editor systems**
 
@@ -186,6 +175,30 @@ Composable components and actors for common action-game needs:
 - Animation notifies for camera shake, particles, perception noise, footsteps, montage control, play rate, slow motion, movement control, and soft lock.
 - **Chess minigame** — replicated chess table actor with seats and sit interaction, full rules/move generation and notation, a rule-based AI with data-driven profiles, time controls, board feedback, piece visuals, sound/animation sets, UI base widget, and debug console commands.
 - **Skill-check minigame** — rotating-indicator skill checks (wrap or ping-pong sweep, hit zones) with a base widget.
+- **Editor tools** — placement visualizers, turn-in-place curve editing and AnimGraph nodes for foot lock and turning in place.
+
+### 🎞️ Extended Animation
+
+[Animation](UnrealExtendedAnimation/README.md) has its own playback runtime and shaders. It runs independently of the montage helpers and AnimGraph nodes in [Gameplay](UnrealExtendedGameplay/Docs/Animation.md).
+
+- Bind a rig, bake motion and layer actions in a [Motion Program](UnrealExtendedAnimation/Motion.md).
+- Open **Window → Extended Animation**, select a Motion Program with **Ctrl+O** and press **Space** to preview it. The [editor guide](UnrealExtendedAnimation/Editor.md) covers the authoring tools.
+- Add **EAnim Surface** and **EAnim Playback** to a Blueprint for playback. Check the [rendering guide](UnrealExtendedAnimation/Rendering.md) before selecting a rendering path.
+
+### 🗃️ Extended SQL
+
+Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worlds. Use [Save](UnrealExtendedSave/README.md) for slot-based snapshots of actors and objects. Each plugin works independently.
+
+- Create a profile in [SQL Studio](UnrealExtendedSQL/Studio.md), [generate typed calls](UnrealExtendedSQL/Generation.md) and [stage the catalogs](UnrealExtendedSQL/Cooking.md) for a packaged build.
+- Plan [save migrations](UnrealExtendedSQL/Persistence.md) when a schema changes. See [networking](UnrealExtendedSQL/Networking.md) for server-authoritative co-op.
+
+### 🎲 Extended SQL Gameplay
+
+[SQL Gameplay](UnrealExtendedSQLGameplay/README.md) runs plans against a scope in a persistent world. A plan can grant an item, apply an effect and advance a quest in one transaction. The game supplies identity, time and rules for what each player can see.
+
+- Build plans with [typed Blueprint nodes or C++ structs](UnrealExtendedSQLGameplay/Docs/TypedSteps.md). On the host, use **Watch Gameplay Scope** for [scheduled work](UnrealExtendedSQLGameplay/Docs/HostWork.md).
+- Try dialogue and loot simulations in **Tools → Extended SQL Gameplay** with the [Saltmere sample](UnrealExtendedSQLGameplay/Samples/Saltmere/README.md).
+- **Editor integration** — the [editor](UnrealExtendedSQLGameplay/Docs/Editor.md) writes design tables. Your project must convert those rows into plans for the runtime.
 
 ### 💾 Extended Save
 
@@ -331,13 +344,23 @@ PerfSentinel.AnalysisStatus
 
 | Requirement | Notes |
 |:--|:--|
-| Unreal Engine | **5.8** |
+| Unreal Engine | Main target **5.8**. [Atlassian](UnrealExtendedAtlassian/README.md) documents UE 5.6. See the experimental plugin targets below. |
 | Project type | C++ project, or a Blueprint project converted to C++ by adding a native class |
-| Toolchain | A compiler supported by UE 5.8 for the target platform |
-| Core engine plugins | Enabled automatically through each `.uplugin` dependency declaration |
+| Toolchain | A compiler supported by the engine version and target platform you are building |
+| Engine plugins | See the [descriptor dependencies](#-dependencies) for each plugin. |
 | Service accounts | Required only for the online provider you enable |
 | Steamworks SDK | Obtain through an authorized Steamworks account and follow [the Steam plugin license](UnrealExtendedSteam/LICENSE) |
 | Firebase C++ SDK *(optional on desktop)* | Desktop runs SDK-free over REST; download Firebase C++ SDK `14.2.0` for mobile or opt-in native desktop (Apache 2.0) |
+
+### Experimental plugins
+
+| Plugin | Documented test environment | Setup |
+|:--|:--|:--|
+| [Animation](UnrealExtendedAnimation/README.md) | UE 5.6.1, Win64, D3D12 SM6 for rendering | Use the [trial project](UnrealExtendedAnimation/Tests/PrepareTrial.ps1) to check target hardware. |
+| [SQL](UnrealExtendedSQL/README.md) | UE 5.6.1, Win64 | Enable SQLiteCore. The [acceptance host](UnrealExtendedSQL/Tests/Host/README.md) uses Python 3.11+ with SQLite 3.37+. |
+| [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) | UE 5.6.1, Win64 | Enable SQL and SQLiteCore. Use Python 3.11+ to [generate a persistent profile](UnrealExtendedSQLGameplay/README.md#persist-a-world). |
+
+Validate other engine versions, platforms and rendering backends in your own project.
 
 ## 📦 Installation
 
@@ -359,10 +382,13 @@ YourProject/
         ├── UnrealExtendedFoundation/
         ├── UnrealExtendedFramework/
         ├── UnrealExtendedGameplay/
+        ├── UnrealExtendedAnimation/
         ├── UnrealExtendedGAS/
         ├── UnrealExtendedQuest/
         ├── UnrealExtendedSave/
         ├── UnrealExtendedDebug/
+        ├── UnrealExtendedSQL/
+        ├── UnrealExtendedSQLGameplay/
         ├── UnrealExtendedPlayFab/
         ├── UnrealExtendedEOS/
         ├── UnrealExtendedSteam/
@@ -376,11 +402,12 @@ YourProject/
 1. Download and extract the repository.
 2. Place the extracted folder at `YourProject/Plugins/ExtendedFramework`.
 3. Confirm that each selected plugin's `.uplugin` file is below that directory.
+4. Preserve `Tests/.ubtignore` in Animation, SQL and SQL Gameplay so UnrealBuildTool skips the nested test projects.
 
 ### Enable and build
 
 1. Open **Edit → Plugins** in Unreal Editor.
-2. Search for the **Extended** category.
+2. Search by plugin name, for example **Unreal Extended SQL Gameplay**.
 3. Enable only the plugins you intend to use.
 4. Restart the editor when prompted.
 5. Regenerate project files if necessary, then build the editor target.
@@ -400,29 +427,32 @@ You can also enable plugins directly in your `.uproject`:
 ```
 
 > [!TIP]
-> Enabling any Extended plugin enables `UnrealExtendedFoundation` automatically. Start with the plugin you need, then add one more at a time. This keeps configuration and service credentials easy to reason about.
+> If you copy individual folders, include `UnrealExtendedFoundation` with any other plugin. For Gameplay, also copy `UnrealExtendedFramework`. For SQL Gameplay, also copy `UnrealExtendedSQL`. The descriptors enable these prerequisites when the folders are present.
 
 ## 🔗 Dependencies
 
-All required non-vendor dependencies below ship with the local UE 5.8 installation.
+These are the plugin dependencies in the `.uplugin` files. The middle column omits the `UnrealExtended` prefix. See the C++ Module Reference below for `Build.cs` names.
 
-| Plugin | Extended dependency | Unreal Engine plugin dependencies |
+| Plugin | Extended dependencies | Other plugin dependencies |
 |:--|:--|:--|
 | UnrealExtendedFoundation | — | — *(engine modules only)* |
-| UnrealExtendedFramework | Foundation | EnhancedInput, VoiceChat, DLSS *(optional)* |
-| UnrealExtendedGameplay | Foundation, Framework | Niagara, MotionWarping, ProceduralMeshComponent |
+| UnrealExtendedFramework | Foundation | EnhancedInput. Optional plugins include VoiceChat, Cascade, DLSS, StreamlineDLSSG and FSR (Win64). |
+| UnrealExtendedGameplay | Foundation, Framework | Niagara, MotionWarping, ProceduralMeshComponent, Cascade *(optional)* |
+| UnrealExtendedAnimation | Foundation | — |
 | UnrealExtendedGAS | Foundation | GameplayAbilities, EnhancedInput |
 | UnrealExtendedQuest | Foundation | GameplayTagsEditor *(editor only)* |
 | UnrealExtendedSave | Foundation | — |
-| UnrealExtendedDebug | Foundation | — *(engine modules only: Slate, InputCore)* |
+| UnrealExtendedSQL | Foundation | SQLiteCore |
+| UnrealExtendedSQLGameplay | Foundation, SQL | SQLiteCore |
+| UnrealExtendedDebug | Foundation | — |
 | UnrealExtendedPlayFab | Foundation | — |
-| UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture |
+| UnrealExtendedEOS | Foundation | OnlineSubsystem, OnlineSubsystemUtils, OnlineSubsystemEOS, EOSShared, EOSVoiceChat, AudioCapture, EnhancedInput |
 | UnrealExtendedSteam | Foundation | OnlineSubsystem, OnlineSubsystemUtils |
 | UnrealExtendedFirebase | Foundation | AndroidPermission *(optional, Android only)* |
-| UnrealExtendedPerfSentinel | Foundation | ToolsetRegistry *(editor only)* |
-| UnrealExtendedAtlassian | Foundation | — *(engine modules only: HTTP, Json, Slate, UnrealEd)* |
+| UnrealExtendedPerfSentinel | Foundation | ToolsetRegistry *(optional, editor only)* |
+| UnrealExtendedAtlassian | Foundation | — |
 
-`DLSS` is an optional descriptor dependency. The core build rules also detect `FSR`, `FSR3`, `FSR4`, and `XeSS` when one of those vendor plugins is installed and enabled. The framework builds without them.
+The [core build rules](UnrealExtendedFramework/Source/UnrealExtendedFramework/UnrealExtendedFramework.Build.cs) detect vendor upscalers at compile time, including the older `FSR3` and `FSR4` names and `XeSS`.
 
 ## 🛠️ Quick Start
 
@@ -512,9 +542,24 @@ void UMyLeaderboardClient::FetchTop(UObject* WorldContext)
 5. Drive UI from replicated quest snapshots and treat snapshot-change events as a signal to reread current state.
 6. Use the Quest Browser, simulator, search, Gameplay Debugger category, and validation commandlet during development.
 
+### Try a SQL Gameplay plan
+
+1. On Win64, enable `UnrealExtendedSQLGameplay` with its prerequisites. Add the following to `Config/DefaultGame.ini` and restart the editor.
+
+   ```ini
+   [ExtendedSQLGameplay]
+   +Features=items
+   +Features=loot
+   ```
+
+2. In Blueprint, call **Open Gameplay Sandbox** with profile `trial` for a disposable world.
+3. Run the [first inventory plan](UnrealExtendedSQLGameplay/README.md#first-run) with **Run Gameplay Plan**. The final step should report five units of ore in the bag.
+
+For C++, start with `ExtendedSQLRules` and add the modules that own the [typed steps](UnrealExtendedSQLGameplay/Docs/TypedSteps.md) you use.
+
 ### Configure an online provider
 
-Every plugin's settings derive from `UEFDeveloperSettings` and sit under **Project Settings → Extended Framework**:
+Find the following settings under **Project Settings → Extended Framework**.
 
 | Provider | Project Settings section | Primary settings class |
 |:--|:--|:--|
@@ -542,30 +587,44 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-Use the module that owns the API you include:
+The 16 descriptors list 60 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
 | Foundation: HTTP, JSON, results, async, settings, credentials, status, messages, analytics, platform layer, test helpers | `ExtendedFoundation` |
 | Foundation: `EF_LOG` logging | `UnrealExtendedFrameworkLog` |
 | Core runtime | `UnrealExtendedFramework` |
-| Core editor tools | `UnrealExtendedFrameworkEditor` |
+| Core editor tools (UncookedOnly) | `UnrealExtendedFrameworkEditor` |
+| Desktop profile selection (RuntimeNoCommandlet) | `ExtendedDeviceProfileSelector` |
 | Gameplay systems | `UnrealExtendedGameplay` |
+| Gameplay editor and AnimGraph nodes (UncookedOnly for the nodes) | `UnrealExtendedGameplayEditor`, `UnrealExtendedGameplayAnimGraph` |
+| Animation playback and shader registration | `ExtendedAnimation`, `ExtendedAnimationShaders` |
+| Animation asset editors | `ExtendedAnimationEditor` |
 | GAS extensions | `UnrealExtendedGAS` |
 | Quest runtime | `UnrealExtendedQuest` |
-| Quest editor | `UnrealExtendedQuestEditor` |
+| Quest editor (UncookedOnly) | `UnrealExtendedQuestEditor` |
+| SQL sessions, catalogs and world storage | `ExtendedSQL` |
+| SQL networking (Win64) | `ExtendedSQLNet` |
+| SQL Blueprint nodes (UncookedOnly) and editor (Win64) | `ExtendedSQLNodes`, `ExtendedSQLEditor` |
+| SQL Gameplay rules and plans | `ExtendedSQLRules` |
+| SQL Gameplay items, loot and character state | `ExtendedSQLItems`, `ExtendedSQLLoot`, `ExtendedSQLAttributes`, `ExtendedSQLEffects`, `ExtendedSQLProgression` |
+| SQL Gameplay conversations, quests and actions | `ExtendedSQLDialogue`, `ExtendedSQLQuests`, `ExtendedSQLDynamicActions`, `ExtendedSQLInteractions` |
+| SQL Gameplay world simulation | `ExtendedSQLDirector`, `ExtendedSQLScenarios`, `ExtendedSQLSimulation` |
+| SQL Gameplay database editor | `ExtendedSQLGameplayEditor` |
 | Save games | `ExtendedSave` |
 | Debug tools | `ExtendedDebug` |
 | PlayFab | `UnrealExtendedPlayFab` |
 | EOS shared types/settings | `ExtendedEOSShared` |
 | EOS runtime services | `UnrealExtendedEOS` |
 | EOS Blueprint async actions | `ExtendedEOSBlueprints` |
+| EOS editor and automation tests (UncookedOnly for tests) | `ExtendedEOSEditor`, `ExtendedEOSTesting` |
 | Steam shared types/settings | `ExtendedSteamShared` |
 | Steam client APIs | `UnrealExtendedSteam` |
 | Steam online subsystem | `OnlineSubsystemExtendedSteam` |
 | Steam sockets | `ExtendedSteamSockets` |
 | Steam Web API | `ExtendedSteamWeb` |
 | Steam Blueprint async actions | `ExtendedSteamBlueprints` |
+| Steam editor and automation tests (UncookedOnly for tests) | `ExtendedSteamEditor`, `ExtendedSteamTesting` |
 | Firebase shared types/settings/codecs | `ExtendedFirebaseShared` |
 | Firebase REST transport & endpoints | `ExtendedFirebaseRest` |
 | Firebase client runtime & platform provider | `ExtendedFirebase` |
@@ -579,28 +638,34 @@ Use the module that owns the API you include:
 | Atlassian API, models, credentials | `UnrealExtendedAtlassian` |
 | Atlassian Backlot editor UI | `UnrealExtendedAtlassianEditor` |
 
-Editor modules must never be added to a shipping runtime target.
+Keep `Editor` and `UncookedOnly` modules out of shipping targets. All SQL Gameplay modules are Win64-only. `ExtendedSQLRules` loads at startup and enables features selected in `DefaultGame.ini`. See [module loading](ARCHITECTURE.md#modules-and-buildcs).
 
 ## 🧪 Testing and Validation
 
-The suite includes Unreal Automation tests across the foundation, core, Gameplay, EOS, PlayFab, Firebase, Quest, Steam, Perf Sentinel, and Atlassian plugins. They run offline: HTTP-based clients are tested against `FEFScopedHttpMock`. Steam and Firebase contain broad offline contract suites, and Firebase additionally ships opt-in local Emulator (`-FirebaseRunEmulatorTests`) and JS Security Rules suites.
+Run the automation groups for the plugins enabled in your project. HTTP clients can use `FEFScopedHttpMock` for offline tests. The experimental plugins also provide dedicated test projects.
 
 ### From the editor
 
 1. Open **Tools → Test Automation**.
 2. Disable smoke-only filtering if you want the full set.
-3. Filter for `ExtendedFoundation`, `ExtendedFramework`, `UnrealExtended` (core, Gameplay, Save, Debug, PlayFab, EOS, Steam, Firebase), `ExtendedAtlassian`, `QuestPlugin`, or `PerfSentinel`.
+3. Filter for `ExtendedFoundation`, `ExtendedFramework`, `UnrealExtended`, `ExtendedAtlassian`, `QuestPlugin` or `PerfSentinel`.
 4. Run the relevant group before integrating a plugin update.
 
 ### From the command line
 
 ```powershell
 UnrealEditor-Cmd.exe YourProject.uproject `
-  -ExecCmds="Automation RunTests ExtendedFoundation+ExtendedFramework+UnrealExtended+ExtendedAtlassian+QuestPlugin+PerfSentinel;Quit" `
+  -ExecCmds="Automation RunTests ExtendedFoundation+ExtendedFramework+UnrealExtended+ExtendedAtlassian+QuestPlugin+PerfSentinel" `
   -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"
 ```
 
 Quest content can additionally be checked with the included validation and statistics commandlets. Perf Sentinel can be driven by console commands or its analyze commandlet for repeatable performance gates. Atlassian ships network-free parity and visual golden-capture suites (`ExtendedAtlassian.Parity`, `ExtendedAtlassian.Visual.GoldenCapture`). Firebase includes opt-in local Emulator (`-FirebaseRunEmulatorTests`) and Security Rules test suites under `UnrealExtendedFirebase/Resources/FirebaseProject/`.
+
+### Dedicated test projects
+
+- **Animation** — follow the [trial instructions](UnrealExtendedAnimation/README.md). Run logic checks with NullRHI and check rendering separately with D3D12 SM6. The [frame timing report](UnrealExtendedAnimation/Tests/Evidence/FrameTiming/README.md) describes the tested hardware.
+- **SQL** — prepare the [Win64 acceptance host](UnrealExtendedSQL/Tests/Host/README.md) in a disposable directory. Use the [release guide](UnrealExtendedSQL/Tests/Release.md) for packaging and recovery checks.
+- **SQL Gameplay** — use [its own preparation script](UnrealExtendedSQLGameplay/Tests/PrepareHost.ps1) and [acceptance instructions](UnrealExtendedSQLGameplay/README.md#acceptance). The [recorded results](UnrealExtendedSQLGameplay/Tests/Results.json) cover one Win64 host. See [scenario tests](UnrealExtendedSQLGameplay/Docs/Testing.md) for project-specific rules.
 
 ## 🔐 Credentials and Security
 
@@ -622,9 +687,12 @@ ExtendedFramework/
 ├── UnrealExtendedFoundation/      # Shared base: log, HTTP, JSON, results, async, settings, credentials, messages, analytics, platform
 ├── UnrealExtendedFramework/       # Core runtime + editor systems
 ├── UnrealExtendedGameplay/        # Reusable gameplay systems
+├── UnrealExtendedAnimation/       # Motion Programs, playback, shaders and native editors
 ├── UnrealExtendedGAS/             # Gameplay Ability System extensions
 ├── UnrealExtendedQuest/           # Quest runtime + custom editor
 ├── UnrealExtendedSave/            # Save games: slots, backups, migrations, saveables, cloud sync
+├── UnrealExtendedSQL/             # SQLite catalogs, transactional worlds, networking and tools
+├── UnrealExtendedSQLGameplay/     # Rules, optional gameplay features and database editor
 ├── UnrealExtendedDebug/           # Cheats, debug menu, watches for development builds
 ├── UnrealExtendedPlayFab/         # PlayFab services + async Blueprint nodes
 ├── UnrealExtendedEOS/             # EOS services + Blueprint layer
@@ -632,7 +700,9 @@ ExtendedFramework/
 ├── UnrealExtendedFirebase/        # Firebase client (REST + Native SDK), Admin, GA4, Blueprints, editor, emulators
 ├── UnrealExtendedPerfSentinel/    # Capture, analysis, reports, regression gates
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
+├── .github/workflows/             # SQL release workflow
 ├── ARCHITECTURE.md                # Layering, conventions, async and settings rules
+├── FIREBASE_PLAN.md               # Firebase implementation plan
 ├── LICENSE
 └── README.md
 ```
@@ -645,8 +715,11 @@ The public API prefixes help identify ownership at a glance:
 
 | Prefix | Area |
 |:--|:--|
-| `EF` / `UEF` | Core Extended Framework |
+| `EF` / `UEF` | Foundation and core Framework |
 | `EG` / `UEG` | Extended Gameplay and Quest runtime |
+| `EAnim` / `UEAnim` | Animation |
+| `ESQL` / `UESQL` | SQL |
+| `ESG` / `UESG` | SQL Gameplay |
 | `ESave` / `UESave` | Extended Save |
 | `EDbg` / `UEDbg` | Extended Debug |
 | `EGAS` / `UEGAS` | Gameplay Ability System extensions |
@@ -662,14 +735,14 @@ The public API prefixes help identify ownership at a glance:
 <details>
 <summary><strong>Unreal says a required plugin is missing</strong></summary>
 
-Confirm that the repository is located beneath your project's `Plugins` directory and that the selected plugin's `.uplugin` file exists. If you copied only one subfolder, also copy its Extended dependency from the dependency table above.
+Check that each required `.uplugin` exists beneath your project's `Plugins` directory. For a partial install, verify every entry in the [dependency table](#-dependencies), including engine plugins.
 
 </details>
 
 <details>
 <summary><strong>The project does not compile after enabling a plugin</strong></summary>
 
-Delete generated project files and the affected plugin's `Intermediate` directory, regenerate project files, and rebuild with the UE 5.8 toolchain. Check the first compiler error; later errors are often cascading failures.
+Check the first compiler error and the [requirements](#-requirements) for that plugin. If project files are stale, regenerate them and rebuild with the toolchain for your engine version.
 
 </details>
 
