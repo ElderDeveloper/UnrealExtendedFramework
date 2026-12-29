@@ -9,6 +9,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LevelStreaming.h"
+#include "Engine/NetDriver.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -84,6 +85,21 @@ void UEFLoadingScreenSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		this,
 		&UEFLoadingScreenSubsystem::HandlePostLoadMap);
 
+	if (GEngine)
+	{
+		TravelFailureHandle = GEngine->OnTravelFailure().AddWeakLambda(this,
+			[this](UWorld* World, ETravelFailure::Type, const FString&) { HandleScopedTravelFailure(World); });
+		NetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
+			[this](UWorld* World, UNetDriver* Driver, ENetworkFailure::Type, const FString&)
+			{
+				// A beacon connection failure does not abort the game's map load.
+				if (!Driver || Driver->GetNetDriverDefinition() == FName(TEXT("GameNetDriver")))
+				{
+					HandleScopedTravelFailure(World);
+				}
+			});
+	}
+
 	PreloadLoadingScreenAssets();
 }
 
@@ -101,6 +117,14 @@ void UEFLoadingScreenSubsystem::Deinitialize()
 		PostLoadMapHandle.Reset();
 	}
 
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().Remove(TravelFailureHandle);
+		GEngine->OnNetworkFailure().Remove(NetworkFailureHandle);
+	}
+	TravelFailureHandle.Reset();
+	NetworkFailureHandle.Reset();
+
 	ActiveHolds.Reset();
 	ReadinessQueries.Reset();
 	bAwaitingPostLoadMap = false;
@@ -114,12 +138,16 @@ void UEFLoadingScreenSubsystem::Deinitialize()
 
 bool UEFLoadingScreenSubsystem::ShowLoadingScreen()
 {
-	// Whatever wait was running belongs to a world that is about to go away (or to a hold that
-	// is now superseded by a real travel); the next PostLoadMap starts a fresh one.
-	ClearWorldReadinessPolling();
+	// A manual show supersedes a settling world. If it still has holds, preserve their
+	// deadline until PreLoadMap actually begins travel, even if Show is called repeatedly.
+	if (!HasLoadingScreenHolds())
+	{
+		ClearPolling();
+	}
 	PrepareLoadingSession();
 
 	const bool bShowingViewportLoadingScreen = ShowViewportLoadingScreen();
+	EnsureHoldWait();
 	const bool bMoviePlayerPrepared = SetupMoviePlayerLoadingScreen();
 	return bShowingViewportLoadingScreen || bMoviePlayerPrepared;
 }
@@ -127,7 +155,7 @@ bool UEFLoadingScreenSubsystem::ShowLoadingScreen()
 void UEFLoadingScreenSubsystem::HideLoadingScreen()
 {
 	UE_LOG(LogEFLoadingScreen, Verbose, TEXT("HideLoadingScreen: stopping loading screen."));
-	ClearWorldReadinessPolling();
+	ClearPolling();
 	StopMoviePlayerLoadingScreen();
 	HideViewportLoadingScreen();
 
@@ -168,6 +196,8 @@ int32 UEFLoadingScreenSubsystem::RequestLoadingScreenHold(FName Reason)
 {
 	const int32 HoldId = NextHoldId++;
 	ActiveHolds.Add(HoldId, Reason);
+	// A hold acquired and released between polls also interrupts the settle delay.
+	WorldReadySinceSeconds = -1.0;
 	UE_LOG(LogEFLoadingScreen, Log, TEXT("Loading screen: hold %d requested by '%s' (%d active)."),
 		HoldId, *Reason.ToString(), ActiveHolds.Num());
 
@@ -175,8 +205,13 @@ int32 UEFLoadingScreenSubsystem::RequestLoadingScreenHold(FName Reason)
 	// is for blocking loads and a travel that follows prepares it through ShowLoadingScreen.
 	if (!IsLoadingScreenVisible())
 	{
-		PrepareLoadingSession();
-		if (!ShowViewportLoadingScreen())
+		UGameInstance* GameInstance = GetGameInstance();
+		if (GameInstance && GameInstance->GetGameViewportClient())
+		{
+			PrepareLoadingSession();
+			ShowViewportLoadingScreen();
+		}
+		else
 		{
 			// No viewport (dedicated server, or too early in boot): the hold is still tracked so
 			// a readiness test elsewhere respects it, there is just nothing to draw.
@@ -184,6 +219,7 @@ int32 UEFLoadingScreenSubsystem::RequestLoadingScreenHold(FName Reason)
 		}
 	}
 
+	EnsureHoldWait();
 	return HoldId;
 }
 
@@ -204,9 +240,9 @@ void UEFLoadingScreenSubsystem::ReleaseLoadingScreenHold(int32 HoldId)
 		return;
 	}
 
-	// A running wait re-asks IsWorldReadyToHideLoadingScreen every poll, and a travel in flight
-	// starts its own wait from PostLoadMap — only a hold-only session needs one started here.
-	if (bAwaitingPostLoadMap || IsWorldReadinessWaitActive())
+	// A world poll is already checking readiness. A hold-only poll must hand off to
+	// BeginWorldReadinessWait so an already-ready world can close in this call.
+	if (bAwaitingPostLoadMap || WaitPhase == EWaitPhase::World)
 	{
 		return;
 	}
@@ -568,8 +604,9 @@ void UEFLoadingScreenSubsystem::HandlePreLoadMap(const FWorldContext& WorldConte
 
 	// Our world is about to be torn down, so any readiness wait on it is moot — whether or not
 	// the screen is raised automatically, the matching PostLoadMap is ours to handle.
-	ClearWorldReadinessPolling();
+	ClearPolling();
 	bAwaitingPostLoadMap = true;
+	bOtherInstanceFailedDuringTravel = false;
 
 	// A dedicated server has no viewport and no MoviePlayer; raising the screen there is pure waste.
 	if (IsRunningDedicatedServer())
@@ -587,30 +624,72 @@ void UEFLoadingScreenSubsystem::HandlePreLoadMap(const FWorldContext& WorldConte
 	ShowLoadingScreen();
 }
 
+void UEFLoadingScreenSubsystem::HandleScopedTravelFailure(UWorld* FailedWorld)
+{
+	if (!bAwaitingPostLoadMap || !FailedWorld || !FailedWorld->GetGameInstance())
+	{
+		return;
+	}
+	if (FailedWorld->GetGameInstance() != GetGameInstance())
+	{
+		bOtherInstanceFailedDuringTravel = true;
+		return;
+	}
+	AbortPendingTravel();
+}
+
+bool UEFLoadingScreenSubsystem::IsOnlyGameInstance() const
+{
+	if (!GEngine)
+	{
+		return false;
+	}
+	// Count owners, not pending loads. The failed client may have already cleared its wait.
+	bool bFoundOwner = false;
+	for (const FWorldContext& Context : GEngine->GetWorldContexts())
+	{
+		const UGameInstance* Owner = Context.OwningGameInstance;
+		if (!Owner)
+		{
+			continue;
+		}
+		if (Owner != GetGameInstance())
+		{
+			return false;
+		}
+		bFoundOwner = true;
+	}
+	return bFoundOwner;
+}
+
+void UEFLoadingScreenSubsystem::AbortPendingTravel()
+{
+	bAwaitingPostLoadMap = false;
+	UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: map travel failed, discarding %d holds."), ActiveHolds.Num());
+	ActiveHolds.Reset();
+	HideLoadingScreen();
+}
+
 void UEFLoadingScreenSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 {
-	// A world that belongs to another game instance is another instance's load, even if we are
-	// waiting on our own; a null world (failed load) is only ours if our PreLoadMap set the flag.
-	if (LoadedWorld && LoadedWorld->GetGameInstance() != GetGameInstance())
-	{
-		return;
-	}
-
-	if (!bAwaitingPostLoadMap)
-	{
-		return;
-	}
-	bAwaitingPostLoadMap = false;
-
-	if (!bLoadingScreenRequested)
+	if (!bAwaitingPostLoadMap || (LoadedWorld && LoadedWorld->GetGameInstance() != GetGameInstance()))
 	{
 		return;
 	}
 
 	if (!LoadedWorld)
 	{
-		UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: map load produced no world; hiding."));
-		HideLoadingScreen();
+		// Null conveys no owner. In multi-PIE only a scoped failure can identify our travel.
+		if (!bOtherInstanceFailedDuringTravel && IsOnlyGameInstance())
+		{
+			AbortPendingTravel();
+		}
+		return;
+	}
+
+	bAwaitingPostLoadMap = false;
+	if (!bLoadingScreenRequested)
+	{
 		return;
 	}
 
@@ -632,9 +711,17 @@ void UEFLoadingScreenSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	BeginWorldReadinessWait(LoadedWorld);
 }
 
+void UEFLoadingScreenSubsystem::EnsureHoldWait()
+{
+	if (WaitPhase == EWaitPhase::Idle && !bAwaitingPostLoadMap && HasLoadingScreenHolds() && ViewportLoadingScreenWidget.IsValid())
+	{
+		StartPolling(EWaitPhase::Holds);
+	}
+}
+
 void UEFLoadingScreenSubsystem::BeginWorldReadinessWait(UWorld* World)
 {
-	ClearWorldReadinessPolling();
+	ClearPolling();
 
 	if (!World)
 	{
@@ -645,9 +732,15 @@ void UEFLoadingScreenSubsystem::BeginWorldReadinessWait(UWorld* World)
 
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
 	const float HideDelay = Settings ? Settings->HideDelayAfterWorldReady : 0.0f;
-	const float PollInterval = Settings ? Settings->WorldReadinessPollInterval : 0.1f;
-
-	if (HideDelay <= 0.0f && IsWorldReadyToHideLoadingScreen(World))
+	const uint64 Generation = WaitGeneration;
+	TArray<FString> Blockers;
+	const bool bReady = CheckWorldReadiness(World, &Blockers);
+	if (Generation != WaitGeneration)
+	{
+		// A readiness callback started a new load or explicitly hid the screen.
+		return;
+	}
+	if (HideDelay <= 0.0f && bReady)
 	{
 		UE_LOG(LogEFLoadingScreen, Log, TEXT("Loading screen: world '%s' is already ready; hiding."), *World->GetName());
 		HideLoadingScreen();
@@ -655,25 +748,45 @@ void UEFLoadingScreenSubsystem::BeginWorldReadinessWait(UWorld* World)
 	}
 
 	PendingLoadedWorld = World;
-	WorldReadinessStartedAtSeconds = FPlatformTime::Seconds();
-	WorldReadySinceSeconds = -1.0;
+	StartPolling(EWaitPhase::World);
 
 	UE_LOG(LogEFLoadingScreen, Log, TEXT("Loading screen: waiting for world '%s' readiness (%s)."),
-		*World->GetName(), *DescribeReadinessBlockers(World));
+		*World->GetName(), bReady ? TEXT("hide delay") : *FString::Join(Blockers, TEXT(", ")));
+}
+
+void UEFLoadingScreenSubsystem::StartPolling(EWaitPhase Phase)
+{
+	check(WaitPhase == EWaitPhase::Idle);
+	++WaitGeneration;
+	WaitPhase = Phase;
+	WaitStartedAtSeconds = FPlatformTime::Seconds();
 
 	// The core ticker rather than the world's timer manager: it runs on real time, so a paused
 	// world can neither freeze the poll nor keep the timeout from ever firing.
-	WorldReadinessTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
-		FTickerDelegate::CreateUObject(this, &UEFLoadingScreenSubsystem::TickWorldReadiness),
-		PollInterval);
+	WaitTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+		FTickerDelegate::CreateUObject(this, &UEFLoadingScreenSubsystem::TickWait),
+		GetDefault<UEFLoadingScreenSettings>()->WorldReadinessPollInterval);
 }
 
-bool UEFLoadingScreenSubsystem::TickWorldReadiness(float /*DeltaTime*/)
+bool UEFLoadingScreenSubsystem::TickWait(float /*DeltaTime*/)
 {
-	UWorld* LoadedWorld = PendingLoadedWorld.Get();
-	if (!LoadedWorld)
+	return PollWait(FPlatformTime::Seconds());
+}
+
+bool UEFLoadingScreenSubsystem::PollWait(double Now)
+{
+	if (WaitPhase == EWaitPhase::Idle)
 	{
-		UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: the world being waited on is gone; hiding."));
+		return false;
+	}
+
+	UWorld* LoadedWorld = PendingLoadedWorld.Get();
+	if (WaitPhase == EWaitPhase::World && !LoadedWorld)
+	{
+		// PreLoadMap clears our poll before a normal hand-off. An expired weak world here
+		// belongs to the failed wait, whose holds must not block the next session.
+		UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: the world being waited on is gone; discarding %d holds."), ActiveHolds.Num());
+		ActiveHolds.Reset();
 		HideLoadingScreen();
 		return false;
 	}
@@ -681,10 +794,23 @@ bool UEFLoadingScreenSubsystem::TickWorldReadiness(float /*DeltaTime*/)
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
 	const double MaxWaitTime = Settings ? Settings->WorldReadinessMaxWaitTime : 60.0;
 	const double HideDelay = Settings ? Settings->HideDelayAfterWorldReady : 0.0;
-	const double Now = FPlatformTime::Seconds();
-	const double ElapsedSeconds = Now - WorldReadinessStartedAtSeconds;
+	const double ElapsedSeconds = Now - WaitStartedAtSeconds;
 	const bool bTimedOut = MaxWaitTime > 0.0 && ElapsedSeconds >= MaxWaitTime;
-	const bool bWorldReady = IsWorldReadyToHideLoadingScreen(LoadedWorld);
+	TArray<FString> Blockers;
+	if (WaitPhase == EWaitPhase::Holds)
+	{
+		if (!bTimedOut)
+		{
+			return true;
+		}
+		AppendHoldReasons(Blockers);
+	}
+	const uint64 Generation = WaitGeneration;
+	const bool bWorldReady = WaitPhase == EWaitPhase::World && CheckWorldReadiness(LoadedWorld, bTimedOut ? &Blockers : nullptr);
+	if (Generation != WaitGeneration)
+	{
+		return false;
+	}
 
 	if (bWorldReady)
 	{
@@ -710,8 +836,8 @@ bool UEFLoadingScreenSubsystem::TickWorldReadiness(float /*DeltaTime*/)
 
 	if (bTimedOut && !bWorldReady)
 	{
-		UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: readiness wait timed out after %.1fs — hiding anyway. Still blocking: %s."),
-			ElapsedSeconds, *DescribeReadinessBlockers(LoadedWorld));
+		UE_LOG(LogEFLoadingScreen, Warning, TEXT("Loading screen: %s wait timed out after %.1fs — hiding anyway. Still blocking: %s."),
+			WaitPhase == EWaitPhase::Holds ? TEXT("hold") : TEXT("readiness"), ElapsedSeconds, *FString::Join(Blockers, TEXT(", ")));
 
 		// Holds are discarded on purpose: one forgotten release must not keep the screen up
 		// forever, or block the next travel's wait after this one gave up.
@@ -728,26 +854,68 @@ bool UEFLoadingScreenSubsystem::TickWorldReadiness(float /*DeltaTime*/)
 
 bool UEFLoadingScreenSubsystem::IsWorldReadyToHideLoadingScreen(UWorld* World) const
 {
+	return CheckWorldReadiness(World, nullptr);
+}
+
+bool UEFLoadingScreenSubsystem::CheckWorldReadiness(const UWorld* World, TArray<FString>* Blockers) const
+{
 	if (!World || !World->AreActorsInitialized())
 	{
+		if (Blockers)
+		{
+			Blockers->Add(TEXT("actors not initialized"));
+			AppendHoldReasons(*Blockers);
+		}
 		return false;
 	}
 
 	if (HasLoadingScreenHolds())
 	{
+		if (Blockers)
+		{
+			AppendHoldReasons(*Blockers);
+		}
 		return false;
 	}
 
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
 	if ((!Settings || Settings->bWaitForWorldPartitionBeforeHiding) && !IsWorldStreamingSettled(World))
 	{
+		if (Blockers)
+		{
+			Blockers->Add(TEXT("level streaming"));
+		}
 		return false;
 	}
 
-	for (const FEFLoadingScreenReadinessQuery& Query : ReadinessQueries)
+	// A callback may trigger a travel that tears down the current world's registrations.
+	const uint64 Generation = WaitGeneration;
+	const TArray<FEFLoadingScreenReadinessQuery> Queries = ReadinessQueries;
+	for (const FEFLoadingScreenReadinessQuery& Query : Queries)
 	{
-		if (Query.IsBound() && !Query.Execute(World))
+		if (!Query.IsBound())
 		{
+			continue;
+		}
+		const bool bAccepted = Query.Execute(World);
+		if (Generation != WaitGeneration)
+		{
+			return false;
+		}
+		if (HasLoadingScreenHolds())
+		{
+			if (Blockers)
+			{
+				AppendHoldReasons(*Blockers);
+			}
+			return false;
+		}
+		if (!bAccepted)
+		{
+			if (Blockers)
+			{
+				Blockers->Add(TEXT("readiness query veto"));
+			}
 			return false;
 		}
 	}
@@ -786,51 +954,25 @@ bool UEFLoadingScreenSubsystem::IsWorldStreamingSettled(const UWorld* World) con
 	return true;
 }
 
-FString UEFLoadingScreenSubsystem::DescribeReadinessBlockers(const UWorld* World) const
+void UEFLoadingScreenSubsystem::AppendHoldReasons(TArray<FString>& Blockers) const
 {
-	TArray<FString> Blockers;
-
-	if (!World->AreActorsInitialized())
-	{
-		Blockers.Add(TEXT("actors not initialized"));
-	}
-
-	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
-	if ((!Settings || Settings->bWaitForWorldPartitionBeforeHiding) && !IsWorldStreamingSettled(World))
-	{
-		Blockers.Add(TEXT("level streaming"));
-	}
-
 	for (const TPair<int32, FName>& Hold : ActiveHolds)
 	{
 		Blockers.Add(FString::Printf(TEXT("hold %d '%s'"), Hold.Key, *Hold.Value.ToString()));
 	}
-
-	int32 VetoingQueries = 0;
-	for (const FEFLoadingScreenReadinessQuery& Query : ReadinessQueries)
-	{
-		if (Query.IsBound() && !Query.Execute(World))
-		{
-			++VetoingQueries;
-		}
-	}
-	if (VetoingQueries > 0)
-	{
-		Blockers.Add(FString::Printf(TEXT("%d readiness quer%s"), VetoingQueries, VetoingQueries == 1 ? TEXT("y") : TEXT("ies")));
-	}
-
-	return Blockers.Num() > 0 ? FString::Join(Blockers, TEXT(", ")) : FString(TEXT("nothing"));
 }
 
-void UEFLoadingScreenSubsystem::ClearWorldReadinessPolling()
+void UEFLoadingScreenSubsystem::ClearPolling()
 {
-	if (WorldReadinessTickerHandle.IsValid())
+	++WaitGeneration;
+	if (WaitTickerHandle.IsValid())
 	{
-		FTSTicker::GetCoreTicker().RemoveTicker(WorldReadinessTickerHandle);
-		WorldReadinessTickerHandle.Reset();
+		FTSTicker::GetCoreTicker().RemoveTicker(WaitTickerHandle);
+		WaitTickerHandle.Reset();
 	}
 
 	PendingLoadedWorld.Reset();
-	WorldReadinessStartedAtSeconds = 0.0;
+	WaitPhase = EWaitPhase::Idle;
+	WaitStartedAtSeconds = 0.0;
 	WorldReadySinceSeconds = -1.0;
 }

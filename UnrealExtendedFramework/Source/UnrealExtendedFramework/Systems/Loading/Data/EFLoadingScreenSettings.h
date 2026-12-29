@@ -219,9 +219,9 @@ public:
 	float WorldReadinessPollInterval = 0.1f;
 
 	/**
-	 * Longest the readiness wait may run (real seconds) before the screen hides anyway. On timeout
-	 * every outstanding hold is discarded and logged. 0 disables the timeout entirely — the screen
-	 * then stays up until readiness genuinely passes or something calls HideLoadingScreen.
+	 * Real seconds allowed for a visible hold before travel, and separately for world readiness
+	 * after the last release or map load. A hold added during readiness shares its deadline.
+	 * Timeout discards and logs all outstanding holds. Set to 0 to disable the timeout.
 	 */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "World Readiness", meta = (ClampMin = "0.0"))
 	float WorldReadinessMaxWaitTime = 60.0f;

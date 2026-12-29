@@ -50,13 +50,12 @@ DECLARE_DELEGATE_RetVal_OneParam(bool, FEFLoadingScreenReadinessQuery, const UWo
  *
  *  - HOLDS cover work that has no map load of its own, e.g. streaming a sub-level set inside one
  *    persistent world. RequestLoadingScreenHold() raises the viewport overlay if nothing is up and
- *    keeps it up; releasing the last hold starts the same readiness wait a map load uses, so the
- *    hide delay and streaming checks apply either way. WorldReadinessMaxWaitTime still bounds the
- *    wait: on timeout every hold is discarded (and named in the log) so one forgotten release
- *    cannot hang the screen forever, or the next travel's wait after it.
+ *    keeps it up. WorldReadinessMaxWaitTime bounds a visible hold even before the last release.
+ *    Releasing the last hold starts a fresh readiness wait, as does completing a map load.
+ *    Holds added during a readiness wait share its deadline. A timeout discards and logs all holds.
  *
  *  - QUERIES let a system veto the hide without owning a hold: RegisterReadinessQuery() adds a
- *    delegate that is asked on every poll while the screen is up. Useful for "my replicated state
+ *    delegate that is asked when the other gates have passed. Useful for "my replicated state
  *    has not arrived yet" style conditions where the system does not know when it started waiting.
  *
  * HideLoadingScreen() is only needed for a boot/main-menu flow that never travels, or to abort.
@@ -110,7 +109,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Loading|Holds")
 	bool HasLoadingScreenHolds() const { return ActiveHolds.Num() > 0; }
 
-	/** Adds a veto asked on every readiness poll. Unregister with the returned handle before the owner dies. */
+	/** Adds a veto checked after actors, holds and streaming. Unregister before the owner dies. */
 	FDelegateHandle RegisterReadinessQuery(FEFLoadingScreenReadinessQuery Query);
 	void UnregisterReadinessQuery(FDelegateHandle Handle);
 
@@ -127,6 +126,9 @@ public:
 	bool IsWorldReadyToHideLoadingScreen(UWorld* World) const;
 
 private:
+	friend class FEFLoadingScreenWaitTest;
+	friend class FEFLoadingScreenTravelFailureTest;
+
 	/**
 	 * Starts loading the configured background images, tip font and layer materials, so the first loading
 	 * screen (often the MoviePlayer one, drawn while the game thread is blocked) does not load them there.
@@ -152,15 +154,23 @@ private:
 	void HideViewportLoadingScreen();
 	void HandlePreLoadMap(const FWorldContext& WorldContext, const FString& MapName);
 	void HandlePostLoadMap(UWorld* LoadedWorld);
-	/** Starts (or restarts) the readiness poll for World; hides at once if it is already ready. */
+	void HandleScopedTravelFailure(UWorld* FailedWorld);
+	bool IsOnlyGameInstance() const;
+	void AbortPendingTravel();
+	enum class EWaitPhase : uint8 { Idle, Holds, World };
+
+	void EnsureHoldWait();
+	/** Switches from the hold deadline to the world's own readiness and settle delay. */
 	void BeginWorldReadinessWait(UWorld* World);
-	bool TickWorldReadiness(float DeltaTime);
-	void ClearWorldReadinessPolling();
-	bool IsWorldReadinessWaitActive() const { return WorldReadinessTickerHandle.IsValid(); }
+	void StartPolling(EWaitPhase Phase);
+	bool TickWait(float DeltaTime);
+	bool PollWait(double Now);
+	void ClearPolling();
+	/** Supply Blockers for diagnostics so logging never invokes a readiness delegate again. */
+	bool CheckWorldReadiness(const UWorld* World, TArray<FString>* Blockers) const;
+	void AppendHoldReasons(TArray<FString>& Blockers) const;
 	/** Level streaming + World Partition part of the readiness test, without holds or queries. */
 	bool IsWorldStreamingSettled(const UWorld* World) const;
-	/** Names whatever is still blocking the hide, for the timeout log. */
-	FString DescribeReadinessBlockers(const UWorld* World) const;
 
 	TSharedPtr<SWidget> ViewportLoadingScreenWidget;
 	/** Keeps the preloaded background images and tip font in memory for the game instance's lifetime. */
@@ -173,16 +183,23 @@ private:
 	bool bMaterialLayersResolved = false;
 
 	TWeakObjectPtr<UWorld> PendingLoadedWorld;
-	FTSTicker::FDelegateHandle WorldReadinessTickerHandle;
-	double WorldReadinessStartedAtSeconds = 0.0;
+	EWaitPhase WaitPhase = EWaitPhase::Idle;
+	/** Invalidates a readiness result if a callback replaced the wait while it was running. */
+	uint64 WaitGeneration = 0;
+	FTSTicker::FDelegateHandle WaitTickerHandle;
+	double WaitStartedAtSeconds = 0.0;
 	double WorldReadySinceSeconds = -1.0;
 
 	FDelegateHandle PreLoadMapHandle;
 	FDelegateHandle PostLoadMapHandle;
+	FDelegateHandle TravelFailureHandle;
+	FDelegateHandle NetworkFailureHandle;
 	bool bLoadingScreenRequested = false;
 	bool bUsingMoviePlayerLoadingScreen = false;
 	/** Set by this instance's own PreLoadMap; the next PostLoadMap is only handled while it is set. */
 	bool bAwaitingPostLoadMap = false;
+	/** Another client's failure can be followed by a global null PostLoadMap after its world disappears. */
+	bool bOtherInstanceFailedDuringTravel = false;
 
 	TMap<int32, FName> ActiveHolds;
 	int32 NextHoldId = 1;
