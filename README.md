@@ -155,7 +155,7 @@ The core plugin supplies runtime and editor systems for game projects and `Unrea
 
 **Editor systems**
 
-- Localization workbench with glossary, context, validation, review, pseudo-localization, providers, and pipeline tooling.
+- Localization workbench with glossary, context, validation, review, pseudo-localization, providers, and pipeline tooling. See the [design plan](UnrealExtendedFramework/Docs/Localization/Localization-Workbench.md) and [offline editor prototype](UnrealExtendedFramework/Docs/Localization/Localization-Workbench.html) (both in Turkish).
 - Log viewer for browsing and filtering Unreal log files inside the editor.
 - Editor utilities and cheat-manager helpers.
 
