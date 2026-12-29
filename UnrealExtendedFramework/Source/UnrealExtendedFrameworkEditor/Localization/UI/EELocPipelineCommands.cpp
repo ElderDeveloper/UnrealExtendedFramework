@@ -134,10 +134,10 @@ void SEELocalizationWorkbenchPanel::RunPipeline(FName Operation)
 	{
 		auto Gate = EELocPipeline::ValidateRelease(*Session, *ReviewStore);
 		const auto Title = Gate.bReady ? LOCTEXT("Ready","Ready for release") : LOCTEXT("Blocked","Release blocked");
-		const FString Detail = SelectedTarget + TEXT("\n\n") + Gate.ByCulture + TEXT("\n") + Gate.Summary;
+		const FString ReleaseDetails = SelectedTarget + TEXT("\n\n") + Gate.ByCulture + TEXT("\n") + Gate.Summary;
 		Finish(Gate.bReady, Gate.Summary, Gate.ByCulture);
 		PresentValidation(MoveTemp(Gate));
-		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Title.ToString() + TEXT("\n\n") + Detail));
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Title.ToString() + TEXT("\n\n") + ReleaseDetails));
 		return;
 	}
 	FString Error, Path;

@@ -196,7 +196,7 @@ TSharedRef<SWidget> SEELocHUDPreview::MakeProfileMenu()
 {
 	FMenuBuilder Menu(true, nullptr);
 	Menu.AddMenuEntry(LOCTEXT("DefaultScene", "Reference HUD"), FText::GetEmpty(), FSlateIcon(),
-		FUIAction(FExecuteAction::CreateSP(this, &SEELocHUDPreview::SelectProfile, INDEX_NONE)));
+		FUIAction(FExecuteAction::CreateSP(this, &SEELocHUDPreview::SelectProfile, static_cast<int32>(INDEX_NONE))));
 	for (int32 Index = 0; Index < Usages.Num(); ++Index)
 	{
 		const auto* Usage = Usages[Index].Get();
