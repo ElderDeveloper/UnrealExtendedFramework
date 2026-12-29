@@ -16,17 +16,16 @@ namespace ESaveFilePrivate
 {
 	constexpr uint32 StartMark = 0x5345534C;
 	constexpr uint32 EndMark = 0x4C534553;
-	constexpr int32 SealVersion = 1;
 	constexpr int32 FlagDeleted = 1;
 
-	/** Start mark, version, flags, data size, data checksum, sequence, revision, time, seal checksum, end mark. */
+	/** Start mark, format, flags, data size, data checksum, sequence, revision, time, seal checksum, end mark. */
 	constexpr int32 SealSize = 4 + 4 + 4 + 4 + 4 + 8 + 16 + 8 + 4 + 4;
 
 	/** The seal's fields, in file order. */
 	struct FFields
 	{
 		uint32 Start = StartMark;
-		int32 Version = SealVersion;
+		int32 Format = 0;
 		int32 Flags = 0;
 		int32 DataSize = 0;
 		uint32 DataChecksum = 0;
@@ -36,7 +35,7 @@ namespace ESaveFilePrivate
 
 		void Serialize(FArchive& Ar)
 		{
-			Ar << Start << Version << Flags << DataSize << DataChecksum << Sequence << Revision << TimeTicks;
+			Ar << Start << Format << Flags << DataSize << DataChecksum << Sequence << Revision << TimeTicks;
 		}
 	};
 
@@ -55,6 +54,7 @@ void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
 	}
 
 	FFields Fields;
+	Fields.Format = NewSeal.Format;
 	Fields.Flags = NewSeal.bDeleted ? FlagDeleted : 0;
 	Fields.DataSize = Bytes.Num();
 	Fields.DataChecksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
@@ -102,6 +102,7 @@ ESaveFile::EState ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSe
 		return EState::Damaged;
 	}
 
+	OutSeal.Format = Fields.Format;
 	OutSeal.Sequence = Fields.Sequence;
 	OutSeal.Revision = Fields.Revision;
 	OutSeal.TimeUtc = FDateTime(Fields.TimeTicks);
@@ -124,7 +125,7 @@ TArray<uint8> ESaveFile::MakeDeletedMark(const FGuid& Revision)
 	FString MissingClass = TEXT("/Script/ExtendedSave.DeletedSlot");
 	Writer << MissingClass;
 
-	FESaveSeal Deleted;
+	FESaveSeal Deleted;  // of the first format: there is no data in it that a build could not read
 	Deleted.Revision = Revision;
 	Deleted.TimeUtc = FDateTime::UtcNow();
 	Deleted.bDeleted = true;

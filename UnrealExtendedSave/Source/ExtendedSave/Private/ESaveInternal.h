@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "ESaveFile.h"
+#include "ESaveTypes.h"
 #include "Result/EFResult.h"
 
 /** Shared by the save subsystem's source files and its tests. */
@@ -14,6 +15,9 @@ namespace ESavePrivate
 
 	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work);
+
+	/** The failure for a save that UESaveSubsystem::IsFromNewerVersion says this build must leave alone. */
+	FEFResult MakeNewerVersionResult(const FString& Save, const FESaveSlotInfo& Info);
 }
 
 /** One of a slot's two files, as read from disk. */
@@ -88,6 +92,9 @@ struct FESaveSlotSync
 	bool bCloudExists = false;
 	FESaveSeal CloudSeal;
 	TArray<uint8> CloudBytes;
+
+	/** What the cloud's save says about itself. Read when it may replace the one here; unset when it cannot be read. */
+	TOptional<FESaveSlotInfo> CloudInfo;
 
 	TFunction<void(const FEFResult& Result, EESaveSyncAction Done)> OnDone;
 };

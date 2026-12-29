@@ -274,4 +274,67 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamNewerVersionTest, "UnrealExtendedSave.SteamNewerVersion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+
+	// Steam cannot be reached while this computer saves.
+	GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
+	UESaveSubsystem* Save = State->GetSave();
+	Save->SetValue(TEXT("Step"), TEXT("here"));
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
+
+	// Another computer already has the next version of the game, which saves in a format of its own.
+	const TSharedRef<TArray<uint8>> NewerFile = MakeShared<TArray<uint8>>();
+	for (int32 Index = 0; Index < 2000; ++Index)
+	{
+		NewerFile->Add(static_cast<uint8>(Index * 31 + 7));
+	}
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot + 1;
+	Seal.Sequence = 1;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow() - FTimespan::FromHours(1);
+	ESaveFile::Seal(*NewerFile, Seal);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save without Steam"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State, NewerFile]()
+	{
+		State->Saved.Reset();
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->Slot + TEXT(".sav"), *NewerFile, [State](const FEFResult& Result) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the other computer's save"), [State]() { return State->Saved.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = true;
+		State->Saved.Reset();
+		AddExpectedMessage(TEXT("file format"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0, false);
+		State->GetSave()->SyncWithSteam([State](const FEFResult& Result, int32, int32) { State->Saved = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the sync"), [State]() { return State->Saved.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->GetSave();
+		TestTrue(TEXT("the sync says why the slot is not in line"), State->Saved->HasCode(ESaveResultCodes::NewerVersion));
+		TestEqual(TEXT("the player is not asked about a save this game cannot load"), LatentSave->GetCloudConflicts().Num(), 0);
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->Slot + TEXT(".sav"), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Loaded = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("both saves"), [State]() { return State->CloudFile.IsSet() && State->Loaded.IsSet(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, NewerFile]()
+	{
+		TestTrue(TEXT("the newer save stays on Steam, though the one here is more recent"), State->CloudFile.GetValue() == *NewerFile);
+		TestTrue(TEXT("the one here still loads"), State->Loaded->IsSuccess());
+		TestEqual(TEXT("with its values"), ESaveTest::GetValue(State->GetSave(), TEXT("Step")), FString(TEXT("here")));
+		State->Finish();
+	}));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

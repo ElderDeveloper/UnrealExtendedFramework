@@ -7,6 +7,9 @@ autosave, Steam Cloud saves as an option, and cloud sync through the foundation'
 Depends only on **Unreal Extended Foundation**. [Steam saves](#steam) also need **Unreal Extended
 Steam**. Without it everything else works the same, and slots stay on the player's machine.
 
+Full support for a game's own `USaveGame` classes and a player profile are next: see the
+[development plan](Docs/DevelopmentPlan.md).
+
 ## Setup
 
 1. Enable **Unreal Extended Save** (it enables the foundation).
@@ -87,8 +90,22 @@ they are saved.
 Every save records `CurrentSchemaVersion`. When the saved data changes in a way old saves can't
 load as they are, bump the version and add a **UESaveMigration** subclass (Blueprint or C++)
 whose **From Version** is the old version. Loading runs every step up to the current version.
-`RenameSavedProperty` handles renamed variables. A save from a newer build is refused with
-`NewerVersion` rather than half-loaded, and is not downloaded from a cloud either.
+`RenameSavedProperty` handles renamed variables.
+
+### Saves of a newer version
+
+Every file also carries the plugin's own **file format** number, so that a later version of the plugin
+can change how it saves. A game that is one update behind leaves a save alone when its schema version or
+its file format is newer. That happens on a player's second computer, or when they leave a beta branch.
+
+- Loading it fails with `NewerVersion`. The older copy is not loaded in its place, because the player
+  would go on from there and leave the newer progress behind.
+- Nothing is saved over it, autosaves included: the save fails with `NewerVersion`. Deleting the slot
+  frees it.
+- In the cloud it stays as it is, whatever `CloudConflictPolicy` says, and the save on this machine is
+  kept too. Both meet once the game is updated.
+
+**Is Save From Newer Version** tells a load menu which slots need an update of the game.
 
 ## Autosave
 
@@ -176,7 +193,8 @@ place of Steam, and cover:
 - fallback to the backup when the newest copy is damaged or cut short;
 - a lost list of slots, and files of earlier versions of the plugin;
 - deletes and autosaves asked for while a save runs;
-- migration of a renamed property, and refusal of saves from a newer build;
+- migration of a renamed property;
+- saves of a newer version, which are neither loaded nor replaced, here or on Steam;
 - slot-name rules;
 - Steam saves: another computer, deletes, saving without Steam, a conflict the player resolves.
 

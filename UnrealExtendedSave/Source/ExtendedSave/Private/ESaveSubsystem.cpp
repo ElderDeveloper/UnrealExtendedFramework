@@ -54,6 +54,13 @@ namespace ESavePrivate
 		}));
 	}
 
+	FEFResult MakeNewerVersionResult(const FString& Save, const FESaveSlotInfo& Info)
+	{
+		return FEFResult::Failure(Source, ESaveResultCodes::NewerVersion, Info.FileFormat > ESaveFormat::Slot
+			? FString::Printf(TEXT("%s has file format %d; this build reads up to %d"), *Save, Info.FileFormat, ESaveFormat::Slot)
+			: FString::Printf(TEXT("%s has schema version %d; this build reads up to %d"), *Save, Info.SchemaVersion, UESaveSettings::Get()->CurrentSchemaVersion));
+	}
+
 	void NotifyBeforeSave(UObject* Object)
 	{
 		if (Object && Object->GetClass()->ImplementsInterface(UESaveable::StaticClass()))
@@ -384,7 +391,7 @@ int32 UESaveSubsystem::GetCopyToWrite(const FString& SlotName) const
 UESaveGameData* UESaveSubsystem::ReadSave(const TArray<uint8>& Bytes, FESaveSeal& OutSeal) const
 {
 	const ESaveFile::EState State = ESaveFile::Check(Bytes, OutSeal);
-	if (State == ESaveFile::EState::Damaged || OutSeal.bDeleted)
+	if (State == ESaveFile::EState::Damaged || OutSeal.bDeleted || OutSeal.Format > ESaveFormat::Slot)
 	{
 		return nullptr;
 	}
@@ -409,7 +416,34 @@ UESaveGameData* UESaveSubsystem::ReadSave(const TArray<uint8>& Bytes, FESaveSeal
 	// A save from another machine gets its place in this machine's order through its seal.
 	Data->Info.SaveSequence = OutSeal.Sequence;
 	Data->Info.Revision = OutSeal.Revision;
+	Data->Info.FileFormat = OutSeal.Format;
 	return Data;
+}
+
+bool UESaveSubsystem::ReadInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo) const
+{
+	FESaveSeal Seal;
+	if (const UESaveGameData* Data = ReadSave(Bytes, Seal))
+	{
+		OutInfo = Data->Info;
+		return true;
+	}
+	if (Seal.Format <= ESaveFormat::Slot)
+	{
+		return false;
+	}
+	OutInfo = FESaveSlotInfo();
+	OutInfo.bSealed = true;
+	OutInfo.FileFormat = Seal.Format;
+	OutInfo.SaveTimeUtc = Seal.TimeUtc;
+	OutInfo.SaveSequence = Seal.Sequence;
+	OutInfo.Revision = Seal.Revision;
+	return true;
+}
+
+bool UESaveSubsystem::IsFromNewerVersion(const FESaveSlotInfo& Info)
+{
+	return Info.FileFormat > ESaveFormat::Slot || Info.SchemaVersion > UESaveSettings::Get()->CurrentSchemaVersion;
 }
 
 bool UESaveSubsystem::AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const
@@ -478,10 +512,9 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 {
 	for (const FESaveCopy& Copy : Copies)
 	{
-		FESaveSeal Seal;
-		if (const UESaveGameData* Data = ReadSave(Copy.Bytes, Seal))
+		FESaveSlotInfo Info;
+		if (ReadInfo(Copy.Bytes, Info))
 		{
-			FESaveSlotInfo Info = Data->Info;
 			Info.SlotName = SlotName;
 			SlotIndex->RecordSlot(Info, Copy.Copy);
 			return true;
@@ -627,7 +660,7 @@ UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
 		if (UGameplayStatics::LoadDataFromSlot(Bytes, FileName, Settings->UserIndex))
 		{
 			const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
-			const bool bReadable = State != ESaveFile::EState::Damaged && ESaveFile::Holds(Bytes, UESaveIndex::StaticClass());
+			const bool bReadable = State != ESaveFile::EState::Damaged && Seal.Format <= ESaveFormat::List && ESaveFile::Holds(Bytes, UESaveIndex::StaticClass());
 			Index = bReadable ? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
 			if (Index && Index->bSealed && State == ESaveFile::EState::Unsealed)
 			{
@@ -732,6 +765,7 @@ bool UESaveSubsystem::SealIndex(UESaveIndex* Index, TArray<uint8>& OutBytes)
 		return false;
 	}
 	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::List;
 	Seal.Sequence = Index->WriteCount;
 	Seal.TimeUtc = FDateTime::UtcNow();
 	ESaveFile::Seal(OutBytes, Seal);
@@ -993,6 +1027,16 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 
 void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone)
 {
+	const FESaveSlotInfo* Held = SlotIndex->FindSlot(SlotName);
+	if (Held && IsFromNewerVersion(*Held) && DoFilesExist(SlotName))
+	{
+		// Progress that this build cannot even show. Going over it is for the player to decide, by deleting the slot.
+		const FEFResult Failure = ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the save in %s"), *SlotName), *Held);
+		UE_LOG(LogExtendedSave, Warning, TEXT("Saving %s failed: %s. Delete the slot to use it again."), *SlotName, *Failure.ToString());
+		FinishSave(SlotName, Failure, OnDone);
+		return;
+	}
+
 	Broadcast(ESaveMessages::Saving, SlotName, true, false);
 	CaptureWorldState();
 
@@ -1013,6 +1057,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 	Info.PlayTimeSeconds = GetPlayTimeSeconds();
 	Info.LevelName = GetWorldKey(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr);
 	Info.SchemaVersion = UESaveSettings::Get()->CurrentSchemaVersion;
+	Info.FileFormat = ESaveFormat::Slot;
 	Info.BuildVersion = FApp::GetBuildVersion();
 	Info.SaveSequence = ++SlotIndex->LastSaveSequence;
 	Info.Revision = FGuid::NewGuid();
@@ -1037,6 +1082,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 		return;
 	}
 	FESaveSeal Seal;
+	Seal.Format = Info.FileFormat;
 	Seal.Sequence = Info.SaveSequence;
 	Seal.Revision = Info.Revision;
 	Seal.TimeUtc = Info.SaveTimeUtc;
@@ -1200,22 +1246,32 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 		{
 			FESaveSeal Seal;
 			UESaveGameData* Data = This->ReadSave(Copy.Bytes, Seal);
-			if (!Data)
+			FESaveSlotInfo Info = Data ? Data->Info : FESaveSlotInfo();
+			if (!Data && !This->ReadInfo(Copy.Bytes, Info))
 			{
 				bLostCopy = true;
 				continue;
 			}
 
-			Data->Info.SlotName = SlotName;
+			Info.SlotName = SlotName;
 			const FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(SlotName);
 			const int32* Newest = This->SlotIndex->NewestCopy.Find(SlotName);
-			if (!Listed || Listed->Revision != Data->Info.Revision || !Newest || *Newest != Copy.Copy)
+			if (!Listed || Listed->Revision != Info.Revision || !Newest || *Newest != Copy.Copy)
 			{
 				// The next save writes over the other copy: after a fallback that is the damaged one,
 				// never the backup that now holds the only good save.
-				This->SlotIndex->RecordSlot(Data->Info, Copy.Copy);
+				This->SlotIndex->RecordSlot(Info, Copy.Copy);
 				This->WriteIndex();
 			}
+			if (!Data || IsFromNewerVersion(Info))
+			{
+				// Not the older copy instead: the player would go on from there and leave this progress behind.
+				const FEFResult Failure = ESavePrivate::MakeNewerVersionResult(TEXT("the save"), Info);
+				UE_LOG(LogExtendedSave, Warning, TEXT("Loading %s failed: %s"), *SlotName, *Failure.ToString());
+				This->FailLoad(SlotName, Failure, OnDone);
+				return;
+			}
+			Data->Info.SlotName = SlotName;
 			This->FinishLoad(SlotName, Mode, Data, /*bRestoredFromBackup*/ bLostCopy, OnDone);
 			return;
 		}
@@ -1266,13 +1322,6 @@ bool UESaveSubsystem::RunMigrations(UESaveGameData* Data, FEFResult& OutFailure)
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	const int32 Current = Settings->CurrentSchemaVersion;
 	int32 Version = FMath::Max(Data->Info.SchemaVersion, 1);
-
-	if (Version > Current)
-	{
-		OutFailure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NewerVersion,
-			FString::Printf(TEXT("the save has schema version %d; this build reads up to %d"), Version, Current));
-		return false;
-	}
 
 	TArray<UESaveMigration*> Steps;
 	for (const TSoftClassPtr<UESaveMigration>& MigrationClass : Settings->Migrations)

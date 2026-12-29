@@ -278,6 +278,97 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveNewerFormatTest, "UnrealExtendedSave.NewerFormatIsLeftAlone",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveNewerFormatTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		TArray<uint8> ReadFile(int32 Copy) const
+		{
+			TArray<uint8> Bytes;
+			UGameplayStatics::LoadDataFromSlot(Bytes, UESaveSubsystem::GetCopyFileName(Slot, Copy), GetDefault<UESaveSettings>()->UserIndex);
+			return Bytes;
+		}
+
+		TSharedPtr<ESaveTest::FScopedSettings> Settings;
+		TSharedPtr<EFTest::FScopedGameInstance> Game;
+		FString Slot;
+		TArray<uint8> OlderFile;
+		TArray<uint8> NewerFile;
+		TOptional<FEFResult> FirstSave;
+		TOptional<FEFResult> Load;
+		TOptional<FEFResult> Overwrite;
+		TOptional<FEFResult> SaveAfterDelete;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	State->Settings = MakeShared<ESaveTest::FScopedSettings>();
+	State->Game = MakeShared<EFTest::FScopedGameInstance>();
+	State->Slot = ESaveTest::MakeSlotName();
+
+	UESaveSubsystem* Save = State->Game->GetSubsystem<UESaveSubsystem>();
+	if (!TestNotNull(TEXT("the save subsystem exists"), Save))
+	{
+		return false;
+	}
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->FirstSave = Result; });
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the first save"), [State]() { return State->FirstSave.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the slot is saved"), State->FirstSave->IsSuccess());
+		State->OlderFile = State->ReadFile(0);
+
+		// A newer version of the game saves the slot, in a format this build knows nothing about.
+		for (int32 Index = 0; Index < 2000; ++Index)
+		{
+			State->NewerFile.Add(static_cast<uint8>(Index * 31 + 7));
+		}
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot + 1;
+		Seal.Sequence = 100;
+		Seal.Revision = FGuid::NewGuid();
+		Seal.TimeUtc = FDateTime::UtcNow();
+		ESaveFile::Seal(State->NewerFile, Seal);
+		TestTrue(TEXT("the newer file is written"), UGameplayStatics::SaveDataToSlot(State->NewerFile, UESaveSubsystem::GetCopyFileName(State->Slot, 1), GetDefault<UESaveSettings>()->UserIndex));
+
+		AddExpectedMessage(TEXT("file format"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
+		State->Game->GetSubsystem<UESaveSubsystem>()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Load = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the load"), [State]() { return State->Load.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("the load is refused, not answered with the older copy"), State->Load->HasCode(ESaveResultCodes::NewerVersion));
+		const TArray<FESaveSlotInfo> Slots = LatentSave->GetSlots();
+		const FESaveSlotInfo* Info = Slots.FindByPredicate([State](const FESaveSlotInfo& Candidate) { return Candidate.SlotName == State->Slot; });
+		TestTrue(TEXT("a load menu can tell why"), Info && UESaveSubsystem::IsFromNewerVersion(*Info));
+		LatentSave->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Overwrite = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save over it"), [State]() { return State->Overwrite.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
+		TestTrue(TEXT("nothing is saved over it"), State->Overwrite->HasCode(ESaveResultCodes::NewerVersion));
+		TestTrue(TEXT("both files stay untouched"), State->ReadFile(0) == State->OlderFile && State->ReadFile(1) == State->NewerFile);
+		TestTrue(TEXT("the player can delete the slot"), LatentSave->DeleteSlot(State->Slot));
+		LatentSave->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->SaveAfterDelete = Result; });
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save after the delete"), [State]() { return State->SaveAfterDelete.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("and use it again"), State->SaveAfterDelete->IsSuccess());
+		State->Game->GetSubsystem<UESaveSubsystem>()->DeleteSlot(State->Slot);
+		State->Game.Reset();
+		State->Settings.Reset();
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSlotNameTest, "UnrealExtendedSave.SlotNames",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -318,6 +409,7 @@ bool FESaveSealTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("and gives back its seal"), Read.Sequence == Written.Sequence && Read.Revision == Written.Revision && Read.TimeUtc == Written.TimeUtc && !Read.bDeleted);
 	TestTrue(TEXT("the engine's data stays in front of it"), Sealed.Num() > Data.Num() && FMemory::Memcmp(Sealed.GetData(), Data.GetData(), Data.Num()) == 0);
 	TestTrue(TEXT("a file without a seal is told apart"), ESaveFile::Check(Data, Read) == ESaveFile::EState::Unsealed);
+	TestEqual(TEXT("and has the first format"), Read.Format, 1);
 
 	int32 Unnoticed = 0;
 	for (int32 Length = 0; Length < Sealed.Num(); ++Length)
@@ -338,9 +430,11 @@ bool FESaveSealTest::RunTest(const FString& Parameters)
 
 	const int32 SealedSize = Sealed.Num();
 	Written.Sequence = 43;
+	Written.Format = 7;
 	ESaveFile::Seal(Sealed, Written);
 	TestEqual(TEXT("a new seal replaces the old one"), Sealed.Num(), SealedSize);
 	TestTrue(TEXT("and counts"), ESaveFile::Check(Sealed, Read) == ESaveFile::EState::Intact && Read.Sequence == 43);
+	TestEqual(TEXT("a file says its format, also one from later on"), Read.Format, 7);
 
 	const TArray<uint8> Mark = ESaveFile::MakeDeletedMark(Written.Revision);
 	TestTrue(TEXT("a deleted slot's mark names the save that was deleted"), ESaveFile::Check(Mark, Read) == ESaveFile::EState::Intact && Read.bDeleted && Read.Revision == Written.Revision);

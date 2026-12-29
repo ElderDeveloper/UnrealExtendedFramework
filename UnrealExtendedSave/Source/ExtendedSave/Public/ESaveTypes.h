@@ -93,6 +93,10 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	int32 SchemaVersion = 0;
 
+	/** The file format the plugin wrote it in. Is Save From Newer Version compares it, and the schema version, with this game's. */
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
+	int32 FileFormat = 0;
+
 	/** The game's build version (FApp::GetBuildVersion) that wrote it. */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	FString BuildVersion;
@@ -207,7 +211,7 @@ namespace ESaveResultCodes
 	inline constexpr const TCHAR* NotFound = TEXT("NotFound");
 	/** The slot exists but no copy of it could be read. */
 	inline constexpr const TCHAR* Corrupt = TEXT("Corrupt");
-	/** The save was written by a newer version of the game (higher schema version). */
+	/** The save was written by a newer version of the game (higher schema version or file format); this one neither loads nor replaces it. */
 	inline constexpr const TCHAR* NewerVersion = TEXT("NewerVersion");
 	/** A migration step failed. */
 	inline constexpr const TCHAR* MigrationFailed = TEXT("MigrationFailed");

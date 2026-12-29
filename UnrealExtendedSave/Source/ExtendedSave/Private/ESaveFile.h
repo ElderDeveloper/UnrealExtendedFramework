@@ -5,6 +5,22 @@
 #include "CoreMinimal.h"
 
 /**
+ * The format numbers this build writes. It reads every format up to them.
+ *
+ * A build that starts to write something older builds could not read, or would read only in part, raises
+ * the number. An older build then leaves the file alone, instead of loading half of it and saving over
+ * the rest.
+ */
+namespace ESaveFormat
+{
+	/** A slot. 1: the engine's save of a UESaveGameData, with the values of SaveGame properties as text. */
+	inline constexpr int32 Slot = 1;
+
+	/** The list of slots. A new format of the slots does not change it. */
+	inline constexpr int32 List = 1;
+}
+
+/**
  * What the plugin writes behind the engine's data in every save file.
  *
  * The engine's save format has no checksum: a file cut short by a crash or a full disk still loads,
@@ -14,9 +30,14 @@
  *
  * It sits after the engine's data, which the engine's reader ignores. Builds of the plugin without
  * seals can therefore still read sealed files, and the files they wrote simply have no seal.
+ *
+ * Its own layout never changes: every build has to be able to ask a file for its format.
  */
 struct FESaveSeal
 {
+	/** The format of the data in front of the seal, one of ESaveFormat. A file without a seal has the first one. */
+	int32 Format = 1;
+
 	/** Counts up with every save on this machine; the higher of a slot's two copies is the newer. */
 	int64 Sequence = 0;
 

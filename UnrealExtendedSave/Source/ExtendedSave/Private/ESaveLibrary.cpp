@@ -16,6 +16,11 @@ bool UESaveLibrary::DoesSaveSlotExist(const UObject* WorldContextObject, const F
 	return Save && Save->DoesSlotExist(SlotName);
 }
 
+bool UESaveLibrary::IsSaveFromNewerVersion(const FESaveSlotInfo& Slot)
+{
+	return UESaveSubsystem::IsFromNewerVersion(Slot);
+}
+
 bool UESaveLibrary::DeleteSaveSlot(const UObject* WorldContextObject, const FString& SlotName)
 {
 	UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject);

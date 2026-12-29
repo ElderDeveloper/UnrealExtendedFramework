@@ -47,7 +47,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FESaveCloudConflictEvent, const F
  *   consoles), asynchronously.
  * - With bKeepBackup, each save goes to the older of two files, so the last good save survives a
  *   crash mid-write; loading falls back to the other copy when one is damaged or cut short.
- * - Each save carries the schema version; older saves are upgraded by UESaveMigration steps.
+ * - Each save carries the schema version; older saves are upgraded by UESaveMigration steps. A save of a
+ *   newer version of the game is neither loaded nor replaced, here or in the cloud.
  * - Saves, loads, deletes and syncs run one at a time, in the order they were requested.
  * - With Save to Steam, every slot is kept on Steam Cloud too (see the Steam section below).
  *
@@ -119,6 +120,13 @@ public:
 	/** The state the next save writes: records, values and slot metadata. */
 	UESaveGameData* GetActiveData() const { return ActiveData; }
 
+	/**
+	 * True for a save made by a newer version of the game. This one cannot load it, does not save over it
+	 * and leaves it as it is in the cloud; only deleting the slot frees it. For a load menu, which can ask
+	 * the player to update the game.
+	 */
+	static bool IsFromNewerVersion(const FESaveSlotInfo& Info);
+
 	/** Slot names may hold letters, digits, spaces, '-' and '_' (not "__"), up to 64 characters. */
 	static bool IsValidSlotName(const FString& SlotName);
 
@@ -184,7 +192,8 @@ public:
 
 	/**
 	 * Uploads the slot's newest copy. A cloud save this machine has not seen is only replaced when
-	 * CloudConflictPolicy says so; otherwise this fails with CloudConflict.
+	 * CloudConflictPolicy says so; otherwise this fails with CloudConflict. One made by a newer version of
+	 * the game is never replaced (NewerVersion).
 	 */
 	void UploadSlotToCloud(const FString& SlotName, FOnSaved OnDone = nullptr);
 
@@ -317,8 +326,10 @@ private:
 	bool RemoveSlot(const FString& SlotName);
 	/** The copy the next save writes over: the older one with backups, otherwise always the first. */
 	int32 GetCopyToWrite(const FString& SlotName) const;
-	/** The save in Bytes with its seal, or null when it is damaged, cut short or not a save of this plugin. */
+	/** The save in Bytes with its seal, or null when it is damaged, cut short, of a newer format or not a save of this plugin. */
 	UESaveGameData* ReadSave(const TArray<uint8>& Bytes, FESaveSeal& OutSeal) const;
+	/** What the save in Bytes says about itself: of a newer format, only what its seal knows. Returns false when it cannot be read. */
+	bool ReadInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo) const;
 	/** Adds the copy when it can be read, keeping the newest first. */
 	bool AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */

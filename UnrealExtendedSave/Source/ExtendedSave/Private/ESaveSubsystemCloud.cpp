@@ -606,6 +606,22 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 
 	EESaveSyncAction Action = ESaveSync::Decide(State);
 	FEFResult Result = FEFResult::Success(ESavePrivate::Source);
+	if (Action == EESaveSyncAction::Download || Action == EESaveSyncAction::Conflict)
+	{
+		FESaveSlotInfo CloudInfo;
+		if (ReadInfo(Sync->CloudBytes, CloudInfo))
+		{
+			Sync->CloudInfo = CloudInfo;
+			if (IsFromNewerVersion(CloudInfo))
+			{
+				// This build could not load it, and must not replace it with a save it knows less about,
+				// whatever the policy says. Both stay as they are until the game is updated here too.
+				CloudConflicts.Remove(SlotName);
+				Sync->OnDone(ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the cloud copy of %s"), *SlotName), CloudInfo), EESaveSyncAction::None);
+				return;
+			}
+		}
+	}
 	if (Action == EESaveSyncAction::Conflict)
 	{
 		Action = ResolveConflict(*Sync, Local, Result);
@@ -694,9 +710,7 @@ EESaveSyncAction UESaveSubsystem::ResolveConflict(FESaveSlotSync& Sync, const FE
 				FString::Printf(TEXT("%s changed here and in the cloud and waits for ResolveCloudConflict"), *Sync.SlotName));
 			if (CloudConflicts.FindRef(Sync.SlotName).Revision != Sync.CloudSeal.Revision)  // asked once per cloud save
 			{
-				FESaveSeal Seal;
-				const UESaveGameData* Cloud = ReadSave(Sync.CloudBytes, Seal);
-				FESaveSlotInfo Offered = Cloud ? Cloud->Info : FESaveSlotInfo();
+				FESaveSlotInfo Offered = Sync.CloudInfo.Get(FESaveSlotInfo());
 				Offered.SlotName = Sync.SlotName;
 				Offered.Revision = Sync.CloudSeal.Revision;
 				CloudConflicts.Add(Sync.SlotName, Offered);
@@ -789,28 +803,19 @@ void UESaveSubsystem::UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const 
 
 void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 {
-	FESaveSeal Seal;
-	const UESaveGameData* Data = ReadSave(Sync->CloudBytes, Seal);
-	if (!Data)
+	if (!Sync->CloudInfo.IsSet())
 	{
 		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("the cloud copy of %s could not be read"), *Sync->SlotName)), EESaveSyncAction::Download);
 		return;
 	}
-	const int32 CurrentVersion = UESaveSettings::Get()->CurrentSchemaVersion;
-	if (Data->Info.SchemaVersion > CurrentVersion)
-	{
-		// This build could not load it. Both saves stay as they are until the game is updated here too.
-		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NewerVersion,
-			FString::Printf(TEXT("the cloud copy of %s has schema version %d; this build reads up to %d"), *Sync->SlotName, Data->Info.SchemaVersion, CurrentVersion)), EESaveSyncAction::Download);
-		return;
-	}
 
-	FESaveSlotInfo Info = Data->Info;
+	FESaveSlotInfo Info = *Sync->CloudInfo;
 	if (Info.SlotName != Sync->SlotName)  // ignores case: the save knows the name as the game wrote it
 	{
 		Info.SlotName = Sync->SlotName;
 	}
 	// Its sequence comes from the machine that made it; here it becomes the newest.
+	FESaveSeal Seal = Sync->CloudSeal;
 	Seal.Sequence = ++SlotIndex->LastSaveSequence;
 	Info.SaveSequence = Seal.Sequence;
 	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>(Sync->CloudBytes);
@@ -988,10 +993,10 @@ void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedP
 			This->UploadInBackground(SlotName, nullptr);
 			return;
 		}
-		// Trying again helps with none of these: a conflict waits for a sync, which the game asks for, and
-		// a slot that is damaged or gone has nothing to send.
-		const bool bPointless = Result.HasCode(ESaveResultCodes::CloudConflict) || Result.HasCode(ESaveResultCodes::Corrupt)
-			|| !This->DoFilesExist(SlotName);
+		// Trying again helps with none of these: a conflict waits for a sync, which the game asks for, a save
+		// of a newer version for the game to be updated, and a slot that is damaged or gone has nothing to send.
+		const bool bPointless = Result.HasCode(ESaveResultCodes::CloudConflict) || Result.HasCode(ESaveResultCodes::NewerVersion)
+			|| Result.HasCode(ESaveResultCodes::Corrupt) || !This->DoFilesExist(SlotName);
 		if (bPointless || This->IsInLineWithCloud(SlotName))
 		{
 			if (This->SlotIndex->UploadsDue.Remove(SlotName) > 0)

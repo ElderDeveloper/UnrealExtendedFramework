@@ -21,6 +21,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static bool DoesSaveSlotExist(const UObject* WorldContextObject, const FString& SlotName);
 
+	/** True for a slot that only a newer version of the game can load: a load menu can ask the player to update the game. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save")
+	static bool IsSaveFromNewerVersion(const FESaveSlotInfo& Slot);
+
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static bool DeleteSaveSlot(const UObject* WorldContextObject, const FString& SlotName);
 
