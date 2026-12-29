@@ -4,10 +4,13 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "EFFoundationVersion.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
+
+EF_REQUIRE_FOUNDATION_VERSION(1, 5, "UnrealExtendedGAS");
 
 DEFINE_LOG_CATEGORY_STATIC(LogUnrealExtendedGAS, Log, All);
 

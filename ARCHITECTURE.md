@@ -54,9 +54,10 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | Reporting state to `Extended.Status` (console and `Extended.Status.Overlay 1`) | `FEFServiceStatusRegistry::Register` | `Status/EFServiceStatus.h` |
 | Test game instance, waiting, fixtures | `EFTest::FScopedGameInstance`, `FEFWaitUntilCommand` | `Testing/EFTestHelpers.h` |
 | Telling other systems something happened, without knowing who listens | `UEFMessageSubsystem::BroadcastMessage`, **Listen For Message** | `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` |
+| Reporting a confirmed action to quests or other consumers | `FEFGameplayAction::Publish`, **Publish Gameplay Action** | `Messages/EFGameplayAction.h`, `Messages/EFMessageLibrary.h` |
 | Recording an analytics event; feeding a back end | `UEFAnalyticsSubsystem::RecordEvent`, `IEFAnalyticsSink` | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` |
 | Achievements, stats, leaderboards, cloud files, presence on any store | `UEFPlatformSubsystem`; a store implements `UEFPlatformProviderSubsystem` | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` |
-| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 4, "Plugin")` | `EFFoundationVersion.h` |
+| Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 5, "Plugin")` | `EFFoundationVersion.h` |
 
 ## Naming
 
@@ -91,8 +92,9 @@ its original notice.
 - Keep editor dependencies in `Editor` or `UncookedOnly` modules. Runtime modules must build
   for packaged games without linking editor tools.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
-  [Foundation 1.4.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
-  satisfies the 1.3 minimum declared by Animation and SQL.
+  [Foundation 1.5.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
+  provides the [action message contract](UnrealExtendedQuest/Actions.md) required by Gameplay, GAS and Quest.
+  Animation and SQL continue to declare a minimum of 1.3.
 
 ### Loading phases and targets
 

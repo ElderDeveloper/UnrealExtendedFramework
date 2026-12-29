@@ -4,6 +4,11 @@
 
 #include "ExtendedFoundationModule.h"
 
+bool UEFMessageLibrary::PublishGameplayAction(const FEFGameplayAction& Action)
+{
+	return Action.Publish();
+}
+
 void UEFMessageLibrary::BroadcastMessage(const UObject* WorldContextObject, FGameplayTag Channel, const FInstancedStruct& Payload)
 {
 	if (UEFMessageSubsystem* Messages = UEFMessageSubsystem::Get(WorldContextObject))

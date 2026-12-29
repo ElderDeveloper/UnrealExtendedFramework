@@ -13,6 +13,7 @@
 #include "GameplayEffect.h"
 #include "InputAction.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Messages/EFGameplayAction.h"
 
 UEGASAbilitySystemComponent::UEGASAbilitySystemComponent(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -27,6 +28,7 @@ UEGASAbilitySystemComponent::UEGASAbilitySystemComponent(const FObjectInitialize
 
 void UEGASAbilitySystemComponent::BeginPlay()
 {
+	BindAbilityCommit();
 	Super::BeginPlay();
 
 	// Register ability lifecycle callbacks
@@ -39,6 +41,13 @@ void UEGASAbilitySystemComponent::BeginPlay()
 	GrantStartupEffects();
 
 	PreloadAbilityInputActions();
+}
+
+void UEGASAbilitySystemComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	AbilityCommittedCallbacks.Remove(AbilityCommitHandle);
+	AbilityCommitHandle.Reset();
+	Super::EndPlay(EndPlayReason);
 }
 
 void UEGASAbilitySystemComponent::BeginDestroy()
@@ -87,6 +96,8 @@ void UEGASAbilitySystemComponent::BeginDestroy()
 
 void UEGASAbilitySystemComponent::InitAbilityActorInfo(AActor* InOwnerActor, AActor* InAvatarActor)
 {
+	// OnAvatarSet may commit synchronously during initialization, before BeginPlay.
+	BindAbilityCommit();
 	Super::InitAbilityActorInfo(InOwnerActor, InAvatarActor);
 
 	// Only run in game worlds (prevents editor preview initialization)
@@ -436,11 +447,13 @@ void UEGASAbilitySystemComponent::SendGameplayEventToActor(AActor* Actor, FGamep
 
 void UEGASAbilitySystemComponent::ServerSendGameplayEvent_Implementation(FGameplayTag EventTag, bool bUseMulticast, FGameplayEventData Payload)
 {
-	HandleGameplayEvent(EventTag, &Payload);
 	if (bUseMulticast)
 	{
+		// NetMulticast also runs its implementation on the sending server.
 		MulticastGameplayEvent(EventTag, Payload);
+		return;
 	}
+	HandleGameplayEvent(EventTag, &Payload);
 }
 
 void UEGASAbilitySystemComponent::MulticastGameplayEvent_Implementation(FGameplayTag EventTag, FGameplayEventData Payload)
@@ -489,6 +502,30 @@ void UEGASAbilitySystemComponent::PrintAllGrantedTags(bool bAddLog, FLinearColor
 // -------------------------------------------------------------------------
 // Ability Callbacks
 // -------------------------------------------------------------------------
+
+void UEGASAbilitySystemComponent::BindAbilityCommit()
+{
+	if (!AbilityCommitHandle.IsValid() && GetWorld() && GetWorld()->IsGameWorld())
+	{
+		AbilityCommitHandle = AbilityCommittedCallbacks.AddUObject(this, &UEGASAbilitySystemComponent::HandleAbilityCommitted);
+	}
+}
+
+void UEGASAbilitySystemComponent::HandleAbilityCommitted(UGameplayAbility* Ability)
+{
+	if (!IsValid(Ability) || !IsOwnerActorAuthoritative())
+	{
+		return;
+	}
+
+	AActor* Avatar = GetAvatarActor();
+	FEFGameplayAction Action;
+	Action.ActionTag = EFGameplayActions::AbilityCommitted;
+	Action.Instigator = IsValid(Avatar) ? Avatar : GetOwnerActor();
+	Action.SourceTags = Ability->GetAssetTags();
+	Action.ContextName = Ability->GetClass()->GetFName();
+	Action.Publish();
+}
 
 void UEGASAbilitySystemComponent::OnAbilityActivatedCallback(UGameplayAbility* Ability)
 {

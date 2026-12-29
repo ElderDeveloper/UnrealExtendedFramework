@@ -1,0 +1,88 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "EGASAbilitySystemComponent.h"
+#include "EGASGameplayAbility.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Messages/EFGameplayAction.h"
+#include "Messages/EFMessageSubsystem.h"
+#include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGASGameplayActionTest, "UnrealExtendedGAS.Actions.AbilityCommitted",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEGASGameplayActionTest::RunTest(const FString& Parameters)
+{
+	EFTest::FScopedGameInstance Game;
+	UWorld* World = Game.GetWorld();
+	UEFMessageSubsystem* Messages = Game.GetSubsystem<UEFMessageSubsystem>();
+	if (!TestNotNull(TEXT("Test world"), World) || !TestNotNull(TEXT("Message bus"), Messages))
+	{
+		return false;
+	}
+	World->SetGameInstance(Game.Get());
+	AActor* Owner = World->SpawnActor<AActor>();
+	AActor* Avatar = World->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("ASC owner"), Owner) || !TestNotNull(TEXT("Avatar"), Avatar))
+	{
+		return false;
+	}
+
+	UEGASAbilitySystemComponent* ASC = NewObject<UEGASAbilitySystemComponent>(Owner);
+	ASC->RegisterComponent();
+	ASC->InitAbilityActorInfo(Owner, Avatar);
+	if (!ASC->HasBegunPlay())
+	{
+		ASC->BeginPlay();
+	}
+	ASC->InitAbilityActorInfo(Owner, Avatar);
+
+	TArray<FEFGameplayAction> Actions;
+	FEFMessageListenerHandle Listener = Messages->RegisterListener<FEFGameplayAction>(
+		EFGameplayActions::Channel, [&Actions](FGameplayTag, const FEFGameplayAction& Action)
+		{
+			Actions.Add(Action);
+		});
+
+	// A raw gameplay event named like an action is still just input, even through the multicast path.
+	const FGameplayTag Tag = EFGameplayActions::AbilityCommitted;
+	const FGameplayTagContainer EventTags(Tag);
+	int32 Events = 0;
+	const FDelegateHandle EventHandle = ASC->AddGameplayEventTagContainerDelegate(EventTags,
+		FGameplayEventTagMulticastDelegate::FDelegate::CreateLambda([&Events](FGameplayTag, const FGameplayEventData*) { ++Events; }));
+	ASC->ServerSendGameplayEvent(Tag, true, FGameplayEventData());
+	TestEqual(TEXT("Server handles its multicast exactly once"), Events, 1);
+	ASC->ServerSendGameplayEvent(Tag, false, FGameplayEventData());
+	TestEqual(TEXT("The server-only path also handles one event"), Events, 2);
+	ASC->RemoveGameplayEventTagContainerDelegate(EventTags, EventHandle);
+	TestEqual(TEXT("Raw gameplay events produce no action"), Actions.Num(), 0);
+
+	// Exercise GAS's commit delegate with a tagless ability, without triggering a project ability.
+	UGameplayAbility* Ability = GetMutableDefault<UEGASGameplayAbility>();
+	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
+	if (TestEqual(TEXT("Reinitializing actor info cannot duplicate a commit"), Actions.Num(), 1))
+	{
+		TestTrue(TEXT("Action identifies a committed ability"), Actions[0].ActionTag == Tag);
+		TestTrue(TEXT("Avatar gets credit"), Actions[0].Instigator == Avatar);
+		TestEqual(TEXT("Class identifies the ability"), Actions[0].ContextName, Ability->GetClass()->GetFName());
+		TestTrue(TEXT("Asset tags are preserved"), Actions[0].SourceTags == Ability->GetAssetTags());
+	}
+
+	ASC->InitAbilityActorInfo(Owner, nullptr);
+	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
+	if (TestEqual(TEXT("A second commit is a separate action"), Actions.Num(), 2))
+	{
+		TestTrue(TEXT("Owner gets credit without an avatar"), Actions[1].Instigator == Owner);
+	}
+	ASC->EndPlay(EEndPlayReason::RemovedFromWorld);
+	ASC->AbilityCommittedCallbacks.Broadcast(Ability);
+	TestEqual(TEXT("EndPlay stops publishing"), Actions.Num(), 2);
+	Listener.Unregister();
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

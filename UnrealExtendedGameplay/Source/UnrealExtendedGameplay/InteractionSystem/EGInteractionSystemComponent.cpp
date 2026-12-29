@@ -13,6 +13,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
+#include "Messages/EFGameplayAction.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEGInteractionSystem, Log, All);
 
@@ -510,33 +511,55 @@ void UEGInteractionSystemComponent::NotifyInteractionEnded(UEGInteraction* Inter
 		return;
 	}
 
-	Active.Remove(Interaction);
-	if (PromptProgress.Contains(Interaction->GetSpec().Handle))
+	// Delegates may start another activation on this instance. Snapshot the ending one first.
+	const bool bWasActive = Active.Remove(Interaction) > 0;
+	const int32 ActivationId = Interaction->GetActivationId();
+	const bool bPending = PendingActivations.Contains(ActivationId);
+	const bool bLocalOnly = Interaction->NetPolicy == EEGInteractionNetPolicy::LocalOnly;
+	const FGameplayTag InteractionId = Interaction->GetInteractionId();
+	const TWeakObjectPtr<AActor> Interactor = Interaction->GetInteractorActor();
+	const TWeakObjectPtr<AActor> Target = Interaction->GetTargetActor();
+	const bool bCompleted = bWasActive && !bCancelled && !bLocalOnly && !bPending &&
+		!Interaction->IsServerPending() && HasAuthority() && InteractionId.IsValid();
+	// A native end listener can immediately reactivate this same object.
+	Interaction->OnEndedNative.Broadcast(bCancelled);
+	if (Interaction->GetActivationId() == ActivationId && PromptProgress.Contains(Interaction->GetSpec().Handle))
 	{
 		SetPromptProgress(Interaction->GetSpec().Handle, 0.0f);
 	}
 
-	UE_CLOG(bDebugLog, LogEGInteractionSystem, Log, TEXT("[%s] %s ended %s (%s)"), *GetNameSafe(GetOwner()), HasAuthority() ? TEXT("[SERVER]") : TEXT("[CLIENT]"), *Interaction->GetInteractionId().ToString(), bCancelled ? TEXT("cancelled") : TEXT("completed"));
-	if (!PendingActivations.Contains(Interaction->GetActivationId()))
+	UE_CLOG(bDebugLog, LogEGInteractionSystem, Log, TEXT("[%s] %s ended %s (%s)"), *GetNameSafe(GetOwner()), HasAuthority() ? TEXT("[SERVER]") : TEXT("[CLIENT]"), *InteractionId.ToString(), bCancelled ? TEXT("cancelled") : TEXT("completed"));
+	if (!bPending)
 	{
 		OnInteractionEnded.Broadcast(Interaction, bCancelled);
 	}
 
 	if (HasAuthority())
 	{
-		if (Interaction->NetPolicy != EEGInteractionNetPolicy::LocalOnly && !IsLocallyControlled())
+		if (!bLocalOnly && !IsLocallyControlled())
 		{
-			ClientInteractionEnded(Interaction->GetActivationId(), bCancelled);
+			ClientInteractionEnded(ActivationId, bCancelled);
 		}
 	}
-	else if (bNotifyServer && bCancelled && Interaction->NetPolicy != EEGInteractionNetPolicy::LocalOnly)
+	else if (bNotifyServer && bCancelled && !bLocalOnly)
 	{
-		ServerCancel(Interaction->GetActivationId());
+		ServerCancel(ActivationId);
 	}
 
 	if (bWantsLocalTick)
 	{
 		RebuildPrompts();
+	}
+
+	if (bCompleted && Interactor.IsValid())
+	{
+		FEFGameplayAction Action;
+		Action.ActionTag = EFGameplayActions::InteractionCompleted;
+		Action.Instigator = Interactor.Get();
+		Action.Target = Target.Get();
+		Action.SourceTags.AddTag(InteractionId);
+		Action.ContextName = InteractionId.GetTagName();
+		Action.Publish();
 	}
 }
 

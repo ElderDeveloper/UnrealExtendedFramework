@@ -7,8 +7,7 @@
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementSettings.h"
 
-// Asset preloading (EFAssets) arrived in foundation 1.1.
-EF_REQUIRE_FOUNDATION_VERSION(1, 1, "UnrealExtendedGameplay");
+EF_REQUIRE_FOUNDATION_VERSION(1, 5, "UnrealExtendedGameplay");
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedGameplayModule"
 

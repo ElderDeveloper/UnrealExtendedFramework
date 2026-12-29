@@ -151,6 +151,7 @@ public:
 	// -----------------------------------------------------------------
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BeginDestroy() override;
 
 	//~ UAbilitySystemComponent overrides
@@ -304,6 +305,11 @@ protected:
 	FEGASAbilitySetGrantedHandles DefaultAbilitySetHandles;
 
 private:
+	/** Publish one Foundation action per authoritative commit, including tagless abilities. */
+	void BindAbilityCommit();
+	void HandleAbilityCommitted(UGameplayAbility* Ability);
+	FDelegateHandle AbilityCommitHandle;
+
 	void BindAbilityInput(FGameplayAbilitySpec& AbilitySpec);
 	void UnbindAbilityInput(FGameplayAbilitySpec& AbilitySpec);
 	int32 GetOrCreateInputID(UInputAction* InputAction);

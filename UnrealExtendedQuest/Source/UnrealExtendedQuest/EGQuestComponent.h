@@ -5,6 +5,8 @@
 #include "Engine/TimerHandle.h"
 #include "GameplayTagContainer.h"
 #include "EGQuestTypes.h"
+#include "EGQuestActionRoutes.h"
+#include "Messages/EFMessageSubsystem.h"
 #include "EGQuestClock.h"
 #include "EGQuestDirective.h"
 #include "Templates/Function.h"
@@ -79,6 +81,7 @@ public:
 	UEGQuestComponent();
 	virtual void PostInitProperties() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/**
@@ -191,6 +194,10 @@ public:
 	FEGQuestOperationResult FailQuest(FGuid QuestInstanceGuid);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Quest")
 	FEGQuestOperationResult NotifyGameplayEvent(const FEGQuestGameplayEvent& Event);
+
+	/** Replace the action mapping and bind once on authority. Pass null to detach. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Quest|Events")
+	void SetGameplayActionRoutes(UEGQuestActionRoutes* Routes);
 
 	/**
 	 * Reevaluates timer and explicitly-pulsed predicate trackers through one normal transaction.
@@ -345,6 +352,13 @@ private:
 	void DestroyObjectiveEvaluators(FGuid QuestInstanceGuid);
 	void DestroyTrackEvaluators(FGuid QuestInstanceGuid, FName TrackName);
 
+	/** Opt in to server-confirmed actions from Gameplay, GAS and project code. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quest|Events", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UEGQuestActionRoutes> GameplayActionRoutes = nullptr;
+
+	FEFMessageListenerHandle GameplayActionListener;
+	void HandleGameplayAction(FGameplayTag Channel, const FEFGameplayAction& Action);
+
 	/** Public API bodies. Public functions enqueue these so callback re-entry becomes a new input. */
 	FEGQuestOperationResult StartSharedQuestNow(UEGQuestGraph* QuestGraph);
 	FEGQuestOperationResult StartPrivateQuestNow(UEGQuestGraph* QuestGraph);
@@ -353,7 +367,8 @@ private:
 	FEGQuestOperationResult FailActiveObjectiveNow(FGuid QuestInstanceGuid, FGuid ObjectiveGuid);
 	FEGQuestOperationResult AbandonQuestNow(FGuid QuestInstanceGuid);
 	FEGQuestOperationResult FailQuestNow(FGuid QuestInstanceGuid);
-	FEGQuestOperationResult NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event);
+	FEGQuestOperationResult NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event,
+		TOptional<EEGQuestActionAudience> Audience = {});
 	FEGQuestOperationResult PulseActiveTrackersNow();
 	FEGQuestOperationResult RefreshRoleBindingsNow();
 	FEGQuestOperationResult SetTrackedQuestNow(FGuid QuestInstanceGuid);

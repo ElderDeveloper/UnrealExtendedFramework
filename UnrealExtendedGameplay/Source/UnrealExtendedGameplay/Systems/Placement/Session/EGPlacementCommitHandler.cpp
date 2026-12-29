@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
+#include "Messages/EFGameplayAction.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementTags.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionComponent.h"
@@ -16,11 +17,30 @@
 FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementCommitRequest& Request, FOnComplete OnComplete)
 {
 	TSharedRef<bool> bDropped = MakeShared<bool>(false);
-	const int64 CallId = Pending.Add([OnComplete = MoveTemp(OnComplete), bDropped](const FEGPlacementOutcome& Outcome)
+	const int64 CallId = Pending.Add([OnComplete = MoveTemp(OnComplete), bDropped,
+		Requester = Request.Requester, ModeTag = Request.ModeTag](const FEGPlacementOutcome& Outcome)
 	{
-		if (!*bDropped && OnComplete)
+		if (*bDropped) return;
+
+		// Pending removes the call first. The completion may immediately start another placement.
+		const bool bApplied = Outcome.Kind == EEGPlacementOutcomeKind::Applied;
+		const TWeakObjectPtr<AActor> PlacedActor = Outcome.Actor;
+		if (OnComplete)
 		{
 			OnComplete(Outcome);
+		}
+		if (bApplied && Requester.IsValid() && Requester->HasAuthority())
+		{
+			FEFGameplayAction Action;
+			Action.ActionTag = EFGameplayActions::PlacementApplied;
+			Action.Instigator = Requester.Get();
+			Action.Target = PlacedActor.Get();
+			if (ModeTag.IsValid())
+			{
+				Action.SourceTags.AddTag(ModeTag);
+				Action.ContextName = ModeTag.GetTagName();
+			}
+			Action.Publish();
 		}
 	});
 
@@ -191,7 +211,13 @@ FEGPlacementDispatchResult UEGPlacementCommit_MoveActor::DispatchCommit_Implemen
 		return FEGPlacementDispatchResult::Refused(TAG_EGPlacement_Reason_NoAuthority, LOCTEXT("MoveAuthority", "Moving needs authority; send the proposal through the project's command."), this);
 	}
 	const FTransform Pose(Request.Evaluation.Pose.GetRotation(), Request.Evaluation.Pose.GetLocation(), Actor->GetActorScale3D());
-	Actor->SetActorTransform(Pose, false, nullptr, ETeleportType::TeleportPhysics);
+	if (!Actor->GetRootComponent() || !Actor->SetActorTransform(Pose, false, nullptr, ETeleportType::TeleportPhysics))
+	{
+		FEGPlacementOutcome Failure = FEGPlacementOutcome::Make(EEGPlacementOutcomeKind::Failed);
+		Failure.Reasons.Emplace(TAG_EGPlacement_Reason_Blocked, LOCTEXT("MoveFailed", "The actor could not be moved."), this);
+		CompleteCommit(CallId, Failure);
+		return FEGPlacementDispatchResult::Dispatched();
+	}
 	bCommitted = true;
 	Origin = Pose;
 	CompleteCommit(CallId, FEGPlacementOutcome::Make(EEGPlacementOutcomeKind::Applied, Actor, Pose));

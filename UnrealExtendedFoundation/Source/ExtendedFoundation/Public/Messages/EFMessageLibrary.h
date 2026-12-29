@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/CancellableAsyncAction.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Messages/EFGameplayAction.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "EFMessageLibrary.generated.h"
 
@@ -14,6 +15,10 @@ class EXTENDEDFOUNDATION_API UEFMessageLibrary : public UBlueprintFunctionLibrar
 	GENERATED_BODY()
 
 public:
+	/** Publish a confirmed action on authority. Success indicates dispatch, independent of listener progress. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Extended Framework|Messages")
+	static bool PublishGameplayAction(const FEFGameplayAction& Action);
+
 	/**
 	 * Sends a message to everything listening on Channel in this game instance. Build the payload
 	 * with Make Instanced Struct, or leave it empty for a message that carries no data.

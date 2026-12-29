@@ -60,7 +60,7 @@ The **16 plugins** in this repository declare **60 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.4.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.5.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -164,6 +164,7 @@ The core plugin supplies runtime and editor systems for game projects and `Unrea
 Composable components and actors for common action-game needs:
 
 - **Interaction system** — server-validated interactions: `UEGInteractionSystemComponent` on the interactor, provider components/interfaces on targets, instanced `UEGInteraction` definitions (hold, provider event), latent interaction tasks (montage, hold, input release, range), tag-named input slots, and prompt widgets. A simpler `UEGInteractionComponent` + interactable actor/interface path is also included.
+- [Gameplay actions](UnrealExtendedQuest/Actions.md) report completed interactions and applied placements on the authority.
 - **AI state machine** — replicated stack-based state machine (`UEGStateMachineComponent`, `UEGState`) with per-actor instanced states, an explicit default state, declarative transition policy, opt-in client mirroring, and a world debug overlay.
 - Cover, line-of-sight, and targeting (static and dynamic lock-on) systems.
 - Footstep handling.
@@ -229,6 +230,7 @@ Debug tools for packaged development builds, compiled out of Shipping:
 A focused extension layer over Unreal's Gameplay Ability System:
 
 - Base ability-system component, attribute set, and gameplay ability classes.
+- One [gameplay action](UnrealExtendedQuest/Actions.md) per server ability commit, carrying the ability’s asset tags.
 - Data-driven ability sets for granting abilities, effects, and attributes.
 - Blueprint function library for common GAS operations.
 - Effect components for attribute requirements, attribute mutations, and ability activation.
@@ -242,6 +244,7 @@ A server-authoritative, graph-authored quest system with a dedicated editor:
 
 - Quest graphs composed from stages, objectives, start/end nodes, custom nodes, predicates, events, and directives.
 - Replicated immutable view snapshots for client UI.
+- [Route Gameplay and GAS actions to quests](UnrealExtendedQuest/Actions.md) with an optional Data Asset that selects the event tag and the player or world audience.
 - [Save and resume active quests](UnrealExtendedQuest/README.md) with per-track history, tracker progress and remaining time. The server restores a whole batch without replaying stage entry or rewards.
 - Facts, roles, target registry, clocks, memory, trackers, and gameplay-event processing.
 - Runtime simulation and diagnostics.

@@ -1,5 +1,7 @@
 # Saving and resuming active quests
 
+For interaction, placement, ability, kill and pickup objectives, see [Routing gameplay actions](Actions.md).
+
 A checkpoint belongs to one authority-side `UEGQuestComponent`. Use a shared save for a GameState
 and a separate save keyed by player identity for each PlayerState. The game chooses the slot,
 identifies the player and supplies the allowed graph assets. Keep this payload on the server.

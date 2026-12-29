@@ -186,7 +186,7 @@ public:
 	UPROPERTY(Category = "Runtime|Facts", Config, EditAnywhere)
 	FGameplayTagContainer ReplicatedFactRootTags;
 
-	/** Optional compatibility bridge: each accepted quest event adds rounded magnitude to its tag fact. */
+	/** Add accepted event progress to a fact with the same tag. Instigator routes use player facts. Shared routes and direct events use world facts. */
 	UPROPERTY(Category = "Runtime|Facts", Config, EditAnywhere)
 	bool bGameplayEventsWriteFacts = false;
 

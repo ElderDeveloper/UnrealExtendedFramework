@@ -187,6 +187,7 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 
 void UEGQuestComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GameplayActionListener.Unregister();
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(TrackerPulseTimerHandle);
@@ -1678,7 +1679,7 @@ bool UEGQuestComponent::ApplyObjectiveProgress(FGuid Instance, FGuid ObjectiveGu
 	}
 
 	int32& Value = bFailProgress ? Line->FailCount : Line->Count;
-	const int32 NewValue = FMath::Max(0, Value + Delta);
+	const int32 NewValue = static_cast<int32>(FMath::Clamp<int64>(static_cast<int64>(Value) + Delta, 0, MAX_int32));
 	// A delta that clamps away is not a change: it must not cost a replication.
 	if (NewValue == Value)
 	{
@@ -1942,7 +1943,8 @@ FEGQuestOperationResult UEGQuestComponent::PulseActiveTrackersNow()
 	return Result;
 }
 
-FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event)
+FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event,
+	TOptional<EEGQuestActionAudience> Audience)
 {
 	if (!HasQuestAuthority()) return MakeRejectedResult({}, TEXT("NoAuthority"));
 	if (!Event.EventTag.IsValid()) return MakeRejectedResult({}, TEXT("InvalidEventTag"));
@@ -1963,6 +1965,8 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 	{
 		FEGQuestRunRecord* Snapshot = FindMutableRunRecord(Instance);
 		if (!Snapshot || Snapshot->IsTerminal() || !GetActiveStage(Instance)) continue;
+		// Custom hosts may support both audiences. Direct NotifyGameplayEvent calls retain full fan-out.
+		if (Audience.IsSet() && Snapshot->bPrivate != (Audience.GetValue() == EEGQuestActionAudience::Instigator)) continue;
 		ApplyRoleLossPolicies(Instance);
 		Snapshot = FindMutableRunRecord(Instance);
 		if (!Snapshot || Snapshot->bSuspendedByRoleLoss) continue;
@@ -2029,17 +2033,20 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 		return FEGQuestOperationResult::NoChange({}, 0,
 			Event.Sequence != 0 ? FName(TEXT("DuplicateEvent")) : FName(TEXT("NoActiveRuns")));
 	}
-	if (GetDefault<UEGQuestPluginSettings>()->bGameplayEventsWriteFacts && Event.EventTag.IsValid())
+	if (GetDefault<UEGQuestPluginSettings>()->bGameplayEventsWriteFacts && ProgressDelta != 0)
 	{
-		QueuePostCommit([this, Event]()
+		// A personal action cannot update the world fact. Direct events retain their existing world scope.
+		const bool bPlayerFact = Audience.IsSet() && Audience.GetValue() == EEGQuestActionAudience::Instigator;
+		QueuePostCommit([this, Event, ProgressDelta, bPlayerFact]()
 		{
 			if (UWorld* World = GetWorld())
 			{
 				if (UEGQuestFactsSubsystem* Facts = World->GetSubsystem<UEGQuestFactsSubsystem>())
 				{
-					int32 Delta = FMath::RoundToInt(Event.Magnitude);
-					if (Delta == 0 && Event.Magnitude >= 0.f) Delta = 1;
-					if (Delta != 0) Facts->AddToFact(Event.EventTag, Delta, EEGQuestFactScope::World, nullptr, Event.Instigator);
+					const EEGQuestFactScope Scope = bPlayerFact ? EEGQuestFactScope::Player : EEGQuestFactScope::World;
+					APlayerState* Player = bPlayerFact ? Cast<APlayerState>(GetOwner()) : nullptr;
+					if (!bPlayerFact || Player)
+						Facts->AddToFact(Event.EventTag, ProgressDelta, Scope, Player, Event.Instigator);
 				}
 			}
 		});

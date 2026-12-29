@@ -181,7 +181,6 @@ void UEGInteraction::HandleServerEnded(bool bCancelled)
 
 	if (ActorInfo.System)
 	{
-		OnEndedNative.Broadcast(bCancelled);
 		ActorInfo.System->NotifyInteractionEnded(this, bCancelled, false);
 	}
 }
@@ -240,10 +239,14 @@ void UEGInteraction::EndInteractionInternal(bool bCancelled, bool bNotifyServer)
 	bPredicting = false;
 	bEnding = false;
 
-	OnEndedNative.Broadcast(bCancelled);
 	if (ActorInfo.System)
 	{
+		// The system detaches this activation before broadcasting OnEndedNative.
 		ActorInfo.System->NotifyInteractionEnded(this, bCancelled, bNotifyServer);
+	}
+	else
+	{
+		OnEndedNative.Broadcast(bCancelled);
 	}
 }
 
