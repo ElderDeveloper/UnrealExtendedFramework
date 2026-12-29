@@ -63,7 +63,8 @@ Read coverage before a metric. Then distinguish observations from hypotheses, ci
 
 | Artifact | Contents |
 | --- | --- |
-| `agent_overview.json` | Compact prioritized findings, context, coverage, and comparison fingerprint |
+| `agent_overview.json` | Compact findings, context, coverage, comparison fingerprint, budgets and the Slate dashboard projection |
+| `share_summary.json` | Allowlisted numeric and boolean fields without free text, paths or identifiers |
 | `metric_catalog.json` | Metric IDs, units, aggregations, observed statuses, and SQLite resolver |
 | `evidence_index.json` | Evidence table/collector catalog, row counts, limitations, and ID resolver |
 | `evidence.sqlite` | Indexed `metric_records`, `evidence_items`, `diagnostic_findings`, collector/context records, and raw evidence tables |
@@ -77,6 +78,18 @@ A metric record includes `metric_id`, `domain`, nullable `value`, `unit`, `aggre
 Evidence IDs qualify a canonical row hash by session and table. Findings carry `rule_id`, `rule_version`, `evidence_level`, and supporting IDs. Numeric confidence is null: an arbitrary probability is not evidence. Scope-name overlap supports attribution/correlation only; it does not prove causality or a C++ source mapping.
 
 Comparisons match metric ID, unit, aggregation, role, and a stable semantic scope. Runtime object/connection IDs do not prove peer equivalence. Unknown or different workload/hardware/map/profile/role/build configuration prevents a comparable result. Additive totals/counts also need compatible measurement windows and any declared populations; a longer recording cannot silently become a cost regression. Truncated and unavailable records are not healthy measurements. A zero baseline has no percentage change. Build revision is recorded separately so code changes can be compared under otherwise compatible context.
+
+## Editor and offline queries
+
+The Slate browser uses the existing editor query service on both supported engine versions. It requests `list_sessions` with `newest_first`, then `dashboard` for the selected folder. The dashboard reads the compact manifest and checks its generation against SQLite. Legacy `findings.json` files up to 32 MiB are projected on the worker. Page through `metrics` and `evidence` with the returned generation. A run timeline returns its own generation across the scanned sessions. Keep that generation for subsequent timeline pages.
+
+For a local query, save a request like the following and run `python perf_sentinel_query.py --root Reports --request request.json --out result.json` from the plugin's Scripts directory. Substitute your report root, session key and current generation.
+
+```json
+{"operation":"evidence","session_id":"HarborCapture","table":"timing_events","frame_index":42,"limit":12,"expected_generation_id":"replace-me"}
+```
+
+Use the table names in the [report guide](../README.md#inspect-a-report) as the `table` filter. Derived rows live in `evidence_items`, indexed by `table_name`. A `frame_index` filter works with `timing_events`, `hitch_details` and `hitch_windows`. A `request_id` selects `package_loads` for a unique loading request. `timer_costs` defaults to self time and accepts `sort_by` set to `calls`. Query the full `bookmarks` table when checking transition evidence. The first 200 markers in the full findings report are only a preview.
 
 ## Shared multiplayer context
 

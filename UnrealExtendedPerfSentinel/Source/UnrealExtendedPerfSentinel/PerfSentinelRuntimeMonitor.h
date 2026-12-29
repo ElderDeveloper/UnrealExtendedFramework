@@ -76,6 +76,7 @@ public:
 	const TArray<FPerfSentinelSpikeSnapshot>& GetSpikeSnapshots() const { return SpikeSnapshots; }
 	int32 GetSpikeCount() const { return SpikeSnapshots.Num(); }
 	int32 GetSuppressedSpikeCount() const { return SuppressedSpikeCount; }
+	int32 GetDroppedScreenshotCount() const { return DroppedScreenshotCount; }
 	float GetWorstSuppressedFrameMs() const { return WorstSuppressedFrameMs; }
 
 	bool CaptureManualSpike();
@@ -209,6 +210,7 @@ private:
 	double LastScreenshotTimeSeconds = -TNumericLimits<double>::Max();
 	double LastSpikeEventTimeSeconds = -TNumericLimits<double>::Max();
 	int32 SuppressedSpikeCount = 0;
+	int32 DroppedScreenshotCount = 0;
 	float WorstSuppressedFrameMs = 0.0f;
 	double LastLeakSnapshotTimeSeconds = -TNumericLimits<double>::Max();
 	double CaptureStartPlatformSeconds = 0.0;

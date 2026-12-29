@@ -204,7 +204,7 @@ FAnalysisWindow ComputeAnalysisWindow(const TraceServices::IAnalysisSession& Ses
 		for (const TPair<double, FString>& Mark : Marks)
 		{
 			if (Mark.Key < CaptureStart) { continue; }
-			if (Mark.Value == TEXT("PerfSentinel.CaptureStop")) { CaptureStop = Mark.Key; }
+			if (Mark.Value == TEXT("PerfSentinel.CaptureStop")) { CaptureStop = Mark.Key; break; }
 			else if (Mark.Value == TEXT("PerfSentinel.Unfocused.Begin")) { if (OpenSince < 0.0) { OpenSince = Mark.Key; } }
 			else if (Mark.Value == TEXT("PerfSentinel.Unfocused.End") && OpenSince >= 0.0) { Unfocused.Emplace(OpenSince, Mark.Key); OpenSince = -1.0; }
 		}

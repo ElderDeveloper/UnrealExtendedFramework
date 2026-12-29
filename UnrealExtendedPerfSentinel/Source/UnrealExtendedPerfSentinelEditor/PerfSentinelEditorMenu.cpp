@@ -63,7 +63,7 @@ void FPerfSentinelEditorMenu::BindCommands()
 
 	CommandList->MapAction(
 		Commands.AnalyzeExistingTrace,
-		FExecuteAction::CreateRaw(this, &FPerfSentinelEditorMenu::AnalyzeExistingTrace));
+		FExecuteAction::CreateStatic(&FPerfSentinelEditorMenu::AnalyzeExistingTrace));
 
 	CommandList->MapAction(
 		Commands.CancelAnalysis,
@@ -346,7 +346,7 @@ void FPerfSentinelEditorMenu::RunAnalysisForSession() const
 	}
 }
 
-void FPerfSentinelEditorMenu::RunAnalysisForTrace(const FString& TracePath) const
+void FPerfSentinelEditorMenu::RunAnalysisForTrace(const FString& TracePath)
 {
 	FPerfSentinelPythonRunner Runner;
 	FPerfSentinelAnalysisRequest Request;

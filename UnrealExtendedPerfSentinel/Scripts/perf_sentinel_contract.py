@@ -53,6 +53,14 @@ RULES = {
 }
 
 TABLE_DOMAINS = {
+    "transition_phases": ("frame", "analysis.transitions"), "hitch_details": ("frame", "analysis.hitches"),
+    "phase_memory": ("memory", "analysis.transitions"),
+    "load_request_costs": ("loading", "analysis.loading"), "class_trends": ("objects", "analysis.census"),
+    "timer_costs": ("cpu", "analysis.timing"), "blueprint_owners": ("cpu", "analysis.owners"),
+    "pipeline_activity": ("gpu", "analysis.pipeline"), "world_cells": ("loading", "analysis.cells"),
+    "cook_packages": ("cook", "analysis.cook"), "cook_chunks": ("cook", "analysis.cook"),
+    "runtime_engine_events": ("gameplay", "runtime.events"),
+    "hitch_windows": ("frame", "native.timing"),
     "game_frames": ("frame", "native.frames"), "render_frames": ("frame", "native.frames"),
     "timing_events": ("cpu", "native.timing"), "timing_scope_totals": ("cpu", "native.timing_aggregate"),
     "counters": ("counters", "native.counters"), "bookmarks": ("gameplay", "native.bookmarks"),
@@ -175,6 +183,9 @@ def context_for(metadata: dict[str, Any], report: dict[str, Any]) -> dict[str, A
 
 
 def row_window(table: str, row: dict[str, Any]) -> tuple[float | None, float | None, str]:
+    if table == "world_cells":
+        stages = row.get("stage_times", {})
+        return number(stages.get("requested")), number(stages.get("removed")), "process_platform_seconds"
     if table.startswith("runtime_") or table in {"spikes", "telemetry_events"}:
         if number(row.get("capture_elapsed_seconds")) is not None:
             start = number(row.get("capture_elapsed_seconds"))
@@ -201,7 +212,7 @@ class EvidenceStore:
         self.duplicates[base] += 1
         evidence_id = base if duplicate == 0 else f"{base}:duplicate{duplicate}"
         domain, collector = TABLE_DOMAINS.get(table, ("unknown", "unknown"))
-        if table == "timing_scope_totals" and row.get("kind") == "gpu":
+        if table in {"timing_scope_totals", "timer_costs"} and row.get("kind") == "gpu":
             domain = "gpu"
         if table == "telemetry_events":
             domain = "transport" if row.get("event_type") == "transport_operation" else ("coverage" if row.get("event_type") in {"collector_snapshot", "coverage", "clock_alignment"} else "gameplay")

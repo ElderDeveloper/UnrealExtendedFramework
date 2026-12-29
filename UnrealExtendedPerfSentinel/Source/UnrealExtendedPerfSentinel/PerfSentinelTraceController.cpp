@@ -217,6 +217,8 @@ bool FPerfSentinelTraceController::StartCapture(const FString& ScenarioName)
 	CurrentSession.MetadataPath = MetadataPath;
 	CurrentSession.Channels = SafeChannels;
 	CurrentSession.CaptureProfile = Settings->CaptureProfile;
+	CurrentSession.PipelineCacheState = Settings->PipelineCacheState == EPerfSentinelPipelineCacheState::Cold ? TEXT("cold")
+		: Settings->PipelineCacheState == EPerfSentinelPipelineCacheState::Warm ? TEXT("warm") : TEXT("unknown");
 	CurrentSession.RequiredLaunchArguments = Settings->GetRequiredLaunchArguments();
 	CurrentSession.bLaunchRequirementsSatisfied = Settings->AreRequiredLaunchArgumentsPresent();
 	CurrentSession.ReportDirectory = FPaths::Combine(Settings->GetResolvedReportOutputDirectory(), ExtractSessionBaseName(TracePath));
@@ -650,6 +652,8 @@ void FPerfSentinelTraceController::WriteMetadataSidecar() const
 	Root->SetStringField(TEXT("engine_version"), FEngineVersion::Current().ToString());
 	Root->SetStringField(TEXT("report_directory"), CurrentSession.ReportDirectory);
 	Root->SetNumberField(TEXT("capture_profile"), static_cast<uint8>(CurrentSession.CaptureProfile));
+	Root->SetStringField(TEXT("capture_profile_name"), StaticEnum<EPerfSentinelCaptureProfile>()->GetNameStringByValue(static_cast<int64>(CurrentSession.CaptureProfile)));
+	Root->SetStringField(TEXT("pipeline_cache_state"), CurrentSession.PipelineCacheState);
 	if (RuntimeMonitor.IsValid())
 	{
 		// Anchor used by the offline analyzer to convert wall-clock spike times into trace-relative time.
@@ -695,6 +699,7 @@ void FPerfSentinelTraceController::WriteMetadataSidecar() const
 	if (RuntimeMonitor.IsValid())
 	{
 		Root->SetNumberField(TEXT("suppressed_spike_count"), RuntimeMonitor->GetSuppressedSpikeCount());
+		Root->SetNumberField(TEXT("dropped_screenshot_requests"), RuntimeMonitor->GetDroppedScreenshotCount());
 		Root->SetNumberField(TEXT("worst_suppressed_frame_ms"), RuntimeMonitor->GetWorstSuppressedFrameMs());
 		Root->SetNumberField(TEXT("unfocused_seconds"), RuntimeMonitor->GetUnfocusedSeconds());
 		Root->SetNumberField(TEXT("unfocused_interval_count"), RuntimeMonitor->GetUnfocusedIntervalCount());

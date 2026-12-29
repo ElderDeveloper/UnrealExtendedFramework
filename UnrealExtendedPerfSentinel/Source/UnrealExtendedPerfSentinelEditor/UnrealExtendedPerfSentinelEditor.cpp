@@ -96,20 +96,29 @@ void FUnrealExtendedPerfSentinelEditorModule::ShutdownModule()
 TSharedRef<SDockTab> FUnrealExtendedPerfSentinelEditorModule::SpawnReportTab(const FSpawnTabArgs& Args)
 {
 	(void)Args;
+	const TSharedRef<SPerfSentinelReportView> View = SNew(SPerfSentinelReportView);
+	ReportView = View;
 	return SNew(SDockTab)
 		.TabRole(ETabRole::NomadTab)
 		[
-			SNew(SPerfSentinelReportView)
+			View
 		];
 }
 
 void FUnrealExtendedPerfSentinelEditorModule::HandleAnalysisCompleted(bool bSucceeded, const FPerfSentinelProcessResult& Result, const FString& Error)
 {
-	(void)Result;
 	(void)Error;
-	if (bSucceeded)
+	if (bSucceeded || Result.ExitCode == 10)
 	{
-		FGlobalTabmanager::Get()->TryInvokeTab(PerfSentinelReportTabName);
+		// Refresh the catalog without replacing the session the user is inspecting.
+		if (const TSharedPtr<SPerfSentinelReportView> Existing = ReportView.Pin())
+		{
+			Existing->RefreshReport();
+		}
+		else
+		{
+			FGlobalTabmanager::Get()->TryInvokeTab(PerfSentinelReportTabName);
+		}
 	}
 }
 

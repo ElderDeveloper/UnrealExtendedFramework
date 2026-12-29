@@ -20,6 +20,7 @@
 #include "GenericPlatform/GenericPlatformDriver.h"
 #include "HAL/IConsoleManager.h"
 #include "ImageUtils.h"
+#include "HighResScreenshot.h"
 #include "Misc/CommandLine.h"
 #include "PipelineStateCache.h"
 #include "RenderTimer.h"
@@ -929,6 +930,7 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	LastScreenshotTimeSeconds = -TNumericLimits<double>::Max();
 	LastSpikeEventTimeSeconds = -TNumericLimits<double>::Max();
 	SuppressedSpikeCount = 0;
+	DroppedScreenshotCount = 0;
 	WorstSuppressedFrameMs = 0.0f;
 	CaptureStartPlatformSeconds = FPlatformTime::Seconds();
 	// The first per-class snapshot walks every UObject. Start it two seconds in, not on the first frame, so it does not
@@ -964,11 +966,6 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	}
 
 	PostGarbageCollectHandle = FCoreUObjectDelegates::GetPostGarbageCollect().AddRaw(this, &FPerfSentinelRuntimeMonitor::HandlePostGarbageCollect);
-
-	if (Settings && Settings->bCaptureScreenshotOnSpike && Settings->bAsyncScreenshotCompression && GEngine && GEngine->GameViewport)
-	{
-		ScreenshotCapturedHandle = UGameViewportClient::OnScreenshotCaptured().AddRaw(this, &FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured);
-	}
 
 	// One whole pass now, in the frame that starts the capture (the analysis leaves that frame out), so the first counter row
 	// already has world counts; later passes are time-sliced.
@@ -1058,6 +1055,13 @@ bool FPerfSentinelRuntimeMonitor::CaptureManualSpike()
 
 void FPerfSentinelRuntimeMonitor::HandleEndFrame()
 {
+	// Rendering may have consumed a request without broadcasting the bitmap (HDR, disabled delegate).
+	if (ScreenshotCapturedHandle.IsValid() && !FScreenshotRequest::IsScreenshotRequested())
+	{
+		UGameViewportClient::OnScreenshotCaptured().Remove(ScreenshotCapturedHandle);
+		ScreenshotCapturedHandle.Reset();
+		PendingScreenshotPaths.Reset();
+	}
 	if (!bActive)
 	{
 		return;
@@ -1459,6 +1463,8 @@ void FPerfSentinelRuntimeMonitor::AddWorldCensusFields(const UWorld* World, cons
 	Root->SetStringField(TEXT("world_inventory_status"), TEXT("observed"));
 	Root->SetStringField(TEXT("world_inventory_method"), TEXT("time_sliced_level_actor_walk"));
 	Root->SetNumberField(TEXT("world_census_age_seconds"), FMath::Max(0.0, FPlatformTime::Seconds() - Latest.CompletedSeconds));
+	Root->SetNumberField(TEXT("world_census_start_platform_seconds"), Latest.StartedSeconds);
+	Root->SetNumberField(TEXT("world_census_end_platform_seconds"), Latest.CompletedSeconds);
 	Root->SetNumberField(TEXT("world_census_ms"), Latest.WorkMs);
 	Root->SetNumberField(TEXT("world_census_max_slice_ms"), Latest.MaxSliceMs);
 	Root->SetNumberField(TEXT("world_census_frames"), Latest.Frames);
@@ -1677,6 +1683,10 @@ bool FPerfSentinelRuntimeMonitor::CaptureSpike(float FrameTimeMs, bool bManual)
 			ScreenshotPath = RequestedPath;
 			LastScreenshotTimeSeconds = NowSeconds;
 		}
+		else
+		{
+			++DroppedScreenshotCount;
+		}
 	}
 
 	FPerfSentinelSpikeSnapshot Snapshot;
@@ -1745,12 +1755,12 @@ void FPerfSentinelRuntimeMonitor::HarvestSpikeStats()
 
 bool FPerfSentinelRuntimeMonitor::RequestSpikeScreenshot(const FString& TargetPath, bool bAsync)
 {
-	if (TargetPath.IsEmpty())
+	if (TargetPath.IsEmpty() || FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot || ScreenshotCapturedHandle.IsValid())
 	{
 		return false;
 	}
 
-	if (!bAsync || !ScreenshotCapturedHandle.IsValid())
+	if (!bAsync || !GEngine || !GEngine->GameViewport)
 	{
 		// Synchronous engine path (writes the PNG on the game thread). Used when async is disabled.
 		FScreenshotRequest::RequestScreenshot(TargetPath, false, false);
@@ -1765,17 +1775,22 @@ bool FPerfSentinelRuntimeMonitor::RequestSpikeScreenshot(const FString& TargetPa
 		return false;
 	}
 
-	// Request a capture with no engine-side filename: the engine only reads back the buffer and
-	// broadcasts OnScreenshotCaptured. We then compress + write off the game thread.
+	// Binding this global delegate suppresses the engine's normal save. Bind only for our own request.
+	ScreenshotCapturedHandle = UGameViewportClient::OnScreenshotCaptured().AddRaw(this, &FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured);
 	PendingScreenshotPaths.Add(TargetPath);
-	FScreenshotRequest::RequestScreenshot(false);
+	FScreenshotRequest::RequestScreenshot(TargetPath, false, false);
 	return true;
 }
 
 void FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap)
 {
-	if (PendingScreenshotPaths.Num() == 0 || Width <= 0 || Height <= 0 || Bitmap.Num() == 0)
+	UGameViewportClient::OnScreenshotCaptured().Remove(ScreenshotCapturedHandle);
+	ScreenshotCapturedHandle.Reset();
+	if (PendingScreenshotPaths.IsEmpty() || FScreenshotRequest::GetFilename() != PendingScreenshotPaths[0]
+		|| Width <= 0 || Height <= 0 || int64(Width) * int64(Height) != Bitmap.Num())
 	{
+		PendingScreenshotPaths.Reset();
+		++DroppedScreenshotCount;
 		return;
 	}
 

@@ -13,6 +13,7 @@ class FPerfSentinelEditorMenu
 public:
 	void Register();
 	void Unregister();
+	static void AnalyzeExistingTrace();
 
 private:
 	void RegisterMenus();
@@ -21,7 +22,6 @@ private:
 	void StartTraceCapture();
 	void StopTraceCapture();
 	void AnalyzeLastTrace();
-	void AnalyzeExistingTrace();
 	void CancelAnalysis();
 	void OpenLastReport();
 	void LaunchProfileSession();
@@ -37,7 +37,7 @@ private:
 
 	FPerfSentinelTraceController* GetController() const;
 	void RunAnalysisForSession() const;
-	void RunAnalysisForTrace(const FString& TracePath) const;
+	static void RunAnalysisForTrace(const FString& TracePath);
 
 	TSharedPtr<FUICommandList> CommandList;
 };

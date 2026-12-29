@@ -1,8 +1,8 @@
 # Unreal Extended PerfSentinel geliştirme planı
 
-Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıldı ve o sırada hangi işler çalışıyordu? **İlk teslimat, mevcut rapor sekmesinde bu soruları yanıtlayan bir performans panosu olacak.**
+Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıldı ve o sırada hangi işler çalışıyordu? [Rapor sekmesinde](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) önce ilgili kaydı seç. Bütçeden ölçümün kaynağına, takılan kareden iş parçacıklarına geçebilirsin.
 
-**Uygulama durumu.** İlk aşamanın karşılaştırma düzeltmeleri ve bütçe özeti kodda. [Rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) P99 farkını, ölçüm kaynaklarını ve denetim sınırlarını gösteriyor. Oturum seçimi, arka planda okuma ve kare ayrıntılarına geçiş sıradaki işler. Python kontrolleri yapay verilerle çalıştırıldı. UE 5.6 ve 5.8 üzerinde editör ve oyun doğrulaması bekliyor.
+**Uygulama durumu.** Üç aşamanın kodu ve çevrimdışı testleri hazır. [İncelemeler](../Scripts/perf_sentinel_studies.py) işaretleri, yavaş kareleri, yükleme isteklerini ve sınıf sayımlarını işliyor. İçerik incelemeleri için aşağıdaki veriler gerekir. Python testleri yapay kayıtlarla çalıştırıldı. UE 5.6 ve 5.8’de derleme, gerçek izler ve çalışma zamanı maliyeti henüz doğrulanmadı.
 
 ## Bugün elimizde ne var?
 
@@ -12,30 +12,36 @@ Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıld
 | Varlıklar ve bellek | [TraceServices çözümleyicisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAnalyzeCommandlet.cpp) sağlayıcıların sunduğu paket yüklerini, dosya işlemlerini ve bellek tahsislerini çıkarıyor. Çalışma zamanı sayaçları sınıf sayılarını izliyor. | Bölgeden çıkıp geri döndükten sonra hangi sınıflar büyümeye devam ediyor? |
 | Ağ | [Bağlantı örnekleyicisi](../Source/UnrealExtendedPerfSentinel/PerfSentinelNetworkSampler.cpp) gecikme, trafik, kayıp ve güvenilir iletilerde birikmeyi ölçüyor. Ağ izi, içeriğin bit maliyetini gösteriyor. | Bir etkileşimin hangi aşamasında gecikme oluştu? |
 | Blueprint, shader ve materyal | [Rapor özeti](../Scripts/perf_sentinel_brief.py) zamanlayıcı adlarından olası takılma nedenlerini sınıflandırıyor. [Runtime Monitor](../Source/UnrealExtendedPerfSentinel/PerfSentinelRuntimeMonitor.cpp) derleme kuyruğunu ve PSO önbelleğine ilişkin verileri topluyor. | Maliyet hangi Blueprint işlevine veya materyale güvenle bağlanabilir? |
-| Cook boyutu ve World Partition | Yükleme sırasındaki bayt sayıları ve seviye olayları var. Paketlenmiş içeriğin disk maliyeti ve tek tek hücrelerin yaşam döngüsü için ek veri gerekiyor. | Yeni sürümde hangi içerik büyüdü ve hangi hücre geç hazırlandı? |
-| Raporlama | [Slate rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) en yeni raporu açıyor. P99, takılmalar, kapsam uyarıları, ağ özeti, bulgular ve CI sonucu görülebiliyor. | Aşım görülen ölçümden hangi kareye ve iş parçacığına gidilmeli? |
+| Cook boyutu ve World Partition | Cook listeleri karşılaştırılabiliyor. Proje, hücre olaylarını kimlikleriyle bildirebiliyor. | Yeni sürümde hangi içerik büyüdü ve hangi hücre geç hazırlandı? |
+| Raporlama | [Slate rapor sekmesi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelReportView.cpp) ilk açılışta en yeni raporu seçiyor. P99, takılmalar, kapsam uyarıları, ağ özeti, bulgular ve CI sonucu görülebiliyor. | Aşım görülen ölçümden hangi kareye ve iş parçacığına gidilmeli? |
 
 ## 1. aşama · Performans panosu
 
-İlk pano **P99 kare süresini, dakika başına takılma sayısını, bellek değişimini ve ağ bütçesini** gösterecek. P99, karelerin yaklaşık yüzde 99'unun altında kaldığı süreyi ifade eder. Her göstergede birim, kaynak, ölçüm aralığı ve varsa proje sınırı yer alacak. Üst satırda senaryo, harita, rol, derleme, kayıt profili ve karşılaştırma durumu görünecek.
+**Extended Framework → PerfSentinel → Open Last Report** ile panoyu aç. İlk kutuda rapor klasörünün kısa adı, ikinci kutuda ölçümler ve kanıt tabloları yer alır. P99, karelerin yaklaşık yüzde 99’unun altında kaldığı süredir. P99, dakika başına takılma, bellek değişimi veya ağ ölçümüne basıp **Evidence** üzerinden kaynak satırlarına geç. **Dashboard** düğmesi özete döner. **Refresh** yeni kaydı listeye ekler. Açık oturum mevcutsa seçili kalır.
+
+- **hitch_details** içinde bir kareyi genişlet. CPU ve GPU sürelerinin en yüksek olduğu kapsamları incele. **All retained thread scopes for this frame** düğmesiyle aynı kareye ait kaydedilmiş kapsamları getir. Süreler, başka iş parçacıklarındaki bağımlılıkları kanıtlamaz.
+- **Previous / Next** aynı rapor sürümündeki sayfalar arasında ilerler. Analiz değişti uyarısında **Refresh** kullan. Sekme kapanırken bekleyen sorgu iptal edilir.
+- Eski kayıtların en fazla 32 MiB boyutundaki `findings.json` dosyası arka planda okunur. **Analyze trace…** ile izi yeniden seçerek eksik incelemeleri üret. JSON ve SQLite ayrıntıları yerelde kalır.
 
 ### Örnek kayıt · L_Menu → L_Harbor
 
 1. Referans sürümde ısınmayı tamamla. [Konsolda](../Source/UnrealExtendedPerfSentinel/PerfSentinelConsoleCommands.cpp) kayıt başlamadan önce `PerfSentinel.SetRunContext <RunId> <ProcessRole> [BuildId]` ile bağlamı ayarla. Her test çalıştırmasında yeni bir `RunId` üret. Karşılaştırılacak sürümlerde senaryo adı, rota, süre, rol, donanım ve kayıt profili aynı kalsın.
-2. Aşağıdaki örnekte proje, harita geçişi başlarken, harita yüklendiğinde ve ekran kapandığında ilgili işareti verir. `I1` projenin aynı süreçteki oyun örneğine verdiği kısa numara, `A1` ilk deneme, `T7` o `GameInstance` içindeki geçiş kimliğidir. Framework P1 öncesinde geçiş numarasını test projesi verir.
+2. Aşağıdaki örnekte proje, harita geçişi başlarken, harita yüklendiğinde ve ekran kapandığında ilgili işareti verir. `I1` projenin aynı süreçteki oyun örneğine verdiği kısa numara, `A1` ilk deneme, `T7` o `GameInstance` içindeki geçiş kimliğidir. Her denemede aynı öneki yalnızca o geçişin olaylarında kullan.
 
    ```text
    PerfSentinel.SetRunContext HarborRun041 standalone build041
    PerfSentinel.SetCaptureProfile Standard
    PerfSentinel.StartCapture HarborEntry
    PerfSentinel.Bookmark I1_A1_T7_HarborTravelStart
+   PerfSentinel.Bookmark I1_A1_T7_InventorySyncStart
    PerfSentinel.Bookmark I1_A1_T7_HarborMapLoaded
+   PerfSentinel.Bookmark I1_A1_T7_InventorySyncEnd
    PerfSentinel.Bookmark I1_A1_T7_HarborScreenHidden
    PerfSentinel.StopCapture
    ```
 
 3. Editördeki kaydı `PerfSentinel.AnalyzeLastTrace` ile analiz et. Paketlenmiş Development oyunundan `.utrace`, `.metadata.json` ve eşlik eden dosyaları geliştirme makinesine taşı. Üst verideki dosya yollarının yeni konumda çözüldüğünü doğrula. Aynı motor sürümündeki editörde **Extended Framework → PerfSentinel → Analyze Existing Trace…** seçeneğini kullan. [Analiz çalıştırıcısı](../Source/UnrealExtendedPerfSentinel/PerfSentinelPythonRunner.cpp) TraceServices verisini editör üzerinden çıkarır. TraceServices verisi eksikse çalışma zamanı ölçümleriyle sınırlı bir rapor üretilebilir. Panoda kullanılan kaynağı ve eksik sağlayıcıları göster.
-4. Analiz tamamlanınca **Extended Framework → PerfSentinel → Open Last Report** ile raporu aç. Önerilen panoda P99 değeri 20 ms’den 24 ms’ye çıktıysa **+4 ms ve %20 artış** göster. %15 sınırının aşıldığını belirt. İlk sürümde bu değer geçerli kaydın tamamını kapsar. İşaretler arasındaki hesap ikinci aşamadadır.
+4. Analiz tamamlanınca **Extended Framework → PerfSentinel → Open Last Report** ile raporu aç. P99 değeri 20 ms’den 24 ms’ye çıktıysa panoda **+4 ms ve %20 artış** ve %15 sınırının aşıldığını görmelisin. Bu denetim kaydın tamamını kapsar. İşaretler arasındaki ölçümler için **transition_phases** tablosunu seç.
 
 ### Referans ve sürekli entegrasyon (CI)
 
@@ -54,8 +60,8 @@ Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal 
 
 1. **Uygulandı.** [Rapor sözleşmesindeki](../Scripts/perf_sentinel_contract.py) `agent_overview.json` özetinde `budgets`, `regression` ve `ci` alanları bulunuyor. Referans anahtarı dosya yolu olmadan aktarılıyor. Ayrıntılı ölçümler `evidence.sqlite` içinde kalıyor.
 2. **Uygulandı.** Komut satırı ile [rapor sorgusu](../Scripts/perf_sentinel_query.py) ortak karşılaştırma kurallarını kullanıyor. Slate bütçe değerlendirmesini rapordan okuyor. CI kapalıyken öneri niteliğindeki kontroller ayrı gösteriliyor.
-3. **Planlandı.** Mevcut Slate sekmesinde özeti arka planda oku. Oturum seçicisi rapor klasörünün kısa adını kullansın. Yeni rapor gelince açık oturumu koru. Eski raporlarda mevcut `findings.json` görünümünü ve yeniden analiz seçeneğini sun.
-4. **Planlandı.** [Editör sorgu servisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAgentService.h) üzerinden ölçümleri ve kanıtları sayfalı getir. Her sayfaya önceki `report_generation_id` değerini `expected_generation_id` olarak ilet. `analysis_in_progress` yanıtında eski sayfaları yeni raporla birleştirme. Yenileme öner ve sekme kapanırken bekleyen sorguları iptal et.
+3. **Uygulandı.** Slate arka planda `agent_overview.json` içindeki `dashboard` alanını okutur. Oturum seçimi klasör adına dayanır.
+4. **Uygulandı.** [Editör sorgu servisi](../Source/UnrealExtendedPerfSentinelEditor/PerfSentinelAgentService.h) üzerinden her sayfaya önceki `report_generation_id` değeri `expected_generation_id` olarak iletilir. `analysis_in_progress` yanıtında arayüz yenileme ister.
 
 ### İlk sürümün kabul testleri
 
@@ -78,9 +84,11 @@ Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal 
 
 [Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) liman geçişinde proje, `InventorySync` isteğini başlatırken ve bırakırken aynı `I1_A1_T7` önekiyle işaret versin. Yerleşik profiller `bookmark` kanalını ister. Özel profilde kanalı ayrıca seç ve kayıtta etkinliğini doğrula. Örnek işaret izde `PerfSentinel: I1_A1_T7_HarborMapLoaded` olarak saklanır. `findings.json` ilk 200 işareti içerdiğinden eşleştirmede `evidence.sqlite` içindeki `bookmarks` tablosunu kullan.
 
-Harita 1,2 saniyede yüklenip ekran 4,2 saniyede kapanırsa yükleme sonrası 3 saniyeyi ayrıca göster. Envanter bekleyişinin bu aralıkla kesişimini hesapla. Eşzamanlı başka engeller olabilir. [Debug planındaki](../../UnrealExtendedDebug/Docs/DevelopmentPlan.md) tek haritalı denemede harita yükleme alanını boş bırak. Bitiş işareti eksikse yalnızca gözlenen süreyi ver. Zaman aşımını ancak Framework bu sonucu bildirdiyse etiketle.
+**transition_phases**. Harita 1,2 saniyede yüklenip ekran 4,2 saniyede kapanırsa yükleme sonrası 3 saniyeyi ayrıca göster. Envanter bekleyişinin bu aralıkla kesişimini hesapla. Eşzamanlı başka engeller olabilir. [Debug planındaki](../../UnrealExtendedDebug/Docs/DevelopmentPlan.md) tek haritalı denemede harita yükleme alanını boş bırak. Bitiş işareti eksikse yalnızca gözlenen süreyi ver. Yalnızca Framework zaman aşımı bildirdiğinde `I1_A1_T7_FrameworkTimeout` işaretini gönder. Tek haritalı denemede seyahat ve harita işaretlerini atla. Bu durumda `same_map` süresi `InventorySyncStart` ile başlar. Açık kalan bekleyişin kesişimi ve gözlenmeyen harita süresi boş kalır. Çakışan işaretler `conflicting_markers` olarak görünür.
 
 ### Kare süresi ve varlık yükleme
+
+`transition_phases` için analiz tam işaret dizisini kullanır. Aynı dizi `evidence.sqlite` içine yazılır. **load_request_costs** satırında geçen süre, ana ve asenkron iş parçacıklarındaki çalışma, serileştirilen baytlar ve paket kapsamı bulunur. **Packages for this request** ile paketlere in. Aşağıdaki durumları gerçek bir kayıtta da doğrula.
 
 - Son `PerfSentinel.CaptureStart` ile onu izleyen `PerfSentinel.CaptureStop` arasındaki işaretleri aynı oyun örneği, deneme ve geçiş içinde eşleştir. Eksik veya çelişkili çiftleri işaretle. Odağın kaybolduğu aralıklarla kesişen kareleri hariç tut. Kareyi başlangıç zamanına göre tek bir aralığa ata.
 - Kare sayısını, P95, P99 ve takılma sayısını hesapla. Saklanan takılmalarda CPU/GPU kapsamlarını alt çağrılar çıkarıldıktan sonra kalan süreyle sırala. Mevcut oturum toplamlarından tek bir aşamanın maliyeti çıkarılamaz.
@@ -89,22 +97,26 @@ Harita 1,2 saniyede yüklenip ekran 4,2 saniyede kapanırsa yükleme sonrası 3 
 
 ### Bellek ve nesne ömrü
 
+**phase_memory** süreleri ortak saate dönüştürülen fiziksel bellek örneklerini gösterir. **class_trends** için sınıf sayımlarını ve motor olaylarını aç. Aynı seviyeye giriş ve çıkışı üç kez tekrarla. Her çıkıştan sonra GC tamamlanıp yeni sınıf sayımı bitene kadar bekle. Örneğin sayım aralığını 5 saniye, `Post GC Window Seconds` değerini 30 saniye seç. Komut satırında aynı pencere `--post-gc-window-seconds 30` ile ayarlanır. Sayaç takibinde `investigate_growth` ayrıntılı inceleme önerir. Eksik sayımda sonuç `inconclusive` olur.
+
 Panoda önce `allocation_summary.growth_bytes`, bu yoksa en az iki fiziksel süreç belleği örneğinin son ve ilk değer farkı kullanılsın. Tahsis özeti iz genelini kapsar. Aşama bazlı eğri için zaman damgalı ölçümler gerekir. Tahsis ayrıntısı için `MemoryLeak` profilinin başlangıç parametreleriyle süreci yeniden başlat.
 
 Isınmadan sonra aynı bölgeye üç kez girip çık. Her çıkıştan sonra aynı süre içinde tamamlanan GC olayını ve ardından biten sınıf sayımını bul. Sayım tamamlanmamışsa veya sınıf en büyükler listesinde aralıklı görünüyorsa eğilimi belirsiz bırak. Üç tur boyunca süren artış ayrıntılı inceleme önerisi doğursun. Kesin sızıntı teşhisi için ek kanıt gerekir.
 
 ### Çok oyunculu senaryo
 
+**telemetry_events** içindeki bir işleme gir ve **Same occurrence across processes** düğmesine bas. **Run timeline** aynı çalıştırmada gözlenen aşamaları oturum ve yerel zaman sırasıyla gösterir. `local_delta_ms` yalnızca aynı oturumdaki aynı süreç ve istek için hesaplanır. Süreçler arasında süre türetilmez. **runtime_network_samples** bağlantı örneklerini, **network_content_costs** serileştirilen kapsamları, **Metrics** içindeki `transport.*` kayıtları uygulama verisini gösterir.
+
 İstemci ve sunucuyu ayrı süreçlerde, ortak `RunId`, ayrı roller ve `Multiplayer` profiliyle çalıştır. [Telemetri API’sindeki](../Source/UnrealExtendedPerfSentinel/PerfSentinelTelemetry.h) `NewOccurrenceId` ile her ağ isteğine ayrı GUID üret. Oyun bu kimliği iletsin. İstek, sunucu kabulü ve istemcide uygulama adımlarını `ReportGameplayStage` ile kaydet. [Ortak zaman çizelgesinde](AgentPerformanceWorkflow.md#shared-multiplayer-context) saat farkı veya belirsizliği bilinmiyorsa yalnızca yerel süreleri ve aşama sırasını göster. Eksik aşama paket kaybı sayılmasın. Sıfırlanan sayaç ilgili ölçüm aralığını geçersiz kılsın. Paket izindeki bit maliyetini, bağlantı sayaçlarını ve uygulamanın bildirdiği veri boyutunu ayrı göster. RTT sınırını bağlantı örneklerindeki en yüksek `avg_rtt_ms` değeriyle denetle.
 
 ## 3. aşama · İhtiyaca göre içerik incelemeleri
 
-| Çalışma | İlk uygulanabilir adım | Kabul ölçütü |
+| İnceleme | Gerekli veri ve kullanım | Sonucun sınırı |
 | --- | --- | --- |
-| Blueprint | Zamanlayıcıları çağrı sayısı ve kendi sürelerine göre sırala. Gerçek sınıf veya varlık bağlantısı için sağlayıcı verisi ya da oyun iş parçacığında sahibi belirterek `ReportMetric` kullan. | Tek ipucu `BP_` önekiyse eşleşme aday olarak işaretlenir. Doğrulanmış varlık yolu varsa editörde açılabilir. |
-| Shader ve materyal | Editörde derleme kuyruğunu, paketli oyunda grafik işlem hattı durumu (PSO) oluşturma olaylarını takılma zamanlarıyla eşleştir. | Aynı sahnenin soğuk ve sıcak önbellek ölçümleri ayrılır. Materyal kimliği yoksa belirli bir materyale GPU süresi yazılmaz. |
-| Cook boyutu | Derleme hattının sağlayabildiği paket ve parça boyut listesini çevrimdışı içe aktar. Platform, sıkıştırma ve paketleme ayarlarını sakla. | Eklenen, kaldırılan ve büyüyen paketlerin farkları kaynak listeyle tutar. Ortak paketler genel toplamda bir kez sayılır. Sıkıştırılmış boyut bilinmiyorsa alan boş kalır. |
-| World Partition | Hücre kimliğiyle istek, yüklenme, etkinleşme ve çıkarılma zamanlarını isteğe bağlı kaydet. İki sabit rota üzerinde dene. | İstekten etkinleşmeye süre yalnızca eşleşen olaylardan hesaplanır. Hücre kimliği bulunmayan kayıtta seviye görünümü korunur. |
+| Blueprint | **timer_costs** içinde kendi süresine veya çağrı sayısına göre sırala. Oyun iş parçacığında `ReportMetric` çağrısına sahibi ekle. **blueprint_owners** gerçek sahipleri gösterir. | `BP_` adı bir adaydır. **Open asset** yalnızca açıkça kaydedilmiş ve geçerli `/Game/` varlıklarında sunulur. |
+| Shader ve materyal | Kayda başlamadan önce `Pipeline Cache State` için Cold veya Warm seç. **pipeline_activity**, shader kuyruğunu, PSO kapsamlarını ve proje tarafından tamamlanınca `ReportPipelineStateCreated` ile bildirilen süreleri takılmalarla eşleştirir. | Ayar önbelleği temizlemez. CLI seçeneği `--cache-state cold` veya `--cache-state warm` değerini alır. Kimliği bildirilmeyen bir materyale GPU süresi yazılmaz. |
+| Cook | [Paket ve parça listelerini](CookManifest.md) ayarlardaki `Cook Manifest` ve `Baseline Cook Manifest` alanlarına ver. CLI karşılığı `--cook-manifest current.json --baseline-cook-manifest previous.json`. **cook_packages** ve **cook_chunks** sonuçlarını incele. | Platform, sıkıştırma ve paketleme ayarları eşleşmelidir. Ortak paket genel toplamda bir kez sayılır. Bilinmeyen sıkıştırılmış boyut boş kalır. |
+| World Partition | Her ziyaret için `NewOccurrenceId` üret. `ReportWorldPartitionCell` ile aynı kimlik, rota, hücre ve sırasıyla Requested, Loaded, Activated, Removed aşamalarını bildir. İki farklı rotayı **world_cells** içinde karşılaştır. | İstek ve etkinleşme çiftiyle süre hesaplanır. Kimlik yoksa **runtime_engine_events** içindeki seviye olayları kullanılabilir. |
 
 ## Bütçeler, veri kalitesi ve gizlilik
 
@@ -112,12 +124,12 @@ Isınmadan sonra aynı bölgeye üç kez girip çık. Her çıkıştan sonra ayn
 
 Yeni toplayıcıları aynı rotada açık ve kapalı olarak ölç. [Toplayıcı zamanlayıcısı](../Source/UnrealExtendedPerfSentinel/PerfSentinelCollector.cpp) varsayılan olarak 2 ms ve 256 metrik alanı bütçesi kullanıyor. Uzun süren tek bir çağrıyı yarıda kesemediği için taramaları parçalara böl. Ertelenen işleri, atılan örnekleri ve kesilen listeleri raporla. Eksik değeri `null`, gerçek gözlemle ölçülen sıfırı `0` olarak sakla.
 
-Paylaşılabilir özete yalnızca izin verilen alanları al. Hesap kimliği, erişim anahtarı, bağlantı adresi, yerel dosya yolu ve istek gövdesini dışarıda tut. Ham izler, ekran görüntüleri ve günlükler yerelde kalsın. Paylaşım testinde örnek gizli değerlerin özete geçmediğini doğrula.
+Her analiz `share_summary.json` oluşturur. Bu dosya yalnızca sabit alan adlarıyla sayısal ölçümleri ve denetim sonuçlarını içerir. Hesap kimliği, erişim anahtarı, bağlantı adresi, yerel dosya yolu ve istek gövdesini dışarıda tut. Ham izler, ekran görüntüleri ve günlükler yerelde kalsın. Paylaşım testinde örnek gizli değerlerin özete geçmediğini doğrula.
 
 ## Modül sınırları ve doğrulama
 
-[Framework](../../UnrealExtendedFramework/Source/UnrealExtendedFramework/Systems/Loading/EFLoadingScreenSubsystem.h) yükleme ve oyun yaşam döngüsünü yönetir. [Debug](../../UnrealExtendedDebug/Source/ExtendedDebug/Public/EDbgSubsystem.h) bugün canlı gözlemleri sunuyor. Önerilen senaryo adımlarını da aynı araç çalıştıracak. PerfSentinel kanıt toplar, analiz eder ve raporlar. Proje bu araçları birlikte kullanıyorsa işaretleri ve kimlikleri mevcut telemetri çağrılarıyla iletir. [Mevcut iki modül](../UnrealExtendedPerfSentinel.uplugin) korunur. Yeni eklenti veya zorunlu bağımlılık eklenmez.
+[Framework](../../UnrealExtendedFramework/Source/UnrealExtendedFramework/Systems/Loading/EFLoadingScreenSubsystem.h) yükleme ve oyun yaşam döngüsünü yönetir. [Debug](../../UnrealExtendedDebug/Source/ExtendedDebug/Public/EDbgSubsystem.h) bugün canlı gözlemleri sunuyor. Senaryoları aynı araç çalıştırıyor. [PlanTrial](../../Tests/PluginPlans/README.md) üç eklentiyi aynı test projesinde kullanır. PerfSentinel kanıt toplar, analiz eder ve raporlar. Proje bu araçları birlikte kullanıyorsa işaretleri ve kimlikleri mevcut telemetri çağrılarıyla iletir. [Mevcut iki modül](../UnrealExtendedPerfSentinel.uplugin) korunur. Yeni eklenti veya zorunlu bağımlılık eklenmez.
 
-- [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. Bozuk rapor ve sayfalar arasında değişen rapor kimliğini oturum seçici eklenirken ayrıca sına.
+- [Python testlerini](../Scripts/tests/test_perf_sentinel_analyze.py) eklentinin `Scripts` dizininde `python -m unittest discover -s tests` ile çalıştır. [İnceleme testleri](../Scripts/tests/test_perf_sentinel_studies.py) bozuk raporu, sürüm değişimini, gizlilik sınırını ve tüm inceleme türlerini kapsar.
 - UE 5.6 ve 5.8'de Editor ve Development Game derlemelerini al. [Ayar testlerini](../Source/UnrealExtendedPerfSentinel/PerfSentinelSettingsTests.cpp) `PerfSentinel.Settings` filtresiyle çalıştır. Paketli oyunda kayıt alıp aynı motor sürümündeki editörde analiz et.
-- UE 5.6’da yukarıdaki sağlayıcı denetimini gerçek bir iz üzerinde tekrarla. Ağ örneklerinde `raw_ping_ms` bulunmadığını doğrula. UE 5.8’de sağlayıcıların veri ürettiği ve erişilemediği durumları ayrı dene. [ToolsetRegistry entegrasyonu](../Source/UnrealExtendedPerfSentinelEditor/UnrealExtendedPerfSentinelEditor.Build.cs) olmadan da pano çalışmalı. UE 5.8 derleme kuralı sürümü ve ek kaynak dizinini denetliyor. Motor eklentisinin bulunmadığı kurulumda bağımlılığın gerçekten devre dışı kaldığını derlemeyle doğrula.
+- UE 5.6’da yukarıdaki sağlayıcı denetimini gerçek bir iz üzerinde tekrarla. Ağ örneklerinde `raw_ping_ms` bulunmadığını doğrula. UE 5.8’de sağlayıcıların veri ürettiği ve erişilemediği durumları ayrı dene. [ToolsetRegistry entegrasyonu](../Source/UnrealExtendedPerfSentinelEditor/UnrealExtendedPerfSentinelEditor.Build.cs) olmadan da pano çalışmalı. UE 5.8 derleme kuralı sürümü, motor eklentisinin tanım dosyasını ve ek kaynak dizinini denetliyor. Motor eklentisinin bulunmadığı kurulumda bağımlılığın gerçekten devre dışı kaldığını derlemeyle doğrula.

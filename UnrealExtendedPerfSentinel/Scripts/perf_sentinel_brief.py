@@ -135,7 +135,7 @@ def compute_time_alignment(native: dict[str, Any], metadata: dict[str, Any]) -> 
     stop_platform = _num(metadata.get("capture_stop_bookmark_platform_seconds"))
     if starts and start_platform is not None:
         offset = starts[0] - start_platform
-        drift_ms = ((stops[-1] - stop_platform) - offset) * 1000.0 if stops and stop_platform is not None else None
+        drift_ms = ((stops[0] - stop_platform) - offset) * 1000.0 if stops and stop_platform is not None else None
         return {"status": "anchored", "offset_seconds": offset, "capture_start_trace_seconds": starts[0],
                 "stop_anchor_disagreement_ms": drift_ms, "uncertainty_ms": max(1.0, abs(drift_ms)) if drift_ms is not None else 1.0}
     monitor_start = _num(metadata.get("capture_start_platform_seconds"))

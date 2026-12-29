@@ -62,6 +62,25 @@ Connection sampling defaults to once per second and is independent of generic ru
 - Native trace evidence covers recording time. A bounded recent history of explicit telemetry API events can also accompany the capture; it does not recover earlier native trace events. To attribute connection setup and initial replication, start before joining/spawning. Lost or unrecorded history cannot be reconstructed.
 - Sampling can miss connections that open and close between ticks. Legacy reliable-bunch counts do not describe every Iris reliability queue. Detailed packet exports are bounded examples; consult truncation warnings before extrapolating them.
 
+## Inspect a report
+
+Open **Extended Framework → PerfSentinel → Open Last Report**. Select a session by its folder name. Refresh keeps that session selected. The report tab runs bounded queries on a worker using the configured Python executable. The editor build stages the six Python scripts together. Keep them together when copying the plugin. Older reports can still display a bounded findings summary. Use **Analyze trace…** to rebuild the index.
+
+Select a budget measurement to see its source and time window. Follow **Evidence** to the source records. **hitch_details** shows retained per-thread self time and marks missing or truncated windows. Expand a slow frame or open its scopes. **Dashboard** returns to the summary. **Previous** and **Next** retain the selected generation. Refresh after a new analysis replaces it.
+
+| Investigation | Input and report view |
+| --- | --- |
+| Transition | Use the [bookmark sequence](Docs/DevelopmentPlan.md) with a distinct instance, attempt and transition prefix. Inspect `transition_phases` and clock-aligned `phase_memory`. |
+| Streaming | Inspect `load_request_costs` and its packages. Work on different threads can overlap. Serialized bytes measure a different cost from storage reads. |
+| Class counts | Record three level visits, each followed by a complete GC and a fresh class census. Set the snapshot interval shorter than the post-GC window. See `class_trends`. |
+| Multiplayer | Select an occurrence in `telemetry_events` and open **Same occurrence across processes**. Only observations on the same session and process clock contribute to local durations. |
+| Blueprint | Sort `timer_costs` by calls or self time. Use `ReportMetric` with a live owner on the game thread for `blueprint_owners`. Explicit project asset paths can be opened on demand. |
+| Shader and PSO | Declare **Pipeline Cache State** before capture. Inspect `pipeline_activity` for shader queue samples, pipeline scopes and optional `ReportPipelineStateCreated` events. The setting labels the experiment and leaves the cache intact. |
+| Packaging | Supply [cook manifests](Docs/CookManifest.md) through **Cook Manifest** and **Baseline Cook Manifest** in project settings or `--cook-manifest` and `--baseline-cook-manifest`. Inspect `cook_packages` and `cook_chunks`. |
+| World Partition | Call `ReportWorldPartitionCell` with a fresh visit GUID, route, stable cell ID and successive Requested, Loaded, Activated and Removed phases. Compare routes in `world_cells`. Ordinary level events remain in `runtime_engine_events`. |
+
+Use `share_summary.json` for an allowlisted numeric and boolean summary. Review it before sharing. Keep raw traces, screenshots, logs and full local reports private.
+
 ## Budgets and comparison
 
 Use the same scenario name for comparable captures. The editor reads it from the completed session or the adjacent `.metadata.json` file when reopening a trace. Keep each scenario name short and unique after filename normalization. The editor skips comparison and baseline updates for missing or unusable scenario names, including names with no ASCII letters or digits, keys starting with a dash, keys over 200 characters and metadata over 1 MiB. A missing required baseline fails CI. For direct Python runs, pass the same explicit `--baseline-key` and `--baseline-dir` to both runs. Only an explicit key can supply a missing scenario.

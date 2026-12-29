@@ -74,6 +74,8 @@ struct UNREALEXTENDEDPERFSENTINEL_API FPerfSentinelTraceSession
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
 	FString BuildId;
 
+	FString PipelineCacheState;
+
 	double StartedPlatformSeconds = 0.0;
 	double ClockOffsetMilliseconds = 0.0;
 	double ClockUncertaintyMilliseconds = -1.0;
@@ -192,6 +194,10 @@ struct UNREALEXTENDEDPERFSENTINEL_API FPerfSentinelAnalysisRequest
 
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
 	FString BaselineKey;
+
+	FString CookManifestPath;
+	FString BaselineCookManifestPath;
+	float PostGcWindowSeconds = 30.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "PerfSentinel")
 	bool bUpdateBaseline = false;

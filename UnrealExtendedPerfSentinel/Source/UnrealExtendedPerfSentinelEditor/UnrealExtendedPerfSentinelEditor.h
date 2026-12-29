@@ -24,6 +24,7 @@ private:
 	void HandleEditorPreExit();
 
 	TUniquePtr<FPerfSentinelEditorMenu> EditorMenu;
+	TWeakPtr<class SPerfSentinelReportView> ReportView;
 	FDelegateHandle AnalysisCompletedHandle;
 	FDelegateHandle CaptureActiveChangedHandle;
 	FDelegateHandle EditorPreExitHandle;

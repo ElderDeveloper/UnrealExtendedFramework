@@ -7,6 +7,14 @@
 #include "PerfSentinelTelemetry.generated.h"
 
 class FJsonObject;
+class UMaterialInterface;
+
+/** The project supplies the stable runtime cell identifier. A visit uses a fresh occurrence GUID. */
+UENUM(BlueprintType)
+enum class EPerfSentinelCellPhase : uint8
+{
+	Requested, Loaded, Activated, Removed
+};
 
 UENUM(BlueprintType)
 enum class EPerfSentinelGameplayStage : uint8
@@ -27,6 +35,14 @@ class UNREALEXTENDEDPERFSENTINEL_API UPerfSentinelTelemetryLibrary : public UBlu
 public:
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static FGuid NewOccurrenceId();
+
+	/** Optional streaming instrumentation. Use the same visit ID for all four observations. */
+	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
+	static bool ReportWorldPartitionCell(FGuid VisitId, FName Route, FName CellId, EPerfSentinelCellPhase Phase);
+
+	/** Report an observed PSO creation at completion. Only supply a material if the caller knows its identity. */
+	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
+	static bool ReportPipelineStateCreated(float DurationMilliseconds, UMaterialInterface* MaterialAsset = nullptr);
 
 	/** Labels must describe operation types, never account IDs, URLs, credentials, or request bodies. */
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")

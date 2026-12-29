@@ -168,7 +168,7 @@ FPerfSentinelAgentResponse FPerfSentinelAgentService::Submit(const FString& Oper
 	if (!Settings || !Plugin) { return Failed(Operation, TEXT("Perf Sentinel settings or plugin directory is unavailable")); }
 	const FString Python = Settings->GetResolvedPythonExecutable();
 	const FString Root = Settings->GetResolvedReportOutputDirectory();
-	const FString Script = FPaths::Combine(Plugin->GetBaseDir(), TEXT("Scripts/perf_sentinel_query.py"));
+	const FString Script = FPaths::ConvertRelativePathToFull(FPaths::Combine(Plugin->GetBaseDir(), TEXT("Scripts/perf_sentinel_query.py")));
 	const FString JobDirectory = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("PerfSentinel/AgentQueries")));
 	if (!SafeText(Python, 2048) || !SafeText(Root, 4096) || !SafeText(Script, 4096) || !SafeText(JobDirectory, 4096)) { return Failed(Operation, TEXT("Configured query paths contain invalid characters")); }
 	Parameters->SetStringField(TEXT("operation"), Operation);

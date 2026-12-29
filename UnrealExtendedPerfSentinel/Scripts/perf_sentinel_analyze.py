@@ -24,6 +24,7 @@ from typing import Any
 
 from perf_sentinel_contract import atomic_write_json, comparison_readiness, finalize_agent_contract, persist_agent_contract, publish_agent_contract
 from perf_sentinel_brief import compute_time_alignment, write_llm_brief
+from perf_sentinel_studies import build_studies, dashboard_projection, share_summary
 
 
 ANALYZER_NAME = "perf_sentinel_analyze.py"
@@ -82,6 +83,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--baseline-key", help="Baseline filename key. Only an explicit key can stand in for a missing scenario.")
     parser.add_argument("--update-baseline", action="store_true")
+    parser.add_argument("--cook-manifest", type=Path, help="Offline current build package inventory")
+    parser.add_argument("--baseline-cook-manifest", type=Path, help="Optional matching platform/packaging inventory")
+    parser.add_argument("--cache-state", choices=("cold", "warm", "unknown"), help="Declared PSO cache state")
+    parser.add_argument("--post-gc-window-seconds", type=float, default=30.0)
     parser.add_argument("--ci", action="store_true")
     parser.add_argument("--max-p99-regression-percent", type=float, default=15.0)
     parser.add_argument("--max-hitches-per-minute", type=float, default=3.0)
@@ -92,7 +97,12 @@ def parse_args() -> argparse.Namespace:
         default=0.0,
         help="Seconds added to wall-clock spike offsets to map them into Unreal Insights trace time.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.baseline_cook_manifest and not args.cook_manifest:
+        parser.error("--baseline-cook-manifest requires --cook-manifest")
+    if not math.isfinite(args.post_gc_window_seconds) or args.post_gc_window_seconds <= 0:
+        parser.error("--post-gc-window-seconds must be positive and finite")
+    return args
 
 
 def load_json_file(path: Path, log: AnalyzerLog) -> dict[str, Any]:
@@ -959,7 +969,7 @@ def apply_capture_window(native: dict[str, Any]) -> dict[str, Any]:
     # The buffered history at the head of a trace can hold an earlier capture's markers: this capture is the last start.
     capture_start = starts[-1] if starts else None
     stops = [time for time, text in bookmarks if text == CAPTURE_STOP_BOOKMARK and (capture_start is None or time >= capture_start)]
-    capture_stop = stops[-1] if stops else None
+    capture_stop = stops[0] if stops else None
     trace_end = max((float_or_none(row.get("end_seconds")) or 0.0 for row in frames), default=None)
 
     unfocused: list[tuple[float, float]] = []
@@ -967,6 +977,8 @@ def apply_capture_window(native: dict[str, Any]) -> dict[str, Any]:
     for time, text in bookmarks:
         if capture_start is not None and time < capture_start:
             continue
+        if capture_stop is not None and time > capture_stop:
+            break
         if text == UNFOCUSED_BEGIN_BOOKMARK and open_since is None:
             open_since = time
         elif text == UNFOCUSED_END_BOOKMARK and open_since is not None:
@@ -1030,8 +1042,10 @@ def drop_unfocused_samples(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [row for row in rows if row.get("app_foreground") is not False]
 
 
-def build_frame_attribution(native: dict[str, Any], hitch_threshold_ms: float) -> list[dict[str, Any]]:
-    events = compute_event_self_times(native)
+def build_frame_attribution(native: dict[str, Any], hitch_threshold_ms: float,
+                            events: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    if events is None:
+        events = compute_event_self_times(native)
     by_frame: dict[int, list[dict[str, Any]]] = {}
     for event in events:
         by_frame.setdefault(int_or_zero(event.get("frame_index")), []).append(event)
@@ -1068,6 +1082,8 @@ def build_frame_attribution(native: dict[str, Any], hitch_threshold_ms: float) -
                     {
                         "timer": row.get("timer") or "<unnamed>",
                         "thread": row.get("thread") or "",
+                        "kind": "gpu" if row.get("timeline_index") is not None or row.get("kind") == "gpu" else "cpu",
+                        "thread_id": row.get("thread_id"), "timeline_index": row.get("timeline_index"),
                         "inclusive_ms": round(float_or_none(row.get("duration_ms")) or 0.0, 4),
                         "self_ms": round(float_or_none(row.get("self_time_ms")) or 0.0, 4),
                         "depth": int_or_zero(row.get("depth")),
@@ -1285,8 +1301,9 @@ def build_network_report(native: dict[str, Any], samples: list[dict[str, Any]], 
         summary.update({"identity": identity, "sample_count": len(rows), "max_observed_connections": max(row["observed_connections"] for row in rows)})
         for counter in ("total_rpcs_called", "total_reliable_bunches_sent"):
             values = [value for row in rows if (value := float_or_none(row.get(counter))) is not None]
+            increments = [right - left for left, right in zip(values, values[1:]) if right >= left]
             summary[counter] = {"first_lifetime_total": values[0] if values else None, "last_lifetime_total": values[-1] if values else None,
-                                "observed_increment": sum(max(0.0, right - left) for left, right in zip(values, values[1:])) if len(values) >= 2 else None,
+                                "observed_increment": sum(increments) if increments else None, "valid_intervals": len(increments),
                                 "counter_reset_count": sum(right < left for left, right in zip(values, values[1:]))}
         driver_summary.append(summary)
     runtime_streams: dict[str, list[dict[str, Any]]] = {}
@@ -2274,6 +2291,11 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append(f"- {float_or_none(row.get('time_seconds')) or 0.0:.3f}s: {row.get('text', '')}")
         lines.append("")
 
+    if report.get("studies"):
+        lines.extend(["## Evidence inspections", "", "Open these tables in the report tab or query evidence.sqlite by table name.", ""])
+        for table, count in report["studies"]["table_counts"].items():
+            lines.append(f"- {table}: {count} retained rows")
+        lines.append("")
     regression = report.get("regression", {})
     lines.append("## Regression")
     lines.append("")
@@ -2419,6 +2441,17 @@ def main() -> int:
     log.write(f"PerfSentinel analyzer started: {ANALYZER_NAME}")
 
     metadata = load_json_file(args.metadata, log)
+    cache_state = args.cache_state or metadata.get("pipeline_cache_state")
+    if cache_state not in ("cold", "warm"):
+        cache_state = "unknown"
+    cook = None
+    if args.cook_manifest:
+        from perf_sentinel_cook import compare_cook_manifests
+        try:
+            cook = compare_cook_manifests(args.cook_manifest, args.baseline_cook_manifest)
+        except (OSError, ValueError) as error:
+            log.write(f"invalid cook manifest: {error}")
+            return 2
     native = load_json_file(args.native_evidence, log) if args.native_evidence else {}
     spikes_path = args.spikes
     if not spikes_path and metadata.get("spike_events_file"):
@@ -2478,7 +2511,8 @@ def main() -> int:
             f"left out {capture_window['frames_before_capture']} before capture, {capture_window['frames_after_capture']} after, "
             f"{capture_window['frames_unfocused']} unfocused ({capture_window['unfocused_seconds']} s)"
         )
-    frame_attribution = build_frame_attribution(native, args.hitch_threshold_ms) if native else []
+    self_events = compute_event_self_times(native) if native else []
+    frame_attribution = build_frame_attribution(native, args.hitch_threshold_ms, self_events) if native else []
     coverage = build_coverage_manifest(metadata, native)
     # Spike rows intentionally oversample slow frames. Use full frame samples or
     # the regular fallback stream for percentiles, never append spikes to either.
@@ -2527,6 +2561,8 @@ def main() -> int:
         "render_resolution_semantics": "captured output viewport/system dimensions; internal dynamic resolution scale was not measured",
         "metric_sources": {"frame": metrics["frame_source"], "memory": metrics["memory_source"]},
     }
+    if cache_state != "unknown":
+        metrics["capture_context"]["pipeline_cache_state"] = cache_state
     metrics["network"] = network["metrics"]
     regression, baseline_path = compare_baseline(args, metrics, log)
     ci_gates = evaluate_ci_gates(args, metrics, regression, network)
@@ -2604,11 +2640,18 @@ def main() -> int:
 
     events_path = Path(str(metadata["events_file"])).resolve() if metadata.get("events_file") else None
     engine_events = load_ndjson(events_path, log) if events_path else []
+    report["studies"], study_rows = build_studies(native, capture_window, frame_attribution, args.hitch_threshold_ms,
+                                                  engine_events, counters, telemetry_events, metadata, compute_time_alignment(native, metadata),
+                                                  args.post_gc_window_seconds, cache_state, cook)
+    report["artifacts"]["share_summary_json"] = str(args.out / "share_summary.json")
+    report["studies"]["profile"] = metadata.get("capture_profile_name") or metadata.get("capture_profile")
+    report["studies"]["dropped_screenshot_requests"] = metadata.get("dropped_screenshot_requests")
+    report["studies"]["dropped_event_rows"] = metadata.get("dropped_event_rows")
     try:
         brief_md, brief_json = write_llm_brief(
             args.out, report=report, native=native, metadata=metadata, runtime_context=runtime_context,
             frame_samples=frame_samples or fallback_rows, counters=counters, events=engine_events, network_samples=network_samples,
-            self_events=compute_event_self_times(native) if native else [], capture_window=capture_window,
+            self_events=self_events, capture_window=capture_window,
             hitch_threshold_ms=args.hitch_threshold_ms, frame_budget_ms=args.frame_budget_ms)
         report["artifacts"]["llm_brief_md"] = str(brief_md)
         report["artifacts"]["llm_brief_json"] = str(brief_json)
@@ -2621,6 +2664,7 @@ def main() -> int:
     findings_json = args.out / "findings.json"
     findings_md = args.out / "findings.md"
     bundle = finalize_agent_contract(report, native, metadata, {
+        **study_rows,
         # The fallback stream is the same file as the frame samples in current captures; store it once.
         "runtime_frame_samples": frame_samples, "regular_fallback_samples": [] if frame_samples and fallback_path and metadata.get("frame_samples_file") and Path(str(metadata["frame_samples_file"])).resolve() == fallback_path else fallback_rows,
         "runtime_counters": counters,
@@ -2667,6 +2711,15 @@ def main() -> int:
 
     # Re-render after database/baseline generation so every referenced artifact is guaranteed to exist.
     atomic_write_json(network_summary_path, {**network, "report_generation_id": report["report_generation_id"], "session_id": report["context"]["session_id"]})
+    dashboard = dashboard_projection(report)
+    dashboard["budget_sources"] = [
+        {"metric_id": row["metric_id"], "unit": row["unit"], "value": row["value"],
+         "status": row["status"], "window": row["window"], "collector": row["source"]["collector_id"]}
+        for row in bundle["overview"]["metrics"]
+        if row["metric_id"] in {"frame.duration.p99", "frame.hitch.rate", "memory.growth"} or row["metric_id"].startswith("network.peak_")
+    ]
+    bundle["overview"]["dashboard"] = dashboard
+    atomic_write_json(args.out / "share_summary.json", share_summary(report))
     atomic_write_json(findings_json, report)
     findings_md.write_text(render_markdown(report), encoding="utf-8")
     publish_agent_contract(args.out, bundle)

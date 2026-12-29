@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "PerfSentinelSettings.h"
+#include "PerfSentinelTelemetry.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -73,6 +74,36 @@ bool FPerfSentinelBaselineScenarioTest::RunTest(const FString& Parameters)
 	const FString Oversized = FString::Printf(TEXT("{\"scenario\":\"%s\"}"), *FString::ChrN(201, TEXT('A')));
 	TestTrue(TEXT("Save an overlong scenario name"), FFileHelper::SaveStringToFile(Oversized, *Session.MetadataPath));
 	CheckUnidentifiedTrace();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPerfSentinelStudyInputsTest,
+	"PerfSentinel.Analysis.StudyInputs",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPerfSentinelStudyInputsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FGuid Visit = UPerfSentinelTelemetryLibrary::NewOccurrenceId();
+	TestTrue(TEXT("Visit id assigned"), Visit.IsValid());
+	TestFalse(TEXT("A missing cell is never guessed from a level"),
+		UPerfSentinelTelemetryLibrary::ReportWorldPartitionCell(Visit, TEXT("North"), NAME_None, EPerfSentinelCellPhase::Loaded));
+	TestFalse(TEXT("No cell timing without an occurrence"),
+		UPerfSentinelTelemetryLibrary::ReportWorldPartitionCell(FGuid(), TEXT("North"), TEXT("Pier"), EPerfSentinelCellPhase::Requested));
+	TestFalse(TEXT("Reject negative PSO duration"), UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(-1.0f));
+	UPerfSentinelSettings* Settings = GetMutableDefault<UPerfSentinelSettings>();
+	TGuardValue<float> CensusWindow(Settings->PostGcWindowSeconds, 12.0f);
+	TGuardValue<FString> Cook(Settings->CookManifest.FilePath, FPaths::ProjectSavedDir() / TEXT("CookCurrent.json"));
+	TGuardValue<FString> Baseline(Settings->BaselineCookManifest.FilePath, FPaths::ProjectSavedDir() / TEXT("CookBefore.json"));
+	FPerfSentinelAnalysisRequest Request;
+	FString Error;
+	const FPerfSentinelPythonRunner Runner;
+	TestTrue(TEXT("Study options copied into the worker request"),
+		Runner.BuildRequestForTrace(FPaths::ProjectSavedDir() / TEXT("StudyOptions.utrace"), Request, Error));
+	TestEqual(TEXT("Census window"), Request.PostGcWindowSeconds, 12.0f);
+	TestTrue(TEXT("Current manifest"), Request.CookManifestPath.EndsWith(TEXT("CookCurrent.json")));
+	TestTrue(TEXT("Reference manifest"), Request.BaselineCookManifestPath.EndsWith(TEXT("CookBefore.json")));
 	return true;
 }
 

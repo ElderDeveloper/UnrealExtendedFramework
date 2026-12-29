@@ -6,6 +6,7 @@
 #include "Dom/JsonValue.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
 #include "Serialization/JsonSerializer.h"
@@ -39,6 +40,44 @@ TSharedRef<FJsonObject> MakeOperation(FGuid OccurrenceId, FName Operation, const
 }
 
 FGuid UPerfSentinelTelemetryLibrary::NewOccurrenceId() { return FGuid::NewGuid(); }
+
+bool UPerfSentinelTelemetryLibrary::ReportWorldPartitionCell(FGuid VisitId, FName Route, FName CellId, EPerfSentinelCellPhase Phase)
+{
+	if (!VisitId.IsValid() || Route.IsNone() || CellId.IsNone() || Route.ToString().Len() > 128 || CellId.ToString().Len() > 256)
+	{
+		return false;
+	}
+	const TCHAR* Stage;
+	switch (Phase)
+	{
+	case EPerfSentinelCellPhase::Requested: Stage = TEXT("requested"); break;
+	case EPerfSentinelCellPhase::Loaded: Stage = TEXT("loaded"); break;
+	case EPerfSentinelCellPhase::Activated: Stage = TEXT("activated"); break;
+	case EPerfSentinelCellPhase::Removed: Stage = TEXT("removed"); break;
+	default: return false;
+	}
+	const TSharedRef<FJsonObject> Event = MakeOperation(VisitId, Route, TEXT("world_partition_cell"));
+	Event->SetStringField(TEXT("stage"), Stage);
+	Event->SetStringField(TEXT("route"), Route.ToString());
+	Event->SetStringField(TEXT("cell_id"), CellId.ToString());
+	return FPerfSentinelTelemetry::Get().Record(Event);
+}
+
+bool UPerfSentinelTelemetryLibrary::ReportPipelineStateCreated(float DurationMilliseconds, UMaterialInterface* MaterialAsset)
+{
+	if (!FMath::IsFinite(DurationMilliseconds) || DurationMilliseconds < 0.0f)
+	{
+		return false;
+	}
+	const TSharedRef<FJsonObject> Event = MakeShared<FJsonObject>();
+	Event->SetStringField(TEXT("event_type"), TEXT("pipeline_state_created"));
+	Event->SetNumberField(TEXT("duration_ms"), DurationMilliseconds);
+	if (IsInGameThread() && IsValid(MaterialAsset) && MaterialAsset->IsAsset())
+	{
+		Event->SetStringField(TEXT("material_asset_path"), MaterialAsset->GetPathName());
+	}
+	return FPerfSentinelTelemetry::Get().Record(Event);
+}
 
 bool UPerfSentinelTelemetryLibrary::ReportGameplayStage(FGuid OccurrenceId, FName Operation, EPerfSentinelGameplayStage Stage, FName Result)
 {

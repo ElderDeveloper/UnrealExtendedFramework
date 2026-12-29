@@ -3,6 +3,16 @@
 #include "PerfSentinelReportView.h"
 
 #include "PerfSentinelSettings.h"
+#include "PerfSentinelAgentService.h"
+#include "PerfSentinelEditorMenu.h"
+#include "Editor.h"
+#include "Json/EFJsonTypes.h"
+#include "Misc/PackageName.h"
+#include "Serialization/JsonWriter.h"
+#include "Subsystems/AssetEditorSubsystem.h"
+#include "UObject/SoftObjectPath.h"
+#include "Widgets/Layout/SExpandableArea.h"
+#include "Widgets/Layout/SWrapBox.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -29,6 +39,23 @@ const FName PerfSentinelReportTabName(TEXT("PerfSentinel.Report"));
 
 namespace
 {
+bool IsReportSessionKey(const FString& Id)
+{
+	return !Id.IsEmpty() && Id != TEXT(".") && Id != TEXT("..")
+		&& !Id.Contains(TEXT("/")) && !Id.Contains(TEXT("\\")) && !Id.Contains(TEXT(":"));
+}
+
+bool IsPinnedPage(const FString& Expected, const FString& Returned)
+{
+	return !Returned.IsEmpty() && (Expected.IsEmpty() || Expected == Returned);
+}
+
+bool IsProjectAsset(const FString& AssetPath)
+{
+	return AssetPath.StartsWith(TEXT("/Game/")) && !AssetPath.Contains(TEXT(":"))
+		&& FPackageName::IsValidObjectPath(AssetPath);
+}
+
 FString ReadString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, const FString& Default = TEXT("-"))
 {
 	FString Value;
@@ -156,42 +183,80 @@ FLinearColor SeverityColor(const FString& Severity)
 }
 }
 
+SPerfSentinelReportView::~SPerfSentinelReportView()
+{
+	CancelPending();
+}
+
 void SPerfSentinelReportView::Construct(const FArguments& InArgs)
 {
 	(void)InArgs;
+	auto ChoiceWidget = [](FChoice Choice) -> TSharedRef<SWidget>
+	{
+		return SNew(STextBlock).Text(FText::FromString(Choice ? *Choice : FString()));
+	};
 	ChildSlot
 	[
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(6.0f)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+			+ SHorizontalBox::Slot().FillWidth(1).Padding(2)
+			[
+				SAssignNew(SessionPicker, SComboBox<FChoice>)
+				.OptionsSource(&Sessions).OnGenerateWidget_Lambda(ChoiceWidget)
+				.OnSelectionChanged(this, &SPerfSentinelReportView::SessionSelected)
+				[
+					SNew(STextBlock).Text_Lambda([this] { return Session.IsEmpty() ? LOCTEXT("Session", "Select session") : FText::FromString(Session); })
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2)
 			[
 				SNew(SButton).Text(LOCTEXT("Refresh", "Refresh")).OnClicked(this, &SPerfSentinelReportView::HandleRefresh)
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2)
+			[
+				SNew(SButton).Text(LOCTEXT("Analyze", "Analyze trace…")).OnClicked(this, &SPerfSentinelReportView::HandleAnalyze)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2)
 			[
 				SNew(SButton).Text(LOCTEXT("OpenReport", "Open JSON")).OnClicked(this, &SPerfSentinelReportView::HandleOpenReport)
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(2.0f)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2)
 			[
-				SNew(SButton).Text(LOCTEXT("OpenFolder", "Open Folder")).OnClicked(this, &SPerfSentinelReportView::HandleOpenFolder)
+				SNew(SButton).Text(LOCTEXT("OpenFolder", "Open folder")).OnClicked(this, &SPerfSentinelReportView::HandleOpenFolder)
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(8.0f, 2.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(6, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(2)
+			[
+				SNew(SButton).Text(LOCTEXT("Dashboard", "Dashboard")).OnClicked(this, &SPerfSentinelReportView::HandleHome)
+			]
+			+ SHorizontalBox::Slot().FillWidth(1).Padding(2)
+			[
+				SAssignNew(TablePicker, SComboBox<FChoice>)
+				.OptionsSource(&Tables).OnGenerateWidget_Lambda(ChoiceWidget)
+				.OnSelectionChanged(this, &SPerfSentinelReportView::TableSelected)
+				[
+					SNew(STextBlock).Text_Lambda([this] { return Table.IsEmpty() ? LOCTEXT("Inspect", "Inspect metrics or evidence…") : FText::FromString(Table); })
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(8, 4)
 		[
 			SAssignNew(StatusText, STextBlock).AutoWrapText(true)
 		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(6.0f)
+		+ SVerticalBox::Slot().FillHeight(1).Padding(6)
 		[
-			SNew(SScrollBox)
+			SAssignNew(Scroll, SScrollBox)
 			+ SScrollBox::Slot()
 			[
 				SAssignNew(ResultsBox, SVerticalBox)
 			]
 		]
 	];
-
 	RefreshReport();
 }
 
@@ -199,6 +264,221 @@ FReply SPerfSentinelReportView::HandleRefresh()
 {
 	RefreshReport();
 	return FReply::Handled();
+}
+
+FReply SPerfSentinelReportView::HandleAnalyze()
+{
+	FPerfSentinelEditorMenu::AnalyzeExistingTrace();
+	return FReply::Handled();
+}
+
+FReply SPerfSentinelReportView::HandleHome()
+{
+	CancelPending();
+	Table.Reset();
+	PageRequest.Reset();
+	PreviousOffsets.Reset();
+	NextOffset = INDEX_NONE;
+	TablePicker->ClearSelection();
+	ResultsBox->ClearChildren();
+	Scroll->ScrollToStart();
+	if (Dashboard)
+	{
+		DisplayReport(ReportObject(Dashboard, TEXT("report")));
+	}
+	else
+	{
+		RefreshReport();
+	}
+	return FReply::Handled();
+}
+
+void SPerfSentinelReportView::RefreshReport()
+{
+	Sessions.Reset();
+	SessionGenerations.Reset();
+	ListSessions(0);
+}
+
+void SPerfSentinelReportView::ListSessions(int32 Offset)
+{
+	const TSharedRef<FJsonObject> Params = MakeShared<FJsonObject>();
+	Params->SetNumberField(TEXT("offset"), Offset);
+	Params->SetNumberField(TEXT("limit"), 100);
+	Params->SetBoolField(TEXT("newest_first"), true);
+	Submit(TEXT("list_sessions"), Params);
+}
+
+void SPerfSentinelReportView::SessionSelected(FChoice Item, ESelectInfo::Type Selection)
+{
+	if (Item && !bChangingOptions)
+	{
+		Session = *Item;
+		ReadSession();
+	}
+}
+
+void SPerfSentinelReportView::TableSelected(FChoice Item, ESelectInfo::Type Selection)
+{
+	if (Item && !bChangingOptions)
+	{
+		ReadTable(*Item);
+	}
+}
+
+void SPerfSentinelReportView::ReadSession()
+{
+	Dashboard.Reset();
+	ReportPath.Reset();
+	PageRequest.Reset();
+	Table.Reset();
+	Tables.Reset();
+	TablePicker->ClearSelection();
+	TablePicker->RefreshOptions();
+	Generation = SessionGenerations.FindRef(Session);
+	const TSharedRef<FJsonObject> Params = MakeShared<FJsonObject>();
+	Params->SetStringField(TEXT("session_id"), Session);
+	Params->SetStringField(TEXT("expected_generation_id"), Generation);
+	Submit(TEXT("dashboard"), Params);
+}
+
+void SPerfSentinelReportView::CancelPending()
+{
+	if (!RequestId.IsEmpty())
+	{
+		FPerfSentinelAgentService::Cancel(RequestId);
+		RequestId.Reset();
+	}
+}
+
+void SPerfSentinelReportView::Submit(const FString& Operation, const TSharedRef<FJsonObject>& Request)
+{
+	CancelPending();
+	ResultsBox->ClearChildren();
+	Scroll->ScrollToStart();
+	StatusText->SetText(FText::FromString(FString::Printf(TEXT("Reading %s…"), *Operation)));
+	const FPerfSentinelAgentResponse Response = FPerfSentinelAgentService::Submit(Operation, Request);
+	RequestId = Response.RequestId;
+	if (RequestId.IsEmpty())
+	{
+		StatusText->SetText(FText::FromString(Response.Error));
+		return;
+	}
+	if (!bPolling)
+	{
+		bPolling = true;
+		RegisterActiveTimer(0.1f, FWidgetActiveTimerDelegate::CreateSP(this, &SPerfSentinelReportView::Poll));
+	}
+}
+
+EActiveTimerReturnType SPerfSentinelReportView::Poll(double Time, float DeltaTime)
+{
+	if (!RequestId.IsEmpty())
+	{
+		const FPerfSentinelAgentResponse Response = FPerfSentinelAgentService::Status(RequestId);
+		if (Response.State == TEXT("queued") || Response.State == TEXT("running"))
+		{
+			return EActiveTimerReturnType::Continue;
+		}
+		RequestId.Reset();
+		FObject Envelope;
+		if (!Response.bSuccess || !EFJson::ParseObject(Response.ResultJson, Envelope) || !ReportObject(Envelope, TEXT("data")))
+		{
+			const bool bStale = Response.Error.Contains(TEXT("analysis_in_progress"));
+			if (bStale)
+			{
+				Dashboard.Reset();
+				PageRequest.Reset();
+				Tables.Reset();
+				TablePicker->RefreshOptions();
+			}
+			StatusText->SetText(FText::FromString(bStale ? TEXT("Analysis changed. Refresh sessions before continuing.")
+				: FString::Printf(TEXT("Unable to load report. %s  Refresh or analyze the trace again."), *Response.Error)));
+		}
+		else
+		{
+			Receive(Response.Operation, ReportObject(Envelope, TEXT("data")));
+		}
+	}
+	bPolling = !RequestId.IsEmpty();
+	return bPolling ? EActiveTimerReturnType::Continue : EActiveTimerReturnType::Stop;
+}
+
+void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& Data)
+{
+	if (Operation == TEXT("list_sessions"))
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (Data->TryGetArrayField(TEXT("rows"), Rows))
+		{
+			for (const auto& Value : *Rows)
+			{
+				const FObject Row = Value->AsObject();
+				const FString Id = ReadString(Row, TEXT("session_id"), TEXT(""));
+				if (!IsReportSessionKey(Id) || SessionGenerations.Contains(Id))
+				{
+					continue;
+				}
+				SessionGenerations.Add(Id, ReadString(Row, TEXT("report_generation_id"), TEXT("")));
+				Sessions.Add(MakeShared<FString>(Id));
+			}
+		}
+		const int32 Next = static_cast<int32>(ReadNumber(Data, TEXT("next_offset"), INDEX_NONE));
+		if (Next > 0 && Next < 4096)
+		{
+			ListSessions(Next);
+			return;
+		}
+		TGuardValue<bool> Guard(bChangingOptions, true);
+		SessionPicker->RefreshOptions();
+		if (Sessions.IsEmpty())
+		{
+			Session.Reset();
+			SessionPicker->ClearSelection();
+			Tables.Reset();
+			TablePicker->RefreshOptions();
+			Dashboard.Reset();
+			ReportPath.Reset();
+			StatusText->SetText(LOCTEXT("NoReport", "No reports yet. Analyze a trace to begin."));
+			return;
+		}
+		const FChoice* Existing = Sessions.FindByPredicate([this](const FChoice& Choice) { return *Choice == Session; });
+		const FChoice Current = Existing ? *Existing : Sessions[0];
+		Session = *Current;
+		SessionPicker->SetSelectedItem(Current);
+		ReadSession();
+		return;
+	}
+	if (Operation == TEXT("dashboard"))
+	{
+		Dashboard = Data;
+		Generation = ReadString(Data, TEXT("report_generation_id"), TEXT(""));
+		ReportPath = FPaths::Combine(UPerfSentinelSettings::Get()->GetResolvedReportOutputDirectory(), Session, TEXT("findings.json"));
+		bool bIndexed = false;
+		Data->TryGetBoolField(TEXT("indexed"), bIndexed);
+		if (bIndexed)
+		{
+			Tables.Add(MakeShared<FString>(TEXT("Metrics")));
+			if (!ReadString(Data, TEXT("run_id"), TEXT("")).IsEmpty())
+			{
+				Tables.Add(MakeShared<FString>(TEXT("Run timeline")));
+			}
+			if (const FObject Counts = ReportObject(Data, TEXT("tables")))
+			{
+				TArray<FString> Keys;
+				Counts->Values.GetKeys(Keys);
+				Keys.Sort();
+				for (const FString& Key : Keys)
+				{
+					Tables.Add(MakeShared<FString>(Key));
+				}
+			}
+		}
+		TablePicker->RefreshOptions();
+		HandleHome();
+		return;
+	}
+	DisplayPage(Data);
 }
 
 FReply SPerfSentinelReportView::HandleOpenReport()
@@ -220,28 +500,287 @@ FReply SPerfSentinelReportView::HandleOpenFolder()
 	return FReply::Handled();
 }
 
-FString SPerfSentinelReportView::FindNewestReport() const
+void SPerfSentinelReportView::ReadTable(const FString& Name, const FObject& Filter)
 {
-	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
-	if (!Settings)
+	if (!Dashboard || Generation.IsEmpty())
 	{
-		return FString();
+		return;
 	}
-
-	TArray<FString> Files;
-	IFileManager::Get().FindFilesRecursive(Files, *Settings->GetResolvedReportOutputDirectory(), TEXT("findings.json"), true, false, false);
-	FString Newest;
-	FDateTime NewestTime = FDateTime::MinValue();
-	for (const FString& File : Files)
+	Table = Name;
+	PreviousOffsets.Reset();
+	NextOffset = INDEX_NONE;
+	PageRequest = MakeShared<FJsonObject>();
+	if (Filter)
 	{
-		const FDateTime Timestamp = IFileManager::Get().GetTimeStamp(*File);
-		if (Newest.IsEmpty() || Timestamp > NewestTime)
+		PageRequest->Values = Filter->Values;
+	}
+	PageRequest->SetStringField(TEXT("session_id"), Session);
+	PageRequest->SetNumberField(TEXT("offset"), 0);
+	PageRequest->SetNumberField(TEXT("limit"), 12);
+	if (Name == TEXT("Run timeline"))
+	{
+		PageOperation = TEXT("run_timeline");
+		PageRequest->SetStringField(TEXT("run_id"), ReadString(Filter, TEXT("run_id"), ReadString(Dashboard, TEXT("run_id"), TEXT(""))));
+	}
+	else
+	{
+		PageRequest->SetStringField(TEXT("expected_generation_id"), Generation);
+		PageOperation = Name == TEXT("Metrics") ? TEXT("metrics") : TEXT("evidence");
+		if (Name != TEXT("Metrics") && Name != TEXT("Evidence"))
 		{
-			Newest = File;
-			NewestTime = Timestamp;
+			PageRequest->SetStringField(TEXT("table"), Name);
 		}
 	}
-	return Newest;
+	Submit(PageOperation, PageRequest.ToSharedRef());
+}
+
+FReply SPerfSentinelReportView::FetchPage(bool bForward)
+{
+	if (PageRequest && (bForward ? NextOffset >= 0 : !PreviousOffsets.IsEmpty()))
+	{
+		if (bForward)
+		{
+			PreviousOffsets.Add(static_cast<int32>(ReadNumber(PageRequest, TEXT("offset"))));
+		}
+		PageRequest->SetNumberField(TEXT("offset"), bForward ? NextOffset : PreviousOffsets.Pop());
+		Submit(PageOperation, PageRequest.ToSharedRef());
+	}
+	return FReply::Handled();
+}
+
+void SPerfSentinelReportView::AddNavigation()
+{
+	ResultsBox->AddSlot().AutoHeight().Padding(4)
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2)
+		[
+			SNew(SButton).Text(LOCTEXT("Previous", "Previous")).IsEnabled(!PreviousOffsets.IsEmpty())
+			.OnClicked(this, &SPerfSentinelReportView::FetchPage, false)
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(2)
+		[
+			SNew(SButton).Text(LOCTEXT("Next", "Next")).IsEnabled(NextOffset >= 0)
+			.OnClicked(this, &SPerfSentinelReportView::FetchPage, true)
+		]
+	];
+}
+
+void SPerfSentinelReportView::AddLink(const FString& Label, const FString& Name, const FObject& Filter)
+{
+	ResultsBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(4, 2)
+	[
+		SNew(SButton).Text(FText::FromString(Label)).OnClicked_Lambda([this, Name, Filter]
+		{
+			ReadTable(Name, Filter);
+			return FReply::Handled();
+		})
+	];
+}
+
+FReply SPerfSentinelReportView::OpenAsset(FString AssetPath)
+{
+	// A report is untrusted. Only resolve an explicit, mounted project asset on a user click.
+	if (GEditor && IsProjectAsset(AssetPath))
+	{
+		const FSoftObjectPath Path(AssetPath);
+		UObject* Asset = Path.TryLoad();
+		UAssetEditorSubsystem* Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
+		if (Editors && IsValid(Asset) && Asset->IsAsset() && Editors->OpenEditorForAsset(Asset))
+		{
+			return FReply::Handled();
+		}
+	}
+	StatusText->SetText(LOCTEXT("MissingAsset", "The recorded asset could not be opened in this project."));
+	return FReply::Handled();
+}
+
+void SPerfSentinelReportView::DisplayPage(const FObject& Data)
+{
+	if (!PageRequest)
+	{
+		return;
+	}
+	const FString Returned = ReadString(Data, TEXT("report_generation_id"), TEXT(""));
+	const FString Expected = ReadString(PageRequest, TEXT("expected_generation_id"), TEXT(""));
+	if (!IsPinnedPage(Expected, Returned))
+	{
+		Dashboard.Reset();
+		PageRequest.Reset();
+		StatusText->SetText(LOCTEXT("RefreshRequired", "The report changed. Refresh before continuing."));
+		return;
+	}
+	PageRequest->SetStringField(TEXT("expected_generation_id"), Returned);
+	NextOffset = static_cast<int32>(ReadNumber(Data, TEXT("next_offset"), INDEX_NONE));
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	const int32 Offset = static_cast<int32>(ReadNumber(Data, TEXT("offset")));
+	const int32 Count = Data->TryGetArrayField(TEXT("rows"), Rows) && Rows ? Rows->Num() : 0;
+	StatusText->SetText(FText::FromString(FString::Printf(TEXT("%s   |   %s   |   %d records starting at %d"), *Session, *Table, Count, Offset + 1)));
+	AddNavigation();
+	if (Table == TEXT("timer_costs"))
+	{
+		FObject Sort = MakeShared<FJsonObject>();
+		const bool bCalls = PageRequest->HasField(TEXT("sort_by"));
+		if (!bCalls) { Sort->SetStringField(TEXT("sort_by"), TEXT("calls")); }
+		AddLink(bCalls ? TEXT("Sort by self time") : TEXT("Sort by call count"), Table, Sort);
+		AddMessage(LOCTEXT("OwnerPolicy", "Timer names suggest candidates. Only recorded owner paths can open assets."));
+	}
+	if (Table == TEXT("Run timeline"))
+	{
+		AddMessage(LOCTEXT("TimelinePolicy", "Only local durations are shown. Missing stages do not establish packet loss."));
+		bool bTruncated = false;
+		if (Data->TryGetBoolField(TEXT("event_scan_truncated"), bTruncated) && bTruncated)
+		{
+			AddMessage(LOCTEXT("RunLimit", "Run scan is partial. Filter by occurrence from a telemetry row."));
+		}
+	}
+	if (Count == 0)
+	{
+		AddMessage(LOCTEXT("NoEvidence", "No matching measurements were retained. Check capture coverage."));
+		return;
+	}
+	for (const auto& Item : *Rows)
+	{
+		const FObject Row = Item->AsObject();
+		const FObject Record = ReportObject(Row, TEXT("record"));
+		if (!Record)
+		{
+			AddMessage(LOCTEXT("UnavailableEvidence", "The recorded payload is invalid or exceeds the row size limit."));
+			continue;
+		}
+		FString Label = ReadString(Record, TEXT("label"), TEXT(""));
+		if (Table == TEXT("Metrics"))
+		{
+			Label = FString::Printf(TEXT("%s   %s %s   %s   %s"), *ReadString(Row, TEXT("metric_id")),
+				*FormatReportMetric(Row, TEXT("value"), TEXT("")), *ReadString(Row, TEXT("unit")),
+				*ReadString(Row, TEXT("status")), *ReadString(Row, TEXT("collector_id")));
+		}
+		else if (Table == TEXT("Run timeline"))
+		{
+			Label = FString::Printf(TEXT("%s   %s   %s   local delta %s"), *ReadString(Row, TEXT("process_role")),
+				*ReadString(Record, TEXT("operation")), *ReadString(Record, TEXT("stage")),
+				*FormatReportMetric(Row, TEXT("local_delta_ms"), TEXT(" ms")));
+		}
+		else if (Table == TEXT("cook_packages") || Table == TEXT("cook_chunks"))
+		{
+			const FString Name = Table == TEXT("cook_packages") ? ReadString(Record, TEXT("package"))
+				: FString::Printf(TEXT("Chunk %.0f"), ReadNumber(Record, TEXT("chunk")));
+			Label = FString::Printf(TEXT("%s   %s   %s   change %s   compressed %s"), *Name, *ReadString(Record, TEXT("status"), TEXT("")),
+				*FormatReportMetric(Record, TEXT("bytes"), TEXT(" B")), *FormatReportMetric(Record, TEXT("delta_bytes"), TEXT(" B"), true),
+				*FormatReportMetric(Record, TEXT("compressed_bytes"), TEXT(" B")));
+		}
+		else if (Table == TEXT("timing_events"))
+		{
+			Label = FString::Printf(TEXT("%s   %s   inclusive %s   depth %.0f"), *ReadString(Record, TEXT("thread")),
+				*ReadString(Record, TEXT("timer")), *FormatReportMetric(Record, TEXT("duration_ms"), TEXT(" ms")), ReadNumber(Record, TEXT("depth")));
+		}
+		else if (Table == TEXT("runtime_network_samples"))
+		{
+			Label = FString::Printf(TEXT("%s   RTT %s   outgoing loss %s   %s"), *ReadString(Record, TEXT("identity")),
+				*FormatReportMetric(Record, TEXT("avg_rtt_ms"), TEXT(" ms")), *FormatReportMetric(Record, TEXT("out_loss_percent"), TEXT("%")),
+				*ReadString(Record, TEXT("counter_status")));
+		}
+		else if (Table == TEXT("runtime_engine_events"))
+		{
+			Label = FString::Printf(TEXT("%s   %s   %s"), *FormatReportMetric(Record, TEXT("capture_elapsed_seconds"), TEXT(" s")),
+				*ReadString(Record, TEXT("event")), *ReadString(Record, TEXT("level"), TEXT("")));
+		}
+		else if (Label.IsEmpty())
+		{
+			Label = FString::Printf(TEXT("%s   %s   %s"), *ReadString(Row, TEXT("table_name")),
+				*ReadString(Record, TEXT("timer"), ReadString(Record, TEXT("package"), ReadString(Record, TEXT("event"), ReadString(Record, TEXT("event_type"))))),
+				*ReadString(Record, TEXT("status"), TEXT("")));
+		}
+		FString JsonText;
+		FJsonSerializer::Serialize(Record.ToSharedRef(), TJsonWriterFactory<>::Create(&JsonText));
+		if (JsonText.Len() > 12000)
+		{
+			JsonText.LeftInline(12000);
+			JsonText += TEXT("\n… Display truncated. Full row in evidence.sqlite.");
+		}
+		ResultsBox->AddSlot().AutoHeight().Padding(4, 6)
+		[
+			SNew(SExpandableArea)
+			.InitiallyCollapsed(true)
+			.HeaderContent()[SNew(STextBlock).Text(FText::FromString(Label)).Font(FAppStyle::GetFontStyle(TEXT("BoldFont"))).AutoWrapText(true)]
+			.BodyContent()[SNew(STextBlock).Text(FText::FromString(JsonText)).AutoWrapText(true)]
+		];
+		if (Table == TEXT("hitch_details") || Table == TEXT("transition_phases"))
+		{
+			if (Table == TEXT("transition_phases"))
+			{
+				bool bTimeout = false;
+				Record->TryGetBoolField(TEXT("framework_timeout_reported"), bTimeout);
+				AddMessage(FText::FromString(FString::Printf(TEXT("Hitches %s   |   physical change %s   |   %s"),
+					*FormatReportMetric(Record, TEXT("hitch_count"), TEXT("")), *FormatReportMetric(Record, TEXT("physical_growth_mib"), TEXT(" MiB"), true),
+					bTimeout ? TEXT("Framework reported timeout") : TEXT("No timeout marker"))));
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Scopes = nullptr;
+			if (Record->TryGetArrayField(TEXT("top_contributors"), Scopes) && Scopes)
+			{
+				for (int32 Index = 0; Index < FMath::Min(3, Scopes->Num()); ++Index)
+				{
+					const FObject Scope = (*Scopes)[Index]->AsObject();
+					AddMessage(FText::FromString(FString::Printf(TEXT("    %s  ·  %s  ·  %s    self %s"),
+						*ReadString(Scope, TEXT("kind")), *ReadString(Scope, TEXT("thread")), *ReadString(Scope, TEXT("timer")),
+						*FormatReportMetric(Scope, TEXT("self_ms"), TEXT(" ms")))));
+				}
+			}
+			if (Table == TEXT("hitch_details") && Scopes && !Scopes->IsEmpty())
+			{
+				FObject Frame = MakeShared<FJsonObject>();
+				Frame->SetNumberField(TEXT("frame_index"), ReadNumber(Record, TEXT("frame_index")));
+				AddLink(TEXT("All retained thread scopes for this frame"), TEXT("timing_events"), Frame);
+			}
+		}
+		if (Table == TEXT("load_request_costs") && ReadString(Record, TEXT("status")) != TEXT("ambiguous"))
+		{
+			AddMessage(FText::FromString(FString::Printf(TEXT("Main %s   |   async %s   |   serialized %s"),
+				*FormatReportMetric(Record, TEXT("main_thread_ms"), TEXT(" ms")),
+				*FormatReportMetric(Record, TEXT("async_loading_thread_ms"), TEXT(" ms")),
+				*FormatReportMetric(Record, TEXT("serialized_bytes"), TEXT(" B")))));
+			FObject Filter = MakeShared<FJsonObject>();
+			Filter->SetStringField(TEXT("request_id"), ReadString(Record, TEXT("request_id")));
+			AddLink(TEXT("Packages for this request"), TEXT("package_loads"), Filter);
+		}
+		if (Table == TEXT("telemetry_events") && !ReadString(Record, TEXT("occurrence_id"), TEXT("")).IsEmpty()
+			&& !ReadString(Record, TEXT("run_id"), TEXT("")).IsEmpty())
+		{
+			FObject Filter = MakeShared<FJsonObject>();
+			Filter->SetStringField(TEXT("run_id"), ReadString(Record, TEXT("run_id")));
+			Filter->SetStringField(TEXT("occurrence_id"), ReadString(Record, TEXT("occurrence_id")));
+			AddLink(TEXT("Same occurrence across processes"), TEXT("Run timeline"), Filter);
+		}
+		if (Table == TEXT("Metrics"))
+		{
+			const FObject Source = ReportObject(Record, TEXT("source"));
+			const TArray<TSharedPtr<FJsonValue>>* Ids = nullptr;
+			if (Source && Source->TryGetArrayField(TEXT("evidence_ids"), Ids) && Ids)
+			{
+				for (int32 Index = 0; Index < FMath::Min(3, Ids->Num()); ++Index)
+				{
+					FObject Filter = MakeShared<FJsonObject>();
+					Filter->SetStringField(TEXT("evidence_id"), (*Ids)[Index]->AsString());
+					AddLink(FString::Printf(TEXT("Evidence %d"), Index + 1), TEXT("Evidence"), Filter);
+				}
+			}
+		}
+		if (ReadString(Row, TEXT("table_name")) == TEXT("evidence_table_summaries"))
+		{
+			const FString Source = ReadString(Record, TEXT("table_name"));
+			AddLink(FString::Printf(TEXT("Inspect %s"), *Source), Source);
+		}
+		const FString Asset = ReadString(Record, TEXT("asset_path"), TEXT(""));
+		const FString Attribution = ReadString(Record, TEXT("attribution"));
+		if (IsProjectAsset(Asset) && (Attribution == TEXT("observed_live_object") || Attribution == TEXT("explicit_provider")))
+		{
+			ResultsBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(4)
+			[
+				SNew(SButton).Text(LOCTEXT("OpenAsset", "Open asset")).OnClicked(this, &SPerfSentinelReportView::OpenAsset, Asset)
+			];
+		}
+	}
+	AddNavigation();
 }
 
 void SPerfSentinelReportView::AddMessage(const FText& Message)
@@ -252,30 +791,13 @@ void SPerfSentinelReportView::AddMessage(const FText& Message)
 	];
 }
 
-void SPerfSentinelReportView::RefreshReport()
+void SPerfSentinelReportView::DisplayReport(const FObject& Root)
 {
-	if (!ResultsBox.IsValid() || !StatusText.IsValid())
+	if (!Root)
 	{
+		StatusText->SetText(LOCTEXT("InvalidReport", "The selected report could not be read."));
 		return;
 	}
-	ResultsBox->ClearChildren();
-	ReportPath = FindNewestReport();
-	if (ReportPath.IsEmpty())
-	{
-		StatusText->SetText(LOCTEXT("NoReport", "No PerfSentinel report has been generated yet."));
-		return;
-	}
-
-	FString Contents;
-	TSharedPtr<FJsonObject> Root;
-	if (!FFileHelper::LoadFileToString(Contents, *ReportPath)
-		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Contents), Root)
-		|| !Root.IsValid())
-	{
-		StatusText->SetText(FText::Format(LOCTEXT("InvalidReport", "Could not read report: {0}"), FText::FromString(ReportPath)));
-		return;
-	}
-
 	const TSharedPtr<FJsonObject>* SummaryPtr = nullptr;
 	const TSharedPtr<FJsonObject> Summary = Root->TryGetObjectField(TEXT("summary"), SummaryPtr) && SummaryPtr ? *SummaryPtr : nullptr;
 	const FString Scenario = ReadString(Root, TEXT("scenario"));
@@ -293,6 +815,105 @@ void SPerfSentinelReportView::RefreshReport()
 		bFrameMetricsAvailable ? FText::FromString(FormatReportMetric(Summary, TEXT("p99_frame_ms"), TEXT(" ms"))) : LOCTEXT("UnavailableFrameMetric", "unavailable"),
 		bFrameMetricsAvailable ? FText::FromString(FormatReportMetric(Summary, TEXT("hitches_per_minute"), TEXT(""))) : LOCTEXT("UnavailableHitchMetric", "unavailable"), FText::FromString(ReportPath)));
 
+	bool bLegacy = false;
+	Dashboard->TryGetBoolField(TEXT("legacy"), bLegacy);
+	if (bLegacy)
+	{
+		AddMessage(LOCTEXT("Legacy", "Legacy findings. Analyze the trace again for the complete evidence browser."));
+	}
+	const FObject Studies = ReportObject(Root, TEXT("studies"));
+	const FObject Metrics = ReportObject(Root, TEXT("metrics"));
+	const FObject Regression = ReportObject(Root, TEXT("regression"));
+	if (Studies)
+	{
+		FString Profile = ReadString(Studies, TEXT("profile"), TEXT(""));
+		if (Profile.IsEmpty()) { Profile = FormatReportMetric(Studies, TEXT("profile"), TEXT("")); }
+		AddMessage(FText::FromString(FString::Printf(TEXT("Profile %s   |   %s cache   |   baseline %s (%s)"),
+			*Profile, *ReadString(Studies, TEXT("cache_state")), *ReadString(Dashboard, TEXT("baseline_key")), *ReadString(Regression, TEXT("status")))));
+	}
+	if (Metrics)
+	{
+		AddMessage(FText::FromString(FString::Printf(TEXT("Analyzed frame time %s   |   %s samples   |   memory change %s"),
+			*FormatReportMetric(Metrics, TEXT("duration_seconds"), TEXT(" s")),
+			*FormatReportMetric(Metrics, TEXT("sample_count"), TEXT("")),
+			*FormatReportMetric(Metrics, TEXT("memory_growth_mb"), TEXT(" MiB"), true))));
+	}
+	if (!Tables.IsEmpty())
+	{
+		const FObject Counts = ReportObject(Dashboard, TEXT("tables"));
+		const TArray<TSharedPtr<FJsonValue>>* Sources = nullptr;
+		if (Root->TryGetArrayField(TEXT("budget_sources"), Sources) && Sources)
+		{
+			for (const auto& Entry : *Sources)
+			{
+				const FObject Metric = Entry->AsObject();
+				const FObject Window = ReportObject(Metric, TEXT("window"));
+				const FString Id = ReadString(Metric, TEXT("metric_id"));
+				FObject Filter = MakeShared<FJsonObject>();
+				Filter->SetStringField(TEXT("metric_id"), Id);
+				FString Span = ReadString(Window, TEXT("timebase"));
+				if (Window && Window->HasTypedField<EJson::Number>(TEXT("start_seconds")) && Window->HasTypedField<EJson::Number>(TEXT("end_seconds")))
+				{
+					Span += FString::Printf(TEXT(" %.3f–%.3f"), ReadNumber(Window, TEXT("start_seconds")), ReadNumber(Window, TEXT("end_seconds")));
+				}
+				else if (Id == TEXT("memory.growth") && ReadString(Metrics, TEXT("memory_source")) == TEXT("allocation_trace"))
+				{
+					Span = TEXT("entire trace");
+				}
+				else
+				{
+					Span = TEXT("no common time window");
+				}
+				const FString Label = FString::Printf(TEXT("%s   %s %s   |   %s   |   %s"), *Id, *FormatReportMetric(Metric, TEXT("value"), TEXT("")),
+					*ReadString(Metric, TEXT("unit")), *ReadString(Metric, TEXT("collector")), *Span);
+				AddLink(Label, TEXT("Metrics"), Filter);
+			}
+		}
+		const TSharedRef<SWrapBox> Links = SNew(SWrapBox).UseAllottedSize(true);
+		ResultsBox->AddSlot().AutoHeight().Padding(4)[Links];
+		for (const TCHAR* Key : { TEXT("Metrics"), TEXT("hitch_details"), TEXT("transition_phases"), TEXT("phase_memory"), TEXT("load_request_costs"),
+			TEXT("class_trends"), TEXT("timer_costs"), TEXT("blueprint_owners"), TEXT("pipeline_activity"), TEXT("world_cells"),
+			TEXT("runtime_engine_events"), TEXT("cook_packages"), TEXT("cook_chunks"), TEXT("runtime_network_samples"), TEXT("telemetry_events"), TEXT("Run timeline") })
+		{
+			const FString Name(Key);
+			const int32 Count = static_cast<int32>(ReadNumber(Counts, Key));
+			if (Count <= 0 && Name != TEXT("Metrics") && Name != TEXT("Run timeline")) { continue; }
+			const FString Title = Name.Replace(TEXT("_"), TEXT(" ")) + (Count > 0 ? FString::Printf(TEXT(" (%d)"), Count) : FString());
+			Links->AddSlot().Padding(2)
+			[
+				SNew(SButton).Text(FText::FromString(Title)).OnClicked_Lambda([this, Name]
+				{
+					ReadTable(Name);
+					return FReply::Handled();
+				})
+			];
+		}
+		const FObject Cook = ReportObject(Studies, TEXT("cook"));
+		if (const FObject Inventory = ReportObject(Cook, TEXT("summary")))
+		{
+			const FObject Build = ReportObject(Cook, TEXT("context"));
+			AddMessage(FText::FromString(FString::Printf(TEXT("Cook %s / %s / %s   |   total %s   |   change %s   |   compressed %s"),
+				*ReadString(Build, TEXT("platform")), *ReadString(Build, TEXT("packaging")), *ReadString(Build, TEXT("compression")),
+				*FormatReportMetric(Inventory, TEXT("total_bytes"), TEXT(" B")), *FormatReportMetric(Inventory, TEXT("delta_bytes"), TEXT(" B"), true),
+				*FormatReportMetric(Inventory, TEXT("compressed_bytes"), TEXT(" B")))));
+		}
+		const FObject ScopeStatus = ReportObject(Studies, TEXT("scope_status_counts"));
+		if (ReadNumber(Metrics, TEXT("hitch_count")) > 0 && ReadNumber(Counts, TEXT("hitch_details")) == 0)
+		{
+			AddMessage(LOCTEXT("NoNativeHitches", "Slow frame samples exist, but no native hitch windows were retained. Inspect the frame samples for timing only."));
+		}
+		if (ReadNumber(ScopeStatus, TEXT("truncated")) + ReadNumber(ScopeStatus, TEXT("window_unavailable"))
+			+ ReadNumber(ScopeStatus, TEXT("no_retained_scopes")) > 0.0)
+		{
+			AddMessage(LOCTEXT("PartialHitches", "Some slow frames have incomplete or unavailable scopes. Inspect hitch details for per-frame coverage."));
+		}
+		if (ReadNumber(Studies, TEXT("dropped_event_rows")) > 0 || ReadNumber(Studies, TEXT("dropped_screenshot_requests")) > 0)
+		{
+			AddMessage(FText::FromString(FString::Printf(TEXT("Capture omissions   |   dropped event rows %.0f   |   skipped screenshots %.0f"),
+				ReadNumber(Studies, TEXT("dropped_event_rows")), ReadNumber(Studies, TEXT("dropped_screenshot_requests")))));
+		}
+	}
+
 	for (const FString& Row : BuildBudgetRows(Root))
 	{
 		AddMessage(FText::FromString(Row));
@@ -306,6 +927,21 @@ void SPerfSentinelReportView::RefreshReport()
 		if (!bLaunchRequirementsSatisfied)
 		{
 			AddMessage(LOCTEXT("LaunchCoverageWarning", "Coverage warning: this process was not launched with the selected profile's required startup arguments."));
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Unsupported = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Unavailable = nullptr;
+		if ((*CoveragePtr)->TryGetArrayField(TEXT("unavailable_requested_providers"), Unavailable) && Unavailable)
+		{
+			for (const auto& Entry : *Unavailable)
+			{
+				AddMessage(FText::FromString(FString::Printf(TEXT("Requested provider unavailable: %s"), *ReadString(Entry->AsObject(), TEXT("provider")))));
+			}
+		}
+		if ((*CoveragePtr)->TryGetArrayField(TEXT("unsupported"), Unsupported) && Unsupported && !Unsupported->IsEmpty())
+		{
+			TArray<FString> Names;
+			for (const auto& Item : *Unsupported) { Names.Add(Item->AsString()); }
+			AddMessage(FText::FromString(FString::Printf(TEXT("Unavailable in this capture or engine version: %s"), *FString::Join(Names, TEXT(", ")))));
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Missing = nullptr;
 		if ((*CoveragePtr)->TryGetArrayField(TEXT("missing_requested_providers"), Missing) && Missing && Missing->Num() > 0)
@@ -362,6 +998,11 @@ void SPerfSentinelReportView::RefreshReport()
 		return;
 	}
 
+	if (FindingCount > Findings->Num())
+	{
+		AddMessage(LOCTEXT("MoreFindings", "Showing a bounded selection of findings. Open JSON for the complete list."));
+	}
+
 	for (const TSharedPtr<FJsonValue>& Value : *Findings)
 	{
 		const TSharedPtr<FJsonObject> Finding = Value.IsValid() ? Value->AsObject() : nullptr;
@@ -372,7 +1013,7 @@ void SPerfSentinelReportView::RefreshReport()
 		const FString Severity = ReadString(Finding, TEXT("severity"), TEXT("info"));
 		const FString Title = ReadString(Finding, TEXT("title"));
 		const FString Category = ReadString(Finding, TEXT("category"));
-		const FString EvidenceLevel = ReadString(Finding, TEXT("evidence_level"));
+		const FString EvidenceLevel = ReadString(Finding, TEXT("evidence_level"), TEXT(""));
 		const FString RuleId = ReadString(Finding, TEXT("rule_id"));
 		double LegacyConfidence = 0.0;
 		const bool bHasLegacyConfidence = Finding->TryGetNumberField(TEXT("confidence"), LegacyConfidence);
@@ -390,6 +1031,13 @@ void SPerfSentinelReportView::RefreshReport()
 				Lines.Add(FString::Printf(TEXT("• %s"), *Item->AsString()));
 			}
 			EvidenceText = FString::Join(Lines, TEXT("\n"));
+		}
+		const TArray<TSharedPtr<FJsonValue>>* EvidenceIds = nullptr;
+		if (!Tables.IsEmpty() && Finding->TryGetArrayField(TEXT("evidence_ids"), EvidenceIds) && EvidenceIds && !EvidenceIds->IsEmpty())
+		{
+			FObject Filter = MakeShared<FJsonObject>();
+			Filter->SetStringField(TEXT("evidence_id"), (*EvidenceIds)[0]->AsString());
+			AddLink(FString::Printf(TEXT("Evidence for %s"), *Title.Left(80)), TEXT("Evidence"), Filter);
 		}
 		const FString NextStep = ReadString(Finding, TEXT("suggested_next_step"), TEXT(""));
 
@@ -426,6 +1074,28 @@ void SPerfSentinelReportView::RefreshReport()
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPerfSentinelDashboardNavigationTest,
+	"PerfSentinel.Analysis.DashboardNavigation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPerfSentinelDashboardNavigationTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	TestTrue(TEXT("Use a short session key"), IsReportSessionKey(TEXT("Harbor_2026")));
+	for (const TCHAR* Key : { TEXT(".."), TEXT(""), TEXT("../run"), TEXT("other\\run"), TEXT("C:trace") })
+	{
+		TestFalse(TEXT("Never treat a path as a session key"), IsReportSessionKey(Key));
+	}
+	TestTrue(TEXT("Page from pinned generation"), IsPinnedPage(TEXT("abc"), TEXT("abc")));
+	TestFalse(TEXT("Reject missing generation"), IsPinnedPage(TEXT("abc"), TEXT("")));
+	TestFalse(TEXT("Reject stale cursor"), IsPinnedPage(TEXT("abc"), TEXT("def")));
+	TestTrue(TEXT("Project asset"), IsProjectAsset(TEXT("/Game/Maps/BP_Harbor.BP_Harbor")));
+	TestFalse(TEXT("World subobject"), IsProjectAsset(TEXT("/Game/Harbor.Harbor:PersistentLevel.Actor")));
+	TestFalse(TEXT("Class name alone"), IsProjectAsset(TEXT("BP_Harbor_C")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FPerfSentinelBudgetRowsTest,
 	"PerfSentinel.Analysis.ReportBudgetRows",

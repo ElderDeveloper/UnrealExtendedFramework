@@ -8,6 +8,12 @@
 #include "UObject/NoExportTypes.h"
 #include "PerfSentinelSettings.generated.h"
 
+UENUM(BlueprintType)
+enum class EPerfSentinelPipelineCacheState : uint8
+{
+	Unknown, Cold, Warm
+};
+
 /** Project settings shared by PerfSentinel runtime, console commands, and editor UI. */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Extended Perf Sentinel"))
 class UNREALEXTENDEDPERFSENTINEL_API UPerfSentinelSettings : public UEFDeveloperSettings
@@ -270,6 +276,21 @@ public:
 
 	UPROPERTY(EditAnywhere, Config, Category = "Analysis")
 	bool bEnableNativeTraceExtraction = true;
+
+	/** Declared by the experiment owner before capture. This neither clears nor warms the cache. */
+	UPROPERTY(EditAnywhere, Config, Category = "Capture")
+	EPerfSentinelPipelineCacheState PipelineCacheState = EPerfSentinelPipelineCacheState::Unknown;
+
+	/** Optional local package inventory. A reference requires a current inventory. */
+	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (FilePathFilter = "json"))
+	FFilePath CookManifest;
+
+	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (FilePathFilter = "json"))
+	FFilePath BaselineCookManifest;
+
+	/** Maximum time between each level removal and a complete post-GC class census. */
+	UPROPERTY(EditAnywhere, Config, Category = "Analysis", meta = (ClampMin = "0.1"))
+	float PostGcWindowSeconds = 30.0f;
 
 	UPROPERTY(EditAnywhere, Config, Category = "Regression")
 	FString BaselineDirectory;

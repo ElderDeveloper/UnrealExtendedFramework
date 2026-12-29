@@ -281,7 +281,7 @@ bool FPerfSentinelPythonRunner::RunAnalysis(
 	{
 		OutResult.GeneratedFiles.Add(NetworkSummary);
 	}
-	for (const TCHAR* AgentArtifact : { TEXT("llm_brief.md"), TEXT("llm_brief.json"), TEXT("agent_overview.json"), TEXT("evidence_index.json"), TEXT("metric_catalog.json") })
+	for (const TCHAR* AgentArtifact : { TEXT("llm_brief.md"), TEXT("llm_brief.json"), TEXT("agent_overview.json"), TEXT("evidence_index.json"), TEXT("metric_catalog.json"), TEXT("share_summary.json") })
 	{
 		const FString ArtifactPath = FPaths::Combine(MutableRequest.OutputReportDirectory, AgentArtifact);
 		if (FPaths::FileExists(ArtifactPath)) { OutResult.GeneratedFiles.Add(ArtifactPath); }
@@ -373,6 +373,15 @@ bool FPerfSentinelPythonRunner::BuildCommonRequest(
 		? Settings->GetResolvedBaselineDirectory()
 		: FString();
 	OutRequest.bUpdateBaseline = Settings->bUpdateBaselineAfterSuccessfulAnalysis;
+	OutRequest.PostGcWindowSeconds = FMath::Max(0.1f, Settings->PostGcWindowSeconds);
+	if (!Settings->CookManifest.FilePath.IsEmpty())
+	{
+		OutRequest.CookManifestPath = FPaths::ConvertRelativePathToFull(Settings->CookManifest.FilePath);
+		if (!Settings->BaselineCookManifest.FilePath.IsEmpty())
+		{
+			OutRequest.BaselineCookManifestPath = FPaths::ConvertRelativePathToFull(Settings->BaselineCookManifest.FilePath);
+		}
+	}
 	OutRequest.bCiMode = Settings->bCiMode;
 	OutRequest.MaxP99RegressionPercent = Settings->MaxP99RegressionPercent;
 	OutRequest.MaxHitchesPerMinute = Settings->MaxHitchesPerMinute;
@@ -602,6 +611,21 @@ FString FPerfSentinelPythonRunner::BuildAnalyzerArguments(const FPerfSentinelAna
 	Args.Add(FString::SanitizeFloat(Request.FrameBudgetMs));
 	Args.Add(TEXT("--hitch-threshold-ms"));
 	Args.Add(FString::SanitizeFloat(Request.HitchThresholdMs));
+	if (!FMath::IsNearlyEqual(Request.PostGcWindowSeconds, 30.0f))
+	{
+		Args.Add(TEXT("--post-gc-window-seconds"));
+		Args.Add(FString::SanitizeFloat(Request.PostGcWindowSeconds));
+	}
+	if (!Request.CookManifestPath.IsEmpty())
+	{
+		Args.Add(TEXT("--cook-manifest"));
+		Args.Add(QuoteArg(Request.CookManifestPath));
+		if (!Request.BaselineCookManifestPath.IsEmpty())
+		{
+			Args.Add(TEXT("--baseline-cook-manifest"));
+			Args.Add(QuoteArg(Request.BaselineCookManifestPath));
+		}
+	}
 
 	if (!Request.SpikeEventsPath.IsEmpty() && FPaths::FileExists(Request.SpikeEventsPath))
 	{
