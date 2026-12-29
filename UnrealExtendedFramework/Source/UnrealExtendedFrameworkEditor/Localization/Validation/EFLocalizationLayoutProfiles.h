@@ -7,6 +7,8 @@
 #include "Fonts/SlateFontInfo.h"
 #include "EFLocalizationLayoutProfiles.generated.h"
 
+class UUserWidget;
+
 /** The plain-text area of one use of a localization key. No widget or level needs to be loaded. */
 USTRUCT()
 struct FEFLocalizationLayoutProfile
@@ -16,6 +18,18 @@ struct FEFLocalizationLayoutProfile
 	/** Descriptive label, for example WBP_QuestHUD.Objective. */
 	UPROPERTY(EditAnywhere, Category = "Usage")
 	FString WidgetPath;
+
+	/** Optional preview-safe UMG class. Loaded only when the user explicitly opens the widget. */
+	UPROPERTY(EditAnywhere, Category = "Widget preview")
+	TSoftClassPtr<UUserWidget> PreviewWidget;
+
+	/** Name of the UTextBlock to populate on a transient preview instance. */
+	UPROPERTY(EditAnywhere, Category = "Widget preview")
+	FName PreviewTextBlock;
+
+	/** Widget host size in physical pixels, before the window's zoom-to-fit. */
+	UPROPERTY(EditAnywhere, Category = "Widget preview")
+	FIntPoint PreviewSize = FIntPoint(1280, 720);
 
 	UPROPERTY(EditAnywhere, Category = "Usage")
 	FString Namespace;
@@ -43,6 +57,14 @@ struct FEFLocalizationLayoutProfile
 
 	UPROPERTY(EditAnywhere, Category = "Layout", meta = (ClampMin = "1", ClampMax = "100"))
 	int32 MaxLines = 2;
+
+	/** Optional writing guideline. Zero means no requested character limit. */
+	UPROPERTY(EditAnywhere, Category = "Translation", meta = (ClampMin = "0"))
+	int32 PreferredLength = 0;
+
+	/** This short hint is explicitly shared with enabled translation providers after user confirmation. */
+	UPROPERTY(EditAnywhere, Category = "Translation", meta = (MaxLength = "256"))
+	FString ApprovedProviderContext;
 
 	/** Exact protected token -> final visible text, for example {Key} -> Left Shift. */
 	UPROPERTY(EditAnywhere, Category = "Samples")

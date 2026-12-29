@@ -28,6 +28,7 @@ int32 EELocPipeline::EncodeValidation(const FReleaseReport* Report, const FStrin
 		Root->SetNumberField(TEXT("warnings"), Report->Issues.Num() - Report->Errors);
 		Root->SetNumberField(TEXT("pending"), Report->Pending);
 		Root->SetBoolField(TEXT("dirty"), Report->bDirty);
+		Root->SetNumberField(TEXT("unsaved"), Report->Unsaved);
 		TMap<FString, TSharedPtr<FJsonObject>> Groups;
 		for (const FEELocIssue& Issue : Report->Issues)
 		{

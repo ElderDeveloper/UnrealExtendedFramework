@@ -2,7 +2,7 @@
 #include "EELocRelease.h"
 #if WITH_EDITOR
 #include "Misc/Crc.h"
-#include "Localization/Model/EELocFileTransaction.h"
+#include "EELocOperations.h"
 
 bool EELocPipeline::IsFresh(const FEELocIssue& Issue, const FEELocalizationSession& Session)
 {
@@ -39,7 +39,7 @@ EELocPipeline::FReleaseReport EELocPipeline::ValidateRelease(const FEELocalizati
 			    return false;
 		    const auto* Value = Issue.Entry->Translations.Find(Issue.Culture);
 		    return Value && Value->State == EEELocEntryState::Identical &&
-			       Reviews.GetRecord(*Issue.Entry, Issue.Culture).IsApproved(*Issue.Entry, Issue.Culture);
+			       Reviews.Peek(*Issue.Entry, Issue.Culture).IsApproved(*Issue.Entry, Issue.Culture);
 	    });
 	Report.Issues.StableSort([](const FEELocIssue& A, const FEELocIssue& B)
 	                         { return A.Severity == EEELocIssueSeverity::Error && B.Severity != EEELocIssueSeverity::Error; });
@@ -47,13 +47,26 @@ EELocPipeline::FReleaseReport EELocPipeline::ValidateRelease(const FEELocalizati
 		Report.Errors += Issue.Severity == EEELocIssueSeverity::Error;
 	for (const auto& Culture : Session.GetForeignCultures())
 	{
-		int32 Pending = 0;
+		int32 Pending = 0, Unsaved = 0, Missing = 0, Stale = 0, Errors = 0, Warnings = 0;
+		for (const auto& Issue : Report.Issues)
+			if (Issue.Culture == Culture)
+			{
+				if (Issue.Severity == EEELocIssueSeverity::Error) ++Errors;
+				else ++Warnings;
+			}
 		for (const auto& Entry : Session.GetEntries())
 		{
-			if (!Reviews.GetRecord(*Entry, Culture).IsApproved(*Entry, Culture))
+			const auto* Cell = Entry->Translations.Find(Culture);
+			Missing += !Cell || Cell->State == EEELocEntryState::Missing;
+			Stale += Cell && Cell->State == EEELocEntryState::Stale;
+			Unsaved += Session.IsDirty(Entry, Culture) || Reviews.IsDirty(*Entry, Culture);
+			if (!Reviews.Peek(*Entry, Culture).IsApproved(*Entry, Culture))
 				++Pending;
 		}
 		Report.Pending += Pending;
+		Report.Unsaved += Unsaved;
+		Report.ByCulture += FString::Printf(TEXT("%s   ·   %d missing   ·   %d stale   ·   %d pending   ·   %d unsaved   ·   %d errors   ·   %d warnings\n"),
+			*Culture, Missing, Stale, Pending, Unsaved, Errors, Warnings);
 		if (Pending)
 			Report.Summary += FString::Printf(TEXT("%s · %d pending   "), *Culture, Pending);
 	}
@@ -62,16 +75,11 @@ EELocPipeline::FReleaseReport EELocPipeline::ValidateRelease(const FEELocalizati
 	                                  Report.bDirty ? TEXT(" · unsaved changes") : TEXT(""));
 	if (Report.bDirty || Report.Errors || Report.Pending)
 		return Report;
-	auto Revisions = Session.GetFileRevisions();
-	Revisions.Add(Reviews.GetFilePath(), Reviews.GetFileRevision());
-	for (const auto& File : Revisions)
+	FString Error;
+	if (!CheckRevisions(Session, Reviews, Error))
 	{
-		FString Now, Error;
-		if (!EELocPersistence::Snapshot(File.Key, Now, Error) || Now != File.Value)
-		{
-			Report.Summary = TEXT("Target files changed on disk. Reload and validate again. ") + Error;
-			return Report;
-		}
+		Report.Summary = Error;
+		return Report;
 	}
 	Report.bReady = true;
 	return Report;

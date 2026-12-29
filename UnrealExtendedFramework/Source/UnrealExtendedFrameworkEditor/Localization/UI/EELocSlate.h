@@ -2,6 +2,9 @@
 #pragma once
 
 #if WITH_EDITOR
+#include "Internationalization/Culture.h"
+#include "Internationalization/Internationalization.h"
+#include "Localization/Review/EELocReviewStore.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -18,6 +21,28 @@ namespace EELocSlate
 	inline const FLinearColor Positive = Color(96,222,185);
 	inline const FLinearColor Warning = Color(242,187,105);
 	inline const FLinearColor Negative = Color(255,134,140);
+
+	inline FText CultureLabel(const FString& Code)
+	{
+		if (!Code.IsEmpty())
+			if (const auto Culture = FInternationalization::Get().GetCulture(Code))
+				return FText::FromString(Culture->GetDisplayName() + TEXT("  ·  ") + Code);
+		return FText::FromString(Code);
+	}
+
+	inline FText ReviewName(EEELocReviewState State)
+	{
+		switch (State)
+		{
+		case EEELocReviewState::Draft: return NSLOCTEXT("EELocReview", "Draft", "Draft");
+		case EEELocReviewState::MachineDraft: return NSLOCTEXT("EELocReview", "Machine", "Machine draft");
+		case EEELocReviewState::HumanReviewed: return NSLOCTEXT("EELocReview", "Approved", "Approved");
+		case EEELocReviewState::Locked: return NSLOCTEXT("EELocReview", "Locked", "Locked");
+		case EEELocReviewState::NeedsContext: return NSLOCTEXT("EELocReview", "Context", "Needs context");
+		case EEELocReviewState::NeedsNativeRewrite: return NSLOCTEXT("EELocReview", "Rewrite", "Rewrite source");
+		default: return NSLOCTEXT("EELocReview", "Unreviewed", "Unreviewed");
+		}
+	}
 
 	inline TSharedRef<SWidget> Surface(const FLinearColor& Tint, FMargin Padding, TSharedRef<SWidget> Contents)
 	{

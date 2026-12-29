@@ -27,7 +27,7 @@ namespace EELocFormat
 			// Check modifier syntax against the actual UE formatter as well as our branch structure.
 			if (bHasModifier && Pattern.Error.Message.IsEmpty() && !FTextFormat::FromString(Text).IsValid())
 			{
-				Fail(0, TEXT("Invalid Unreal text format."));
+				Fail(0, NSLOCTEXT("EELocFeedback", "Invalid", "Invalid Unreal text format.").ToString());
 			}
 		}
 
@@ -154,14 +154,14 @@ namespace EELocFormat
 					{
 						if (OpenTags.IsEmpty() || Cursor != NameStart + Name.Len() + 1)
 						{
-							Fail(Start, TEXT("Unexpected rich-text closing tag."), true);
+							Fail(Start, NSLOCTEXT("EELocFeedback", "ClosingTag", "Unexpected rich-text closing tag.").ToString(), true);
 							return;
 						}
 						const FToken& Open = Expression.Tags[OpenTags.Pop()];
 						if (!Name.IsEmpty() && (!Open.Value.Mid(1, Name.Len()).Equals(Name, ESearchCase::CaseSensitive)
 							|| IsTagName(Open.Value[1 + Name.Len()])))
 						{
-							Fail(Start, TEXT("Nested rich-text tags close in the wrong order."), true);
+							Fail(Start, NSLOCTEXT("EELocFeedback", "Order", "Nested rich-text tags close in the wrong order.").ToString(), true);
 							return;
 						}
 					}
@@ -174,7 +174,7 @@ namespace EELocFormat
 					return;
 				}
 			}
-			Fail(Start, TEXT("Unterminated rich-text tag or quoted attribute."), true);
+			Fail(Start, NSLOCTEXT("EELocFeedback", "Unclosed", "Unterminated rich-text tag or quoted attribute.").ToString(), true);
 		}
 
 		void ParseModifier(FToken& Token, int32 Depth)
@@ -185,7 +185,7 @@ namespace EELocFormat
 			const bool bPlural = Modifier == TEXT("plural") || Modifier == TEXT("ordinal");
 			if (Peek() != TEXT('('))
 			{
-				if (bPlural || Modifier == TEXT("gender")) { Fail(Start, TEXT("Missing format modifier arguments.")); }
+				if (bPlural || Modifier == TEXT("gender")) { Fail(Start, NSLOCTEXT("EELocFeedback", "Arguments", "Missing format modifier arguments.").ToString()); }
 				Cursor = Start;
 				return;
 			}
@@ -196,7 +196,7 @@ namespace EELocFormat
 			Protect(Start, false);
 			if (Depth >= 32)
 			{
-				Fail(Start, TEXT("Too many nested format modifiers."));
+				Fail(Start, NSLOCTEXT("EELocFeedback", "TooDeep", "Too many nested format modifiers.").ToString());
 				return;
 			}
 			while (Peek())
@@ -214,7 +214,7 @@ namespace EELocFormat
 						|| !(Key == TEXT("zero") || Key == TEXT("one") || Key == TEXT("two")
 							|| Key == TEXT("few") || Key == TEXT("many") || Key == TEXT("other")))
 					{
-						Fail(KeyStart, TEXT("Invalid or repeated plural category."));
+						Fail(KeyStart, NSLOCTEXT("EELocFeedback", "Category", "Invalid or repeated plural category.").ToString());
 						return;
 					}
 					++Cursor;
@@ -236,12 +236,12 @@ namespace EELocFormat
 					Token.ModifierEnd = Cursor;
 					if (bPlural && !Token.Branches.Contains(TEXT("other")))
 					{
-						Fail(Start, TEXT("Plural and ordinal expressions need an 'other' branch."));
+						Fail(Start, NSLOCTEXT("EELocFeedback", "Other", "Plural and ordinal expressions need an 'other' branch.").ToString());
 					}
 					return;
 				}
 			}
-			Fail(Start, TEXT("Unterminated format modifier."));
+			Fail(Start, NSLOCTEXT("EELocFeedback", "Modifier", "Unterminated format modifier.").ToString());
 		}
 
 		void ParseExpression(int32 Depth)
@@ -276,7 +276,7 @@ namespace EELocFormat
 					while (Peek() && Peek() != TEXT('}') && Peek() != TEXT('{')) { ++Cursor; }
 					if (Peek() != TEXT('}') || Text.Mid(Start + 1, Cursor - Start - 1).TrimStartAndEnd().IsEmpty())
 					{
-						Fail(Start, TEXT("Empty or unterminated format argument."));
+						Fail(Start, NSLOCTEXT("EELocFeedback", "Argument", "Empty or unterminated format argument.").ToString());
 						return;
 					}
 					++Cursor;
@@ -288,7 +288,7 @@ namespace EELocFormat
 				}
 				else if (Ch == TEXT('}'))
 				{
-					Fail(Start, TEXT("Unexpected closing brace."));
+					Fail(Start, NSLOCTEXT("EELocFeedback", "Brace", "Unexpected closing brace.").ToString());
 					return;
 				}
 				else if (Ch == TEXT('%'))
@@ -321,7 +321,7 @@ namespace EELocFormat
 			if (!OpenTags.IsEmpty())
 			{
 				const FToken& Token = Expression.Tags[OpenTags.Last()];
-				Pattern.Error = {TEXT("Unclosed rich-text tag."), Token.Start, Token.Value.Len(), true};
+				Pattern.Error = {NSLOCTEXT("EELocFeedback", "OpenTag", "Unclosed rich-text tag.").ToString(), Token.Start, Token.Value.Len(), true};
 			}
 			Expression.Arguments.Sort([](const FToken& A, const FToken& B)
 			{
@@ -343,18 +343,18 @@ namespace EELocFormat
 			if (!Source.IsValidIndex(Index))
 			{
 				const FToken& Extra = Target[Index];
-				return {FString::Printf(TEXT("Unexpected token '%s'."), *Extra.Value), Extra.Start, Extra.Value.Len(), bTags};
+				return {FText::Format(NSLOCTEXT("EELocFeedback", "Unexpected", "Unexpected token '{0}'."), FText::FromString(Extra.Value)).ToString(), Extra.Start, Extra.Value.Len(), bTags};
 			}
 			const FToken& Expected = Source[Index];
 			if (!Target.IsValidIndex(Index) || (Source.Num() > Target.Num()
 				&& !Expected.Value.Equals(Target[Index].Value, ESearchCase::CaseSensitive)))
 			{
-				return {FString::Printf(TEXT("Missing token '%s'."), *Expected.Value), Expected.Start, Expected.Value.Len(), bTags, true};
+				return {FText::Format(NSLOCTEXT("EELocFeedback", "NeedToken", "Missing token '{0}'."), FText::FromString(Expected.Value)).ToString(), Expected.Start, Expected.Value.Len(), bTags, true};
 			}
 			const FToken& Actual = Target[Index];
 			if (!Expected.Value.Equals(Actual.Value, ESearchCase::CaseSensitive))
 			{
-				return {FString::Printf(TEXT("Expected '%s', found '%s'."), *Expected.Value, *Actual.Value),
+				return {FText::Format(NSLOCTEXT("EELocFeedback", "Mismatch", "Expected '{0}', found '{1}'."), FText::FromString(Expected.Value), FText::FromString(Actual.Value)).ToString(),
 					Actual.Start, Actual.Value.Len(), bTags};
 			}
 		}
@@ -377,14 +377,14 @@ namespace EELocFormat
 			const int32* Fallback = Expected.Branches.Find(TEXT("other"));
 			if (!Fallback && Expected.Branches.Num() != Actual.Branches.Num())
 			{
-				return {TEXT("Wrong number of format branches."), Actual.Start, Actual.Value.Len()};
+				return {NSLOCTEXT("EELocFeedback", "Branches", "Wrong number of format branches.").ToString(), Actual.Start, Actual.Value.Len()};
 			}
 			// A target may use additional CLDR categories. Compare them with the source fallback.
 			for (const auto& Branch : Actual.Branches)
 			{
 				const int32* Match = Expected.Branches.Find(Branch.Key);
 				if (!Match) { Match = Fallback; }
-				if (!Match) { return {TEXT("Unexpected format branch."), Actual.Start, Actual.Value.Len()}; }
+				if (!Match) { return {NSLOCTEXT("EELocFeedback", "UnexpectedBranch", "Unexpected format branch.").ToString(), Actual.Start, Actual.Value.Len()}; }
 				Problem = CompareExpression(Source, *Match, Target, Branch.Value);
 				if (!Problem.Message.IsEmpty()) { return Problem; }
 			}

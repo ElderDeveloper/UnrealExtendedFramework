@@ -141,13 +141,18 @@ namespace EELocPersistence
 		return true;
 	}
 
-	bool Recover(const FString& TargetDirectory, FString& OutError)
+	FString RecoveryDirectory(const FString& TargetDirectory)
+	{
+		return FPaths::ConvertRelativePathToFull(History(TargetDirectory));
+	}
+
+	bool Recover(const FString& TargetDirectory, FString& OutError, bool bAllowRecovery)
 	{
 		const FString Base = History(TargetDirectory);
 		const FString Journal = Base / TEXT("Pending.json");
 		if (!IFileManager::Get().FileExists(*Journal)) return true;
 		OutError = TEXT("Review the interrupted localization save at ") + Journal;
-		if (IsRunningCommandlet()) return false; // CI never writes or repairs localization targets.
+		if (!bAllowRecovery || IsRunningCommandlet()) return false; // CI never writes or repairs localization targets.
 		FString Json, Id;
 		TSharedPtr<FJsonObject> Root;
 		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;

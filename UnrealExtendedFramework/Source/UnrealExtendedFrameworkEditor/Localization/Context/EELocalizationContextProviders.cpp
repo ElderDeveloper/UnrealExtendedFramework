@@ -177,6 +177,28 @@ namespace
 			TextNamespaceUtil::StripPackageNamespace(Namespace.GetValue()).Equals(Entry.Namespace, ESearchCase::CaseSensitive));
 	}
 
+	// Runtime lookup order: region, parent language, default. Never load a voice while inspecting.
+	FSoftObjectPath ResolveVoice(const FEFSubtitleEntry& Subtitle, const FString& SelectedCulture, FString& OutLanguage)
+	{
+		const FCulturePtr Culture = FInternationalization::Get().GetCulture(SelectedCulture);
+		const FString Full = Culture ? Culture->GetName() : SelectedCulture;
+		const FString Language = Culture ? Culture->GetTwoLetterISOLanguageName() : FString();
+		for (const FString& Code : { Full, Language })
+		{
+			if (Code.IsEmpty()) continue;
+			for (const FEFCultureSound& Sound : Subtitle.CultureSounds)
+			{
+				if (Sound.CultureCode == Code && !Sound.Sound.IsNull())
+				{
+					OutLanguage = Code;
+					return Sound.Sound.ToSoftObjectPath();
+				}
+			}
+		}
+		OutLanguage = TEXT("Default");
+		return Subtitle.VoiceSound.ToSoftObjectPath();
+	}
+
 	void AddVoiceContext(const FEFSubtitleEntry& Subtitle, FEELocContext& Out)
 	{
 		TArray<FString> Codes;
@@ -186,25 +208,59 @@ namespace
 		}
 		Out.Add(TEXT("Voice cultures"), FString::Join(Codes, TEXT(", ")));
 		if (Out.Culture.IsEmpty()) return;
+		FString Language;
+		const FSoftObjectPath Path = ResolveVoice(Subtitle, Out.Culture, Language);
+		Out.Add(TEXT("Voice reference"), Path.IsNull() ? FString(TEXT("None")) : Language + TEXT("   /   ") + Path.GetAssetName());
+	}
 
-		// Follow the runtime lookup order, but never load sound assets to render the inspector.
-		const FCulturePtr Culture = FInternationalization::Get().GetCulture(Out.Culture);
-		const FString Full = Culture ? Culture->GetName() : Out.Culture;
-		const FString Language = Culture ? Culture->GetTwoLetterISOLanguageName() : FString();
-		for (const FString& Code : { Full, Language })
+	FString SourceLabel(const FText& Text)
+	{
+		const FString* Original = FTextInspector::GetSourceString(Text);
+		return Original ? *Original : Text.ToString();
+	}
+
+	void BuildCues(const UObject& Owner, const TMap<FName, const FEFSubtitleEntry*>& Rows, FName Current,
+		bool bSpeaker, FEELocContext& Out)
+	{
+		FString Order;
+		TArray<FName> Keys;
+		if (GConfig && GConfig->GetString(TEXT("ExtendedLocalizationWorkbench.SubtitleOrder"), *Owner.GetPathName(), Order, GEditorIni))
 		{
-			if (Code.IsEmpty()) continue;
-			for (const FEFCultureSound& Sound : Subtitle.CultureSounds)
+			TArray<FString> Names;
+			Order.ParseIntoArray(Names, TEXT(","), true);
+			for (const FString& Name : Names)
 			{
-				if (Sound.CultureCode == Code && !Sound.Sound.IsNull())
+				const FName Key(*Name.TrimStartAndEnd(), FNAME_Find);
+				if (!Rows.Contains(Key) || Keys.Contains(Key))
 				{
-					Out.Add(TEXT("Voice reference"), Code + TEXT("   /   ") + Sound.Sound.ToSoftObjectPath().GetAssetName());
-					return;
+					Keys.Reset();
+					break;
 				}
+				Keys.Add(Key);
 			}
 		}
-		Out.Add(TEXT("Voice reference"), Subtitle.VoiceSound.IsNull() ? FString(TEXT("None"))
-			: TEXT("Default   /   ") + Subtitle.VoiceSound.ToSoftObjectPath().GetAssetName());
+		Out.bConfiguredOrder = Keys.Contains(Current);
+		if (!Out.bConfiguredOrder)
+		{
+			Keys.Reset();
+			Rows.GetKeys(Keys);
+			Keys.Sort([](FName A, FName B) { return A.LexicalLess(B); });
+		}
+		const int32 Center = Keys.IndexOfByKey(Current);
+		if (Center == INDEX_NONE) return;
+		for (int32 Offset = -1; Offset <= 1; ++Offset)
+		{
+			if (!Keys.IsValidIndex(Center + Offset)) continue;
+			const FName Key = Keys[Center + Offset];
+			const auto& Row = *Rows.FindChecked(Key);
+			FEELocSubtitleCue& Cue = Out.SubtitleCues.AddDefaulted_GetRef();
+			Cue.Offset = Offset;
+			Cue.Row = Key.ToString();
+			Cue.Speaker = SourceLabel(Row.SpeakerName);
+			Cue.Text = Offset == 0 && !bSpeaker && !Out.TranslationText.IsEmpty() ? Out.TranslationText : SourceLabel(Row.Text);
+			FString Language;
+			Cue.Voice = ResolveVoice(Row, Out.Culture, Language);
+		}
 	}
 
 	void AddTimingContext(const FEFSubtitleEntry& Subtitle, FEELocContext& Out)
@@ -251,9 +307,11 @@ namespace
 		{
 			const FEFSubtitleEntry* Matched = nullptr;
 			TArray<FString> Matches;
+			TMap<FName, const FEFSubtitleEntry*> Rows;
 			bool bSpeaker = false;
 			const auto Visit = [&](FName Row, const FEFSubtitleEntry& Subtitle)
 			{
+				if (!Out.Culture.IsEmpty()) Rows.Add(Row, &Subtitle);
 				const bool bText = MatchesIdentity(Subtitle.Text, Entry);
 				const bool bLabel = MatchesIdentity(Subtitle.SpeakerName, Entry);
 				if (!bText && !bLabel) return;
@@ -288,6 +346,7 @@ namespace
 			Out.Add(TEXT("Priority"), FString::FromInt(Matched->Priority));
 			if (!bSpeaker) AddTimingContext(*Matched, Out);
 			AddVoiceContext(*Matched, Out);
+			if (Owner && !Rows.IsEmpty()) BuildCues(*Owner, Rows, FName(*Matches[0]), bSpeaker, Out);
 		}
 	};
 }
@@ -353,6 +412,26 @@ bool FEELocContextProviderRegistry::OpenUsage(const FEELocEntry& Entry) const
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEELocUsageLocationsTest, "ExtendedFramework.Localization.Context.UsageLocations",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEELocUsageLocationsTest::RunTest(const FString& Parameters)
+{
+	FEELocEntry Entry;
+	Entry.Namespace = TEXT("Quest");
+	Entry.Key = TEXT("Objective");
+	const FString Identity = Entry.GetIdentity();
+	Entry.AddSourceLocation(FString());
+	Entry.AddSourceLocation(TEXT("/Project/Source/UI.cpp - line 11"));
+	Entry.AddSourceLocation(TEXT("/Game/UI/Quest.Quest:Label"));
+	Entry.AddSourceLocation(TEXT("/Game/UI/Quest.Quest:Label"));
+	TestTrue(TEXT("Primary source is the first nonempty location"),
+		Entry.SourceType == TEXT("C++") && Entry.SourceLocation == TEXT("/Project/Source/UI.cpp - line 11"));
+	TestEqual(TEXT("Two distinct locations"), Entry.SourceLocations.Num(), 2);
+	TestEqual(TEXT("Adding usages preserves archive identity"), Entry.GetIdentity(), Identity);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEELocSubtitleIdentityTest, "ExtendedFramework.Localization.SubtitleIdentity",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -376,21 +455,39 @@ bool FEELocSubtitleIdentityTest::RunTest(const FString& Parameters)
 	const FEESubtitleContextProvider Provider;
 	if (!TestTrue(TEXT("Resolve resident subtitle owner"), Provider.CanDescribe(Entry))) return false;
 	FEELocContext Context;
+	Context.Culture = TEXT("tr");
+	Context.TranslationText = TEXT("Bekle!");
 	Provider.BuildContext(Entry, Context);
 	TestTrue(TEXT("Identity selects the right speaker even for identical source text"),
 		Context.Fields.ContainsByPredicate([](const FEELocContextField& Field)
 		{
 			return Field.Label == TEXT("Speaker") && Field.Value == TEXT("Scout");
 		}));
+	TestTrue(TEXT("Neighbor and selected text are distinct without relying on equal source strings"),
+		Context.SubtitleCues.Num() == 2 && Context.SubtitleCues[0].Offset == -1 &&
+		Context.SubtitleCues[0].Speaker == TEXT("Guard") && Context.SubtitleCues[1].Offset == 0 &&
+		Context.SubtitleCues[1].Text == TEXT("Bekle!"));
 	Asset->Entries.Add(TEXT("Scout09"), Second);
+	Context.SubtitleCues.Reset();
 	Context.Fields.Reset();
 	Provider.BuildContext(Entry, Context);
+	TestTrue(TEXT("Ambiguous identity cannot select a voice"), Context.SubtitleCues.IsEmpty());
 	TestFalse(TEXT("A shared key cannot give a unique row"), Context.Fields.ContainsByPredicate(
 		[](const FEELocContextField& Field) { return Field.Label == TEXT("Row"); }));
 	Entry.Key = TEXT("Unknown");
 	Context.Fields.Reset();
 	Provider.BuildContext(Entry, Context);
 	TestTrue(TEXT("No display-string fallback"), Context.Fields.IsEmpty());
+	FEFCultureSound Turkish;
+	Turkish.CultureCode = TEXT("tr");
+	Turkish.Sound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/ExampleTR.ExampleTR")));
+	First.CultureSounds.Add(Turkish);
+	First.VoiceSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/DefaultVoice.DefaultVoice")));
+	FString Language;
+	TestTrue(TEXT("Voice lookup prefers language over default"),
+		ResolveVoice(First, TEXT("tr-TR"), Language) == Turkish.Sound.ToSoftObjectPath());
+	TestTrue(TEXT("Voice lookup falls back to default without loading assets"),
+		ResolveVoice(First, TEXT("de"), Language) == First.VoiceSound.ToSoftObjectPath());
 	return true;
 }
 

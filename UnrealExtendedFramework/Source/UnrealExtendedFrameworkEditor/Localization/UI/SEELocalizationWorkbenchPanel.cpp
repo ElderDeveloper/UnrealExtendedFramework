@@ -3,9 +3,13 @@
 
 #if WITH_EDITOR
 #include "EELocSlate.h"
+#include "Localization/Validation/EELocFormat.h"
+#include "Widgets/SWindow.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "Localization/Pipeline/EELocPipeline.h"
+#include "Localization/Pipeline/EELocOperations.h"
+#include "HAL/FileManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "LocalizationTargetTypes.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -41,15 +45,42 @@ namespace EELocSlate
 		Text.ReplaceInline(TEXT("\n"), TEXT(" ↵ "));
 		return Text;
 	}
+
+	// Tokenize plain text, never feed untrusted translator markup to a rich-text parser.
+	static TSharedRef<SWidget> TokenLine(const FString& Text, bool bSource)
+	{
+		auto Row = SNew(SHorizontalBox).Clipping(EWidgetClipping::ClipToBounds).ToolTipText(FText::FromString(Text));
+		const auto Append = [&](const FString& Segment, bool bToken)
+		{
+			if (!Segment.IsEmpty())
+				Row->AddSlot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(FText::FromString(SingleLine(Segment)))
+					.Font(FAppStyle::GetFontStyle(bSource || bToken ? "NormalFontBold" : "NormalFont"))
+					.ColorAndOpacity(bToken ? Accent : FLinearColor::White)
+				];
+		};
+		int32 Offset = 0;
+		const EELocFormat::FPattern Pattern(Text);
+		for (const auto& Span : Pattern.Spans)
+		{
+			// Bound the number of widgets per virtualized row, including malformed huge inputs.
+			if (Span.Start > 256) break;
+			if (!Span.bExpose || Span.Start < Offset) continue;
+			Append(Text.Mid(Offset, Span.Start - Offset), false);
+			Append(Text.Mid(Span.Start, Span.Length), true);
+			Offset = Span.Start + Span.Length;
+		}
+		Append(Text.IsEmpty() ? FString(TEXT("—")) : Text.Mid(Offset), false);
+		return Row;
+	}
 }
 
 void SEELocalizationWorkbenchPanel::Construct(const FArguments& InArgs)
 {
 	using namespace EELocSlate;
-	Session = MakeShared<FEELocalizationSession>();
-	ReviewStore = MakeShared<FEELocReviewStore>();
 	TArray<FString> Names;
-	FEELocalizationSession::GetAvailableTargets(Names);
+	if (!InArgs._Isolated) FEELocalizationSession::GetAvailableTargets(Names);
 	for (const FString& Name : Names)
 	{
 		TargetOptions.Add(MakeShared<FString>(Name));
@@ -75,6 +106,9 @@ void SEELocalizationWorkbenchPanel::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight()[MakeStatus()]
 	];
 
+	if (InArgs._Isolated) return;
+	InitCommands();
+	StartRecovery();
 	FString LastTarget;
 	GConfig->GetString(TEXT("ExtendedLocalizationWorkbench"), TEXT("LastTarget"), LastTarget, GEditorPerProjectIni);
 	if (Names.IsEmpty())
@@ -94,7 +128,8 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeToolbar()
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3,0,16,0)
 		[
-			SNew(STextBlock).Text(LOCTEXT("Brand","Localization Workbench")).Font(FAppStyle::GetFontStyle("BoldFont"))
+			SNew(STextBlock).Visibility_Lambda([this](){return IsNarrow() ? EVisibility::Collapsed : EVisibility::Visible;})
+			.Text(LOCTEXT("Brand","Localization Workbench")).Font(FAppStyle::GetFontStyle("BoldFont"))
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
@@ -109,29 +144,40 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeToolbar()
 				}
 				return Menu.MakeWidget();
 			})
-			.ButtonContent()[SNew(STextBlock).Text_Lambda([this](){return SelectedTarget.IsEmpty()? LOCTEXT("Target","Target") : FText::FromString(SelectedTarget);})]
+			.ButtonContent()[SNew(SBox).MaxDesiredWidth_Lambda([this](){return FOptionalSize(IsSinglePane()?85.f:215.f);})
+				[SNew(STextBlock).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				.Text_Lambda([this](){return SelectedTarget.IsEmpty()? LOCTEXT("Target","Target") : FText::FromString(SelectedTarget);})]]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(12,0,4,0).VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).ColorAndOpacity(Muted).Text_Lambda([this](){return FText::FromString(Session->IsOpen()? Session->GetNativeCulture()+TEXT("  →") : FString());})
+			SNew(STextBlock).Visibility_Lambda([this](){return IsSinglePane()?EVisibility::Collapsed:EVisibility::Visible;})
+			.ColorAndOpacity(Muted).Text_Lambda([this](){return FText::FromString(Session->IsOpen()? Session->GetNativeCulture()+TEXT("  →") : FString());})
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
 			SNew(SComboButton).IsEnabled_Lambda([this](){return Session->IsOpen();})
 			.OnGetMenuContent_Lambda([this](){return MakeCultureMenu(false);})
-			.ButtonContent()[SNew(STextBlock).Text_Lambda([this](){return FText::FromString(SelectedCulture);})]
+			.ButtonContent()[SNew(STextBlock).Text_Lambda([this](){return IsNarrow()?FText::FromString(SelectedCulture):CultureLabel(SelectedCulture);})]
 		]
 		+ SHorizontalBox::Slot().FillWidth(1)[SNullWidget::NullWidget]
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			SNew(SButton).ButtonStyle(FAppStyle::Get(),"SimpleButton").Text(LOCTEXT("Shortcuts","?"))
+			.ToolTipText(LOCTEXT("Help","Keyboard shortcuts  ·  F1"))
+			.OnClicked_Lambda([this](){ShowShortcuts();return FReply::Handled();})
+		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(4,0)
 		[
 			SNew(SButton).ButtonStyle(FAppStyle::Get(),"SimpleButton")
-			.Text(LOCTEXT("Check","Validate  ·  F7")).IsEnabled_Lambda([this](){return Session->IsOpen();})
+			.Text_Lambda([this](){return IsSinglePane()?FText::AsCultureInvariant(TEXT("F7")):LOCTEXT("Check","Validate  ·  F7");})
+			.ToolTipText(LOCTEXT("Check","Validate  ·  F7")).IsEnabled_Lambda([this](){return Session->IsOpen();})
 			.OnClicked_Lambda([this](){RunValidation();return FReply::Handled();})
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(4,0)
 		[
 			SNew(SComboButton).OnGetMenuContent(this,&SEELocalizationWorkbenchPanel::MakePipelineMenu)
-			.ButtonContent()[SNew(STextBlock).Text(LOCTEXT("Actions","Actions"))]
+			.ToolTipText(LOCTEXT("Actions","Actions"))
+			.ButtonContent()[SNew(STextBlock).Text_Lambda([this](){return IsSinglePane()?FText::AsCultureInvariant(TEXT("⋯")):LOCTEXT("Actions","Actions");})]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(5,0)
 		[
@@ -143,17 +189,60 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeToolbar()
 		]);
 }
 
+void SEELocalizationWorkbenchPanel::ShowShortcuts()
+{
+	auto Window = SNew(SWindow).Title(LOCTEXT("ShortcutTitle", "Keyboard shortcuts"))
+		.ClientSize(FVector2D(490, 335)).SupportsMaximize(false).SupportsMinimize(false);
+	Window->SetContent(EELocSlate::Surface(EELocSlate::PanelColor, FMargin(22),
+		SNew(STextBlock).AutoWrapText(true).LineHeightPercentage(1.45f)
+		.Text(LOCTEXT("ShortcutText", "Ctrl+K     Search entries\nEnter       Focus translation from list\nAlt+↑ / ↓   Previous / next entry\nCtrl+Enter     Approve and advance, or add a note\nF7              Validate all languages\nAlt+←         Return to the previous search\nCtrl+S       Review pending changes\nCtrl+click     Toggle row selection\nShift+click    Select a range\nF1              Show shortcuts"))));
+	FSlateApplication::Get().AddModalWindow(Window, AsShared());
+}
+
+bool SEELocalizationWorkbenchPanel::IsNarrow() const
+{
+	return GetCachedGeometry().GetLocalSize().X < 1010.f;
+}
+
+bool SEELocalizationWorkbenchPanel::IsSinglePane() const
+{
+	return GetCachedGeometry().GetLocalSize().X < 740.f;
+}
+
+void SEELocalizationWorkbenchPanel::ShowGrid() { Pane = EPane::Grid; }
+void SEELocalizationWorkbenchPanel::ShowInspector() { Pane = EPane::Editor; }
+
 TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeWorkspace()
 {
 	using namespace EELocSlate;
-	return SNew(SSplitter).PhysicalSplitterHandleSize(2).HitDetectionSplitterHandleSize(7)
-		+ SSplitter::Slot().Value(0.15f).MinSize(135)
+	// Each pane stays mounted, retaining the current caret, draft, list and scroll position.
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
 		[
-			Surface(PanelColor, FMargin(8,10), SNew(SScrollBox)
-				+ SScrollBox::Slot()[SAssignNew(NavBox,SVerticalBox)])
+			SNew(SHorizontalBox).Visibility_Lambda([this](){return IsNarrow() ? EVisibility::Visible : EVisibility::Collapsed;})
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("Views","☰  Views"),[this](){Pane = Pane==EPane::Filters ? EPane::Grid : EPane::Filters;})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("BackList","←  List"),[this](){ShowGrid();})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("EditPane","Editor  →"),[this](){if(SelectedEntry)ShowInspector();})]
 		]
-		+ SSplitter::Slot().Value(0.54f).MinSize(290)[Surface(CanvasColor,FMargin(0),MakeGrid())]
-		+ SSplitter::Slot().Value(0.31f).MinSize(300)[Surface(PanelColor,FMargin(0),MakeInspector())];
+		+ SVerticalBox::Slot().FillHeight(1)
+		[
+			SNew(SSplitter).PhysicalSplitterHandleSize(2).HitDetectionSplitterHandleSize(7)
+			+ SSplitter::Slot().Value_Lambda([this](){return Widths[0];}).OnSlotResized_Lambda([this](float Value){Widths[0]=Value;}).MinSize(135)
+			[
+				SNew(SBox).Visibility_Lambda([this](){return !IsNarrow() || Pane == EPane::Filters ? EVisibility::Visible : EVisibility::Collapsed;})
+				[Surface(PanelColor, FMargin(8,10), SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(NavBox,SVerticalBox)])]
+			]
+			+ SSplitter::Slot().Value_Lambda([this](){return Widths[1];}).OnSlotResized_Lambda([this](float Value){Widths[1]=Value;}).MinSize(290)
+			[
+				SNew(SBox).Visibility_Lambda([this](){return (!IsSinglePane() || Pane == EPane::Grid) ? EVisibility::Visible : EVisibility::Collapsed;})
+				[Surface(CanvasColor,FMargin(0),MakeGrid())]
+			]
+			+ SSplitter::Slot().Value_Lambda([this](){return Widths[2];}).OnSlotResized_Lambda([this](float Value){Widths[2]=Value;}).MinSize(300)
+			[
+				SNew(SBox).Visibility_Lambda([this](){return !IsNarrow() || Pane == EPane::Editor || (!IsSinglePane() && Pane != EPane::Filters) ? EVisibility::Visible : EVisibility::Collapsed;})
+				[Surface(PanelColor,FMargin(0),MakeInspector())]
+			]
+		];
 }
 
 TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeGrid()
@@ -191,7 +280,7 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeGrid()
 				.DelayChangeNotificationsWhileTyping(true)
 				.OnTextChanged_Lambda([this](const FText& Value)
 				{
-					if (!bLoading && FlushEditor()) {FilterText = Value.ToString(); RefreshFilteredEntries();}
+					if (!bLoading && !FilterText.Equals(Value.ToString(),ESearchCase::CaseSensitive) && FlushEditor()) {FilterText = Value.ToString(); RefreshFilteredEntries();}
 				})
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(6,0,0,0)
@@ -199,8 +288,10 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeGrid()
 				SNew(SComboButton).OnGetMenuContent(this,&SEELocalizationWorkbenchPanel::MakeFilters)
 				.ButtonContent()[SNew(STextBlock).Text_Lambda([this]()
 				{
+					const int32 Active = int32(StateFilter.IsSet()) + int32(ReviewFilter.IsSet()) + int32(!SourceFilter.IsEmpty());
+					if(Active>1)return FText::Format(LOCTEXT("ActiveFilters","Filters  ·  {0}"),Active);
 					if(StateFilter.IsSet())return StateName(StateFilter.GetValue());
-					if(ReviewFilter.IsSet())return FText::FromString(FEELocReviewStore::ReviewStateToString(ReviewFilter.GetValue()));
+					if(ReviewFilter.IsSet())return ReviewName(ReviewFilter.GetValue());
 					return SourceFilter.IsEmpty()? LOCTEXT("Filters","Filters") : FText::FromString(SourceFilter);
 				})]
 			]
@@ -209,7 +300,44 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeGrid()
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
+			SNew(SHorizontalBox)
+			.Visibility_Lambda([this](){return EntryList && EntryList->GetNumItemsSelected()>1?EVisibility::Visible:EVisibility::Collapsed;})
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			[SNew(STextBlock).ColorAndOpacity(Accent).Text_Lambda([this](){return FText::Format(LOCTEXT("BatchCount","  {0} selected"),EntryList ? EntryList->GetNumItemsSelected() : 0);})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("BatchMark","★"),[this](){BookmarkSelection();})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("BatchSrc","Copy source"),[this](){Batch(false);})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("BatchRestore","Restore"),[this](){RevertSelection();})]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("BatchClear","Clear"),[this](){Batch(true);})]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
 			Surface(BarColor,FMargin(12,7), SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)
+				[
+					SNew(SCheckBox).ToolTipText(LOCTEXT("SelectVisible","Select all visible entries"))
+					.IsChecked_Lambda([this]()
+					{
+						const int32 Count = EntryList ? EntryList->GetNumItemsSelected() : 0;
+						return Count == 0 ? ECheckBoxState::Unchecked :
+							Count == FilteredEntries.Num() ? ECheckBoxState::Checked : ECheckBoxState::Undetermined;
+					})
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+					{
+						if (!FlushEditor()) return;
+						TGuardValue<bool> Guard(bLoading, true);
+						EntryList->ClearSelection();
+						if (State == ECheckBoxState::Checked && !FilteredEntries.IsEmpty())
+						{
+							EntryList->SetItemSelection(FilteredEntries, true, ESelectInfo::Direct);
+							if (!SelectedEntry) SelectedEntry = FilteredEntries[0];
+						}
+						else SelectedEntry.Reset();
+						ApplyPendingIssues();
+						LoadEditor();
+						EntryList->RebuildList();
+						RebuildNavigation();
+					})
+				]
 				+ SHorizontalBox::Slot().FillWidth(1)[Heading(0,LOCTEXT("Source","SOURCE   /   KEY"))]
 				+ SHorizontalBox::Slot().FillWidth(1)[Heading(1,LOCTEXT("Translation","TRANSLATION"))]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(110)[Heading(2,LOCTEXT("Status","STATUS"))]])
@@ -223,7 +351,7 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeGrid()
 			.OnContextMenuOpening(this,&SEELocalizationWorkbenchPanel::MakeGridContextMenu)
 			.OnMouseButtonDoubleClick_Lambda([this](FEntry Entry)
 			{
-				if (SelectedEntry == Entry) { FSlateApplication::Get().SetKeyboardFocus(Editor,EFocusCause::SetDirectly); }
+				if (SelectedEntry == Entry) { ShowInspector(); FSlateApplication::Get().SetKeyboardFocus(Editor,EFocusCause::SetDirectly); }
 			})
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(12,7)
@@ -241,49 +369,84 @@ TSharedRef<ITableRow> SEELocalizationWorkbenchPanel::MakeEntryRow(FEntry Entry,c
 {
 	using namespace EELocSlate;
 	const FEELocTranslation Value = Entry->Translations.FindRef(SelectedCulture);
-	const FEELocReviewRecord ReviewRecord = ReviewStore->GetRecord(*Entry,SelectedCulture);
+	const FEELocReviewRecord ReviewRecord = ReviewStore->Peek(*Entry,SelectedCulture);
 	const bool bReviewed = ReviewRecord.IsApproved(*Entry,SelectedCulture);
 	const bool bPending = Changed(Entry,SelectedCulture);
+	const bool bError = ErrorEntries.Contains(Entry.Get());
 	const bool bFlag = Bookmarks.Contains(Entry->GetIdentity());
 	const bool bAttention = Value.State == EEELocEntryState::Missing || Value.State == EEELocEntryState::Stale;
-	const FLinearColor Tint = bAttention ? (Value.State==EEELocEntryState::Missing?Negative:Warning) :
+	const FLinearColor Tint = bError ? Negative : bAttention ? (Value.State==EEELocEntryState::Missing?Negative:Warning) :
 		(bReviewed ? Positive : (ReviewRecord.State==EEELocReviewState::MachineDraft ? FLinearColor(0.68f,0.5f,1.f) : Accent));
-	const FString Label = ReviewRecord.State==EEELocReviewState::HumanReviewed && !bReviewed ? FString(TEXT("Recheck")) : bAttention || ReviewRecord.State == EEELocReviewState::None ? StateName(Value.State).ToString() :
-		FEELocReviewStore::ReviewStateToString(ReviewRecord.State);
+	const FString Label = bError ? LOCTEXT("Invalid","Error").ToString() :
+		ReviewRecord.State == EEELocReviewState::HumanReviewed && !bReviewed ? LOCTEXT("Recheck","Recheck").ToString() :
+		bAttention || ReviewRecord.State == EEELocReviewState::None ? StateName(Value.State).ToString() : ReviewName(ReviewRecord.State).ToString();
+	const FString Symbol = bError || bAttention ? TEXT("!  ") : bReviewed ? TEXT("✓  ") :
+		ReviewRecord.State == EEELocReviewState::MachineDraft ? TEXT("✦  ") : TEXT("○  ");
 	const FString Identity = FString(bFlag ? TEXT("★  ") : TEXT("")) + (bPending ? TEXT("•  ") : TEXT("")) + Entry->Namespace + TEXT(".") + Entry->Key;
 	return SNew(STableRow<FEntry>,Owner).Padding(FMargin(12,bCompact ? 4.f : 10.f))
 	[
 		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,8,0)
+		[
+			SNew(SCheckBox).ToolTipText(FText::FromString(Entry->Namespace + TEXT(".") + Entry->Key))
+			.IsChecked_Lambda([this,Entry](){return EntryList->IsItemSelected(Entry)?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
+			.OnCheckStateChanged_Lambda([this,Entry](ECheckBoxState State)
+			{
+				EntryList->SetItemSelection(Entry, State==ECheckBoxState::Checked, ESelectInfo::Direct);
+			})
+		]
 		+ SHorizontalBox::Slot().FillWidth(1).Padding(0,0,6,0)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(FText::FromString(SingleLine(Entry->SourceText))).Font(FAppStyle::GetFontStyle("NormalFontBold"))
-				.ToolTipText(FText::FromString(Entry->SourceText)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				TokenLine(Entry->SourceText, true)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0,3,0,0)
 			[
-				SNew(STextBlock).Text(FText::FromString(Identity)).Font(FAppStyle::GetFontStyle("SmallFont"))
+				SNew(STextBlock).Visibility(bShowKeys ? EVisibility::Visible : EVisibility::Collapsed)
+				.Text_Lambda([this,Entry,Identity,bPending](){return FText::FromString(!bPending && HasBufferedChange(Entry) ? TEXT("•  ") + Identity : Identity);}).Font(FAppStyle::GetFontStyle("SmallFont"))
 				.ColorAndOpacity(bFlag ? Warning : Muted).ToolTipText(FText::FromString(Entry->SourceLocation)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 			]
 		]
 		+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,6,0)
 		[
-			SNew(STextBlock).Text(FText::FromString(Value.Text.IsEmpty()? FString(TEXT("—")) : SingleLine(Value.Text)))
-			.OverflowPolicy(ETextOverflowPolicy::Ellipsis).ToolTipText(FText::FromString(Value.Text))
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).Visibility_Lambda([this,Entry](){return HasBufferedChange(Entry)?EVisibility::Collapsed:EVisibility::Visible;})
+				[TokenLine(Value.Text, false)]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Visibility_Lambda([this,Entry](){return HasBufferedChange(Entry)?EVisibility::Visible:EVisibility::Collapsed;})
+				.Text_Lambda([this](){return FText::FromString(SingleLine(EditorText));})
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis).ColorAndOpacity(Accent)
+			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
 			SNew(SBox).WidthOverride(110)
 			[
 				Surface(Tint*0.12f + FLinearColor(0,0,0,0.88f),FMargin(6,3),
-				SNew(STextBlock).Text(FText::FromString(Label)).ColorAndOpacity(Tint).Font(FAppStyle::GetFontStyle("SmallFontBold"))
+				SNew(STextBlock).Text_Lambda([this,Entry,Label,Symbol]()
+				{
+					if (Entry == SelectedEntry && Entry->Translations.Contains(SelectedCulture) && !EditorText.Equals(Entry->Translations.FindChecked(SelectedCulture).Text, ESearchCase::CaseSensitive))
+						return !bEditorValid ? LOCTEXT("LiveInvalid","!  Error") : LOCTEXT("LiveDraft","○  Draft");
+					return FText::FromString(Symbol + Label);
+				}).ColorAndOpacity(Tint).Font(FAppStyle::GetFontStyle("SmallFontBold"))
 				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				.ToolTipText(FText::FromString(StateName(Value.State).ToString()+TEXT(" · ")+FEELocReviewStore::ReviewStateToString(ReviewRecord.State))))
+				.ToolTipText(FText::FromString(StateName(Value.State).ToString()+TEXT(" · ")+ReviewName(ReviewRecord.State).ToString())))
 			]
 		]
 	];
+}
+
+bool SEELocalizationWorkbenchPanel::HasBufferedChange(const FEntry& Entry) const
+{
+	if (!Entry || Entry != SelectedEntry) return false;
+	const auto* Cell = Entry->Translations.Find(SelectedCulture);
+	return Cell && (!EditorText.Equals(Cell->Text, ESearchCase::CaseSensitive) || !NoteDraft.TrimStartAndEnd().IsEmpty());
 }
 
 TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeStatus()
@@ -293,8 +456,25 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeStatus()
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
 			SNew(SButton).ButtonStyle(FAppStyle::Get(),"SimpleButton")
-			.Text_Lambda([this](){return bValidated?FText::Format(LOCTEXT("Counts","{0} errors    {1} warnings"),ErrorCount,Issues.Num()-ErrorCount) : LOCTEXT("CheckNeeded","Validate all cultures");})
-			.OnClicked_Lambda([this](){if(!bValidated)RunValidation();else bShowIssues=!bShowIssues;return FReply::Handled();})
+			.Text_Lambda([this]()
+			{
+				if (bValidated)
+					return FText::Format(LOCTEXT("Counts","{0} errors    {1} warnings"),VisibleErrorCount,VisibleIssues.Num()-VisibleErrorCount);
+				if (LiveErrors || LiveWarnings)
+					return FText::Format(LOCTEXT("ActiveCounts","Row   ·   {0} errors   {1} warnings   ·   F7"), LiveErrors, LiveWarnings);
+				return LOCTEXT("CheckNeeded","Validate all cultures");
+			})
+			.OnClicked_Lambda([this]()
+			{
+				if(!bValidated) RunValidation();
+				else {ApplyPendingIssues(); bShowIssues=!bShowIssues;}
+				return FReply::Handled();
+			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			SNew(SBox).Visibility_Lambda([this](){return PreviousView.IsSet()?EVisibility::Visible:EVisibility::Collapsed;})
+			[Action(LOCTEXT("Return","←  Back to results"),[this](){RestoreView();})]
 		]
 		+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(10,0)
 		[
@@ -319,14 +499,24 @@ void SEELocalizationWorkbenchPanel::RebuildNavigation()
 {
 	using namespace EELocSlate;
 	NavBox->ClearChildren();
-	TMap<FString,int32> Counts;
-	int32 Marked = 0;
-	ChangedCount = 0;
-	for (const auto& Entry: Session->GetEntries())
+	if (NavigationRevision != EditRevision || NavigationCulture != SelectedCulture)
 	{
-		++Counts.FindOrAdd(Entry->Namespace);
-		Marked += Bookmarks.Contains(Entry->GetIdentity());
-		ChangedCount += Changed(Entry,SelectedCulture);
+		NavigationRevision = EditRevision;
+		NavigationCulture = SelectedCulture;
+		NamespaceTotals.Reset();
+		CurrentTotals.Reset();
+		ChangedCount = MarkedTotal = PendingTotal = 0;
+		for (const auto& Entry : Session->GetEntries())
+		{
+			++NamespaceTotals.FindOrAdd(Entry->Namespace);
+			MarkedTotal += !Bookmarks.IsEmpty() && Bookmarks.Contains(Entry->GetIdentity());
+			ChangedCount += Changed(Entry, SelectedCulture);
+			PendingTotal += EELocView::NeedsReview(*Entry, SelectedCulture, ReviewStore->Peek(*Entry, SelectedCulture));
+			for (const auto& Pair : Entry->Translations)
+				if (Pair.Value.State != EEELocEntryState::Missing && Pair.Value.State != EEELocEntryState::Stale)
+					++CurrentTotals.FindOrAdd(Pair.Key);
+		}
+		NamespaceTotals.KeySort([](const FString& A, const FString& B){ return A < B; });
 	}
 	auto Group = [this](const FText& Name)
 	{
@@ -343,39 +533,53 @@ void SEELocalizationWorkbenchPanel::RebuildNavigation()
 			{
 				if (FlushEditor())
 				{
-					ResetFilters(); View=Mode; NamespaceFilter=Space;
-					if (Mode==EView::Issues && !bValidated) RunValidation();
-					else RefreshFilteredEntries();
+					ShowGrid(); ResetFilters(); View=Mode; NamespaceFilter=Space;
+					if (Mode==EView::Issues)
+					{
+						bCurrentCultureOnly = true;
+						RebuildIssueList();
+						if (!bValidated) { RunValidation(); return FReply::Handled(); }
+						bShowIssues = true;
+					}
+					RefreshFilteredEntries();
 				}
 				return FReply::Handled();
 			})
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).Text(Name).ToolTipText(Name).ColorAndOpacity(bActive?Accent:FLinearColor::White).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
-				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(Count<0?FText::GetEmpty():FText::AsNumber(Count)).ColorAndOpacity(Muted)]
+				+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text_Lambda([this,Mode,Count]()
+				{
+					if (Mode==EView::Changed)
+						return FText::AsNumber(ChangedCount + int32(HasBufferedChange(SelectedEntry) && !Changed(SelectedEntry,SelectedCulture)));
+					if (Mode==EView::Issues && bValidated)
+						return FText::AsNumber(ProblemEntries.Num());
+					return Count<0?FText::GetEmpty():FText::AsNumber(Count);
+				}).ColorAndOpacity(Muted)]
 			])
 		];
 	};
 	Group(LOCTEXT("Workspace","WORKSPACE"));
 	Item(EView::All,LOCTEXT("Everything","All strings"),Session->GetEntries().Num());
-	Item(EView::Bookmarks,LOCTEXT("Marked","Bookmarks"),Marked);
+	Item(EView::Bookmarks,LOCTEXT("Marked","Bookmarks"),MarkedTotal);
 	Item(EView::Issues,LOCTEXT("Problems","Issues"),bValidated ? ProblemEntries.Num() : -1);
 	Item(EView::Changed,LOCTEXT("Changed","Changes"),ChangedCount);
+	Item(EView::InReview,LOCTEXT("InReview","In review"),PendingTotal);
 	Group(LOCTEXT("Coverage","LANGUAGE COVERAGE"));
 	for (const FString& Culture : Session->GetForeignCultures())
 	{
 		const int32 Total=Session->GetEntries().Num();
-		const int32 Current=Total-Session->CountState(Culture,EEELocEntryState::Missing)-Session->CountState(Culture,EEELocEntryState::Stale);
+		const int32 Current=CurrentTotals.FindRef(Culture);
 		const float Ratio=Total>0?float(Current)/Total:0.f;
 		NavBox->AddSlot().AutoHeight()
 		[
 			SNew(SButton).ButtonStyle(FAppStyle::Get(),"SimpleButton").ContentPadding(FMargin(8,5))
-			.OnClicked_Lambda([this,Culture](){SelectCulture(Culture);return FReply::Handled();})
+			.OnClicked_Lambda([this,Culture](){ShowGrid();SelectCulture(Culture);return FReply::Handled();})
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s   ·   %.0f%%"),*Culture,Ratio*100)))
+					SNew(STextBlock).ToolTipText(CultureLabel(Culture)).Text(FText::FromString(FString::Printf(TEXT("%s   ·   %.0f%%"),*Culture,Ratio*100)))
 					.ColorAndOpacity(Culture==SelectedCulture ? Accent : Muted)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)
@@ -384,8 +588,7 @@ void SEELocalizationWorkbenchPanel::RebuildNavigation()
 		];
 	}
 	Group(LOCTEXT("Groups","NAMESPACES"));
-	Counts.KeySort([](const FString& A,const FString& B){return A<B;});
-	for(const auto& Pair:Counts)
+	for(const auto& Pair:NamespaceTotals)
 	{
 		Item(EView::Namespace,Pair.Key.IsEmpty()?LOCTEXT("Default","(default)"):FText::FromString(Pair.Key),Pair.Value,Pair.Key);
 	}
@@ -394,66 +597,55 @@ void SEELocalizationWorkbenchPanel::RebuildNavigation()
 TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeFilters()
 {
 	FMenuBuilder Menu(true, nullptr);
-	Menu.BeginSection("Content", LOCTEXT("ByStatus", "Translation status"));
-	for (EEELocEntryState State :
-	     {EEELocEntryState::Missing, EEELocEntryState::Stale, EEELocEntryState::Identical, EEELocEntryState::Translated})
+	TMap<EEELocEntryState,int32> StateTotals;
+	TMap<EEELocReviewState,int32> ReviewTotals;
+	TMap<FString,int32> OriginTotals;
+	for (const auto& Entry : Session->GetEntries())
 	{
-		Menu.AddMenuEntry(EELocSlate::StateName(State), FText::GetEmpty(), FSlateIcon(),
-		                  FUIAction(FExecuteAction::CreateSPLambda(this,
-		                                                           [this, State]()
-		                                                           {
-			                                                           if (FlushEditor())
-			                                                           {
-				                                                           StateFilter = State;
-				                                                           ReviewFilter.Reset();
-				                                                           SourceFilter.Reset();
-				                                                           RefreshFilteredEntries();
-			                                                           }
-		                                                           })));
+		if (const auto* Cell=Entry->Translations.Find(SelectedCulture))
+			++StateTotals.FindOrAdd(Cell->State);
+		++ReviewTotals.FindOrAdd(ReviewStore->Peek(*Entry,SelectedCulture).State);
+		++OriginTotals.FindOrAdd(Entry->SourceType);
+	}
+	auto Add = [this,&Menu](const FText& Label, int32 Count, bool bEnabled, TFunction<void()> Toggle)
+	{
+		Menu.AddMenuEntry(FText::Format(LOCTEXT("FilterTotals","{0}   ·   {1}"),Label,Count), FText::GetEmpty(), FSlateIcon(),
+			FUIAction(FExecuteAction::CreateSPLambda(this,[this,Toggle]()
+			{
+				if (FlushEditor()) { Toggle(); RefreshFilteredEntries(); }
+			}), FCanExecuteAction(), FIsActionChecked::CreateLambda([bEnabled](){return bEnabled;})),
+			NAME_None, EUserInterfaceActionType::ToggleButton);
+	};
+	Menu.BeginSection("Content", LOCTEXT("ByStatus", "Translation status"));
+	for (auto State : {EEELocEntryState::Missing, EEELocEntryState::Stale, EEELocEntryState::Identical, EEELocEntryState::Translated})
+	{
+		const bool bActive = StateFilter.IsSet() && StateFilter.GetValue()==State;
+		Add(EELocSlate::StateName(State), StateTotals.FindRef(State), bActive,
+			[this,bActive,State](){if (bActive) StateFilter.Reset(); else StateFilter = State;});
 	}
 	Menu.EndSection();
 	Menu.BeginSection("Reviews", LOCTEXT("ByReview", "Review status"));
 	for (auto State : {EEELocReviewState::None, EEELocReviewState::Draft, EEELocReviewState::MachineDraft, EEELocReviewState::HumanReviewed,
 	                   EEELocReviewState::Locked, EEELocReviewState::NeedsContext, EEELocReviewState::NeedsNativeRewrite})
 	{
-		Menu.AddMenuEntry(FText::FromString(FEELocReviewStore::ReviewStateToString(State)), FText::GetEmpty(), FSlateIcon(),
-		                  FUIAction(FExecuteAction::CreateSPLambda(this,
-		                                                           [this, State]()
-		                                                           {
-			                                                           if (FlushEditor())
-			                                                           {
-				                                                           ReviewFilter = State;
-				                                                           StateFilter.Reset();
-				                                                           SourceFilter.Reset();
-				                                                           RefreshFilteredEntries();
-			                                                           }
-		                                                           })));
+		const bool bActive = ReviewFilter.IsSet() && ReviewFilter.GetValue()==State;
+		Add(EELocSlate::ReviewName(State), ReviewTotals.FindRef(State), bActive,
+			[this,bActive,State](){if (bActive) ReviewFilter.Reset(); else ReviewFilter = State;});
 	}
 	Menu.EndSection();
 	Menu.BeginSection("Origin", LOCTEXT("ByOrigin", "Origin"));
 	for (const FString& Type : {FString(TEXT("C++")), FString(TEXT("Asset")), FString(TEXT("Other"))})
 	{
-		Menu.AddMenuEntry(FText::FromString(Type), FText::GetEmpty(), FSlateIcon(),
-		                  FUIAction(FExecuteAction::CreateSPLambda(this,
-		                                                           [this, Type]()
-		                                                           {
-			                                                           if (FlushEditor())
-			                                                           {
-				                                                           SourceFilter = Type;
-				                                                           StateFilter.Reset();
-				                                                           ReviewFilter.Reset();
-				                                                           RefreshFilteredEntries();
-			                                                           }
-		                                                           })));
+		Add(FText::FromString(Type), OriginTotals.FindRef(Type), SourceFilter==Type,
+			[this,Type](){if (SourceFilter==Type) SourceFilter.Reset(); else SourceFilter = Type;});
 	}
 	Menu.EndSection();
 	Menu.AddMenuEntry(LOCTEXT("Density", "Toggle compact rows"), FText::GetEmpty(), FSlateIcon(),
-	                  FUIAction(FExecuteAction::CreateSPLambda(this,
-	                                                           [this]()
-	                                                           {
-		                                                           bCompact = !bCompact;
-		                                                           EntryList->RebuildList();
-	                                                           })));
+		FUIAction(FExecuteAction::CreateSPLambda(this,[this](){bCompact = !bCompact; EntryList->RebuildList();})));
+	Menu.AddMenuEntry(LOCTEXT("Keys", "Show or hide keys"), FText::GetEmpty(), FSlateIcon(),
+		FUIAction(FExecuteAction::CreateSPLambda(this,[this](){bShowKeys = !bShowKeys; EntryList->RebuildList();})));
+	Menu.AddMenuEntry(LOCTEXT("Widths", "Reset pane widths"), FText::GetEmpty(), FSlateIcon(),
+		FUIAction(FExecuteAction::CreateSPLambda(this,[this](){Widths[0]=0.15f; Widths[1]=0.54f; Widths[2]=0.31f;})));
 	return Menu.MakeWidget();
 }
 
@@ -479,16 +671,22 @@ bool SEELocalizationWorkbenchPanel::Matches(const FEntry& Entry) const
 	const FEELocTranslation* Value = Entry->Translations.Find(SelectedCulture);
 	if (StateFilter.IsSet() && (!Value || Value->State != StateFilter.GetValue()))
 		return false;
-	if (ReviewFilter.IsSet() && ReviewStore->GetRecord(*Entry, SelectedCulture).State != ReviewFilter.GetValue())
+	if (View == EView::InReview && !EELocView::NeedsReview(*Entry,SelectedCulture,ReviewStore->Peek(*Entry,SelectedCulture)))
+		return false;
+	if (ReviewFilter.IsSet() && ReviewStore->Peek(*Entry, SelectedCulture).State != ReviewFilter.GetValue())
 		return false;
 	return FilterText.IsEmpty() || Entry->Namespace.Contains(FilterText) || Entry->Key.Contains(FilterText) ||
 	       Entry->SourceText.Contains(FilterText) || Entry->SourceLocation.Contains(FilterText) || (Value && Value->Text.Contains(FilterText)) ||
-	       (Entry->Namespace + TEXT(".") + Entry->Key).Contains(FilterText);
+	       (FilterText.Contains(TEXT(".")) && (Entry->Namespace + TEXT(".") + Entry->Key).Contains(FilterText)) ||
+	       Entry->SourceLocations.ContainsByPredicate([this](const FString& Path){ return Path.Contains(FilterText); }) ||
+	       ReviewStore->Peek(*Entry,SelectedCulture).Comments.ContainsByPredicate(
+			[this](const FString& Note){return Note.Contains(FilterText);});
 }
 
 void SEELocalizationWorkbenchPanel::RefreshFilteredEntries(bool bPreserve)
 {
 	TGuardValue<bool> Guard(bLoading, true);
+	ApplyPendingIssues();
 	FilteredEntries.Reset();
 	for (const FEntry& Entry : Session->GetEntries())
 	{
@@ -527,6 +725,7 @@ void SEELocalizationWorkbenchPanel::SelectCulture(const FString& Culture)
 		return;
 	CancelDrafts();
 	SelectedCulture = Culture;
+	RebuildIssueList();
 	if (CompareCulture == Culture)
 		CompareCulture.Reset();
 	ResetFilters();
@@ -549,6 +748,8 @@ void SEELocalizationWorkbenchPanel::OpenTarget(const FString& Target)
 	}
 	TGuardValue<bool> Guard(bLoading, true);
 	CancelDrafts();
+	ClearAutosave();
+	PreviousView.Reset();
 	SetupState = NextState;
 	if (NextState == EELocSetup::EEESetupState::NoCultures)
 	{
@@ -559,26 +760,21 @@ void SEELocalizationWorkbenchPanel::OpenTarget(const FString& Target)
 				SetupNativeCulture = Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName;
 		}
 	}
-	SelectedTarget = SetupTargetName = Target;
-	Session = Candidate;
-	ReviewStore = Reviews;
-	History.Reset();
-	SelectedEntry.Reset();
+	SetupTargetName = Target;
+	FString LastCulture;
+	GConfig->GetString(TEXT("ExtendedLocalizationWorkbench"), TEXT("LastCulture"), LastCulture, GEditorPerProjectIni);
+	InstallSession(Candidate, Reviews, Target, LastCulture);
 	ContextAsset.Reset();
-	CompareCulture.Reset();
 	PseudoType = EEELocPseudoType::None;
 	InvalidateIssues();
 	ResetFilters();
-	GConfig->GetString(TEXT("ExtendedLocalizationWorkbench"), TEXT("LastCulture"), SelectedCulture, GEditorPerProjectIni);
-	const auto& Cultures = Session->GetForeignCultures();
-	if (!Cultures.Contains(SelectedCulture))
-		SelectedCulture = Cultures.IsEmpty() ? FString() : Cultures[0];
 	TArray<FString> Saved;
 	GConfig->GetArray(TEXT("ExtendedLocalizationWorkbench"), *(TEXT("Bookmarks.") + Target), Saved, GEditorPerProjectIni);
 	Bookmarks.Reset();
 	for (const FString& Id : Saved)
 		Bookmarks.Add(Id);
 	SaveUIState();
+	bOfferRecovery = Session->IsOpen();
 	Report(Reviews->GetMigrationNotice());
 	RefreshFilteredEntries(false);
 }
@@ -595,6 +791,7 @@ void SEELocalizationWorkbenchPanel::BookmarkSelection()
 		else
 			Bookmarks.Add(Id);
 	}
+	NavigationRevision = MAX_uint64;
 	GConfig->SetArray(TEXT("ExtendedLocalizationWorkbench"), *(TEXT("Bookmarks.") + SelectedTarget), Bookmarks.Array(), GEditorPerProjectIni);
 	RefreshFilteredEntries();
 }
@@ -814,19 +1011,35 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeSetupPanel()
 							return FReply::Handled();
 						}
 
-						if (EELocPipeline::Gather(SetupTargetName, Window.ToSharedRef()))
+						EELocPipeline::FOperationScope Scope(SetupTargetName);
+						if (!Scope) return FReply::Handled();
+						const bool bGathered = EELocPipeline::Gather(SetupTargetName, Window.ToSharedRef());
+						const bool bCompiled = bGathered && EELocPipeline::Compile(SetupTargetName, Window.ToSharedRef());
+						TArray<FString> Cultures, Outputs;
+						FEELocalizationSession First;
+						FString Error;
+						bool bVerified = bCompiled && First.Open(SetupTargetName, Error, false);
+						if (bVerified)
 						{
-							if (!EELocPipeline::Compile(SetupTargetName, Window.ToSharedRef()))
+							Cultures = First.GetForeignCultures();
+							for (const auto& Language : Cultures)
 							{
-								LastError = TEXT("Gather succeeded, but compile failed. Retry after checking the Output Log.");
-								return FReply::Handled();
+								const FString File = First.GetTargetDirectory() / Language / (SetupTargetName + TEXT(".locres"));
+								if (IFileManager::Get().FileSize(*File) <= 0) bVerified = false;
+								else Outputs.Add(File);
 							}
-							StatusNote = TEXT("First gather complete. Welcome to the workbench!");
+						}
+						const FString Log = EELocPipeline::RecordOperation(SetupTargetName, TEXT("FirstGatherAndCompile"), Cultures, Outputs,
+							bVerified, bGathered ? TEXT("Gather complete") : TEXT("Gather cancelled or failed"));
+						if (bVerified)
+						{
+							StatusNote = TEXT("First gather and compile complete. ") + Log;
 							RefreshSetupState();
 						}
 						else
 						{
-							LastError = TEXT("Gather failed or was cancelled — see the Output Log for the commandlet report.");
+							LastError = (bGathered ? FString(TEXT("Gather succeeded, but compilation could not be verified. ")) :
+								FString(TEXT("Gather failed or was cancelled. "))) + Error + TEXT(" ") + Log;
 						}
 						return FReply::Handled();
 					})

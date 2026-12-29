@@ -302,7 +302,7 @@ bool EELocPipeline::RunIsolatedCommandlet(const FString& ConfigPath, FString& Ou
 }
 
 bool EELocPipeline::GatherWithPreview(const FEELocalizationSession& Session, const FEELocReviewStore& Reviews,
-	TFunctionRef<bool(const FString&)> Confirm, FString& OutReport)
+	TFunctionRef<bool(const FString&)> Confirm, FString& OutReport, TArray<FString>* OutFiles)
 {
 	using namespace EELocGather;
 	OutReport.Reset();
@@ -421,8 +421,7 @@ bool EELocPipeline::GatherWithPreview(const FEELocalizationSession& Session, con
 		OutReport = TEXT("Cannot write the full gather change report. No files applied.");
 		return false;
 	}
-	FString Preview = FullReport.Left(1600);
-	if (Preview.Len() < FullReport.Len()) Preview += TEXT("…");
+	FString Preview = FullReport;
 	Preview += TEXT("\n\nFull change report: ") + ReportFile;
 	if (!Confirm(Preview))
 	{
@@ -430,6 +429,11 @@ bool EELocPipeline::GatherWithPreview(const FEELocalizationSession& Session, con
 		return false;
 	}
 	if (!EELocPersistence::Commit(Directory, Staged, Expected, OutReport)) return false;
+	if (OutFiles)
+	{
+		Staged.GetKeys(*OutFiles);
+		OutFiles->Add(ReportFile);
+	}
 	OutReport = Summary + TEXT("\nReport: ") + ReportFile;
 	return true;
 }

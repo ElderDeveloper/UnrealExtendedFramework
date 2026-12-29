@@ -3,6 +3,10 @@
 
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
+#include "EELocProposals.h"
+#include "Localization/Pipeline/EELocOperations.h"
+#include "Misc/MessageDialog.h"
+#include "HAL/PlatformProcess.h"
 #include "IDesktopPlatform.h"
 #include "HAL/FileManager.h"
 #include "Framework/Application/SlateApplication.h"
@@ -27,21 +31,25 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakePipelineMenu()
 		                  FUIAction(FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::RunPipeline, Operation)));
 	};
 	Add("Reload", LOCTEXT("Reload", "Reload target…"), LOCTEXT("ReloadHint", "Reopen from disk after resolving pending edits."));
+	Add("Reports", LOCTEXT("Reports","Open operation reports"), LOCTEXT("ReportsHint","Open the local report directory."));
 	if (Session->IsOpen())
 	{
+		Add("Recover", LOCTEXT("Recover","Recover drafts…"), LOCTEXT("RecoverHint","Review local recovery copies."));
+		Add("ResolveReviews", LOCTEXT("ResolveReviews","Resolve legacy reviews…"), LOCTEXT("ResolveHint","Match ambiguous legacy review identities."));
+		Add("ExportDraft", LOCTEXT("ExportDraft","Export draft copy…"), LOCTEXT("DraftCopyHint","Preserve a local copy of all pending changes."));
 		Menu.BeginSection("Target", LOCTEXT("CurrentTarget", "Active target"));
 		Add("Gather", LOCTEXT("Gather", "Preview Gather…"),
 		    LOCTEXT("GatherHint", "Gather into an isolated working copy and review the changes."));
 		Add("Export", LOCTEXT("Export", "Export PO + snapshot…"),
 		    LOCTEXT("ExportHint", "Run the Unreal exporter and save a comparison snapshot for this delivery."));
 		Add("Import", LOCTEXT("Import", "Compare incoming PO…"),
-		    LOCTEXT("ImportHint", "Choose a PO and its export snapshot for the active language. Stage conflict-free drafts only."));
+		    LOCTEXT("ImportHint", "Choose a PO and its export snapshot for the active language. Choose changes and resolve conflicts."));
 		Add("Context", LOCTEXT("Context", "Export context CSV"),
 		    LOCTEXT("ContextHint", "Include the current in-memory translations, usage and review status."));
 		Menu.EndSection();
 		Menu.BeginSection("Drafts", LOCTEXT("Drafts", "Translation assistance"));
 		Add("Memory", LOCTEXT("Memory", "Find approved matches"),
-		    LOCTEXT("MemoryHint", "Look up human-approved translations for this source in the current target."));
+		    LOCTEXT("MemoryHint", "Look up human-approved translations for this source across the project."));
 		if (DraftJob)
 		{
 			Menu.AddMenuEntry(LOCTEXT("CancelJob", "Cancel translation requests"), FText::GetEmpty(), FSlateIcon(),
@@ -63,6 +71,8 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakePipelineMenu()
 		Menu.BeginSection("Production", LOCTEXT("Production", "Release"));
 		Add("Check", LOCTEXT("Gate", "Release check"),
 		    LOCTEXT("GateHint", "Require current human approval and zero blocking errors in every configured foreign culture."));
+		Add("Development", LOCTEXT("Development","Build development preview…"),
+		    LOCTEXT("DevelopmentHint","Generate isolated LocRes files from saved drafts without refreshing live resources."));
 		Add("Compile", LOCTEXT("Compile", "Compile & refresh live"),
 		    LOCTEXT("CompileHint", "Check release readiness, compile, verify each LocRes and refresh the editor."));
 		Menu.EndSection();
@@ -74,28 +84,68 @@ void SEELocalizationWorkbenchPanel::RunPipeline(FName Operation)
 {
 	if (bBusy)
 		return;
+	if (Operation == "Reports")
+	{
+		const auto Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Localization/Reports"));
+		if (IFileManager::Get().MakeDirectory(*Directory,true)) FPlatformProcess::ExploreFolder(*Directory);
+		return;
+	}
+	if (Operation == "Recover") { ShowRecovery(); return; }
+	if (Operation == "ResolveReviews") { ResolveReviews(); return; }
+	if (Operation == "ExportDraft") { ExportDraft(); return; }
 	if (Operation == "Reload")
 	{
 		OpenTarget(SelectedTarget.IsEmpty() ? SetupTargetName : SelectedTarget);
 		return;
 	}
-	if (!Session->IsOpen() || !FlushEditor())
-		return;
+	if (!Session->IsOpen() || !FlushEditor()) return;
 	if (Operation == "Memory")
 	{
 		ShowSuggestions();
 		return;
 	}
+
+	// A queued operation cannot silently follow a target switch, new edits or a different culture.
+	const TWeakPtr<SEELocalizationWorkbenchPanel> WeakPanel = SharedThis(this);
+	if (EELocPipeline::FOperationScope::DeferIfBusy(SelectedTarget,
+		[WeakPanel, Operation, Target = SelectedTarget, Culture = SelectedCulture, Revision = EditRevision]()
+		{
+			if (auto Panel = WeakPanel.Pin())
+			{
+				if (!Panel->bClosing && Panel->SelectedTarget == Target && Panel->SelectedCulture == Culture && Panel->EditRevision == Revision)
+					Panel->RunPipeline(Operation);
+				else Panel->Report(LOCTEXT("NoticeQueuedoperationdiscarded", "Queued operation discarded after a session change.").ToString());
+			}
+		}))
+	{
+		Report(LOCTEXT("NoticeOperationqueuedfor", "Operation queued for this localization target.").ToString());
+		return;
+	}
+
+	TArray<FString> Files;
+	const TArray<FString> Cultures = (Operation == "Import" || Operation == "Context")
+		? TArray<FString>{SelectedCulture} : Session->GetForeignCultures();
+	auto Finish = [this, Operation, &Files, &Cultures](bool bOK, const FString& Message, const FString& Stats = FString())
+	{
+		const auto Log = EELocPipeline::RecordOperation(SelectedTarget, Operation, Cultures, Files, bOK, Stats);
+		Report(Log.IsEmpty() ? Message + TEXT(" · Could not save the operation report.") : Message, !bOK || Log.IsEmpty());
+	};
 	if (Operation == "Check")
 	{
-		RunValidation();
+		auto Gate = EELocPipeline::ValidateRelease(*Session, *ReviewStore);
+		const auto Title = Gate.bReady ? LOCTEXT("Ready","Ready for release") : LOCTEXT("Blocked","Release blocked");
+		const FString Detail = SelectedTarget + TEXT("\n\n") + Gate.ByCulture + TEXT("\n") + Gate.Summary;
+		Finish(Gate.bReady, Gate.Summary, Gate.ByCulture);
+		PresentValidation(MoveTemp(Gate));
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Title.ToString() + TEXT("\n\n") + Detail));
 		return;
 	}
 	FString Error, Path;
 	if (Operation == "Context")
 	{
-		const bool bOk = EELocPipeline::ExportContextPackage(*Session, *ReviewStore, SelectedCulture, Path, Error);
-		Report(bOk ? TEXT("Context CSV · ") + Path : Error, !bOk);
+		const bool bOK = EELocPipeline::ExportContextPackage(*Session, *ReviewStore, SelectedCulture, Path, Error);
+		if (bOK) Files.Add(Path);
+		Finish(bOK, bOK ? TEXT("Context CSV · ") + Path : Error);
 		return;
 	}
 	if (Operation == "Import")
@@ -103,52 +153,103 @@ void SEELocalizationWorkbenchPanel::RunPipeline(FName Operation)
 		auto* Desktop = FDesktopPlatformModule::Get();
 		if (!Desktop)
 		{
-			Report(TEXT("No desktop file chooser available."), true);
+			Finish(false,TEXT("No desktop file chooser available."));
 			return;
 		}
+		TGuardValue<bool> Guard(bBusy, true);
+		EELocPipeline::FOperationScope Scope(SelectedTarget);
+		if (!Scope) return;
 		TArray<FString> PO, Snapshot;
 		const auto ParentHandle = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared());
-		if (!Desktop->OpenFileDialog(ParentHandle, TEXT("Incoming PO · ") + SelectedCulture, Session->GetTargetDirectory() / SelectedCulture,
+		const auto Root = FPaths::ProjectSavedDir() / TEXT("Localization/Exports");
+		if (!Desktop->OpenFileDialog(ParentHandle, TEXT("Incoming PO · ") + SelectedCulture, Root,
 		                             FString(), TEXT("Portable Object (*.po)|*.po"), EFileDialogFlags::None, PO) ||
-		    PO.IsEmpty())
-			return;
+		    PO.IsEmpty()) return;
 		if (!Desktop->OpenFileDialog(ParentHandle, TEXT("Select the snapshot created for this PO export"),
-		                             FPaths::ProjectSavedDir() / TEXT("Localization/Exports"), FString(),
-		                             TEXT("Export snapshot (*.json)|*.json"), EFileDialogFlags::None, Snapshot) ||
-		    Snapshot.IsEmpty())
-			return;
-		TGuardValue<bool> Guard(bBusy, true);
+		                             Root, FString(), TEXT("Export snapshot (*.json)|*.json"), EFileDialogFlags::None, Snapshot) ||
+		    Snapshot.IsEmpty()) return;
+		const auto Revision = EditRevision;
 		TArray<EELocPipeline::FProposal> Proposals;
 		FString Summary;
-		if (!EELocPipeline::PreviewPO(*Session, *ReviewStore, SelectedCulture, PO[0], Snapshot[0], Proposals, Summary))
+		if (!EELocPipeline::CheckRevisions(*Session, *ReviewStore, Error) ||
+		    !EELocPipeline::PreviewPO(*Session, *ReviewStore, SelectedCulture, PO[0], Snapshot[0], Proposals, Summary))
 		{
-			Report(Summary, true);
+			Finish(false, Error.IsEmpty() ? Summary : Error);
 			return;
 		}
-		if (!Confirm(LOCTEXT("POReview", "PO comparison · active language"), Summary,
-		             Proposals.IsEmpty() ? LOCTEXT("Close", "Close") : LOCTEXT("ImportDraft", "Stage draft changes")))
-			return;
-		int32 Applied = 0;
+		TArray<EELocProposals::FRow> Rows;
 		for (const auto& Proposal : Proposals)
 		{
-			if (CanEdit(Proposal.Entry, SelectedCulture) &&
-			    Proposal.Before.Equals(Proposal.Entry->Translations.FindChecked(SelectedCulture).Text, ESearchCase::CaseSensitive))
-				Applied += Stage(Proposal.Entry, SelectedCulture, Proposal.After);
+			auto& Row = Rows.AddDefaulted_GetRef();
+			Row.Key = Proposal.Entry->Namespace + TEXT(".") + Proposal.Entry->Key;
+			if (Proposal.Entry->KeyMetadata) Row.Key += TEXT("  ·  ") + Proposal.Entry->GetMetadataIdentity();
+			Row.bSelected = Proposal.bSelectByDefault;
+			Row.Culture = SelectedCulture;
+			Row.Source = Proposal.Entry->SourceText;
+			Row.Base = Proposal.Base;
+			Row.Local = Proposal.Before;
+			Row.Incoming = Proposal.After;
+			Row.Reason = Proposal.Reason;
+			Row.bConflict = Proposal.Decision == EELocPipeline::EMerge::Conflict;
+			Row.bBlocked = Proposal.Decision == EELocPipeline::EMerge::Protected;
+			if (Row.bConflict)
+			{
+				Row.ValidateManual = [Entry = Proposal.Entry, Language = SelectedCulture](const FString& Text)
+				{
+					TArray<FEELocIssue> Findings;
+					if (FEELocValidator::Get().ValidateCandidate(Entry,Language,Text,Findings)) return FString();
+					const auto* Issue = Findings.FindByPredicate([](const FEELocIssue& I){return I.Severity == EEELocIssueSeverity::Error;});
+					return Issue ? Issue->Message : FString(TEXT("Empty or invalid translation."));
+				};
+			}
 		}
+		if (Rows.IsEmpty()) { Finish(true, Summary, Summary); return; }
+		if (!EELocProposals::Review(AsShared(), LOCTEXT("POReview", "PO comparison · active language"), Summary, Rows))
+		{
+			Finish(false, TEXT("PO review cancelled."), Summary);
+			return;
+		}
+		if (Revision != EditRevision || !EELocPipeline::CheckRevisions(*Session, *ReviewStore, Error))
+		{
+			Finish(false, Error.IsEmpty() ? TEXT("Local changes invalidated the comparison.") : Error);
+			return;
+		}
+		// Validate the complete selection before staging any item, including handwritten merges.
+		TArray<int32> Selected;
+		for (int32 I = 0; I < Rows.Num(); ++I)
+		{
+			const auto& Row = Rows[I];
+			const auto& Entry = Proposals[I].Entry;
+			if (!Row.bSelected || Row.bBlocked || Row.Result.Equals(Row.Local,ESearchCase::CaseSensitive)) continue;
+			TArray<FEELocIssue> Findings;
+			if (Row.Culture != SelectedCulture || !CanEdit(Entry, SelectedCulture) ||
+			    !Entry->SourceText.Equals(Row.Source,ESearchCase::CaseSensitive) ||
+			    !Entry->Translations.FindChecked(SelectedCulture).Text.Equals(Row.Local,ESearchCase::CaseSensitive) ||
+			    !FEELocValidator::Get().ValidateCandidate(Entry, SelectedCulture, Row.Result, Findings))
+			{
+				Finish(false, TEXT("Invalid or changed resolution. No drafts applied: ") + Row.Key);
+				return;
+			}
+			Selected.Add(I);
+		}
+		int32 Applied = 0;
+		for (int32 I : Selected) Applied += Stage(Proposals[I].Entry, SelectedCulture, Rows[I].Result);
 		RefreshFilteredEntries();
-		Report(FString::Printf(TEXT("PO comparison · %d drafts staged."), Applied));
+		const FString Result = Summary + FString::Printf(TEXT(" · %d drafts staged"), Applied);
+		Finish(Applied == Selected.Num(), Result, Result);
 		return;
 	}
-	if (IsDirty() && !SaveChanges())
-		return;
-	if (!Session->IsOpen() || IsDirty())
-		return;
+
+	if (IsDirty() && !SaveChanges()) return;
+	if (!Session->IsOpen() || IsDirty()) return;
 	const auto Window = FSlateApplication::Get().FindWidgetWindow(AsShared());
 	if (!Window)
 	{
-		Report(TEXT("No parent editor window available."), true);
+		Finish(false,TEXT("No parent editor window available."));
 		return;
 	}
+	EELocPipeline::FOperationScope Scope(SelectedTarget);
+	if (!Scope) return;
 	if (Operation == "Gather")
 	{
 		bool bInstalled = false;
@@ -156,48 +257,58 @@ void SEELocalizationWorkbenchPanel::RunPipeline(FName Operation)
 			TGuardValue<bool> Guard(bBusy, true);
 			bInstalled = EELocPipeline::GatherWithPreview(
 			    *Session, *ReviewStore, [this](const FString& Diff)
-			    { return Confirm(LOCTEXT("GatherReview", "Gather comparison"), Diff, LOCTEXT("Install", "Apply verified changes")); }, Error);
+			    { return Confirm(LOCTEXT("GatherReview", "Gather comparison"), Diff, LOCTEXT("Install", "Apply verified changes")); }, Error, &Files);
 		}
 		if (bInstalled)
 		{
 			OpenTarget(SelectedTarget);
-			if (LastError.IsEmpty())
-				Report(Error);
+			if (!LastError.IsEmpty()) { Finish(false, LastError); return; }
 		}
-		else
-			Report(Error, !Error.StartsWith(TEXT("Gather complete")) && !Error.StartsWith(TEXT("Gather preview discarded")));
+		Finish(bInstalled || Error.StartsWith(TEXT("Gather complete")), Error);
 		return;
 	}
 	TGuardValue<bool> Guard(bBusy, true);
-	if (Operation == "Export")
+	if (Operation == "Export" || Operation == "Development")
 	{
-		for (const auto& File : Session->GetFileRevisions())
+		const bool bPreview = Operation == "Development";
+		if (bPreview)
 		{
-			FString Now;
-			if (!EELocPersistence::Snapshot(File.Key, Now, Error) || Now != File.Value)
+			const auto Gate = EELocPipeline::ValidateRelease(*Session, *ReviewStore);
+			if (Gate.Issues.ContainsByPredicate([](const FEELocIssue& Issue)
+				{ return Issue.Severity == EEELocIssueSeverity::Error && Issue.RuleId != TEXT("TranslationState"); }))
 			{
-				Report(TEXT("Reload externally changed files before exporting."), true);
+				Finish(false,TEXT("Resolve blocking format and identity errors before preview."));
 				return;
 			}
+			if (!Confirm(LOCTEXT("DevTitle","Development preview"), Gate.ByCulture +
+				LOCTEXT("DevHint","Compile saved drafts under Saved/Localization/Preview for testing only? Live resources will stay unchanged.").ToString(),
+				LOCTEXT("BuildDev","Build preview"))) return;
 		}
-		if (!EELocPipeline::Export(SelectedTarget, Window.ToSharedRef()))
+		FString Directory;
+		if (!EELocPipeline::BuildDelivery(*Session,*ReviewStore,bPreview,Directory,Files,Error))
 		{
-			Report(TEXT("PO export failed or cancelled."), true);
+			Finish(false, Error);
 			return;
 		}
-		if (!EELocPipeline::WriteBaseline(*Session, Path, Error))
+		if (!bPreview)
 		{
-			Report(Error, true);
-			return;
+			if (!EELocPipeline::WriteBaseline(*Session, Path, Error, Directory) ||
+			    !EELocPipeline::CheckRevisions(*Session,*ReviewStore,Error))
+			{
+				Finish(false, Error);
+				return;
+			}
+			Files.Add(Path);
 		}
-		Report(TEXT("PO exported. Keep this comparison snapshot · ") + Path);
+		Finish(true, (bPreview ? FString(TEXT("Development LocRes · ")) : FString(TEXT("PO and snapshot · "))) + Directory);
+		FPlatformProcess::ExploreFolder(*Directory);
 	}
 	else if (Operation == "Compile")
 	{
 		const auto Gate = EELocPipeline::ValidateRelease(*Session, *ReviewStore);
 		if (!Gate.bReady)
 		{
-			Report(TEXT("Compile blocked · ") + Gate.Summary, true);
+			Finish(false,TEXT("Compile blocked · ") + Gate.Summary,Gate.ByCulture);
 			return;
 		}
 		TMap<FString, FDateTime> Prior;
@@ -208,31 +319,25 @@ void SEELocalizationWorkbenchPanel::RunPipeline(FName Operation)
 		}
 		if (!EELocPipeline::Compile(SelectedTarget, Window.ToSharedRef()))
 		{
-			Report(TEXT("Compile failed or cancelled. See Output Log."), true);
+			Finish(false,TEXT("Compile failed or cancelled. See Output Log."));
 			return;
 		}
-		for (const auto& Language : Session->GetForeignCultures())
+		for (const auto& File : Prior)
 		{
-			const auto File = Session->GetTargetDirectory() / Language / (SelectedTarget + TEXT(".locres"));
-			if (IFileManager::Get().FileSize(*File) <= 0 || IFileManager::Get().GetTimeStamp(*File) == Prior.FindChecked(File))
+			if (IFileManager::Get().FileSize(*File.Key) <= 0 || IFileManager::Get().GetTimeStamp(*File.Key) == File.Value)
 			{
-				Report(TEXT("Could not verify a fresh resource. Live refresh skipped: ") + File, true);
+				Finish(false,TEXT("Could not verify a fresh resource. Live refresh skipped: ") + File.Key);
 				return;
 			}
+			Files.Add(File.Key);
 		}
-		auto Expected = Session->GetFileRevisions();
-		Expected.Add(ReviewStore->GetFilePath(), ReviewStore->GetFileRevision());
-		for (const auto& File : Expected)
+		if (!EELocPipeline::CheckRevisions(*Session, *ReviewStore, Error))
 		{
-			FString Now;
-			if (!EELocPersistence::Snapshot(File.Key, Now, Error) || Now != File.Value)
-			{
-				Report(TEXT("Target changed during compile. Live refresh skipped."), true);
-				return;
-			}
+			Finish(false,Error);
+			return;
 		}
 		EELocPipeline::RefreshLiveResources();
-		Report(TEXT("Compiled localization resources and refreshed the editor."));
+		Finish(true,TEXT("Compiled localization resources and refreshed the editor."),Gate.ByCulture);
 	}
 }
 

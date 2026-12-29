@@ -7,6 +7,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Localization/Model/EELocalizationSession.h"
 #include "Localization/Model/EELocFileTransaction.h"
 #include "Misc/FileHelper.h"
@@ -66,7 +67,35 @@ namespace EELocReview
 				Record.Comments.Add(Comment->AsString());
 			}
 		}
+		if (Object->HasField(TEXT("history")))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Events = nullptr;
+			if (!Object->TryGetArrayField(TEXT("history"), Events)) return false;
+			for (const auto& Value : *Events)
+			{
+				if (!Value || Value->Type != EJson::Object) return false;
+				const auto Item = Value->AsObject();
+				auto& Event = Record.History.AddDefaulted_GetRef();
+				if (!Item || !Item->TryGetStringField(TEXT("utc"), Event.Utc) ||
+					!Item->TryGetStringField(TEXT("action"), Event.Action) || !Item->TryGetStringField(TEXT("actor"), Event.Actor) ||
+					!Item->TryGetStringField(TEXT("state"), Event.State) || !Item->TryGetStringField(TEXT("source"), Event.Source) ||
+					!Item->TryGetStringField(TEXT("text"), Event.Text) || !Item->TryGetStringField(TEXT("provider"), Event.Provider)) return false;
+			}
+		}
 		return true;
+	}
+
+	void RecordEvent(FEELocReviewRecord& Record, const FString& Action, const FString& Source, const FString& Text,
+		const FString& Provider = FString())
+	{
+		auto& Event = Record.History.AddDefaulted_GetRef();
+		Event.Utc = FDateTime::UtcNow().ToIso8601();
+		Event.Action = Action;
+		Event.Actor = FPlatformProcess::UserName();
+		Event.State = FEELocReviewStore::ReviewStateToString(Record.State);
+		Event.Source = Source;
+		Event.Text = Text;
+		Event.Provider = Provider;
 	}
 
 	TSharedRef<FJsonObject> WriteRecord(const FEELocReviewRecord& Record)
@@ -80,6 +109,23 @@ namespace EELocReview
 		TArray<TSharedPtr<FJsonValue>> Comments;
 		for (const FString& Comment : Record.Comments) Comments.Add(MakeShared<FJsonValueString>(Comment));
 		Object->SetArrayField(TEXT("comments"), Comments);
+		if (!Record.History.IsEmpty())
+		{
+			TArray<TSharedPtr<FJsonValue>> Events;
+			for (const auto& Event : Record.History)
+			{
+				const auto Item = MakeShared<FJsonObject>();
+				Item->SetStringField(TEXT("utc"), Event.Utc);
+				Item->SetStringField(TEXT("action"), Event.Action);
+				Item->SetStringField(TEXT("actor"), Event.Actor);
+				Item->SetStringField(TEXT("state"), Event.State);
+				Item->SetStringField(TEXT("source"), Event.Source);
+				Item->SetStringField(TEXT("text"), Event.Text);
+				Item->SetStringField(TEXT("provider"), Event.Provider);
+				Events.Add(MakeShared<FJsonValueObject>(Item));
+			}
+			Object->SetArrayField(TEXT("history"), Events);
+		}
 		return Object;
 	}
 }
@@ -100,7 +146,7 @@ bool FEELocReviewRecord::IsApproved(const FEELocEntry& Entry, const FString& Cul
 
 bool FEELocReviewRecord::operator==(const FEELocReviewRecord& Other) const
 {
-	if (State != Other.State || bReviewedBeforeLock != Other.bReviewedBeforeLock ||
+	if (History != Other.History || State != Other.State || bReviewedBeforeLock != Other.bReviewedBeforeLock ||
 		!Reviewer.Equals(Other.Reviewer, ESearchCase::CaseSensitive) ||
 		!SourceTextAtReview.Equals(Other.SourceTextAtReview, ESearchCase::CaseSensitive) ||
 		!TranslationTextAtReview.Equals(Other.TranslationTextAtReview, ESearchCase::CaseSensitive) ||
@@ -308,6 +354,7 @@ void FEELocReviewStore::MarkSaved()
 	Originals.Reset();
 	BeforeAutomaticDraft.Reset();
 	DirtyKeys.Reset();
+	Assignments.Reset();
 }
 
 bool FEELocReviewStore::IsDirty(const FEELocEntry& Entry, const FString& Culture) const
@@ -317,9 +364,15 @@ bool FEELocReviewStore::IsDirty(const FEELocEntry& Entry, const FString& Culture
 
 FEELocReviewRecord FEELocReviewStore::GetRecord(const FEELocEntry& Entry, const FString& Culture) const
 {
-	if (Accepts(Entry, Culture))
+	return Peek(Entry, Culture);
+}
+
+const FEELocReviewRecord& FEELocReviewStore::Peek(const FEELocEntry& Entry, const FString& Culture) const
+{
+	static const FEELocReviewRecord Empty;
+	if (!Records.IsEmpty() && Accepts(Entry, Culture))
 		if (const FRow* Row = Records.Find(Cell(Entry, Culture))) return Row->Record;
-	return {};
+	return Empty;
 }
 
 FEELocReviewRecord FEELocReviewStore::GetSavedRecord(const FEELocEntry& Entry, const FString& Culture) const
@@ -343,7 +396,7 @@ void FEELocReviewStore::Update(const FEELocEntry& Entry, const FString& Culture,
 		Originals.Remove(Id);
 		DirtyKeys.Remove(Id);
 	}
-	else DirtyKeys.Add(Id);
+	else DirtyKeys.Add(Id, TPair<const FEELocEntry*, FString>(&Entry, Culture));
 
 	if (Record.State == EEELocReviewState::Locked) Entry.LockedCultures.Add(Culture);
 	else Entry.LockedCultures.Remove(Culture);
@@ -353,7 +406,7 @@ void FEELocReviewStore::Update(const FEELocEntry& Entry, const FString& Culture,
 }
 
 bool FEELocReviewStore::SetState(const FEELocEntry& Entry, const FString& Culture, EEELocReviewState State,
-	const FString& Reviewer, const FString& SourceTextAtReview)
+	const FString& Reviewer, const FString& SourceTextAtReview, const FString& Provider, const FString* PreviousText)
 {
 	if (!Accepts(Entry, Culture) || IsLocked(Entry, Culture) ||
 		!SourceTextAtReview.Equals(Entry.SourceText, ESearchCase::CaseSensitive)) return false;
@@ -380,6 +433,14 @@ bool FEELocReviewStore::SetState(const FEELocEntry& Entry, const FString& Cultur
 		else if (!BeforeAutomaticDraft.Contains(Id)) BeforeAutomaticDraft.Add(Id, Record);
 	}
 	else BeforeAutomaticDraft.Remove(Id);
+	// Include the prior snapshot when first editing a pre-history record. Never infer a legacy approval.
+	if (Record.History.IsEmpty() && (PreviousText || Record.State != EEELocReviewState::None))
+	{
+		const bool bRecorded = !Record.SourceTextAtReview.IsEmpty();
+		EELocReview::RecordEvent(Record, TEXT("Baseline"), bRecorded ? Record.SourceTextAtReview : Entry.SourceText,
+			bRecorded ? Record.TranslationTextAtReview : PreviousText ? *PreviousText : Translation.Text);
+		Record.History.Last().Actor = Record.Reviewer;
+	}
 	Record.bReviewedBeforeLock = State == EEELocReviewState::Locked && Record.State == EEELocReviewState::HumanReviewed &&
 		Record.IsCurrent(Entry, Culture);
 	if (!Record.bReviewedBeforeLock)
@@ -389,6 +450,7 @@ bool FEELocReviewStore::SetState(const FEELocEntry& Entry, const FString& Cultur
 		Record.TranslationTextAtReview = State == EEELocReviewState::None ? FString() : Translation.Text;
 	}
 	Record.State = State;
+	EELocReview::RecordEvent(Record, PreviousText ? TEXT("Edit") : TEXT("Review"), Entry.SourceText, Translation.Text, Provider);
 	Update(Entry, Culture, MoveTemp(Record));
 	return true;
 }
@@ -407,7 +469,41 @@ bool FEELocReviewStore::Unlock(const FEELocEntry& Entry, const FString& Culture)
 		Record.TranslationTextAtReview.Reset();
 	}
 	Record.bReviewedBeforeLock = false;
+	EELocReview::RecordEvent(Record, TEXT("Unlock"), Entry.SourceText, Entry.Translations.FindChecked(Culture).Text);
 	Update(Entry, Culture, MoveTemp(Record));
+	return true;
+}
+
+bool FEELocReviewStore::IsAmbiguous(const FEELocEntry& Entry, const FString& Culture) const
+{
+	return Accepts(Entry, Culture) && Ambiguous.Contains(Cell(Entry, Culture));
+}
+
+bool FEELocReviewStore::ResolveLegacy(const FEELocalizationSession& Session, const FEELocEntry& Chosen, const FString& Culture)
+{
+	if (Session.Generation != Generation || !IsAmbiguous(Chosen, Culture) || Records.Contains(Cell(Chosen, Culture))) return false;
+	const FString Name = Chosen.Namespace + TEXT(",") + Chosen.Key + TEXT("@") + Culture;
+	FEELocReviewRecord Record;
+	if (!Unresolved.RemoveAndCopyValue(Name, Record)) return false;
+	for (const auto& Candidate : Session.GetEntries())
+	{
+		for (const FString& Language : Session.GetForeignCultures())
+		{
+			if (Candidate->Namespace + TEXT(",") + Candidate->Key + TEXT("@") + Language != Name) continue;
+			const FString Id = Cell(*Candidate, Language);
+			Ambiguous.Remove(Id);
+			const auto* Existing = Records.Find(Id);
+			if (!Existing || Existing->Record.State != EEELocReviewState::Locked)
+				Candidate->LockedCultures.Remove(Language);
+		}
+	}
+	EELocReview::RecordEvent(Record, TEXT("Assign legacy review"), Chosen.SourceText, Chosen.Translations.FindChecked(Culture).Text);
+	// This decision belongs to the pending migration. Reloading before Save cancels the mapping.
+	Assignments.Add(Cell(Chosen, Culture), TPair<const FEELocEntry*, FString>(&Chosen, Culture));
+	Records.Add(Cell(Chosen, Culture), FRow{Chosen.Namespace, Chosen.Key, Chosen.GetMetadataIdentity(), Culture, MoveTemp(Record)});
+	if (GetRecord(Chosen, Culture).State == EEELocReviewState::Locked) Chosen.LockedCultures.Add(Culture);
+	bNeedsMigration = true;
+	MigrationNotice = FString::Printf(TEXT("Legacy mapping staged. %d unresolved reviews remain."), Unresolved.Num());
 	return true;
 }
 

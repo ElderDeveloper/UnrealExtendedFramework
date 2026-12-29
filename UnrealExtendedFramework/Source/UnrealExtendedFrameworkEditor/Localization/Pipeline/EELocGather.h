@@ -16,7 +16,7 @@ namespace EELocPipeline
 
 	/** Returns true only when a verified manifest/archive change was accepted and installed. */
 	bool GatherWithPreview(const FEELocalizationSession& Session, const FEELocReviewStore& Reviews,
-		TFunctionRef<bool(const FString&)> Confirm, FString& OutReport);
+		TFunctionRef<bool(const FString&)> Confirm, FString& OutReport, TArray<FString>* OutFiles = nullptr);
 }
 
 #endif // WITH_EDITOR

@@ -3,6 +3,9 @@
 
 #if WITH_EDITOR
 #include "EELocSlate.h"
+#include "EELocWorkbenchCommands.h"
+#include "Framework/Commands/UICommandList.h"
+#include "Localization/Pipeline/EELocOperations.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "Misc/MessageDialog.h"
@@ -45,24 +48,7 @@ bool SEELocalizationWorkbenchPanel::Confirm(const FText& Title,const FString& De
 	return *Accepted;
 }
 
-bool SEELocalizationWorkbenchPanel::CanEdit(const FEntry& Entry, const FString& Culture) const
-{
-	return Session->Contains(Entry) && Session->GetForeignCultures().Contains(Culture) && Entry->Translations.Contains(Culture) &&
-	       !ReviewStore->IsLocked(*Entry, Culture);
-}
-
-bool SEELocalizationWorkbenchPanel::Changed(const FEntry& Entry, const FString& Culture) const
-{
-	return Session->IsDirty(Entry, Culture) || ReviewStore->IsDirty(*Entry, Culture);
-}
-
-bool SEELocalizationWorkbenchPanel::IsDirty() const
-{
-	return Session->HasUnsavedChanges() || ReviewStore->HasUnsavedChanges() || !NoteDraft.TrimStartAndEnd().IsEmpty() ||
-	       (SelectedEntry && !EditorText.Equals(SelectedEntry->Translations.FindRef(SelectedCulture).Text, ESearchCase::CaseSensitive));
-}
-
-bool SEELocalizationWorkbenchPanel::Stage(const FEntry& Entry, const FString& Culture, const FString& Text, EEELocReviewState State)
+bool SEELocalizationWorkbenchPanel::Stage(const FEntry& Entry, const FString& Culture, const FString& Text, EEELocReviewState State, const FString& Provider)
 {
 	if (!CanEdit(Entry, Culture))
 		return false;
@@ -77,8 +63,10 @@ bool SEELocalizationWorkbenchPanel::Stage(const FEntry& Entry, const FString& Cu
 	Prior.Insert(Before, 0);
 	if (Prior.Num() > 10)
 		Prior.Pop();
-	InvalidateIssues();
-	return ReviewStore->SetState(*Entry, Culture, Text.IsEmpty() ? EEELocReviewState::None : State, FString(), Entry->SourceText);
+	const bool bRecorded = ReviewStore->SetState(*Entry, Culture, Text.IsEmpty() ? EEELocReviewState::None : State,
+		FString(), Entry->SourceText, Provider, &Before);
+	RefreshCellIssues(Entry, Culture);
+	return bRecorded;
 }
 
 bool SEELocalizationWorkbenchPanel::FlushEditor()
@@ -93,9 +81,10 @@ bool SEELocalizationWorkbenchPanel::FlushEditor()
 		if (!ReviewStore->AddComment(*SelectedEntry, SelectedCulture,
 		                             FString::Printf(TEXT("%s · %s"), FPlatformProcess::UserName(), *NoteDraft)))
 		{
-			Report(TEXT("Cannot save a note for this locked or unavailable entry."), true);
+			Report(LOCTEXT("NoticeCannotsavea", "Cannot save a note for this locked or unavailable entry.").ToString(), true);
 			return false;
 		}
+		++EditRevision;
 	}
 	NoteDraft.Reset();
 	TGuardValue<bool> Guard(bLoading, true);
@@ -107,6 +96,7 @@ void SEELocalizationWorkbenchPanel::AddNote()
 {
 	if (!NoteDraft.IsEmpty() && FlushEditor())
 	{
+		ApplyPendingIssues();
 		RebuildDetails();
 		RebuildNavigation();
 		EntryList->RebuildList();
@@ -120,17 +110,23 @@ bool SEELocalizationWorkbenchPanel::SaveChanges()
 	if (!IsDirty())
 		return true;
 	FString Diff = ReviewStore->GetMigrationNotice();
-	int32 Count = 0;
+	int32 Count = 0, Invalid = 0;
 	for (const auto& Entry : Session->GetEntries())
 	{
 		for (const auto& Culture : Session->GetForeignCultures())
 		{
-			if (!Changed(Entry, Culture))
-				continue;
+			const bool bMapping = ReviewStore->HasPendingMapping(*Entry, Culture);
+			if (!Changed(Entry, Culture) && !bMapping) continue;
 			++Count;
+			TArray<FEELocIssue> Findings;
+			if (!FEELocValidator::Get().ValidateCandidate(Entry, Culture, Entry->Translations.FindChecked(Culture).Text, Findings))
+				++Invalid;
 			const auto Old = ReviewStore->GetSavedRecord(*Entry, Culture);
 			const auto New = ReviewStore->GetRecord(*Entry, Culture);
 			Diff += FString::Printf(TEXT("\n%s.%s   ·   %s\n"), *Entry->Namespace, *Entry->Key, *Culture);
+			if (bMapping)
+				Diff += TEXT("Legacy review → ") + EELocSlate::ReviewName(New.State).ToString() + TEXT(" · ") + Entry->SourceLocation +
+					TEXT("\n") + Entry->GetMetadataIdentity() + TEXT("\n");
 			if (Session->IsDirty(Entry, Culture))
 			{
 				Diff += TEXT("−  ") + Session->GetSavedTranslation(Entry, Culture).Text + TEXT("\n+  ") +
@@ -138,7 +134,7 @@ bool SEELocalizationWorkbenchPanel::SaveChanges()
 			}
 			if (!(Old == New))
 			{
-				Diff += FEELocReviewStore::ReviewStateToString(Old.State) + TEXT(" → ") + FEELocReviewStore::ReviewStateToString(New.State) +
+				Diff += EELocSlate::ReviewName(Old.State).ToString() + TEXT(" → ") + EELocSlate::ReviewName(New.State).ToString() +
 				        TEXT("\n");
 				for (int32 Index = Old.Comments.Num(); Index < New.Comments.Num(); ++Index)
 					Diff += TEXT("+  ") + New.Comments[Index] + TEXT("\n");
@@ -147,15 +143,29 @@ bool SEELocalizationWorkbenchPanel::SaveChanges()
 	}
 	if (Diff.IsEmpty())
 		Diff = TEXT("Upgrade the review file to version 2. A backup will be retained.");
+	if (Invalid)
+		Diff = FText::Format(LOCTEXT("InvalidDrafts", "{0} pending cells have errors or missing text. Saving does not approve them."), Invalid).ToString() + TEXT("\n\n") + Diff;
 	if (!Confirm(FText::Format(LOCTEXT("SaveTitle", "Review changes · {0} cells"), Count), Diff, LOCTEXT("Save", "Save changes")))
 		return false;
 	FString Error;
-	if (!Session->SaveChanges(*ReviewStore, Error))
+	for (;;)
 	{
-		Report(Error, true);
-		return false;
+		{
+			EELocPipeline::FOperationScope Scope(SelectedTarget);
+			if (!Scope)
+			{
+				Report(LOCTEXT("NoticeAnotherlocalizationoperation", "Another localization operation is active. Edits remain pending.").ToString(), true);
+				return false;
+			}
+			TGuardValue<bool> Guard(bBusy, true);
+			if (Session->SaveChanges(*ReviewStore, Error)) break;
+		}
+		if (!SaveFailure(Error)) return false;
+		Error.Reset();
 	}
-	Report(TEXT("Saved archives and review information."));
+	ClearAutosave();
+	NavigationRevision = MAX_uint64;
+	Report(LOCTEXT("NoticeSavedarchivesand", "Saved archives and review information.").ToString());
 	RefreshFilteredEntries();
 	return true;
 }
@@ -172,10 +182,45 @@ bool SEELocalizationWorkbenchPanel::ResolvePendingChanges()
 
 bool SEELocalizationWorkbenchPanel::CanClose()
 {
-	if (bBusy || !ResolvePendingChanges())
-		return false;
+	// A later tab may veto the global close request.
+	return !bBusy && !bRecoveryDialog && ResolvePendingChanges();
+}
+
+void SEELocalizationWorkbenchPanel::OnClosed()
+{
+	bClosing = true;
+	ClearAutosave();
 	CancelDrafts();
-	return true;
+}
+
+void FEELocWorkbenchCommands::RegisterCommands()
+{
+	UI_COMMAND(Save, "Save changes", "Review and save pending edits", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Control, EKeys::S));
+	UI_COMMAND(Search, "Find", "Focus the search field", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Control, EKeys::K));
+	UI_COMMAND(Validate, "Validate", "Check all cultures", EUserInterfaceActionType::Button, FInputChord(EKeys::F7));
+	UI_COMMAND(Help, "Shortcuts", "Show keyboard shortcuts", EUserInterfaceActionType::Button, FInputChord(EKeys::F1));
+	UI_COMMAND(Previous, "Previous row", "Edit the previous row", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Alt, EKeys::Up));
+	UI_COMMAND(Next, "Next row", "Edit the next row", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Alt, EKeys::Down));
+	UI_COMMAND(Back, "Previous view", "Return to the view before visiting a finding", EUserInterfaceActionType::Button, FInputChord(EModifierKey::Alt, EKeys::Left));
+}
+
+void SEELocalizationWorkbenchPanel::InitCommands()
+{
+	Commands = MakeShared<FUICommandList>();
+	if (!FEELocWorkbenchCommands::IsRegistered()) FEELocWorkbenchCommands::Register();
+	const auto& Bindings = FEELocWorkbenchCommands::Get();
+	Commands->MapAction(Bindings.Save, FExecuteAction::CreateSPLambda(this, [this](){ SaveChanges(); }));
+	Commands->MapAction(Bindings.Search, FExecuteAction::CreateSPLambda(this, [this]()
+	{
+		ShowGrid();
+		FSlateApplication::Get().SetKeyboardFocus(SearchBox, EFocusCause::SetDirectly);
+	}));
+	Commands->MapAction(Bindings.Validate, FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::RunValidation));
+	Commands->MapAction(Bindings.Help, FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::ShowShortcuts));
+	Commands->MapAction(Bindings.Back, FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::RestoreView),
+		FCanExecuteAction::CreateSPLambda(this, [this](){ return PreviousView.IsSet(); }));
+	Commands->MapAction(Bindings.Previous, FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::Navigate, -1, false));
+	Commands->MapAction(Bindings.Next, FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::Navigate, 1, false));
 }
 
 FReply SEELocalizationWorkbenchPanel::OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& Key)
@@ -183,13 +228,8 @@ FReply SEELocalizationWorkbenchPanel::OnPreviewKeyDown(const FGeometry& MyGeomet
 	if (!Session->IsOpen() || bBusy)
 		return FReply::Unhandled();
 	const bool bControl = Key.IsControlDown() || Key.IsCommandDown();
-	if (bControl && Key.GetKey() == EKeys::S)
-		SaveChanges();
-	else if (bControl && Key.GetKey() == EKeys::K)
-		FSlateApplication::Get().SetKeyboardFocus(SearchBox, EFocusCause::SetDirectly);
-	else if (Key.GetKey() == EKeys::F7)
-		RunValidation();
-	else if (bControl && Key.GetKey() == EKeys::Enter)
+	if (Commands && Commands->ProcessCommandBindings(Key)) return FReply::Handled();
+	if (bControl && Key.GetKey() == EKeys::Enter)
 	{
 		if (CommentBox->HasKeyboardFocus() || CommentBox->HasFocusedDescendants())
 			AddNote();
@@ -201,10 +241,11 @@ FReply SEELocalizationWorkbenchPanel::OnPreviewKeyDown(const FGeometry& MyGeomet
 		else
 			return FReply::Unhandled();
 	}
-	else if (Key.IsAltDown() && (Key.GetKey() == EKeys::Up || Key.GetKey() == EKeys::Down))
-		Navigate(Key.GetKey() == EKeys::Up ? -1 : 1);
 	else if (Key.GetKey() == EKeys::Enter && EntryList->HasKeyboardFocus() && SelectedEntry)
+	{
+		ShowInspector();
 		FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
+	}
 	else
 		return FReply::Unhandled();
 	return FReply::Handled();
@@ -214,29 +255,17 @@ void SEELocalizationWorkbenchPanel::Navigate(int32 Step, bool bPendingOnly)
 {
 	if (!FlushEditor() || FilteredEntries.IsEmpty())
 		return;
-	const int32 Count = FilteredEntries.Num();
-	int32 Start = FilteredEntries.IndexOfByKey(SelectedEntry);
-	if (Start == INDEX_NONE && Step < 0)
-		Start = 0;
-	FEntry Next;
-	for (int32 I = 1; I <= Count; ++I)
-	{
-		const auto& Row = FilteredEntries[(Start + 2 * Count + I * Step) % Count];
-		if (Row == SelectedEntry)
-			continue;
-		if (!bPendingOnly || (CanEdit(Row, SelectedCulture) && !ReviewStore->GetRecord(*Row, SelectedCulture).IsApproved(*Row, SelectedCulture)))
-		{
-			Next = Row;
-			break;
-		}
-	}
+	const auto Next = Adjacent(FilteredEntries, Step, bPendingOnly);
 	if (Next)
 		SelectedEntry = Next;
 	else if (bPendingOnly)
-		Report(TEXT("No other unlocked entries require review in this view."));
+		Report(LOCTEXT("NoticeNootherunlocked", "No other unlocked entries require review in this view.").ToString());
 	RefreshFilteredEntries();
 	if (SelectedEntry)
+	{
+		ShowInspector();
 		FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
+	}
 }
 
 void SEELocalizationWorkbenchPanel::Review(EEELocReviewState State)
@@ -245,7 +274,7 @@ void SEELocalizationWorkbenchPanel::Review(EEELocReviewState State)
 		return;
 	if (ReviewStore->SetState(*SelectedEntry, SelectedCulture, State, FPlatformProcess::UserName(), SelectedEntry->SourceText))
 	{
-		InvalidateIssues();
+		RefreshCellIssues(SelectedEntry, SelectedCulture);
 		RefreshFilteredEntries();
 	}
 }
@@ -278,7 +307,7 @@ void SEELocalizationWorkbenchPanel::ApproveAndAdvance()
 	if (ReviewStore->SetState(*SelectedEntry, SelectedCulture, EEELocReviewState::HumanReviewed, FPlatformProcess::UserName(),
 	                          SelectedEntry->SourceText))
 	{
-		InvalidateIssues();
+		RefreshCellIssues(SelectedEntry, SelectedCulture);
 		Navigate(1, true);
 	}
 }
@@ -287,20 +316,25 @@ void SEELocalizationWorkbenchPanel::ToggleLock()
 {
 	if (!SelectedEntry || !FlushEditor())
 		return;
+	if (ReviewStore->IsAmbiguous(*SelectedEntry, SelectedCulture))
+	{
+		ResolveReviews();
+		return;
+	}
 	if (ReviewStore->IsLocked(*SelectedEntry, SelectedCulture))
 	{
 		if (!Confirm(LOCTEXT("Unlock", "Unlock translation?"), EditorText, LOCTEXT("YesUnlock", "Unlock")))
 			return;
 		if (!ReviewStore->Unlock(*SelectedEntry, SelectedCulture))
-			Report(TEXT("Resolve the ambiguous review identity before unlocking."), true);
+			Report(LOCTEXT("NoticeResolvetheambiguous", "Resolve the ambiguous review identity before unlocking.").ToString(), true);
 		else
-			InvalidateIssues();
+			RefreshCellIssues(SelectedEntry, SelectedCulture);
 		RefreshFilteredEntries();
 	}
 	else if (ReviewStore->GetRecord(*SelectedEntry, SelectedCulture).IsApproved(*SelectedEntry, SelectedCulture))
 		Review(EEELocReviewState::Locked);
 	else
-		Report(TEXT("Approve the current translation before locking."), true);
+		Report(LOCTEXT("NoticeApprovethecurrent", "Approve the current translation before locking.").ToString(), true);
 }
 
 TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeReviewMenu()
@@ -310,7 +344,7 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeReviewMenu()
 	{
 		for (auto State : {EEELocReviewState::Draft, EEELocReviewState::NeedsContext, EEELocReviewState::NeedsNativeRewrite})
 		{
-			Menu.AddMenuEntry(FText::FromString(FEELocReviewStore::ReviewStateToString(State)), FText::GetEmpty(), FSlateIcon(),
+			Menu.AddMenuEntry(EELocSlate::ReviewName(State), FText::GetEmpty(), FSlateIcon(),
 			                  FUIAction(FExecuteAction::CreateSP(this, &SEELocalizationWorkbenchPanel::Review, State)));
 		}
 	}
@@ -345,7 +379,7 @@ void SEELocalizationWorkbenchPanel::RevertSelection()
 	TArray<FEntry> Entries;
 	for (const auto& Entry : EntryList->GetSelectedItems())
 	{
-		if (!CanEdit(Entry, SelectedCulture) || !Changed(Entry, SelectedCulture))
+		if (!CanEdit(Entry, SelectedCulture) || (!Session->IsDirty(Entry, SelectedCulture) && !ReviewStore->IsDirty(*Entry, SelectedCulture)))
 			continue;
 		Entries.Add(Entry);
 		Diff += Entry->Namespace + TEXT(".") + Entry->Key + TEXT("\n−  ") + Entry->Translations.FindChecked(SelectedCulture).Text +
@@ -353,14 +387,14 @@ void SEELocalizationWorkbenchPanel::RevertSelection()
 	}
 	if (Entries.IsEmpty())
 	{
-		Report(TEXT("No unlocked changes to restore."));
+		Report(LOCTEXT("NoticeNounlockedchanges", "No unlocked changes to restore.").ToString());
 		return;
 	}
 	if (!Confirm(LOCTEXT("ConfirmRevert", "Discard pending text, review and notes?"), Diff, LOCTEXT("Restore", "Restore saved cells")))
 		return;
 	for (const auto& Entry : Entries)
-		Session->RevertCell(Entry, SelectedCulture, *ReviewStore);
-	InvalidateIssues();
+		if (Session->RevertCell(Entry, SelectedCulture, *ReviewStore))
+			RefreshCellIssues(Entry, SelectedCulture);
 	RefreshFilteredEntries();
 }
 
@@ -385,7 +419,7 @@ void SEELocalizationWorkbenchPanel::Batch(bool bClear)
 	}
 	if (Rows.IsEmpty())
 	{
-		Report(TEXT("No eligible drafts. Locked, outdated and approved entries are protected."));
+		Report(LOCTEXT("NoticeNoeligibledrafts", "No eligible drafts. Locked, outdated and approved entries are protected.").ToString());
 		return;
 	}
 	if (!Confirm(LOCTEXT("Batch", "Review batch changes"), Changes, LOCTEXT("Apply", "Stage changes")))
