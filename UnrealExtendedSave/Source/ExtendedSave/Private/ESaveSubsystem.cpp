@@ -6,20 +6,28 @@
 #include "Components/ActorComponent.h"
 #include "ESaveableComponent.h"
 #include "ESaveableInterface.h"
+#include "ESaveInternal.h"
 #include "ESaveMigration.h"
 #include "ESaveSerialization.h"
 #include "ESaveSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Level.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "ExtendedSaveModule.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/App.h"
-#include "Platform/EFPlatformProvider.h"
+#include "Misc/PackageName.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "PlatformFeatures.h"
+#include "SaveGameSystem.h"
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
 #include "UObject/Package.h"
@@ -30,14 +38,13 @@ namespace ESaveMessages
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Saving, "Extended.Save.Saving", "A save is about to capture the world.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Saved, "Extended.Save.Saved", "A save slot was written (payload FESaveMessage).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Loaded, "Extended.Save.Loaded", "A save slot was loaded (payload FESaveMessage).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SlotsChanged, "Extended.Save.SlotsChanged", "The list of save slots changed (payload FESaveMessage).");
 }
 
 namespace ESavePrivate
 {
-	const TCHAR* const Source = TEXT("Save");
 	const TCHAR* const BackupSuffix = TEXT("__backup");
 
-	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work)
 	{
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Work = MoveTemp(Work)](float)
@@ -87,6 +94,26 @@ const FESaveSlotInfo* UESaveIndex::FindSlot(const FString& SlotName) const
 	return Slots.FindByPredicate([&SlotName](const FESaveSlotInfo& Info) { return Info.SlotName == SlotName; });
 }
 
+void UESaveIndex::RecordSlot(const FESaveSlotInfo& Info, int32 Copy)
+{
+	NewestCopy.Add(Info.SlotName, Copy);
+	LastSaveSequence = FMath::Max(LastSaveSequence, Info.SaveSequence);
+	if (FESaveSlotInfo* Existing = FindSlot(Info.SlotName))
+	{
+		*Existing = Info;
+	}
+	else
+	{
+		Slots.Add(Info);
+	}
+}
+
+void UESaveIndex::RemoveSlot(const FString& SlotName)
+{
+	Slots.RemoveAll([&SlotName](const FESaveSlotInfo& Info) { return Info.SlotName == SlotName; });
+	NewestCopy.Remove(SlotName);
+}
+
 int32 UESaveGameData::RenameSavedProperty(FName OldName, FName NewName)
 {
 	int32 Renamed = 0;
@@ -132,9 +159,13 @@ void UESaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	ActiveData = NewObject<UESaveGameData>(this);
 	PlayTimeStartSeconds = FPlatformTime::Seconds();
-	LoadIndex();
 
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UESaveSubsystem::HandlePostLoadMap);
+	PostLoginHandle = FGameModeEvents::OnGameModePostLoginEvent().AddUObject(this, &UESaveSubsystem::HandlePostLogin);
+	if (GEngine)
+	{
+		TravelFailureHandle = GEngine->OnTravelFailure().AddUObject(this, &UESaveSubsystem::HandleTravelFailure);
+	}
 
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	TArray<FSoftObjectPath> MigrationPaths;
@@ -182,8 +213,12 @@ void UESaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			Status.Details.Add(TEXT("Autosave blocked"), FString::Join(Reasons, TEXT(", ")));
 		}
 		Status.Details.Add(TEXT("Play time"), FString::Printf(TEXT("%.0f s"), This->GetPlayTimeSeconds()));
+		Status.Details.Add(TEXT("Steam"), StaticEnum<EESaveSteamState>()->GetNameStringByValue(static_cast<int64>(This->GetSteamState())));
 		return Status;
 	});
+
+	// Last: this picks the list of slots and may start the first sync.
+	InitializeCloud(Collection);
 }
 
 void UESaveSubsystem::Deinitialize()
@@ -192,11 +227,19 @@ void UESaveSubsystem::Deinitialize()
 	StatusHandle = 0;
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(PostLoadMapHandle);
 	PostLoadMapHandle.Reset();
+	FGameModeEvents::OnGameModePostLoginEvent().Remove(PostLoginHandle);
+	PostLoginHandle.Reset();
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().Remove(TravelFailureHandle);
+	}
+	TravelFailureHandle.Reset();
 	if (AutosaveTickerHandle.IsValid())
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(AutosaveTickerHandle);
 		AutosaveTickerHandle.Reset();
 	}
+	DeinitializeCloud();
 
 	TArray<FOperation> Waiting = MoveTemp(PendingOperations);
 	PendingOperations.Reset();
@@ -208,8 +251,25 @@ void UESaveSubsystem::Deinitialize()
 		}
 	}
 
-	LiveComponents.Reset();
-	LiveSaveables.Reset();
+	// Writes the platform already has go on without this object; whoever waits for the list is answered now.
+	if (bIndexWriteNeeded)
+	{
+		StartIndexWrite();
+	}
+	const TArray<TFunction<void(bool)>> Callbacks = MoveTemp(IndexWriteCallbacks);
+	IndexWriteCallbacks.Reset();
+	for (const TFunction<void(bool)>& Callback : Callbacks)
+	{
+		Callback(true);
+	}
+
+	// Other subsystems may save once more as they shut down after this one. Nothing that is still under way
+	// will report back, so such a save must not wait for it.
+	bOperationRunning = false;
+	bIndexWriteRunning = false;
+	SavingSlot.Reset();
+	LevelToOpen.Reset();
+
 	MigrationPreloadHandle.Reset();
 	Super::Deinitialize();
 }
@@ -218,7 +278,8 @@ void UESaveSubsystem::Deinitialize()
 
 bool UESaveSubsystem::IsValidSlotName(const FString& SlotName)
 {
-	if (SlotName.IsEmpty() || SlotName.Len() > 64 || SlotName.Contains(TEXT("__")) || SlotName.TrimStartAndEnd() != SlotName)
+	if (SlotName.IsEmpty() || SlotName.Len() > 64 || SlotName.Contains(TEXT("__")) || SlotName.TrimStartAndEnd() != SlotName
+		|| SlotName == UESaveSettings::Get()->IndexSlotName)
 	{
 		return false;
 	}
@@ -259,11 +320,6 @@ FString UESaveSubsystem::GetLevelKey(const AActor* Actor)
 	return UWorld::RemovePIEPrefix(Level->GetPackage()->GetName());
 }
 
-FString UESaveSubsystem::GetCloudFileName(const FString& SlotName) const
-{
-	return UESaveSettings::Get()->CloudFilePrefix + SlotName + TEXT(".sav");
-}
-
 // Operation queue
 
 void UESaveSubsystem::RunOrQueue(FOperation&& Operation)
@@ -290,84 +346,185 @@ void UESaveSubsystem::FinishOperation()
 	}
 }
 
-// Index
-
-void UESaveSubsystem::LoadIndex()
+const UESaveSubsystem::FOperation* UESaveSubsystem::FindWaitingChange(const FString& SlotName) const
 {
-	const UESaveSettings* Settings = UESaveSettings::Get();
-	SlotIndex = nullptr;
-	if (UGameplayStatics::DoesSaveGameExist(Settings->IndexSlotName, Settings->UserIndex))
+	const FOperation* Last = nullptr;
+	for (const FOperation& Operation : PendingOperations)
 	{
-		SlotIndex = Cast<UESaveIndex>(UGameplayStatics::LoadGameFromSlot(Settings->IndexSlotName, Settings->UserIndex));
-		if (!SlotIndex)
+		if (Operation.ChangedSlot == SlotName)
 		{
-			UE_LOG(LogExtendedSave, Warning, TEXT("The slot index %s could not be read; slots are listed again as they are saved."), *Settings->IndexSlotName);
+			Last = &Operation;
 		}
 	}
-	if (!SlotIndex)
-	{
-		SlotIndex = NewObject<UESaveIndex>(this);
-	}
-
-	// Slots deleted outside the game (or never finished) leave the list.
-	SlotIndex->Slots.RemoveAll([this](const FESaveSlotInfo& Info) { return !DoesSlotExist(Info.SlotName); });
+	return Last;
 }
 
-void UESaveSubsystem::WriteIndexAsync(TFunction<void(bool bSuccess)> OnDone)
+bool UESaveSubsystem::IsAboutToBeDeleted(const FString& SlotName) const
 {
-	const UESaveSettings* Settings = UESaveSettings::Get();
-	UGameplayStatics::AsyncSaveGameToSlot(SlotIndex, Settings->IndexSlotName, Settings->UserIndex,
-		FAsyncSaveGameToSlotDelegate::CreateLambda([OnDone = MoveTemp(OnDone)](const FString&, const int32, bool bSuccess)
-		{
-			if (OnDone)
-			{
-				OnDone(bSuccess);
-			}
-		}));
+	const FOperation* Change = FindWaitingChange(SlotName);
+	return Change && Change->bDeletes;
 }
 
-// Slots
+// Files
 
-TArray<FESaveSlotInfo> UESaveSubsystem::GetSlots() const
+bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
 {
-	TArray<FESaveSlotInfo> Slots = SlotIndex ? SlotIndex->Slots : TArray<FESaveSlotInfo>();
-	Slots.Sort([](const FESaveSlotInfo& A, const FESaveSlotInfo& B) { return A.SaveTimeUtc > B.SaveTimeUtc; });
-	return Slots;
-}
-
-bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
-{
-	if (!IsValidSlotName(SlotName))
-	{
-		return false;
-	}
 	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
-	return UGameplayStatics::DoesSaveGameExist(GetCopyFileName(SlotName, 0), UserIndex)
-		|| UGameplayStatics::DoesSaveGameExist(GetCopyFileName(SlotName, 1), UserIndex);
+	return UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 0), UserIndex)
+		|| UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, 1), UserIndex);
 }
 
-bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
+int32 UESaveSubsystem::GetCopyToWrite(const FString& SlotName) const
 {
-	if (!IsValidSlotName(SlotName))
+	// Over the older copy; the newer one stays intact until the write has succeeded.
+	const int32* Newest = SlotIndex->NewestCopy.Find(SlotName);
+	return UESaveSettings::Get()->bKeepBackup && Newest ? 1 - *Newest : 0;
+}
+
+UESaveGameData* UESaveSubsystem::ReadSave(const TArray<uint8>& Bytes, FESaveSeal& OutSeal) const
+{
+	const ESaveFile::EState State = ESaveFile::Check(Bytes, OutSeal);
+	if (State == ESaveFile::EState::Damaged || OutSeal.bDeleted)
+	{
+		return nullptr;
+	}
+	UESaveGameData* Data = ESaveFile::Holds(Bytes, UESaveGameData::StaticClass()) ? Cast<UESaveGameData>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
+	if (!Data)
+	{
+		return nullptr;
+	}
+
+	if (State == ESaveFile::EState::Unsealed)
+	{
+		// From a build without seals, unless the save says it had one: then its end is missing. Every
+		// build writes the save time near the start, so a save without one is not whole either.
+		if (Data->Info.bSealed || Data->Info.SaveTimeUtc.GetTicks() == 0)
+		{
+			return nullptr;
+		}
+		OutSeal.Sequence = Data->Info.SaveSequence;
+		OutSeal.Revision = ESaveFile::MakeRevision(Bytes);
+		OutSeal.TimeUtc = Data->Info.SaveTimeUtc;
+	}
+	// A save from another machine gets its place in this machine's order through its seal.
+	Data->Info.SaveSequence = OutSeal.Sequence;
+	Data->Info.Revision = OutSeal.Revision;
+	return Data;
+}
+
+bool UESaveSubsystem::AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const
+{
+	FESaveSeal Seal;
+	const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
+	if (State == ESaveFile::EState::Damaged || (State == ESaveFile::EState::Unsealed && !ReadSave(Bytes, Seal)))
 	{
 		return false;
 	}
 
-	const UESaveSettings* Settings = UESaveSettings::Get();
+	FESaveCopy Read;
+	Read.Copy = Copy;
+	Read.Seal = Seal;
+	Read.Bytes = Bytes;
+	const bool bNewer = InOutCopies.Num() > 0 && Seal.Sequence > InOutCopies[0].Seal.Sequence;
+	InOutCopies.Insert(MoveTemp(Read), bNewer ? 0 : InOutCopies.Num());
+	return true;
+}
+
+void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone)
+{
+	struct FReads
+	{
+		TArray<FESaveCopy> Copies;
+		int32 Remaining = 0;
+		bool bLostCopy = false;
+	};
+	const TSharedRef<FReads> Reads = MakeShared<FReads>();
+
+	TArray<int32> Existing;
+	for (int32 Copy = 0; Copy < 2; ++Copy)
+	{
+		if (UGameplayStatics::DoesSaveGameExist(GetFileName(SlotName, Copy), UESaveSettings::Get()->UserIndex))
+		{
+			Existing.Add(Copy);
+		}
+	}
+	if (Existing.Num() == 0)
+	{
+		OnDone(Reads->Copies, false);
+		return;
+	}
+
+	Reads->Remaining = Existing.Num();
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	for (const int32 Copy : Existing)
+	{
+		ESaveFile::Read(GetFileName(SlotName, Copy), [WeakThis, Reads, SlotName, Copy, OnDone](const TArray<uint8>& Bytes)
+		{
+			const UESaveSubsystem* This = WeakThis.Get();
+			if (This && !This->AddCopy(Copy, Bytes, Reads->Copies))
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("Copy %d of %s could not be read: it is damaged, cut short or not a save."), Copy, *SlotName);
+				Reads->bLostCopy = true;
+			}
+			if (--Reads->Remaining == 0)
+			{
+				OnDone(Reads->Copies, Reads->bLostCopy);
+			}
+		});
+	}
+}
+
+bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies)
+{
+	for (const FESaveCopy& Copy : Copies)
+	{
+		FESaveSeal Seal;
+		if (const UESaveGameData* Data = ReadSave(Copy.Bytes, Seal))
+		{
+			FESaveSlotInfo Info = Data->Info;
+			Info.SlotName = SlotName;
+			SlotIndex->RecordSlot(Info, Copy.Copy);
+			return true;
+		}
+	}
+	return false;
+}
+
+void UESaveSubsystem::WithKnownSlot(const FString& SlotName, bool bNeedsRevision, TFunction<void()> Then)
+{
+	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	const bool bKnown = Listed && SlotIndex->NewestCopy.Contains(SlotName) && (Listed->Revision.IsValid() || !bNeedsRevision);
+	if (bKnown || !DoFilesExist(SlotName))
+	{
+		Then();
+		return;
+	}
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	ReadCopies(SlotName, [WeakThis, SlotName, Then = MoveTemp(Then)](TArray<FESaveCopy>& Copies, bool)
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->LearnSlot(SlotName, Copies);
+		}
+		Then();
+	});
+}
+
+bool UESaveSubsystem::RemoveSlot(const FString& SlotName)
+{
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
 	bool bDeleted = false;
 	for (int32 Copy = 0; Copy < 2; ++Copy)
 	{
-		const FString FileName = GetCopyFileName(SlotName, Copy);
-		if (UGameplayStatics::DoesSaveGameExist(FileName, Settings->UserIndex))
+		const FString FileName = GetFileName(SlotName, Copy);
+		if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex))
 		{
-			bDeleted |= UGameplayStatics::DeleteGameInSlot(FileName, Settings->UserIndex);
+			bDeleted |= UGameplayStatics::DeleteGameInSlot(FileName, UserIndex);
 		}
 	}
 
-	SlotIndex->Slots.RemoveAll([&SlotName](const FESaveSlotInfo& Info) { return Info.SlotName == SlotName; });
-	SlotIndex->NewestCopy.Remove(SlotName);
-	UGameplayStatics::SaveGameToSlot(SlotIndex, Settings->IndexSlotName, Settings->UserIndex);
-
+	SlotIndex->RemoveSlot(SlotName);
 	if (ActiveSlotName == SlotName)
 	{
 		ActiveSlotName.Reset();
@@ -375,13 +532,401 @@ bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
 	return bDeleted;
 }
 
+// The list of slots
+
+void UESaveSubsystem::SelectUser(const FString& SteamUserId)
+{
+	if (SlotIndex && bIndexWriteNeeded)
+	{
+		WriteIndexNow(SlotIndex, UserPrefix);  // the next write is about another list
+	}
+
+	UserPrefix.Reset();
+	LoadIndex();
+	UESaveIndex* Shared = SlotIndex;
+
+	// Without Steam, go on with the saves of whoever played last.
+	const FString User = SteamUserId.IsEmpty() ? Shared->LastSteamUser : SteamUserId;
+	UserPrefix = MakeUserPrefix(User);
+	if (UserPrefix.IsEmpty())
+	{
+		return;
+	}
+
+	LoadIndex();
+	bool bUpdateShared = Shared->LastSteamUser != User;
+	Shared->LastSteamUser = User;
+	const bool bNewUser = SlotIndex->WriteCount == 0 && SlotIndex->Slots.Num() == 0;
+	if (bNewUser && Shared->AdoptedBy.IsEmpty() && Shared->Slots.Num() > 0)
+	{
+		// Saves from before Steam saves were turned on go to the first user who plays.
+		AdoptSlots(*Shared);
+		Shared->AdoptedBy = User;
+		bUpdateShared = true;
+	}
+	if (bUpdateShared)
+	{
+		WriteIndexNow(Shared, FString());
+	}
+}
+
+void UESaveSubsystem::LoadIndex()
+{
+	bool bLost = false;
+	SlotIndex = ReadIndex(UserPrefix, bLost);
+	if (!SlotIndex)
+	{
+		SlotIndex = NewObject<UESaveIndex>(this);
+		RebuildIndex(bLost);
+	}
+
+	// Slots deleted outside the game (or never finished) leave the list.
+	SlotIndex->Slots.RemoveAll([this](const FESaveSlotInfo& Info) { return !DoFilesExist(Info.SlotName); });
+}
+
+void UESaveSubsystem::AdoptSlots(const UESaveIndex& Shared)
+{
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	for (const FESaveSlotInfo& Info : Shared.Slots)
+	{
+		for (int32 Copy = 0; Copy < 2; ++Copy)
+		{
+			const FString FileName = GetCopyFileName(Info.SlotName, Copy);
+			TArray<uint8> Bytes;
+			if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex) && UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex))
+			{
+				UGameplayStatics::SaveDataToSlot(Bytes, UserPrefix + FileName, UserIndex);
+			}
+		}
+	}
+	SlotIndex->Slots = Shared.Slots;
+	SlotIndex->NewestCopy = Shared.NewestCopy;
+	SlotIndex->LastSaveSequence = Shared.LastSaveSequence;
+	WriteIndexNow(SlotIndex, UserPrefix);
+	UE_LOG(LogExtendedSave, Log, TEXT("%d slot(s) saved before Steam saves were on now belong to this Steam user."), Shared.Slots.Num());
+}
+
+UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
+{
+	const UESaveSettings* Settings = UESaveSettings::Get();
+	UESaveIndex* Newest = nullptr;
+	UESaveIndex* Other = nullptr;
+	bool bFound = false;
+	for (int32 Copy = 0; Copy < 2; ++Copy)
+	{
+		const FString FileName = Prefix + GetCopyFileName(Settings->IndexSlotName, Copy);
+		if (!UGameplayStatics::DoesSaveGameExist(FileName, Settings->UserIndex))
+		{
+			continue;
+		}
+
+		bFound = true;
+		TArray<uint8> Bytes;
+		FESaveSeal Seal;
+		UESaveIndex* Index = nullptr;
+		if (UGameplayStatics::LoadDataFromSlot(Bytes, FileName, Settings->UserIndex))
+		{
+			const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
+			const bool bReadable = State != ESaveFile::EState::Damaged && ESaveFile::Holds(Bytes, UESaveIndex::StaticClass());
+			Index = bReadable ? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
+			if (Index && Index->bSealed && State == ESaveFile::EState::Unsealed)
+			{
+				Index = nullptr;  // cut short
+			}
+		}
+		if (!Index)
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("The slot list %s could not be read; its other copy or the slots themselves are used."), *FileName);
+		}
+		else if (!Newest || Index->WriteCount > Newest->WriteCount)
+		{
+			Other = Newest;
+			Newest = Index;
+		}
+		else
+		{
+			Other = Index;
+		}
+	}
+
+	if (Other)
+	{
+		// A build of the game from before the list had two files writes only the first, so either can know
+		// a save that the other does not.
+		for (const FESaveSlotInfo& Info : Other->Slots)
+		{
+			const FESaveSlotInfo* Known = Newest->FindSlot(Info.SlotName);
+			const int32* Copy = Other->NewestCopy.Find(Info.SlotName);
+			if (Copy && (!Known || Known->SaveSequence < Info.SaveSequence))
+			{
+				Newest->RecordSlot(Info, *Copy);
+			}
+		}
+		Newest->LastSaveSequence = FMath::Max(Newest->LastSaveSequence, Other->LastSaveSequence);
+	}
+	bOutLost = bFound && !Newest;
+	return Newest;
+}
+
+void UESaveSubsystem::RebuildIndex(bool bLost)
+{
+	const UESaveSettings* Settings = UESaveSettings::Get();
+	ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem();
+	TArray<FString> FileNames;
+	if (!SaveSystem || !SaveSystem->GetSaveGameNames(FileNames, Settings->UserIndex))
+	{
+		return;  // the platform cannot name its files: slots are listed again as they are saved
+	}
+
+	TSet<FString> SlotNames;
+	bool bOurs = bLost;
+	for (const FString& FileName : FileNames)
+	{
+		if (!UserPrefix.IsEmpty() && !FileName.StartsWith(UserPrefix))
+		{
+			continue;
+		}
+		FString SlotName = FileName.RightChop(UserPrefix.Len());
+		const bool bBackup = SlotName.RemoveFromEnd(ESavePrivate::BackupSuffix);
+		if (IsValidSlotName(SlotName))
+		{
+			SlotNames.Add(SlotName);
+			bOurs |= bBackup || !UserPrefix.IsEmpty();
+		}
+	}
+	// A game that saves in its own way has files here too, maybe many and large. Without a sign that
+	// this plugin wrote any of them, none is read.
+	if (!bOurs)
+	{
+		return;
+	}
+
+	for (const FString& SlotName : SlotNames)
+	{
+		TArray<FESaveCopy> Copies;
+		for (int32 Copy = 0; Copy < 2; ++Copy)
+		{
+			const FString FileName = GetFileName(SlotName, Copy);
+			TArray<uint8> Bytes;
+			if (UGameplayStatics::DoesSaveGameExist(FileName, Settings->UserIndex)
+				&& UGameplayStatics::LoadDataFromSlot(Bytes, FileName, Settings->UserIndex))
+			{
+				AddCopy(Copy, Bytes, Copies);
+			}
+		}
+		LearnSlot(SlotName, Copies);
+	}
+	if (SlotIndex->Slots.Num() > 0)
+	{
+		UE_LOG(LogExtendedSave, Log, TEXT("The slot list was put together again from the files of %d slot(s)."), SlotIndex->Slots.Num());
+		WriteIndexNow(SlotIndex, UserPrefix);
+	}
+}
+
+bool UESaveSubsystem::SealIndex(UESaveIndex* Index, TArray<uint8>& OutBytes)
+{
+	Index->bSealed = true;
+	++Index->WriteCount;
+	if (!UGameplayStatics::SaveGameToMemory(Index, OutBytes))
+	{
+		return false;
+	}
+	FESaveSeal Seal;
+	Seal.Sequence = Index->WriteCount;
+	Seal.TimeUtc = FDateTime::UtcNow();
+	ESaveFile::Seal(OutBytes, Seal);
+	return true;
+}
+
+void UESaveSubsystem::WriteIndex(TFunction<void(bool bWritten)> OnDone)
+{
+	if (OnDone)
+	{
+		NextIndexWriteCallbacks.Add(MoveTemp(OnDone));
+	}
+	bIndexWriteNeeded = true;
+	if (!bIndexWriteRunning)
+	{
+		StartIndexWrite();
+	}
+}
+
+void UESaveSubsystem::StartIndexWrite()
+{
+	bIndexWriteNeeded = false;
+	bIndexWriteRunning = true;
+	IndexWriteCallbacks.Append(MoveTemp(NextIndexWriteCallbacks));
+	NextIndexWriteCallbacks.Reset();
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
+	if (!SealIndex(SlotIndex, *Bytes))
+	{
+		ESavePrivate::NextTick([WeakThis]()
+		{
+			if (UESaveSubsystem* This = WeakThis.Get())
+			{
+				This->FinishIndexWrite(false);
+			}
+		});
+		return;
+	}
+
+	// Both files get the same list, one after the other: whenever the game is cut off, one is whole.
+	struct FWrites
+	{
+		int32 Remaining = 2;
+		bool bWritten = false;
+	};
+	const TSharedRef<FWrites> Writes = MakeShared<FWrites>();
+	for (int32 Copy = 0; Copy < 2; ++Copy)
+	{
+		ESaveFile::Write(UserPrefix + GetCopyFileName(UESaveSettings::Get()->IndexSlotName, Copy), Bytes, [WeakThis, Writes](bool bWritten)
+		{
+			Writes->bWritten |= bWritten;
+			UESaveSubsystem* This = WeakThis.Get();
+			if (--Writes->Remaining == 0 && This)
+			{
+				This->FinishIndexWrite(Writes->bWritten);
+			}
+		});
+	}
+}
+
+void UESaveSubsystem::FinishIndexWrite(bool bWritten)
+{
+	bIndexWriteRunning = false;
+	const TArray<TFunction<void(bool)>> Callbacks = MoveTemp(IndexWriteCallbacks);
+	IndexWriteCallbacks.Reset();
+	if (bIndexWriteNeeded)
+	{
+		StartIndexWrite();
+	}
+	for (const TFunction<void(bool)>& Callback : Callbacks)
+	{
+		Callback(bWritten);
+	}
+}
+
+void UESaveSubsystem::WriteIndexNow(UESaveIndex* Index, const FString& Prefix)
+{
+	TArray<uint8> Bytes;
+	if (SealIndex(Index, Bytes))
+	{
+		const UESaveSettings* Settings = UESaveSettings::Get();
+		UGameplayStatics::SaveDataToSlot(Bytes, Prefix + GetCopyFileName(Settings->IndexSlotName, 1), Settings->UserIndex);
+		UGameplayStatics::SaveDataToSlot(Bytes, Prefix + GetCopyFileName(Settings->IndexSlotName, 0), Settings->UserIndex);
+	}
+}
+
+void UESaveSubsystem::UpdateSharedIndex(TFunctionRef<void(UESaveIndex&)> Change)
+{
+	if (UserPrefix.IsEmpty())
+	{
+		Change(*SlotIndex);
+		WriteIndex();
+		return;
+	}
+	bool bLost = false;
+	UESaveIndex* Shared = ReadIndex(FString(), bLost);
+	if (!Shared)
+	{
+		Shared = NewObject<UESaveIndex>(this);
+	}
+	Change(*Shared);
+	WriteIndexNow(Shared, FString());
+}
+
+void UESaveSubsystem::NotifySlotsChanged(const FString& SlotName)
+{
+	OnSlotsChanged.Broadcast();
+	Broadcast(ESaveMessages::SlotsChanged, SlotName, true, false);
+}
+
+// Slots
+
+TArray<FESaveSlotInfo> UESaveSubsystem::GetSlots() const
+{
+	TArray<FESaveSlotInfo> Slots = SlotIndex ? SlotIndex->Slots : TArray<FESaveSlotInfo>();
+	Slots.RemoveAll([this](const FESaveSlotInfo& Info) { return IsAboutToBeDeleted(Info.SlotName); });
+	Slots.Sort([](const FESaveSlotInfo& A, const FESaveSlotInfo& B) { return A.SaveTimeUtc > B.SaveTimeUtc; });
+	return Slots;
+}
+
+bool UESaveSubsystem::DoesSlotExist(const FString& SlotName) const
+{
+	return IsValidSlotName(SlotName) && !IsAboutToBeDeleted(SlotName) && DoFilesExist(SlotName);
+}
+
+bool UESaveSubsystem::DeleteSlot(const FString& SlotName)
+{
+	const bool bToBeSaved = SavingSlot == SlotName || FindWaitingChange(SlotName) != nullptr;
+	if (!IsValidSlotName(SlotName) || IsAboutToBeDeleted(SlotName) || (!bToBeSaved && !DoFilesExist(SlotName) && !SlotIndex->FindSlot(SlotName)))
+	{
+		return false;
+	}
+
+	// A save of this slot that was asked for earlier would bring the slot back, so the delete waits its
+	// turn. The slot counts as gone from now on.
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	FOperation Operation;
+	Operation.Description = FString::Printf(TEXT("Delete %s"), *SlotName);
+	Operation.ChangedSlot = SlotName;
+	Operation.bDeletes = true;
+	Operation.Run = [WeakThis, SlotName]()
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->DoDelete(SlotName);
+		}
+	};
+	Operation.Cancel = [WeakThis, SlotName](const FEFResult&)
+	{
+		// The game quits before it was the delete's turn. The player was told the slot is gone.
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->bOperationRunning = true;
+			This->DoDelete(SlotName);
+			// A save of the slot may still be on its way to the disk and would bring it back.
+			ESaveFile::Delete(This->GetFileName(SlotName, 0));
+			ESaveFile::Delete(This->GetFileName(SlotName, 1));
+		}
+	};
+	RunOrQueue(MoveTemp(Operation));
+	return !DoesSlotExist(SlotName);
+}
+
+void UESaveSubsystem::DoDelete(const FString& SlotName)
+{
+	const bool bSteam = IsSteamSaveEnabled();
+	if (bSteam)
+	{
+		// The cloud's copy goes too, as soon as Steam can be reached; see QueueSlotSync below.
+		FGuid Synced;
+		SlotIndex->SyncedRevisions.RemoveAndCopyValue(SlotName, Synced);
+		SlotIndex->CloudDeletes.Add(SlotName, Synced);
+	}
+	CloudConflicts.Remove(SlotName);
+	SlotIndex->UploadsDue.Remove(SlotName);
+	RemoveSlot(SlotName);
+	WriteIndex();
+	NotifySlotsChanged(SlotName);
+	FinishOperation();
+	if (bSteam && GetCloudProvider())
+	{
+		QueueSlotSync(SlotName, TOptional<bool>());
+	}
+}
+
 void UESaveSubsystem::StartNewGame()
 {
 	ActiveData = NewObject<UESaveGameData>(this);
 	ActiveSlotName.Reset();
 	NextThumbnail.Reset();
+	PlayersToRestore.Reset();
 	PlayTimeBaseSeconds = 0.0;
 	PlayTimeStartSeconds = FPlatformTime::Seconds();
+	bGameInProgress = true;
 }
 
 double UESaveSubsystem::GetPlayTimeSeconds() const
@@ -410,6 +955,7 @@ void UESaveSubsystem::SaveSlot(const FString& SlotName, FOnSaved OnDone, const F
 
 	FOperation Operation;
 	Operation.Description = FString::Printf(TEXT("Save %s"), *SlotName);
+	Operation.ChangedSlot = SlotName;
 	Operation.Run = [WeakThis, SlotName, DisplayName, Callback]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
@@ -429,12 +975,31 @@ void UESaveSubsystem::SaveSlot(const FString& SlotName, FOnSaved OnDone, const F
 
 void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone)
 {
+	SavingSlot = SlotName;
+	// Which copy is the older one must be certain before it is written over.
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	WithKnownSlot(SlotName, /*bNeedsRevision*/ false, [WeakThis, SlotName, DisplayName, OnDone]()
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->CaptureAndWrite(SlotName, DisplayName, OnDone);
+		}
+		else if (OnDone)
+		{
+			OnDone(FEFResult::Cancelled(ESavePrivate::Source));
+		}
+	});
+}
+
+void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone)
+{
 	Broadcast(ESaveMessages::Saving, SlotName, true, false);
 	CaptureWorldState();
 
-	const UESaveSettings* Settings = UESaveSettings::Get();
 	FESaveSlotInfo& Info = ActiveData->Info;
 	Info.SlotName = SlotName;
+	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	const TOptional<FESaveSlotInfo> Previous = Listed ? TOptional<FESaveSlotInfo>(*Listed) : TOptional<FESaveSlotInfo>();
 	if (!DisplayName.IsEmpty())
 	{
 		Info.DisplayName = DisplayName;
@@ -442,99 +1007,133 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	else if (Info.DisplayName.IsEmpty() || ActiveSlotName != SlotName)
 	{
 		// The active save may carry another slot's name: keep the name this slot already has.
-		const FESaveSlotInfo* Previous = SlotIndex->FindSlot(SlotName);
-		Info.DisplayName = Previous && !Previous->DisplayName.IsEmpty() ? Previous->DisplayName : SlotName;
+		Info.DisplayName = Previous.IsSet() && !Previous->DisplayName.IsEmpty() ? Previous->DisplayName : SlotName;
 	}
 	Info.SaveTimeUtc = FDateTime::UtcNow();
 	Info.PlayTimeSeconds = GetPlayTimeSeconds();
 	Info.LevelName = GetWorldKey(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr);
-	Info.SchemaVersion = Settings->CurrentSchemaVersion;
+	Info.SchemaVersion = UESaveSettings::Get()->CurrentSchemaVersion;
 	Info.BuildVersion = FApp::GetBuildVersion();
 	Info.SaveSequence = ++SlotIndex->LastSaveSequence;
+	Info.Revision = FGuid::NewGuid();
+	Info.bSealed = true;
 	if (NextThumbnail.Num() > 0)
 	{
 		Info.Thumbnail = MoveTemp(NextThumbnail);
 		NextThumbnail.Reset();
 	}
 
-	// Write over the older copy; the newer one stays intact until this write has succeeded.
-	const int32* Newest = SlotIndex->NewestCopy.Find(SlotName);
-	const int32 Copy = Settings->bKeepBackup ? (Newest ? 1 - *Newest : 0) : 0;
-
-	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	UGameplayStatics::AsyncSaveGameToSlot(ActiveData, GetCopyFileName(SlotName, Copy), Settings->UserIndex,
-		FAsyncSaveGameToSlotDelegate::CreateLambda([WeakThis, SlotName, Copy, WrittenInfo = Info, OnDone](const FString&, const int32, bool bSuccess)
-		{
-			if (UESaveSubsystem* This = WeakThis.Get())
-			{
-				This->HandleSaveWritten(SlotName, Copy, WrittenInfo, bSuccess, OnDone);
-			}
-			else if (OnDone)
-			{
-				OnDone(FEFResult::Cancelled(ESavePrivate::Source));
-			}
-		}));
-}
-
-void UESaveSubsystem::HandleSaveWritten(const FString& SlotName, int32 Copy, const FESaveSlotInfo& Info, bool bSuccess, FOnSaved OnDone)
-{
-	if (!bSuccess)
+	struct FWrites
 	{
-		UE_LOG(LogExtendedSave, Warning, TEXT("Saving %s failed: the save game system could not write it."), *SlotName);
-		if (OnDone)
-		{
-			OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be written"), *SlotName)));
-		}
-		OnSlotSaved.Broadcast(SlotName, false);
-		Broadcast(ESaveMessages::Saved, SlotName, false, false);
-		FinishOperation();
+		TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>();
+		int32 Remaining = 2;
+		bool bSlotWritten = false;
+		bool bIndexWritten = false;
+	};
+	const TSharedRef<FWrites> Writes = MakeShared<FWrites>();
+	if (!UGameplayStatics::SaveGameToMemory(ActiveData, *Writes->Bytes))
+	{
+		FinishSave(SlotName, FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be put into a file"), *SlotName)), OnDone);
 		return;
 	}
+	FESaveSeal Seal;
+	Seal.Sequence = Info.SaveSequence;
+	Seal.Revision = Info.Revision;
+	Seal.TimeUtc = Info.SaveTimeUtc;
+	ESaveFile::Seal(*Writes->Bytes, Seal);
 
-	ActiveSlotName = SlotName;
-	SlotIndex->NewestCopy.Add(SlotName, Copy);
-	if (FESaveSlotInfo* Existing = SlotIndex->FindSlot(SlotName))
-	{
-		*Existing = Info;
-	}
-	else
-	{
-		SlotIndex->Slots.Add(Info);
-	}
+	const int32 Copy = GetCopyToWrite(SlotName);
+	const int32 PreviousCopy = SlotIndex->NewestCopy.FindRef(SlotName);
+	SlotIndex->RecordSlot(Info, Copy);
+	NoteUploadDue(SlotName);
 
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	WriteIndexAsync([WeakThis, SlotName, OnDone](bool bIndexWritten)
+	const TFunction<void()> HandleWritten = [WeakThis, Writes, SlotName, Previous, PreviousCopy, OnDone]()
 	{
-		FEFResult Result = FEFResult::Success(ESavePrivate::Source);
-		if (bIndexWritten)
-		{
-			UE_LOG(LogExtendedSave, Log, TEXT("Saved %s."), *SlotName);
-		}
-		else
-		{
-			// The index on disk names the newest copy. This session already uses the new one, but
-			// until a later save rewrites the index, a restart loads the previous save of this slot.
-			UE_LOG(LogExtendedSave, Warning, TEXT("%s was written, but the slot index could not be updated; after a restart the previous save would load."), *SlotName);
-			Result = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("the slot index could not be updated after writing %s"), *SlotName));
-		}
-		if (OnDone)
-		{
-			OnDone(Result);
-		}
-
-		UESaveSubsystem* This = WeakThis.Get();
-		if (!This)
+		if (--Writes->Remaining > 0)
 		{
 			return;
 		}
-		This->OnSlotSaved.Broadcast(SlotName, Result.IsSuccess());
-		This->Broadcast(ESaveMessages::Saved, SlotName, Result.IsSuccess(), false);
-		if (UESaveSettings::Get()->bUploadToCloud)
+		const FEFResult Result = Writes->bSlotWritten
+			? FEFResult::Success(ESavePrivate::Source)
+			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be written"), *SlotName));
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
 		{
-			This->UploadSlotToCloud(SlotName);
+			if (OnDone)
+			{
+				OnDone(Result);
+			}
+			return;
 		}
-		This->FinishOperation();
+
+		if (!Writes->bSlotWritten)
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("Saving %s failed: the save game system could not write it."), *SlotName);
+			// The slot still holds what it held before.
+			if (Previous.IsSet())
+			{
+				This->SlotIndex->RecordSlot(*Previous, PreviousCopy);
+			}
+			else
+			{
+				This->SlotIndex->RemoveSlot(SlotName);
+			}
+			This->WriteIndex();
+			This->FinishSave(SlotName, Result, OnDone);
+			return;
+		}
+
+		if (!Writes->bIndexWritten)
+		{
+			// Not a failed save: the slot's files say themselves which is the newer.
+			UE_LOG(LogExtendedSave, Warning, TEXT("%s was saved, but the slot list could not be written; menus may show older details of it after a restart."), *SlotName);
+		}
+		UE_LOG(LogExtendedSave, Log, TEXT("Saved %s."), *SlotName);
+		This->ActiveSlotName = SlotName;
+		This->bGameInProgress = true;
+		This->SyncAfterSave(SlotName, Writes->Bytes, [WeakThis, SlotName, Result, OnDone]()
+		{
+			if (UESaveSubsystem* Self = WeakThis.Get())
+			{
+				Self->FinishSave(SlotName, Result, OnDone);
+			}
+			else if (OnDone)
+			{
+				OnDone(Result);
+			}
+		});
+	};
+
+	// Both writes start now, so a game that quits before they are done still gets both. The list goes
+	// first: a slot it names that was never written is dropped at the next start, while one it does not
+	// name would not show up in a load menu.
+	WriteIndex([Writes, HandleWritten](bool bWritten)
+	{
+		Writes->bIndexWritten = bWritten;
+		HandleWritten();
 	});
+	ESaveFile::Write(GetFileName(SlotName, Copy), Writes->Bytes, [Writes, HandleWritten](bool bWritten)
+	{
+		Writes->bSlotWritten = bWritten;
+		HandleWritten();
+	});
+}
+
+void UESaveSubsystem::FinishSave(const FString& SlotName, const FEFResult& Result, const FOnSaved& OnDone)
+{
+	SavingSlot.Reset();
+	if (OnDone)
+	{
+		OnDone(Result);
+	}
+	OnSlotSaved.Broadcast(SlotName, Result.IsSuccess());
+	Broadcast(ESaveMessages::Saved, SlotName, Result.IsSuccess(), false);
+	if (Result.IsSuccess())
+	{
+		NotifySlotsChanged(SlotName);
+	}
+	FinishOperation();
 }
 
 // Load
@@ -575,112 +1174,91 @@ void UESaveSubsystem::LoadSlot(const FString& SlotName, EESaveLoadMode Mode, FOn
 	RunOrQueue(MoveTemp(Operation));
 }
 
-void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLoaded OnDone)
+void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLoaded OnDone, bool bRepaired)
 {
-	const UESaveSettings* Settings = UESaveSettings::Get();
-	const int32* Newest = SlotIndex->NewestCopy.Find(SlotName);
-
-	TArray<int32> Copies;
-	if (Settings->bKeepBackup)
+	if (!DoFilesExist(SlotName))
 	{
-		Copies = Newest ? TArray<int32>({ *Newest, 1 - *Newest }) : TArray<int32>({ 0, 1 });
-	}
-	else
-	{
-		// Only copy 0 is written now, but the last save made while backups were on may be copy 1.
-		Copies = Newest && *Newest == 1 ? TArray<int32>({ 1, 0 }) : TArray<int32>({ 0 });
-	}
-	Copies.RemoveAll([&SlotName, Settings](int32 Copy) { return !UGameplayStatics::DoesSaveGameExist(GetCopyFileName(SlotName, Copy), Settings->UserIndex); });
-
-	if (Copies.Num() == 0)
-	{
-		if (OnDone)
-		{
-			OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NotFound, FString::Printf(TEXT("there is no save in slot %s"), *SlotName)), false);
-		}
-		OnSlotLoaded.Broadcast(SlotName, false);
-		Broadcast(ESaveMessages::Loaded, SlotName, false, false);
-		FinishOperation();
+		FailLoad(SlotName, FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NotFound, FString::Printf(TEXT("there is no save in slot %s"), *SlotName)), OnDone);
 		return;
 	}
 
-	// Without an index entry neither copy is known to be newer, so both are read and compared.
-	LoadCandidate = nullptr;
-	LoadCopy(SlotName, Mode, Copies, /*bPickNewest*/ Newest == nullptr && Copies.Num() > 1, /*bFallback*/ false, MoveTemp(OnDone));
-}
-
-void UESaveSubsystem::LoadCopy(const FString& SlotName, EESaveLoadMode Mode, TArray<int32> Copies, bool bPickNewest, bool bFallback, FOnLoaded OnDone)
-{
-	const int32 Copy = Copies[0];
+	// Both copies are read: the game may have quit after a save was written and before the list said so.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-
-	UGameplayStatics::AsyncLoadGameFromSlot(GetCopyFileName(SlotName, Copy), UESaveSettings::Get()->UserIndex,
-		FAsyncLoadGameFromSlotDelegate::CreateLambda([WeakThis, SlotName, Mode, Copies, bPickNewest, bFallback, OnDone](const FString&, const int32, USaveGame* Loaded)
+	ReadCopies(SlotName, [WeakThis, SlotName, Mode, OnDone, bRepaired](TArray<FESaveCopy>& Copies, bool bLostCopy)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
 		{
-			UESaveSubsystem* This = WeakThis.Get();
-			if (!This)
+			if (OnDone)
 			{
-				if (OnDone)
-				{
-					OnDone(FEFResult::Cancelled(ESavePrivate::Source), false);
-				}
-				return;
+				OnDone(FEFResult::Cancelled(ESavePrivate::Source), false);
 			}
+			return;
+		}
 
-			UESaveGameData* Data = Cast<UESaveGameData>(Loaded);
+		for (const FESaveCopy& Copy : Copies)
+		{
+			FESaveSeal Seal;
+			UESaveGameData* Data = This->ReadSave(Copy.Bytes, Seal);
 			if (!Data)
 			{
-				UE_LOG(LogExtendedSave, Warning, TEXT("Copy %d of %s could not be read."), Copies[0], *SlotName);
+				bLostCopy = true;
+				continue;
 			}
 
-			TArray<int32> Remaining = Copies;
-			Remaining.RemoveAt(0);
-
-			if (bPickNewest && Remaining.Num() > 0)
-			{
-				// Keep this copy (if it was readable) and compare it with the next one.
-				This->LoadCandidate = Data;
-				This->LoadCopy(SlotName, Mode, Remaining, /*bPickNewest*/ true, /*bFallback*/ false, OnDone);
-				return;
-			}
-
-			UESaveGameData* Earlier = This->LoadCandidate;
-			This->LoadCandidate = nullptr;
-			if (bPickNewest || Earlier)
-			{
-				// Two copies read without knowing which is newer: the higher save sequence wins.
-				UESaveGameData* Chosen = (Data && (!Earlier || Data->Info.SaveSequence > Earlier->Info.SaveSequence)) ? Data : Earlier;
-				if (Chosen)
-				{
-					// The copy that holds this save is the newest: the next save writes over the other one.
-					This->SlotIndex->NewestCopy.Add(SlotName, Chosen == Data ? Copies[0] : 1 - Copies[0]);
-					This->FinishLoad(SlotName, Mode, Chosen, /*bRestoredFromBackup*/ !Data || !Earlier, OnDone);
-					return;
-				}
-			}
-			else if (Data)
+			Data->Info.SlotName = SlotName;
+			const FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(SlotName);
+			const int32* Newest = This->SlotIndex->NewestCopy.Find(SlotName);
+			if (!Listed || Listed->Revision != Data->Info.Revision || !Newest || *Newest != Copy.Copy)
 			{
 				// The next save writes over the other copy: after a fallback that is the damaged one,
 				// never the backup that now holds the only good save.
-				This->SlotIndex->NewestCopy.Add(SlotName, Copies[0]);
-				This->FinishLoad(SlotName, Mode, Data, /*bRestoredFromBackup*/ bFallback, OnDone);
-				return;
+				This->SlotIndex->RecordSlot(Data->Info, Copy.Copy);
+				This->WriteIndex();
 			}
-			else if (Remaining.Num() > 0)
-			{
-				// The newer copy is damaged: fall back to the backup.
-				This->LoadCopy(SlotName, Mode, Remaining, /*bPickNewest*/ false, /*bFallback*/ true, OnDone);
-				return;
-			}
+			This->FinishLoad(SlotName, Mode, Data, /*bRestoredFromBackup*/ bLostCopy, OnDone);
+			return;
+		}
 
-			if (OnDone)
+		// Whatever the list says, this machine does not have that save any more. A cloud may.
+		if (FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(SlotName))
+		{
+			Listed->Revision.Invalidate();
+		}
+		const TFunction<void(bool)> GoOn = [WeakThis, SlotName, Mode, OnDone](bool bFetched)
+		{
+			UESaveSubsystem* Self = WeakThis.Get();
+			if (Self && bFetched)
 			{
-				OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("no copy of %s could be read"), *SlotName)), false);
+				Self->DoLoad(SlotName, Mode, OnDone, /*bRepaired*/ true);
 			}
-			This->OnSlotLoaded.Broadcast(SlotName, false);
-			This->Broadcast(ESaveMessages::Loaded, SlotName, false, false);
-			This->FinishOperation();
-		}));
+			else if (Self)
+			{
+				Self->FailLoad(SlotName, FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("no copy of %s could be read"), *SlotName)), OnDone);
+			}
+			else if (OnDone)
+			{
+				OnDone(FEFResult::Cancelled(ESavePrivate::Source), false);
+			}
+		};
+		if (bRepaired)
+		{
+			GoOn(false);
+			return;
+		}
+		This->FetchUnreadableSlot(SlotName, GoOn);
+	});
+}
+
+void UESaveSubsystem::FailLoad(const FString& SlotName, const FEFResult& Failure, const FOnLoaded& OnDone)
+{
+	if (OnDone)
+	{
+		OnDone(Failure, false);
+	}
+	OnSlotLoaded.Broadcast(SlotName, false);
+	Broadcast(ESaveMessages::Loaded, SlotName, false, false);
+	FinishOperation();
 }
 
 bool UESaveSubsystem::RunMigrations(UESaveGameData* Data, FEFResult& OutFailure) const
@@ -737,28 +1315,43 @@ void UESaveSubsystem::FinishLoad(const FString& SlotName, EESaveLoadMode Mode, U
 	if (!RunMigrations(Data, Failure))
 	{
 		UE_LOG(LogExtendedSave, Warning, TEXT("Loading %s failed: %s"), *SlotName, *Failure.ToString());
-		if (OnDone)
-		{
-			OnDone(Failure, false);
-		}
-		OnSlotLoaded.Broadcast(SlotName, false);
-		Broadcast(ESaveMessages::Loaded, SlotName, false, false);
-		FinishOperation();
+		FailLoad(SlotName, Failure, OnDone);
+		return;
+	}
+
+	// The saved level is opened even when it is the current one: only a fresh level brings back placed
+	// actors that were destroyed after the save.
+	const bool bOpenLevel = Mode == EESaveLoadMode::OpenSavedLevel && !Data->Info.LevelName.IsEmpty();
+	if (bOpenLevel && !FPackageName::DoesPackageExist(Data->Info.LevelName))
+	{
+		Failure = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::LevelNotFound,
+			FString::Printf(TEXT("%s was saved in %s, which no longer exists"), *SlotName, *Data->Info.LevelName));
+		UE_LOG(LogExtendedSave, Warning, TEXT("Loading %s failed: %s"), *SlotName, *Failure.ToString());
+		FailLoad(SlotName, Failure, OnDone);
 		return;
 	}
 
 	if (bRestoredFromBackup)
 	{
-		UE_LOG(LogExtendedSave, Warning, TEXT("The newest copy of %s could not be read; the backup from %s was loaded."), *SlotName, *Data->Info.SaveTimeUtc.ToString());
+		UE_LOG(LogExtendedSave, Warning, TEXT("The newest copy of %s could not be read; the save from %s was loaded instead."), *SlotName, *Data->Info.SaveTimeUtc.ToString());
 	}
 
 	ActiveData = Data;
 	ActiveSlotName = SlotName;
 	PlayTimeBaseSeconds = Data->Info.PlayTimeSeconds;
 	PlayTimeStartSeconds = FPlatformTime::Seconds();
+	bGameInProgress = true;
 
-	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-	const bool bOpenLevel = Mode == EESaveLoadMode::OpenSavedLevel && !Data->Info.LevelName.IsEmpty() && Data->Info.LevelName != GetWorldKey(World);
+	// Each player gets their state back once, when they have a pawn: now, in the level that opens, or
+	// when they join.
+	PlayersToRestore.Reset();
+	for (const TPair<FName, FESaveRecord>& Pair : ActiveData->Records)
+	{
+		if (Pair.Value.bPlayer)
+		{
+			PlayersToRestore.Add(Pair.Key);
+		}
+	}
 
 	// Objects that are not actors are restored in every mode. A copy: OnAfterLoad may register or
 	// unregister saveables.
@@ -776,10 +1369,11 @@ void UESaveSubsystem::FinishLoad(const FString& SlotName, EESaveLoadMode Mode, U
 
 	if (bOpenLevel)
 	{
-		// The current level's actors must not write their state over the save as they unload.
-		bIgnoreUnloads = true;
+		// The current level's actors must not write their state over the save, neither as they unload
+		// nor in a save made before the level has opened: other requests wait until then.
+		LevelToOpen = Data->Info.LevelName;
 		UE_LOG(LogExtendedSave, Log, TEXT("Loaded %s; opening %s."), *SlotName, *Data->Info.LevelName);
-		UGameplayStatics::OpenLevel(GetGameInstance(), FName(*Data->Info.LevelName));
+		OpenSavedLevel(Data->Info.LevelName);
 	}
 	else
 	{
@@ -793,7 +1387,34 @@ void UESaveSubsystem::FinishLoad(const FString& SlotName, EESaveLoadMode Mode, U
 	}
 	OnSlotLoaded.Broadcast(SlotName, true);
 	Broadcast(ESaveMessages::Loaded, SlotName, true, bRestoredFromBackup);
-	FinishOperation();
+	if (!bOpenLevel)
+	{
+		FinishOperation();
+	}
+}
+
+void UESaveSubsystem::OpenSavedLevel(const FString& LevelName)
+{
+	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	if (World && (World->GetNetMode() == NM_ListenServer || World->GetNetMode() == NM_DedicatedServer))
+	{
+		// Takes the connected players along; opening the level would drop them.
+		if (World->ServerTravel(LevelName))
+		{
+			return;
+		}
+		UE_LOG(LogExtendedSave, Warning, TEXT("The game mode refused to travel to %s; it is opened without the connected players."), *LevelName);
+	}
+	UGameplayStatics::OpenLevel(GetGameInstance(), FName(*LevelName));
+}
+
+void UESaveSubsystem::FinishOpeningLevel()
+{
+	if (IsOpeningLevel())
+	{
+		LevelToOpen.Reset();
+		FinishOperation();
+	}
 }
 
 // Capture and apply
@@ -804,7 +1425,7 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetLiveComponents() const
 	for (const TWeakObjectPtr<UESaveableComponent>& Weak : LiveComponents)
 	{
 		UESaveableComponent* Component = Weak.Get();
-		if (Component && Component->GetOwner() && Component->GetWorld() && Component->GetWorld()->IsGameWorld())
+		if (Component && Component->HasSaveAuthority() && Component->GetWorld() && Component->GetWorld()->IsGameWorld())
 		{
 			Result.Add(Component);
 		}
@@ -814,14 +1435,33 @@ TArray<UESaveableComponent*> UESaveSubsystem::GetLiveComponents() const
 
 void UESaveSubsystem::CaptureWorldState()
 {
+	if (const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			IdentifyPlayer(It->Get());
+		}
+	}
+
 	// OnSaving and OnBeforeSave run game code that may destroy saveables, register or unregister them
 	// and add or remove records: records are captured into a local, never through a reference into
 	// Records, and the lists walked are copies.
+	TSet<FName> CapturedIds;
 	for (UESaveableComponent* Component : GetLiveComponents())
 	{
 		if (!IsValid(Component) || !IsValid(Component->GetOwner()))
 		{
 			continue;  // destroyed by an earlier callback; its destruction is recorded
+		}
+		if (!Component->CanBeRestored())
+		{
+			const FName Class = Component->GetOwner()->GetClass()->GetFName();
+			if (!ReportedIds.Contains(Class))
+			{
+				ReportedIds.Add(Class);
+				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not saved: the game creates it anew every time, so a load could not tell which one the state belongs to. Give its Saveable component a Save Id."), *Class.ToString());
+			}
+			continue;
 		}
 		const FName Id = Component->GetResolvedSaveId();
 		if (!Id.IsNone())
@@ -830,6 +1470,13 @@ void UESaveSubsystem::CaptureWorldState()
 			CaptureComponent(Component, Record);
 			if (IsValid(Component))  // an actor that destroyed itself while saving is recorded already
 			{
+				bool bTwice = false;
+				CapturedIds.Add(Id, &bTwice);
+				if (bTwice && !ReportedIds.Contains(Id))
+				{
+					ReportedIds.Add(Id);
+					UE_LOG(LogExtendedSave, Warning, TEXT("Two saveable actors use the save id %s (%s is one): only one of them is saved."), *Id.ToString(), *GetNameSafe(Component->GetOwner()));
+				}
 				ActiveData->Records.Add(Id, MoveTemp(Record));
 			}
 		}
@@ -859,7 +1506,8 @@ void UESaveSubsystem::CaptureComponent(UESaveableComponent* Component, FESaveRec
 
 	OutRecord.Id = Component->GetResolvedSaveId();
 	OutRecord.World = GetWorldKey(Owner->GetWorld());
-	OutRecord.bSpawned = !Component->IsPlacedInLevel();
+	OutRecord.bSpawned = Component->IsRespawnedOnLoad();
+	OutRecord.bPlayer = Component->BelongsToPlayer();
 	OutRecord.ActorClass = OutRecord.bSpawned ? FSoftClassPath(Owner->GetClass()) : FSoftClassPath();
 	OutRecord.bDestroyed = false;
 	OutRecord.bHasTransform = Component->bSaveTransform;
@@ -889,6 +1537,7 @@ void UESaveSubsystem::CaptureObject(UObject* Object, FESaveRecord& OutRecord)
 	OutRecord.Id = ESavePrivate::GetObjectSaveId(Object);
 	OutRecord.World.Reset();
 	OutRecord.bSpawned = false;
+	OutRecord.bPlayer = false;
 	OutRecord.bDestroyed = false;
 	OutRecord.bHasTransform = false;
 	OutRecord.Components.Reset();
@@ -912,9 +1561,24 @@ void UESaveSubsystem::ApplyRecordToComponent(UESaveableComponent* Component, con
 		return;
 	}
 
-	if (Record.bHasTransform && Component->bSaveTransform)
+	// A place in another level means nothing here: an actor with a fixed id, or a player who joins late,
+	// can carry its state into a different level.
+	if (Record.bHasTransform && Component->bSaveTransform && Record.World == GetWorldKey(Owner->GetWorld()))
 	{
 		Owner->SetActorTransform(Record.Transform, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
+		if (APawn* Pawn = Component->BelongsToPlayer() ? Cast<APawn>(Owner) : nullptr)
+		{
+			// A pawn turns to where its controller looks, and the game mode points a new player along
+			// their start spot right after this. Look where the save looked.
+			ESavePrivate::NextTick([WeakPawn = TWeakObjectPtr<APawn>(Pawn), Rotation = Record.Transform.Rotator()]()
+			{
+				const APawn* Restored = WeakPawn.Get();
+				if (AController* Controller = Restored ? Restored->GetController() : nullptr)
+				{
+					Controller->ClientSetRotation(Rotation, /*bResetCamera*/ true);
+				}
+			});
+		}
 	}
 	ESaveSerialization::Restore(Owner, Record.Properties);
 
@@ -950,18 +1614,27 @@ void UESaveSubsystem::ApplyToCurrentWorld()
 	TGuardValue<bool> ApplyingGuard(bApplying, true);
 
 	UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	if (World)
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			IdentifyPlayer(It->Get());
+		}
+	}
 	for (UESaveableComponent* Component : GetLiveComponents())
 	{
 		if (!IsValid(Component) || !IsValid(Component->GetOwner()))
 		{
 			continue;  // destroyed by an earlier record
 		}
-		if (const FESaveRecord* Record = ActiveData->Records.Find(Component->GetResolvedSaveId()))
+		const FName Id = Component->GetResolvedSaveId();
+		if (const FESaveRecord* Record = ActiveData->Records.Find(Id))
 		{
+			PlayersToRestore.Remove(Id);
 			const FESaveRecord RecordCopy = *Record;  // OnAfterLoad may change the records
 			ApplyRecordToComponent(Component, RecordCopy);
 		}
-		else if (!Component->IsPlacedInLevel())
+		else if (Component->IsRespawnedOnLoad())
 		{
 			// Spawned after the save was made: it was not there then.
 			Component->GetOwner()->Destroy();
@@ -1002,6 +1675,10 @@ void UESaveSubsystem::RespawnMissingActors(UWorld* World)
 			UE_LOG(LogExtendedSave, Warning, TEXT("The saved actor %s (%s) could not be spawned: its class is gone."), *Record.Id.ToString(), *Record.ActorClass.ToString());
 			continue;
 		}
+		if (World->GetNetMode() == NM_Client && Class->GetDefaultObject<AActor>()->GetIsReplicated())
+		{
+			continue;  // the server spawns it and sends it here
+		}
 
 		AActor* Actor = World->SpawnActorDeferred<AActor>(Class, Record.Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Actor)
@@ -1028,6 +1705,14 @@ void UESaveSubsystem::RespawnMissingActors(UWorld* World)
 			{
 				Saveable->SetRuntimeSaveId(Record.Id);
 				ApplyToComponent(Saveable);
+
+				// Its child actors go by its id, which they could not know while they began play.
+				TArray<AActor*> Children;
+				Actor->GetAllChildActors(Children, /*bIncludeDescendants*/ true);
+				for (AActor* Child : Children)
+				{
+					ApplyToComponent(IsValid(Child) ? Child->FindComponentByClass<UESaveableComponent>() : nullptr);
+				}
 			}
 			else
 			{
@@ -1061,11 +1746,18 @@ void UESaveSubsystem::UnregisterComponent(UESaveableComponent* Component)
 
 void UESaveSubsystem::ApplyToComponent(UESaveableComponent* Component)
 {
-	if (!Component || !ActiveData)
+	if (!Component || !ActiveData || !Component->HasSaveAuthority())
 	{
 		return;
 	}
-	if (const FESaveRecord* Record = ActiveData->Records.Find(Component->GetResolvedSaveId()))
+
+	const FName Id = Component->GetResolvedSaveId();
+	const bool bWaiting = PlayersToRestore.Remove(Id) > 0;
+	if (Component->BelongsToPlayer() && Component->SaveId.IsNone() && !bWaiting)
+	{
+		return;  // a load restores a player once; from level to level the game carries their state itself
+	}
+	if (const FESaveRecord* Record = ActiveData->Records.Find(Id))
 	{
 		const FESaveRecord RecordCopy = *Record;  // applying may change the records (a destroyed actor)
 		ApplyRecordToComponent(Component, RecordCopy);
@@ -1075,9 +1767,13 @@ void UESaveSubsystem::ApplyToComponent(UESaveableComponent* Component)
 void UESaveSubsystem::NotifyComponentDestroyed(UESaveableComponent* Component)
 {
 	UnregisterComponent(Component);
-	if (!Component || !ActiveData || bApplying)
+	if (!Component || !ActiveData || bApplying || IsOpeningLevel() || !Component->HasSaveAuthority())
 	{
 		return;
+	}
+	if (Component->BelongsToPlayer())
+	{
+		return;  // the player comes back with a new pawn; until then the save keeps their last state
 	}
 
 	const FName Id = Component->GetResolvedSaveId();
@@ -1103,7 +1799,8 @@ void UESaveSubsystem::NotifyComponentDestroyed(UESaveableComponent* Component)
 
 void UESaveSubsystem::NotifyComponentUnloaded(UESaveableComponent* Component)
 {
-	if (Component && ActiveData && !bIgnoreUnloads && UESaveSettings::Get()->bKeepStateOfUnloadedLevels && Component->GetOwner())
+	if (Component && ActiveData && !IsOpeningLevel() && UESaveSettings::Get()->bKeepStateOfUnloadedLevels
+		&& Component->HasSaveAuthority() && !Component->BelongsToPlayer() && Component->CanBeRestored())
 	{
 		const FName Id = Component->GetResolvedSaveId();
 		if (!Id.IsNone())
@@ -1158,6 +1855,126 @@ void UESaveSubsystem::UnregisterSaveable(UObject* Object)
 	LiveSaveables.RemoveAll([Object](const TWeakObjectPtr<UObject>& Weak) { return !Weak.IsValid() || Weak.Get() == Object; });
 }
 
+// Players
+
+FString UESaveSubsystem::GetPlayerKey(const APlayerController* Player) const
+{
+	if (!Player)
+	{
+		return FString();
+	}
+	if (const ULocalPlayer* LocalPlayer = Player->GetLocalPlayer())
+	{
+		return FString::Printf(TEXT("Player%d"), FMath::Max(GetGameInstance()->GetLocalPlayers().IndexOfByKey(LocalPlayer), 0));
+	}
+	// A player on another machine goes by their online id, or by their name when the game uses no online
+	// service: everyone finds their own state again, whoever joins first.
+	const APlayerState* PlayerState = Player->PlayerState;
+	if (PlayerState && PlayerState->GetUniqueId().IsValid())
+	{
+		return TEXT("Player_") + PlayerState->GetUniqueId().ToString();
+	}
+	return PlayerState && !PlayerState->GetPlayerName().IsEmpty() ? TEXT("PlayerNamed_") + PlayerState->GetPlayerName() : FString();
+}
+
+TArray<UESaveableComponent*> UESaveSubsystem::GetPlayerComponents(const APlayerController* Player, const APawn* NewPawn) const
+{
+	TArray<UESaveableComponent*> Components;
+	if (Player)
+	{
+		const AActor* Actors[] = { Player, Player->PlayerState, NewPawn ? NewPawn : Player->GetPawn() };
+		for (const AActor* Actor : Actors)
+		{
+			if (UESaveableComponent* Component = Actor ? Actor->FindComponentByClass<UESaveableComponent>() : nullptr)
+			{
+				Components.Add(Component);
+			}
+		}
+	}
+	return Components;
+}
+
+void UESaveSubsystem::IdentifyPlayer(APlayerController* Player, const APawn* NewPawn)
+{
+	const FString Key = GetPlayerKey(Player);
+	if (Key.IsEmpty())
+	{
+		return;
+	}
+
+	for (UESaveableComponent* Component : GetPlayerComponents(Player, NewPawn))
+	{
+		if (Component->BelongsToPlayer() || Component->IsPlacedInLevel())
+		{
+			continue;
+		}
+
+		const AActor* Owner = Component->GetOwner();
+		const TCHAR* const Role = Owner == Player ? TEXT("Controller") : Owner->IsA<APlayerState>() ? TEXT("State") : TEXT("Pawn");
+		const FName Id(*FString::Printf(TEXT("%s:%s"), *Key, Role));
+		bool bTaken = false;
+		for (UESaveableComponent* Other : GetLiveComponents())
+		{
+			if (Other != Component && Other->GetPlayerSaveId() == Id)
+			{
+				// Their earlier pawn still exists. One of the same class, or one spawned for them just now,
+				// takes its place: they respawned and left a body. Anything else they got into, such as a
+				// vehicle, stays an actor like any other.
+				bTaken = Other->GetOwner()->GetClass() != Owner->GetClass() && Owner->GetGameTimeSinceCreation() > 0.f;
+				if (!bTaken)
+				{
+					Other->SetPlayerSaveId(NAME_None);
+				}
+			}
+		}
+		if (bTaken)
+		{
+			continue;
+		}
+
+		if (ActiveData && Component->SaveId.IsNone())
+		{
+			// It may have been recorded as an ordinary actor before the player took control of it.
+			ActiveData->Records.Remove(Component->GetResolvedSaveId());
+		}
+		Component->SetPlayerSaveId(Id);
+	}
+}
+
+void UESaveSubsystem::HandlePlayerReady(APlayerController* Player, const APawn* NewPawn)
+{
+	IdentifyPlayer(Player, NewPawn);
+	for (UESaveableComponent* Component : GetPlayerComponents(Player, NewPawn))
+	{
+		// One that has yet to begin play is restored then.
+		if (Component->BelongsToPlayer() && Component->HasBegunPlay() && PlayersToRestore.Contains(Component->GetResolvedSaveId()))
+		{
+			ApplyToComponent(Component);
+		}
+	}
+}
+
+void UESaveSubsystem::RestorePlayer(APlayerController* Player)
+{
+	IdentifyPlayer(Player);
+	for (UESaveableComponent* Component : GetPlayerComponents(Player, nullptr))
+	{
+		if (Component->BelongsToPlayer())
+		{
+			PlayersToRestore.Add(Component->GetResolvedSaveId());
+		}
+	}
+	HandlePlayerReady(Player);
+}
+
+void UESaveSubsystem::HandlePostLogin(AGameModeBase* GameMode, APlayerController* Player)
+{
+	if (Player && Player->GetGameInstance() == GetGameInstance())
+	{
+		HandlePlayerReady(Player);
+	}
+}
+
 // Values and metadata
 
 void UESaveSubsystem::SetValue(FName Key, const FString& Value)
@@ -1209,12 +2026,39 @@ void UESaveSubsystem::SetSlotExtra(const FString& Key, const FString& Value)
 
 void UESaveSubsystem::RequestAutosave()
 {
-	if (IsAutosaveBlocked() || bOperationRunning)
+	if (IsAutosaveBlocked() || bAutosaveQueued)
 	{
-		UE_LOG(LogExtendedSave, Verbose, TEXT("Autosave skipped: %s."), IsAutosaveBlocked() ? TEXT("blocked") : TEXT("a save or load is running"));
+		UE_LOG(LogExtendedSave, Verbose, TEXT("Autosave skipped: %s."), IsAutosaveBlocked() ? TEXT("blocked") : TEXT("one is waiting already"));
 		return;
 	}
-	SaveSlot(UESaveSettings::Get()->AutosaveSlotName);
+	const FString SlotName = UESaveSettings::Get()->AutosaveSlotName;
+	if (!IsValidSlotName(SlotName))
+	{
+		UE_LOG(LogExtendedSave, Warning, TEXT("Autosave skipped: '%s' (AutosaveSlotName) is not a valid slot name."), *SlotName);
+		return;
+	}
+
+	bAutosaveQueued = true;
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	FOperation Operation;
+	Operation.Description = TEXT("Autosave");
+	Operation.ChangedSlot = SlotName;
+	Operation.Run = [WeakThis, SlotName]()
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			return;
+		}
+		This->bAutosaveQueued = false;
+		if (This->IsAutosaveBlocked())
+		{
+			This->FinishOperation();  // a cutscene or a fight began while it waited
+			return;
+		}
+		This->DoSave(SlotName, FString(), nullptr);
+	};
+	RunOrQueue(MoveTemp(Operation));
 }
 
 void UESaveSubsystem::SetAutosaveBlocked(FName Reason, bool bBlocked)
@@ -1232,11 +2076,41 @@ void UESaveSubsystem::SetAutosaveBlocked(FName Reason, bool bBlocked)
 
 bool UESaveSubsystem::TickAutosave(float DeltaTime)
 {
-	// Only while a game world is running: never from the main menu's empty world.
-	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
-	if (World && World->IsGameWorld() && (LiveComponents.Num() > 0 || LiveSaveables.Num() > 0))
+	if (!bOperationRunning && IsAutosaveLevel(GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr))
 	{
 		RequestAutosave();
+	}
+	return true;
+}
+
+bool UESaveSubsystem::IsAutosaveLevel(const UWorld* World) const
+{
+	if (!World || !World->IsGameWorld())
+	{
+		return false;
+	}
+	const FString LevelName = GetWorldKey(World);
+	if (UESaveSettings::Get()->LevelsWithoutAutosave.ContainsByPredicate([&LevelName](const TSoftObjectPtr<UWorld>& Level) { return Level.GetLongPackageName() == LevelName; }))
+	{
+		return false;
+	}
+	if (GetLiveComponents().Num() > 0)
+	{
+		return true;
+	}
+
+	// Objects such as a quest log live through menus too, so they alone do not say that a game runs.
+	// Before one was started, loaded or saved, an autosave would write an empty game over a real one.
+	if (!bGameInProgress || LiveSaveables.Num() == 0)
+	{
+		return false;
+	}
+	for (const TPair<FName, FESaveRecord>& Pair : ActiveData->Records)
+	{
+		if (!Pair.Value.World.IsEmpty())
+		{
+			return false;  // this game saves actors and the level has none: a menu or a loading level
+		}
 	}
 	return true;
 }
@@ -1247,8 +2121,27 @@ void UESaveSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	{
 		return;
 	}
-	bIgnoreUnloads = false;
 	RespawnMissingActors(LoadedWorld);
+	for (FConstPlayerControllerIterator It = LoadedWorld->GetPlayerControllerIterator(); It; ++It)
+	{
+		HandlePlayerReady(It->Get());
+	}
+
+	// Seamless travel passes through a transition level first. Any other level means that the game went
+	// somewhere else instead, which ends the wait as well.
+	if (GetWorldKey(LoadedWorld) == LevelToOpen || !LoadedWorld->IsInSeamlessTravel())
+	{
+		FinishOpeningLevel();
+	}
+}
+
+void UESaveSubsystem::HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& ErrorString)
+{
+	if (IsOpeningLevel() && (!World || World->GetGameInstance() == GetGameInstance()))
+	{
+		UE_LOG(LogExtendedSave, Warning, TEXT("The saved level could not be opened (%s): %s"), ETravelFailure::ToString(FailureType), *ErrorString);
+		FinishOpeningLevel();
+	}
 }
 
 // Messages
@@ -1267,218 +2160,4 @@ void UESaveSubsystem::Broadcast(const FNativeGameplayTag& Channel, const FString
 		Message.bRestoredFromBackup = bRestoredFromBackup;
 		Messages->BroadcastMessage(Channel.GetTag(), Message);
 	}
-}
-
-// Cloud
-
-void UESaveSubsystem::UploadSlotToCloud(const FString& SlotName, FOnSaved OnDone)
-{
-	// The name becomes a path below the save folder and a cloud file name: refuse anything else.
-	if (!IsValidSlotName(SlotName))
-	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
-		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName)));
-			}
-		});
-		return;
-	}
-
-	UEFPlatformSubsystem* Platform = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>() : nullptr;
-	if (!Platform || !Platform->IsFeatureAvailable(EEFPlatformFeature::CloudStorage))
-	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone)]()
-		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::NotAvailable(ESavePrivate::Source, TEXT("no platform provider serves cloud storage")));
-			}
-		});
-		return;
-	}
-
-	// The active save is already in memory; any other slot is read from disk.
-	USaveGame* Data = ActiveData && ActiveSlotName == SlotName ? ActiveData.Get() : nullptr;
-	if (!Data)
-	{
-		const int32* Newest = SlotIndex->NewestCopy.Find(SlotName);
-		Data = UGameplayStatics::LoadGameFromSlot(GetCopyFileName(SlotName, Newest ? *Newest : 0), UESaveSettings::Get()->UserIndex);
-	}
-
-	TArray<uint8> Bytes;
-	if (!Data || !UGameplayStatics::SaveGameToMemory(Data, Bytes))
-	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
-		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NotFound, FString::Printf(TEXT("%s could not be read for upload"), *SlotName)));
-			}
-		});
-		return;
-	}
-
-	Platform->WriteCloudFile(GetCloudFileName(SlotName), Bytes, [SlotName, OnDone = MoveTemp(OnDone)](const FEFResult& Result)
-	{
-		UE_LOG(LogExtendedSave, Log, TEXT("Cloud upload of %s: %s"), *SlotName, *Result.ToString());
-		if (OnDone)
-		{
-			OnDone(Result);
-		}
-	});
-}
-
-void UESaveSubsystem::SyncSlotFromCloud(const FString& SlotName, FOnCloudSynced OnDone)
-{
-	if (!IsValidSlotName(SlotName))
-	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
-		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName)), false);
-			}
-		});
-		return;
-	}
-
-	const TSharedRef<FOnCloudSynced> Callback = MakeShared<FOnCloudSynced>(MoveTemp(OnDone));
-	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-
-	FOperation Operation;
-	Operation.Description = FString::Printf(TEXT("Cloud sync %s"), *SlotName);
-	Operation.Run = [WeakThis, SlotName, Callback]()
-	{
-		if (UESaveSubsystem* This = WeakThis.Get())
-		{
-			This->DoSyncFromCloud(SlotName, *Callback);
-		}
-	};
-	Operation.Cancel = [Callback](const FEFResult& Result)
-	{
-		if (*Callback)
-		{
-			(*Callback)(Result, false);
-		}
-	};
-	RunOrQueue(MoveTemp(Operation));
-}
-
-void UESaveSubsystem::DoSyncFromCloud(const FString& SlotName, FOnCloudSynced OnDone)
-{
-	UEFPlatformSubsystem* Platform = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>() : nullptr;
-	if (!Platform)
-	{
-		if (OnDone)
-		{
-			OnDone(FEFResult::NotAvailable(ESavePrivate::Source, TEXT("the platform subsystem")), false);
-		}
-		FinishOperation();
-		return;
-	}
-
-	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	Platform->ReadCloudFile(GetCloudFileName(SlotName), [WeakThis, SlotName, OnDone](const FEFResult& Result, const TArray<uint8>& Bytes)
-	{
-		UESaveSubsystem* This = WeakThis.Get();
-		if (!This)
-		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::Cancelled(ESavePrivate::Source), false);
-			}
-			return;
-		}
-
-		auto Finish = [This, &OnDone](const FEFResult& Outcome, bool bDownloaded)
-		{
-			if (OnDone)
-			{
-				OnDone(Outcome, bDownloaded);
-			}
-			This->FinishOperation();
-		};
-
-		if (!Result.IsSuccess())
-		{
-			// Nothing in the cloud yet is not an error.
-			Finish(Result.HasCode(EFPlatformResultCodes::NotFound) ? FEFResult::Success(ESavePrivate::Source) : Result, false);
-			return;
-		}
-
-		UESaveGameData* Cloud = Cast<UESaveGameData>(UGameplayStatics::LoadGameFromMemory(Bytes));
-		if (!Cloud)
-		{
-			Finish(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("the cloud copy of %s could not be read"), *SlotName)), false);
-			return;
-		}
-
-		const UESaveSettings* Settings = UESaveSettings::Get();
-		const FESaveSlotInfo* Local = This->SlotIndex->FindSlot(SlotName);
-		const bool bTakeCloud = !Local
-			|| Settings->CloudConflictPolicy == EESaveCloudConflictPolicy::PreferCloud
-			|| (Settings->CloudConflictPolicy == EESaveCloudConflictPolicy::NewestWins && Cloud->Info.SaveTimeUtc > Local->SaveTimeUtc);
-
-		if (!bTakeCloud)
-		{
-			const bool bUploadLocal = Settings->CloudConflictPolicy == EESaveCloudConflictPolicy::PreferLocal || Local->SaveTimeUtc > Cloud->Info.SaveTimeUtc;
-			if (bUploadLocal)
-			{
-				This->UploadSlotToCloud(SlotName);
-			}
-			Finish(FEFResult::Success(ESavePrivate::Source), false);
-			return;
-		}
-
-		// Write the cloud copy over the older local copy, like a save does.
-		const int32* Newest = This->SlotIndex->NewestCopy.Find(SlotName);
-		const int32 Copy = Settings->bKeepBackup ? (Newest ? 1 - *Newest : 0) : 0;
-		Cloud->Info.SlotName = SlotName;
-		UGameplayStatics::AsyncSaveGameToSlot(Cloud, GetCopyFileName(SlotName, Copy), Settings->UserIndex,
-			FAsyncSaveGameToSlotDelegate::CreateLambda([WeakThis, SlotName, Copy, Info = Cloud->Info, OnDone](const FString&, const int32, bool bWritten)
-			{
-				UESaveSubsystem* Self = WeakThis.Get();
-				if (!Self)
-				{
-					if (OnDone)
-					{
-						OnDone(FEFResult::Cancelled(ESavePrivate::Source), false);
-					}
-					return;
-				}
-				if (!bWritten)
-				{
-					if (OnDone)
-					{
-						OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("the cloud copy of %s could not be written"), *SlotName)), false);
-					}
-					Self->FinishOperation();
-					return;
-				}
-
-				Self->SlotIndex->NewestCopy.Add(SlotName, Copy);
-				if (FESaveSlotInfo* Existing = Self->SlotIndex->FindSlot(SlotName))
-				{
-					*Existing = Info;
-				}
-				else
-				{
-					Self->SlotIndex->Slots.Add(Info);
-				}
-				Self->WriteIndexAsync([WeakThis, SlotName, OnDone](bool)
-				{
-					UE_LOG(LogExtendedSave, Log, TEXT("Downloaded %s from the cloud."), *SlotName);
-					if (OnDone)
-					{
-						OnDone(FEFResult::Success(ESavePrivate::Source), true);
-					}
-					if (UESaveSubsystem* Owner = WeakThis.Get())
-					{
-						Owner->FinishOperation();
-					}
-				});
-			}));
-	});
 }

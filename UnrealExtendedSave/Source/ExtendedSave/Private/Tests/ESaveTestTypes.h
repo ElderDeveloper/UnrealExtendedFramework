@@ -10,6 +10,7 @@
 #include "ESaveGameData.h"
 #include "ESaveMigration.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "ESaveTestTypes.generated.h"
 
 /** Types for the save plugin's automation tests. Not for use in games. */
@@ -55,6 +56,25 @@ public:
 
 	UPROPERTY()
 	TObjectPtr<UESaveTestCounterComponent> Counter;
+};
+
+UCLASS(NotBlueprintable, NotPlaceable, HideDropdown)
+class AESaveTestPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	AESaveTestPawn()
+	{
+		RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+		Saveable = CreateDefaultSubobject<UESaveableComponent>(TEXT("Saveable"));
+	}
+
+	UPROPERTY(SaveGame)
+	int32 Health = 100;
+
+	UPROPERTY()
+	TObjectPtr<UESaveableComponent> Saveable;
 };
 
 UCLASS(NotBlueprintable, HideDropdown)

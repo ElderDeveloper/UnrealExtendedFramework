@@ -20,7 +20,10 @@ enum class EESaveLoadMode : uint8
 	OpenSavedLevel
 };
 
-/** Which copy wins when a slot exists both locally and in the cloud. */
+/**
+ * Which copy wins a conflict: the slot changed both on this machine and in the cloud since the two
+ * last matched. When only one side changed there is nothing to decide, and that side is copied.
+ */
 UENUM(BlueprintType)
 enum class EESaveCloudConflictPolicy : uint8
 {
@@ -29,7 +32,30 @@ enum class EESaveCloudConflictPolicy : uint8
 	/** Keep the local copy and upload it. */
 	PreferLocal,
 	/** Take the cloud copy. */
-	PreferCloud
+	PreferCloud,
+	/**
+	 * Leave both alone and call On Cloud Conflict. The game shows the player both saves (Get Cloud
+	 * Conflict) and answers with Resolve Cloud Conflict.
+	 */
+	AskPlayer
+};
+
+/** Where Steam saves stand, for an icon or an options menu. */
+UENUM(BlueprintType)
+enum class EESaveSteamState : uint8
+{
+	/** Steam saves are off: slots are kept on this machine only. */
+	Off,
+	/** On, but Steam cannot be reached: the Steam plugin is missing or the Steam client is not running. */
+	NotAvailable,
+	/** Slots are being compared, uploaded or downloaded. */
+	Syncing,
+	/** Every slot on this machine is on Steam too. */
+	UpToDate,
+	/** Some slots still have to go to Steam. That is tried again on its own. */
+	Waiting,
+	/** A slot changed on both sides and waits for Resolve Cloud Conflict. */
+	Conflict
 };
 
 /** What the slot list shows without loading the save itself. */
@@ -37,6 +63,13 @@ USTRUCT(BlueprintType)
 struct EXTENDEDSAVE_API FESaveSlotInfo
 {
 	GENERATED_BODY()
+
+	/**
+	 * The file was written with a seal at its end, so a file without one has been cut short. Keep it
+	 * first: it is then read even from a file that lost most of its data.
+	 */
+	UPROPERTY()
+	bool bSealed = false;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	FString SlotName;
@@ -64,9 +97,13 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	FString BuildVersion;
 
-	/** Counts up with every save of any slot; the higher of two copies is the newer. */
+	/** Counts up with every save of any slot on this machine; the higher of two local copies is the newer. */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	int64 SaveSequence = 0;
+
+	/** Names this one save. A slot holds the same save here and in the cloud when both have the same revision. */
+	UPROPERTY()
+	FGuid Revision;
 
 	/** A screenshot or any image the game attached (PNG or JPEG bytes). */
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
@@ -104,9 +141,13 @@ struct EXTENDEDSAVE_API FESaveRecord
 	UPROPERTY()
 	FString World;
 
-	/** True for actors spawned at run time: they are spawned again on load. */
+	/** True for actors that a load spawns again. */
 	UPROPERTY()
 	bool bSpawned = false;
+
+	/** A player's pawn, controller or state: restored when that player is there, never spawned by a load. */
+	UPROPERTY()
+	bool bPlayer = false;
 
 	/** The class to spawn again, for spawned actors. */
 	UPROPERTY()
@@ -155,6 +196,8 @@ namespace ESaveMessages
 	EXTENDEDSAVE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Saving);
 	EXTENDEDSAVE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Saved);
 	EXTENDEDSAVE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Loaded);
+	/** The slot list changed: a slot was saved, deleted or came from the cloud. Refresh load menus. */
+	EXTENDEDSAVE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SlotsChanged);
 }
 
 /** Codes save results use beyond EFResultCodes. */
@@ -170,4 +213,8 @@ namespace ESaveResultCodes
 	inline constexpr const TCHAR* MigrationFailed = TEXT("MigrationFailed");
 	/** Writing to disk failed. */
 	inline constexpr const TCHAR* WriteFailed = TEXT("WriteFailed");
+	/** The level the save was made in no longer exists. */
+	inline constexpr const TCHAR* LevelNotFound = TEXT("LevelNotFound");
+	/** The slot changed both here and in the cloud, and neither copy may replace the other yet. */
+	inline constexpr const TCHAR* CloudConflict = TEXT("CloudConflict");
 }

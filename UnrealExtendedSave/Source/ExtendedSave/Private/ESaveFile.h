@@ -1,0 +1,74 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * What the plugin writes behind the engine's data in every save file.
+ *
+ * The engine's save format has no checksum: a file cut short by a crash or a full disk still loads,
+ * holding whatever came before the cut. The seal records how long the save is and its checksum, so
+ * such a file is recognized and the slot's other copy is used instead. It also names the save, so
+ * two copies can be compared without loading them.
+ *
+ * It sits after the engine's data, which the engine's reader ignores. Builds of the plugin without
+ * seals can therefore still read sealed files, and the files they wrote simply have no seal.
+ */
+struct FESaveSeal
+{
+	/** Counts up with every save on this machine; the higher of a slot's two copies is the newer. */
+	int64 Sequence = 0;
+
+	/** Names this one save, on every machine and in the cloud. */
+	FGuid Revision;
+
+	/** When it was saved, or for a deleted slot when it was deleted. */
+	FDateTime TimeUtc;
+
+	/** Cloud files only: the slot was deleted and the file holds no save. */
+	bool bDeleted = false;
+};
+
+namespace ESaveFile
+{
+	enum class EState : uint8
+	{
+		/** Sealed, and the bytes are the ones that were sealed. */
+		Intact,
+		/** No seal: written by a build without seals, or cut short. */
+		Unsealed,
+		/** Sealed, but not with these bytes. */
+		Damaged
+	};
+
+	/** Adds a seal to Bytes, replacing the one they have. */
+	void Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal);
+
+	EState Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal);
+
+	/** A revision for a file without a seal. The same bytes give the same revision on every machine. */
+	FGuid MakeRevision(const TArray<uint8>& Bytes);
+
+	/** The content of a cloud file whose slot was deleted; Revision is the save that was deleted. */
+	TArray<uint8> MakeDeletedMark(const FGuid& Revision);
+
+	/**
+	 * Whether the engine's data in Bytes is an object of Class. Ask this before the engine reads bytes that
+	 * have no seal: its reader takes anything for a save, and the first bytes of something else for the
+	 * length of a name.
+	 */
+	bool Holds(const TArray<uint8>& Bytes, const UClass* Class);
+
+	/** Whether Bytes are a save slot or a deleted slot's mark of this plugin, judged without loading them. */
+	bool IsExtendedSave(const TArray<uint8>& Bytes);
+
+	/** Writes a save file off the game thread. OnDone runs on the game thread. */
+	void Write(const FString& FileName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void(bool bWritten)> OnDone);
+
+	/** Reads a save file off the game thread. OnDone runs on the game thread; Bytes is empty when it could not be read. */
+	void Read(const FString& FileName, TFunction<void(const TArray<uint8>& Bytes)> OnDone);
+
+	/** Deletes a save file off the game thread, after the writes that were asked for before. */
+	void Delete(const FString& FileName);
+}
