@@ -1,0 +1,245 @@
+"""Run the Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+
+# Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
+SUITES = {
+    "UnrealExtendedFramework.LoadingScreen": (
+        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation"
+    ),
+    "UnrealExtendedDebug": (
+        "Disabled Cheats Watches Input Scenario Runner Recording Inspection VisualComparison"
+    ),
+    "PerfSentinel": (
+        "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
+        "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs"
+    ),
+}
+EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
+MANUAL = [
+    "Single and multi-client PIE, seamless and server travel, streaming and World Partition",
+    "MoviePlayer, viewport, split-screen focus, audio and real RHI screenshot comparisons",
+    "Cook, package and launch Development and Shipping, verify Shipping Debug exclusions",
+    "Cold/warm performance captures and live network measurements",
+]
+
+
+def prepare_trial(root, directory):
+    """Copy the host and four plugins into a fresh directory. Never build inside the source tree."""
+    template = root / "Tests" / "PluginPlans" / "Trial"
+    plugins = ("UnrealExtendedFoundation", "UnrealExtendedFramework", "UnrealExtendedDebug", "UnrealExtendedPerfSentinel")
+    if directory == root or root in directory.parents:
+        raise ValueError("Select a fresh trial directory outside the repository")
+    ignore = shutil.ignore_patterns("Binaries", "Intermediate", "DerivedDataCache", "Saved", "__pycache__", "*.pyc", ".vs")
+    directory.mkdir(parents=True, exist_ok=False)
+    for name in ("Config", "Source"):
+        shutil.copytree(template / name, directory / name, ignore=ignore)
+    shutil.copy2(template / "PlanTrial.uproject", directory)
+    (directory / "Content").mkdir()
+    for plugin in plugins:
+        shutil.copytree(root / plugin, directory / "Plugins" / plugin, ignore=ignore)
+
+
+def check_report(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict) or not isinstance(data.get("tests"), list) or not data["tests"]:
+        raise ValueError("Automation report has no test records")
+    passed = set()
+    for row in data["tests"]:
+        if not isinstance(row, dict) or not isinstance(row.get("fullTestPath"), str):
+            raise ValueError("Automation report has an invalid test record")
+        name = row["fullTestPath"]
+        if row.get("state") not in ("Success", "SuccessWithWarnings") or row.get("errors", 0) != 0:
+            raise ValueError(f"{name} did not pass ({row.get('state')}, {row.get('errors', 0)} errors)")
+        passed.add(name)
+    if any(data.get(key, 0) != 0 for key in ("failed", "notRun", "inProcess", "skipped")):
+        raise ValueError("Automation totals contain failed or incomplete tests")
+    if "succeeded" in data:
+        counts = (data["succeeded"], data.get("succeededWithWarnings", 0))
+        if any(type(c) is not int or c < 0 for c in counts) or sum(counts) != len(data["tests"]):
+            raise ValueError("Automation totals do not match the successful records")
+    if EXPECTED - passed:
+        raise ValueError("Missing required tests: " + ", ".join(sorted(EXPECTED - passed)))
+    return sorted(passed)
+
+
+def host_tools(engine):
+    if sys.platform == "win32":
+        host, build = "Win64", "Build.bat"
+        editors = ["UnrealEditor-Cmd.exe"]
+    elif sys.platform in ("darwin", "linux"):
+        host = "Mac" if sys.platform == "darwin" else "Linux"
+        build = f"{host}/Build.sh"
+        editors = ["UnrealEditor-Cmd", "UnrealEditor", "UnrealEditor.app/Contents/MacOS/UnrealEditor"]
+    else:
+        raise ValueError(f"Unsupported host {sys.platform}")
+    binaries = engine / "Binaries" / host
+    editor = next((binaries / e for e in editors if (binaries / e).is_file()), binaries / editors[0])
+    return host, engine / "Build" / "BatchFiles" / build, editor
+
+
+def windows_editor_command(command):
+    # The editor parses WinMain's raw command line. Keep the quote after the option's '='.
+    tokens = []
+    for item in command:
+        key, sep, value = item.partition("=")
+        tokens.append(f'{key}="{value}"' if item.startswith("-") and sep else subprocess.list2cmdline([item]))
+    return " ".join(tokens)
+
+
+def execute(step, folder, timeout):
+    log = folder / (step["name"] + ".log")
+    step.update(status="running", log=str(log), timeout_seconds=timeout)
+    started = time.monotonic()
+    try:
+        with log.open("wb") as stream:
+            command = step["command"]
+            if os.name == "nt" and step["name"] in ("assets", "automation", "profiles"):
+                command = windows_editor_command(command)
+            child = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT,
+                                     start_new_session=os.name != "nt")
+            try:
+                step["exit_code"] = child.wait(timeout=timeout)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                try:
+                    if os.name == "nt":
+                        subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)],
+                                       timeout=10, stdout=stream, stderr=subprocess.STDOUT)
+                    else:
+                        os.killpg(child.pid, signal.SIGKILL)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                    child.wait(timeout=10)
+                raise
+        if step["exit_code"]:
+            raise ValueError(f"Exit code {step['exit_code']}")
+        if step["name"] == "assets":
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                if not any("PlanTrialAssets complete. Created 4, preserved 0." in line for line in stream):
+                    raise ValueError("Missing fresh PlanTrial maps or transition profile")
+        if step["name"] == "automation":
+            step["passed_tests"] = check_report(folder / "automation" / "index.json")
+        if step["name"] == "profiles":
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                count = next((m[1] for line in stream
+                              if (m := re.search(r"Checked (\d+) loading profiles, 0 errors\.", line))), None)
+            if count is None or (int(count) == 0 and "-RequireProfiles" in step["command"]):
+                raise ValueError("Missing successful EFValidateTransitions evidence")
+            step["profiles_checked"] = int(count)
+        step["status"] = "passed"
+    except KeyboardInterrupt:
+        step.update(status="failed", reason="Interrupted")
+        raise
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        step.update(status="failed", reason=str(error))
+    finally:
+        step["seconds"] = round(time.monotonic() - started, 3)
+
+
+def positive(value):
+    if int(value) <= 0:
+        raise argparse.ArgumentTypeError("Timeout must be a positive number of seconds")
+    return int(value)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine-root", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--project", type=Path)
+    source.add_argument("--trial-dir", type=Path, help="Create the PlanTrial project in a new directory")
+    parser.add_argument("--editor-target")
+    parser.add_argument("--game-target")
+    parser.add_argument("--output", type=Path, default=Path(tempfile.gettempdir()) / "PluginPlans")
+    parser.add_argument("--build-timeout", type=positive, default=3600)
+    parser.add_argument("--editor-timeout", type=positive, default=1200)
+    parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--require-profiles", action="store_true")
+    args = parser.parse_args(argv)
+    if args.trial_dir:
+        if args.skip_build or args.editor_target or args.game_target:
+            parser.error("--trial-dir creates a new project with fixed targets and needs a build")
+        args.project = args.trial_dir / "PlanTrial.uproject"
+        args.editor_target, args.game_target = "PlanTrialEditor", "PlanTrial"
+        args.require_profiles = True
+    elif not args.editor_target or not args.game_target:
+        parser.error("--project requires --editor-target and --game-target")
+    args.output.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="run-", dir=str(args.output.resolve())))
+    path = folder / "summary.json"
+    project, engine = args.project.resolve(), args.engine_root.resolve()
+    if (engine / "Engine").is_dir():
+        engine /= "Engine"
+    steps = [{"name": name, "status": "skipped", "reason": "preflight or earlier interruption"}
+             for name in ("editor", "development", "shipping", "automation", "profiles")]
+    if args.trial_dir:
+        steps.insert(3, {"name": "assets", "status": "skipped", "reason": "preflight or earlier interruption"})
+    report = dict(status="failed", project=str(project), engine=str(engine), steps=steps,
+                  manual_checks=MANUAL, rendering="NullRHI", dry_run=args.dry_run)
+    try:
+        version = json.loads((engine / "Build" / "Build.version").read_text(encoding="utf-8-sig"))
+        report["version"] = version
+        if not isinstance(version, dict) or (version.get("MajorVersion"), version.get("MinorVersion")) not in ((5, 6), (5, 8)):
+            raise ValueError("Expected UE 5.6 or 5.8 in Engine/Build/Build.version")
+        if not args.trial_dir and (project.suffix.lower() != ".uproject" or not project.is_file()):
+            raise ValueError(f"Expected an existing host .uproject: {project}")
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t) for t in (args.editor_target, args.game_target)):
+            raise ValueError("Use target names only, without extensions or build arguments")
+        host, build, editor = host_tools(engine)
+        report["host"] = host
+        if host == "Win64" and re.search(r'[&|<>^%!"]', str(build) + str(project)):
+            raise ValueError("Windows batch build paths cannot contain shell metacharacters")
+        for step in steps[:3]:
+            target = args.editor_target if step["name"] == "editor" else args.game_target
+            config = "Shipping" if step["name"] == "shipping" else "Development"
+            step["command"] = [str(build), target, host, config, f"-Project={project}", "-WaitMutex", "-NoHotReloadFromIDE"]
+        base = [str(editor), str(project), "-unattended", "-nop4", "-NullRHI", "-nosplash",
+                "-NoSaveConfig", "-stdout", "-FullStdOutLogOutput"]
+        if args.trial_dir:
+            if not args.dry_run:
+                prepare_trial(Path(__file__).resolve().parents[2], project.parent)
+            steps[3]["command"] = base + ["-run=PlanTrialAssets"]
+        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join(SUITES),
+                                     "-TestExit=Automation Test Queue Empty",
+                                     f"-ReportExportPath={folder / 'automation'}"]
+        steps[-1]["command"] = base + ["-run=EFValidateTransitions"]
+        if args.require_profiles:
+            steps[-1]["command"].append("-RequireProfiles")
+        for index, step in enumerate(steps):
+            if index < 3 and args.skip_build:
+                step["reason"] = "--skip-build"
+            elif index >= 3 and steps[0]["status"] == "failed":
+                step["reason"] = "Editor build failed"
+            else:
+                del step["reason"]
+                if args.dry_run:
+                    step["status"] = "planned"
+                    print(json.dumps(step["command"]))
+                else:
+                    execute(step, folder, args.build_timeout if index < 3 else args.editor_timeout)
+            print(step["name"], step["status"], step.get("reason", ""), flush=True)
+        if not any(step["status"] == "failed" for step in steps):
+            report["status"] = "planned" if args.dry_run else "passed"
+    except (OSError, ValueError, KeyboardInterrupt) as error:
+        report["error"] = str(error) or "Interrupted"
+        print(report["error"], file=sys.stderr)
+    finally:
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"Summary {path}", flush=True)
+    return 1 if report["status"] == "failed" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

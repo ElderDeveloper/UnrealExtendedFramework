@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Modules": [
+		{ "Name": "PlanTrial", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "PlanTrialEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "UnrealExtendedFoundation", "Enabled": true },
+		{ "Name": "UnrealExtendedFramework", "Enabled": true },
+		{ "Name": "UnrealExtendedDebug", "Enabled": true },
+		{ "Name": "UnrealExtendedPerfSentinel", "Enabled": true }
+	]
+}

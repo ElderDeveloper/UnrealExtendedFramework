@@ -1,0 +1,63 @@
+# Üç eklentiyi bir Unreal projesinde doğrulama
+
+Python 3.9+ ve UE 5.6 veya 5.8 kullan. Her motor sürümünü ayrı bir dizinde çalıştır. Motorun yerel C++ araç zinciri kurulu olmalı.
+
+## Kendi oyununu kullanmadan dene
+
+Aşağıdaki komutları depo kökünden çalıştır. Örnek Windows yollarını motorun kurulumuna göre değiştir.
+
+```sh
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --trial-dir "D:/Trials/P56"
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/P58"
+```
+
+`--trial-dir` depo dışında, henüz oluşturulmamış bir dizin bekler. [PlanTrial şablonu](Trial/PlanTrial.uproject) ile Foundation, Framework, Debug ve PerfSentinel eklentilerini oraya kopyalar. Kaynak ve test dizinleri kopyalandığı anda sabitlenir. Kod değiştiğinde yeni dizin seç. Bu seçenekle hedefleri ayrıca verme. `--dry-run` yalnızca komutları planlar.
+
+Editor derlemesinden sonra [PlanTrialAssets](Trial/Source/PlanTrialEditor/PlanTrialAssetsCommandlet.cpp) üç boş harita ve bir yükleme profili üretir. Haritaların her birinde iki oyuncu başlangıç noktası bulunur. Kaynak depoda motor sürümüne bağlı ikili harita yoktur. Denetleyici dört yeni varlığın da üretildiğini ve en az bir profilin hatasız olduğunu denetler. Haritalar ve test bağlayıcıları geliştirme içindir. Shipping paketine bu haritaları katma.
+
+### Gerçek viewport ile oyun denemeleri
+
+Bu adımlar otomatik NullRHI kontrollerinin dışındadır. Başarılı derlemeden sonra aynı sürümün editörünü `-game` ile ayrı süreçte kullan. Grafik aygıtı ve kullanılabilir masaüstü gerekir. Aşağıdaki örneği PowerShell'de depo kökünden çalıştır.
+
+```powershell
+$game = @("--executable", "D:/UE_5.6/Engine/Binaries/Win64/UnrealEditor.exe",
+          "--editor-project", "D:/Trials/P56/PlanTrial.uproject", "--saved", "D:/Trials/P56/Saved", "--timeout", "180")
+$runner = "UnrealExtendedDebug/Scripts/run_playtest.py"
+python $runner @game --depot-example --map L_DepotTest --scenario DepotDoor --inject-door-fault
+if ($LASTEXITCODE -ne 1) { throw "Beklenen ikinci deneme hatası doğrulanamadı." }
+python $runner @game --depot-example --map L_DepotTest --scenario DepotDoor
+if ($LASTEXITCODE -ne 0) { throw "Depo testi başarısız." }
+foreach ($scenario in "InventorySameMap", "InventoryMenu", "InventoryHarbor") {
+    python $runner @game --inventory-example --map L_Menu --scenario $scenario
+    if ($LASTEXITCODE -ne 0) { throw "$scenario başarısız." }
+}
+```
+
+Aynı akışı 5.8 yollarıyla yinele. Paketli Development testi için üç haritayı cook listesine ekle, `--editor-project` seçeneğini kaldır ve oyunun çalıştırılabilir dosyasıyla gerçek Saved dizinini ver. [Kapı örneği](../../UnrealExtendedDebug/Docs/Playtests.md) bellekteki durumu kullanır. Hata eklenince ikinci denemede anahtar tükenir ama kapı açılmaz. CI aracı bu sapmayı, diğer denemeleri ve temizliği doğrular. Her sonuç `Saved/ExtendedDebug/Runs/<RunId>/result.json` altında saklanır.
+
+[Envanter bağlayıcısı](Trial/Source/PlanTrial/PlanTrial.cpp) yalnızca Development veya Debug oyununda `-PlanInventory` seçeneğiyle devreye girer. İlk yükleme tamamlanınca çalışır. [Üç senaryo](../../UnrealExtendedDebug/Docs/Inspection.md#inventorysync-entegrasyonu) için oyun ayrı ayrı başlatılır. Etkin PerfSentinel kaydı varsa bekleme ve harita işaretlerini yazar. Gerçek bir iz için `L_Menu -game -PlanInventory` ile açılan oyunda `PerfSentinel.StartCapture InventoryHarbor`, `Extended.Debug.Run InventoryHarbor` ve sonuçtan sonra `PerfSentinel.StopCapture` komutlarını çalıştır. Senaryo dosyalarını yukarıdaki denemelerin ilk çalıştırması yerleştirir. Örnek haritalarda gerçek oyun yükü, ağ trafiği veya World Partition hücresi yoktur.
+
+## Mevcut projede doğrulama
+
+Mevcut C++ projesinde **UnrealExtendedFoundation**, **UnrealExtendedFramework**, **UnrealExtendedDebug** ve **UnrealExtendedPerfSentinel** etkin olmalı. Debug testleri için `bEnabled=true` gerekir. Araç proje tanımını ve ayarlarını düzenlemez. Unreal kendi olağan derleme çıktılarını ve geçici dosyalarını oluşturur.
+
+Her motor sürümü için depo kökünden ayrı çalıştır. Aşağıdaki örnekte yolları ve iki hedef adını kendi projenle eşleştir.
+
+```sh
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --project "D:/Games/Demo/Demo.uproject" --editor-target DemoEditor --game-target Demo --output "D:/Reports/PluginPlans"
+```
+
+- `--dry-run` sürümü ve proje yolunu kontrol eder, komutları listeler. Başarı raporu üretmez.
+- `--skip-build` mevcut editör derlemesini kullanır. Varsayılan akış önce Development Editor, Development Game ve Shipping Game hedeflerini ana platform için UBT ile derler. Editör derlemesi başarısızsa eski editörle test çalıştırmaz.
+- `--build-timeout` ve `--editor-timeout` her işlem için saniye cinsinden sınır belirler. Varsayılanlar 3600 ve 1200 saniyedir.
+- `--require-profiles` geçiş profilinin bulunmadığı projeyi hata sayar.
+
+## Sonuçları okuma
+
+Her çalıştırma ayrı bir `run-*` dizini oluşturur. `--output` verilmezse sistemin geçici dizinindeki `PluginPlans` kullanılır. `summary.json` motor sürümünü, hedefleri, komutları, süreleri, atlanan adımları ve günlük yollarını içerir. Başarısızlıkta çıkış kodu sıfırdan farklıdır.
+
+Editör `NullRHI` ile `UnrealExtendedFramework.LoadingScreen`, `UnrealExtendedDebug` ve `PerfSentinel` gruplarını çalıştırır. Araç her beklenen testin başarılı kaydını yeni `automation/index.json` içinde arar. Eksik, yarım kalmış, atlanmış veya başarısız test doğrulamayı durdurur. Ayrı `EFValidateTransitions` çalıştırmasında doğrulanan profil sayısı günlükten okunur.
+
+**Elle doğrulanacaklar** arasında tek ve çift PIE, kesintisiz sunucu geçişi, seviye akışı ve World Partition, gerçek viewport ve MoviePlayer, bölünmüş ekranda odak ve ses, GPU ile ekran karşılaştırması, performans izleri ve ağ ölçümleri bulunur. Development ve Shipping için ayrıca paketle, oyunu aç ve Shipping’de Debug araçlarının kapalı kaldığını doğrula.
+
+Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unittest discover -s Tests/PluginPlans -v` ile çalıştırabilirsin. Geçici Python süreçleri motor ve UBT çıktılarını taklit eder.

@@ -133,13 +133,13 @@ See [Dependencies](#-dependencies) for engine plugins and [Architecture](ARCHITE
 
 ### Development plans (Turkish)
 
-Each plan links to the current implementation and proposes changes within the existing plugin. The three plans share a loading-screen example that a game can use to test the plugins together.
+Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the included PlanTrial project or your own game to build the Editor, Development and Shipping targets and check the automation results. The optional [InventorySync example](UnrealExtendedDebug/Docs/Inspection.md#inventorysync-entegrasyonu) connects the three plugins in a consuming project.
 
 | Plugin | Implementation progress |
 |:--|:--|
-| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | Loading holds time out without map travel. Scoped travel failures clear only the affected game instance’s holds. |
-| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | C++ can now validate a scenario against allowed actions and observations. Replay is planned. |
-| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | The report tab shows baseline changes and budget checks. Frame drill-down is planned. |
+| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
+| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
+| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
 
 ## 🚀 Feature Highlights
 

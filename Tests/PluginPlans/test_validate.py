@@ -1,0 +1,200 @@
+"""Offline checks. Real subprocesses write synthetic UE reports into temporary directories."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import validate
+
+
+TOOL = """
+import json, pathlib, sys, time
+mode = pathlib.Path(__file__).with_name("mode").read_text()
+args = sys.argv[1:]
+if "-run=PlanTrialAssets" in args:
+    if mode != "no-assets":
+        print("PlanTrialAssets complete. Created 4, preserved 0.")
+elif "-run=EFValidateTransitions" in args:
+    if mode != "no-commandlet":
+        print("LogEFValidateTransitions: Display: Checked 1 loading profiles, 0 errors.")
+elif any(a.startswith("-ReportExportPath=") for a in args):
+    dest = pathlib.Path(next(a.split("=", 1)[1] for a in args if a.startswith("-ReportExportPath=")))
+    dest.mkdir(parents=True, exist_ok=True)
+    if mode == "timeout":
+        time.sleep(30)
+    if mode == "no-report":
+        sys.exit(0)
+    tests = [{"fullTestPath": name, "state": "Success", "errors": 0} for name in NAMES]
+    if mode == "partial":
+        tests.pop()
+    if mode == "skipped":
+        tests[-1]["state"] = "Skipped"
+    if mode == "errors":
+        tests[-1]["errors"] = 1
+    data = {"tests": tests, "failed": int(mode == "failed"), "succeeded": 0 if mode == "mismatch" else len(tests)}
+    (dest / "index.json").write_text("{" if mode == "broken" else json.dumps(data), encoding="utf-8-sig")
+elif args[0] == "DemoEditor" and mode == "editor-error":
+    sys.exit(7)
+elif args[2] == "Shipping" and mode == "shipping-error":
+    sys.exit(8)
+"""
+
+
+class DriverTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name) / "Host with spaces"
+        self.engine = self.base / "UE" / "Engine"
+        self.version = self.engine / "Build" / "Build.version"
+        self.version.parent.mkdir(parents=True)
+        self.set_version(6)
+        self.project = self.base / "Demo.uproject"
+        self.project.write_text('{"FileVersion":3}')
+        self.tool = self.base / "fake.py"
+        self.tool.write_text("NAMES = " + repr(sorted(validate.EXPECTED)) + "\n" + TOOL)
+        self.output = self.base / "reports"
+        self.args = ["--engine-root", str(self.engine.parent), "--project", str(self.project),
+                     "--editor-target", "DemoEditor", "--game-target", "Demo", "--output", str(self.output)]
+
+    def set_version(self, minor):
+        self.version.write_text(json.dumps({"MajorVersion": 5, "MinorVersion": minor}), encoding="utf-8-sig")
+
+    def invoke(self, mode, *options, failed=False):
+        (self.base / "mode").write_text(mode)
+        before = set(self.output.glob("*/summary.json"))
+        original = validate.subprocess.Popen
+
+        def substitute(command, **kwargs):
+            if isinstance(command, str):
+                command = shlex.split(command)
+            if command[0] == "taskkill":
+                return original(command, **kwargs)
+            return original([sys.executable, str(self.tool), *command[1:]], **kwargs)
+
+        with patch.object(validate.subprocess, "Popen", side_effect=substitute) as tool, \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            result = validate.main(self.args + list(options))
+        self.assertEqual(result, int(failed))
+        paths = set(self.output.glob("*/summary.json")) - before
+        self.assertEqual(len(paths), 1)
+        report = json.loads(paths.pop().read_text(encoding="utf-8"))
+        self.assertEqual(self.project.read_text(), '{"FileVersion":3}')
+        self.assertEqual(report["status"] == "failed", failed)
+        return report, tool.call_count
+
+    def use_trial(self):
+        trial = self.base / "PlanTrial"
+        self.args = ["--engine-root", str(self.engine.parent), "--trial-dir", str(trial),
+                     "--output", str(self.output)]
+        return trial
+
+    def test_isolated_trial(self):
+        trial = self.use_trial()
+        self.set_version(8)
+        report, count = self.invoke("success")
+        self.assertEqual(count, 6)
+        self.assertEqual(report["steps"][3]["name"], "assets")
+        self.assertIn("-RequireProfiles", report["steps"][-1]["command"])
+        descriptor = json.loads((trial / "PlanTrial.uproject").read_text())
+        for module in descriptor["Modules"]:
+            name = module["Name"]
+            self.assertTrue((trial / "Source" / name / (name + ".Build.cs")).is_file())
+        for plugin in descriptor["Plugins"]:
+            name = plugin["Name"]
+            self.assertTrue((trial / "Plugins" / name / (name + ".uplugin")).is_file())
+        self.assertFalse(list(trial.rglob("__pycache__")))
+        self.assertTrue((trial / "Plugins/UnrealExtendedDebug/Tests/Integration/ExtendedInventoryTest.h").is_file())
+        (trial / "Config/DefaultGame.ini").write_text("preserve")
+        _, count = self.invoke("success", failed=True)
+        self.assertEqual(count, 0)
+        self.assertEqual((trial / "Config/DefaultGame.ini").read_text(), "preserve")
+
+    def test_trial_requires_generated_maps(self):
+        trial = self.use_trial()
+        self.invoke("success", "--dry-run")
+        self.assertFalse(trial.exists())
+        report, _ = self.invoke("no-assets", failed=True)
+        self.assertEqual(report["steps"][3]["status"], "failed")
+
+    def test_suite_floor_matches_declared_automation(self):
+        root = Path(__file__).resolve().parents[2]
+        files = [path for plugin in ("Framework", "PerfSentinel", "Debug")
+                 for path in (root / ("UnrealExtended" + plugin) / "Source").rglob("*.cpp")]
+        source = "\n".join(path.read_text(encoding="utf-8-sig") for path in files)
+        for name in validate.EXPECTED:
+            self.assertIn('"' + name + '"', source, name)
+
+    def test_complete_build_and_evidence(self):
+        report, count = self.invoke("success", "--require-profiles")
+        self.assertEqual(count, 5)
+        steps = report["steps"]
+        self.assertEqual([s["command"][1:4] for s in steps[:3]], [
+            ["DemoEditor", report["host"], "Development"],
+            ["Demo", report["host"], "Development"],
+            ["Demo", report["host"], "Shipping"],
+        ])
+        self.assertIn("-Project=" + str(self.project), steps[0]["command"])
+        self.assertEqual(set(steps[3]["passed_tests"]), validate.EXPECTED)
+        self.assertIn("-NullRHI", steps[3]["command"])
+        self.assertIn("-RequireProfiles", steps[4]["command"])
+        self.assertEqual(steps[4]["profiles_checked"], 1)
+        self.assertTrue(report["manual_checks"])
+
+    def test_skip_and_dry_run(self):
+        self.set_version(8)
+        report, count = self.invoke("success", "--skip-build")
+        self.assertEqual(count, 2)
+        self.assertEqual([x["status"] for x in report["steps"][:3]], ["skipped"] * 3)
+        report, count = self.invoke("success", "--dry-run")
+        self.assertEqual(count, 0)
+        self.assertEqual(report["status"], "planned")
+        self.assertTrue(all(s["status"] == "planned" for s in report["steps"]))
+
+    def test_preflight(self):
+        self.set_version(7)
+        report, count = self.invoke("success", failed=True)
+        self.assertEqual(count, 0)
+        self.assertTrue(all(s["status"] == "skipped" for s in report["steps"]))
+        self.set_version(8)
+        for options in (["--project", "missing.uproject"], ["--editor-target=-Bad=Argument"]):
+            with self.subTest(options=options):
+                _, count = self.invoke("success", *options, failed=True)
+                self.assertEqual(count, 0)
+
+    def test_windows_quoting(self):
+        text = validate.windows_editor_command(["Editor Cmd.exe", "A Project.uproject",
+                                                "-ExecCmds=Automation RunTests Group", "-NullRHI"])
+        self.assertEqual(text, '"Editor Cmd.exe" "A Project.uproject" -ExecCmds="Automation RunTests Group" -NullRHI')
+
+    def test_zero_exit_does_not_hide_missing_evidence(self):
+        self.invoke("success", "--skip-build")
+        for mode in ("no-report", "partial", "broken", "skipped", "errors", "failed", "mismatch", "no-commandlet"):
+            with self.subTest(mode=mode):
+                report, _ = self.invoke(mode, "--skip-build", failed=True)
+                step = report["steps"][4 if mode == "no-commandlet" else 3]
+                self.assertEqual(step["exit_code"], 0)
+                self.assertEqual(step["status"], "failed")
+
+    def test_build_failure_does_not_run_stale_editor(self):
+        report, count = self.invoke("editor-error", failed=True)
+        self.assertEqual(count, 3)
+        self.assertEqual(report["steps"][0]["exit_code"], 7)
+        self.assertEqual(report["steps"][-1]["status"], "skipped")
+        report, count = self.invoke("shipping-error", failed=True)
+        self.assertEqual(count, 5)
+        self.assertEqual(report["steps"][-1]["status"], "passed")
+
+    def test_deadline(self):
+        report, _ = self.invoke("timeout", "--skip-build", "--editor-timeout", "1", failed=True)
+        self.assertIn("timed out", report["steps"][3]["reason"])
+        self.assertEqual(report["steps"][4]["status"], "passed")
+
+
+if __name__ == "__main__":
+    unittest.main()
