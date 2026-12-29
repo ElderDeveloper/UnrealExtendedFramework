@@ -131,6 +131,16 @@ flowchart TB
 
 See [Dependencies](#-dependencies) for engine plugins and [Architecture](ARCHITECTURE.md#layers) for module boundaries and loading phases.
 
+### Development plans (Turkish)
+
+Each plan links to the current implementation and proposes changes within the existing plugin. The three plans share a loading-screen example that a game can use to test the plugins together.
+
+| Plugin | First proposed change |
+|:--|:--|
+| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | Apply the loading-screen timeout when a hold is never released and the map stays the same. |
+| [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | Replay a gameplay test and report the first step where the observed result differs from the expected one. |
+| [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Compare a capture with a baseline and trace regressions back to individual frames in the existing report tab. |
+
 ## 🚀 Feature Highlights
 
 ### 🧩 Extended Foundation
