@@ -6,7 +6,7 @@
 
 class FUICommandList;
 
-/** Adds the Atlassian submenu to the level editor's main menu. */
+/** Adds the Atlassian submenu under Extended Framework. */
 class FExtendedAtlassianEditorMenu
 {
 public:
@@ -16,6 +16,7 @@ public:
 private:
 	void RegisterMenus();
 	void BindCommands();
+	void BindShortcuts();
 
 	void OpenIssueBrowser();
 	void RefreshIssues();
@@ -23,4 +24,5 @@ private:
 	void OpenSettings();
 
 	TSharedPtr<FUICommandList> CommandList;
+	TWeakPtr<FUICommandList> LevelActions;
 };

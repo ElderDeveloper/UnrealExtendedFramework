@@ -1,10 +1,10 @@
 # SQL workbench tools
 
-The editor APIs live in the Win64 `ExtendedSQLEditor` module. Use an Editor Utility Blueprint or add the module to an editor target. Open **Tools → Extended SQL**, then **File → Open SQL project…** and choose the folder with the `profile.json`. The window opens the same project next time. See [authoring](Tools/README.md) for the input format.
+The editor APIs live in the Win64 `ExtendedSQLEditor` module. Use an Editor Utility Blueprint or add the module to an editor target. Open **Extended Framework → SQL → SQL Workbench**, then **File → Open SQL project…** and choose the folder with the `profile.json`. The window opens the same project next time. See [authoring](Tools/README.md) for the input format.
 
 ## Set up a project
 
-1. Open **Tools → Extended SQL**, choose **File → New SQL project…** and enter a unique lowercase profile ID such as `sample_data` and the name of its first table. **Start from an existing .db…** takes over all tables and rows of a SQLite file instead. Keep **Save changes between launches** for a durable world or disable it for a memory world.
+1. Open **Extended Framework → SQL → SQL Workbench**, choose **File → New SQL project…** and enter a unique lowercase profile ID such as `sample_data` and the name of its first table. **Start from an existing .db…** takes over all tables and rows of a SQLite file instead. Keep **Save changes between launches** for a durable world or disable it for a memory world.
 2. Leave **Build and configure packaging** checked to register the source folder, refresh all configured catalogs and set up UFS staging. Choose **Continue**, check the files and confirm with **Create project**. With packaging disabled, follow the manual steps below before play.
 3. To try the runtime, create the example project with the **Set Up SQL Project** node below. In a game Blueprint call **Open SQL Durable Profile** with slot `main` or **Open SQL Memory Profile**, using the profile ID from setup. Run `read_counter` with text input `id` set to `example`. The first read returns the label `Example` and value 0. Execute `increment_counter` with the same input, then read again after success. The world seed preserves an existing counter when reopening a durable slot.
 

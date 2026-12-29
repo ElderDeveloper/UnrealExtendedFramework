@@ -2,16 +2,19 @@
 #include "EGQuestPluginEditorModule.h"
 
 #include "Engine/BlueprintCore.h"
+#include "EdGraphUtilities.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/EngineVersionComparison.h"
 #include "Templates/SharedPointer.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetToolsModule.h"
+#include "IAssetTools.h"
+#include "PropertyEditorModule.h"
 #include "Kismet2/BlueprintEditorUtils.h"
-#include "WorkspaceMenuStructureModule.h"
-#include "WorkspaceMenuStructure.h"
+#include "EFEditorMenu.h"
+#include "Framework/Docking/TabManager.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Framework/MultiBox/MultiBoxExtender.h"
-#include "LevelEditor.h"
 #include "GenericPlatform/GenericPlatformMisc.h"
 #include "Editor.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
@@ -22,6 +25,7 @@
 #include "AssetTypeActions/EGQuestGraphAssetTypeActions.h"
 #include "AssetTypeActions/EGQuestBlueprintDerivedAssetTypeActions.h"
 #include "EGQuestCommands.h"
+#include "EGQuestStyle.h"
 #include "UnrealExtendedQuest/EGQuestConstants.h"
 #include "Editor/Nodes/EGQuestGraphNode.h"
 #include "Browser/SEGQuestBrowser.h"
@@ -179,11 +183,6 @@ void FEGQuestPluginEditorModule::StartupModule()
 	QuestEdGraphPinFactory = MakeShared<FEGQuestGraphPinFactory>();
 	FEdGraphUtilities::RegisterVisualPinFactory(QuestEdGraphPinFactory);
 
-	// Bind Editor commands
-	LevelMenuEditorCommands = MakeShared<FUICommandList>();
-	MapActionsForFileMenuExtender(LevelMenuEditorCommands.ToSharedRef());
-
-	// Extend menu/toolbar
 	ExtendMenu();
 }
 
@@ -228,17 +227,16 @@ void FEGQuestPluginEditorModule::ShutdownModule()
 	}
 	RegisteredAssetTypeActions.Empty();
 
-	// unregister commands
+	if (LevelMenuEditorCommands.IsValid())
+	{
+		FEFEditorMenu::Unregister(this);
+		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(QUEST_BROWSER_TAB_ID);
+		FEGQuestSearchManager::Get()->UnInitialize();
+		LevelMenuEditorCommands.Reset();
+	}
+
 	FEGQuestCommands::Unregister();
-
-	// Unregister slate style overrides
 	FEGQuestStyle::Shutdown();
-
-	// Unregister the Quest Browser
-	FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(QUEST_BROWSER_TAB_ID);
-
-	// Unregister the Quest Search
-	FEGQuestSearchManager::Get()->DisableGlobalFindResults();
 
 	if (OnBeginPIEHandle.IsValid())
 	{
@@ -402,57 +400,45 @@ void FEGQuestPluginEditorModule::HandleNewCustomEventBlueprintCreated(UBlueprint
 
 void FEGQuestPluginEditorModule::ExtendMenu()
 {
-	// Running in game mode (standalone game) or dedicated server (-server) exit as we can't get the LevelEditorModule.
 	if (IsRunningGame() || IsRunningCommandlet() || IsRunningDedicatedServer())
 	{
 		return;
 	}
 
-	// File menu extender
-	{
-		const TSharedRef<FExtender> FileMenuExtender = CreateFileMenuExtender(LevelMenuEditorCommands.ToSharedRef());
+	LevelMenuEditorCommands = MakeShared<FUICommandList>();
+	MapActionsForFileMenuExtender(LevelMenuEditorCommands.ToSharedRef());
 
-		// Add to the level editor
-		FLevelEditorModule& LevelEditorModule = FModuleManager::LoadModuleChecked<FLevelEditorModule>(NAME_MODULE_LevelEditor);
-		LevelEditorModule.GetMenuExtensibilityManager()->AddExtender(FileMenuExtender);
-	}
+	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(QUEST_BROWSER_TAB_ID,
+		FOnSpawnTab::CreateLambda([](const FSpawnTabArgs& Args)
+		{
+			return SNew(SDockTab).TabRole(ETabRole::NomadTab)[SNew(SEGQuestBrowser)];
+		}))
+		.SetDisplayName(LOCTEXT("QuestBrowserTabTitle", "Quest Browser"))
+		.SetTooltipText(LOCTEXT("QuestBrowserTooltipText", "Open the Quest Overview Browser tab."))
+		.SetIcon(FSlateIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestBrowser_TabIcon))
+		.SetMenuType(ETabSpawnerMenuType::Hidden);
 
-	// Window -> Quest search, Quest Browse, Quest Data Display
-	{
-		ToolsQuestCategory = WorkspaceMenu::GetMenuStructure().GetStructureRoot()
-			->AddGroup(
-				LOCTEXT("WorkspaceMenu_QuestCategory", "Quest" ),
-				FSlateIcon(
-					FEGQuestStyle::GetStyleSetName(),
-					FEGQuestStyle::PROPERTY_QuestGraphClassIcon
-				),
-				false
-			);
+	FEGQuestSearchManager::Get()->Initialize();
 
-		// Register the Quest Overview Browser
-		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(QUEST_BROWSER_TAB_ID,
-			FOnSpawnTab::CreateLambda([this](const FSpawnTabArgs& Args) -> TSharedRef<SDockTab>
-			{
-				const TSharedRef<SDockTab> DockTab = SNew(SDockTab)
-					.TabRole(ETabRole::NomadTab)
-					[
-						SNew(SEGQuestBrowser)
-					];
-				return DockTab;
-			}))
-			.SetDisplayName(LOCTEXT("QuestBrowserTabTitle", "Quest Browser"))
-			.SetTooltipText(LOCTEXT("QuestBrowserTooltipText", "Open the Quest Overview Browser tab."))
-			.SetIcon(FSlateIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestBrowser_TabIcon))
-			.SetGroup(ToolsQuestCategory.ToSharedRef());
+	// The runtime module owns this tab and can still open it via its console command.
+	const FSlateIcon DataIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestDataDisplay_TabIcon);
+	IEGQuestPluginModule::Get().GetQuestDataDisplaySpawnEntry()
+		->SetIcon(DataIcon)
+		.SetMenuType(ETabSpawnerMenuType::Hidden);
 
-		// Register the Quest Search
-		FEGQuestSearchManager::Get()->Initialize(ToolsQuestCategory);
+	FEFEditorMenu::Register(this, TEXT("Quest"), LOCTEXT("QuestMenuKeyCategory", "Quest"),
+		LOCTEXT("QuestMenuTooltip", "Browse, search and manage quests."),
+		FNewToolMenuDelegate::CreateLambda([this](UToolMenu* Menu)
+		{
+			FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
+			FEFEditorMenu::AddTab(Tools, QUEST_BROWSER_TAB_ID);
+			FEFEditorMenu::AddTab(Tools, QUEST_DATA_DISPLAY_TAB_ID);
+			FEGQuestSearchManager::Get()->AddGlobalFindResultsMenu(Tools);
 
-		// Register the Quest Data Display
-		FTabSpawnerEntry* TabQuestDataDisplay = IEGQuestPluginModule::Get().GetQuestDataDisplaySpawnEntry();
-		TabQuestDataDisplay->SetGroup(ToolsQuestCategory.ToSharedRef());
-		TabQuestDataDisplay->SetIcon(FSlateIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestDataDisplay_TabIcon));
-	}
+			FToolMenuSection& Files = Menu->AddSection(TEXT("Files"), LOCTEXT("QuestFiles", "Files"));
+			Files.AddMenuEntryWithCommandList(FEGQuestCommands::Get().SaveAllQuests, LevelMenuEditorCommands);
+			Files.AddMenuEntryWithCommandList(FEGQuestCommands::Get().DeleteAllQuestsTextFiles, LevelMenuEditorCommands);
+		}));
 }
 
 TSharedRef<FExtender> FEGQuestPluginEditorModule::CreateFileMenuExtender(

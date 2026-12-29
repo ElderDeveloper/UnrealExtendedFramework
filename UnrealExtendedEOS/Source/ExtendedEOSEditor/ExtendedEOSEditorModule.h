@@ -6,6 +6,7 @@
 #include "Modules/ModuleInterface.h"
 
 struct FEEOSPIEPlan;
+class UToolMenu;
 
 /**
  * Editor glue for multi-account PIE through the EOS Developer Authentication Tool.
@@ -14,7 +15,7 @@ struct FEEOSPIEPlan;
  * EOS SDK already speaks the tool's protocol during an EOS_LCT_Developer login. Neither is
  * reimplemented here. What was missing is the operator experience around them:
  *
- *   - Tools ▸ Extended EOS ▸ Open Dev Auth Tool / Sync PIE Logins / Show PIE Sign-In Plan
+ *   - Extended Framework ▸ EOS ▸ Open Dev Auth Tool / Sync PIE Logins / Show PIE Sign-In Plan
  *   - The same actions, plus a live read-only status block, in
  *     Project Settings ▸ Extended Framework ▸ Extended EOS - PIE Logins
  *   - On every Play: the tool is started if it is down, and the resolved sign-in order is
@@ -34,8 +35,7 @@ public:
 
 private:
 
-	/** Register the Tools ▸ Extended EOS menu section. */
-	void RegisterMenus();
+	void BuildMenu(UToolMenu* Menu);
 
 	/** Menu action: launch the bundled tool (no-op with a notice if already listening). */
 	void ExecuteOpenDevAuthTool();

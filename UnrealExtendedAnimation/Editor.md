@@ -2,7 +2,7 @@
 
 ## Standalone editor
 
-Choose **Window → Extended Animation** in the Level Editor. The tab can dock or float. All 20 screens use native Slate widgets and Unreal assets. Edits in Slate go directly to the open Unreal asset. The [offline prototype](ExtendedAnimationEditor.html) uses sample data and saves drafts in your browser.
+Choose **Extended Framework → Animation → Animation Studio** in the Level Editor. The tab can dock or float. All 20 screens use native Slate widgets and Unreal assets. Edits in Slate go directly to the open Unreal asset. The [offline prototype](ExtendedAnimationEditor.html) uses sample data and saves drafts in your browser.
 
 ### Open or create an asset
 
@@ -15,7 +15,7 @@ The footer’s **Checklist** opens the current screen’s review steps, linked s
 
 ### Atlas starter
 
-In **Window → Extended Animation**, press **Ctrl+O**, choose **Atlas template** and name the new Motion Program. Use **Ctrl+S** and keep all seven packages selected to save the program, rig, bank, armor, quality profile, material and palette together. The picker creates uniquely named siblings beside the new program. Opening the tab alone creates no content.
+In **Extended Framework → Animation → Animation Studio**, press **Ctrl+O**, choose **Atlas template** and name the new Motion Program. Use **Ctrl+S** and keep all seven packages selected to save the program, rig, bank, armor, quality profile, material and palette together. The picker creates uniquely named siblings beside the new program. Opening the tab alone creates no content.
 
 On **Rig binding** or **Parts & materials**, select **Bind pose** to switch between the rest pose and the current frame. Starting playback returns to the animated pose. In **Parts & materials**, hide individual sections or unequip a slot while inspecting the result. **Show all** restores preview visibility. These controls leave the mesh data untouched. Material changes on a linked section edit the part asset, so include it when saving.
 

@@ -6,7 +6,6 @@
 #include "AssetTypeCategories.h"
 #include "IAssetTypeActions.h"
 #include "Framework/Commands/UICommandList.h"
-#include "Framework/Docking/WorkspaceItem.h"
 #include "Logging/LogMacros.h"
 
 class FSpawnTabArgs;
@@ -93,9 +92,6 @@ private:
 
 	// Level Editor commands bound from this plugin.
 	TSharedPtr<FUICommandList> LevelMenuEditorCommands;
-
-	// The Tools Quest category.
-	TSharedPtr<FWorkspaceItem> ToolsQuestCategory;
 
 	// Handlers
 	FDelegateHandle OnPostEngineInitHandle;

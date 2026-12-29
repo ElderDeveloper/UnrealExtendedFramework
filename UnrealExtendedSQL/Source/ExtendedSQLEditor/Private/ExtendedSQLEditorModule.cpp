@@ -13,10 +13,9 @@
 #include "Modules/ModuleManager.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Window/ESQLWindow.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
+#include "EFEditorMenu.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedSQL");
+EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedSQL");
 DEFINE_LOG_CATEGORY_STATIC(LogESQLCook, Log, All);
 
 class FExtendedSQLEditorModule final : public IModuleInterface
@@ -29,7 +28,7 @@ public:
 		if (IsRunningCommandlet()) return;
 		StartupHandle = FCoreDelegates::OnFEngineLoopInitComplete.AddStatic(&FExtendedSQLEditorModule::RefreshCatalogs);
 		ESQL::RegisterProperties();
-		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TEXT("ExtendedSQLWorkbench"),
+		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(WorkbenchTabId,
 			FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&)
 			{
 				ESQL::Window::FOptions Options;
@@ -39,23 +38,33 @@ public:
 			}))
 			.SetDisplayName(NSLOCTEXT("ExtendedSQL", "Workbench", "Extended SQL"))
 			.SetTooltipText(NSLOCTEXT("ExtendedSQL", "WorkbenchTip", "Edit the tables, rows and queries of a SQL project."))
-			.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory());
+			.SetMenuType(ETabSpawnerMenuType::Hidden);
+
+		FEFEditorMenu::Register(this, TEXT("SQL"), NSLOCTEXT("ExtendedSQL", "Menu", "SQL"),
+			NSLOCTEXT("ExtendedSQL", "MenuTip", "Open SQL authoring tools."),
+			FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+			{
+				FEFEditorMenu::AddTab(Menu->AddSection(TEXT("Tools")), WorkbenchTabId,
+					NSLOCTEXT("ExtendedSQL", "OpenWorkbench", "SQL Workbench"));
+			}));
 	}
 
 	virtual void ShutdownModule() override
 	{
+		FEFEditorMenu::Unregister(this);
 		ESQL::FToolHost::Get().Stop();
 		ESQL::Bindings::SetDirectorySource({});
 		FGameDelegates::Get().GetModifyCookDelegate().Remove(CookHandle);
 		FCoreDelegates::OnFEngineLoopInitComplete.Remove(StartupHandle);
 		UESQLReleaseLibrary::EndMonitoring();
 		if (IsRunningCommandlet()) return;
-		if (auto Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(FName(TEXT("ExtendedSQLWorkbench"))))) Tab->RequestCloseTab();
-		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(TEXT("ExtendedSQLWorkbench"));
+		if (auto Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(WorkbenchTabId))) Tab->RequestCloseTab();
+		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(WorkbenchTabId);
 		ESQL::UnregisterProperties();
 	}
 
 private:
+	inline static const FName WorkbenchTabId{TEXT("ExtendedSQLWorkbench")};
 	FDelegateHandle CookHandle;
 	FDelegateHandle StartupHandle;
 

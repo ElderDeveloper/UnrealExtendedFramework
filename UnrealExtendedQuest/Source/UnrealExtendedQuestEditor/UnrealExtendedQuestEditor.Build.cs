@@ -53,7 +53,8 @@ public class UnrealExtendedQuestEditor : ModuleRules
 				"EditorWidgets",
 
 				// Accessing the menu
-				"WorkspaceMenuStructure",
+				"ExtendedFoundationEditor",
+				"ToolMenus",
 
 				// Details/Property editor
 				"DetailCustomizations",
@@ -76,9 +77,6 @@ public class UnrealExtendedQuestEditor : ModuleRules
 				"ApplicationCore",
 			});
 
-#if UE_4_24_OR_LATER
-		PrivateDependencyModuleNames.Add("ToolMenus");
-#endif
 #if UE_4_26_OR_LATER
 		PrivateDependencyModuleNames.Add("ContentBrowserData");
 #endif

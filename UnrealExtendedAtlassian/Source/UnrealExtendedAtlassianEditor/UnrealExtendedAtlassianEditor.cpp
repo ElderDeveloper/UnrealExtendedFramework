@@ -20,8 +20,6 @@
 #include "PropertyEditorModule.h"
 #include "Styling/AppStyle.h"
 #include "Widgets/Docking/SDockTab.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedAtlassianEditorModule"
 
@@ -67,14 +65,14 @@ void FUnrealExtendedAtlassianEditorModule::StartupModule()
 		FOnSpawnTab::CreateRaw(this, &FUnrealExtendedAtlassianEditorModule::SpawnWorkspaceTab))
 		.SetDisplayName(LOCTEXT("WorkspaceTabName", "Backlot"))
 		.SetTooltipText(LOCTEXT("WorkspaceTabTooltip", "Unified Jira, Confluence, Board, Pins, Inbox, and Capture workspace."))
-		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory());
+		.SetMenuType(ETabSpawnerMenuType::Hidden);
 
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(
 		ExtendedAtlassianIssueBrowserTabName,
 		FOnSpawnTab::CreateRaw(this, &FUnrealExtendedAtlassianEditorModule::SpawnIssueBrowserTab))
 		.SetDisplayName(LOCTEXT("IssueBrowserTabName", "Jira Issues"))
 		.SetTooltipText(LOCTEXT("IssueBrowserTabTooltip", "Browse and update Jira issues without leaving the editor."))
-		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
+		.SetMenuType(ETabSpawnerMenuType::Hidden)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Search")));
 
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(
@@ -82,7 +80,7 @@ void FUnrealExtendedAtlassianEditorModule::StartupModule()
 		FOnSpawnTab::CreateRaw(this, &FUnrealExtendedAtlassianEditorModule::SpawnConfluenceBrowserTab))
 		.SetDisplayName(LOCTEXT("ConfluenceBrowserTabName", "Confluence Docs"))
 		.SetTooltipText(LOCTEXT("ConfluenceBrowserTabTooltip", "Read Confluence documentation without leaving the editor."))
-		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
+		.SetMenuType(ETabSpawnerMenuType::Hidden)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), TEXT("Icons.Documentation")));
 
 	EditorMenu = MakeUnique<FExtendedAtlassianEditorMenu>();

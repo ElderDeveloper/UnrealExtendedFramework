@@ -11,7 +11,7 @@ public class ExtendedAnimationEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new[] {
 			"PhysicsCore", "ExtendedFoundation", "ExtendedAnimationShaders", "AssetDefinition", "AssetRegistry", "AssetTools", "UnrealEd",
 			"Slate", "SlateCore", "InputCore", "PropertyEditor", "Settings", "Json", "JsonUtilities",
-			"ContentBrowser", "WorkspaceMenuStructure", "ToolMenus", "Projects", "GraphEditor", "BlueprintGraph", "GeometryCore", "GeometryFramework", "RenderCore", "RHI", "Sockets"
+			"ContentBrowser", "ExtendedFoundationEditor", "ToolMenus", "Projects", "GraphEditor", "BlueprintGraph", "GeometryCore", "GeometryFramework", "RenderCore", "RHI", "Sockets"
 		});
 	}
 }

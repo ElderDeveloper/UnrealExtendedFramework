@@ -1849,7 +1849,7 @@ def add_native_findings(builder: FindingBuilder, native: dict[str, Any], attribu
             category="trace_launch_requirements",
             title="Capture started without the selected profile's startup-only providers",
             evidence=[f"Required process arguments were not present: {' '.join(str(value) for value in required)}."],
-            suggested_next_step="Use Window > PerfSentinel > Launch Profile Session or add the copied profile arguments to the packaged-build launcher, then recapture.",
+            suggested_next_step="Use Extended Framework > PerfSentinel > Launch Profile Session or add the copied profile arguments to the packaged-build launcher, then recapture.",
             confidence=1.0,
             attribution="The capture metadata compared the active process command line with the profile's declared launch requirements.",
             evidence_ids=["metadata:launch_requirements_satisfied=false"],

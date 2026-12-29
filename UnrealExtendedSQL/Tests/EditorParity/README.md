@@ -1,6 +1,6 @@
 # One design, two editors
 
-The page `Documents/UnrealExtendedSQLEditor.html` and the window behind **Tools → Extended SQL** show the same controls and write the same files. These tools run the same steps in both and list what differs. They need Node 22 or later and Edge or Chrome, and nothing from the network.
+The page `Documents/UnrealExtendedSQLEditor.html` and the window behind **Extended Framework → SQL → SQL Workbench** show the same controls and write the same files. These tools run the same steps in both and list what differs. They need Node 22 or later and Edge or Chrome, and nothing from the network.
 
 | File | Purpose |
 | --- | --- |

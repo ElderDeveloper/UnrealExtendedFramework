@@ -2,6 +2,7 @@
 
 #include "ExtendedAtlassianEditorMenu.h"
 
+#include "EFEditorMenu.h"
 #include "ExtendedAtlassianBugReportDialog.h"
 #include "ExtendedAtlassianEditorCommands.h"
 #include "UnrealExtendedAtlassianEditor.h"
@@ -10,7 +11,6 @@
 #include "ISettingsModule.h"
 #include "LevelEditor.h"
 #include "Modules/ModuleManager.h"
-#include "ToolMenus.h"
 
 #define LOCTEXT_NAMESPACE "ExtendedAtlassianEditorMenu"
 
@@ -18,13 +18,20 @@ void FExtendedAtlassianEditorMenu::Register()
 {
 	BindCommands();
 	UToolMenus::RegisterStartupCallback(
-		FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FExtendedAtlassianEditorMenu::RegisterMenus));
+		FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FExtendedAtlassianEditorMenu::BindShortcuts));
+	RegisterMenus();
 }
 
 void FExtendedAtlassianEditorMenu::Unregister()
 {
 	UToolMenus::UnRegisterStartupCallback(this);
-	UToolMenus::UnregisterOwner(this);
+	FEFEditorMenu::Unregister(this);
+	if (const TSharedPtr<FUICommandList> Actions = LevelActions.Pin())
+	{
+		Actions->UnmapAction(FExtendedAtlassianEditorCommands::Get().ReportBug);
+		Actions->UnmapAction(FExtendedAtlassianEditorCommands::Get().ReportBugLegacy);
+	}
+	LevelActions.Reset();
 	CommandList.Reset();
 }
 
@@ -61,16 +68,15 @@ void FExtendedAtlassianEditorMenu::BindCommands()
 		FExecuteAction::CreateRaw(this, &FExtendedAtlassianEditorMenu::OpenSettings));
 }
 
-void FExtendedAtlassianEditorMenu::RegisterMenus()
+void FExtendedAtlassianEditorMenu::BindShortcuts()
 {
-	FToolMenuOwnerScoped OwnerScoped(this);
-
 	// Bind Report Bug into the level editor's own action list so the chord still fires while the
 	// viewport (including PIE) has focus, rather than only when a menu is open.
 	if (FLevelEditorModule* LevelEditorModule = FModuleManager::GetModulePtr<FLevelEditorModule>(TEXT("LevelEditor")))
 	{
 		if (const TSharedPtr<FUICommandList> GlobalActions = LevelEditorModule->GetGlobalLevelEditorActions())
 		{
+			LevelActions = GlobalActions;
 			GlobalActions->MapAction(
 				FExtendedAtlassianEditorCommands::Get().ReportBug,
 				FExecuteAction::CreateStatic(&SExtendedAtlassianBugReportDialog::Open));
@@ -79,17 +85,20 @@ void FExtendedAtlassianEditorMenu::RegisterMenus()
 				FExecuteAction::CreateStatic(&SExtendedAtlassianBugReportDialog::Open));
 		}
 	}
+}
 
-	UToolMenu* MainMenu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu"));
-	FToolMenuSection& TopLevelSection = MainMenu->FindOrAddSection(TEXT("Window"));
-
-	TopLevelSection.AddSubMenu(
+void FExtendedAtlassianEditorMenu::RegisterMenus()
+{
+	FEFEditorMenu::Register(this,
 		TEXT("Atlassian"),
 		LOCTEXT("AtlassianMenuLabel", "Atlassian"),
 		LOCTEXT("AtlassianMenuTooltip", "Jira and Confluence tools."),
 		FNewToolMenuDelegate::CreateLambda([this](UToolMenu* InMenu)
 		{
 			const FExtendedAtlassianEditorCommands& Commands = FExtendedAtlassianEditorCommands::Get();
+
+			FToolMenuSection& Workspace = InMenu->AddSection(TEXT("Workspace"));
+			FEFEditorMenu::AddTab(Workspace, ExtendedAtlassianWorkspaceTabName);
 
 			FToolMenuSection& JiraSection = InMenu->AddSection(TEXT("Jira"), LOCTEXT("JiraSection", "Jira"));
 			JiraSection.AddMenuEntryWithCommandList(Commands.ReportBug, CommandList);
@@ -99,6 +108,12 @@ void FExtendedAtlassianEditorMenu::RegisterMenus()
 
 			FToolMenuSection& ConfluenceSection = InMenu->AddSection(TEXT("Confluence"), LOCTEXT("ConfluenceSection", "Confluence"));
 			ConfluenceSection.AddMenuEntryWithCommandList(Commands.OpenConfluenceBrowser, CommandList);
+
+			FToolMenuSection& Standalone = InMenu->AddSection(TEXT("Standalone"), LOCTEXT("Standalone", "Standalone Tabs"));
+			FEFEditorMenu::AddTab(Standalone, ExtendedAtlassianIssueBrowserTabName,
+				LOCTEXT("JiraTab", "Jira Issues (Standalone)"));
+			FEFEditorMenu::AddTab(Standalone, ExtendedAtlassianConfluenceBrowserTabName,
+				LOCTEXT("DocsTab", "Confluence Docs (Standalone)"));
 
 			FToolMenuSection& ConfigSection = InMenu->AddSection(TEXT("Configuration"), LOCTEXT("ConfigSection", "Configuration"));
 			ConfigSection.AddMenuEntryWithCommandList(Commands.OpenSettings, CommandList);

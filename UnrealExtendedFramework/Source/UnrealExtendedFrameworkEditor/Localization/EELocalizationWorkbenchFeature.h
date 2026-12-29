@@ -7,13 +7,12 @@
 #if WITH_EDITOR
 
 class FSpawnTabArgs;
-class FWorkspaceItem;
 class SDockTab;
 
 /**
  * Extended Localization Workbench editor feature.
  *
- * Registers the workbench nomad tab under the shared "Extended Framework" workspace group.
+ * Registers the workbench nomad tab for the Framework submenu.
  * Provides localization discovery, context, authoring, validation, and pipeline orchestration
  * on top of the standard Unreal localization pipeline.
  */
@@ -22,7 +21,7 @@ class FEELocalizationWorkbenchFeature
 public:
 	static const FName TabId;
 
-	void Register(const TSharedRef<FWorkspaceItem>& InGroup);
+	void Register();
 	void Unregister();
 
 private:

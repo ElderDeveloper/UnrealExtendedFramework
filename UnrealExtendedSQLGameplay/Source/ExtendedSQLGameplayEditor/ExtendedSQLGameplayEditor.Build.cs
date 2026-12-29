@@ -14,7 +14,7 @@ public class ExtendedSQLGameplayEditor : ModuleRules
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject" });
 		PrivateDependencyModuleNames.AddRange(new[] {
 			"Engine", "SQLiteCore", "Projects", "ApplicationCore", "Slate", "SlateCore", "InputCore", "UnrealEd",
-			"WorkspaceMenuStructure", "ContentBrowser", "AssetRegistry", "DesktopPlatform", "ImageCore", "Json", "RenderCore", "RHI", "UMG", "SourceControl"
+			"ExtendedFoundationEditor", "ContentBrowser", "AssetRegistry", "DesktopPlatform", "ImageCore", "Json", "RenderCore", "RHI", "UMG", "SourceControl"
 		});
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "zlib", "UElibPNG", "FreeType2", "ICU", "HarfBuzz");
 	}

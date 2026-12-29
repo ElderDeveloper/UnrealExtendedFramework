@@ -21,20 +21,19 @@
 #include "Framework/Docking/TabManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
-#include "ToolMenus.h"
+#include "EFEditorMenu.h"
 
 #define LOCTEXT_NAMESPACE "PerfSentinelEditorMenu"
 
 void FPerfSentinelEditorMenu::Register()
 {
 	BindCommands();
-	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FPerfSentinelEditorMenu::RegisterMenus));
+	RegisterMenus();
 }
 
 void FPerfSentinelEditorMenu::Unregister()
 {
-	UToolMenus::UnRegisterStartupCallback(this);
-	UToolMenus::UnregisterOwner(this);
+	FEFEditorMenu::Unregister(this);
 	CommandList.Reset();
 }
 
@@ -90,11 +89,7 @@ void FPerfSentinelEditorMenu::BindCommands()
 
 void FPerfSentinelEditorMenu::RegisterMenus()
 {
-	FToolMenuOwnerScoped OwnerScoped(this);
-
-	UToolMenu* MainMenu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu"));
-	FToolMenuSection& TopLevelSection = MainMenu->FindOrAddSection(TEXT("Window"));
-	TopLevelSection.AddSubMenu(
+	FEFEditorMenu::Register(this,
 		TEXT("PerfSentinel"),
 		LOCTEXT("PerfSentinelMenuLabel", "PerfSentinel"),
 		LOCTEXT("PerfSentinelMenuTooltip", "PerfSentinel trace capture and analysis tools."),

@@ -38,4 +38,4 @@ For an upgrade, retain the complete old release declarations, verified generatio
 
 ## Expedition
 
-[Expedition](Expedition) is a project folder for the editors, not an application. It has six tables in two databases, two views, five queries, replication policies, a migration and display hints, all in the format of the [authoring tools](../Tools/README.md). Open it under **Tools → Extended SQL**, or in the page `Documents/UnrealExtendedSQLEditor.html`, which carries a copy of these files. After a change run `python -B Tests/EditorParity/embed.py`, or the [parity tests](../Tests/EditorParity/README.md) fail.
+[Expedition](Expedition) is a project folder for the editors, not an application. It has six tables in two databases, two views, five queries, replication policies, a migration and display hints, all in the format of the [authoring tools](../Tools/README.md). Open it under **Extended Framework → SQL → SQL Workbench**, or in the page `Documents/UnrealExtendedSQLEditor.html`, which carries a copy of these files. After a change run `python -B Tests/EditorParity/embed.py`, or the [parity tests](../Tests/EditorParity/README.md) fail.

@@ -399,7 +399,7 @@ void SEAnimStudio::Guide()
 	const auto Result = SNew(STextBlock).Font(Font(12)).ColorAndOpacity(Ink(0x53dec1)).AutoWrapText(true);
 	const auto Export = [Result]
 	{
-		FString Document(TEXT("# Extended Animation\n\nOpen Window → Extended Animation. Ctrl K finds a screen and Ctrl O opens the asset picker.\n"));
+		FString Document(TEXT("# Extended Animation\n\nOpen Extended Framework → Animation → Animation Studio. Ctrl K finds a screen and Ctrl O opens the asset picker.\n"));
 		for (const FName Id : Screens())
 		{
 			const auto& Item = Brief(Id);

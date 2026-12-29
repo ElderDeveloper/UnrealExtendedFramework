@@ -1,6 +1,6 @@
 # Localization Workbench
 
-Open **Tools → Extended Framework → Localization Workbench** in Unreal Editor. The tab uses native Slate and reads the current project's Localization Dashboard targets. The [HTML example](Localization-Workbench.html) is a standalone design reference with sample data. Its browser storage and JSON exchange files have no connection to the editor.
+Open **Extended Framework → Framework → Localization Workbench** in Unreal Editor. The tab uses native Slate and reads the current project's Localization Dashboard targets. The [HTML example](Localization-Workbench.html) is a standalone design reference with sample data. Its browser storage and JSON exchange files have no connection to the editor.
 
 ## First session
 

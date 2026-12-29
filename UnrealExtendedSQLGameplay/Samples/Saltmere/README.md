@@ -6,9 +6,9 @@
 
 | Where | How |
 | --- | --- |
-| Gameplay editor in Unreal | **Tools → Extended SQL Gameplay** starts with a copy of this file ([guide](../../Docs/Editor.md)). **Ctrl+O** opens the file itself, and **Ctrl+S** then writes to it. |
+| Gameplay editor in Unreal | **Extended Framework → SQL Gameplay → Gameplay Database** starts with a copy of this file ([guide](../../Docs/Editor.md)). **Ctrl+O** opens the file itself, and **Ctrl+S** then writes to it. |
 | Gameplay HTML editor | [UnrealExtendedSQLGameplayEditor.html](../../../../../Documents/UnrealExtendedSQLGameplayEditor.html) starts with a copy of this file. **Open a database…** (Ctrl+O) opens the file itself, and **Save** (Ctrl+S) then writes to it. |
-| Extended SQL's window | **Tools → Extended SQL → Open .db** shows and edits every table. **New SQL project… → Start from an existing .db…** makes a source project of it. |
+| Extended SQL's window | **Extended Framework → SQL → SQL Workbench → Open .db** shows and edits every table. **New SQL project… → Start from an existing .db…** makes a source project of it. |
 | Anything that reads SQLite | The file is complete and has no side files. |
 
 The same menu of both editors swaps to any other database. Each one keeps its own unsaved changes, in the browser or in the project. A database can have only some of the tables: a studio whose tables are missing offers to add them, and tables or columns that the editor does not know stay as they are.

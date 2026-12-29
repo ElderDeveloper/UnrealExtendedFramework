@@ -7,8 +7,6 @@
 #include "EAnimProgram.h"
 #include "Studio/SEAnimStudio.h"
 #include "Framework/Docking/TabManager.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
 #include "EAnimRecords.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/StrongObjectPtr.h"
@@ -71,7 +69,7 @@ bool FEAnimStudioNativeTest::RunTest(const FString& Parameters)
 	};
 	const auto Spawner = FGlobalTabmanager::Get()->FindTabSpawnerFor(SEAnimStudio::TabId);
 	if (!TestTrue(TEXT("Global editor tab registered"), Spawner.IsValid())) return false;
-	TestTrue(TEXT("Direct entry in the Window menu"), Spawner->GetParent() == WorkspaceMenu::GetMenuStructure().GetLevelEditorCategory());
+	TestTrue(TEXT("Studio has no automatic Window entry"), Spawner->IsHidden());
 	TestFalse(TEXT("Menu label is set"), Spawner->GetDisplayName().IsEmpty());
 	// Exercise the actual registered spawner only in the dedicated offscreen
 	// run. Do not focus, replace or close an artist's already-open editor.
@@ -81,7 +79,7 @@ bool FEAnimStudioNativeTest::RunTest(const FString& Parameters)
 		const auto Manager = FGlobalTabmanager::Get();
 		const auto Existing = Manager->FindExistingLiveTab(SEAnimStudio::TabId);
 		const auto Tab = Existing.IsValid() ? Existing : Manager->TryInvokeTab(SEAnimStudio::TabId);
-		if (!TestTrue(TEXT("Window menu opens Extended Animation"),Tab.IsValid())) return false;
+		if (!TestTrue(TEXT("Animation Studio opens by tab ID"),Tab.IsValid())) return false;
 		TestTrue(TEXT("Dockable standalone tab"),Tab->GetTabRole() == ETabRole::NomadTab);
 		TestTrue(TEXT("Native studio is the root content"),Tab->GetContent()->GetType() == FName("SEAnimStudio"));
 		if (!Existing.IsValid()) TestTrue(TEXT("Close the test tab"),Tab->RequestCloseTab());

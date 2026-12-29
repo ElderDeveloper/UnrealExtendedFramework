@@ -13,12 +13,12 @@
 
 const FName FEELocalizationWorkbenchFeature::TabId(TEXT("ExtendedLocalizationWorkbench"));
 
-void FEELocalizationWorkbenchFeature::Register(const TSharedRef<FWorkspaceItem>& InGroup)
+void FEELocalizationWorkbenchFeature::Register()
 {
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabId, FOnSpawnTab::CreateRaw(this, &FEELocalizationWorkbenchFeature::SpawnTab))
 		.SetDisplayName(LOCTEXT("TabTitle", "Localization Workbench"))
 		.SetTooltipText(LOCTEXT("TabTooltip", "Discover, edit, review, and validate localized text on top of the standard Unreal localization pipeline."))
-		.SetGroup(InGroup)
+		.SetMenuType(ETabSpawnerMenuType::Hidden)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "LocalizationDashboard.MenuIcon"));
 
 	bRegistered = true;

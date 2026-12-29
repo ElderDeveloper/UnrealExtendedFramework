@@ -18,21 +18,17 @@
 #include "Styling/AppStyle.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Widgets/Notifications/SNotificationList.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
 
 #define LOCTEXT_NAMESPACE "EELogViewerFeature"
 
 const FName FEELogViewerFeature::TabId(TEXT("ExtendedLog"));
 
-void FEELogViewerFeature::Register(const TSharedRef<FWorkspaceItem>& InGroup)
+void FEELogViewerFeature::Register()
 {
-	// Window > Log, beside Output Log and Message Log, where a log window is looked for; not the
-	// Extended Framework tools group the other features use (InGroup).
 	FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TabId, FOnSpawnTab::CreateRaw(this, &FEELogViewerFeature::SpawnTab))
 		.SetDisplayName(LOCTEXT("TabTitle", "Extended Log"))
 		.SetTooltipText(LOCTEXT("TabTooltip", "Every EF_LOG category file as a live tab: filter, follow, and jump to the line that wrote it."))
-		.SetGroup(WorkspaceMenu::GetMenuStructure().GetDeveloperToolsLogCategory())
+		.SetMenuType(ETabSpawnerMenuType::Hidden)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "MessageLog.TabIcon"));
 
 	BeginPIEHandle = FEditorDelegates::BeginPIE.AddRaw(this, &FEELogViewerFeature::HandleBeginPIE);

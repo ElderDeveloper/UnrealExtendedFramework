@@ -120,7 +120,7 @@ namespace ESQL::Window
 		FOutside Outside = FOutside::Real();
 	};
 
-	/** The widget owns its window. Without options it is the window behind Tools, Extended SQL. */
+	/** The widget owns its window. Without options it is the SQL Workbench under Extended Framework > SQL. */
 	TSharedRef<SWidget> MakeWindow(const FOptions& Options);
 	TSharedPtr<FWindow> WindowOf(const TSharedRef<SWidget>& Widget);
 	/** Asks the open screen about unsaved input before the tab closes. */

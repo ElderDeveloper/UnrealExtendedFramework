@@ -7,14 +7,13 @@
 #if WITH_EDITOR
 
 class FSpawnTabArgs;
-class FWorkspaceItem;
 class SDockTab;
 class SWindow;
 
 /**
  * Extended Log editor feature.
  *
- * Registers the Extended Log nomad tab in Window > Log (beside Output Log and Message Log), and
+ * Registers the Extended Log nomad tab for the Framework submenu and
  * marks every PIE / Simulate session in the EF_LOG files with a start and end separator, which is
  * what the window's "Current PIE run only" filter keys on.
  * Plan: Documents/ExtendedFrameworkLogSystemPlan.md (DOP repository).
@@ -24,7 +23,7 @@ class FEELogViewerFeature
 public:
 	static const FName TabId;
 
-	void Register(const TSharedRef<FWorkspaceItem>& InGroup);
+	void Register();
 	void Unregister();
 
 private:

@@ -7,8 +7,7 @@
 #include "Styling/SlateStyleRegistry.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Window/SESGPage.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
+#include "EFEditorMenu.h"
 
 namespace
 {
@@ -28,12 +27,21 @@ public:
 			.SetDisplayName(NSLOCTEXT("ExtendedSQLGameplay", "Tab", "Extended SQL Gameplay"))
 			.SetTooltipText(NSLOCTEXT("ExtendedSQLGameplay", "TabTip", "Edit items, effects, quests and everything else of a gameplay database, and rehearse it."))
 			.SetIcon(FSlateIcon(TabName, TabName))
-			.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory());
+			.SetMenuType(ETabSpawnerMenuType::Hidden);
+
+		FEFEditorMenu::Register(this, TEXT("SQLGameplay"), NSLOCTEXT("ExtendedSQLGameplay", "Menu", "SQL Gameplay"),
+			NSLOCTEXT("ExtendedSQLGameplay", "MenuTip", "Author and rehearse a gameplay database."),
+			FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+			{
+				FEFEditorMenu::AddTab(Menu->AddSection(TEXT("Tools")), TabName,
+					NSLOCTEXT("ExtendedSQLGameplay", "OpenWorkbench", "Gameplay Database"));
+			}));
 		FGlobalTabmanager::Get()->RegisterDefaultTabWindowSize(TabName, FVector2D(1440, 860));
 	}
 
 	virtual void ShutdownModule() override
 	{
+		FEFEditorMenu::Unregister(this);
 		if (IsRunningCommandlet()) return;
 		if (const TSharedPtr<SDockTab> Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(TabName))) Tab->RequestCloseTab();
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(TabName);

@@ -2,7 +2,7 @@
 
 The workbench and [ESQLDesign.h](Source/ExtendedSQLEditor/Public/ESQLDesign.h) belong to the Win64 editor module. For C++ call them from an editor module that depends on `ExtendedSQLEditor`. In Blueprints use an Editor Utility Blueprint. Keep simulation classes in editor-only content. The stored [FESQLRowRef](Source/ExtendedSQL/Public/ESQLRowRef.h) remains usable in a packaged game.
 
-Open the project's catalog in **Tools → Extended SQL** first. Pass its source directory and initialized work directory to **Load SQL Draft**, **Run SQL Simulation** and **Validate SQL Relationships**. All three read a private snapshot of the current draft. They run synchronously and report failures to the caller. A snapshot stays unchanged until you load another one.
+Open the project's catalog in **Extended Framework → SQL → SQL Workbench** first. Pass its source directory and initialized work directory to **Load SQL Draft**, **Run SQL Simulation** and **Validate SQL Relationships**. All three read a private snapshot of the current draft. They run synchronously and report failures to the caller. A snapshot stays unchanged until you load another one.
 
 ## Filter a property or function pin
 

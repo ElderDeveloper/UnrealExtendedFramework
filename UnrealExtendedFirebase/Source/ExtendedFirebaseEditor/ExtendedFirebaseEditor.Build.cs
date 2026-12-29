@@ -29,6 +29,7 @@ public class ExtendedFirebaseEditor : ModuleRules
 			"Settings",
 			"PropertyEditor",
 			"ToolMenus",
+			"ExtendedFoundationEditor",
 			"Slate",
 			"SlateCore",
 			"InputCore",

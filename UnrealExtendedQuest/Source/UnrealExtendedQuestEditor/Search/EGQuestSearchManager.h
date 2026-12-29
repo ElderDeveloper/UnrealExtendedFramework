@@ -12,7 +12,7 @@ static constexpr int32 MAX_GLOBAL_QUEST_SEARCH_RESULTS = 4;
 class SEGQuestFindInQuests;
 class FAssetRegistryModule;
 
-class FWorkspaceItem;
+struct FToolMenuSection;
 class UEGQuestGraphNode;
 class UEdGraphNode_Comment;
 class IAssetRegistry;
@@ -116,14 +116,12 @@ public:
 	// Find or create the global find results widget
 	TSharedPtr<SEGQuestFindInQuests> GetGlobalFindResults();
 
-	// Enables the global find results tab feature in the Windows Menu.
-	void EnableGlobalFindResults(TSharedPtr<FWorkspaceItem> ParentTabCategory = nullptr);
-
-	// Disables the global find results tab feature in the Windows Menu.
+	void EnableGlobalFindResults();
 	void DisableGlobalFindResults();
+	void AddGlobalFindResultsMenu(FToolMenuSection& Section) const;
 
 	// Initializes the manager. Should only be called once in the FEGQuestPluginEditorModule::StartupModule()
-	void Initialize(TSharedPtr<FWorkspaceItem> ParentTabCategory = nullptr);
+	void Initialize();
 
 	// Uninitializes the manager. Should only be called once in the FEGQuestPluginEditorModule::ShutdownModule()
 	void UnInitialize();
@@ -223,9 +221,6 @@ private:
 
 	// Array of open global find results widgets
 	TArray<TWeakPtr<SEGQuestFindInQuests>> GlobalFindResultsWidgets;
-
-	// Global Find Results workspace menu item
-	TSharedPtr<FWorkspaceItem> GlobalFindResultsMenuItem;
 
 	// Handlers
 	FDelegateHandle OnAssetAddedHandle;

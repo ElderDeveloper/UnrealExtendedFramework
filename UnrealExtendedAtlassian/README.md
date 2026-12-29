@@ -8,12 +8,13 @@ Capture without embedding a browser.
 - **Atlassian:** Cloud (`https://<site>.atlassian.net`) only
 - **UI:** native Slate; the HTML parity reference is test input, never shipped UI
 - **Scope:** editor targets only
-- **Requires:** the UnrealExtendedFoundation plugin (HTTP transport, credential store, settings base)
+- **Requires:** UnrealExtendedFoundation 1.6 or later (HTTP transport, credential store, settings base and shared editor menu)
 
 ## Backlot workflow
 
-Open **Window → Atlassian → Jira Issues** or **Confluence Docs**. Both commands are compatibility
-deep links into one Backlot tab; use its left navigation rail to switch between:
+Open **Extended Framework → Atlassian → Backlot**. In the same submenu, **Jira Issues** and
+**Confluence Docs** take you directly to those views in Backlot. Use the left navigation rail
+to switch views.
 
 | Route | What it provides |
 |---|---|

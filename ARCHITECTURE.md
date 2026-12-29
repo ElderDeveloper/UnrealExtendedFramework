@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 16 plugin descriptors declare 60 modules across runtime, editor and uncooked targets.
+The 16 plugin descriptors declare 61 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -24,7 +24,7 @@ and turning in place. [Animation](UnrealExtendedAnimation/README.md) owns Motion
 rendering. Likewise, [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) uses SQL directly and can
 run without Framework, Gameplay, Quest, GAS or Save.
 
-- **The foundation stays light.** It may depend only on modules every engine install has without a
+- **The Foundation runtime stays light.** It may depend only on modules every engine install has without a
   plugin (Core, CoreUObject, Engine, DeveloperSettings, GameplayTags, HTTP, Json, JsonUtilities,
   Projects). Anything tied to gameplay, UI, AI, audio or a specific online service belongs in the
   plugin that needs it.
@@ -94,7 +94,20 @@ its original notice.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
   [Foundation 1.5.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
   provides the [action message contract](UnrealExtendedQuest/Actions.md) required by Gameplay, GAS and Quest.
-  Animation and SQL continue to declare a minimum of 1.3.
+  Animation and SQL runtime modules still support 1.3. Editor modules that contribute menus require 1.6.
+
+### Level Editor menus
+
+Foundation 1.6 supplies [FEFEditorMenu](UnrealExtendedFoundation/Source/ExtendedFoundationEditor/Public/EFEditorMenu.h)
+in the editor-only `ExtendedFoundationEditor` module. Add it as a private dependency of the editor
+module. Call `FEFEditorMenu::Register` once at startup with the owner, stable plugin ID, localized
+label and tooltip, and a delegate that populates the plugin submenu. Call `FEFEditorMenu::Unregister`
+with the same owner before releasing commands and spawners. The first plugin creates the
+**Extended Framework** menu. The last plugin to unload removes it.
+
+Register global tabs with `ETabSpawnerMenuType::Hidden` and use `FEFEditorMenu::AddTab` in the
+submenu to reuse their titles, tooltips and icons. Keep asset-specific actions in their own editors.
+Run `UnrealExtendedFoundation.Editor.Menu` in a live Level Editor to check the menu hierarchy.
 
 ### Loading phases and targets
 
@@ -104,7 +117,7 @@ module during startup.
 
 | Example | Loading and target constraints |
 |:--|:--|
-| [Foundation](UnrealExtendedFoundation/UnrealExtendedFoundation.uplugin) | `ExtendedFoundation` loads at `PostConfigInit`. `UnrealExtendedFrameworkLog` loads at `PreDefault`. |
+| [Foundation](UnrealExtendedFoundation/UnrealExtendedFoundation.uplugin) | `ExtendedFoundation` loads at `PostConfigInit`. `UnrealExtendedFrameworkLog` and `ExtendedFoundationEditor` load at `PreDefault` on their respective targets. |
 | [Framework](UnrealExtendedFramework/UnrealExtendedFramework.uplugin) | `ExtendedDeviceProfileSelector` loads at `PostConfigInit` on Win64, Linux and Mac outside commandlets. Core and its uncooked tools load at `Default`. |
 | [Animation](UnrealExtendedAnimation/UnrealExtendedAnimation.uplugin) | `ExtendedAnimationShaders` registers at `PostConfigInit` outside server targets. Playback loads at `Default` and the editor declares `PostEngineInit`. |
 | [SQL](UnrealExtendedSQL/UnrealExtendedSQL.uplugin) | `ExtendedSQL` links SQLiteCore privately. The descriptor restricts `ExtendedSQLNet`, `ExtendedSQLNodes` and `ExtendedSQLEditor` to Win64. |

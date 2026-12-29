@@ -33,7 +33,7 @@ public class UnrealExtendedAtlassianEditor : ModuleRules
 			"EditorFramework",
 			"ToolMenus",
 			"UMG",
-			"WorkspaceMenuStructure",
+			"ExtendedFoundationEditor",
 			"PropertyEditor",
 			"Settings",
 			"Projects",

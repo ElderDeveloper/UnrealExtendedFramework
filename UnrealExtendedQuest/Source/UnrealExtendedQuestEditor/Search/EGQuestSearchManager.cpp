@@ -4,8 +4,8 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EGQuestSearchUtilities.h"
-#include "WorkspaceMenuStructureModule.h"
-#include "WorkspaceMenuStructure.h"
+#include "EFEditorMenu.h"
+#include "Framework/Docking/TabManager.h"
 #include "EdGraphNode_Comment.h"
 
 #include "UnrealExtendedQuest/EGQuestGraph.h"
@@ -597,25 +597,25 @@ TSharedPtr<SEGQuestFindInQuests> FEGQuestSearchManager::GetGlobalFindResults()
 	return FindResultsToUse;
 }
 
-void FEGQuestSearchManager::EnableGlobalFindResults(TSharedPtr<FWorkspaceItem> ParentTabCategory)
+void FEGQuestSearchManager::AddGlobalFindResultsMenu(FToolMenuSection& Section) const
 {
-	const TSharedRef<FGlobalTabmanager>& GlobalTabManager = FGlobalTabmanager::Get();
-
-	// Register the spawners for all global Find Results tabs
-	const FSlateIcon GlobalFindResultsIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestSearch_TabIcon);
-
-	// Add the menu item
-	if (!ParentTabCategory.IsValid())
-	{
-		ParentTabCategory = WorkspaceMenu::GetMenuStructure().GetToolsCategory();
-	}
-
-	GlobalFindResultsMenuItem = ParentTabCategory->AddGroup(
+	Section.AddSubMenu(TEXT("FindInQuests"),
 		LOCTEXT("WorkspaceMenu_GlobalFindResultsCategory", "Find in Quests"),
 		LOCTEXT("GlobalFindResultsMenuTooltipText", "Find references to conditions, events, text and variables in all Quests."),
-		GlobalFindResultsIcon,
-		true
-	);
+		FNewToolMenuDelegate::CreateLambda([this](UToolMenu* Menu)
+		{
+			FToolMenuSection& Results = Menu->AddSection(TEXT("Results"));
+			for (const FName TabId : GlobalFindResultsTabIDs)
+			{
+				FEFEditorMenu::AddTab(Results, TabId);
+			}
+		}));
+}
+
+void FEGQuestSearchManager::EnableGlobalFindResults()
+{
+	const TSharedRef<FGlobalTabmanager>& GlobalTabManager = FGlobalTabmanager::Get();
+	const FSlateIcon GlobalFindResultsIcon(FEGQuestStyle::GetStyleSetName(), FEGQuestStyle::PROPERTY_QuestSearch_TabIcon);
 
 	// Register tab spawners
 	for (int32 TabIdx = 0; TabIdx < UE_ARRAY_COUNT(GlobalFindResultsTabIDs); TabIdx++)
@@ -625,17 +625,13 @@ void FEGQuestSearchManager::EnableGlobalFindResults(TSharedPtr<FWorkspaceItem> P
 		// Tab not registered yet, good.
 		if (!GlobalTabManager->HasTabSpawner(TabID))
 		{
-			const FText DisplayName = FText::Format(
-				LOCTEXT("GlobalFindResultsDisplayName", "Find in Quests {0}"),
-				FText::AsNumber(TabIdx + 1)
-			);
 			GlobalTabManager->RegisterNomadTabSpawner(
 				TabID,
 				FOnSpawnTab::CreateRaw(this, &Self::SpawnGlobalFindResultsTab, TabIdx))
-				.SetDisplayName(DisplayName)
+				.SetDisplayName(FText::Format(LOCTEXT("GlobalFindResultsDisplayName", "Find in Quests {0}"), FText::AsNumber(TabIdx + 1)))
+				.SetTooltipText(LOCTEXT("GlobalFindResultsTabTooltip", "Search for a string in all Quest assets."))
 				.SetIcon(GlobalFindResultsIcon)
-				.SetGroup(GlobalFindResultsMenuItem.ToSharedRef()
-			);
+				.SetMenuType(ETabSpawnerMenuType::Hidden);
 		}
 	}
 }
@@ -644,37 +640,26 @@ void FEGQuestSearchManager::DisableGlobalFindResults()
 {
 	const TSharedRef<FGlobalTabmanager>& GlobalTabManager = FGlobalTabmanager::Get();
 
-	// Close all Global Find Results tabs when turning the feature off, since these may not get closed along with the Blueprint Editor contexts above.
-	for (TWeakPtr<SEGQuestFindInQuests> FindResultsPtr : GlobalFindResultsWidgets)
+	// Closing a host tab calls CloseGlobalFindResults, which mutates the list.
+	const auto OpenResults = MoveTemp(GlobalFindResultsWidgets);
+	for (const TWeakPtr<SEGQuestFindInQuests>& FindResultsPtr : OpenResults)
 	{
-		TSharedPtr<SEGQuestFindInQuests> FindResults = FindResultsPtr.Pin();
-		if (FindResults.IsValid())
+		if (const TSharedPtr<SEGQuestFindInQuests> FindResults = FindResultsPtr.Pin())
 		{
 			FindResults->CloseHostTab();
 		}
 	}
-	GlobalFindResultsWidgets.Empty();
 
-	// Unregister tab spawners
-	for (int32 TabIdx = 0; TabIdx < UE_ARRAY_COUNT(GlobalFindResultsTabIDs); TabIdx++)
+	for (const FName TabID : GlobalFindResultsTabIDs)
 	{
-		const FName TabID = GlobalFindResultsTabIDs[TabIdx];
-
-		if (!GlobalTabManager->HasTabSpawner(TabID))
+		if (GlobalTabManager->HasTabSpawner(TabID))
 		{
 			GlobalTabManager->UnregisterNomadTabSpawner(TabID);
 		}
 	}
-
-	// Remove the menu item
-	if (GlobalFindResultsMenuItem.IsValid())
-	{
-		WorkspaceMenu::GetMenuStructure().GetToolsCategory()->RemoveItem(GlobalFindResultsMenuItem.ToSharedRef());
-		GlobalFindResultsMenuItem.Reset();
-	}
 }
 
-void FEGQuestSearchManager::Initialize(TSharedPtr<FWorkspaceItem> ParentTabCategory)
+void FEGQuestSearchManager::Initialize()
 {
 	// Must ensure we do not attempt to load the AssetRegistry Module while saving a package, however, if it is loaded already we can safely obtain it
 	AssetRegistry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>(NAME_MODULE_AssetRegistry).Get();
@@ -695,7 +680,7 @@ void FEGQuestSearchManager::Initialize(TSharedPtr<FWorkspaceItem> ParentTabCateg
 	OnAssetLoadedHandle = FCoreUObjectDelegates::OnAssetLoaded.AddRaw(this, &Self::HandleOnAssetLoaded);
 
 	// Register global find results tabs
-	EnableGlobalFindResults(ParentTabCategory);
+	EnableGlobalFindResults();
 }
 
 void FEGQuestSearchManager::UnInitialize()

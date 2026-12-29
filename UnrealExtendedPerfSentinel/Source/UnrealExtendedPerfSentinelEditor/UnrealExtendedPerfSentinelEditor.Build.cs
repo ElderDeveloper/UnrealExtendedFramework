@@ -27,6 +27,7 @@ public class UnrealExtendedPerfSentinelEditor : ModuleRules
 			"SlateCore",
 			"EditorStyle",
 			"ToolMenus",
+			"ExtendedFoundationEditor",
 			"DesktopPlatform",
 			"Settings",
 			"Json",

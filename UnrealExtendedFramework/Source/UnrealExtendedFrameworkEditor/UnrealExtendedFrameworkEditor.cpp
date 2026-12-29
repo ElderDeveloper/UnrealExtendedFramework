@@ -15,8 +15,7 @@
 #include "Preferences/UnrealEdOptions.h"
 #include "Localization/EELocalizationWorkbenchFeature.h"
 #include "LogViewer/EELogViewerFeature.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
+#include "EFEditorMenu.h"
 #endif
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedFrameworkEditorModule"
@@ -110,23 +109,27 @@ void FUnrealExtendedFrameworkEditorModule::RegisterEditorFeatures()
         return;
     }
 
-    const TSharedRef<FWorkspaceItem> ExtendedFrameworkGroup =
-        WorkspaceMenu::GetMenuStructure().GetToolsCategory()->AddGroup(
-            LOCTEXT("ExtendedFrameworkGroup", "Extended Framework"),
-            LOCTEXT("ExtendedFrameworkGroupTooltip", "Extended Framework editor tools"),
-            FSlateIcon(),
-            true);
-
     LocalizationWorkbenchFeature = MakeUnique<FEELocalizationWorkbenchFeature>();
-    LocalizationWorkbenchFeature->Register(ExtendedFrameworkGroup);
+    LocalizationWorkbenchFeature->Register();
 
     LogViewerFeature = MakeUnique<FEELogViewerFeature>();
-    LogViewerFeature->Register(ExtendedFrameworkGroup);
+    LogViewerFeature->Register();
+
+    FEFEditorMenu::Register(this, TEXT("Framework"), LOCTEXT("Framework", "Framework"),
+        LOCTEXT("FrameworkTip", "Open localization and logging tools."),
+        FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+        {
+            FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
+            FEFEditorMenu::AddTab(Tools, FEELocalizationWorkbenchFeature::TabId);
+            FEFEditorMenu::AddTab(Tools, FEELogViewerFeature::TabId);
+        }));
 }
 
 
 void FUnrealExtendedFrameworkEditorModule::UnregisterEditorFeatures()
 {
+    FEFEditorMenu::Unregister(this);
+
     if (LocalizationWorkbenchFeature)
     {
         LocalizationWorkbenchFeature->Unregister();

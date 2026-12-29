@@ -50,7 +50,7 @@ For the [generated bundle](../../Studio.md#build-a-runtime-bundle) check, add th
 
 The [runtime tests](../../Source/ExtendedSQL/Private/Tests/ESQLFlowTests.cpp) exercise guarded transactions, JSON patches, frame commits, counters and timed jobs. Run `UnrealExtendedSQL.Session.CheckedMutations`, `UnrealExtendedSQL.Session.RoutedMilestones` and `UnrealExtendedSQL.Session.TimedJobs`. The last two reopen independent snapshots to check saved progress.
 
-The sample commandlet creates and compiles a Blueprint graph containing **Read Named Query**. It refuses to replace an existing graph. Run this once in each new host before cooking. A regular Editor launch exposes **Tools → Extended SQL** for the host's tracked data. After editing the disposable host, use `& ./Tests/BuildExpedition.ps1 -Project "$Work/Host"` to refresh the generated content before rebuilding. A fresh preparation copies the original fixture over the sample source.
+The sample commandlet creates and compiles a Blueprint graph containing **Read Named Query**. It refuses to replace an existing graph. Run this once in each new host before cooking. A regular Editor launch exposes **Extended Framework → SQL → SQL Workbench** for the host's tracked data. After editing the disposable host, use `& ./Tests/BuildExpedition.ps1 -Project "$Work/Host"` to refresh the generated content before rebuilding. A fresh preparation copies the original fixture over the sample source.
 
 Launch the packaged `$Game` with `-ESQLPlay` to view the mission list. Press **B** to buy Pathfinder. The game saves to `Saved/Expedition/Player.db` under the user directory. Launch again with the same directory to resume. The automated run uses a separate `Probe.db`. Start it in a fresh directory each time.
 

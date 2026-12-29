@@ -21,6 +21,7 @@
 
 <p align="center">
   <a href="#-the-suite">The Suite</a> ·
+  <a href="#editor-menu">Editor menu</a> ·
   <a href="#-feature-highlights">Features</a> ·
   <a href="#-installation">Installation</a> ·
   <a href="#-quick-start">Quick Start</a> ·
@@ -31,7 +32,7 @@
 
 ---
 
-The **16 plugins** in this repository declare **60 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 15 plugins. Only Gameplay requires the core Framework.
+The **16 plugins** in this repository declare **61 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 15 plugins. Only Gameplay requires the core Framework.
 
 | I want to… | Start here |
 |:--|:--|
@@ -60,7 +61,7 @@ The **16 plugins** in this repository declare **60 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers | `1.5.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers, shared editor menu | `1.6.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -76,6 +77,22 @@ The **16 plugins** in this repository declare **60 modules**. Start with the fea
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
+
+### Editor menu
+
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, include Foundation 1.6 or later for the shared menu.
+
+| Submenu | Tools |
+|:--|:--|
+| Animation | Animation Studio, Animation Validation |
+| Atlassian | Backlot, Jira and Confluence commands, standalone tabs, bug reports and settings |
+| EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
+| Firebase | Firebase Doctor |
+| Framework | Localization Workbench, Extended Log |
+| PerfSentinel | Capture profiles, trace recording, analysis, reports and settings |
+| Quest | Quest Browser, Quest Data Display, Find in Quests 1–4, Save All Quests, Delete All Quests Text Files |
+| SQL | SQL Workbench |
+| SQL Gameplay | Gameplay Database |
 
 ### How the pieces fit together
 
@@ -182,7 +199,7 @@ Composable components and actors for common action-game needs:
 [Animation](UnrealExtendedAnimation/README.md) has its own playback runtime and shaders. It runs independently of the montage helpers and AnimGraph nodes in [Gameplay](UnrealExtendedGameplay/Docs/Animation.md).
 
 - Bind a rig, bake motion and layer actions in a [Motion Program](UnrealExtendedAnimation/Motion.md).
-- Open **Window → Extended Animation**, select a Motion Program with **Ctrl+O** and press **Space** to preview it. The [editor guide](UnrealExtendedAnimation/Editor.md) covers the authoring tools.
+- Open **Extended Framework → Animation → Animation Studio**, select a Motion Program with **Ctrl+O** and press **Space** to preview it. The [editor guide](UnrealExtendedAnimation/Editor.md) covers the authoring tools.
 - Add **EAnim Surface** and **EAnim Playback** to a Blueprint for playback. Check the [rendering guide](UnrealExtendedAnimation/Rendering.md) before selecting a rendering path.
 
 ### 🗃️ Extended SQL
@@ -197,7 +214,7 @@ Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worl
 [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) runs plans against a scope in a persistent world. A plan can grant an item, apply an effect and advance a quest in one transaction. The game supplies identity, time and rules for what each player can see.
 
 - Build plans with [typed Blueprint nodes or C++ structs](UnrealExtendedSQLGameplay/Docs/TypedSteps.md). On the host, use **Watch Gameplay Scope** for [scheduled work](UnrealExtendedSQLGameplay/Docs/HostWork.md).
-- Try dialogue and loot simulations in **Tools → Extended SQL Gameplay** with the [Saltmere sample](UnrealExtendedSQLGameplay/Samples/Saltmere/README.md).
+- Try dialogue and loot simulations in **Extended Framework → SQL Gameplay → Gameplay Database** with the [Saltmere sample](UnrealExtendedSQLGameplay/Samples/Saltmere/README.md).
 - **Editor integration** — the [editor](UnrealExtendedSQLGameplay/Docs/Editor.md) writes design tables. Your project must convert those rows into plans for the runtime.
 
 ### 💾 Extended Save
@@ -298,7 +315,7 @@ A desktop-focused Steam integration split into small runtime and editor modules:
 
 ### 🔥 Extended Firebase
 
-A modular Firebase client, server Admin, Blueprint, and editor integration built on Foundation `1.4.0`:
+Firebase provides client, server Admin and Blueprint APIs. Its editor tools use the shared menu in Foundation 1.6.
 
 - **SDK-free REST default on desktop** (Win64, macOS, Linux) with retries, per-path write ordering, circuit breakers, Server-Sent Events (SSE) listeners for Realtime Database, and resumable Cloud Storage uploads.
 - **Native Firebase C++ SDK (`14.2.0`)** on Android/iOS and opt-in on desktop for offline Firestore persistence and native `OnDisconnect`.
@@ -590,12 +607,13 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-The 16 descriptors list 60 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
+The 16 descriptors list 61 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
 | Foundation: HTTP, JSON, results, async, settings, credentials, status, messages, analytics, platform layer, test helpers | `ExtendedFoundation` |
 | Foundation: `EF_LOG` logging | `UnrealExtendedFrameworkLog` |
+| Shared Level Editor menu | `ExtendedFoundationEditor` |
 | Core runtime | `UnrealExtendedFramework` |
 | Core editor tools (UncookedOnly) | `UnrealExtendedFrameworkEditor` |
 | Desktop profile selection (RuntimeNoCommandlet) | `ExtendedDeviceProfileSelector` |

@@ -68,7 +68,7 @@ Run `UnrealExtendedSQL.Stress.ParentAudience` for the native regression and `pyt
 
 ## Edit rules
 
-**Tools → Extended SQL → Replication** edits `policies/<table>.policy.json` of a project folder. The preview compiles the draft's rules with this same class and projects the draft's rows, so it shows what a guest receives. A change that does not compile stays in the window with the reason beside its field, and is saved as one undo step when it is complete. A table without a file has no rule and stays on the server.
+**Extended Framework → SQL → SQL Workbench → Replication** edits `policies/<table>.policy.json` of a project folder. The preview compiles the draft's rules with this same class and projects the draft's rows, so it shows what a guest receives. A change that does not compile stays in the window with the reason beside its field, and is saved as one undo step when it is complete. A table without a file has no rule and stays on the server.
 
 - **Test viewers** chooses the table and columns with the players and their groups. The first guess comes from the rules. The choice is kept in the user's editor settings, not in a rule.
 - **Edit as text** reaches everything that the format can say and the controls cannot make, such as any-key paths. The controls keep and show such parts.

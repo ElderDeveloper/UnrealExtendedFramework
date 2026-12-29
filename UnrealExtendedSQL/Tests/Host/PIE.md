@@ -1,6 +1,6 @@
 # Inspect Play In Editor
 
-Open **Tools → Extended SQL → PIE Inspector** and start Play In Editor in the same editor process. Every session that a game opens through `UESQLSubsystem` appears under **Live** by itself, with its role: the server, each client or a standalone game. The replica that a guest receives through `AESQLChannel` appears too. Native code can show a session of its own with `UESQLSubsystem::ShowPlaySession`.
+Open **Extended Framework → SQL → SQL Workbench → PIE Inspector** and start Play In Editor in the same editor process. Every session that a game opens through `UESQLSubsystem` appears under **Live** by itself, with its role: the server, each client or a standalone game. The replica that a guest receives through `AESQLChannel` appears too. Native code can show a session of its own with `UESQLSubsystem::ShowPlaySession`.
 
 - **Rows** shows the first 200 rows of a table and follows each commit. A search reads the whole table within the session's read budget.
 - **Changes** records up to 1,024 row changes with their old and new values. The [change history](../../Subscriptions.md#change-history) follows the configured resident and tracked tables.

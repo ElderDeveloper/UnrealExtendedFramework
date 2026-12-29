@@ -17,13 +17,13 @@
 #include "IDetailCustomization.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyEditorModule.h"
-#include "ToolMenus.h"
+#include "EFEditorMenu.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 4, "UnrealExtendedFirebase");
+EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedFirebase");
 
 #define LOCTEXT_NAMESPACE "ExtendedFirebaseEditor"
 
@@ -77,28 +77,6 @@ static TSharedRef<SDockTab> SpawnEFBDoctorTab(const FSpawnTabArgs&)
 		];
 }
 
-static void RegisterEFBEditorMenus(void* OwnerToken)
-{
-	FToolMenuOwnerScoped OwnerScoped(OwnerToken);
-	UToolMenu* ToolsMenu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.Tools"));
-	if (!ToolsMenu)
-	{
-		return;
-	}
-
-	FToolMenuSection& Section = ToolsMenu->FindOrAddSection(TEXT("ExtendedFramework"));
-	Section.Label = LOCTEXT("ExtendedFrameworkSection", "Extended Framework");
-	Section.AddMenuEntry(
-		TEXT("OpenFirebaseDoctor"),
-		LOCTEXT("OpenFirebaseDoctorLabel", "Firebase Doctor"),
-		LOCTEXT("OpenFirebaseDoctorTooltip", "Open the Unreal Extended Firebase Doctor, Config Importer, and Credential Store panel."),
-		FSlateIcon(),
-		FUIAction(FExecuteAction::CreateLambda([]()
-		{
-			FGlobalTabmanager::Get()->TryInvokeTab(EFBDoctorTabName);
-		})));
-}
-
 void FExtendedFirebaseEditorModule::StartupModule()
 {
 	FEFBCookSecurityCheck::RegisterCookHook();
@@ -112,12 +90,15 @@ void FExtendedFirebaseEditorModule::StartupModule()
 	{
 		FGlobalTabmanager::Get()->RegisterNomadTabSpawner(EFBDoctorTabName, FOnSpawnTab::CreateStatic(&SpawnEFBDoctorTab))
 			.SetDisplayName(LOCTEXT("EFBDoctorTabTitle", "Firebase Doctor"))
+			.SetTooltipText(LOCTEXT("OpenFirebaseDoctorTooltip", "Open the Unreal Extended Firebase Doctor, Config Importer, and Credential Store panel."))
 			.SetMenuType(ETabSpawnerMenuType::Hidden);
 
-		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateLambda([this]()
-		{
-			RegisterEFBEditorMenus(this);
-		}));
+		FEFEditorMenu::Register(this, TEXT("Firebase"), LOCTEXT("Menu", "Firebase"),
+			LOCTEXT("MenuTip", "Configure and diagnose Firebase."),
+			FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+			{
+				FEFEditorMenu::AddTab(Menu->AddSection(TEXT("Tools")), EFBDoctorTabName);
+			}));
 
 		if (FModuleManager::Get().IsModuleLoaded(TEXT("PropertyEditor")))
 		{
@@ -157,8 +138,7 @@ void FExtendedFirebaseEditorModule::ShutdownModule()
 			PropertyModule.UnregisterCustomClassLayout(UEFBSettings::StaticClass()->GetFName());
 		}
 
-		UToolMenus::UnRegisterStartupCallback(this);
-		UToolMenus::UnregisterOwner(this);
+		FEFEditorMenu::Unregister(this);
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(EFBDoctorTabName);
 	}
 

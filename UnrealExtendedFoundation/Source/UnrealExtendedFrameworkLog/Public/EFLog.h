@@ -23,7 +23,7 @@ class UWorld;
  * - Independent of UE_LOG: nothing goes to GLog, the Output Log or the engine's .log file.
  * - Any thread. Formatting happens on the caller only when the line is enabled; the file write happens
  *   on a background thread, so the caller never waits on the disk.
- * - Window > Log > Extended Log shows every file as a tab, live.
+ * - Extended Framework > Framework > Extended Log shows every file as a tab, live.
  *
  * Plan: Documents/ExtendedFrameworkLogSystemPlan.md (DOP repository).
  */

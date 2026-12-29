@@ -12,6 +12,7 @@ PlayFab implement. Game code calls the contract once; the plugin for each store 
 | Module | What it holds |
 |:--|:--|
 | `ExtendedFoundation` | HTTP, JSON, results, async nodes, settings base, credentials, status, message bus, analytics, platform layer, test helpers |
+| `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules |
 | `UnrealExtendedFrameworkLog` | `EF_LOG` category log files, the Extended Log settings and viewer feed |
 
 Add `ExtendedFoundation` (and `UnrealExtendedFrameworkLog` if you log with `EF_LOG`) to your module's

@@ -3,8 +3,10 @@
 #include "EAnimToolkit.h"
 #include "EAnimRecords.h"
 #include "Studio/SEAnimStudio.h"
-#include "WorkspaceMenuStructure.h"
-#include "WorkspaceMenuStructureModule.h"
+#include "EFEditorMenu.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Framework/Docking/TabManager.h"
+#include "Styling/AppStyle.h"
 
 #include "EFFoundationVersion.h"
 #include "Engine/DataAsset.h"
@@ -13,7 +15,7 @@
 #include "UObject/UObjectGlobals.h"
 #include "Widgets/Docking/SDockTab.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 3, "UnrealExtendedAnimation");
+EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedAnimation");
 
 class FExtendedAnimationEditorModule : public IModuleInterface
 {
@@ -34,14 +36,26 @@ public:
 			FGlobalTabmanager::Get()->RegisterNomadTabSpawner(SEAnimStudio::TabId, FOnSpawnTab::CreateStatic(&SEAnimStudio::Spawn))
 				.SetDisplayName(NSLOCTEXT("EAnim", "Studio", "Extended Animation"))
 				.SetTooltipText(NSLOCTEXT("EAnim", "OpenStudio", "Author, preview and inspect animation programs and their linked assets."))
-				.SetGroup(WorkspaceMenu::GetMenuStructure().GetLevelEditorCategory())
+				.SetMenuType(ETabSpawnerMenuType::Hidden)
 				.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "ClassIcon.AnimSequence"));
 			FGlobalTabmanager::Get()->RegisterNomadTabSpawner(EAnimEditor::ValidationId, FOnSpawnTab::CreateStatic(&EAnimEditor::ValidationTab))
-				.SetDisplayName(NSLOCTEXT("EAnim", "Validation", "Extended Animation Validation"));
+				.SetDisplayName(NSLOCTEXT("EAnim", "Validation", "Extended Animation Validation"))
+				.SetTooltipText(NSLOCTEXT("EAnim", "OpenValidation", "Validate Extended Animation assets."))
+				.SetMenuType(ETabSpawnerMenuType::Hidden);
+
+			FEFEditorMenu::Register(this, TEXT("Animation"), NSLOCTEXT("EAnim", "Menu", "Animation"),
+				NSLOCTEXT("EAnim", "MenuTip", "Author and validate animation programs."),
+				FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+				{
+					FToolMenuSection& Tools = Menu->AddSection(TEXT("Tools"));
+					FEFEditorMenu::AddTab(Tools, SEAnimStudio::TabId, NSLOCTEXT("EAnim", "StudioMenu", "Animation Studio"));
+					FEFEditorMenu::AddTab(Tools, EAnimEditor::ValidationId, NSLOCTEXT("EAnim", "ValidationMenu", "Animation Validation"));
+				}));
 		}
 	}
 	virtual void ShutdownModule() override
 	{
+		FEFEditorMenu::Unregister(this);
 		FCoreUObjectDelegates::OnObjectPreSave.Remove(PreSave);
 		if (!IsRunningCommandlet() && FSlateApplication::IsInitialized())
 		{

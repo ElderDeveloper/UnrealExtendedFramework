@@ -45,7 +45,7 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"Projects",
 
 				// Shared editor feature infrastructure
-				"WorkspaceMenuStructure",
+				"ExtendedFoundationEditor",
 				"Json",
 				"DeveloperSettings",
 				"PropertyEditor",

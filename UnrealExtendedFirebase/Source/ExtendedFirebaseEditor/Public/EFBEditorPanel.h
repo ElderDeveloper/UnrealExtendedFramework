@@ -10,7 +10,7 @@ class SMultiLineEditableTextBox;
 
 /**
  * Firebase Doctor, Config Importer, Credential Store & Emulator Template editor panel (§13).
- * Opened via Tools -> Extended Framework -> Firebase Doctor.
+ * Opened via Extended Framework -> Firebase -> Firebase Doctor.
  */
 class SEFBEditorPanel : public SCompoundWidget
 {

@@ -13,7 +13,7 @@ public class ExtendedSQLEditor : ModuleRules
 			"SQLiteCore", "Projects", "ApplicationCore", "Slate", "SlateCore", "UnrealEd", "JsonUtilities",
 			"PropertyEditor", "Kismet", "BlueprintGraph", "ExtendedSQLNodes", "GraphEditor", "GameplayTags",
 			"ClassViewer", "InputCore", "ToolWidgets", "DeveloperToolSettings",
-			"WorkspaceMenuStructure", "SourceControl", "ContentBrowser", "AssetRegistry", "DesktopPlatform"
+			"ExtendedFoundationEditor", "SourceControl", "ContentBrowser", "AssetRegistry", "DesktopPlatform"
 		});
 	}
 }

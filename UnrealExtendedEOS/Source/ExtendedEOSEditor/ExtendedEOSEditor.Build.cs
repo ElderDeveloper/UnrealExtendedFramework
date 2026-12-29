@@ -37,6 +37,7 @@ public class ExtendedEOSEditor : ModuleRules
 				"Slate",
 				"SlateCore",
 				"ToolMenus",
+				"ExtendedFoundationEditor",
 				"Json",				// credentials_<env>.json parsing
 				"Sockets",			// liveness probe on the tool's local port
 				"Projects",			// IPluginManager — locating the bundled tool

@@ -12,7 +12,7 @@
 #include "Misc/CoreDelegates.h"
 #include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopedSlowTask.h"
-#include "ToolMenus.h"
+#include "EFEditorMenu.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
 #define LOCTEXT_NAMESPACE "ExtendedEOSEditor"
@@ -39,9 +39,9 @@ void FExtendedEOSEditorModule::StartupModule()
 	// spurious "could not read Play Credentials".
 	PostEngineInitHandle = GetPostEngineInitDelegate().AddStatic(&UEEOSPIELoginSettings::RefreshStatusOnDefault);
 
-	// ToolMenus may not be up yet during module load; this defers to its own ready callback.
-	UToolMenus::RegisterStartupCallback(
-		FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FExtendedEOSEditorModule::RegisterMenus));
+	FEFEditorMenu::Register(this, TEXT("EOS"), LOCTEXT("Menu", "EOS"),
+		LOCTEXT("MenuTip", "Manage EOS developer authentication and PIE sign-in."),
+		FNewToolMenuDelegate::CreateRaw(this, &FExtendedEOSEditorModule::BuildMenu));
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("ExtendedEOSEditor module started"));
 }
@@ -60,24 +60,14 @@ void FExtendedEOSEditorModule::ShutdownModule()
 		PostEngineInitHandle.Reset();
 	}
 
-	UToolMenus::UnRegisterStartupCallback(this);
-	UToolMenus::UnregisterOwner(this);
+	FEFEditorMenu::Unregister(this);
 
 	UE_LOG(LogExtendedEOS, Log, TEXT("ExtendedEOSEditor module shutdown"));
 }
 
-void FExtendedEOSEditorModule::RegisterMenus()
+void FExtendedEOSEditorModule::BuildMenu(UToolMenu* Menu)
 {
-	FToolMenuOwnerScoped OwnerScoped(this);
-
-	UToolMenu* ToolsMenu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.Tools"));
-	if (!ToolsMenu)
-	{
-		return;
-	}
-
-	FToolMenuSection& Section = ToolsMenu->FindOrAddSection(
-		TEXT("ExtendedEOS"), LOCTEXT("ExtendedEOSSection", "Extended EOS"));
+	FToolMenuSection& Section = Menu->AddSection(TEXT("DevAuth"));
 
 	Section.AddMenuEntry(
 		TEXT("EEOSOpenDevAuthTool"),

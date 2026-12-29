@@ -1,6 +1,6 @@
 # Unreal Extended Firebase
 
-Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` (`1.4.0+`).
+Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` (1.4 or later for runtime, 1.6 or later for the editor).
 
 - **SDK-free REST client by default on desktop** (Win64, macOS, Linux) — compiles and ships without downloading the Firebase C++ SDK, keeps executable size small, and uses Foundation's HTTP pipeline with retries, write ordering, circuit breakers, and Server-Sent Events (SSE) streaming.
 - **Native Firebase C++ SDK (`14.2.0`)** on mobile (Android, iOS) and opt-in on desktop for development workflows, offline Firestore persistence, and native Realtime Database `OnDisconnect`.
@@ -46,7 +46,7 @@ Follow this checklist when provisioning a Firebase project outside Unreal:
    ```bash
    firebase deploy --only functions
    ```
-8. **Import config into Unreal:** open **Window → Extended Firebase** (or **Project Settings → Extended Framework → Extended Firebase**) and import `google-services.json`, `GoogleService-Info.plist`, or your Web/desktop config JSON for each environment (`Dev`, `Prod`).
+8. **Import config into Unreal:** open **Extended Framework → Firebase → Firebase Doctor** (or **Project Settings → Extended Framework → Extended Firebase**) and import `google-services.json`, `GoogleService-Info.plist`, or your Web/desktop config JSON for each environment (`Dev`, `Prod`).
 9. **Provision dedicated-server Admin accounts:** create one least-privilege service account per environment (see the IAM table below). Never commit service-account JSON files to `Content/`, `Config/`, or staged directories.
 10. **Configure budget alerts:** set Google Cloud billing alerts at **50%, 90%, and 100%** on each project routed to an operator. Do **not** attach an automatic "disable billing" webhook, which can tear down active project resources.
 

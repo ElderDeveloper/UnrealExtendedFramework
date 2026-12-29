@@ -52,7 +52,7 @@ Follow the [content-only Blueprint and C++ examples](Samples/README.md) for setu
 | [Replay persistent random choices](Checkpoints.md) | Get or Create SQL Random Decision | `UESQLDecision::Request` |
 | [Build and stage catalogs](Studio.md#build-a-runtime-bundle) | Configure SQL Catalog Staging, Build SQL Catalogs | `UESQLCookLibrary` |
 | [Profile and balance tables](Studio.md) | Profile SQL Table | `UESQLStudioLibrary::ProfileSQLTable` |
-| [Open and edit any SQLite file](Studio.md#open-any-sqlite-file) | **Tools → Extended SQL → Open .db** | |
+| [Open and edit any SQLite file](Studio.md#open-any-sqlite-file) | **Extended Framework → SQL → SQL Workbench → Open .db** | |
 | [Customize row and table panels](Studio.md) | Register SQL Panels, Save SQL Cell | `UESQLTablePanel` |
 | [Suggest column types](Studio.md) | Suggest SQL Columns, Apply SQL Suggestions | `UESQLStudioLibrary`, `FESQLColumnRule` |
 | [Diagnose multiplayer catalog mismatches](Compatibility.md) | Fingerprint SQL Tables, Compare SQL Tables, On Catalog Mismatch | `UESQLCompatibility` in `ExtendedSQLNet` |
@@ -87,7 +87,7 @@ The [profile](Tests/Host/Database/Expedition/profile.json) declares the owner of
 
 ## Edit a catalog
 
-Open **Tools → Extended SQL** in the Editor. Use **File → Open SQL project…** to select a directory containing `profile.json`. The window starts with the last project, or with `Database/Expedition`. Each editor action asks the authoring tool, one process of the engine's bundled Win64 Python that starts with the first action and ends with the editor. It locks files only while it works on an action. If it stops, the next action starts it again. After a second the editor shows a progress window with **Cancel**, which stops the tool. Publication, recovery and project setup cannot be cancelled. The game needs only staged data and the runtime module.
+Open **Extended Framework → SQL → SQL Workbench** in the Editor. Use **File → Open SQL project…** to select a directory containing `profile.json`. The window starts with the last project, or with `Database/Expedition`. Each editor action asks the authoring tool, one process of the engine's bundled Win64 Python that starts with the first action and ends with the editor. It locks files only while it works on an action. If it stops, the next action starts it again. After a second the editor shows a progress window with **Cancel**, which stops the tool. Publication, recovery and project setup cannot be cancelled. The game needs only staged data and the runtime module.
 
 1. Choose a table, select a cell and apply a typed value to the draft. Paging uses the ordered primary key. Keyless tables and keys with nullable or unsupported collations stay read-only. Applying a cell checks the original value so a stale edit cannot silently overwrite a later change. Multi-line text keeps the line endings that the cell already uses.
 2. **Tools → Hand off working database** opens only the local working database. Close the external editor before proceeding. The draft is retained. **Preview SQL** recovers a private copy with its sidecars and compares the working file, tracked text and last synchronized base. Choose a side for each conflicting field and review the file list. Ambiguous renames and schema changes require a migration.
@@ -142,7 +142,7 @@ The [Expedition profile](Tests/Host/Database/Expedition/profile.json) keeps `cat
 
 ## Open a session
 
-Enable `UnrealExtendedSQL` in a test project and add `ExtendedSQL` to the consuming module. The descriptor enables UnrealExtendedFoundation and SQLiteCore. The runtime requires Foundation 1.3 or later. Include `ESQLSession.h` for a standalone session or `ESQLSubsystem.h` for a game instance.
+Enable `UnrealExtendedSQL` in a test project and add `ExtendedSQL` to the consuming module. The descriptor enables UnrealExtendedFoundation and SQLiteCore. The runtime requires Foundation 1.3 or later. For the editor, use Foundation 1.6 or later. Include `ESQLSession.h` for a standalone session or `ESQLSubsystem.h` for a game instance.
 
 ```cpp
 FESQLProfile Profile;

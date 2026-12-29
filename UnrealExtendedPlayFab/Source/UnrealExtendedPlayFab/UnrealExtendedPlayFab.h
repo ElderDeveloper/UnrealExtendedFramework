@@ -7,7 +7,7 @@
 #include "Modules/ModuleManager.h"
 
 // PlayFab logging goes through EF_LOG(ExtendedPlayFab, ...) into Saved/Logs/Extended/ExtendedPlayFab.log
-// (Window > Log > Extended Log), not the Output Log.
+// (Extended Framework > Framework > Extended Log), not the Output Log.
 
 class FUnrealExtendedPlayFabModule : public IModuleInterface
 {

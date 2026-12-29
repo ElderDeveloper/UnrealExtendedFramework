@@ -1,6 +1,6 @@
 # Edit gameplay databases in Unreal
 
-**Tools → Extended SQL Gameplay** opens the gameplay editor as a dockable tab. Thirteen studios edit the records of all gameplay modules, and each one can be tried out in place: an item is used, a conversation is played, a loot table is opened a thousand times. The overview shows every record and what connects them.
+**Extended Framework → SQL Gameplay → Gameplay Database** opens the gameplay editor as a dockable tab. Thirteen studios edit the records of all gameplay modules, and each one can be tried out in place: an item is used, a conversation is played, a loot table is opened a thousand times. The overview shows every record and what connects them.
 
 The tab and the page [UnrealExtendedSQLGameplayEditor.html](../../../../Documents/UnrealExtendedSQLGameplayEditor.html) are one editor. The page can be opened anywhere without Unreal. The tab adds the project: real files, source control, assets and their thumbnails.
 
