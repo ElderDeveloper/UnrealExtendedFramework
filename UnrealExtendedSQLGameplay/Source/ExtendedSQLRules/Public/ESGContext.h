@@ -116,9 +116,17 @@ struct EXTENDEDSQLRULES_API FESGContext
 	 * event is the ID of some content, name its kind behind a colon, as in "quest_done:quest". A renamed quest is
 	 * then followed into the filters that wait for it. */
 	static bool DeclareEvents(const FString& Owner, const TCHAR* Names);
+	/** What an event is about, or how much of it there was: its field "subject" or "amount", or the one that its feature has
+	 * declared for it, as in "item_gained=item*count". Null when it has none. */
+	static TSharedPtr<FJsonValue> EventValue(const FJsonObject& Event, const FString& Field);
+	/** Whose event it is. A feature names the owner: who has gained the item, on whom the effect has ended, also when somebody else has
+	 * caused it. When that is a group it is an event of every member. An event of a project belongs to whoever did it. Empty when
+	 * nobody did. */
+	static TArray<FString> EventPeople(const FJsonObject& Root, const FJsonObject& Event);
 	/** Fields of one feature that hold the ID of content under another name, as in "asset:item definition:mission". They
 	 * count in its operations, its rows and its events. A field that is called like its content needs no entry. A renamed
-	 * item is followed into both. */
+	 * item is followed into both. "currency:fact|item" is for a field that can hold either: it means the item when no fact of
+	 * this name is declared. */
 	static bool DeclareNames(const FString& Owner, const TCHAR* Names);
 	/** The kind of content that a field of this feature names by such an entry, or nothing. */
 	static FString FieldKind(const FString& Owner, const FString& Field);

@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "attribute_def",
+    "attribute_set"
+  ],
   "declarations": {
     "attribute_add": {
       "answer": [
@@ -25,6 +29,11 @@
           "name": "set",
           "optional": true,
           "type": "id"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "count"
         },
         {
           "name": "amounts",
@@ -141,6 +150,11 @@
           "name": "attribute",
           "optional": false,
           "type": "id"
+        },
+        {
+          "name": "unheld",
+          "optional": true,
+          "type": "number"
         },
         {
           "name": "include_sources",
@@ -371,6 +385,11 @@
           "name": "set",
           "optional": true,
           "type": "id"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "count"
         },
         {
           "name": "amounts",
@@ -769,6 +788,11 @@
           "name": "area",
           "optional": true,
           "type": "id"
+        },
+        {
+          "name": "level",
+          "optional": true,
+          "type": "count"
         },
         {
           "name": "links",
@@ -1329,6 +1353,39 @@
       "live": false,
       "open": false
     },
+    "attribute_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "followed",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "attribute",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "set",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
     "attribute_settle": {
       "answer": [
         {
@@ -1640,6 +1697,22 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "attribute_changed": {
+      "subject": "attribute"
+    },
+    "attribute_empty": {
+      "subject": "attribute"
+    },
+    "attribute_full": {
+      "subject": "attribute"
+    }
+  },
+  "event_subjects": {
+    "attribute_changed": "attribute",
+    "attribute_empty": "attribute",
+    "attribute_full": "attribute"
+  },
   "events": [
     "attribute_changed",
     "attribute_empty",
@@ -1706,6 +1779,7 @@
     "attribute_relation_view",
     "attribute_release",
     "attribute_remove",
+    "attribute_rename",
     "attribute_settle",
     "attribute_spend",
     "attribute_sync",

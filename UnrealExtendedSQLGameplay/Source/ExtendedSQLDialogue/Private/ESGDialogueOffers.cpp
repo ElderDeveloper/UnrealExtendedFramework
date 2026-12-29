@@ -151,7 +151,8 @@ namespace ESG::Dialogue
 			const FString Reason = WhyClosed(C, S, Terms, Key, *O, Player, Speaker);
 			if (Why) Why->Add(Key, Reason);
 			if (Reason.IsEmpty()) Out.Edges.Add(Edge);
-			else if (Reason != TEXT("only") && O->HasField(TEXT("locked"))) Out.Locked->SetStringField(Key, Str(*O, TEXT("locked")));
+			// The reason speaks of the condition. An answer that was used up has another one, so it just goes.
+			else if (Reason != TEXT("only") && O->HasField(TEXT("locked")) && (Reason != TEXT("cap") || (!O->HasField(TEXT("when")) && !O->HasField(TEXT("guard"))))) Out.Locked->SetStringField(Key, Str(*O, TEXT("locked")));
 			else continue;
 			if (!O->HasField(TEXT("words"))) continue;
 			// A closed button shows its words as well, and so does the reason below it.

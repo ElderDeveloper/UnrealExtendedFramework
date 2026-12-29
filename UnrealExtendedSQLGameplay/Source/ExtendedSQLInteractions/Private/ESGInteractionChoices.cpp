@@ -468,10 +468,17 @@ static bool InState(const FRow& V, const FString& State)
 	return V.HasField(TEXT("states")) ? Listed(V, TEXT("states"), State) : Str(V, TEXT("state")) == State;
 }
 
+bool Stocked(const FObject& O, const FRow& V)
+{
+	const FRow* Stock = Obj(V, TEXT("stock"));
+	const FValue Left = Stock ? ValueOf(O, Str(*Stock, TEXT("value"))) : FValue();
+	return !Stock || (Left && Left->Type == EJson::Number && Left->AsNumber() >= Int(*Stock, TEXT("take"), 1));
+}
+
 bool Allowed(const FContext& C, const FObject& O, const FRow& V, const FRow& A)
 {
 	const FString Role = RoleOf(*O, A, C.Issuer);
-	return !Bool(*O, TEXT("retiring")) && !Bool(*O, TEXT("unbound")) && !Bool(V, TEXT("hidden")) && InState(V, Str(*O, TEXT("state"))) && Visible(*O, C.Issuer)
+	return !Bool(*O, TEXT("retiring")) && !Bool(*O, TEXT("unbound")) && !Bool(V, TEXT("hidden")) && InState(V, Str(*O, TEXT("state"))) && Stocked(O, V) && Visible(*O, C.Issuer)
 		&& (!A.HasField(TEXT("role")) || Str(A, TEXT("role")) == Role) && (Str(V, TEXT("role")).IsEmpty() || Str(V, TEXT("role")) == Role)
 		&& (!V.HasField(TEXT("roles")) || Listed(V, TEXT("roles"), Role))
 		&& (Str(V, TEXT("part")).IsEmpty() || Str(V, TEXT("part")) == Str(A, TEXT("part")))
@@ -540,8 +547,9 @@ bool Choose(FContext& C, const FObject& O, const FRow& A, FChoices& Out, bool bL
 		if (!Slot.Verb.IsEmpty()) continue;
 		FChoice F = Judge(C, O, Name, V, A, Now, Out.bPartial);
 		if (F.bClosed && !Bool(*V, TEXT("block"))) continue;
-		// A verb that must wait stays in its place, so the key keeps its meaning. The author may prefer the next one.
-		if (!F.bClosed && !F.Refusal.IsEmpty() && Bool(*V, TEXT("fallback")))
+		// A verb that is closed or must wait stays in its place, so the key keeps its meaning. The author may prefer the next
+		// one. Then it only shows itself when nothing else does.
+		if ((F.bClosed || !F.Refusal.IsEmpty()) && Bool(*V, TEXT("fallback")))
 		{
 			if (Later[Gesture].Verb.IsEmpty()) Later[Gesture] = MoveTemp(F);
 			continue;

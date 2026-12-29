@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGOpening.h"
+#include "ESGContentInstall.h"
 #include "ESGPlan.h"
 #include "ESGValidation.h"
 
@@ -26,7 +27,7 @@ namespace ESG::Opening
 
 	TArray<FString> InOrder(TArray<FString> Features)
 	{
-		static const TArray<FString> Known = {TEXT("rules"),TEXT("attributes"),TEXT("items"),TEXT("effects"),TEXT("dynamic_actions"),TEXT("progression"),
+		static const TArray<FString> Known = {TEXT("content"),TEXT("rules"),TEXT("attributes"),TEXT("items"),TEXT("effects"),TEXT("dynamic_actions"),TEXT("progression"),
 			TEXT("quests"),TEXT("loot"),TEXT("dialogue"),TEXT("interactions"),TEXT("director"),TEXT("scenarios"),TEXT("simulation")};
 		Features.Sort([](const FString& L, const FString& R)
 		{
@@ -35,11 +36,12 @@ namespace ESG::Opening
 		});
 		return Features;
 	}
-	// A feature finds the ones that it reads already repaired.
-	static TArray<FString> Order()
+	// A feature finds the ones that it reads already repaired, and the definitions of the editor installed.
+	static TArray<FString> Order(const FESGContext& C)
 	{
 		TArray<FString> Names;
 		Providers().GenerateKeyArray(Names);
+		if (!Content::For(C)) Names.Remove(TEXT("content"));
 		return InOrder(MoveTemp(Names));
 	}
 
@@ -143,6 +145,12 @@ namespace ESG::Opening
 		const int64 Limit = Int(A,TEXT("limit"),32);
 		if (C.bResolvedIntent || C.VisibleQuestions || C.CallingFeature != TEXT("rules")) return C.Fail(TEXT("host_only"));
 		if (!Id(Name) || !Id(Holder) || !OptionalIds(A,{TEXT("give_up")}) || !OptionalIntegers(A,{TEXT("limit")},0,128) || Catalog.Len() > 128) return C.Fail(TEXT("invalid_session"));
+		if (const auto Db = C.Authority.Pin(); Db && !Content::IsRead(*Db))
+		{
+			// Without the definitions of its catalog the scope would open as if the game had none.
+			Content::Load(Db.ToSharedRef(),[](const FString&) {});
+			return C.Fail(TEXT("content_first"));
+		}
 		const auto* Known = Current(*C.Root);
 		if (!Known || Str(*Known,TEXT("session")) != Name)
 		{
@@ -167,7 +175,7 @@ namespace ESG::Opening
 		bool bMore = false;
 		if (!IsReady(*C.Root))
 		{
-			for (const FString& Feature : Order())
+			for (const FString& Feature : Order(C))
 			{
 				if (IsDone(*Current(*C.Root),Feature)) continue;
 				// A page without any work begins the session and ends for everybody who has nothing to do.
@@ -209,7 +217,7 @@ namespace ESG::Opening
 				Finished.Add(MakeShared<FJsonValueString>(Feature));
 				Mutable(C).SetArrayField(TEXT("done"),Finished);
 				// The page after it starts with the full budget and, so far, without a reason to give anything up.
-				if (bGivenUp) { bMore = Order().ContainsByPredicate([&](const FString& Other) { return !IsDone(*Current(*C.Root),Other); }); break; }
+				if (bGivenUp) { bMore = Order(C).ContainsByPredicate([&](const FString& Other) { return !IsDone(*Current(*C.Root),Other); }); break; }
 			}
 			auto& Row = Mutable(C);
 			Row.SetNumberField(TEXT("pages"),Int(Row,TEXT("pages"))+1);
@@ -224,11 +232,13 @@ namespace ESG::Opening
 		C.Output = Clone(*Current(*C.Root));
 		C.Output->RemoveField(TEXT("work"));
 		C.Output->SetBoolField(TEXT("more"),bMore);
+		if (!bMore) Content::Describe(C,*C.Output);
 		return C.Error.IsEmpty();
 	}
 }
 
 void RegisterESGOpening()
 {
-	FESGContext::Register(TEXT("rules"),TEXT("rule_open"),&ESG::Opening::Open, TEXT("session:id host:id? catalog:text? limit:int? give_up:id? > session:id host:id new_host:bool status:id more:bool done:ids opened_at:int catalog:text previous:text feature:id? pages:int? problems:array? problem_count:int?"));
+	FESGContext::Register(TEXT("rules"),TEXT("rule_open"),&ESG::Opening::Open, TEXT("session:id host:id? catalog:text? limit:int? give_up:id? > session:id host:id new_host:bool status:id more:bool done:ids opened_at:int catalog:text previous:text feature:id? pages:int? problems:array? problem_count:int? content:object?"));
+	ESG::Opening::Register(TEXT("content"),&ESG::Content::Open);
 }

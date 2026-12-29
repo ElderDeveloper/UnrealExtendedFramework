@@ -10,6 +10,10 @@ struct EXTENDEDSQLDIRECTOR_API FESGEncounterEntry
 	/** The reserved place, the map or area that its name belongs to, and ground, air or logical. */
 	FString Destination, Space, Kind;
 	int64 Generation = 0, Delivery = 0, Quantity = 1;
+	/** World milliseconds from which on it may appear. Before that its place is only announced. */
+	int64 Ready = 0;
+	/** The name under which "fill" of its source has chosen it. */
+	FString Member;
 	/** Fields of the event that caused this entry, or null. */
 	TSharedPtr<const FJsonObject> Payload;
 
@@ -140,6 +144,7 @@ private:
 	void Observe(const FJsonObject& Root);
 	void Apply();
 	FESGEncounterEntry Complete(const FItem& Item) const;
+	int64 Now() const;
 	void Deliver(const FItem& Item);
 	void Move(const FESGEncounterEntry& Entry, const FESGEncounterProvider& Provider, const FString& Key);
 	void Join(const TArray<FItem>& Members);
@@ -171,6 +176,8 @@ private:
 	/** Entries and sources whose answer is under way, and the time before which a failed one is left alone. */
 	TSet<FString> Working;
 	TMap<FString,FWait> Waits;
+	/** When the next announced arrival may appear, or zero. */
+	int64 NextReady = 0;
 	/** Sources of an earlier host that are not back yet, with the version of the provider that was tried last. */
 	TMap<FString,int32> Returning;
 	TArray<FOrder> Orders;

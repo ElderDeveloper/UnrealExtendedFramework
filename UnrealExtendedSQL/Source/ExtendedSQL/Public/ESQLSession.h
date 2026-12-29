@@ -316,6 +316,8 @@ public:
 	/** Managed request epoch loaded at open, or zero for an unmanaged session. */
 	int64 GetWorldEpoch() const;
 	bool IsManagedAuthority() const;
+	/** True if an immutable catalog is attached. Its tables are read as catalog.<table>. */
+	bool HasCatalog() const;
 	bool CanSwitchSave() const;
 	bool IsDurableAuthority() const;
 	bool Cancel(int64 Ticket);

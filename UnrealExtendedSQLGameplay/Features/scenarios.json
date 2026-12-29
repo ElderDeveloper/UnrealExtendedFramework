@@ -1,6 +1,12 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "item_def",
+    "scenario_def",
+    "scenario_edge",
+    "scenario_phase"
+  ],
   "declarations": {
     "scenario_active": {
       "answer": [
@@ -1400,11 +1406,26 @@
           "choices": [
             "wait",
             "empty",
-            "down"
+            "down",
+            "fails"
           ],
           "name": "last_member",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "choices": [
+            "lost",
+            "home"
+          ],
+          "name": "fallen",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "too_few",
+          "optional": true,
+          "type": "object"
         },
         {
           "choices": [
@@ -1472,6 +1493,31 @@
         },
         {
           "name": "resumed",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "lives",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "all",
+            "half",
+            "none"
+          ],
+          "name": "loses",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "gather_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hand_over",
           "optional": true,
           "type": "steps"
         }
@@ -1690,11 +1736,26 @@
           "choices": [
             "wait",
             "empty",
-            "down"
+            "down",
+            "fails"
           ],
           "name": "last_member",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "choices": [
+            "lost",
+            "home"
+          ],
+          "name": "fallen",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "too_few",
+          "optional": true,
+          "type": "object"
         },
         {
           "choices": [
@@ -1762,6 +1823,31 @@
         },
         {
           "name": "resumed",
+          "optional": true,
+          "type": "steps"
+        },
+        {
+          "name": "lives",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "choices": [
+            "all",
+            "half",
+            "none"
+          ],
+          "name": "loses",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "gather_ms",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "hand_over",
           "optional": true,
           "type": "steps"
         }
@@ -1954,7 +2040,8 @@
             "standing",
             "present",
             "all",
-            "extracted"
+            "extracted",
+            "home"
           ],
           "name": "among",
           "optional": true,
@@ -3213,8 +3300,13 @@
         },
         {
           "name": "cutoff",
-          "optional": false,
+          "optional": true,
           "type": "int"
+        },
+        {
+          "name": "closes",
+          "optional": true,
+          "type": "count"
         },
         {
           "name": "asset",
@@ -3466,6 +3558,49 @@
           "name": "destination",
           "optional": true,
           "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "scenario_prove": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "phase",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "branch",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "amount",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "success",
+          "optional": true,
+          "type": "bool"
         }
       ],
       "live": false,
@@ -5187,6 +5322,7 @@
     "phase_entered",
     "phase_left",
     "phase_resolved",
+    "phase_round",
     "phase_subject_resolved",
     "phase_waiting",
     "round_settled",
@@ -5226,6 +5362,7 @@
     "phase_entered",
     "phase_left",
     "phase_resolved",
+    "phase_round",
     "phase_subject_resolved",
     "phase_waiting",
     "round_settled",
@@ -5287,6 +5424,7 @@
     "scenario_pause",
     "scenario_prepare",
     "scenario_prepare_save",
+    "scenario_prove",
     "scenario_provider",
     "scenario_queue_claim",
     "scenario_read",

@@ -206,7 +206,7 @@ struct FCheck
 		if (Count != 1) { Bad(Path); return -1; }
 		const FString Name(Kind);
 		const TCHAR* Own = Name == TEXT("attribute") ? TEXT("attribute of read only_from changed_by") : Name == TEXT("curve") ? TEXT("curve at shape outside") :
-			Name == TEXT("random") ? TEXT("random whole draw_slot") : Name == TEXT("call") ? TEXT("call out version with settings") :
+			Name == TEXT("given") ? TEXT("given default") : Name == TEXT("random") ? TEXT("random whole draw_slot") : Name == TEXT("call") ? TEXT("call out version with settings") :
 			Name == TEXT("component") ? TEXT("component out") : Kind;
 		if (!bCondition && !Keys(E,Path,TEXT("before times plus least most when slot"),Own)) return -1;
 		if (!Choice(E,TEXT("when"),TEXT("start tick always"))) return Wrong(TEXT("when"));
@@ -217,6 +217,7 @@ struct FCheck
 		if (Name == TEXT("given") || Name == TEXT("component"))
 		{
 			if (!Id(Str(E,Kind))) return Wrong(Kind);
+			if (E.HasField(TEXT("default")) && (Name != TEXT("given") || !E.HasTypedField<EJson::Number>(TEXT("default")) || FMath::Abs(Num(E,TEXT("default"),1.e101)) > 1.e100)) return Wrong(TEXT("default"));
 			if (Name == TEXT("component") && (!Id(Str(E,TEXT("out"))) || (!bStored && !DeclaresComponent(Str(E,Kind))))) return Wrong(Id(Str(E,TEXT("out"))) ? Kind : TEXT("out"));
 		}
 		else if (Name == TEXT("attribute"))
@@ -764,7 +765,7 @@ bool FCheck::Program(const FJsonObject& D)
 	if (!Starts(D,Life,bTicks)) return Blame(TEXT("invalid_child"),TEXT("starts"));
 	if (const auto* Needs = Obj(D,TEXT("needs")))
 	{
-		if (!Keys(*Needs,TEXT("needs"),TEXT("to_start to_work to_last chance pauses back"))) return false;
+		if (!Keys(*Needs,TEXT("needs"),TEXT("to_start to_work to_last asks chance pauses back"))) return false;
 		for (const auto& V : Arr(*Needs,TEXT("pauses")))
 			if (V->Type != EJson::String || !Listed(TEXT("values labels ticks guards time"),V->AsString())) return Blame(TEXT("invalid_needs"),TEXT("needs/pauses"));
 		for (const TCHAR* K : {TEXT("to_start"),TEXT("to_work"),TEXT("to_last")}) if (!Optional(*Needs,K,TEXT("needs"),FString(K) == TEXT("to_start") ? Anywhere : Living)) return Blame(TEXT("invalid_needs"),TEXT("needs"));
@@ -865,12 +866,46 @@ static void Install(FEffects& E, const FString& Name, const FRow& D)
 	E.Table(TEXT("catalog")).SetObjectField(Name,D);
 }
 
+/** A definition can leave when nothing runs it, waits for it or names it any more. */
+static bool Withdraw(FEffects& E, const FString& Name)
+{
+	auto& C = E.C;
+	if (!E.IsFormer()) E.Convert();
+	if (!E.Definition(Name)) return C.Fail(TEXT("unknown_effect"));
+	auto InUse = [&](const FString& Place) { C.Where = Place; return C.Fail(TEXT("effect_in_use")); };
+	for (const FString& Handle : E.Everybody()) if (Str(*E.Member(Handle),TEXT("effect")) == Name) return InUse(TEXT("effects/live/") + Handle);
+	for (const TCHAR* Table : {TEXT("queue"),TEXT("prepared"),TEXT("unresolved")})
+		if (const auto* Rows = E.Family(Table)) for (const FString& Key : World::SortedKeys(*Rows)) if (Str(*E.Find(Table,Key),TEXT("effect")) == Name) return InUse(FString(TEXT("effects/")) + Table + TEXT("/") + Key);
+	if (const auto* Uses = E.Family(TEXT("actions")))
+		for (const FString& Key : World::SortedKeys(*Uses))
+		{
+			const auto& Row = *E.Find(TEXT("actions"),Key);
+			if (Str(Row,TEXT("rest_effect")) == Name || Arr(Row,TEXT("effects")).ContainsByPredicate([&](const auto& V) { return Str(*V->AsObject(),TEXT("effect")) == Name; })) return InUse(TEXT("effects/actions/") + Key);
+		}
+	if (const auto* All = E.Family(TEXT("catalog")))
+		for (const FString& Key : World::SortedKeys(*All))
+			if (Key != Name && Arr(*E.Definition(Key),TEXT("starts")).ContainsByPredicate([&](const auto& V) { return Str(*V->AsObject(),TEXT("effect")) == Name; })) return InUse(TEXT("effects/catalog/") + Key);
+	if (UsedByItems(*C.Root,Name)) return InUse(TEXT("items/catalog"));
+	FJsonObject Question;
+	Question.SetStringField(TEXT("kind"),TEXT("effect"));
+	Question.SetStringField(TEXT("id"),Name);
+	if (!C.Run(TEXT("rule_uses"),Question)) return false;
+	if (Int(*C.Output,TEXT("value"))) return InUse(Arr(*C.Output,TEXT("places"))[0]->AsString());
+	C.Output = MakeShared<FJsonObject>();
+	E.Erase(TEXT("catalog"),Name);
+	E.Index();
+	C.Output->SetStringField(TEXT("effect"),Name);
+	C.Output->SetNumberField(TEXT("revision"),0);
+	return true;
+}
+
 bool Define(FESGContext& C, const FJsonObject& A)
 {
 	if (IsRestricted(C)) return C.Fail(TEXT("access_denied"));
 	FEffects E(C);
 	const auto Name = Str(A,TEXT("effect"),Str(A,TEXT("effect_id")));
 	if (!Id(Name)) return C.Fail(TEXT("invalid_effect"));
+	if (Bool(A,TEXT("remove"))) return Withdraw(E,Name);
 	// A project publishes its definitions before a world of a former release is opened. Only the one with this name is
 	// converted for that.
 	if (!E.IsFormer()) E.Convert();
@@ -885,6 +920,8 @@ bool Define(FESGContext& C, const FJsonObject& A)
 		}
 	if (!OptionalIntegers(A,{TEXT("revision"),TEXT("version")},1,MAX_int32)) return C.Fail(TEXT("invalid_effect"));
 	if (!CheckProgram(C,A)) return false;
+	if (const auto* Needs = Obj(A,TEXT("needs")); Needs && Needs->HasField(TEXT("asks")))
+		if (const FString Problem = ESG::CheckCondition(C,Needs->TryGetField(TEXT("asks")),C.Where,TEXT("needs.asks"),true); !Problem.IsEmpty()) return C.Fail(Problem);
 	if (!SupportsItemGrant(A) && UsedByItems(*C.Root,Name))
 	{
 		C.Output->SetStringField(TEXT("field"),Str(A,TEXT("lifetime")) == TEXT("endless") ? TEXT("stacking") : TEXT("lifetime"));
@@ -938,7 +975,9 @@ bool CheckActivity(FESGContext& C, const FJsonObject& A)
 		if (V->Type != EJson::Object) { Check.Blame(TEXT("invalid_effect"),Path); continue; }
 		const auto& Entry = *V->AsObject();
 		// Whoever writes a whole effect here is checked when it is applied.
-		if (FEffects(C).Definition(Str(Entry,TEXT("effect")))) Check.Keys(Entry,Path,TEXT("effect required owner generation origin source source_kind grant others level copies strength inputs calculated tags labels revision seed"));
+		if (FEffects(C).Definition(Str(Entry,TEXT("effect")))) Check.Keys(Entry,Path,TEXT("effect of required owner generation origin source source_kind grant others level copies strength inputs calculated tags labels revision seed"));
+		// "target" is whoever this use is aimed at.
+		if (Entry.HasField(TEXT("of")) && (Str(Entry,TEXT("of")) != TEXT("target") || Entry.HasField(TEXT("owner")))) Check.Blame(TEXT("invalid_effect"),Path + TEXT("/of"));
 		if (!OptionalFields(Entry,EJson::Boolean,{TEXT("required")})) Check.Blame(TEXT("invalid_effect"),Path + TEXT("/required"));
 	}
 	if (Check.Field.IsEmpty()) return true;
@@ -953,14 +992,48 @@ bool DefineUse(FESGContext& C, const FJsonObject& A)
 	const auto Name = Str(A,TEXT("use"));
 	if (!E.IsFormer()) E.Convert();
 	else if (E.Find(TEXT("actions"),Name)) E.ConvertRow(TEXT("actions"),Name);
+	if (const FString Was = Str(A,TEXT("was")); !Was.IsEmpty())
+	{
+		// Only the name is another one: also of what runs, of a rest, and of everything that names it.
+		if (!Id(Name) || !Id(Was) || !E.Find(TEXT("actions"),Was) || E.Find(TEXT("actions"),Name)) return C.Fail(TEXT("invalid_action"));
+		auto Moved = Clone(*E.Find(TEXT("actions"),Was));
+		Moved->SetStringField(TEXT("use"),Name);
+		E.Erase(TEXT("actions"),Was);
+		E.Table(TEXT("actions")).SetObjectField(Name,Moved);
+		for (const FString& Handle : E.Everybody()) if (Str(*E.Member(Handle),TEXT("use")) == Was) E.Edit(Handle).SetStringField(TEXT("use"),Name);
+		if (const auto* Rests = E.Family(TEXT("cooldowns")))
+			for (const FString& Key : World::SortedKeys(*Rests))
+				if (const auto* Known = Obj(*E.Find(TEXT("cooldowns"),Key),TEXT("rests")); Known && Known->HasField(Was))
+				{
+					auto& Mine = Ensure(Ensure(E.Table(TEXT("cooldowns")),Key),TEXT("rests"));
+					const auto Until = Mine.TryGetField(Was);
+					Mine.RemoveField(Was);
+					Mine.SetField(Name,Until);
+				}
+		E.Index();
+		FJsonObject Others;
+		Others.SetStringField(TEXT("kind"),TEXT("use"));
+		Others.SetStringField(TEXT("from"),Was);
+		Others.SetStringField(TEXT("to"),Name);
+		if (!C.Run(TEXT("rule_rename"),Others)) return false;
+		C.Output = MakeShared<FJsonObject>();
+		return true;
+	}
 	const auto* Prior = E.Find(TEXT("actions"),Name);
+	if (Bool(A,TEXT("remove")))
+	{
+		if (!Prior) return C.Fail(TEXT("invalid_action"));
+		E.Erase(TEXT("actions"),Name);
+		E.Index();
+		return true;
+	}
 	auto Row = Clone(A);
 	Row->RemoveField(TEXT("do"));
 	// A game that publishes its rules at every start changes nothing with the same ones.
 	if (Prior && Same(FJsonValueObject(Row),*E.Family(TEXT("actions"))->TryGetField(Name))) return true;
 	if (!Id(Name) || Int(A,TEXT("version")) != (Prior ? Int(*Prior,TEXT("version"))+1 : 1)) return C.Fail(TEXT("stale_action"));
 	FCheck Check;
-	if (!Check.Keys(A,FString(),TEXT("do use version title description icon tags costs rest_effect rest_label cooldown_ms block_label effects must_be_given cancellable only_when display seen_by"))) { C.Where = Check.Field; return C.Fail(TEXT("unknown_field")); }
+	if (!Check.Keys(A,FString(),TEXT("do use version title description icon tags costs rest_effect rest_label cooldown_ms block_label effects must_be_given cancellable only_when asks display seen_by"))) { C.Where = Check.Field; return C.Fail(TEXT("unknown_field")); }
 	if (!IdList(A,TEXT("tags")) || !OptionalIds(A,{TEXT("rest_label"),TEXT("rest_effect"),TEXT("block_label")}) || !Choice(A,TEXT("seen_by"),TEXT("owner server")) ||
 		!OptionalIntegers(A,{TEXT("cooldown_ms")},0,MAX_int32) || !OptionalFields(A,EJson::Object,{TEXT("only_when"),TEXT("display")}) ||
 		!OptionalFields(A,EJson::Boolean,{TEXT("must_be_given"),TEXT("cancellable")}) || !OptionalFields(A,EJson::Array,{TEXT("costs"),TEXT("effects")}) ||
@@ -972,6 +1045,8 @@ bool DefineUse(FESGContext& C, const FJsonObject& A)
 			return C.Fail(TEXT("invalid_action"));
 	FString Field;
 	if (const auto* Gate = Obj(A,TEXT("only_when")); Gate && !CheckCondition(*Gate,Field)) return C.Fail(TEXT("invalid_action"));
+	if (const auto Asks = A.TryGetField(TEXT("asks")))
+		if (const FString Problem = ESG::CheckCondition(C,Asks,C.Where,TEXT("asks"),true); !Problem.IsEmpty()) return C.Fail(Problem);
 	for (const auto& V : Arr(A,TEXT("effects")))
 		if (V->Type != EJson::Object || !E.Definition(Str(*V->AsObject(),TEXT("effect")))) return C.Fail(TEXT("unknown_effect"));
 	if (!CheckActivity(C,A)) return false;

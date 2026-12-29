@@ -211,13 +211,13 @@ static bool CheckVerb(FContext& C, const FRow& V, const FString& Path, bool bSha
 		TEXT("parallel"), TEXT("exclusive"), TEXT("hidden"), TEXT("disabled"), TEXT("block"), TEXT("fallback"), TEXT("skill"), TEXT("restock"), TEXT("transferable"),
 		TEXT("prompt"), TEXT("quote"), TEXT("icon"), TEXT("args"), TEXT("chance"), TEXT("seed"), TEXT("costs"), TEXT("handoff"), TEXT("hold"), TEXT("cooldown"), TEXT("grace"), TEXT("priority"), TEXT("order"),
 		TEXT("period"), TEXT("quota"), TEXT("session_ttl"), TEXT("session_max"), TEXT("session_actions"), TEXT("session_inputs"), TEXT("ttl"), TEXT("max_ttl"), TEXT("ready_when"), TEXT("inputs"), TEXT("limits"), TEXT("wait"),
-		TEXT("reserve"), TEXT("actions"), TEXT("failure"), TEXT("refund"), TEXT("set"), TEXT("stamp")};
+		TEXT("reserve"), TEXT("actions"), TEXT("failure"), TEXT("refund"), TEXT("set"), TEXT("stock"), TEXT("stamp")};
 	const FProof P{C, TEXT("invalid_verb")};
 	if (!P.Only(V, Path, Fields) || !P.Ids(V, Path, {TEXT("state"), TEXT("next"), TEXT("slot"), TEXT("part"), TEXT("role"), TEXT("reason"), TEXT("cue"), TEXT("counts_as"), TEXT("payer"), TEXT("recipient")}) ||
 		!P.Lists(V, Path, {TEXT("states"), TEXT("roles"), TEXT("args")}) ||
 		!P.Kind(EJson::Boolean, V, Path, {TEXT("parallel"), TEXT("exclusive"), TEXT("hidden"), TEXT("disabled"), TEXT("block"), TEXT("fallback"), TEXT("skill"), TEXT("restock"), TEXT("transferable")}) ||
 		!P.Kind(EJson::String, V, Path, {TEXT("prompt"), TEXT("quote"), TEXT("icon")}) || !P.Kind(EJson::Number, V, Path, {TEXT("chance")}) ||
-		!P.Kind(EJson::Object, V, Path, {TEXT("costs"), TEXT("handoff"), TEXT("session_actions"), TEXT("session_inputs"), TEXT("set"), TEXT("wait")}) || !P.Range(V, Path, {TEXT("seed")}, MIN_int32, MAX_int32) ||
+		!P.Kind(EJson::Object, V, Path, {TEXT("costs"), TEXT("handoff"), TEXT("session_actions"), TEXT("session_inputs"), TEXT("set"), TEXT("stock"), TEXT("wait")}) || !P.Range(V, Path, {TEXT("seed")}, MIN_int32, MAX_int32) ||
 		!P.Range(V, Path, {TEXT("hold"), TEXT("cooldown"), TEXT("grace")}, 0, MAX_int32) || !P.Range(V, Path, {TEXT("priority"), TEXT("order")}, MIN_int32, MAX_int32) ||
 		!P.Range(V, Path, {TEXT("period"), TEXT("quota"), TEXT("session_ttl"), TEXT("session_max"), TEXT("ttl"), TEXT("max_ttl")}, 1, MAX_int32) ||
 		!P.Steps(V, Path, {TEXT("reserve"), TEXT("actions"), TEXT("failure"), TEXT("refund")}) || !CheckInputs(P, V, Path, TEXT("inputs")) || !CheckLimits(P, V, Path, bShared)) return false;
@@ -229,6 +229,14 @@ static bool CheckVerb(FContext& C, const FRow& V, const FString& Path, bool bSha
 	if (V.HasField(TEXT("seed")) && !V.HasField(TEXT("chance"))) return P.At(Path + TEXT("seed"));
 	if (Int(V, TEXT("max_ttl"), Ttl) < Ttl) return P.At(Path + TEXT("max_ttl"));
 	if (Int(V, TEXT("hold")) >= Ttl) return P.At(Path + TEXT("hold"));
+	if (const FRow* Stock = Obj(V, TEXT("stock")))
+	{
+		static const TSet<FString> Known = {TEXT("value"), TEXT("take"), TEXT("empty")};
+		const FString In = Path + TEXT("stock.");
+		if (!P.Only(*Stock, In, Known) || !P.Ids(*Stock, In, {TEXT("empty")}) || !P.Range(*Stock, In, {TEXT("take")}, 1, MAX_int32)) return false;
+		if (!Id(Str(*Stock, TEXT("value"))) || (Obj(V, TEXT("set")) && Obj(V, TEXT("set"))->HasField(Str(*Stock, TEXT("value"))))) return P.At(In + TEXT("value"));
+		if (Bool(V, TEXT("parallel")) || V.HasField(TEXT("handoff"))) return P.At(Path + TEXT("stock"));
+	}
 	// What several do at once cannot change the object for the others.
 	if (Bool(V, TEXT("parallel")) && (Bool(V, TEXT("restock")) || bLeaves || V.HasField(TEXT("set")))) return P.At(Path + TEXT("parallel"));
 	if (V.HasField(TEXT("session_actions")) != V.HasField(TEXT("session_ttl"))) return P.At(Path + TEXT("session_ttl"));
@@ -283,6 +291,11 @@ static bool CheckLinks(FContext& C, const FRow& Shape, const FRow& V, const FStr
 		for (const auto& From : Arr(V, TEXT("states"))) if (!Listed(Shape, TEXT("states"), From->AsString())) return P.At(Path + TEXT("states"));
 	}
 	if (const FRow* Changes = Obj(V, TEXT("set")); Changes && !Typed(Types ? *Types : Nothing, *Changes)) return P.At(Path + TEXT("set"));
+	if (const FRow* Stock = Obj(V, TEXT("stock")))
+	{
+		if (!Types || Str(*Types, Str(*Stock, TEXT("value"))) != TEXT("integer")) return P.At(Path + TEXT("stock.value"));
+		if (Shape.HasField(TEXT("states")) && Stock->HasField(TEXT("empty")) && !Listed(Shape, TEXT("states"), Str(*Stock, TEXT("empty")))) return P.At(Path + TEXT("stock.empty"));
+	}
 	for (const auto& Argument : Arr(V, TEXT("args"))) if (!Listed(Shape, TEXT("public"), Argument->AsString())) return P.At(Path + TEXT("args"));
 	return true;
 }
@@ -318,6 +331,8 @@ static bool CheckShape(FContext& C, const FRow& Shape)
 	for (const TCHAR* Key : {TEXT("states"), TEXT("parts"), TEXT("public"), TEXT("overridable")}) if (Arr(Shape, Key).Num() > 64) return P.At(Key);
 	if (Kind != TEXT("logical") && Arr(Shape, TEXT("parts")).IsEmpty()) return P.At(TEXT("parts"));
 	if (Shape.HasField(TEXT("states")) && !Listed(Shape, TEXT("states"), Str(Shape, TEXT("state")))) return P.At(TEXT("state"));
+	if (const FString Leaves = Str(Shape, TEXT("on_remove"), TEXT("store")); Leaves != TEXT("store") && Leaves != TEXT("drop") && Leaves != TEXT("refuse")) return P.At(TEXT("on_remove"));
+	if (Shape.HasField(TEXT("reach")) && Num(Shape, TEXT("reach")) <= 0) return P.At(TEXT("reach"));
 	const FRow Nothing;
 	const FRow* Types = Obj(Shape, TEXT("types"));
 	const FRow* Values = Obj(Shape, TEXT("values"));
@@ -494,6 +509,7 @@ static TArray<FValue> Unreachable(const FRow& Shape)
 			bool bFrom = Seen.Contains(Str(V, TEXT("state")));
 			for (const auto& From : Arr(V, TEXT("states"))) bFrom |= Seen.Contains(From->AsString());
 			if (bFrom && V.HasField(TEXT("next"))) Seen.Add(Str(V, TEXT("next")));
+			if (const FRow* Stock = Obj(V, TEXT("stock")); bFrom && Stock && Stock->HasField(TEXT("empty"))) Seen.Add(Str(*Stock, TEXT("empty")));
 		}
 		if (Timers) for (const auto& Pair : Timers->Values) if (Seen.Contains(Pair.Key) && AsRow(Pair.Value)->HasField(TEXT("next"))) Seen.Add(Str(*AsRow(Pair.Value), TEXT("next")));
 		bMore = Seen.Num() > Before;
@@ -762,7 +778,7 @@ static bool Overfull(const FContext& C, const FString& Name, int64 Capacity)
 	return Now.Used.FindRef(Name) > Capacity;
 }
 
-static const TCHAR* const ShapeFields[] = {TEXT("kind"), TEXT("states"), TEXT("parts"), TEXT("public"), TEXT("types"), TEXT("verbs"), TEXT("timers"), TEXT("offer_ttl"), TEXT("capacity"), TEXT("holder_cap")};
+static const TCHAR* const ShapeFields[] = {TEXT("kind"), TEXT("states"), TEXT("parts"), TEXT("public"), TEXT("types"), TEXT("verbs"), TEXT("timers"), TEXT("offer_ttl"), TEXT("capacity"), TEXT("holder_cap"), TEXT("reach"), TEXT("on_remove")};
 
 static bool Numbers(const FRow& A)
 {
@@ -804,7 +820,10 @@ static bool RegisterObject(FContext& C, const FRow& A)
 		O->SetStringField(TEXT("definition"), Name);
 		O->SetNumberField(TEXT("definition_revision"), Int(*Shape, TEXT("revision")));
 		if (Shape->HasField(TEXT("defaults"))) O->SetField(TEXT("defaults"), Shape->TryGetField(TEXT("defaults")));
-		O->SetStringField(TEXT("state"), Str(A, TEXT("state"), Str(*Shape, TEXT("state"))));
+		// What has been set for the whole kind before the level brought this one.
+		const FRow* Begins = Obj(*Shape, TEXT("begins"));
+		O->SetStringField(TEXT("state"), Str(A, TEXT("state"), Begins ? Str(*Begins, TEXT("state"), Str(*Shape, TEXT("state"))) : Str(*Shape, TEXT("state"))));
+		if (const FRow* Set = Begins ? Obj(*Begins, TEXT("values")) : nullptr) O->SetObjectField(TEXT("values"), Clone(*Set));
 		const FRow Nothing;
 		const FRow* Types = Obj(*Shape, TEXT("types"));
 		const FRow* Values = Obj(A, TEXT("values"));
@@ -813,7 +832,7 @@ static bool RegisterObject(FContext& C, const FRow& A)
 		if (Shape->HasField(TEXT("states")) && !Listed(*Shape, TEXT("states"), Str(*O, TEXT("state")))) return P.At(TEXT("state"));
 		if (Values && !Typed(Types ? *Types : Nothing, *Values)) return P.At(TEXT("values"));
 		if (Overrides && !CheckOverrides(C, *Shape, *Overrides)) return false;
-		if (Values) O->SetObjectField(TEXT("values"), Clone(*Values));
+		if (Values) for (const auto& Pair : Values->Values) Ensure(*O, TEXT("values")).SetField(Pair.Key, Clone(Pair.Value));
 		if (Overrides) O->SetObjectField(TEXT("overrides"), Clone(*Overrides));
 	}
 	else
@@ -889,6 +908,8 @@ static bool Define(FContext& C, const FRow& A)
 	const FHeld Old = Hold(Family(*C.Root, TEXT("definitions")), Key);
 	const int64 Before = Old ? Int(*Old, TEXT("revision")) : 0;
 	if (Int(A, TEXT("revision"), -1) != Before) return C.Fail(TEXT("stale_definition"));
+	// Nothing but another name.
+	if (!Was.IsEmpty() && !A.HasField(TEXT("verbs"))) { C.Output = MakeShared<FRow>(); C.Output->SetNumberField(TEXT("revision"), Before); return true; }
 	TArray<FString> Users;
 	if (const FRow* Rows = Family(*C.Root, TEXT("instances")))
 		for (const FString& Object : SortedKeys(*Rows))
@@ -928,6 +949,16 @@ static bool Define(FContext& C, const FRow& A)
 		Renames.Add(Packed(*Names, Before + 1));
 	}
 	if (Renames.Num()) Shape->SetArrayField(TEXT("renames"), Renames);
+	if (const FRow* Set = Old ? Obj(*Old, TEXT("begins")) : nullptr)
+	{
+		// What has been set for the whole kind stays, as far as the new version knows it.
+		const auto Begins = Clone(*Set);
+		if (const FRow* Names = Obj(A, TEXT("renames"))) Rename(*Begins, *Names);
+		if (Str(*Begins, TEXT("state")).IsEmpty() || (Shape->HasField(TEXT("states")) && !Listed(*Shape, TEXT("states"), Str(*Begins, TEXT("state"))))) Begins->RemoveField(TEXT("state"));
+		const FRow* Types = Obj(*Shape, TEXT("types"));
+		if (const FRow* Values = Obj(*Begins, TEXT("values")); Values && (!Types || !Typed(*Types, *Values))) Begins->RemoveField(TEXT("values"));
+		if (Begins->Values.Num()) Shape->SetObjectField(TEXT("begins"), Begins);
+	}
 	Shape->SetNumberField(TEXT("revision"), Before + 1);
 	const bool bTimers = Shape->HasField(TEXT("timers")) && (!Old || !Old->HasField(TEXT("timers")) || !Same(*Old->TryGetField(TEXT("timers")), *Shape->TryGetField(TEXT("timers"))));
 	Table(C, TEXT("definitions")).SetObjectField(Key, Shape);
@@ -1151,8 +1182,46 @@ static bool Timer(FContext& C, const FRow& A)
 }
 
 /** Set the state or typed values of an object, from the host or from an authored step. */
+static bool SetValues(FContext& C, const FRow& A);
+
+/** Every object of one kind. The level may bring some of them only later, and those begin like this too. */
+static bool SetKind(FContext& C, const FRow& A)
+{
+	const FString Name = Str(A, TEXT("definition")), State = Str(A, TEXT("state"));
+	const FRow* Known = Family(*C.Root, TEXT("definitions"));
+	const FRow* Shape = Known ? Obj(*Known, Name) : nullptr;
+	if (!Trusted(C)) return C.Fail(TEXT("host_only"));
+	if (!Shape) return C.Fail(TEXT("missing_definition"));
+	const FRow* Values = Obj(A, TEXT("values"));
+	const FRow* Types = Obj(*Shape, TEXT("types"));
+	if (A.HasField(TEXT("object")) || A.HasField(TEXT("generation")) || A.HasField(TEXT("revision")) || !OptionalIds(A, {TEXT("state")}) || !OptionalFields(A, EJson::Object, {TEXT("values")}) ||
+		(!State.IsEmpty() && Shape->HasField(TEXT("states")) && !Listed(*Shape, TEXT("states"), State)) || (Values && (!Types || !Typed(*Types, *Values)))) return C.Fail(TEXT("invalid_value"));
+	{
+		FRow& Begins = Ensure(Ensure(Table(C, TEXT("definitions")), Name), TEXT("begins"));
+		if (!State.IsEmpty()) Begins.SetStringField(TEXT("state"), State);
+		if (Values) for (const auto& Pair : Values->Values) Ensure(Begins, TEXT("values")).SetField(Pair.Key, Pair.Value);
+	}
+	int64 Count = 0;
+	if (const FRow* Rows = Family(*C.Root, TEXT("instances")))
+		for (const FString& Object : SortedKeys(*Rows))
+		{
+			const FRow* O = Obj(*Family(*C.Root, TEXT("instances")), Object);
+			if (!O || Str(*O, TEXT("definition")) != Name || Bool(*O, TEXT("removed"))) continue;
+			FRow One(A);
+			One.RemoveField(TEXT("definition"));
+			One.SetStringField(TEXT("object"), Object);
+			if (!SetValues(C, One)) return false;
+			++Count;
+		}
+	C.Output = MakeShared<FRow>();
+	if (!State.IsEmpty()) C.Output->SetStringField(TEXT("state"), State);
+	C.Output->SetNumberField(TEXT("count"), Count);
+	return C.Error.IsEmpty();
+}
+
 static bool SetValues(FContext& C, const FRow& A)
 {
+	if (A.HasField(TEXT("definition"))) return SetKind(C, A);
 	const FString Key = Str(A, TEXT("object"));
 	const FObject O = Find(*C.Root, Key);
 	if (!Trusted(C)) return C.Fail(TEXT("host_only"));
@@ -1209,11 +1278,11 @@ static bool Owner(FContext& C, const FRow& A)
 
 void RegisterObjects()
 {
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_register"), &RegisterObject, TEXT("host object:id state:id? verbs:object? definition:id? generation:count? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overrides:object? timers:object? audience:object? owner:id? capacity:count? holder_cap:count? offer_ttl:count? > generation:int access_revision:int?"));
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_define"), &Define, TEXT("host definition:id revision:int was:id? state:id? verbs:object? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overridable:ids? timers:object? capacity:count? holder_cap:count? offer_ttl:count? renames:object? quarantine:bool? close:bool? > revision:int? objects:int? quarantined:int? unreachable:ids?"));
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_update"), &Update, TEXT("host object:id generation:count? definition_revision:count? definition:id? state:id? verbs:object? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overrides:object? timers:object? audience:object? capacity:count? holder_cap:count? offer_ttl:count? renames:object? > object:id state:id revision:int definition_revision:int access_revision:int?"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_register"), &RegisterObject, TEXT("host object:id state:id? verbs:object? definition:id? generation:count? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overrides:object? timers:object? audience:object? owner:id? capacity:count? holder_cap:count? offer_ttl:count? reach:number? on_remove:store|drop|refuse? > generation:int access_revision:int?"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_define"), &Define, TEXT("host definition:id revision:int was:id? state:id? verbs:object? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overridable:ids? timers:object? capacity:count? holder_cap:count? offer_ttl:count? reach:number? on_remove:store|drop|refuse? renames:object? quarantine:bool? close:bool? > revision:int? objects:int? quarantined:int? unreachable:ids?"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_update"), &Update, TEXT("host object:id generation:count? definition_revision:count? definition:id? state:id? verbs:object? kind:id? states:ids? parts:ids? types:object? values:object? public:ids? overrides:object? timers:object? audience:object? capacity:count? holder_cap:count? offer_ttl:count? reach:number? on_remove:store|drop|refuse? renames:object? > object:id state:id revision:int definition_revision:int access_revision:int?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_resource"), &Resource, TEXT("host resource:id capacity:int? generation:count? holder_cap:count? close:bool?"));
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_set"), &SetValues, TEXT("host object:id generation:count? revision:count? state:id? values:object? restock:bool? > state:id revision:int cycle:int"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_set"), &SetValues, TEXT("host object:id? definition:id? generation:count? revision:count? state:id? values:object? restock:bool? > state:id? revision:int? cycle:int? count:int?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_owner"), &Owner, TEXT("host object:id owner:id? from:id?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_timer"), &Timer, TEXT("host object:id at:int? drop:bool? > at:int?"));
 }

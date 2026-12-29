@@ -81,8 +81,9 @@ static bool CheckSites(FContext& C, const FString& Name, const FRow& Phase, cons
 	return false;
 }
 
-static bool CheckPhase(FContext& C, const FRow& Phases, const FString& Name, bool bTeams)
+static bool CheckPhase(FContext& C, const FRow& Phases, const FString& Name, const FRow* Teams)
 {
+	const bool bTeams = Teams != nullptr;
 	const FRow* Phase = Obj(Phases, Name);
 	const FString Path = TEXT("phases.") + Name;
 	C.Where = Path;
@@ -95,7 +96,9 @@ static bool CheckPhase(FContext& C, const FRow& Phases, const FString& Name, boo
 		Arr(*Phase, TEXT("edges")).Num() > 32 || (Otherwise != TEXT("fail") && Otherwise != TEXT("wait") && !Obj(Phases, Otherwise)) || (!bShared && !bMember && Scope != TEXT("team")) || (Scope == TEXT("team") && !bTeams) ||
 		(Phase->HasField(TEXT("subjects")) && (bShared || !Positive(*Phase, TEXT("subjects"), 0, 64)))) return C.Fail(TEXT("invalid_phase"));
 	if (!KnownFields(C, *Phase, {TEXT("branches"), TEXT("required"), TEXT("visits"), TEXT("duration"), TEXT("drain"), TEXT("waits_for"), TEXT("needs"), TEXT("sites"), TEXT("checks"), TEXT("edges"), TEXT("otherwise"), TEXT("scope"),
-		TEXT("subjects"), TEXT("on_enter"), TEXT("on_success"), TEXT("on_failure")}, Path)) return C.Fail(TEXT("invalid_phase"));
+		TEXT("subjects"), TEXT("on_enter"), TEXT("on_success"), TEXT("on_failure"), TEXT("crew"), TEXT("proofs"), TEXT("finds"), TEXT("rounds"), TEXT("on_round"), TEXT("enough"), TEXT("present"), TEXT("goes_home")}, Path)) return C.Fail(TEXT("invalid_phase"));
+	if (!CheckAuthored(C, *Phase, Teams, Path, bShared)) return false;
+	C.Where = Path;
 	for (const auto& Pair : Branches->Values) if (!Id(Pair.Key) || !Positive(*Branches, Pair.Key, 0, 32)) { C.Where = Path + TEXT(".branches.") + Pair.Key; return C.Fail(TEXT("invalid_attempt_limit")); }
 	// A later visit has its number behind the name. Nobody could tell it from a phase of that name.
 	const int64 Visits = Int(*Phase, TEXT("visits"), 1);
@@ -130,16 +133,31 @@ static bool CheckPhase(FContext& C, const FRow& Phases, const FString& Name, boo
 	return true;
 }
 
+bool CheckTooFew(FContext& C, const FRow& Definition)
+{
+	const FRow* Phases = Obj(Definition, TEXT("phases"));
+	const FRow* Way = Obj(Definition, TEXT("too_few"));
+	if (!Definition.HasField(TEXT("too_few"))) return true;
+	C.Where = TEXT("too_few");
+	const FString End = Way ? Str(*Way, TEXT("end")) : FString();
+	if (!Way || !Phases || !KnownFields(C, *Way, {TEXT("to"), TEXT("end"), TEXT("actions")}, TEXT("too_few")) || Way->HasField(TEXT("to")) == Way->HasField(TEXT("end")) ||
+		(Way->HasField(TEXT("to")) ? !Obj(*Phases, Str(*Way, TEXT("to"))) : End != TEXT("success") && End != TEXT("failure"))) return C.Fail(TEXT("invalid_edge"));
+	if (!CheckList(C, *Way, TEXT("actions"), TEXT("too_few")) || !CheckNames(C, Way->TryGetField(TEXT("actions")), {}, TEXT("too_few.actions"))) return false;
+	C.Where.Reset();
+	return true;
+}
+
 bool CheckPhases(FContext& C, const FRow& Definition, TArray<FValue>& Unreachable)
 {
 	const FRow* Phases = Obj(Definition, TEXT("phases"));
 	if (!Phases) return !Definition.HasField(TEXT("first")) || C.Fail(TEXT("invalid_phase"));
 	const FString First = Str(Definition, TEXT("first"));
 	if (Phases->Values.Num() > 64 || !Obj(*Phases, First)) { C.Where = TEXT("first"); return C.Fail(TEXT("invalid_phase")); }
-	for (const FString& Name : SortedKeys(*Phases)) if (!CheckPhase(C, *Phases, Name, Definition.HasField(TEXT("teams")))) return false;
+	for (const FString& Name : SortedKeys(*Phases)) if (!CheckPhase(C, *Phases, Name, Obj(Definition, TEXT("teams")))) return false;
 	C.Where.Reset();
 	// Everything that can be reached must be able to end. A loop needs a way out.
 	TSet<FString> Seen = {First}, Ends;
+	if (const FRow* Few = Obj(Definition, TEXT("too_few")); Few && Few->HasField(TEXT("to"))) Seen.Add(Str(*Few, TEXT("to")));
 	for (bool bMore = true; bMore;)
 	{
 		const int32 Before = Seen.Num() + Ends.Num();
@@ -365,6 +383,8 @@ static bool OpenFork(FContext& C, const FRun& Run, const FRow& A, bool bAuthored
 	if (bAuthored) F->SetBoolField(TEXT("authored"), true);
 	if (Bool(A, TEXT("auto"), bAuthored)) F->SetBoolField(TEXT("auto"), true);
 	if (Int(A, TEXT("drain")) > 0) F->SetNumberField(TEXT("drain"), Int(A, TEXT("drain")));
+	if (bAuthored && A.HasField(TEXT("enough"))) F->SetNumberField(TEXT("enough"), Int(A, TEXT("enough")));
+	if (bAuthored && A.HasField(TEXT("rounds"))) F->SetNumberField(TEXT("round"), 1);
 	for (const TCHAR* Field : {TEXT("on_success"), TEXT("on_failure"), TEXT("waits_for")}) if (!Arr(A, Field).IsEmpty()) F->SetArrayField(Field, Arr(A, Field));
 	F->SetNumberField(TEXT("start"), Int(A, TEXT("sequence"), Int(*Run, TEXT("sequence"))));
 	if (bAuthored && Scope != TEXT("shared"))
@@ -405,7 +425,7 @@ bool EnterPhase(FContext& C, const FString& Key, const FString& Phase, int64 Seq
 	const int64 Visit = VisitsOf(*C.Root, Key, Phase) + 1;
 	if (!P || Visit > Int(*P, TEXT("visits"), 1)) return false;
 	auto A = MakeShared<FRow>();
-	for (const TCHAR* Field : {TEXT("branches"), TEXT("required"), TEXT("duration"), TEXT("drain"), TEXT("needs"), TEXT("sites"), TEXT("checks"), TEXT("waits_for"), TEXT("scope"), TEXT("subjects"), TEXT("on_success"), TEXT("on_failure")})
+	for (const TCHAR* Field : {TEXT("branches"), TEXT("required"), TEXT("duration"), TEXT("drain"), TEXT("needs"), TEXT("sites"), TEXT("checks"), TEXT("waits_for"), TEXT("scope"), TEXT("subjects"), TEXT("on_success"), TEXT("on_failure"), TEXT("enough"), TEXT("rounds")})
 		if (P->HasField(Field)) A->SetField(Field, P->TryGetField(Field));
 	const FString Fork = VisitName(Phase, Visit);
 	A->SetStringField(TEXT("fork"), Fork);
@@ -414,7 +434,39 @@ bool EnterPhase(FContext& C, const FString& Key, const FString& Phase, int64 Seq
 	if (!Parent.IsEmpty()) A->SetStringField(TEXT("parent"), Parent);
 	if (!OpenFork(C, Run, *A, true)) return false;
 	Edit(C, Key).SetStringField(TEXT("phase"), Fork);
-	return Perform(C, Key, Arr(*P, TEXT("on_enter")), {{TEXT("fork"), Text(Fork)}, {TEXT("phase"), Text(Phase)}, {TEXT("visit"), Number(Visit)}, {TEXT("sequence"), Number(Sequence)}}, ActorOf(C, Key));
+	if (!Perform(C, Key, Arr(*P, TEXT("on_enter")), {{TEXT("fork"), Text(Fork)}, {TEXT("phase"), Text(Phase)}, {TEXT("visit"), Number(Visit)}, {TEXT("sequence"), Number(Sequence)}}, ActorOf(C, Key)) || !BeginRound(C, Key, Fork)) return false;
+	return !P->HasField(TEXT("present")) || Decide(C, Key, Fork, false);
+}
+
+/** End every branch that is still open in the same way, at the next moment that counts. */
+static void CloseBranches(FContext& C, const FString& Key, const FString& ForkId, const TCHAR* State)
+{
+	FRow& Row = EditPart(C, Part::Forks, Key, ForkId);
+	const int64 Cause = FMath::Max(Int(Row, TEXT("start")), Int(Row, TEXT("last_cause"))) + 1;
+	Row.SetNumberField(TEXT("last_cause"), Cause);
+	FRow& All = Ensure(Row, TEXT("branches"));
+	for (const FString& Name : SortedKeys(All))
+	{
+		FRow& B = Ensure(All, Name);
+		if (Str(B, TEXT("state")) != TEXT("open")) continue;
+		B.SetStringField(TEXT("state"), State);
+		B.SetNumberField(TEXT("cause"), Cause);
+	}
+	Bump(C, Key, TEXT("objectives"));
+}
+
+bool FailPhases(FContext& C, const FString& Key)
+{
+	for (const FString& ForkId : PartsOf(*C.Root, Part::Forks, Key))
+	{
+		const FRun Run = FindRun(*C.Root, Key);
+		const FHeld F = PartOf(*C.Root, Part::Forks, Key, ForkId);
+		const FRow* Phase = F && IsOpen(*F) && !IsCopy(*F) ? PhaseOf(Run, *F) : nullptr;
+		if (!Phase || !Arr(*Phase, TEXT("edges")).ContainsByPredicate([](const FValue& Edge) { const FString On = Str(*AsRow(Edge), TEXT("on")); return On == TEXT("failure") || On == TEXT("any"); })) continue;
+		CloseBranches(C, Key, ForkId, TEXT("failed"));
+		return Decide(C, Key, ForkId, false);
+	}
+	return false;
 }
 
 // --- Evidence and decisions
@@ -443,7 +495,8 @@ static FOutcome OutcomeOf(const FRow& F, bool bTimeout)
 	}
 	Won.Sort();
 	Lost.Sort();
-	const int64 Required = Int(F, TEXT("required"));
+	// When the time is over a phase may be content with fewer of its members.
+	const int64 Required = bTimeout && F.HasField(TEXT("enough")) ? FMath::Min(Int(F, TEXT("required")), Int(F, TEXT("enough"))) : Int(F, TEXT("required"));
 	Out.bWon = Won.Num() >= Required;
 	Out.bLost = !Out.bWon && Total > 0 && Total - Lost.Num() < Required;
 	Out.bExpired = !Out.bWon && !Out.bLost && bTimeout;
@@ -671,6 +724,15 @@ static bool GoOn(FContext& C, const FString& Key, const FString& ForkId)
 	const FRun Run = FindRun(*C.Root, Key);
 	const FRow* Phases = Obj(*Run.Plan, TEXT("phases"));
 	const FHeld Phase = Hold(Phases, PhaseName);
+	const bool bHome = bWon && Phase && Bool(*Phase, TEXT("goes_home"));
+	if (bHome)
+	{
+		// The way out. Whoever has made it here is safe, with everything that they carry.
+		for (const FString& Who : PartsOf(*C.Root, Part::Members, Key))
+			if (const FHeld P = PartOf(*C.Root, Part::Members, Key, Who); Standing(*P) && !Spectates(*P)) Resolve(C, Key, Who, TEXT("extracted"));
+		HandOver(C, Key);
+		if (!Here()) return C.Error.IsEmpty();
+	}
 	FHeld Edge;
 	if (Phase && !EdgeId.IsEmpty()) for (const auto& Entry : Arr(*Phase, TEXT("edges"))) if (Str(*AsRow(Entry), TEXT("id")) == EdgeId) Edge = FHeld(Entry->AsObject());
 	if (Edge)
@@ -712,6 +774,8 @@ static bool GoOn(FContext& C, const FString& Key, const FString& ForkId)
 		C.EmitOwned(TEXT("phase_waiting"), Event);
 	}
 	else End(false, TEXT("no_way"));
+	// Perhaps nobody is out there any more.
+	if (bHome) CheckCrew(C, Key);
 	return C.Error.IsEmpty();
 }
 
@@ -773,9 +837,22 @@ bool Decide(FContext& C, const FString& Key, const FString& ForkId, bool bTimeou
 	if (!Run || !F || !IsOpen(*F)) return C.Error.IsEmpty();
 	if (IsCopy(*F)) return DecideCopy(C, Key, ForkId);
 	bTimeout |= Bool(*F, TEXT("timed_out"));
-	const FOutcome Result = OutcomeOf(*F, bTimeout);
 	const FRow* Phases = Bool(*F, TEXT("authored")) ? Obj(*Run.Plan, TEXT("phases")) : nullptr;
 	const FHeld Phase = Hold(Phases, Str(*F, TEXT("phase")));
+	if (Phase && Phase->HasField(TEXT("present")))
+	{
+		// Nobody has to report a meeting. It is over as soon as enough of them stand here.
+		int64 Here = 0;
+		for (const FString& Who : PartsOf(*C.Root, Part::Members, Key)) if (const FHeld P = PartOf(*C.Root, Part::Members, Key, Who); Standing(*P) && !Spectates(*P)) ++Here;
+		if (Here >= Int(*Phase, TEXT("present")) && !OutcomeOf(*F, false).Known())
+		{
+			CloseBranches(C, Key, ForkId, TEXT("success"));
+			return Decide(C, Key, ForkId, false);
+		}
+	}
+	const FOutcome Result = OutcomeOf(*F, bTimeout);
+	// Only the last round is the result of the phase.
+	if (Phase && Result.bWon && Int(*F, TEXT("round"), 1) < Int(*Phase, TEXT("rounds"), 1) && !Run->HasField(TEXT("suspended")) && Drained(*Run, *F, Result.Source)) return NextRound(C, Key, ForkId, SequenceOf(*F, Result.Source));
 	const TArray<FWay> Ways = Phase ? WaysOf(*F, *Phase, Result) : TArray<FWay>();
 	if (!Result.Known() && Ways.IsEmpty()) return true;
 	if (Run->HasField(TEXT("suspended"))) return Wait(C, Key, ForkId, TEXT("missing_provider"), bTimeout);
@@ -854,12 +931,14 @@ static bool Evidence(FContext& C, const FRow& A)
 		Next->SetNumberField(TEXT("last_cause"), FMath::Max(Int(*F, TEXT("last_cause")), Cause));
 		FRow& B = Ensure(Ensure(*Next, TEXT("branches")), Name);
 		B.SetNumberField(TEXT("cause"), Cause);
+		for (const TCHAR* Field : {TEXT("seen"), TEXT("parts")}) B.RemoveField(Field);
 		if (Bool(A, TEXT("success"))) B.SetStringField(TEXT("state"), TEXT("success"));
 		else if (Int(B, TEXT("attempt")) < Int(B, TEXT("limit"))) B.SetNumberField(TEXT("attempt"), Int(B, TEXT("attempt")) + 1);
 		else B.SetStringField(TEXT("state"), TEXT("failed"));
 	}
 	PutPart(C, Part::Forks, Run.Key, RowId, Next);
 	Bump(C, Run.Key, TEXT("objectives"));
+	if (!bSeal && !bTimeout && !bCopy && Bool(A, TEXT("success")) && !FindGoods(C, Run.Key, ForkId, Name, Str(A, TEXT("participant")))) return false;
 	if (!bSeal && !Decide(C, Run.Key, RowId, bTimeout)) return false;
 	// The phase may be over, or a route has taken the run back to its checkpoint, where this fork is another one or none.
 	const FHeld Last = PartOf(*C.Root, Part::Forks, Run.Key, RowId);

@@ -1,0 +1,15 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}]},
+ {"content": ["INSERT INTO effect_def(effect_id,title,lifetime,protected,tags,while_active) VALUES('curse','curse','endless','1','[\"curse\"]','[{\"attribute\": \"strength\", \"amount\": -4}]')", "INSERT INTO effect_def(effect_id,title,reacts,on_tick) VALUES('cure','cure','{\"removes\": [{\"tags\": {\"any\": [\"curse\"]}}]}','[{\"attribute\": \"health\", \"amount\": 1}]')", "UPDATE quest_def SET rewards='[{\"id\": \"lift\", \"allocation\": \"credited\", \"actions\": [{\"do\": \"effect_remove\", \"effect\": \"curse\"}]}]' WHERE quest_id='first_delivery'", "UPDATE effect_use_def SET costs='[{\"attribute\": \"energy\", \"amount\": 0}]' WHERE effect_use_id='dash'"], "out": {"content": {"changed": 2, "installed": 2}}},
+ {"as": "ada", "plan": {"do": "effect_apply", "owner": "ada", "effect": "curse", "origin": "ada"}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 5}},
+ {"as": "ada", "plan": {"do": "effect_apply", "owner": "ada", "effect": "cure", "origin": "ada"}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 5}},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "d", "quest_id": "first_delivery"}},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "delivered", "subject": "north_depot", "amount": 1}},
+ {"wake": true, "events": ["quest_reward_paid"]},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 9}},
+ {"as": "ada", "plan": {"do": "effect_use", "owner": "ada", "use": "dash", "version": 2, "generation": 1}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "energy"}, "out": {"amount": 100}},
+ {"content": ["UPDATE effect_use_def SET costs='[{\"attribute\": \"energy\", \"amount\": 2.5}]' WHERE effect_use_id='field_aid'"], "out": {"problems": [{"record": "effect_use_def/field_aid/costs[0].amount", "reason": "whole_number"}]}}
+]}

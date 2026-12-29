@@ -205,8 +205,20 @@ namespace ESG::Economy
 		const auto* Known = Rules && Obj(*Rules,TEXT("settings")) ? Obj(*Obj(*Rules,TEXT("settings")),Key) : nullptr;
 		if (!Known && (Read || !A.HasField(TEXT("default")))) return C.Fail(TEXT("unknown_setting"));
 		auto Row = Known ? Clone(*Known) : MakeShared<FJsonObject>();
+		if (!Read && Bool(A,TEXT("remove")))
+		{
+			if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
+			Ensure(C.State(TEXT("rules")),TEXT("settings")).RemoveField(Key);
+			C.Output = Row;
+			for (const auto Field : {TEXT("writer"),TEXT("default"),TEXT("override"),TEXT("min"),TEXT("max"),TEXT("type"),TEXT("public"),TEXT("shared"),TEXT("places"),TEXT("next")}) if (FCString::Strcmp(Field,TEXT("default"))) C.Output->RemoveField(Field);
+			C.Output->SetField(TEXT("value"),Row->TryGetField(TEXT("default")));
+			C.Output->RemoveField(TEXT("default"));
+			C.Output->SetBoolField(TEXT("inherited"),true);
+			return true;
+		}
 		const int64 Revision = Int(*Row,TEXT("revision"));
-		const bool bWriter = !Known || C.Issuer == Str(*Row,TEXT("writer"));
+		// A setting that belongs to nobody in particular is open to every plan of the host.
+		const bool bWriter = !Known || C.Issuer == Str(*Row,TEXT("writer")) || (Bool(*Row,TEXT("shared")) && !C.bResolvedIntent);
 		if (Read && !Bool(*Row,TEXT("public")) && !bWriter) return C.Fail(TEXT("unknown_setting"));
 		Mature(*Row,C.Now);
 		if (!Read)
@@ -215,11 +227,11 @@ namespace ESG::Economy
 			const FString Type = Revision ? Str(*Row,TEXT("type"),TEXT("int")) : Str(A,TEXT("type"),TEXT("int"));
 			const bool bRange = Type == TEXT("int") || Type == TEXT("number");
 			if (!Types.Contains(Type) || (A.HasField(TEXT("type")) && Str(A,TEXT("type")) != Type) ||
-				!OptionalFields(A,EJson::Boolean,{TEXT("public"),TEXT("reset")}) ||
+				!OptionalFields(A,EJson::Boolean,{TEXT("public"),TEXT("reset"),TEXT("shared")}) || !OptionalFields(A,EJson::Object,{TEXT("places")}) ||
 				!Fits(Type,A,TEXT("default")) || !Fits(Type,A,TEXT("override")) || !Fits(Type,A,TEXT("min")) || !Fits(Type,A,TEXT("max")) ||
 				!OptionalIntegers(A,{TEXT("activate_at")},C.Now+1) || (A.HasField(TEXT("activate_at")) && !Revision) ||
 				(Bool(A,TEXT("reset")) && A.HasField(TEXT("override"))) ||
-				((Revision || !bRange) && (A.HasField(TEXT("min")) || A.HasField(TEXT("max")))) ||
+				((!bRange || A.HasField(TEXT("activate_at"))) && (A.HasField(TEXT("min")) || A.HasField(TEXT("max")))) ||
 				Num(A,TEXT("min"),-MaxBalance) > Num(A,TEXT("max"),MaxBalance)) return C.Fail(TEXT("bad_setting"));
 			if (Int(A,TEXT("revision"),-1)!=Revision || Revision==MaxBalance) return C.Fail(TEXT("stale_setting"));
 			if (!bWriter) return C.Fail(TEXT("not_writer"));
@@ -229,6 +241,27 @@ namespace ESG::Economy
 				if (Type != TEXT("int")) Row->SetStringField(TEXT("type"),Type);
 				if (bRange) Row->SetNumberField(TEXT("min"),Num(A,TEXT("min"),-MaxBalance));
 				if (bRange) Row->SetNumberField(TEXT("max"),Num(A,TEXT("max"),MaxBalance));
+				if (Bool(A,TEXT("shared"))) Row->SetBoolField(TEXT("shared"),true);
+			}
+			else for (const auto Field : {TEXT("min"),TEXT("max")}) if (A.HasField(Field)) Row->SetNumberField(Field,Num(A,Field));
+			if (bRange && Num(*Row,TEXT("min")) > Num(*Row,TEXT("max"))) return C.Fail(TEXT("bad_setting"));
+			auto Fit = [&](double V) { return FMath::Clamp(V,Num(*Row,TEXT("min")),Num(*Row,TEXT("max"))); };
+			// Another range moves what was set by hand before, not what this change brings.
+			if (bRange && (A.HasField(TEXT("min")) || A.HasField(TEXT("max"))) && Row->HasField(TEXT("override"))) Row->SetNumberField(TEXT("override"),Fit(Num(*Row,TEXT("override"))));
+			if (const auto* Places = Obj(A,TEXT("places")))
+			{
+				// Values of their own for single places. The whole list is given at once.
+				auto Own = MakeShared<FJsonObject>();
+				for (const auto& Pair : Places->Values)
+				{
+					FJsonObject One;
+					One.SetField(TEXT("default"),Pair.Value);
+					if (!Id(Pair.Key) || !Fits(Type,One,TEXT("default"))) return C.Fail(TEXT("bad_setting"));
+					if (bRange && Fit(Pair.Value->AsNumber()) != Pair.Value->AsNumber()) return C.Fail(TEXT("setting_range"));
+					Own->SetField(Pair.Key,Pair.Value);
+				}
+				if (Own->Values.IsEmpty()) Row->RemoveField(TEXT("places"));
+				else Row->SetObjectField(TEXT("places"),Own);
 			}
 			if (A.HasField(TEXT("public"))) Row->SetBoolField(TEXT("public"),Bool(A,TEXT("public")));
 			// The latest decision replaces one that has not started yet.
@@ -255,6 +288,9 @@ namespace ESG::Economy
 			C.Emit(TEXT("setting_changed"),A);
 		}
 		C.Output->SetField(TEXT("value"),Row->TryGetField(Row->HasField(TEXT("override")) ? TEXT("override") : TEXT("default")));
+		// What was set for everybody by hand comes before the value of one place.
+		if (const auto* Own = Obj(*Row,TEXT("places")); Own && !Row->HasField(TEXT("override")) && A.HasField(TEXT("place")))
+			if (const auto V = Own->TryGetField(Str(A,TEXT("place")))) C.Output->SetField(TEXT("value"),V);
 		C.Output->SetNumberField(TEXT("revision"),Int(*Row,TEXT("revision")));
 		C.Output->SetBoolField(TEXT("inherited"),!Row->HasField(TEXT("override")));
 		if (const auto* Next = Obj(*Row,TEXT("next")); Next && bWriter) C.Output->SetObjectField(TEXT("next"),Clone(*Next));
@@ -451,8 +487,8 @@ void RegisterESGEconomy()
 	FESGContext::Register(TEXT("rules"), TEXT("rule_debt"), &ESG::Economy::Debt, TEXT("ask debt:id > value:int balance:int debt:id owner:id beneficiary:id asset:id due:int priority:int? cap:int? revision:int closed_at:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_settle"), &ESG::Economy::Settle, TEXT("income:id asset:id gross:int owner:id? > income:id owner:id asset:id gross:int net:int payments:object owed:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_quote_settlement"), &ESG::Economy::Settle, TEXT("income:id asset:id gross:int owner:id? > income:id owner:id asset:id gross:int net:int payments:object owed:int?"));
-	FESGContext::Register(TEXT("rules"), TEXT("rule_setting"), &ESG::Economy::Setting, TEXT("key:id revision:int type:int|number|bool|text? default:any? override:any? reset:bool? public:bool? min:number? max:number? activate_at:int? > value:any revision:int inherited:bool next:object?"));
-	FESGContext::Register(TEXT("rules"), TEXT("rule_setting_read"), &ESG::Economy::Setting, TEXT("ask key:id > value:any revision:int inherited:bool next:object?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_setting"), &ESG::Economy::Setting, TEXT("key:id revision:int? remove:bool? type:int|number|bool|text? default:any? override:any? reset:bool? public:bool? shared:bool? min:number? max:number? places:object? activate_at:int? > value:any revision:int inherited:bool next:object?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_setting_read"), &ESG::Economy::Setting, TEXT("ask key:id place:id? > value:any revision:int inherited:bool next:object?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_quote"), &ESG::Economy::Exchange, TEXT("quote:id revision:int expires:int parties:ids settle:steps hold:steps? release:steps? terms:object? > revision:int status:id"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_consent"), &ESG::Economy::Exchange, TEXT("quote:id revision:int accept:bool? > revision:int status:id"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_cancel_quote"), &ESG::Economy::Exchange, TEXT("quote:id revision:int > revision:int status:id"));

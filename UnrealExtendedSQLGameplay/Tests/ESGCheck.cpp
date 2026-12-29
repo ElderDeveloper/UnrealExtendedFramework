@@ -2,6 +2,7 @@
 // Copied into the isolated ESQLProbe game module by PrepareHost.ps1.
 #include "ESGPlan.h"
 #include "ESGExpeditionSurvey.h"
+#include "ESGAlarm.h"
 #include "ESGBlueprint.h"
 #include "ESQLSubsystem.h"
 #include "Engine/Engine.h"
@@ -17,6 +18,63 @@
 
 namespace ESQLProbe
 {
+/** A world on a file of the Gameplay editor, as a game ships it. PrepareHost.ps1 has put the example Saltmere into the catalog
+ * of this bundle. The first opening installs it, and the second one finds everything in place. */
+static bool ContentCheck(UWorld* World, UESQLSubsystem& SQL, FJsonObject& Report)
+{
+	const FString Profile = TEXT("harbour"), Slot = TEXT("check_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
+	const FString Path = SQL.GetDurableProfilePath(Profile, Slot);
+	if (Path.IsEmpty() || FPaths::FileExists(Path) || SQL.FindSession(Profile)) return false;
+	FString Error;
+	ON_SCOPE_EXIT
+	{
+		if (SQL.FindSession(Profile)) SQL.CloseProfile(Profile, Error);
+		for (const TCHAR* End : {TEXT(""), TEXT("-wal"), TEXT("-shm")}) IFileManager::Get().Delete(*(Path + End));
+	};
+	for (const bool bFirst : {true, false})
+	{
+		if (!UESGBlueprint::OpenGameplayWorld(World, Profile, Slot, Error, bFirst))
+		{
+			Report.SetStringField(TEXT("reason"), Error);
+			return false;
+		}
+		auto Db = UESQLSubsystem::FindOpenSession(World, Profile);
+		const auto Alarm = Db ? FESGAlarm::Start(Db.ToSharedRef(), Profile) : nullptr;
+		if (!Alarm) return false;
+		FESGResult Opened, Reply;
+		bool bOpened = false, bReplied = false;
+		auto Wait = [&Db](const bool& bDone)
+		{
+			for (const double End = FPlatformTime::Seconds() + 30; !bDone && FPlatformTime::Seconds() < End; FPlatformProcess::SleepNoStats(.001f)) Db->Update();
+			return bDone;
+		};
+		Alarm->OnOpened.AddLambda([&](const FESGResult& Result) { Opened = Result; bOpened = true; });
+		const bool bWatched = Wait(bOpened);
+		Alarm->Stop();
+		const auto Answer = ESG::Parse(Opened.Output);
+		const auto* Content = ESG::Obj(*Answer, TEXT("content"));
+		const int64 Installed = Content ? ESG::Int(*Content, TEXT("installed")) : -1;
+		Report.SetNumberField(bFirst ? TEXT("content_installed") : TEXT("content_installed_again"), Installed);
+		if (!bWatched || ESG::Int(*Answer, TEXT("problem_count")) || (bFirst ? Installed < 100 : Installed != 0)) return false;
+		FESGRequest Request;
+		Request.Scope = Profile;
+		Request.Issuer = TEXT("ada");
+		Request.Request = bFirst ? TEXT("begin") : TEXT("look");
+		Request.Input = bFirst ? TEXT(R"({"do":[{"do":"attribute_add","owner":"ada","player":"ada","set":"scout"},
+			{"do":"item_container_add","container":"bag","owner":"ada","kind":"shoulder_bag"},{"do":"item_give","to":"bag","item":"field_tonic","count":2}]})") :
+			TEXT(R"({"do":"item_count","from":"bag","item":"field_tonic"})");
+		ESG::Submit(Db.ToSharedRef(), MoveTemp(Request), [&](FESGResult Result) { Reply = MoveTemp(Result); bReplied = true; });
+		if (!Wait(bReplied) || !Reply.bAccepted || (!bFirst && ESG::Int(*ESG::Parse(Reply.Output), TEXT("count")) != 2))
+		{
+			Report.SetStringField(TEXT("reason"), Reply.Reason);
+			return false;
+		}
+		Db.Reset();
+		if (!SQL.CloseProfile(Profile, Error)) return false;
+	}
+	return true;
+}
+
 static bool GameplayCheck(FJsonObject& Report)
 {
 	const TMap<FString, FString> Providers = {
@@ -177,6 +235,11 @@ static bool GameplayCheck(FJsonObject& Report)
 		if (!bSurvey || Reopens != 2) return false;
 	}
 	if (!Close()) return false;
+	if (Expected.Num() == Providers.Num())
+	{
+		Report.SetStringField(TEXT("stage"), TEXT("content"));
+		if (!ContentCheck(World, *SQL, Report)) return false;
+	}
 	// Exercise the shipped Blueprint upgrader against the same staged release used for play.
 	Report.SetStringField(TEXT("stage"), TEXT("upgrade"));
 	const FString Before=TEXT("before_")+FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();

@@ -3,6 +3,8 @@
 #include "ESGStorage.h"
 #include "ESQLAttachmentComponent.h"
 
+FString ESG::ReadsLayout(const TCHAR* Version) { return FString::Printf(TEXT("%s BETWEEN %d AND %d"),Version,Storage::OldestLayout,Storage::NewestLayout); }
+
 FString ESG::Storage::AttributeSchema()
 {
 	return TEXT("CREATE TABLE attribute_owner(scope TEXT NOT NULL,owner TEXT NOT NULL,")
@@ -71,9 +73,9 @@ SELECT s.scope,s.module,f.key,k.key,json_object('v',json(CASE k.type
 FROM old.rule_state s,json_each(s.body) f,json_each(CASE WHEN f.type='object' THEN f.value ELSE '{}' END) k
 WHERE f.type='object' AND (s.module!='rules' OR f.key NOT IN ('history','facts'));
 )SQL");
-	Split.CheckSql = TEXT(R"SQL(SELECT s.scope FROM rule_state s
+	Split.CheckSql = FString(TEXT(R"SQL(SELECT s.scope FROM rule_state s
 LEFT JOIN rule_scope r ON r.scope=s.scope
-WHERE s.version NOT IN (2,3) OR r.revision IS NULL OR r.revision<=0 OR json_type(s.body)<>'object' OR
+WHERE NOT @layout OR r.revision IS NULL OR r.revision<=0 OR json_type(s.body)<>'object' OR
 (s.module='rules' AND (
  COALESCE(json_type(s.body,'$.history'),'object')<>'object' OR
  COALESCE(json_type(s.body,'$.facts'),'object')<>'object' OR
@@ -85,7 +87,7 @@ WHERE s.version NOT IN (2,3) OR r.revision IS NULL OR r.revision<=0 OR json_type
  EXISTS(SELECT 1 FROM rule_event e WHERE e.scope=s.scope AND
  (e.seq<=COALESCE(json_extract(s.body,'$.trimmed'),0) OR e.seq>COALESCE(json_extract(s.body,'$.seq'),0))) OR
  COALESCE(json_extract(s.body,'$.seq'),0)-COALESCE(json_extract(s.body,'$.trimmed'),0)<>
- (SELECT count(*) FROM rule_event e WHERE e.scope=s.scope))) LIMIT 1;)SQL");
+ (SELECT count(*) FROM rule_event e WHERE e.scope=s.scope))) LIMIT 1;)SQL")).Replace(TEXT("@layout"),*ReadsLayout(TEXT("s.version")));
 	// No record format change. The world upgrader copies the six relations into
 	// a fresh destination, leaving both attachment tables empty for earlier worlds.
 	FESQLRelease Attachments;

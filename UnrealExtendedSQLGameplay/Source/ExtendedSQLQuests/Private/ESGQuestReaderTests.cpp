@@ -541,6 +541,25 @@ bool FESGQuestCircleTest::RunTest(const FString&)
 	return TestEqual(TEXT("A quest that waits for any other one also waits for itself"), Circle(TEXT("chores"), TEXT(R"("repeats":"always","begins":[{"event":"quest_done"}],"begins_for":"event_owner")")), FString(TEXT("chores")));
 }
 
+// A run counts the days of the world since it began, also one that an earlier build has begun without writing the day down.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGQuestDaysTest, "UnrealExtendedSQLGameplay.Quests.DaysOfAnOlderRun",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FESGQuestDaysTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	using namespace ESG::Tests::QuestReader;
+	FWorld W(*this);
+	const int64 Hour = 3600000;
+	W.Now = 30 * Hour;
+	if (!W.Do(TEXT(R"({"do":"quest_start","run":"a","quest_id":"a","steps":[{"quest_step_id":"x","event":"go"}]})"))) return false;
+	auto Days = [&](int64 At) { W.Now = At * Hour; W.Do(TEXT(R"({"do":"quest_days","run":"a"})")); return Int(*W.Result, TEXT("value"), -1); };
+	TestEqual(TEXT("Still its first day"), Days(47), int64(0));
+	TestEqual(TEXT("The day after"), Days(48), int64(1));
+	W.State = Parse(Json(*W.State));
+	Ensure(Ensure(Ensure(*W.State, TEXT("quests")), TEXT("runs")), TEXT("a")).RemoveField(TEXT("begun_day"));
+	return TestEqual(TEXT("An older run remembers when it began"), Days(97), int64(3));
+}
+
 // A look at the work inside of a plan must not be taken for the work after the plan.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGQuestOverviewTest, "UnrealExtendedSQLGameplay.Quests.OverviewInsideAPlan",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

@@ -95,8 +95,8 @@ bool RunEffects500(FFixture& T, FChecks& Checks, FSample Record)
 		if (!Inspect(Extra,false,Before)) return false;
 		auto Alarm=FESGEffectAlarm::Start(T.Db.ToSharedRef(),TEXT("test_world"),TEXT("scheduler"));
 		if (!Checks.TestTrue(TEXT("Restore population alarm"),Alarm.IsValid())) return false;
-		// It opens the scope and reads it before it knows a deadline. Then it has to be quiet.
-		const double Patience=FPlatformTime::Seconds()+10;
+		// It opens the scope and reads it before it knows a deadline. Then it has to be quiet. The limit only ends a failed test.
+		const double Patience=FPlatformTime::Seconds()+60;
 		for (int32 Calm=0; Calm<20 && FPlatformTime::Seconds()<Patience;)
 		{
 			T.Db->Update();

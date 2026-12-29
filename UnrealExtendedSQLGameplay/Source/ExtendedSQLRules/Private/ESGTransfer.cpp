@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGTransfer.h"
+#include "ESGRenames.h"
 #include "ESGRetention.h"
 #include "ESGTravel.h"
 #include "ESGValidation.h"
@@ -373,13 +374,26 @@ static TArray<FString> ClaimKeys(const FRow& Records)
 	return Keys;
 }
 
+/** The luggage as it goes from one world to the other. If home has given names since the departure and then answers once
+ * more, the records have them already. The luggage says how many, on its whole way. */
+static const TCHAR* const NamesKnown = TEXT("@names");
+static FString PayloadOf(const FRow& Visit)
+{
+	const FRow& Records = *Obj(Visit, TEXT("records"));
+	const int64 Names = Int(Visit, TEXT("names"));
+	if (!Names) return Json(Records);
+	auto Out = MakeShared<FRow>(Records);
+	Out->SetNumberField(NamesKnown, Names);
+	return Json(*Out);
+}
+
 static TSharedRef<FRow> PublicView(const FRow& Visit)
 {
 	auto Out = Clone(Visit);
 	// Proves which records left, without showing them.
 	const FString Status = Str(Visit, TEXT("status"));
-	if (Status == TEXT("departed") && Obj(Visit, TEXT("records"))) Out->SetStringField(TEXT("digest"), Digest(Json(*Obj(Visit, TEXT("records")))));
-	for (const TCHAR* Field : {TEXT("records"), TEXT("stage"), TEXT("given_writer"), TEXT("given"), TEXT("given_away"), TEXT("kept"), TEXT("sealed"), TEXT("left_at"), TEXT("newest")}) Out->RemoveField(Field);
+	if (Status == TEXT("departed") && Obj(Visit, TEXT("records"))) Out->SetStringField(TEXT("digest"), Digest(PayloadOf(Visit)));
+	for (const TCHAR* Field : {TEXT("records"), TEXT("stage"), TEXT("given_writer"), TEXT("given"), TEXT("given_away"), TEXT("kept"), TEXT("sealed"), TEXT("left_at"), TEXT("newest"), TEXT("renamed"), TEXT("names")}) Out->RemoveField(Field);
 	return Out;
 }
 
@@ -554,7 +568,7 @@ static bool Execute(FContext& C, const FRow& A)
 		Obj(*Previous, TEXT("records")))
 	{
 		C.Output = PublicView(*Previous);
-		if (Export) C.Output->SetStringField(TEXT("payload"), Json(*Obj(*Previous, TEXT("records"))));
+		if (Export) C.Output->SetStringField(TEXT("payload"), PayloadOf(*Previous));
 		return true;
 	}
 	FESGResult Source;
@@ -605,10 +619,14 @@ static bool Execute(FContext& C, const FRow& A)
 	if (T.Stage == EStage::Cancel && (!Work->Policy.AllowCancel || !Work->Policy.AllowCancel(T, Evidence) || !Id(Evidence))) return C.Fail(TEXT("cancel_denied"));
 	if (Writer >= 9007199254740991LL && T.Stage != EStage::Visit) return C.Fail(TEXT("writer_exhausted"));
 	auto Records = MakeShared<FRow>();
+	int64 Names = 0;
 	if (Install)
 	{
 		TSharedPtr<FRow> Decoded;
-		if (!DecodeProjection(T.Payload, Decoded) || !Validate(*Decoded, T.Character)) return C.Fail(TEXT("invalid_projection"));
+		if (!DecodeProjection(T.Payload, Decoded)) return C.Fail(TEXT("invalid_projection"));
+		if (Decoded->HasField(NamesKnown) && !(Names = Positive(*Decoded, NamesKnown))) return C.Fail(TEXT("invalid_projection"));
+		Decoded->RemoveField(NamesKnown);
+		if (!Validate(*Decoded, T.Character)) return C.Fail(TEXT("invalid_projection"));
 		if (!Compatible(*Decoded, Work->Policy, true)) return C.Fail(TEXT("incompatible_projection"));
 		if (!bConfirmed) return C.Fail(TEXT("unconfirmed_source"));
 		Records = Decoded.ToSharedRef();
@@ -622,6 +640,12 @@ static bool Execute(FContext& C, const FRow& A)
 		for (const FString& Character : Ended) if (!EndVisit(C, *Work, Character, Character == T.Character ? CalledOff : TArray<int64>())) return false;
 		Previous = Obj(Family(TEXT("transfers")), T.Character);
 		if (Previous) Writer = Int(*Previous, TEXT("writer"));
+		if (T.Stage == EStage::Return)
+		{
+			const auto Steps = Arr(*Previous, TEXT("renamed"));
+			const int64 Known = Names + Steps.Num() - Int(*Previous, TEXT("names"));
+			Renames::Translate(C, MakeArrayView(Steps).RightChop(int32(FMath::Clamp<int64>(Known, 0, Steps.Num()))), false, *Records);
+		}
 	}
 	else if (Previous && Obj(*Previous, TEXT("records")))
 	{
@@ -719,9 +743,9 @@ static bool Execute(FContext& C, const FRow& A)
 		if (CalledOff.Num() > MaxCalledOff) CalledOff.RemoveAt(0);
 		Visit.SetArrayField(TEXT("called_off"), CalledOff);
 	}
-	TArray<FValue> Names;
-	for (const FString& Thing : SortedKeys(*LeftOut)) Names.Add(MakeShared<FJsonValueString>(Thing));
-	if (T.Stage == EStage::Admit && Names.Num()) Visit.SetObjectField(TEXT("sealed"), LeftOut);
+	TArray<FValue> Missing;
+	for (const FString& Thing : SortedKeys(*LeftOut)) Missing.Add(MakeShared<FJsonValueString>(Thing));
+	if (T.Stage == EStage::Admit && Missing.Num()) Visit.SetObjectField(TEXT("sealed"), LeftOut);
 	else if (const FRow* Sealed = T.Stage == EStage::Export ? Obj(Visit, TEXT("sealed")) : nullptr)
 	{
 		// What could not be unpacked here goes home as it came.
@@ -733,8 +757,15 @@ static bool Execute(FContext& C, const FRow& A)
 			if (Refs.RemoveAll([&](const FValue& V) { return !Records->HasField(V->AsString()); })) Record->SetArrayField(TEXT("refs"), Refs);
 			Records->SetObjectField(Thing, Record);
 		}
-		if (Records->Values.Num() > MaxRecords || !FitsRequest(*Records)) return C.Fail(TEXT("invalid_projection"));
+		if (Records->Values.Num() > MaxRecords) return C.Fail(TEXT("invalid_projection"));
 		Visit.RemoveField(TEXT("sealed"));
+	}
+	if (T.Stage == EStage::Export)
+	{
+		// This world may have its own names by now. Home knows its own.
+		const auto Steps = Arr(Visit, TEXT("renamed"));
+		Renames::Translate(C, Steps, true, *Records);
+		if (!FitsRequest(*Records)) return C.Fail(TEXT("invalid_projection"));
 	}
 	if (SourceFence > 0)
 	{
@@ -749,6 +780,9 @@ static bool Execute(FContext& C, const FRow& A)
 	Visit.SetStringField(TEXT("catalog"), T.Catalog);
 	Visit.SetStringField(TEXT("status"), T.Stage == EStage::Depart ? TEXT("departed") : T.Stage == EStage::Export ? TEXT("fenced") :
 		AtHome ? TEXT("home") : TEXT("active"));
+	if (T.Stage != EStage::Visit) Visit.RemoveField(TEXT("renamed"));
+	if (AtHome || Start) Visit.RemoveField(TEXT("names"));
+	if (T.Stage == EStage::Admit && Names) Visit.SetNumberField(TEXT("names"), Names);
 	Visit.SetNumberField(TEXT("stage"), int64(T.Stage));
 	Visit.SetNumberField(TEXT("given_writer"), T.Writer);
 	Visit.SetStringField(TEXT("given"), Digest(T.Payload));
@@ -760,22 +794,22 @@ static bool Execute(FContext& C, const FRow& A)
 	Visit.SetNumberField(TEXT("checkpoint"), T.Checkpoint);
 	Visit.SetNumberField(TEXT("sequence"), T.Sequence);
 	Visit.SetNumberField(TEXT("profile_revision"), T.ProfileRevision);
-	if (Names.Num()) Visit.SetArrayField(TEXT("left_out"), Names);
+	if (Missing.Num()) Visit.SetArrayField(TEXT("left_out"), Missing);
 	else Visit.RemoveField(TEXT("left_out"));
 	if (IsAway(Visits, T.Character)) for (const auto& Pair : Records->Values) if (IsThing(*AsRow(Pair.Value))) Owners.SetStringField(Pair.Key, T.Character);
 	Visit.SetObjectField(TEXT("records"), Records);
 	C.Output = PublicView(Visit);
 	C.Emit(TEXT("transfer_changed"), *C.Output);
-	if (Names.Num())
+	if (Missing.Num())
 	{
 		auto Event = MakeShared<FRow>();
 		Event->SetStringField(TEXT("character"), T.Character);
 		Event->SetStringField(TEXT("transfer"), T.TransferId);
 		Event->SetStringField(TEXT("reason"), Packs ? TEXT("gone") : T.Stage == EStage::Admit ? TEXT("sealed") : TEXT("back"));
-		Event->SetArrayField(TEXT("things"), Names);
+		Event->SetArrayField(TEXT("things"), Missing);
 		C.EmitOwned(TEXT("transfer_left_out"), Event);
 	}
-	if (Export) C.Output->SetStringField(TEXT("payload"), Json(*Records));
+	if (Export) C.Output->SetStringField(TEXT("payload"), PayloadOf(*Obj(Family(TEXT("transfers")), T.Character)));
 	return true;
 }
 }

@@ -66,7 +66,7 @@ namespace ESG::Progression
 		int64 Version = 1;
 		/** The ranks come from elsewhere, and so does everything that on_gain and on_lose have done for them. */
 		bool bQuiet = false;
-		explicit FTrack(FESGContext& InC) : C(InC) {}
+		explicit FTrack(FESGContext& InC) : C(InC), By(InC.Issuer) {}
 		bool Load(const FString& InKey);
 		const FRow& Row() const { return *Find(C, TEXT("tracks"), Key); }
 		FRow& Change() const { return Edit(C, TEXT("tracks"), Key); }
@@ -76,7 +76,17 @@ namespace ESG::Progression
 		void EachNode(TFunctionRef<void(const FString&, const FRow&)> Visit) const;
 		FString Name() const { return Str(Row(), TEXT("track")); }
 		FString Owner() const { return Str(Row(), TEXT("owner")); }
-		FString Payer() const { return Str(Row(), TEXT("payer"), Owner()); }
+		/** Who has paid when a payment does not name anybody. */
+		FString Usual() const { return Str(Row(), TEXT("payer"), Owner()); }
+		/** Who pays now. With "paid_by":"buyer" in the tree that is whoever acts. */
+		FString Payer() const;
+		/** The group whose members act for the track, if there is one. */
+		FString Group() const;
+		TArray<FString> Members() const;
+		/** Do the ranks and rewards belong to every member of the group instead of the holder? */
+		bool ForEach() const;
+		/** Whoever buys, finds or resets, on a track that several share. A track of one holder always speaks of the holder. */
+		FString Actor() const;
 		/** A term of the track itself, or of its tree. */
 		FValue Term(const TCHAR* Field) const;
 		int64 Number(const TCHAR* Field, int64 Default) const;
@@ -93,16 +103,26 @@ namespace ESG::Progression
 	private:
 		mutable TArray<FString> Parts;
 		mutable FString PartsOf;
+		/** Who has begun the plan. Steps of an author run in the name of somebody else. */
+		FString By;
 	};
 
 	/** The key of a holder's track. No ID holds this sign, so a track can bear the name of a holder. */
 	inline FString KeyOf(const FString& Name, const FString& Of) { return Name + TEXT("@") + Of; }
 	/** Pages of a guide that got other names after an edition, {"old":"new"}. */
 	TSharedRef<FJsonObject> PagesSince(const FTrack& T, const FString& Book, int64 Since);
+	/** Milestones with an id that stand at another threshold since an edition, {"10":12}, with 0 for one that has left. */
+	TSharedRef<FJsonObject> LevelsSince(const FTrack& T, const FString& Metric, int64 Since);
+	/** Claims and marks of a meter follow their milestones. Whoever has had one does not get it again at its new threshold. */
+	void FollowLevels(const FTrack& T, FRow& Meter, const FRow& Moves);
 
 	enum class ERight : uint8 { See, Act, Spend, Produce };
 	/** Find the track of a call. Of names another holder. Without it the own track of that name comes first. */
 	bool Locate(FESGContext& C, const FRow& A, FTrack& T, ERight Right);
+	/** The same for whoever plays. Without a track of a tree they get an empty one with its name. */
+	bool LocateOrOpen(FESGContext& C, const FRow& A, FTrack& T, ERight Right);
+	/** The same for a question. The answer is that for an empty one then, and nothing is kept of it. */
+	bool Ask(FESGContext& C, const FRow& A, ERight Right, TFunctionRef<bool(FTrack& T)> Answer);
 	/** Is this a holder, the player behind it, or a member of its group? */
 	bool Allowed(const FESGContext& C, const FRow& Track, ERight Right);
 
@@ -205,6 +225,8 @@ namespace ESG::Progression
 	/** The rows of ranks that give attributes. */
 	TSet<FString> GivingPlaces(const FTrack& T, const FBuild& Build);
 	bool FollowBodies(FESGContext& C);
+	/** Look at this track again when somebody joins or leaves its group. */
+	void FollowGroup(const FTrack& T);
 	/** Thresholds that a value has passed without an award. Silent marks them as given. */
 	bool Cross(const FTrack& T, const FString& Metric, const FRow& Def, const FString& Place, const FString& Season, bool bSilent = false);
 
@@ -235,6 +257,11 @@ namespace ESG::Progression
 
 	/** Milestones that a new edition added below what the holder has reached already. */
 	bool CatchUp(const FTrack& T);
+	/** Rewards of metrics and collections with "auto" need nobody to collect them. Those that nobody has tried yet are due
+	 * now: they were just reached, came from another world, or the edition says so only since today. */
+	void Rouse(const FTrack& T);
+	/** Does this condition hold for the holder? What cannot be answered does not hold. */
+	bool Agrees(const FTrack& T, FValue When, const FString& Node, int32 Rank);
 	bool Discover(const FTrack& T, const FRow& A);
 	bool Knowledge(const FTrack& T, const FRow& A);
 	bool ClaimDiscovery(const FTrack& T, const FRow& A);
@@ -251,7 +278,8 @@ namespace ESG::Progression
 	void UniteClaims(const FTrack& T, FRow& Row, const FRow& Other, const FRow* Def, const FRow* Before);
 	/** Claims that can be collected here. */
 	int32 CountClaims(const FRow* Row);
-	/** Who may collect a reward for each member, as the group is now. Null for a reward of the holder. */
+	/** Who may collect a reward for each member, as the group is now. Null for a reward of the holder, and empty as long as nobody is in
+	 * the group. Then the reward waits for whoever comes. */
 	TSharedPtr<FJsonObject> Roster(const FTrack& T, const FRow& Level);
 	/** Take one pending reward out of a row. */
 	struct FClaim
@@ -262,9 +290,10 @@ namespace ESG::Progression
 		/** How often it is paid now, and how often it can be collected again. */
 		int64 Times = 1, Left = 0;
 	};
-	bool TakeClaim(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, FClaim& Claim);
-	/** Pay a claim. Subject and At fill "@track.node" and "@track.at". Place names the reward for its draws. */
-	bool PayClaim(const FTrack& T, const FClaim& Claim, const FString& Subject, int64 At, const FString& Place);
+	bool TakeClaim(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, FClaim& Claim, const FString& Member = {});
+	/** Take a claim of a meter or of a guide, pay it and report it. Left says how often it can be collected again. Member is
+	 * who gets a part of its own when nobody asks for it. */
+	bool Collect(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, int64& Left, const FString& Member = {});
 	/** Orders that a payment service still has to answer. */
 	int32 OpenOrders(const FTrack& T);
 	/** Give a rank to a source. Retry names a grant that waits. */

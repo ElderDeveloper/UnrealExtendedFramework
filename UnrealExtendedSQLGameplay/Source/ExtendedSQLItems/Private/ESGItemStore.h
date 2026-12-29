@@ -262,6 +262,10 @@ struct FStore
 	 * too when their deadline does not matter. A part that is going to be used up needs no copy of an attachment. */
 	TSharedPtr<FJsonObject> Lift(const FString& Key, int64 Count, bool bLate = false, bool bKeep = true);
 	void Leaving(const FString& Key);
+	/** The container that always comes with an item, such as the sockets of a sword or the inside of a chest. */
+	bool Furnish(const FString& Key);
+	/** True while the container that belongs to a stack keeps it from being spent. An empty one that came with it does not. */
+	bool Carries(const FEntry& Entry);
 	bool Give(const FJsonObject& A, int64 Start, bool Internal = false, bool Earned = false);
 	bool Move(const FJsonObject& A);
 	void Record(const FPiece& P, const FString& Stack, const FJsonObject& Part, int64 Count);
@@ -272,6 +276,9 @@ struct FStore
 
 	// ---- Payment
 	bool RootsFor(const FJsonObject& A, TArray<FString>& Roots);
+	/** The containers of a player that can take what somebody gives: those with these roles, in the order of the roles, or
+	 * all but what the player wears. */
+	TArray<FString> PlacesOf(const FString& Who, const FJsonObject& A) const;
 	bool Matches(const FJsonObject& P, const FString& Key, const FJsonObject& S);
 	bool Allocate(const FJsonObject& A, TArray<FPayment>& Payments, FList* Shortage = nullptr);
 	FList Selection(const TArray<FPayment>& Payments) const;

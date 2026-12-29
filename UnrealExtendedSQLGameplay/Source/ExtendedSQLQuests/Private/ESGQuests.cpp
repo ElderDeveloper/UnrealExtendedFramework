@@ -4,6 +4,7 @@
 
 #include "ESGWorld.h"
 #include "ESGValidation.h"
+#include "ESGDay.h"
 #include "ESGQuestPolicies.h"
 #include "Misc/ScopeExit.h"
 
@@ -60,6 +61,29 @@ namespace ESG::Quests
 		Slim(P);
 	}
 
+	/** The step begins again with nothing. */
+	static void AskSoon(FRow& S, FRow& P, const FRow& Def);
+	static void Restart(FRow& S, const FRow& Def, FRow& P, int64 Attempts, int64 Due)
+	{
+		const int64 Attempt = Int(P, TEXT("attempt")), Cursor = Int(S, TEXT("cursor"));
+		P.Values.Reset();
+		P.SetStringField(TEXT("status"), TEXT("open"));
+		P.SetNumberField(TEXT("attempt"), Attempt + Attempts);
+		P.SetNumberField(TEXT("opened_after"), Cursor);
+		if (CountsEarly(Def)) P.SetNumberField(TEXT("from"), Cursor);
+		if (Def.HasField(TEXT("duration"))) P.SetNumberField(TEXT("due"), Due);
+		AskSoon(S, P, Def);
+	}
+
+	/** The condition of an open step says that it has gone wrong. */
+	static void Lose(FESGContext& C, FRow& S, const FRow& Def, FRow& P)
+	{
+		const FString Then = Str(Def, TEXT("if_failed"));
+		if (Then == TEXT("skip")) SkipStep(C, S, Str(Def, TEXT("quest_step_id")), TEXT("condition"));
+		else if (Then == TEXT("restart")) Restart(S, Def, P, 1, Later(Int(S, TEXT("clock")), Int(Def, TEXT("duration"))));
+		else FailStep(P, TEXT("condition"));
+	}
+
 	bool Finalize(FESGContext& C, FRow& S, const FString& Result, const FString& Actor, const FString& Reason)
 	{
 		if (Result == TEXT("failed") && !Arr(S, TEXT("on_fail")).IsEmpty() && Reason != TEXT("owner_gone"))
@@ -110,6 +134,25 @@ namespace ESG::Quests
 		return Names;
 	}
 
+	/** A step that was closed or skipped, or that only such steps lead to. Nobody has failed at it. */
+	static bool IsExcused(const FRow& S, const FString& Name, int32 Depth = 0)
+	{
+		const FRow* P = ProgressOf(S, Name);
+		if (!P || Str(*P, TEXT("status")) != TEXT("skipped")) return false;
+		const FRow* Def = Str(*P, TEXT("reason")) == TEXT("unreachable") && Depth < MaxSteps ? StepOf(S, Name) : nullptr;
+		if (Def) for (const auto& Parent : Arr(*Def, TEXT("needs"))) if (PathOf(S, Parent->AsString()) == EPath::Lost && !IsExcused(S, Parent->AsString(), Depth + 1)) return false;
+		return true;
+	}
+
+	/** The quest goes on without a step that took too long or went wrong and may be skipped. What waits for it opens. A step
+	 * that another one has closed takes everything behind it along. */
+	static bool IsPassed(const FRow& S, const FString& Name)
+	{
+		const FRow* P = Bool(S, TEXT("excuses_skipped")) ? ProgressOf(S, Name) : nullptr;
+		const FString Reason = P && Str(*P, TEXT("status")) == TEXT("skipped") ? Str(*P, TEXT("reason")) : FString();
+		return Reason == TEXT("missed") || Reason == TEXT("condition");
+	}
+
 	bool WaitsForRole(const FRow& S, const FRow& Step)
 	{
 		const FRow* Lost = Obj(S, TEXT("lost"));
@@ -139,7 +182,7 @@ namespace ESG::Quests
 			FString Reason;
 			if (Ask(C, S, Name, Step.TryGetField(TEXT("fail_when")), When, Reason) == EAnswer::Yes)
 			{
-				FailStep(P, TEXT("condition"));
+				Lose(C, S, Step, P);
 				return true;
 			}
 		}
@@ -207,7 +250,7 @@ namespace ESG::Quests
 		for (const auto& Parent : Needs)
 		{
 			const EPath Path = PathOf(S, Parent->AsString());
-			Have += Path == EPath::Done;
+			Have += Path == EPath::Done || (Path == EPath::Lost && IsPassed(S, Parent->AsString()));
 			Remaining += Path == EPath::Possible;
 		}
 		const int64 Required = Int(Def, TEXT("needs_count"), Needs.Num());
@@ -220,11 +263,13 @@ namespace ESG::Quests
 	{
 		FString DecisionActor = Actor;
 		auto& Progress = Ensure(S, TEXT("progress"));
-		int32 Done = 0, Possible = 0;
+		// A count of steps that the author gave stays. Without one the quest can do without those that were closed or skipped.
+		const bool bExcuses = Bool(S, TEXT("excuses_skipped")) && Bool(S, TEXT("needs_all"));
+		int32 Done = 0, Possible = 0, Excused = 0;
 		for (int32 Pass = 0; Pass <= 2 * MaxSteps; ++Pass)
 		{
 			bool bChanged = false;
-			Done = Possible = 0;
+			Done = Possible = Excused = 0;
 			for (const auto& V : Arr(S, TEXT("steps")))
 			{
 				const auto& Def = *AsRow(V);
@@ -261,10 +306,21 @@ namespace ESG::Quests
 				const EPath Path = PathOf(S, Name);
 				Done += Path == EPath::Done;
 				Possible += Path != EPath::Lost;
+				Excused += bExcuses && Path == EPath::Lost && IsExcused(S, Name);
 			}
 			if (!bChanged) break;
 		}
-		const int64 Required = Int(S, TEXT("needs_steps"));
+		if (Bool(S, TEXT("ends_on_failure")))
+			for (const auto& V : Arr(S, TEXT("steps")))
+			{
+				const FString Name = Str(*AsRow(V), TEXT("quest_step_id"));
+				const FRow* P = ProgressOf(S, Name);
+				if (!P || Str(*P, TEXT("status")) != TEXT("failed") || PathOf(S, Name) != EPath::Lost) continue;
+				const FString Reason = Str(*P, TEXT("reason"));
+				S.SetArrayField(TEXT("blocking"), {MakeShared<FJsonValueString>(Name)});
+				return Finalize(C, S, TEXT("failed"), Actor, Reason);
+			}
+		const int64 Required = Int(S, TEXT("needs_steps")) - Excused;
 		if (Done >= Required) return Finalize(C, S, Str(S, TEXT("ends")) == TEXT("claimed") ? TEXT("ready") : TEXT("done"), DecisionActor, {});
 		if (Possible >= Required) return C.Error.IsEmpty();
 		NameBlocking(S, true);
@@ -304,7 +360,7 @@ namespace ESG::Quests
 					else P.SetStringField(TEXT("unknown"), Note);
 				}
 				if (Found == ELook::Nothing) continue;
-				if (Found == ELook::Failed) FailStep(P, TEXT("condition"));
+				if (Found == ELook::Failed) Lose(C, S, Step, P);
 				else if (!Complete(C, S, Step, P, {}, When, true)) return false;
 				bChanged = true;
 			}
@@ -328,14 +384,14 @@ namespace ESG::Quests
 		{
 			const auto& Step = *AsRow(V);
 			auto& P = Ensure(Progress, Str(Step, TEXT("quest_step_id")));
-			if (!Qualifies(S, Step, P, E)) continue;
+			if (!Qualifies(*C.Root, S, Step, P, E)) continue;
 			const bool bDone = Credit(C, S, Step, P, E, bRecount);
 			if (!C.Error.IsEmpty()) return false;
 			bCounted = true;
 			// A step can reach its target before it opens. It is completed when it opens.
 			if (!bDone || Str(P, TEXT("status")) != TEXT("open")) continue;
 			if (bRecount) return C.Fail(TEXT("evidence_conflict"));
-			if (!Complete(C, S, Step, P, Actor, PlaceNow(S), false, &E)) return false;
+			if (!Complete(C, S, Step, P, DoerOf(*C.Root, S, Step, E), PlaceNow(S), false, &E)) return false;
 		}
 		if (bRecount || !bCounted) return true;
 		// Somebody did something. What quests cause by themselves, and what this one tells about itself, was done by nobody.
@@ -369,7 +425,7 @@ namespace ESG::Quests
 				!Arr(S, TEXT("steps")).ContainsByPredicate([&](const FValue& V)
 				{
 					const FRow* P = ProgressOf(S, Str(*AsRow(V), TEXT("quest_step_id")));
-					return P && Qualifies(S, *AsRow(V), *P, *E);
+					return P && Qualifies(*C.Root, S, *AsRow(V), *P, *E);
 				})) continue;
 			++Count;
 			auto Ahead = Arr(S, TEXT("ahead"));
@@ -394,16 +450,10 @@ namespace ESG::Quests
 			return;
 		}
 		if (Str(Def, TEXT("if_missed")) != TEXT("restart")) return FailStep(P, TEXT("missed"));
-		const int64 Attempt = Int(P, TEXT("attempt")), Duration = FMath::Max<int64>(1, Int(Def, TEXT("duration"))), Cursor = Int(S, TEXT("cursor"));
+		const int64 Duration = FMath::Max<int64>(1, Int(Def, TEXT("duration")));
 		// Restart-only gaps have no side effects. Jump over empty attempts.
 		const int64 Missed = 1 + (Next - 1 - Boundary) / Duration;
-		P.Values.Reset();
-		P.SetStringField(TEXT("status"), TEXT("open"));
-		P.SetNumberField(TEXT("attempt"), Attempt + Missed);
-		P.SetNumberField(TEXT("opened_after"), Cursor);
-		if (CountsEarly(Def)) P.SetNumberField(TEXT("from"), Cursor);
-		P.SetNumberField(TEXT("due"), Later(Boundary, Duration * Missed));
-		AskSoon(S, P, Def);
+		Restart(S, Def, P, Missed, Later(Boundary, Duration * Missed));
 	}
 
 	// Resolve only times strictly before the next record, so a last-second delivery still counts.
@@ -646,8 +696,9 @@ namespace ESG::Quests
 		return Prepared(C, *Whole, Out);
 	}
 
-	int64 DayAt(const FRow& Root, const FString& Clock, int64 Seq)
+	int64 DayAt(const FRow& Root, const FString& Clock, int64 Now, int64 Seq)
 	{
+		if (Clock == TEXT("world")) return Day::Read(Root).DayAt(Now);
 		const FRow* Rules = Obj(Root, TEXT("rules"));
 		const FRow* All = Rules ? Obj(*Rules, TEXT("calendars")) : nullptr;
 		const FRow* Calendar = All ? Obj(*All, Clock) : nullptr;
@@ -719,8 +770,9 @@ namespace ESG::Quests
 			const FRow* Once = Obj(Row, TEXT("once_per"));
 			// An earlier version accepted a quest before its calendar was made.
 			if (!Once || Admitted < 0) return;
-			const int64 Days = Int(*Once, TEXT("days"), 1), Today = DayAt(OtherRows(C), Str(*Once, TEXT("clock")), When.Seq);
-			if (Today >= 0 && Today / Days == Admitted / Days) No(4, TEXT("quest_cooldown"));
+			const int64 Days = Int(*Once, TEXT("days"), 1), Today = DayAt(OtherRows(C), Str(*Once, TEXT("clock")), Now, When.Seq);
+			// Either once in every so many days, or again so many days after the last time.
+			if (Today >= 0 && (Bool(*Once, TEXT("rolling")) ? Today < Admitted + Days : Today / Days == Admitted / Days)) No(4, TEXT("quest_cooldown"));
 		};
 		const bool bWorldSlot = Str(A, TEXT("exclusion_for")) == TEXT("world");
 		TArray<FValue> Closing;
@@ -765,12 +817,12 @@ namespace ESG::Quests
 		// taken once for ever or would never end.
 		const FRow* Once = Obj(A, TEXT("once_per"));
 		for (const FString& Clock : {A.HasField(TEXT("first_invalid_day")) ? Str(A, TEXT("clock")) : FString(), Once ? Str(*Once, TEXT("clock")) : FString()})
-			if (Id(Clock) && DayAt(OtherRows(C), Clock) < 0) No(-1, TEXT("missing_calendar"));
+			if (Id(Clock) && DayAt(OtherRows(C), Clock, Now) < 0) No(-1, TEXT("missing_calendar"));
 		if (Most > 0 && Runs >= Most) No(7, TEXT("run_limit"));
 		// Behind its last moment a quest could only cost the penalty, unless it looks at what happened before that.
 		const int64 Limit = Int(A, TEXT("first_invalid_day")), End = LastMoment(A);
 		if ((When.Seq != MAX_int64 || !LooksBack(A)) && ((End > 0 && End < Now) ||
-			(A.HasField(TEXT("clock")) && Limit > 0 && DayAt(OtherRows(C), Str(A, TEXT("clock")), When.Seq) >= Limit))) No(8, TEXT("deadline_passed"));
+			(A.HasField(TEXT("clock")) && Limit > 0 && DayAt(OtherRows(C), Str(A, TEXT("clock")), Now, When.Seq) >= Limit))) No(8, TEXT("deadline_passed"));
 		if (!bWaits) NextAt = -1;
 		Past.SetNumberField(TEXT("runs"), Runs);
 		Past.SetNumberField(TEXT("cursor"), Cursor);
@@ -915,7 +967,8 @@ namespace ESG::Quests
 			if (Answer == EAnswer::Open) return C.Fail(Reason == TEXT("changed_since") ? TEXT("history_unavailable") : TEXT("unknown"));
 			if (Answer == EAnswer::No) return C.Fail(TEXT("quest_locked"));
 		}
-		if (const FRow* Once = Obj(S, TEXT("once_per"))) S.SetNumberField(TEXT("admitted_day"), DayAt(OtherRows(C), Str(*Once, TEXT("clock")), Began.Seq));
+		if (const FRow* Once = Obj(S, TEXT("once_per"))) S.SetNumberField(TEXT("admitted_day"), DayAt(OtherRows(C), Str(*Once, TEXT("clock")), StartTime, Began.Seq));
+		S.SetNumberField(TEXT("begun_day"), DayAt(OtherRows(C), TEXT("world"), StartTime));
 		if (C.Chain > 0) S.SetNumberField(TEXT("chain"), C.Chain);
 		PinGraph(S, A, Ordered, Threshold);
 		int64 First = Cursor;
@@ -928,6 +981,8 @@ namespace ESG::Quests
 			}
 		S.SetNumberField(TEXT("cursor"), First);
 		PinCrew(C, S);
+		// Whoever has taken it for the others, or whose deed has begun it.
+		if (const FString Taker = Cause ? ActorOf(*Cause) : C.Issuer; Id(Taker) && Taker != Owner && (!KnowsCrew(S) || InCrew(*C.Root, S, Taker))) S.SetStringField(TEXT("taker"), Taker);
 		FRow Payload;
 		Payload.SetStringField(TEXT("run"), RunId);
 		Payload.SetStringField(TEXT("subject"), Quest);
@@ -1265,7 +1320,7 @@ namespace ESG::Quests
 void RegisterESGQuests()
 {
 	using namespace ESG::Quests;
-	FESGContext::Register(TEXT("quests"), TEXT("quest_start"), &Start, TEXT("run:id quest_id:id version:count? after:int? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > run:id status:id revision:count opening:int"));
+	FESGContext::Register(TEXT("quests"), TEXT("quest_start"), &Start, TEXT("run:id quest_id:id version:count? after:int? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends_on_failure:bool? excuses_skipped:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > run:id status:id revision:count opening:int"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_advance"), &Act<EOp::Advance>, TEXT("run:id limit:count? revision:count? quest_step_id:id? attempt:count? due:int? > stale:bool? status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_claim"), &Act<EOp::Claim>, TEXT("run:id reward_id:id revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_step_claim"), &Act<EOp::Claim>, TEXT("run:id quest_step_id:id reward_id:id revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
@@ -1281,8 +1336,8 @@ void RegisterESGQuests()
 	FESGContext::Register(TEXT("quests"), TEXT("quest_retire"), &Act<EOp::Retire>, TEXT("host run:id reason:id? revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_set_step"), &Act<EOp::Step>, TEXT("host run:id quest_step_id:id status:done|failed|skipped actor:id? reason:id? revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_settle_failure"), &Act<EOp::Penalty>, TEXT("run:id revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
-	FESGContext::Register(TEXT("quests"), TEXT("quest_define"), &Define, TEXT("host quest_id:id version:count? retired:bool? upgrades:object? begins_for:actor|roster|group|owner|event_owner|world? needs_roles:ids? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > version:count changed:bool circle:ids?"));
-	FESGContext::Register(TEXT("quests"), TEXT("quest_upgrade"), &Act<EOp::Upgrade>, TEXT("host run:id revision:count version:count? steps:array? rewards:array? needs_steps:count? step_map:object? reward_map:object? merge:object? remove:ids? restart:ids? roles:object? args:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? on_fail:steps? penalty:by_itself|by_hand? travels:bool? open_claims:carry|clear|release? deadline:int? time_limit:count? can_give_up:bool? ends:by_itself|claimed? share:bool? members_act:bool? act_role:id? replaceable:ids? on_loss:object? candidates:object? turn_in_poi:id? turn_in_role:id? data:object? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
+	FESGContext::Register(TEXT("quests"), TEXT("quest_define"), &Define, TEXT("host quest_id:id version:count? retired:bool? upgrades:object? begins_for:actor|person|roster|group|owner|event_owner|world? needs_roles:ids? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends_on_failure:bool? excuses_skipped:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > version:count changed:bool circle:ids?"));
+	FESGContext::Register(TEXT("quests"), TEXT("quest_upgrade"), &Act<EOp::Upgrade>, TEXT("host run:id revision:count version:count? steps:array? rewards:array? needs_steps:count? step_map:object? reward_map:object? merge:object? remove:ids? restart:ids? roles:object? args:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? on_fail:steps? penalty:by_itself|by_hand? travels:bool? open_claims:carry|clear|release? deadline:int? time_limit:count? can_give_up:bool? ends_on_failure:bool? excuses_skipped:bool? ends:by_itself|claimed? share:bool? members_act:bool? act_role:id? replaceable:ids? on_loss:object? candidates:object? turn_in_poi:id? turn_in_role:id? data:object? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_rename"), &Rename, TEXT("host quest_id:id to:id limit:count? > count:int more:bool"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_forget"), &Forget, TEXT("host owner:id? quest_id:id? limit:count? > count:int kept:int more:bool"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_give_up"), &Act<EOp::GiveUp>, TEXT("run:id revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
@@ -1294,11 +1349,12 @@ void RegisterESGQuests()
 	FESGContext::Register(TEXT("quests"), TEXT("quest_track"), &Act<EOp::Track>, TEXT("run:id focus:id? order:int? follow:bool? shared:bool? inherit:bool? revision:count? > status:id? quest_id:id? revision:count? travelling:bool? version:count? cursor:int? opening:int? trigger_index:int? deadline:int? paused_at:int? paused_ms:int? reason:id? blocking:ids? lost:ids? args:object? data:object? held:object? missed:int? backfilling:bool? recount_cursor:int? through:int? recounted_through:int? failure_pending:bool? failure_receipt:text? steps:object? claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_journal"), &Journal, TEXT("ask view travel:int? locations:object? overrides:object? unavailable:ids? limit:count? open_only:bool? > travel:int journal:object markers:object tracker:ids more:bool?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_claims"), &Claims, TEXT("ask view limit:count? > claims:object more:bool?"));
+	FESGContext::Register(TEXT("quests"), TEXT("quest_days"), &Days, TEXT("live run:id > value:int"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_status"), &Inspect, TEXT("ask run:id? quest_id:id? owner:id? scope:id? > value:id revision:count? version:count? through:int? run:id? runs:int? done:int? failed:int?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_step_count"), &Inspect, TEXT("ask run:id quest_step_id:id scope:id? > count:int target:count attempt:int status:id revision:count decisive_seq:int?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_wait"), &Inspect, TEXT("ask run:id quest_step_id:id scope:id? > known:bool value:number? target:count ready:bool? attempt:int status:id? revision:int"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_rewards"), &Inspect, TEXT("ask run:id scope:id? > count:int claims:object? choices:object? selected:object? blocked:object? blocked_by:object? receipts:object? shares:object? reward_data:object?"));
-	FESGContext::Register(TEXT("quests"), TEXT("quest_can_start"), &CanStart, TEXT("live quest_id:id version:count? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > value:bool reason:id? next_at:int?"));
+	FESGContext::Register(TEXT("quests"), TEXT("quest_can_start"), &CanStart, TEXT("live quest_id:id version:count? steps:array? rewards:array? needs_steps:count? owner:id? holder:player|character|account|group|party|world|scenario? generation:count? members:ids? share:bool? allow_roster_change:bool? members_act:bool? act_role:id? roles:object? replaceable:ids? on_loss:object? candidates:object? args:object? begins:array? start_when:condition? on_start:steps? on_fail:steps? penalty:by_itself|by_hand? travels:bool? reuse:fresh|lifetime|cycle? cycle:id? cycle_since:object? repeats:never|after_failure|always? most_runs:int? rest:int? failure_rest:int? period:int? once_per:object? exclusion:id? exclusion_for:owner|world? open_claims:carry|clear|release? deadline:int? time_limit:count? day_ms:count? clock:id? first_invalid_day:count? personal:bool? quorum:count? can_give_up:bool? ends_on_failure:bool? excuses_skipped:bool? ends:by_itself|claimed? turn_in_poi:id? turn_in_role:id? source:id? data:object? > value:bool reason:id? next_at:int?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_explain"), &Explain, TEXT("ask run:id quest_step_id:id? seq:count? > status:id reason:id? blocking:ids? paused_at:int? held:object? steps:object?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_publish"), &Publish, TEXT("host travel:int revision:int locations:object? overrides:object? unavailable:ids? after:int? scope:id? > travel:int journal:object markers:object tracker:ids scope:id revision:int through:int feedback:object? more:bool?"));
 	FESGContext::Register(TEXT("quests"), TEXT("quest_tracker"), &Tracker, TEXT("ask view travel:int? after:int? scope:id? > travel:int journal:object markers:object tracker:ids scope:id revision:int through:int feedback:object? more:bool?"));

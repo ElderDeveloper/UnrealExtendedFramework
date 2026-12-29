@@ -161,6 +161,8 @@ namespace ESG::Interactions
 	};
 	/** State, role, part, slot and visibility of a verb. */
 	bool Allowed(const FContext& C, const FObject& O, const FRow& V, const FRow& A);
+	/** True while the object holds enough of what a use of this verb takes from it. */
+	bool Stocked(const FObject& O, const FRow& V);
 	/** bLook leaves out the evidence of the host. The answer can be shown, but not pressed. */
 	bool Choose(FContext& C, const FObject& O, const FRow& A, FChoices& Out, bool bLook = false);
 	void Present(FContext& C, const FObject& O, const FRow& A, const FChoices& Choices, FRow& Out, bool bLook = false);

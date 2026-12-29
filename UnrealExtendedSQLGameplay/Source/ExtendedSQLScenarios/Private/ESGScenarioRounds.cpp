@@ -43,7 +43,7 @@ static bool OpenRound(FContext& C, const FRow& A)
 	const FRun Run = RunOf(C, A);
 	const FString Round = Str(A, TEXT("round"));
 	const int64 Attempt = Positive(A, TEXT("attempt"), 1, 64), Limit = Positive(A, TEXT("limit"), 64, 128), PerMember = Positive(A, TEXT("per_member"), Limit, Limit), Sponsor = Int(A, TEXT("sponsor"));
-	if (!Run || !Run.Is(TEXT("active")) || !Id(Round) || !Id(Str(A, TEXT("asset"))) || !Attempt || !Limit || !PerMember || Int(A, TEXT("cutoff")) <= C.Now ||
+	if (!Run || !Run.Is(TEXT("active")) || !Id(Round) || !Id(Str(A, TEXT("asset"))) || !Attempt || !Limit || !PerMember || A.HasField(TEXT("cutoff")) == A.HasField(TEXT("closes")) || Int(A, TEXT("cutoff"), C.Now + Int(A, TEXT("closes"))) <= C.Now ||
 		!OptionalIntegers(A, {TEXT("fee_bps")}, 0, 10000) || !OptionalIntegers(A, {TEXT("sponsor")}, 0, 1000000) || !IdList(A, TEXT("entrants")) ||
 		(Sponsor > 0) != A.HasField(TEXT("funding")) || (Sponsor && Arr(A, TEXT("funding")).IsEmpty())) return C.Fail(TEXT("invalid_round"));
 	if (!CheckList(C, A, TEXT("funding"))) return false;
@@ -57,7 +57,7 @@ static bool OpenRound(FContext& C, const FRow& A)
 	R->SetNumberField(TEXT("attempt"), Attempt);
 	R->SetStringField(TEXT("state"), TEXT("open"));
 	// During a pause the clock of the run stands. What is left until the cutoff begins to run when it goes on.
-	R->SetNumberField(TEXT("cutoff"), Int(A, TEXT("cutoff")) - (C.Now - ClockOf(C, *Run)));
+	R->SetNumberField(TEXT("cutoff"), Int(A, TEXT("cutoff"), C.Now + Int(A, TEXT("closes"))) - (C.Now - ClockOf(C, *Run)));
 	R->SetStringField(TEXT("asset"), Str(A, TEXT("asset")));
 	R->SetNumberField(TEXT("limit"), Limit);
 	R->SetNumberField(TEXT("per_member"), PerMember);
@@ -549,7 +549,7 @@ static bool RoundStatus(FContext& C, const FRow& A)
 
 void RegisterRounds()
 {
-	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_open_round"), &OpenRound, TEXT("host run:id round:id cutoff:int asset:id epoch:int? authority:text? attempt:count? limit:count? per_member:count? sponsor:int? fee_bps:int? entrants:ids? funding:steps? > run:id round:id attempt:int state:id cutoff:int asset:id revision:int"));
+	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_open_round"), &OpenRound, TEXT("host run:id round:id cutoff:int? closes:count? asset:id epoch:int? authority:text? attempt:count? limit:count? per_member:count? sponsor:int? fee_bps:int? entrants:ids? funding:steps? > run:id round:id attempt:int state:id cutoff:int asset:id revision:int"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_stake"), &Stake, TEXT("run:id round:id stake:id debit:id participant:id amount:count choice:id epoch:int? authority:text? attempt:count? asset:id? revision:int? roster:int? connection:int? life:int? provider:id? version:count? payment:steps? > stake:id state:id amount:int debit:id"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_confirm_debit"), &ConfirmDebit, TEXT("host stake:id debit:id participant:id amount:int paid:bool run:id? round:id? attempt:count? asset:id? choice:id? epoch:int? authority:text? > stake:id state:id amount:int claim:int? disposition:id?"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_cancel_debit"), &CancelDebit, TEXT("stake:id debit:id run:id? round:id? participant:id? attempt:count? asset:id? choice:id? epoch:int? authority:text? > stake:id state:id"));

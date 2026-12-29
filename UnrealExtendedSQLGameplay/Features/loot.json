@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "loot_entry",
+    "loot_table"
+  ],
   "declarations": {
     "loot_access": {
       "answer": [
@@ -358,6 +362,21 @@
           "name": "title",
           "optional": true,
           "type": "text"
+        },
+        {
+          "name": "choose",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "fortune_by",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "party_by",
+          "optional": true,
+          "type": "id"
         }
       ],
       "live": false,
@@ -759,6 +778,11 @@
           "type": "bool"
         },
         {
+          "name": "takes_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "preflight",
           "optional": true,
           "type": "bool"
@@ -1087,6 +1111,11 @@
           "type": "bool"
         },
         {
+          "name": "takes_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "preflight",
           "optional": true,
           "type": "bool"
@@ -1245,6 +1274,29 @@
           "name": "policy_version",
           "optional": true,
           "type": "int"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "loot_openings": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "table",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
         }
       ],
       "live": false,
@@ -1975,6 +2027,11 @@
           "type": "bool"
         },
         {
+          "name": "takes_fewer",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "preflight",
           "optional": true,
           "type": "bool"
@@ -2500,6 +2557,31 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "loot_cancelled": {
+      "subject": "table"
+    },
+    "loot_expired": {
+      "subject": "table"
+    },
+    "loot_opened": {
+      "subject": "table"
+    },
+    "loot_paid": {
+      "amount": "count",
+      "subject": "table"
+    },
+    "loot_rerolled": {
+      "subject": "table"
+    }
+  },
+  "event_subjects": {
+    "loot_cancelled": "table",
+    "loot_expired": "table",
+    "loot_opened": "table",
+    "loot_paid": "table",
+    "loot_rerolled": "table"
+  },
   "events": [
     "loot_cancelled",
     "loot_counter_reset",
@@ -2545,6 +2627,7 @@
     "loot_forget",
     "loot_offers",
     "loot_open",
+    "loot_openings",
     "loot_outbox",
     "loot_pending",
     "loot_publish",
@@ -2565,6 +2648,7 @@
   ],
   "questions": [
     "loot_offers",
+    "loot_openings",
     "loot_pending",
     "loot_receipt",
     "loot_times",

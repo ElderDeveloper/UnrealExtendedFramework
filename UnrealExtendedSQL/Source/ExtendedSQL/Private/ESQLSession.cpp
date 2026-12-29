@@ -154,7 +154,7 @@ struct FESQLSession::FImpl
 {
 	explicit FImpl(const FESQLProfile& Profile)
 		: Id(Profile.Id), Limits(Profile.Limits), MaxBufferedBytes(Profile.MaxResidentBytes), bWritable(Profile.Role == EESQLRole::Authority),
-		  bDurable(Profile.Storage == EESQLStorage::Durable), bReplica(Profile.Role == EESQLRole::Replica)
+		  bDurable(Profile.Storage == EESQLStorage::Durable), bCatalog(!Profile.CatalogPath.IsEmpty()), bReplica(Profile.Role == EESQLRole::Replica)
 	{}
 
 	FString Id;
@@ -193,6 +193,7 @@ struct FESQLSession::FImpl
 	TMap<FString, TSharedPtr<const ESQL::FContract>> Contracts;
 	bool bWritable;
 	bool bDurable;
+	const bool bCatalog;
 	bool bReplica;
 	bool bOpen = false;
 	bool bUpdating = false;
@@ -1458,6 +1459,7 @@ bool FESQLSession::IsManagedAuthority() const
 {
 	return Impl->bOpen && Impl->bWritable && !Impl->WorldId.IsEmpty();
 }
+bool FESQLSession::HasCatalog() const { return Impl->bOpen && Impl->bCatalog; }
 bool FESQLSession::IsDurableAuthority() const
 {
 	return IsManagedAuthority() && Impl->bDurable;

@@ -157,7 +157,13 @@ static void InspectStream(FInspection& I, const FString& Key, const FRow& Stream
 	if (const FRow* Journal = Obj(Stream, TEXT("journal"))) for (const auto& Pair : Journal->Values) Pending += Int(*Journal, Pair.Key);
 	if (Pending != Int(Stream, TEXT("pending")) || Int(Stream, TEXT("balance"), -1) < 0) I.Report(Key, TEXT("production_total"));
 	if (Stream.HasField(TEXT("receipts"))) { I.bChanged = true; SplitAnswers(C, Key); }
-	if (Bool(Stream, TEXT("retired"))) { I.bChanged = true; Close(C, TEXT("production"), Key, {TEXT("journal"), TEXT("holds"), TEXT("producers")}); }
+	if (Bool(Stream, TEXT("retired"))) { I.bChanged = true; return Close(C, TEXT("production"), Key, {TEXT("journal"), TEXT("holds"), TEXT("producers")}); }
+	int64 Newest = 0;
+	if (!Stream.HasField(TEXT("use"))) return;
+	if (!Defined(*C.Root, TEXT("line"), Str(Stream, TEXT("use")), Newest)) return I.Report(Key, TEXT("unknown_definition"));
+	if (Newest <= Int(Stream, TEXT("use_version"))) return;
+	I.bChanged = true;
+	if (!AdoptLine(C, Key)) I.Report(Key, TEXT("other_unit"));
 }
 
 static void InspectInterval(FInspection& I, const FString& Key, const FRow& S)

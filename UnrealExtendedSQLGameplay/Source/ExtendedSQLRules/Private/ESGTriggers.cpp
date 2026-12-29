@@ -126,7 +126,7 @@ static int64 Latest(const FRow& Root)
 static FValue Field(const FRow& Event, const FString& Path)
 {
 	FString Head, Tail;
-	if (!Path.Split(TEXT("."), &Head, &Tail)) return Event.TryGetField(Path);
+	if (!Path.Split(TEXT("."), &Head, &Tail)) return FContext::EventValue(Event, Path);
 	const FRow* Inner = Obj(Event, Head);
 	return Inner ? Field(*Inner, Tail) : FValue();
 }
@@ -164,6 +164,8 @@ static bool BindEvent(FContext& C, FValue& V, const FRow& Event)
 	{
 		if (!Name.StartsWith(TEXT("event."), ESearchCase::CaseSensitive)) return true;
 		Out = Field(Event, Name.Mid(6));
+		// Something that names no amount has happened once.
+		if (!Out && Name.Equals(TEXT("event.amount"), ESearchCase::CaseSensitive)) Out = MakeShared<FJsonValueNumber>(1);
 		return Out.IsValid() || C.Fail(TEXT("missing_event_field"));
 	});
 }
@@ -200,6 +202,46 @@ static bool Stop(FContext& C, const FRow& A)
 		Mutable(C, TEXT("readers")).RemoveField(Shared);
 		SetPlace(C, Shared, {});
 	}
+	return true;
+}
+
+/** Only the name is another one. What it has read, counted and still owes goes along. */
+static bool Rename(FContext& C, const FRow& A)
+{
+	const FString From = Str(A, TEXT("trigger")), To = Str(A, TEXT("to"));
+	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("host_only"));
+	if (!Id(To) || From == To) return C.Fail(TEXT("invalid_rename"));
+	const auto Known = Hold(*C.Root, TEXT("triggers"), From);
+	if (!Known) return C.Fail(TEXT("missing_trigger"));
+	if (Hold(*C.Root, TEXT("triggers"), To)) return C.Fail(TEXT("name_taken"));
+	int64 Own = Reader(*C.Root, ReaderKey(From));
+	FString Inside = Place(*C.Root, ReaderKey(From));
+	if (const FString At = Place(*C.Root, Shared); Own < 0 && !At.IsEmpty())
+	{
+		// The others stand inside an event and go through it by name. This one goes on alone from where it is.
+		const bool bBegun = At.StartsWith(From + TEXT("/"), ESearchCase::CaseSensitive);
+		Own = Reader(*C.Root, Shared) + int64(!bBegun && From.Compare(At, ESearchCase::CaseSensitive) <= 0);
+		if (bBegun) Inside = At;
+	}
+	Mutable(C, TEXT("readers")).RemoveField(ReaderKey(From));
+	SetPlace(C, ReaderKey(From), {});
+	if (Own >= 0) Mutable(C, TEXT("readers")).SetNumberField(ReaderKey(To), Own);
+	if (!Inside.IsEmpty()) SetPlace(C, ReaderKey(To), To + Inside.Mid(From.Len()));
+	Mutable(C, TEXT("triggers")).RemoveField(From);
+	Mutable(C, TEXT("triggers")).SetObjectField(To, Clone(*Known));
+	int64 Count = 1;
+	for (const TCHAR* Name : {TEXT("trigger_progress"), TEXT("trigger_owed")})
+		if (const FRow* Rows = Family(*C.Root, Name))
+			for (const FString& Row : SortedKeys(*Rows))
+			{
+				if (!Row.StartsWith(From + TEXT("/"), ESearchCase::CaseSensitive)) continue;
+				const auto Moved = Clone(*Hold(*C.Root, Name, Row));
+				if (Moved->HasField(TEXT("trigger"))) Moved->SetStringField(TEXT("trigger"), To);
+				Mutable(C, Name).RemoveField(Row);
+				Mutable(C, Name).SetObjectField(To + Row.Mid(From.Len()), Moved);
+				++Count;
+			}
+	C.Output->SetNumberField(TEXT("count"), Count);
 	return true;
 }
 
@@ -483,7 +525,7 @@ static bool Wait(FContext& C, const FString& Key, const FRow& Trigger, const FSt
 static FString Runner(const FRow& Trigger, const FString& Holder) { return Holder == TEXT("scope") ? Str(Trigger, TEXT("issuer")) : Holder; }
 
 /** Who an event concerns, in the order of their IDs, and the group of the progress. Or the reason why it cannot count. */
-static const TCHAR* Concerns(const FRow& Trigger, const FRow& Event, TArray<FString>& Holders, FString& Group)
+static const TCHAR* Concerns(const FRow& Root, const FRow& Trigger, const FRow& Event, TArray<FString>& Holders, FString& Group)
 {
 	if (Int(Event, Chained) >= MaxChain) return TEXT("chain_limit");
 	for (const auto& Path : Arr(Trigger, TEXT("per")))
@@ -498,6 +540,11 @@ static const TCHAR* Concerns(const FRow& Trigger, const FRow& Event, TArray<FStr
 	{
 		for (const auto& V : Arr(Event, TEXT("roster"))) if (V->Type == EJson::String) Holders.AddUnique(V->AsString());
 		Sort(Holders);
+	}
+	else if (Kind == TEXT("person"))
+	{
+		Holders = FContext::EventPeople(Root, Event);
+		if (Holders.IsEmpty()) return TEXT("missing_event_field");
 	}
 	else Holders.Add(Str(Event, TEXT("actor")));
 	return Holders.ContainsByPredicate([](const FString& Holder) { return !Id(Holder); }) ? TEXT("missing_event_field") : nullptr;
@@ -679,7 +726,7 @@ static EServed Serve(FContext& C, FWakePage& Page, const FString& Name, const FS
 	FString Group, Last;
 	if (!Trigger) return EServed::Moved;
 	TGuardValue<int64> Round(C.Chain, Int(Event, Chained) + 1);
-	const TCHAR* const Why = Concerns(*Trigger, Event, Holders, Group);
+	const TCHAR* const Why = Concerns(*C.Root, *Trigger, Event, Holders, Group);
 	if (Why)
 	{
 		// The report takes its place on the page too. Many of them may come at once.
@@ -950,7 +997,8 @@ static bool Resolve(FContext& C, const FRow& A)
 
 void RegisterESGTriggers()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_trigger"), &ESG::Triggers::Define, TEXT("host trigger:id event:id revision:int actions:steps filter:object? holder:actor|roster|scope? per:array? count:count? distinct:text? order:array? by:text? within:count? keep:count? repeat:once|always? count_when:condition? after:int? visible:holder|all|host? > revision:int after:int"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trigger"), &ESG::Triggers::Define, TEXT("host trigger:id event:id revision:int actions:steps filter:object? holder:actor|person|roster|scope? per:array? count:count? distinct:text? order:array? by:text? within:count? keep:count? repeat:once|always? count_when:condition? after:int? visible:holder|all|host? > revision:int after:int"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_trigger_rename"), &ESG::Triggers::Rename, TEXT("host trigger:id to:id > count:int"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_trigger_stop"), &ESG::Triggers::Define, TEXT("host trigger:id forfeit:bool?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_trigger_read"), &ESG::Triggers::Inspect, TEXT("live trigger:id holder:id? group:array? > value:int count:int need:int until:int? owed:int? waiting:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_triggers_view"), &ESG::Triggers::Show, TEXT("view live > triggers:object"));

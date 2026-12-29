@@ -23,6 +23,10 @@ namespace ESG::Dynamic
 		TSet<FString> Path;
 		/** The next child and the round of a repeat or an each. */
 		int32 Child = 0, Turn = 0, Turns = 1;
+		/** A loop with a beat: the time between its turns, when it began, and when it is over at the latest. */
+		int64 Every = 0, Since = 0, Ends = 0;
+		/** It lasts only as long as the button is down. */
+		bool bHeld = false;
 		FAim Aim;
 		/** Exactly one child runs: the pick of a choice. */
 		bool bSingle = false;
@@ -116,6 +120,8 @@ namespace ESG::Dynamic
 		bool Resume(FBranch& Branch, const FString& Outcome);
 		/** The time limit of a group ran out: its open members end here. */
 		bool Expire(FBranch& Branch);
+		/** The button came up. The loop of this branch that lasts as long as it is down is over, and the rest goes on. */
+		bool Release(FBranch& Branch);
 		/** The target whose graph a branch belongs to. Null for the branch of a reaction. */
 		const FAim* TargetOf(const FBranch& Branch) const;
 		/** A graph of this target still waits somewhere. */
@@ -139,6 +145,8 @@ namespace ESG::Dynamic
 		bool Choose(FBranch& Branch);
 		bool Each(FBranch& Branch);
 		bool Pause(FBranch& Branch);
+		bool Rest(FBranch& Branch, int64 Until);
+		static void Leave(FBranch& Branch, int32 Frame);
 		bool Group(const FBranchRef& Branch);
 		bool Finish(const FBranchRef& Branch);
 		bool Join(const FBranchRef& Parent, bool bTimeout);
@@ -156,6 +164,8 @@ namespace ESG::Dynamic
 	/** How long the button was down at this time, and how many of the declared steps that reached. */
 	int64 HeldMs(const FRow& Activation, int64 At);
 	int32 LevelOf(const FRow& Build, int64 Held);
+	/** The branch that stands in a loop which lasts as long as the button is down, or zero. */
+	int64 HeldBranch(const FRow& Activation);
 	/** Drop the visits and the reached targets of pulses for which nothing is open any more. */
 	void CloseBudgets(FRow& Activation, const FRow& Build);
 	/** Only the originating evidence. The program and its random stream stay out of what a provider sees. */

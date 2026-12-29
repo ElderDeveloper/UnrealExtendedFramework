@@ -8,7 +8,7 @@ namespace ESG::Quests
 {
 	static bool SameEvidence(const FRow& Previous, const FRow& Next)
 	{
-		for (const TCHAR* Field : {TEXT("event"), TEXT("subject"), TEXT("counts"), TEXT("count_key"), TEXT("sequence"), TEXT("scale"), TEXT("unit"),
+		for (const TCHAR* Field : {TEXT("event"), TEXT("subject"), TEXT("counts"), TEXT("count_key"), TEXT("default_amount"), TEXT("sequence"), TEXT("scale"), TEXT("unit"),
 			TEXT("per_event"), TEXT("floor"), TEXT("per_actor"), TEXT("per_subject"), TEXT("subject_key"), TEXT("exclusive"), TEXT("since"), TEXT("evidence"),
 			TEXT("if_wrong"), TEXT("actor_role"), TEXT("subject_role"), TEXT("filter"), TEXT("also"),
 			TEXT("contributors"), TEXT("attempt_key"), TEXT("run_key"), TEXT("participants_key"), TEXT("eligible_key"),
@@ -293,7 +293,7 @@ namespace ESG::Quests
 		FRow Trial;
 		if (!PinTerms(C, Trial, *Terms)) return false;
 		for (const TCHAR* Field : {TEXT("repeats"), TEXT("ends"), TEXT("can_give_up"), TEXT("share"), TEXT("members_act"), TEXT("act_role"), TEXT("replaceable"), TEXT("rest"), TEXT("failure_rest"),
-			TEXT("most_runs"), TEXT("period"), TEXT("once_per"), TEXT("on_fail"), TEXT("penalty"), TEXT("on_loss"), TEXT("open_claims"), TEXT("turn_in_poi"), TEXT("turn_in_role"), TEXT("args"), TEXT("roles"), TEXT("travels"), TEXT("data")})
+			TEXT("most_runs"), TEXT("period"), TEXT("once_per"), TEXT("on_fail"), TEXT("penalty"), TEXT("on_loss"), TEXT("open_claims"), TEXT("turn_in_poi"), TEXT("turn_in_role"), TEXT("args"), TEXT("roles"), TEXT("travels"), TEXT("ends_on_failure"), TEXT("excuses_skipped"), TEXT("data")})
 			if (Whole->HasField(Field)) S.SetField(Field, Whole->Values[Field]);
 		// An end that would have passed already is not taken over. The run keeps the one that it was accepted with.
 		const int64 Clock = Int(S, TEXT("clock"));

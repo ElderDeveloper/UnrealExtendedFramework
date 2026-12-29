@@ -47,19 +47,19 @@ bool FESGLayoutTest::RunTest(const FString&)
 		return Sql.Run(R);
 	};
 	TestTrue(TEXT("first"),Plan(TEXT("a"),TEXT(R"({"do":"rule_change","key":"gold","amount":5})")).bAccepted);
-	TestEqual(TEXT("A new save"),Numbers(),FString(TEXT("rules 3")));
+	TestEqual(TEXT("A new save"),Numbers(),FString(TEXT("rules 4")));
 	// The save of an earlier build, with a second feature that the next plan does not touch.
 	if (!Change(TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES('test_world','bakery',2,'{\"ovens\":4}')")) || !Change(TEXT("UPDATE rule_state SET version=2"))) return false;
 	TestTrue(TEXT("Looking changes nothing"),Plan(TEXT("b"),TEXT(R"({"do":"rule_change","key":"gold","amount":1})"),true).bAccepted && Numbers() == TEXT("bakery 2, rules 2"));
 	TestTrue(TEXT("Goes on"),Int(*Parse(Plan(TEXT("c"),TEXT(R"({"do":"rule_change","key":"gold","amount":2})")).Output),TEXT("value")) == 7);
-	TestEqual(TEXT("One plan marks the whole scope"),Numbers(),FString(TEXT("bakery 3, rules 3")));
+	TestEqual(TEXT("One plan marks the whole scope"),Numbers(),FString(TEXT("bakery 4, rules 4")));
 	TestTrue(TEXT("Its content stays"),Tests::Inspect(Sql,TEXT("SELECT body FROM rule_state WHERE module='bakery'")).Rows[0][0].TextValue == TEXT("{\"ovens\":4}"));
 	// A later build has written here. This one must not touch it, and says why.
-	if (!Change(TEXT("UPDATE rule_state SET version=4 WHERE module='bakery'"))) return false;
+	if (!Change(TEXT("UPDATE rule_state SET version=5 WHERE module='bakery'"))) return false;
 	AddExpectedMessagePlain(TEXT("The first bad record is bakery, saved by a later version"),ELogVerbosity::Error,EAutomationExpectedMessageFlags::Contains,1);
 	const auto Refused = Plan(TEXT("d"),TEXT(R"({"do":"rule_change","key":"gold","amount":1})"));
 	TestTrue(TEXT("Refused as a whole"),!Refused.bAccepted && !Refused.bTerminal && Refused.Reason == TEXT("incompatible_state") && Refused.Where == TEXT("bakery, saved by a later version"));
-	TestTrue(TEXT("Nothing is written"),Tests::Inspect(Sql,TEXT("SELECT amount FROM rule_fact")).Rows[0][0].IntegerValue == 7 && Numbers() == TEXT("bakery 4, rules 3"));
+	TestTrue(TEXT("Nothing is written"),Tests::Inspect(Sql,TEXT("SELECT amount FROM rule_fact")).Rows[0][0].IntegerValue == 7 && Numbers() == TEXT("bakery 5, rules 4"));
 	return true;
 }
 

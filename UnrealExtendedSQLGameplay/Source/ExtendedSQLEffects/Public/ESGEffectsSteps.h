@@ -517,6 +517,8 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectDefineArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Effect;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString EffectId;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTitle = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTitle")) FString Title;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDescription = false;
@@ -772,6 +774,7 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectHindersArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Use;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Target;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOwnerRevision = false;
@@ -1291,6 +1294,7 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectReadyArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Use;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Target;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOwnerRevision = false;
@@ -1399,6 +1403,8 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectRemoveArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetStacks")) int64 Stacks = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetWhole = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetWhole")) bool Whole = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetProtected = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetProtected")) bool Protected = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Why;
 	FESGStep Step() const;
 };
@@ -1795,6 +1801,7 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectUseArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Use;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Target;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOwnerRevision = false;
@@ -1813,6 +1820,7 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectUseArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCancellable = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCancellable")) bool Cancellable = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData OnlyWhen;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGCondition Asks;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Tags;
 	FESGStep Step() const;
 };
@@ -1887,7 +1895,12 @@ struct EXTENDEDSQLEFFECTS_API FESGEffectUseDefArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Use;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Was;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGCondition Asks;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTitle = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTitle")) FString Title;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDescription = false;

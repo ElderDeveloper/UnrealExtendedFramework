@@ -129,6 +129,11 @@ namespace ESG::Scenarios
 	/** Team minimums and the rule for the last member, after somebody left, fell or lost the connection. bNow ends an
 	 * empty run although its time to come back is not over. */
 	void CheckCrew(FContext& C, const FString& Run, bool bNow = false);
+	/** Nobody is left to go on. The open phases are lost, whatever attempts they still have. True when one of them leads somewhere
+	 * then. */
+	bool FailPhases(FContext& C, const FString& Run);
+	/** Where the run goes when too few have come to the meeting, "too_few" of the definition. */
+	bool CheckTooFew(FContext& C, const FRow& Definition);
 	/** Give up a lobby soon after its last member has left, unless the definition lets it wait for others. */
 	bool LobbyLeft(FContext& C, const FString& Run);
 	/** Decide how the run ends. It is settled at once by the host or by the next wake. bCrew: the crew rules ended it, so
@@ -166,6 +171,23 @@ namespace ESG::Scenarios
 	bool EnterPhase(FContext& C, const FString& Run, const FString& Phase, int64 Sequence, const FString& Parent);
 	/** Commit the result of a fork when it is certain. bTimeout says that no more timely evidence can come. */
 	bool Decide(FContext& C, const FString& Run, const FString& Fork, bool bTimeout);
+	/** Fields of a phase that spare the host its code: "crew", "proofs", "finds", "rounds", "on_round" and "enough". */
+	bool CheckAuthored(FContext& C, const FRow& Phase, const FRow* Teams, const FString& Path, bool bShared);
+	/** The phase of the definition that a fork belongs to, or null. */
+	const FRow* PhaseOf(const FRun& Run, const FRow& Fork);
+	/** Somebody of the crew carries from now on what a branch holds. */
+	bool FindGoods(FContext& C, const FString& Run, const FString& Fork, const FString& Branch, const FString& Participant);
+	/** The next round of a phase begins: the same branches with all their attempts and the whole time. */
+	bool NextRound(FContext& C, const FString& Run, const FString& Fork, int64 Cause);
+	bool BeginRound(FContext& C, const FString& Run, const FString& Fork);
+	/** What a failed run does not cost, by "loses" of its definition. */
+	void Spare(FContext& C, const FString& Run, const TArray<FString>& Lots);
+	/** Give goods that somebody has brought home to their owners. A full bag leaves them to be claimed later. */
+	void HandOver(FContext& C, const FString& Run);
+	/** The time to meet is over: begin with those who are ready, or call it off. */
+	bool Gather(FContext& C, const FString& Run);
+	/** The held lots of one member. */
+	TArray<FString> LotsOf(const FContext& C, const FString& Run, const FString& Participant);
 	/** Look again at every open fork of a run. */
 	bool DecideAll(FContext& C, const FString& Run);
 	/** Try what follows from a finished phase again. */
@@ -221,4 +243,5 @@ namespace ESG::Scenarios
 	void RegisterViews();
 	void RegisterCare();
 	void RegisterVisits();
+	void RegisterAuthored();
 }

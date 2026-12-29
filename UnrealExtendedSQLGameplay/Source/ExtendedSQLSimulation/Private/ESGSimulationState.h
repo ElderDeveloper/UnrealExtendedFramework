@@ -112,8 +112,8 @@ namespace ESG::Simulation
 	FRow& Bank(FContext& C);
 	FRow& EditPlace(FContext& C, const FString& Resource);
 
-	/** Another agent holds this post at this tick. */
-	bool PostTaken(const FRow& Root, const FString& Post, const FString& Agent, int64 Tick);
+	/** Another agent holds this post at this tick, and until when. */
+	bool PostTaken(const FRow& Root, const FString& Post, const FString& Agent, int64 Tick, int64* Until = nullptr);
 	void LeavePost(FContext& C, const FString& Agent);
 	void TakePost(FContext& C, const FString& Agent, const FString& Post, int64 Until);
 
@@ -182,7 +182,7 @@ namespace ESG::Simulation
 	/** Nothing that an agent would have to leave for something new. */
 	inline bool IsIdle(const FString& Duty) { return Duty == TEXT("idle") || Duty == TEXT("waiting") || Duty == TEXT("arrived"); }
 	/** An agent begins something else. What only belonged to the last activity goes. */
-	inline void LeaveActivity(FRow& Worker) { for (const TCHAR* Field : {TEXT("selected_priority"), TEXT("ends_at")}) Worker.RemoveField(Field); }
+	inline void LeaveActivity(FRow& Worker) { for (const TCHAR* Field : {TEXT("selected_priority"), TEXT("ends_at"), TEXT("arrives"), TEXT("by_day")}) Worker.RemoveField(Field); }
 	/** Report the activity of one agent: who, what, where, since when and until when. */
 	void Announce(FContext& C, const FRow& Worker, const FString& Source = {});
 	/** The row of an agent without its random seed. */

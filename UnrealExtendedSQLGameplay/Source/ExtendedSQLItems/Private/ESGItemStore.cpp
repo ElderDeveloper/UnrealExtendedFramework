@@ -536,9 +536,11 @@ bool FStore::Cells(const FRules& B, const FJsonObject& D, int32 Slot, bool Turn,
 		Out.Add(Slot);
 		for (const auto& V : Arr(D,TEXT("also_fills")))
 		{
+			// The place beside it only has to stay empty, so it need not accept the item. A container without such a place
+			// has nothing to keep free.
 			const int32 Other = V->Type == EJson::String ? NamedSlot(B,V->AsString()) : INDEX_NONE;
-			if (Other < 0 || Other == Slot || !Takes(Other)) return false;
-			Out.AddUnique(Other);
+			if (Other == Slot) return false;
+			if (Other >= 0) Out.AddUnique(Other);
 		}
 		return true;
 	}
@@ -864,7 +866,9 @@ bool FStore::Give(const FJsonObject& A, int64 Start, bool Internal, bool Earned)
 	FPiece P(S);
 	P.Key = Key;
 	P.Line = &A;
-	return Place(P,To,Bool(A,TEXT("join_locked")));
+	if (!Place(P,To,Bool(A,TEXT("join_locked")))) return false;
+	if (D->HasField(TEXT("inner"))) for (const FString& Made : P.Made) if (!Furnish(Made)) return false;
+	return true;
 }
 
 bool FStore::Move(const FJsonObject& A)
@@ -1014,6 +1018,15 @@ bool FStore::RootsFor(const FJsonObject& A, TArray<FString>& Roots)
 			}
 		if (Roots.IsEmpty() || Roots.Num() > 32) return C.Fail(TEXT("bad_roots"));
 	}
+	else if (!A.HasField(TEXT("from")) && A.HasField(TEXT("owner")))
+	{
+		// Everything that the player has. What is worn comes last.
+		Roots = PlacesOf(Str(A,TEXT("owner")),FJsonObject());
+		const auto& Bags = Rows(TEXT("containers"));
+		for (const auto& Name : Ordered(Bags))
+			if (const auto& B = *Obj(Bags,Name); Str(B,TEXT("owner")) == Str(A,TEXT("owner")) && !Bool(B,TEXT("world")) && !Bool(B,TEXT("shared"))) Roots.AddUnique(Name);
+		if (Roots.Num() > 32) return C.Fail(TEXT("bad_roots"));
+	}
 	else Roots.Add(Str(A,TEXT("from")));
 	for (const auto& Name : Roots)
 	{
@@ -1021,6 +1034,47 @@ bool FStore::RootsFor(const FJsonObject& A, TArray<FString>& Roots)
 		if (Owner(Name) != Owner(Roots[0])) return C.Fail(TEXT("mixed_owners"));
 	}
 	return true;
+}
+
+TArray<FString> FStore::PlacesOf(const FString& Who, const FJsonObject& A) const
+{
+	TArray<FString> Out;
+	const auto& Bags = Rows(TEXT("containers"));
+	const auto& Wanted = Arr(A,TEXT("roles"));
+	for (int32 I=0; I<FMath::Max(1,Wanted.Num()); ++I)
+		for (const auto& Name : Ordered(Bags))
+		{
+			const auto& B = *Obj(Bags,Name);
+			if (Str(B,TEXT("owner")) != Who || Bool(B,TEXT("world")) || Bool(B,TEXT("shared"))) continue;
+			const FString Role = Rules(B).Role;
+			if (Wanted.Num() ? Role == Wanted[I]->AsString() : Role != TEXT("equipment") && Role != TEXT("socket") && Role != TEXT("sockets")) Out.AddUnique(Name);
+		}
+	return Out;
+}
+
+bool FStore::Furnish(const FString& Key)
+{
+	const FString Kind = Str(DefinitionOf(*Stack(Key)),TEXT("inner"));
+	// More of them than now fit on a stack wait until they are divided.
+	if (Kind.IsEmpty() || Stack(Key)->HasField(TEXT("inner")) || Int(*Stack(Key),TEXT("count")) != 1) return true;
+	if (!Obj(Rows(TEXT("kinds")),Kind)) return C.Fail(TEXT("unknown_container_kind"));
+	const int64 Number = Advance(TEXT("container_sequence"));
+	const FString Name = TEXT("inner_") + LexToString(Number);
+	if (Bag(Name)) return C.Fail(TEXT("invalid_container"));
+	auto& B = EditBag(Name);
+	B.SetNumberField(TEXT("birth"),Number);
+	B.SetStringField(TEXT("parent"),Key);
+	B.SetStringField(TEXT("kind"),Kind);
+	auto& Row = Edit(Key);
+	Row.SetStringField(TEXT("inner"),Name);
+	Touch(Row);
+	return true;
+}
+bool FStore::Carries(const FEntry& E)
+{
+	if (E.Inner.IsEmpty()) return false;
+	const auto* D = Definition(E.Item);
+	return !D || !D->HasField(TEXT("inner")) || In(E.Inner).Stacks.Num() > 0;
 }
 
 static bool InRange(const TSharedPtr<FJsonValue>& Have, const TSharedPtr<FJsonValue>& Want)
@@ -1110,7 +1164,7 @@ bool FStore::Allocate(const FJsonObject& A, TArray<FPayment>& Payments, FList* S
 		Each(Roots[R],[&](const FString& Key, const FEntry& E, const FString&)
 		{
 			const uint64 Mask = Possible(E.Item);
-			if (!Mask || E.bHeld || !E.Inner.IsEmpty() || Counted.Contains(Key) || Spared.Contains(Key)) return;
+			if (!Mask || E.bHeld || Carries(E) || Counted.Contains(Key) || Spared.Contains(Key)) return;
 			Counted.Add(Key);
 			const auto& S = *Stack(Key);
 			FOffer O{Key,Usable(S),E.Expires,0,R,E.Slot,E.bLocked};
@@ -1233,7 +1287,14 @@ FList FStore::Selection(const TArray<FPayment>& Payments) const
 	return Rows;
 }
 
-bool FStore::Spend(const FString& Key, int64 Count, bool bLate) { return Lift(Key,Count,bLate,false).IsValid(); }
+/** The empty container that came with a stack leaves the world together with it. */
+bool FStore::Spend(const FString& Key, int64 Count, bool bLate)
+{
+	const auto Part = Lift(Key,Count,bLate,false);
+	if (!Part) return false;
+	if (const FString Inner = Str(*Part,TEXT("inner")); !Inner.IsEmpty() && !Stack(Key) && Bag(Inner)) Family(TEXT("containers")).RemoveField(Inner);
+	return true;
+}
 
 bool FStore::Take(const FJsonObject& A, FList* Escrow)
 {
@@ -1244,7 +1305,7 @@ bool FStore::Take(const FJsonObject& A, FList* Escrow)
 	{
 		if (!Escrow) { Spend(Pay.Stack,Pay.Count); continue; }
 		const auto& S = *Stack(Pay.Stack);
-		if (Linked(S) || Owner(Str(S,TEXT("container"))) != C.Issuer || S.HasField(TEXT("spawn"))) return C.Fail(TEXT("invalid_fee"));
+		if (Linked(S) || Owner(Str(S,TEXT("container"))) != C.Issuer || S.HasField(TEXT("spawn")) || S.HasField(TEXT("inner"))) return C.Fail(TEXT("invalid_fee"));
 		const bool bWhole = Pay.Count == Int(S,TEXT("count"));
 		const auto Piece = Lift(Pay.Stack,Pay.Count);
 		if (!Piece) return false;

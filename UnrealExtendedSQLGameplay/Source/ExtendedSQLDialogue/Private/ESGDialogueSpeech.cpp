@@ -668,7 +668,27 @@ namespace ESG::Dialogue
 	{
 		if (A.HasField(TEXT("scope")) && Str(A, TEXT("scope")) != C.Scope) return C.Fail(TEXT("not_member"));
 		const FString Per = Str(A, TEXT("per"), TEXT("listener")), Event = Str(A, TEXT("event"), TEXT("delivered")), Session = Str(A, TEXT("session"));
+		// What somebody else has heard is between that player and the host.
+		const FString Player = Str(A, TEXT("player"), C.Issuer);
+		if (Player != C.Issuer && (C.bResolvedIntent || C.VisibleQuestions)) return C.Fail(TEXT("access_denied"));
 		FString Key = Str(A, TEXT("key"));
+		if (Key.IsEmpty() && A.HasField(TEXT("dialogue")) && !A.HasField(TEXT("node")) && Per != TEXT("session"))
+		{
+			// The whole dialogue: every end at which it counts as finished, or every line and answer of it.
+			FJsonObject Whom;
+			if (A.HasField(TEXT("group"))) Whom.SetStringField(TEXT("group"), Str(A, TEXT("group")));
+			const FString Name = Str(A, TEXT("dialogue")), Holder = HolderRow(Whom, Per, Player, Str(A, TEXT("speaker")));
+			if (Holder.IsEmpty()) return C.Fail(TEXT("unknown_holder"));
+			int64 Total = 0;
+			if (const auto* D = Definition(*C.Root, Name); D && Obj(*D, TEXT("nodes")))
+				for (const auto& Pair : Obj(*D, TEXT("nodes"))->Values)
+				{
+					const FString Own = Str(*Pair.Value->AsObject(), TEXT("memory"));
+					Total += Remembered(*C.Root, Holder, Own.IsEmpty() ? Name + TEXT("/") + Pair.Key : Own, Event);
+				}
+			C.Output->SetNumberField(TEXT("count"), Total);
+			return true;
+		}
 		if (Key.IsEmpty() && A.HasField(TEXT("dialogue"))) Key = Str(A, TEXT("dialogue")) + TEXT("/") + Str(A, TEXT("node"));
 		// In a graph that is not published a node counts under its own name, and only in its talk.
 		if (Key.IsEmpty() && Per == TEXT("session")) Key = Str(A, TEXT("node"));
@@ -684,7 +704,7 @@ namespace ESG::Dialogue
 		}
 		FJsonObject S;
 		if (A.HasField(TEXT("group"))) S.SetStringField(TEXT("group"), Str(A, TEXT("group")));
-		const FString Row = HolderRow(S, Per, C.Issuer, Str(A, TEXT("speaker")));
+		const FString Row = HolderRow(S, Per, Player, Str(A, TEXT("speaker")));
 		if (Row.IsEmpty()) return C.Fail(TEXT("unknown_holder"));
 		C.Output->SetNumberField(TEXT("count"), Remembered(*C.Root, Row, Key, Event));
 		return true;
@@ -836,7 +856,7 @@ void RegisterESGDialogueSpeech()
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_say_line"), &SayLine, TEXT("host occurrence:id listener:id? listeners:ids? audience:id? dialogue:id? line:id? text:id? variants:array? picks:first|random|sequence|shuffle|best? after:cycle|stop? fallback:id? key:id? speaker:id? speakers:object? role:id? roles:ids? by_role:object? words:object? args:object? texts:object? shows:object? cap:count? cooldown:int? per:listener|speaker|relationship|group|world? group:id? seed:int? priority:int? channel:id? interrupts:bool? queue:count? ttl:count? optional:bool? culture:id? > text:text? speaker:id? words:object? shows:object? localized:text? staged:bool? listeners:object? skipped:object?"));
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_deliver"), &Deliver, TEXT("host occurrence:id? session:id? membership:id? step:int? listener:id? generation:int? scope:id? culture:id? > text:text speaker:id? words:object? shows:object? localized:text? counted:bool?"));
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_replay"), &Replay, TEXT("view occurrence:id? session:id? membership:id? step:int? scope:id? culture:id? > text:text speaker:id? words:object? shows:object? localized:text?"));
-	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_times"), &Times, TEXT("ask key:id? dialogue:id? node:id? event:delivered|answered|completed|visit? per:session|listener|speaker|relationship|group|world? speaker:id? group:id? session:id? scope:id? > count:int"));
+	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_times"), &Times, TEXT("ask key:id? dialogue:id? node:id? event:delivered|answered|completed|visit? per:session|listener|speaker|relationship|group|world? player:id? speaker:id? group:id? session:id? scope:id? > count:int"));
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_memory"), &ReadMemory, TEXT("host ask player:id speaker:id? keys:array > memory:object"));
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_remember"), &AddMemory, TEXT("host player:id speaker:id? memory:object? clear:array? > count:int"));
 	FESGContext::Register(TEXT("dialogue"), TEXT("dialogue_visited"), &Visited, TEXT("ask session:id? node:id dialogue:id? scope:id? > value:bool count:int"));

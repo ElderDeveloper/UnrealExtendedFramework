@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "interaction_kind",
+    "interaction_verb"
+  ],
   "declarations": {
     "interaction_access": {
       "answer": [
@@ -729,7 +733,7 @@
         },
         {
           "name": "cycle",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -756,6 +760,11 @@
           "name": "performers",
           "optional": true,
           "type": "bool"
+        },
+        {
+          "name": "part",
+          "optional": true,
+          "type": "id"
         },
         {
           "name": "order",
@@ -893,6 +902,21 @@
           "name": "offer_ttl",
           "optional": true,
           "type": "count"
+        },
+        {
+          "name": "reach",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "choices": [
+            "store",
+            "drop",
+            "refuse"
+          ],
+          "name": "on_remove",
+          "optional": true,
+          "type": "choice"
         },
         {
           "name": "renames",
@@ -1861,6 +1885,11 @@
           "type": "bool"
         },
         {
+          "name": "reach",
+          "optional": true,
+          "type": "number"
+        },
+        {
           "name": "values",
           "optional": true,
           "type": "object"
@@ -2082,6 +2111,21 @@
           "name": "offer_ttl",
           "optional": true,
           "type": "count"
+        },
+        {
+          "name": "reach",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "choices": [
+            "store",
+            "drop",
+            "refuse"
+          ],
+          "name": "on_remove",
+          "optional": true,
+          "type": "choice"
         }
       ],
       "live": false,
@@ -2401,6 +2445,11 @@
           "name": "children",
           "optional": false,
           "type": "object"
+        },
+        {
+          "name": "on_remove",
+          "optional": true,
+          "type": "id"
         }
       ],
       "arguments": [
@@ -2628,24 +2677,34 @@
       "answer": [
         {
           "name": "state",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
           "name": "cycle",
-          "optional": false,
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "count",
+          "optional": true,
           "type": "int"
         }
       ],
       "arguments": [
         {
           "name": "object",
-          "optional": false,
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "definition",
+          "optional": true,
           "type": "id"
         },
         {
@@ -2911,6 +2970,21 @@
           "type": "count"
         },
         {
+          "name": "reach",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "choices": [
+            "store",
+            "drop",
+            "refuse"
+          ],
+          "name": "on_remove",
+          "optional": true,
+          "type": "choice"
+        },
+        {
           "name": "renames",
           "optional": true,
           "type": "object"
@@ -3052,6 +3126,11 @@
           "type": "bool"
         },
         {
+          "name": "reach",
+          "optional": true,
+          "type": "number"
+        },
+        {
           "name": "values",
           "optional": true,
           "type": "object"
@@ -3111,6 +3190,38 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "object_owner_changed": {
+      "subject": "object"
+    },
+    "object_updated": {
+      "subject": "object"
+    },
+    "object_used": {
+      "subject": "object"
+    },
+    "state_changed": {
+      "subject": "object"
+    },
+    "support_changed": {
+      "subject": "object"
+    },
+    "support_lost": {
+      "subject": "object"
+    },
+    "support_recovered": {
+      "subject": "object"
+    }
+  },
+  "event_subjects": {
+    "object_owner_changed": "object",
+    "object_updated": "object",
+    "object_used": "object",
+    "state_changed": "object",
+    "support_changed": "object",
+    "support_lost": "object",
+    "support_recovered": "object"
+  },
   "events": [
     "claim_released",
     "definition_changed",

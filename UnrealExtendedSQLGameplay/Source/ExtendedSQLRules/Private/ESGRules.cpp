@@ -39,7 +39,17 @@ namespace ESG
 		const int64 Revision = Int(A,TEXT("revision"),-1);
 		const auto* Old = FactType(C,Key);
 		if (Restricted(C)) return C.Fail(TEXT("host_only"));
-		if (!Id(Key) || (Kind != TEXT("int") && Kind != TEXT("text")) || !OptionalIds(A,{TEXT("type"),TEXT("writer"),TEXT("visible")}) ||
+		if (Bool(A,TEXT("remove")))
+		{
+			// What somebody holds under this name stays, as a fact without a declaration.
+			if (!Old) return C.Fail(TEXT("missing_fact"));
+			Ensure(C.State(TEXT("rules")),TEXT("fact_types")).RemoveField(Key);
+			C.Output->SetNumberField(TEXT("revision"),0);
+			return true;
+		}
+		const FString Whose = Str(A,TEXT("holder"),TEXT("player"));
+		if (!Id(Key) || (Kind != TEXT("int") && Kind != TEXT("text")) || !OptionalIds(A,{TEXT("type"),TEXT("writer"),TEXT("visible"),TEXT("holder")}) ||
+			(Whose != TEXT("player") && Whose != TEXT("group") && Whose != TEXT("world")) ||
 			!OptionalFields(A,EJson::Boolean,{TEXT("versioned")}) || !OptionalIntegers(A,{TEXT("min"),TEXT("max")}) ||
 			(Kind == TEXT("text") && A.HasField(TEXT("travels")) && Str(A,TEXT("travels")) != TEXT("replace")) ||
 			(Kind == TEXT("text") && (A.HasField(TEXT("min")) || A.HasField(TEXT("max")))) ||
@@ -53,6 +63,7 @@ namespace ESG
 		auto Type = MakeShared<FJsonObject>();
 		for (const TCHAR* Field : {TEXT("default"),TEXT("min"),TEXT("max"),TEXT("writer"),TEXT("visible"),TEXT("versioned"),TEXT("travels")})
 			if (auto V = A.TryGetField(Field)) Type->SetField(Field,V);
+		if (Whose != TEXT("player")) Type->SetStringField(TEXT("holder"),Whose);
 		Type->SetStringField(TEXT("type"),Kind);
 		Type->SetNumberField(TEXT("revision"),Revision+1);
 		Ensure(C.State(TEXT("rules")),TEXT("fact_types")).SetObjectField(Key,Type);
@@ -73,11 +84,28 @@ namespace ESG
 		return true;
 	}
 
+	/** The declaration says who has a value of its own under this name: every player, every group or the world. Whoever is
+	 * named stands for the group with this member. Of several the first one by name counts. */
+	static FString HolderOf(const FESGContext& C, const FJsonObject* Type, const FString& Owner)
+	{
+		const FString Holder = Type ? Str(*Type,TEXT("holder")) : FString();
+		if (Holder.IsEmpty() || Holder == TEXT("world")) return Holder.IsEmpty() ? Owner : Holder;
+		const auto* Rules = Obj(*C.Root,TEXT("rules"));
+		const auto* Groups = Rules ? Obj(*Rules,TEXT("groups")) : nullptr;
+		if (!Groups || Groups->HasField(Owner)) return Groups ? Owner : FString();
+		FString First;
+		for (const auto& Pair : Groups->Values)
+			if (Obj(*Groups,Pair.Key)->HasField(Owner) && (First.IsEmpty() || Pair.Key.Compare(First,ESearchCase::CaseSensitive) < 0)) First = Pair.Key;
+		return First;
+	}
+
 	static bool Fact(FESGContext& C, const FJsonObject& A)
 	{
-		const FString Op = C.Operation, Owner = Str(A,TEXT("owner"),C.Issuer);
+		const FString Op = C.Operation, Named = Str(A,TEXT("owner"),C.Issuer);
 		const FString Key = Str(A,TEXT("key"),Str(A,TEXT("fact")));
-		if (!Id(Owner) || !Id(Key) || !OptionalIds(A,{TEXT("owner"),TEXT("key"),TEXT("fact")}) || !OptionalFields(A,EJson::Boolean,{TEXT("clear")}) ||
+		const FString Owner = HolderOf(C,FactType(C,Key),Named);
+		if (Owner.IsEmpty()) return C.Fail(TEXT("no_group"));
+		if (!Id(Owner) || !Id(Key) || !OptionalIds(A,{TEXT("owner"),TEXT("key"),TEXT("fact")}) || !OptionalFields(A,EJson::Boolean,{TEXT("clear"),TEXT("clamp")}) ||
 			!OptionalIntegers(A,{TEXT("min"),TEXT("max"),TEXT("at_least"),TEXT("at_most")}))
 			return C.Fail(TEXT("invalid_fact"));
 		// The counter of a live family is stored like one of its values. What the family declares is not meant for it.
@@ -92,11 +120,12 @@ namespace ESG
 		const bool bAdd = Op == TEXT("rule_change") || (Op == TEXT("rule_fact") && A.HasField(TEXT("add")));
 		const bool bWrite = bSet || bAdd || bClear;
 		// The host wrote the plan of a guest and may pay the shop with it. Only what the guest asks has to be visible.
-		if (!bWrite && (bCounter ? Restricted(C) : !MayRead(C,Type,Owner,true))) return C.Fail(TEXT("private"));
+		// Whoever belongs to a group holds what is the group's.
+		if (!bWrite && (bCounter ? Restricted(C) : !MayRead(C,Type,Type && Str(*Type,TEXT("holder")) == TEXT("group") && Named == C.Issuer ? Named : Owner,true))) return C.Fail(TEXT("private"));
 		const auto Value = bSet || bAdd ? Int(A,bSet ? TEXT("value") : Op == TEXT("rule_change") ? TEXT("amount") : TEXT("add"), MIN_int64) : 0;
 		if (Value == MIN_int64 || bSet + bClear + (Op == TEXT("rule_fact") && A.HasField(TEXT("add"))) > 1) return C.Fail(TEXT("invalid_amount"));
 		if (bWrite && Type && Type->HasField(TEXT("writer")) && Str(*Type,TEXT("writer")) != C.CallingFeature) return C.Fail(TEXT("not_writer"));
-		const int64 After = bClear ? Default : bSet ? Value : Before + Value;
+		int64 After = bClear ? Default : bSet ? Value : Before + Value;
 		int64 Low = Int(A,TEXT("min"), Int(A,TEXT("at_least"), Op == TEXT("rule_change") ? 0 : -Exact));
 		int64 High = Int(A,TEXT("max"),Int(A,TEXT("at_most"),Exact));
 		if (bWrite && Type)
@@ -106,6 +135,8 @@ namespace ESG
 				Type->HasField(TEXT("min")) ? Int(*Type,TEXT("min")) : Low;
 			High = FMath::Min(High,Int(*Type,TEXT("max"),Exact));
 		}
+		// An author may prefer the end of the range to a refusal.
+		if (bWrite && Bool(A,TEXT("clamp")) && Low <= High) After = FMath::Clamp(After,Low,High);
 		if (After < Low || After > High) return C.Fail(After < Low ? TEXT("insufficient") : TEXT("limit"));
 		C.Output->SetNumberField(TEXT("value"),After);
 		const bool bStored = Known && Known->HasField(Key);
@@ -435,6 +466,9 @@ namespace ESG
 		return A && (A->Kind == EArgument::Steps || A->Kind == EArgument::Condition || A->Kind == EArgument::Object || A->Kind == EArgument::Array || A->Kind == EArgument::Any);
 	}
 	static const TCHAR* Runner = TEXT("@issuer");
+	/** A name that nothing in this scope has had before, for a step that an author has written: the run of a quest, a talk, an
+	 * opened chest. Every step gets one of its own when it runs. */
+	static const TCHAR* Fresh = TEXT("@new");
 	/** Steps, conditions and the short form of a fact, {"key","owner"}, inside the arguments of an operation. Somebody runs
 	 * or asks them, perhaps much later. */
 	static bool IsWork(const FJsonObject& O)
@@ -445,40 +479,47 @@ namespace ESG
 	static bool MentionsIssuer(const FValue& V, bool bInWork, FString& Text)
 	{
 		if (!V) return false;
-		if (V->Type == EJson::String) return V->TryGetString(Text) && Text.Equals(Runner,ESearchCase::CaseSensitive);
+		if (V->Type == EJson::String) return V->TryGetString(Text) && (Text.Equals(Runner,ESearchCase::CaseSensitive) || Text.Equals(Fresh,ESearchCase::CaseSensitive));
 		if (V->Type == EJson::Array) return V->AsArray().ContainsByPredicate([&](const FValue& Item) { return MentionsIssuer(Item,bInWork,Text); });
 		if (V->Type != EJson::Object || (!bInWork && IsWork(*V->AsObject()))) return false;
 		for (const auto& Pair : V->AsObject()->Values) if (MentionsIssuer(Pair.Value,bInWork,Text)) return true;
 		return false;
 	}
-	static void SetIssuer(FValue& V, bool bInWork, const FString& Issuer)
+	static void SetIssuer(FValue& V, bool bInWork, const FString& Issuer, FESGContext* C = nullptr)
 	{
 		if (!V) return;
 		if (V->Type == EJson::String)
 		{
 			if (V->AsString().Equals(Runner,ESearchCase::CaseSensitive)) V = MakeShared<FJsonValueString>(Issuer);
+			else if (C && V->AsString().Equals(Fresh,ESearchCase::CaseSensitive))
+			{
+				auto& Rules = C->State(TEXT("rules"));
+				const int64 Named = Int(Rules,TEXT("named")) + 1;
+				Rules.SetNumberField(TEXT("named"),Named);
+				V = MakeShared<FJsonValueString>(TEXT("new_") + LexToString(Named));
+			}
 		}
 		else if (V->Type == EJson::Array)
 		{
 			auto Items = V->AsArray();
-			for (auto& Item : Items) SetIssuer(Item,bInWork,Issuer);
+			for (auto& Item : Items) SetIssuer(Item,bInWork,Issuer,C);
 			V = MakeShared<FJsonValueArray>(MoveTemp(Items));
 		}
 		else if (V->Type == EJson::Object && (bInWork || !IsWork(*V->AsObject())))
 		{
 			auto Row = MakeShared<FJsonObject>(*V->AsObject());
-			for (auto& Pair : Row->Values) SetIssuer(Pair.Value,bInWork,Issuer);
+			for (auto& Pair : Row->Values) SetIssuer(Pair.Value,bInWork,Issuer,C);
 			V = MakeShared<FJsonValueObject>(Row);
 		}
 	}
-	TSharedPtr<FJsonObject> NameIssuer(const FJsonObject& Args, const FString& Issuer)
+	TSharedPtr<FJsonObject> NameIssuer(FESGContext& C, const FJsonObject& Args, const FString& Issuer)
 	{
 		FString Text;
 		bool bFound = false;
 		for (const auto& Pair : Args.Values) if (MentionsIssuer(Pair.Value,false,Text)) { bFound = true; break; }
 		if (!bFound) return nullptr;
 		auto Named = MakeShared<FJsonObject>(Args);
-		for (auto& Pair : Named->Values) SetIssuer(Pair.Value,false,Issuer);
+		for (auto& Pair : Named->Values) SetIssuer(Pair.Value,false,Issuer,&C);
 		return Named;
 	}
 	void NameIssuerIn(FValue& Condition, const FString& Issuer)
@@ -501,7 +542,7 @@ namespace ESG
 		if (V->Type == EJson::String)
 		{
 			const FString Text = V->AsString();
-			if (Text.Len() < 2 || Text[0] != TEXT('@') || Text.Equals(Runner,ESearchCase::CaseSensitive) ||
+			if (Text.Len() < 2 || Text[0] != TEXT('@') || Text.Equals(Runner,ESearchCase::CaseSensitive) || Text.Equals(Fresh,ESearchCase::CaseSensitive) ||
 				(Place.bLoop && Text.Equals(TEXT("@member"),ESearchCase::CaseSensitive)) ||
 				(Place.bTrigger && Text.StartsWith(TEXT("@event."),ESearchCase::CaseSensitive)) || Find(Text.Mid(1),V)) return true;
 			if (!Place.bForeign) return false;
@@ -1027,8 +1068,19 @@ namespace ESG
 		C.EmitOwned(Str(A,TEXT("event")),Payload);
 		return C.Error.IsEmpty();
 	}
+	static bool Times(FESGContext& C, const FJsonObject& A)
+	{
+		const FString Event = Str(A,TEXT("event"));
+		if (Restricted(C)) return C.Fail(TEXT("private"));
+		if (!Held(C,TEXT("event_types"),Event)) return C.Fail(TEXT("unknown_event"));
+		const auto* Total = Held(C,TEXT("totals"),Event + TEXT("/~/all"));
+		C.Output->SetNumberField(TEXT("value"),Total ? Int(*Total,TEXT("quantity")) : 0);
+		C.Output->SetNumberField(TEXT("times"),Total ? Int(*Total,TEXT("events")) : 0);
+		return true;
+	}
 }
 
+void RegisterESGDay();
 void RegisterESGEvidence();
 void RegisterESGScheduler();
 void RegisterESGWorldFacts();
@@ -1036,12 +1088,13 @@ void RegisterESGRules()
 {
 	RegisterESGEvidence();
 	RegisterESGScheduler();
+	RegisterESGDay();
 	RegisterESGWorldFacts();
-	FESGContext::Register(TEXT("rules"), TEXT("rule_fact"), &ESG::Fact, TEXT("owner:id? key:id? fact:id? value:int? add:int? clear:bool? min:int? max:int? at_least:int? at_most:int? version:int? > value:int version:int? owner:id? key:id? before:int?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_fact"), &ESG::Fact, TEXT("owner:id? key:id? fact:id? value:int? add:int? clear:bool? clamp:bool? min:int? max:int? at_least:int? at_most:int? version:int? > value:int version:int? owner:id? key:id? before:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_read"), &ESG::Fact, TEXT("ask owner:id? key:id? fact:id? > value:int version:int? owner:id? key:id? before:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_change"), &ESG::Fact, TEXT("amount:int owner:id? key:id? fact:id? min:int? max:int? at_least:int? at_most:int? version:int? > value:int version:int? owner:id? key:id? before:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_check"), &ESG::Fact, TEXT("owner:id? key:id? fact:id? min:int? max:int? at_least:int? at_most:int? > value:int version:int? owner:id? key:id? before:int?"));
-	FESGContext::Register(TEXT("rules"), TEXT("rule_fact_define"), &ESG::DefineFact, TEXT("host key:id revision:int type:int|text? default:any? min:int? max:int? writer:id? visible:host|holder|all? versioned:bool? travels:replace|max|min? > revision:int"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_fact_define"), &ESG::DefineFact, TEXT("host key:id revision:int? remove:bool? type:int|text? default:any? min:int? max:int? writer:id? visible:host|holder|all? versioned:bool? travels:replace|max|min? holder:player|group|world? > revision:int"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_carry_facts"), &ESG::CarryFacts, TEXT("host owner:id facts:object? words:object? clear:ids? > count:int cut:object?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_word"), &ESG::Word, TEXT("ask owner:id? key:id? fact:id? value:text? clear:bool? version:int? > value:text version:int? owner:id? key:id?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_group"), &ESG::Group, TEXT("ask group:id member:id? joined:bool? role:id? roster:int? > value:bool count:int? roster:int? role:id?"));
@@ -1064,4 +1117,5 @@ void RegisterESGRules()
 	FESGContext::Register(TEXT("rules"), TEXT("rule_delivery"), &ESG::Delivery, TEXT("delivery:id > delivery:id status:id attempt:int payload:object idempotent:bool? provider:id? version:int? evidence:id? closed_at:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_refuse"), &ESG::Refuse, TEXT("reason:id"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_emit"), &ESG::Emit, TEXT("event:id ..."));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_times"), &ESG::Times, TEXT("ask event:id > value:int times:int"));
 }

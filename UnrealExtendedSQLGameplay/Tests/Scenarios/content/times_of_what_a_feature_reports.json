@@ -1,0 +1,9 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"content": ["INSERT INTO rule_event_def(type,title,source,subject) VALUES('item_gained','Item gained','items','item')"], "out": {"content": {"installed": 1}}},
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}]},
+ {"as": "host", "plan": {"do": "rule_times", "event": "item_gained"}, "out": {"value": 0}},
+ {"as": "ada", "do": [{"do": "item_give", "item": "coin", "count": 5, "to": "ada_bag"}]},
+ {"as": "ada", "do": [{"do": "item_give", "item": "rope", "count": 1, "to": "ada_bag"}]},
+ {"as": "ada", "do": [{"do": "item_give", "item": "rope", "count": 2, "to": "bo_bag"}]},
+ {"as": "host", "plan": {"do": "rule_times", "event": "item_gained"}, "out": {"value": 8}}
+]}

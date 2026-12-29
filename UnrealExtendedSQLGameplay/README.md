@@ -25,6 +25,8 @@ On the host, use **Open Gameplay Sandbox** with profile `trial` for a disposable
 ]}
 ```
 
+To begin with a whole town instead, give **Open Gameplay Sandbox** the path of [Saltmere.db](Samples/Saltmere/README.md) in `Content` and watch the scope: its items, quests, dialogues and all other definitions are there. Such a database is made in the [Gameplay editor](Docs/Editor.md), and no plan has to install it ([guide](Docs/Content.md)).
+
 The count is 5. The same plan can be built from [typed nodes](Docs/TypedSteps.md) in Blueprint or C++ instead of text. Submit the same intent and key to recover its original answer. Use a fresh key for a different action. Set **Preview** on a fresh request to execute validation and write checks without keeping the result. **Ask Gameplay Rule** and **Watch Gameplay Rule** accept a condition such as `{"ask":"item_count","from":"bag","at_least":5}`. They report unknown separately and consume no receipt. For one viewer, [Watch Gameplay Rule For Viewer](Docs/Extensions.md#show-a-decision-to-one-viewer) limits observation to approved comparisons.
 
 ## Persist a world
@@ -51,6 +53,8 @@ Publish the selected providers from the installed plugin. Use the same profile I
 python -B Tools/gameplay.py stage C:/MyProject/Content items effects loot --id trial
 ```
 
+With `--content C:/MyGame/Content.db` the definitions of the Gameplay editor go into the same catalog.
+
 1. Enable the generated INI selection in the host. Package the `Content/ExtendedSQLGenerated/trial` directory as UFS. Avoid an older `Content/SQL/trial/world.sql`, which takes precedence. See [bundle installation](../UnrealExtendedSQL/Bundles.md).
 2. Call **Open Gameplay World** on the host with profile `trial`, slot `campaign_a` and **Create If Missing**. For an existing world, disable creation to catch a mistyped slot. On failure, handle **Error** before sending gameplay plans.
 3. The opener compares the resident feature versions and operation names with the loaded native modules and enables a 128-statement cache before publishing the session. A failed check closes the candidate. A newly initialized slot may remain on disk. Fix the feature selection and stage the matching build before retrying.
@@ -76,7 +80,7 @@ For a custom native host use `ESG::Schema()` for the initial world, track `rule_
 | [Scenarios](Docs/Scenarios.md) | Admit participants, checkpoint, extract and settle |
 | [Simulation](Docs/Simulation.md) | Allocate resources, advance scenes and settle buffered work |
 
-Three guides belong to every project: [host work](Docs/HostWork.md) opens a world, settles what becomes due and cleans up, [guest views](Docs/GuestViews.md) show each player what they may see and carry decisions back, and [scenario files](Docs/Testing.md) test rules and content without C++.
+Four guides belong to every project: [content](Docs/Content.md) brings what you make in the [Gameplay editor](Docs/Editor.md) into a world and into every save, [host work](Docs/HostWork.md) opens a world, settles what becomes due and cleans up, [guest views](Docs/GuestViews.md) show each player what they may see and carry decisions back, and [scenario files](Docs/Testing.md) test rules and content without C++.
 
 Additional guides cover [event triggers](Docs/Triggers.md), [typed traits](Docs/Traits.md), [project extensions](Docs/Extensions.md), [scheduling](Docs/Scheduling.md), [live state](Docs/Live.md), [character transfers](Docs/Transfer.md) and the [Expedition integration test](Docs/Expedition.md).
 
@@ -92,7 +96,7 @@ Add `--frame-report` to print all nine 100-hit samples with the read, preparatio
 
 The probe enables all runtime features by default. Pass `-Features rules`, `-Features items,loot` or `-Features effects` to the preparation script and rebuild the editor target for smaller selections. Use a fresh user directory per run. For authored rules, [check plan rows and guest approvals](Docs/Extensions.md#check-viewer-coverage-before-publication) before staging. The [controller test](Tests/Network.md) uses two editor processes and checks the live replication driver on both.
 
-For the transaction smoke test use the host guide's variables and build steps. Launch with `-ESGCheck` in editor game mode or after packaging. It verifies the selected providers, a failed second debit, a successful purchase, reopening the database and returning the receipt on a retry. With Items disabled, the compass is a Rules counter.
+For the transaction smoke test use the host guide's variables and build steps. Launch with `-ESGCheck` in editor game mode or after packaging. It verifies the selected providers, a failed second debit, a successful purchase, reopening the database and returning the receipt on a retry. With Items disabled, the compass is a Rules counter. With all features it also opens a world on the staged [example of the editor](Samples/Saltmere/README.md), gives a player an item of it, and opens the save again.
 
 ```powershell
 & $Editor $Project -game -ESGCheck -unattended -nop4 -nosound -nullrhi "-UserDir=$Work/GameplayRun"
@@ -112,11 +116,11 @@ Use the [network cases](Tests/Network.md) for a live guest, including the [two-s
 
 Pass the full automation index and each packaged report to the same verifier. For example, run `python -B Tools/verify_automation.py index.json --require-fixtures --require-quest-sweep --shipping run1/Saved/ESGCheck.json --shipping run2/Saved/ESGCheck.json --require-shipping-budget`. Omit the final flag to inspect timing misses while still checking completeness, correctness, expiry counts and the reported totals.
 
-The [recorded local results](Tests/Results.json) list the latest runs with their coverage and limits. Those of the release before are [kept beside them](Tests/Results-0.5.0.json). The [five paired journeys](Docs/Journeys.md) cover ten public and private variants. Use `-ESGJourneyTrace=<absolute prefix>` for a fresh run, then compare the control and interrupted records with [JourneyEvidence.json](Tests/JourneyEvidence.json).
+The [recorded local results](Tests/Results.json) list the latest runs with their coverage and limits. Those of the release before are [kept beside them](Tests/Results-0.6.0.json), with the comparisons against private project inputs, the older worlds and the module selections. The [five paired journeys](Docs/Journeys.md) cover ten public and private variants. Use `-ESGJourneyTrace=<absolute prefix>` for a fresh run, then compare the control and interrupted records with [JourneyEvidence.json](Tests/JourneyEvidence.json).
 
 ## Boundaries
 
-The normal evaluator runs on the game thread over the rows of a scope, which stay in memory after the first plan. A plan copies only the rows that it changes. Checking and attaching a scope that is read from the file happens on the SQL worker. Eligible batches of independent whole-pool hits and selected effect advances can run on the SQL worker with detached data. Host lookups, project providers and Blueprint calls stay on the game thread. See the [attribute frame limits](Docs/Attributes.md#verification-and-limits) and [effect checks](Docs/Effects.md). A checked SQL transaction compares its revision and atomically stores changed facts, events, entity records, module headers, clock and receipt. Every writer for those records must use this API. Scopes are transaction boundaries. Avoid putting an unbounded world in one scope. Raw records, plans, events, rejection details and provider metadata are private. Only expose project-approved projections. The plugin has no dependency on Tales of Trade. The runtime does not read the tables that the [editor window](Docs/Editor.md) edits. It takes definitions through plans.
+The normal evaluator runs on the game thread over the rows of a scope, which stay in memory after the first plan. A plan copies only the rows that it changes. Checking and attaching a scope that is read from the file happens on the SQL worker. Eligible batches of independent whole-pool hits and selected effect advances can run on the SQL worker with detached data. Host lookups, project providers and Blueprint calls stay on the game thread. See the [attribute frame limits](Docs/Attributes.md#verification-and-limits) and [effect checks](Docs/Effects.md). A checked SQL transaction compares its revision and atomically stores changed facts, events, entity records, module headers, clock and receipt. Every writer for those records must use this API. Scopes are transaction boundaries. Avoid putting an unbounded world in one scope. Raw records, plans, events, rejection details and provider metadata are private. Only expose project-approved projections. The plugin has no dependency on Tales of Trade. Definitions come from the tables that the [editor window](Docs/Editor.md) edits, from plans of the game, or from both ([guide](Docs/Content.md)). The world tables of the same file belong to the test world of the editor, and the runtime does not read them.
 
 The production plan's normalized table layouts, independent machine and network qualification, catalog-specific migrations, scale and performance targets, and editor workflows require additional work. Do not treat the native tests as a release qualification.
 

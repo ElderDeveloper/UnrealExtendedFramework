@@ -153,13 +153,18 @@ namespace ESG::Dialogue
 		return true;
 	}
 
-	static bool ShowLine(FTalk& T, const FString& Key, const FJsonObject& N)
+	/** A line that has nothing to say now is passed over, if the author allows it. A menu opens without a text. */
+	static bool IsPassedOver(FTalk& T, const FJsonObject& N)
+	{
+		return Bool(N, TEXT("optional")) && N.HasField(TEXT("next")) && Str(T.Row(), TEXT("text")).IsEmpty();
+	}
+	static bool ShowLine(FTalk& T, const FJsonObject& N)
 	{
 		auto& S = T.Row();
 		S.SetStringField(TEXT("phase"), TEXT("waiting"));
 		const int64 Timeout = Int(N, TEXT("timeout"));
 		S.SetNumberField(TEXT("ends_at"), Timeout > 0 ? T.C.Now + Timeout : 0);
-		return ChooseText(T, Key, N) && Publish(T, true) && MindSpeakers(T);
+		return Publish(T, true) && MindSpeakers(T);
 	}
 
 	void RefreshText(FTalk& T)
@@ -285,6 +290,17 @@ namespace ESG::Dialogue
 			// A chance inside the step belongs to this place of the talk. Another request cannot draw it again.
 			TGuardValue<FString> Occurrence(C.Request, PlaceOf(S));
 			TGuardValue<uint32> Draws(C.Slot, 2166136261u);
+			if (Bool(N, TEXT("try")))
+			{
+				// The talk goes another way when a step is refused, and nothing of the steps was done. A mistake of the author
+				// or a plan without room is no answer.
+				FString Refusal;
+				if (C.Attempt([&] { return Actions(C, Work->AsArray()); }, Refusal)) return ProviderAvailable(T.Row()) || C.Fail(TEXT("dialogue_suspended"));
+				T.bBroken |= IsMistake(Refusal);
+				if (T.bBroken || IsNotNow(Refusal, false)) return C.Fail(Refusal);
+				To = Str(N, TEXT("refused"));
+				return true;
+			}
 			if (!Actions(C, Work->AsArray()))
 			{
 				T.bBroken |= IsMistake(C.Error);
@@ -293,6 +309,8 @@ namespace ESG::Dialogue
 		}
 		return ProviderAvailable(T.Row()) || C.Fail(TEXT("dialogue_suspended"));
 	}
+
+	static void Complete(FTalk& T, const FString& Outcome, const FJsonObject& End, const FString& Node);
 
 	static bool Walk(FTalk& T, FString Key)
 	{
@@ -337,7 +355,10 @@ namespace ESG::Dialogue
 					Key = Str(N, TEXT("empty"));
 					continue;
 				}
-				return ShowLine(T, Key, N);
+				if (!ChooseText(T, Key, N)) return false;
+				if (!IsPassedOver(T, N)) return ShowLine(T, N);
+				Key = Str(N, TEXT("next"));
+				continue;
 			}
 			if (Type == TEXT("end"))
 			{
@@ -345,8 +366,14 @@ namespace ESG::Dialogue
 				{
 					if (!TurnPage(T, N, Key)) return false;
 				}
-				else if (Arr(S, TEXT("frames")).IsEmpty()) return Close(T, Str(N, TEXT("outcome"), Key), &N, Key);
-				else if (!Return(T, N, Key)) return false;
+				else if (Arr(S, TEXT("frames")).IsEmpty() || Bool(N, TEXT("leaves"))) return Close(T, Str(N, TEXT("outcome"), Key), &N, Key);
+				else
+				{
+					// Another dialogue that was called has come to its end, although the talk goes on.
+					const auto* Caller = World::AsRow(Arr(S, TEXT("frames")).Last());
+					if (Bool(N, TEXT("complete")) && Caller && Str(*Caller, TEXT("dialogue")) != Str(S, TEXT("dialogue"))) Complete(T, Str(N, TEXT("outcome"), Key), N, Key);
+					if (!Return(T, N, Key)) return false;
+				}
 				continue;
 			}
 			if (Type == TEXT("option") && N.HasField(TEXT("says")))
@@ -429,13 +456,20 @@ namespace ESG::Dialogue
 		S.SetStringField(TEXT("phase"), TEXT("closed"));
 		S.SetStringField(TEXT("outcome"), Outcome);
 		S.SetNumberField(TEXT("closed_at"), T.C.Now);
-		const auto Members = Roster(S);
-		for (const FString& Player : Members)
+		for (const FString& Player : Roster(S))
 			Announce(T, TEXT("dialogue_ended"), Player, IsRevoked(S, Player) ? FString(TEXT("revoked")) : Outcome, {TEXT("membership"), Str(*Obj(*Obj(S, TEXT("members")), Player), TEXT("membership"))});
-		if (!End || !Bool(*End, TEXT("complete"))) return true;
+		if (End && Bool(*End, TEXT("complete"))) Complete(T, Outcome, *End, Node);
+		return true;
+	}
+
+	/** Somebody has finished the dialogue that ends here. */
+	static void Complete(FTalk& T, const FString& Outcome, const FJsonObject& End, const FString& Node)
+	{
+		const auto& S = T.Row();
+		const auto Members = Roster(S);
 		// The credit belongs to whoever brought the talk to this end, unless the author shares it.
 		TArray<FString> Earners;
-		const FString Credit = Str(*End, TEXT("credit"), TEXT("@chooser"));
+		const FString Credit = Str(End, TEXT("credit"), TEXT("@chooser"));
 		if (Credit == TEXT("everyone"))
 		{
 			for (const FString& Player : Members)
@@ -443,17 +477,16 @@ namespace ESG::Dialogue
 		}
 		else if (const FString Player = Resolve(S, Credit); !Player.IsEmpty()) Earners.Add(Player);
 		// Without a key of its own an outcome is remembered by its name.
-		const auto Named = Clone(*End);
-		if (MemoryOf(S, *End, Node).IsEmpty()) Named->SetStringField(TEXT("memory"), Outcome);
-		const FString Per = Str(*End, TEXT("per"), TEXT("listener")), Speaker = PartnerOf(S, *End);
+		const auto Named = Clone(End);
+		if (MemoryOf(S, End, Node).IsEmpty()) Named->SetStringField(TEXT("memory"), Outcome);
+		const FString Per = Str(End, TEXT("per"), TEXT("listener")), Speaker = PartnerOf(S, End);
 		for (const FString& Player : Earners)
 		{
 			// A limit that cannot be counted gives no credit, rather than a credit in every talk.
-			if (End->HasField(TEXT("cap")) && (!KnowsHolder(S, Per, Speaker) || Counted(T.C, S, *Named, Node, Per, Player, Speaker, TEXT("completed")) >= Int(*End, TEXT("cap")))) continue;
+			if (End.HasField(TEXT("cap")) && (!KnowsHolder(S, Per, Speaker) || Counted(T.C, S, *Named, Node, Per, Player, Speaker, TEXT("completed")) >= Int(End, TEXT("cap")))) continue;
 			CountUp(T, *Named, Node, Per, Player, Speaker, TEXT("completed"));
 			Announce(T, TEXT("dialogue_completed"), Player, Outcome);
 		}
-		return true;
 	}
 
 	void SetLeader(FTalk& T, const FString& Player)
@@ -521,6 +554,13 @@ namespace ESG::Dialogue
 		}
 		const auto* Members = Obj(T.Row(), TEXT("members"));
 		return Turn(T, Edge, Members->HasField(Player) ? Player : FString());
+	}
+
+	/** Time or a change in the world chooses a way. An answer among them is taken for the leader, like one that was pressed. */
+	static bool Go(FTalk& T, const FString& To)
+	{
+		const auto* N = Obj(T.Nodes(), To);
+		return N && Str(*N, TEXT("type")) == TEXT("option") ? Take(T, To, FString()) : Turn(T, To, FString());
 	}
 
 	/** Ask the payer. The menu is withdrawn meanwhile. Its deadline holds for the consent too, unless the price brings a
@@ -591,7 +631,7 @@ namespace ESG::Dialogue
 			auto& Mark = Ensure(T.Row(), TEXT("rush"));
 			Mark.SetNumberField(TEXT("at"), C.Now);
 			Mark.SetNumberField(TEXT("count"), Rush);
-			return Turn(T, To, FString());
+			return Go(T, To);
 		}, Refusal))
 		{
 			bTaken = true;
@@ -649,7 +689,7 @@ namespace ESG::Dialogue
 		FString Reason;
 		if (!Late.IsEmpty() && Passes(C, S, Test, Str(S, TEXT("leader")), Reason) == EAnswer::Yes)
 		{
-			if (C.Attempt([&] { return Turn(T, Late, FString()); }, Refusal)) return true;
+			if (C.Attempt([&] { return Go(T, Late); }, Refusal)) return true;
 			if (T.bBroken || IsNotNow(Refusal, T.bAlone)) return C.Fail(Refusal);
 		}
 		return Close(T, TEXT("timeout"));

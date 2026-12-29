@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"at": 1000, "as": "host", "plan": {"do": "interaction_register", "object": "gate", "state": "shut", "states": ["shut", "open"], "verbs": {
+      "unlock": {"state": "shut", "next": "open", "order": 1, "slot": "use", "block": true, "fallback": true, "reason": "no_key", "ready_when": {"ask": "rule_read", "key": "keys", "at_least": 1}},
+      "bribe": {"state": "shut", "next": "open", "order": 2, "slot": "use", "block": true, "fallback": true, "reason": "no_gold", "ready_when": {"ask": "rule_read", "key": "gold", "at_least": 5}},
+      "ram": {"state": "shut", "next": "open", "order": 1, "slot": "heavy", "block": true, "reason": "too_weak", "ready_when": {"ask": "rule_read", "key": "strength", "at_least": 9}},
+      "climb": {"state": "shut", "order": 2, "slot": "heavy"}}}},
+    {"as": "ada", "plan": {"do": "interaction_offers", "object": "gate", "slot": "use", "verified": true}, "out": {"tap": {"verb": "unlock", "disabled": true, "reason": "no_key"}}},
+    {"as": "ada", "plan": {"do": "rule_change", "key": "gold", "amount": 5}},
+    {"as": "ada", "plan": {"do": "interaction_offers", "object": "gate", "slot": "use", "verified": true}, "out": {"tap": {"verb": "bribe", "disabled": false}}},
+    {"as": "ada", "plan": {"do": "rule_change", "key": "keys", "amount": 1}},
+    {"as": "ada", "plan": {"do": "interaction_offers", "object": "gate", "slot": "use", "verified": true}, "out": {"tap": {"verb": "unlock", "disabled": false}}},
+    {"as": "ada", "plan": {"do": "interaction_offers", "object": "gate", "slot": "heavy", "verified": true}, "out": {"tap": {"verb": "ram", "disabled": true, "reason": "too_weak"}}, "note": "Without fallback it keeps its place"}
+  ]
+}

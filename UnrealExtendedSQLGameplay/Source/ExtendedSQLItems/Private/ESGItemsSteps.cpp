@@ -392,7 +392,9 @@ FESGStep FESGItemContainerDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("item_container_define"));
 	ESG::Typed::Set(*O, TEXT("kind"), Kind);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (!Was.IsEmpty()) ESG::Typed::Set(*O, TEXT("was"), Was);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetTitle) ESG::Typed::Set(*O, TEXT("title"), Title);
 	if (SetSlots) ESG::Typed::Set(*O, TEXT("slots"), Slots);
 	if (SetColumns) ESG::Typed::Set(*O, TEXT("columns"), Columns);
@@ -588,6 +590,7 @@ FESGStep FESGItemDefineArgs::Step() const
 	if (!Clock.IsEmpty()) ESG::Typed::Set(*O, TEXT("clock"), Clock);
 	if (SetFreshness) ESG::Typed::Set(*O, TEXT("freshness"), EESGItemDefineFreshnessNames[uint8(Freshness)]);
 	if (!TurnsInto.IsEmpty()) ESG::Typed::Set(*O, TEXT("turns_into"), TurnsInto);
+	if (!Inner.IsEmpty()) ESG::Typed::Set(*O, TEXT("inner"), Inner);
 	if (Fields.IsValid()) ESG::Typed::Set(*O, TEXT("fields"), Fields);
 	if (Traits.IsValid()) ESG::Typed::Set(*O, TEXT("traits"), Traits);
 	if (Identity.IsValid()) ESG::Typed::Set(*O, TEXT("identity"), Identity);
@@ -680,8 +683,10 @@ FESGStep FESGItemGiveArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("item_give"));
 	ESG::Typed::Set(*O, TEXT("item"), Item);
-	ESG::Typed::Set(*O, TEXT("to"), To);
+	if (!To.IsEmpty()) ESG::Typed::Set(*O, TEXT("to"), To);
 	if (OrTo.Num()) ESG::Typed::Set(*O, TEXT("or_to"), OrTo);
+	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);
+	if (Roles.Num()) ESG::Typed::Set(*O, TEXT("roles"), Roles);
 	if (SetCount) ESG::Typed::Set(*O, TEXT("count"), Count);
 	if (!Stack.IsEmpty()) ESG::Typed::Set(*O, TEXT("stack"), Stack);
 	if (SetSlot) ESG::Typed::Set(*O, TEXT("slot"), Slot);
@@ -1355,6 +1360,7 @@ FESGStep FESGItemRecipeArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("item_recipe"));
 	ESG::Typed::Set(*O, TEXT("recipe"), Recipe);
 	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (!Was.IsEmpty()) ESG::Typed::Set(*O, TEXT("was"), Was);
 	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetTitle) ESG::Typed::Set(*O, TEXT("title"), Title);
 	if (!Route.IsEmpty()) ESG::Typed::Set(*O, TEXT("route"), Route);
@@ -1372,6 +1378,7 @@ FESGStep FESGItemRecipeArgs::Step() const
 	if (!LearnedFact.IsEmpty()) ESG::Typed::Set(*O, TEXT("learned_fact"), LearnedFact);
 	if (!LevelFact.IsEmpty()) ESG::Typed::Set(*O, TEXT("level_fact"), LevelFact);
 	if (SetMinLevel) ESG::Typed::Set(*O, TEXT("min_level"), MinLevel);
+	if (OnlyWhen.IsSet()) ESG::Typed::Set(*O, TEXT("only_when"), OnlyWhen);
 	if (Quality.IsValid()) ESG::Typed::Set(*O, TEXT("quality"), Quality);
 	if (SetCosts) ESG::Typed::Set(*O, TEXT("costs"), EESGItemRecipeCostsNames[uint8(Costs)]);
 	if (Failure.IsValid()) ESG::Typed::Set(*O, TEXT("failure"), Failure);
@@ -1438,8 +1445,10 @@ FESGStep FESGItemRevokeArgs::Step() const
 FESGStep FESGItemRoomArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("item_room"));
-	ESG::Typed::Set(*O, TEXT("to"), To);
+	if (!To.IsEmpty()) ESG::Typed::Set(*O, TEXT("to"), To);
 	if (OrTo.Num()) ESG::Typed::Set(*O, TEXT("or_to"), OrTo);
+	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);
+	if (Roles.Num()) ESG::Typed::Set(*O, TEXT("roles"), Roles);
 	ESG::Typed::Set(*O, TEXT("item"), Item);
 	if (SetQuality) ESG::Typed::Set(*O, TEXT("quality"), Quality);
 	if (State.IsValid()) ESG::Typed::Set(*O, TEXT("state"), State);
@@ -1460,7 +1469,7 @@ bool UESGItemsSteps::ReadItemRoom(const FString& Output, FESGItemRoomReply& Repl
 	if (!ESG::Decode(Output, O)) return false;
 	bool bWhole = true;
 	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
-	bWhole &= ESG::Typed::Get(*O, TEXT("container"), Reply.Container);
+	ESG::Typed::Get(*O, TEXT("container"), Reply.Container);
 	bWhole &= ESG::Typed::Get(*O, TEXT("upper_bound"), Reply.UpperBound);
 	Reply.HasUnknown = ESG::Typed::Get(*O, TEXT("unknown"), Reply.Unknown);
 	return bWhole;

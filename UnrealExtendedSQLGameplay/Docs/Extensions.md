@@ -34,7 +34,8 @@ Use the following condition with **Ask Gameplay Rule** for a single answer or **
 ## Contract
 
 - Every parameter is required. Choose `id`, `int`, `number`, `bool` or `text`. IDs use flat SQL names. Text accepts up to 1,024 characters. Use whole-value placeholders such as `"$coins"`. The type survives substitution. Start a literal dollar value with `$$`.
-- Each definition has either `condition` or `actions`. Calls must use the corresponding `ask` or `do` and exact version. Providers and custom dependencies must exist before the dependent definition. Parameter slots cannot select a provider or version.
+- Each definition has a `condition`, `actions` or both. With both the condition is asked before the actions, which are refused with `not_now` if it does not hold, and it can be asked alone. Calls use the corresponding `ask` or `do`. A plan that names no `version` gets the newest one. A definition that calls another one always names it.
+- `"replace":true` keeps the newest version alone, for a name that nobody calls by its version. `"remove":true` takes the name away. Providers and custom dependencies must exist before the dependent definition. Parameter slots cannot select a provider or version.
 - Definitions are limited to 32 parameters, 64 top-level actions and 1,024 JSON values in the body. Expanded actions and questions share the caller's recursion and action limits. A failed step rolls back the surrounding plan. Unknown versions and missing handlers fail closed.
 - Keep definitions, permissions and argument binding on the host. A client should request an authorized intent. The host chooses the action and verifies all targets and limits.
 - `"@issuer"` in a definition stands for whoever calls the action or asks the question, never for the host who installed it.
@@ -53,6 +54,16 @@ Call **Bind Gameplay Fact** with the open profile, `distance`, version 2 and the
   {"ask":"rule_world","name":"distance","version":2,"target":"forge","at_most":300}
 ]}
 ```
+
+The answer is about whoever sends the plan. The host asks for somebody else with `player`, for example in the steps that a trigger runs for a whole crew: `{"ask":"rule_world","name":"near","version":1,"target":"old_pier","player":"bo","is":1}`.
+
+`rule_found` asks who or what is there. The answer of the level holds everybody who comes into question in `Found`, each with `Id`, `Distance` and a `Generation`, which is another one for every actor that takes this ID. The question sorts them by distance and keeps to `range` and `count`:
+
+```json
+{"ask":"rule_found","name":"allies","version":1,"target":"ada","range":8,"count":3,"at_least":1}
+```
+
+`found` lists them, and `value` is how many there are. The [actions](DynamicActions.md) of the Gameplay editor find their targets with it.
 
 `rule_now` reads integer world milliseconds. A watch with a live question refreshes after each 100 ms of simulation time. Call **Refresh Gameplay Rule** on its async task for an earlier update or a change while paused. Multiple calls share one pending read. A changed answer can arrive at the same SQL revision. Unchanged answers at that revision are suppressed. The watch never authorizes a later action by itself. Recheck the condition on the host when accepting the intent.
 

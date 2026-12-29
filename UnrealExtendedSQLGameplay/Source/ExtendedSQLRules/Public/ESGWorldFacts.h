@@ -8,12 +8,27 @@
 
 class FESQLSession;
 
+/** Somebody or something that the level has found. */
+USTRUCT(BlueprintType)
+struct EXTENDEDSQLRULES_API FESGWorldFound
+{
+	GENERATED_BODY()
+	/** Its ID in the scope. */
+	UPROPERTY(BlueprintReadWrite, Category="Gameplay") FString Id;
+	/** Another one for every actor that takes this ID, so nobody is mistaken for the one before. */
+	UPROPERTY(BlueprintReadWrite, Category="Gameplay") int64 Generation = 1;
+	/** In the unit in which the authors of the game write a range. */
+	UPROPERTY(BlueprintReadWrite, Category="Gameplay") double Distance = 0;
+};
+
 USTRUCT(BlueprintType)
 struct EXTENDEDSQLRULES_API FESGWorldSample
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadWrite, Category="Gameplay") bool Known = false;
 	UPROPERTY(BlueprintReadWrite, Category="Gameplay") double Value = 0;
+	/** For rule_found: everybody who comes into question. The question sorts them and keeps to its range and count. */
+	UPROPERTY(BlueprintReadWrite, Category="Gameplay") TArray<FESGWorldFound> Found;
 };
 
 UINTERFACE(BlueprintType, Blueprintable)

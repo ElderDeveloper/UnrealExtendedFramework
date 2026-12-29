@@ -119,7 +119,9 @@ bool FESGProgressionJourneyTest::RunTest(const FString&)
 	T.Do(true, TEXT(R"({"do":"progression_advance"})"), 9000);
 	TestEqual(TEXT("At home nothing has happened"), T.Rank(true, TEXT("owned"), 9000), int64(2));
 	T.Confirmed = T.Go(TEXT("trip"), EStage::Export, 2, FESGJourneyPlay::WriterOf(Admitted), 50700);
-	T.Do(false, TEXT(R"({"do":"progression_rank","track":"talents","of":"ada","node":"power"})"), 50700, TEXT("track_unavailable"));
+	// Nobody has ranks here any more. A question about them opens no track.
+	TestEqual(TEXT("The ranks left the visited world"), T.Rank(false, TEXT("owned"), 50700), int64(0));
+	T.Do(false, TEXT(R"({"do":"progression_close","track":"talents","of":"ada"})"), 50700, TEXT("track_unavailable"));
 	TestEqual(TEXT("Its bonus left the visited world too"), T.Amount(false, TEXT("atk")), int64(10));
 	if (!T.Home.Reopen()) return false;
 	T.Go(TEXT("trip"), EStage::Return, 2, HomeWriter, 9100);

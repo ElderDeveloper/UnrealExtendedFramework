@@ -19,13 +19,46 @@ namespace ESG::Facts
 
 	static bool World(FESGContext& C, const FJsonObject& A)
 	{
-		const auto Name=Str(A,TEXT("name")), Target=Str(A,TEXT("target"));
+		const auto Name=Str(A,TEXT("name")), Target=Str(A,TEXT("target")), Player=Str(A,TEXT("player"),C.Issuer);
+		// Where somebody else stands is not for a guest to ask.
+		if (Player!=C.Issuer && (C.bResolvedIntent || C.VisibleQuestions)) return C.Fail(TEXT("access_denied"));
 		const int64 Version=Int(A,TEXT("version"));
 		auto Session=C.Authority.Pin();
 		if (!Id(Name) || !Id(Target) || Version < 1 || Version > MAX_int32) return C.Fail(TEXT("invalid_world_fact"));
 		if (!Session) return true;
-		const auto Sample=UESGWorldFacts::Read(Session.ToSharedRef(),Name,int32(Version),C.Scope,C.Issuer,Target);
+		const auto Sample=UESGWorldFacts::Read(Session.ToSharedRef(),Name,int32(Version),C.Scope,Player,Target);
 		if (Sample.Known) C.Output->SetNumberField(TEXT("value"),Sample.Value);
+		return true;
+	}
+
+	/** Those whom the level has found around the target, the closest ones first. */
+	static bool Found(FESGContext& C, const FJsonObject& A)
+	{
+		const auto Name=Str(A,TEXT("name")), Target=Str(A,TEXT("target"));
+		const int64 Version=Int(A,TEXT("version")), Count=Int(A,TEXT("count"),64);
+		const double Range=Num(A,TEXT("range"),MAX_dbl);
+		auto Session=C.Authority.Pin();
+		if (!Id(Name) || !Id(Target) || Version<1 || Version>MAX_int32 || Count<0 || Range<0) return C.Fail(TEXT("invalid_world_fact"));
+		if (!Session) return true;
+		auto Sample=UESGWorldFacts::Read(Session.ToSharedRef(),Name,int32(Version),C.Scope,C.Issuer,Target);
+		if (!Sample.Known) return true;
+		Sample.Found.RemoveAll([&](const FESGWorldFound& One) { return !Id(One.Id) || One.Generation<0 || !FMath::IsFinite(One.Distance) || One.Distance>Range; });
+		Sample.Found.Sort([](const FESGWorldFound& L, const FESGWorldFound& R) { return L.Distance==R.Distance ? L.Id.Compare(R.Id,ESearchCase::CaseSensitive)<0 : L.Distance<R.Distance; });
+		TArray<TSharedPtr<FJsonValue>> List;
+		TSet<FString> Seen;
+		for (const auto& One : Sample.Found)
+		{
+			bool bKnown=false;
+			if (List.Num()>=FMath::Min<int64>(Count,64)) break;
+			Seen.Add(One.Id,&bKnown);
+			if (bKnown) continue;
+			auto Row=MakeShared<FJsonObject>();
+			Row->SetStringField(TEXT("target"),One.Id);
+			Row->SetNumberField(TEXT("generation"),One.Generation);
+			List.Add(MakeShared<FJsonValueObject>(Row));
+		}
+		C.Output->SetNumberField(TEXT("value"),List.Num());
+		C.Output->SetArrayField(TEXT("found"),List);
 		return true;
 	}
 
@@ -122,6 +155,7 @@ bool UESGWorldFacts::UnbindGameplayFact(UObject* WorldContextObject, const FStri
 
 void RegisterESGWorldFacts()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_world"), &ESG::Facts::World, TEXT("live name:id version:count target:id > value:number?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_world"), &ESG::Facts::World, TEXT("live name:id version:count target:id player:id? > value:number?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_found"), &ESG::Facts::Found, TEXT("live name:id version:count target:id range:number? count:int? > value:int? found:array?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_now"), &ESG::Facts::Now, TEXT("live > value:int"));
 }

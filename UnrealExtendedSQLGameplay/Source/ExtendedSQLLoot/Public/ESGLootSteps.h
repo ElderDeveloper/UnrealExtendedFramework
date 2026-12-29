@@ -179,6 +179,10 @@ struct EXTENDEDSQLLOOT_API FESGLootDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetExactTier")) bool ExactTier = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTitle = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTitle")) FString Title;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetChoose = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetChoose")) int64 Choose = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString FortuneBy;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString PartyBy;
 	FESGStep Step() const;
 };
 
@@ -286,6 +290,8 @@ struct EXTENDEDSQLLOOT_API FESGLootForecastArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferSize")) int64 OfferSize = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAllowFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAllowFewer")) bool AllowFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTakesFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTakesFewer")) bool TakesFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
@@ -479,6 +485,8 @@ struct EXTENDEDSQLLOOT_API FESGLootOpenArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferSize")) int64 OfferSize = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAllowFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAllowFewer")) bool AllowFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTakesFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTakesFewer")) bool TakesFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
@@ -597,6 +605,24 @@ struct EXTENDEDSQLLOOT_API FESGLootOpenReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 PolicyVersion = 0;
 	/** The answer held policy_version. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasPolicyVersion = false;
+};
+
+/** Inputs of loot_openings. */
+USTRUCT(BlueprintType, meta=(DisplayName="Loot Openings Inputs"))
+struct EXTENDEDSQLLOOT_API FESGLootOpeningsArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Table;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
+	FESGStep Step() const;
+};
+
+/** Answer of loot_openings. */
+USTRUCT(BlueprintType, meta=(DisplayName="Loot Openings Answer"))
+struct EXTENDEDSQLLOOT_API FESGLootOpeningsReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
 };
 
 /** Inputs of loot_outbox. */
@@ -897,6 +923,8 @@ struct EXTENDEDSQLLOOT_API FESGLootRollArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferSize")) int64 OfferSize = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAllowFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAllowFewer")) bool AllowFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTakesFewer = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTakesFewer")) bool TakesFewer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPreflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPreflight")) bool Preflight = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeOn;
@@ -1279,6 +1307,12 @@ public:
 	/** Read the output of loot_open. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Loot", meta=(DisplayName="Read Loot Open"))
 	static bool ReadLootOpen(const FString& Output, FESGLootOpenReply& Reply);
+	/** loot_openings can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Loot", meta=(DisplayName="Loot Openings"))
+	static FESGStep LootOpenings(const FESGLootOpeningsArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of loot_openings. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Loot", meta=(DisplayName="Read Loot Openings"))
+	static bool ReadLootOpenings(const FString& Output, FESGLootOpeningsReply& Reply);
 	/** loot_outbox */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Loot", meta=(DisplayName="Loot Outbox"))
 	static FESGStep LootOutbox(const FESGLootOutboxArgs& Inputs) { return Inputs.Step(); }

@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAttributeWatch.h"
+#include "ESGPlan.h"
 #include "ESGContext.h"
 
 // No game objects or per-connection policy on the worker. Generation zero
@@ -138,7 +139,7 @@ struct FESGAttributeReads : TSharedFromThis<FESGAttributeReads>
 
 	static FString Select(FESQLStatement& Q, const TArray<FString>& Names)
 	{
-		FString Sql = TEXT("SELECT o.owner,CASE WHEN s.version BETWEEN 2 AND 3 AND json_type(o.body,'$.attributes')='object' THEN o.generation END,")
+		FString Sql = TEXT("SELECT o.owner,CASE WHEN ") + ESG::ReadsLayout(TEXT("s.version")) + TEXT(" AND json_type(o.body,'$.attributes')='object' THEN o.generation END,")
 			TEXT("json_type(o.body,'$.quarantine') IS NOT NULL");
 		// Wide watches and single-row profiles still need exactly one result per
 		// owner. Return only amounts, with enough digits to match the REAL path.

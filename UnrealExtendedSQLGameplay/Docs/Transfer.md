@@ -74,6 +74,15 @@ Fill Player, Character, Origin, Destination, TransferId, Catalog, ProfileRevisio
 
 The same step again returns the same answer, also under a new request ID. **Inspect** reads the state of a visit at the destination, or at home with `AtOrigin`. If the records at home have changed after the departure, for example because an item got a new name, an old answer no longer matches the state and **Admit** is refused as `unconfirmed_source`. Run **Depart** again under a new request then. It returns the records as they are now.
 
+## New names during a journey
+
+An update can give items, effects, facts and other content [new IDs](HostWork.md#rename-content-that-people-have-saved) while somebody is away: at home, in the visited world or in both. The luggage speaks of everything as home has called it at the departure. The visited world takes its own new names back before it lets the character go, and home adds its new ones on the return. So everybody has what is theirs, also when two things have exchanged their names, or when something new has got an old one. Nobody has to do anything for it.
+
+* It covers what the features pack, and in the records of a project the fields that `rule_rename` knows.
+* When home answers a departure once more after it has given new names, the records have them already. The payload says so in `@names`, which belongs to the framework, like the story in `from`.
+* A journey that is called off gives the records back as they are called today.
+* Each world remembers the last 1,024 new names for a journey.
+
 ## A thing is in one place
 
 Characters may give things to each other wherever they are. Nobody has to run a step for it, and nobody waits for anybody else. Whoever holds a thing at the next `Visit`, `Export` or `Depart` takes it along. Whoever comes home first with a gift brings it home. Its giver then comes home without it, also when the giver's own journey is called off.

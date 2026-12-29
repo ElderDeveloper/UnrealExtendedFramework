@@ -3,6 +3,52 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDialogueOddsTest, "UnrealExtendedSQLGameplay.Dialogue.LuckInConditions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+/** A chance in a condition falls once for each visit of a node, whoever looks and however often. */
+bool FESGDialogueOddsTest::RunTest(const FString&)
+{
+	using namespace ESG;
+	FString Options, Buttons;
+	for (int32 I = 0; I < 24; ++I)
+	{
+		Options += FString::Printf(TEXT("%s\"o%d\""), I ? TEXT(",") : TEXT(""), I);
+		Buttons += FString::Printf(TEXT(R"("o%d":{"type":"option","button":"b%d","next":"l","when":{"chance":0.5}},)"), I, I);
+	}
+	const FString Start = FString::Printf(TEXT(R"({"do":"dialogue_start","session":"%%s","membership":"a","members":[{"player":"bo","membership":"b"}],%%s"nodes":{"start":{"type":"start","next":"l"},
+		%s"l":{"type":"line","text":"choose","decides":"anyone","options":[%s],"empty":"end"},"end":{"type":"end"}}})"), *Buttons, *Options);
+	World::FFixture F{*this};
+	auto Seen = [&](const FString& Session, const TCHAR* Player, int64 Now)
+	{
+		F.Execute(FString::Printf(TEXT(R"({"do":"dialogue_view","session":"%s"})"), *Session), Now, Player);
+		FString Out;
+		for (const auto& V : Arr(*F.Result, TEXT("options"))) Out += Str(*V->AsObject(), TEXT("edge")) + TEXT(" ");
+		return Out;
+	};
+	auto Talk = [&](const TCHAR* Session, const TCHAR* More, int64 Now)
+	{
+		FString Plan = Start;
+		Plan = Plan.Left(Plan.Find(TEXT("%s"))) + Session + Plan.Mid(Plan.Find(TEXT("%s")) + 2);
+		Plan = Plan.Left(Plan.Find(TEXT("%s"))) + More + Plan.Mid(Plan.Find(TEXT("%s")) + 2);
+		F.Execute(Plan, Now);
+		return Seen(Session, TEXT("alice"), Now);
+	};
+	const FString First = Talk(TEXT("one"), TEXT(""), 100);
+	TestTrue(TEXT("Some answers are there and some are not"), First.Len() > 4 && First.Contains(TEXT("o")) && Arr(*F.Result, TEXT("options")).Num() < 24);
+	F.Execute(TEXT(R"({"do":"rule_change","key":"gold","amount":5})"), 200);
+	F.Execute(TEXT(R"({"do":"dialogue_advance"})"), 300, TEXT("alarm"));
+	TestEqual(TEXT("Nothing changes while the line stands"), Seen(TEXT("one"), TEXT("alice"), 5000), First);
+	TestEqual(TEXT("Everybody has the same answers"), Seen(TEXT("one"), TEXT("bo"), 5000), First);
+	F.Execute(FString::Printf(TEXT(R"({"do":"dialogue_choose","session":"one","membership":"a","step":2,"offer":1,"edge":"%s"})"), *First.Left(First.Find(TEXT(" ")))), 5100);
+	TestNotEqual(TEXT("The next visit draws anew"), Seen(TEXT("one"), TEXT("alice"), 5100), First);
+	F.Execute(TEXT(R"({"do":"dialogue_end","session":"one","outcome":"over"})"), 5200, TEXT("host"));
+	const FString Fixed = Talk(TEXT("two"), TEXT("\"seed\":7,"), 5300);
+	F.Execute(TEXT(R"({"do":"dialogue_end","session":"two","outcome":"over"})"), 5400, TEXT("host"));
+	TestEqual(TEXT("With a seed it is always the same"), Talk(TEXT("three"), TEXT("\"seed\":7,"), 5500), Fixed);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDialogueLuckTest, "UnrealExtendedSQLGameplay.Dialogue.Luck",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 

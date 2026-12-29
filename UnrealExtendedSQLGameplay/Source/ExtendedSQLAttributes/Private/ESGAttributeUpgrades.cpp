@@ -257,7 +257,13 @@ static bool Transform(FESGContext& C, const FString& ID, const FJsonObject& Save
 			continue;
 		}
 		const auto Name = Renames ? Str(*Renames,Pair.Key,Pair.Key) : Pair.Key;
-		if (!Next->HasField(Name)) return C.Fail(TEXT("unapproved_retirement"));
+		if (!Next->HasField(Name))
+		{
+			// A set can say that its owners have only what it gives them.
+			if (!bCatalog || !Bool(A,TEXT("only"))) return C.Fail(TEXT("unapproved_retirement"));
+			ChangedKeys.Add(Pair.Key);
+			continue;
+		}
 		if (Destinations.Contains(Name)) return C.Fail(TEXT("rename_collision"));
 		Destinations.Add(Name);
 		Held.Add(Pair.Key,Name);

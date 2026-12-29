@@ -58,7 +58,7 @@ namespace ESG::Dynamic
 	struct FDue
 	{
 		/** At equal times a deadline comes before the work of that moment. */
-		enum class EKind : uint8 { None, Build, End, LetGo, Branch, Beat, Reaction, Listen } Kind = EKind::None;
+		enum class EKind : uint8 { None, Build, End, LetGo, Release, Branch, Beat, Reaction, Listen } Kind = EKind::None;
 		FString Piece;
 		int64 At = MAX_int64, Number = 0;
 		FString Phase, Cause;
@@ -98,7 +98,11 @@ namespace ESG::Dynamic
 			Ends(TEXT("released"), TEXT("released"), Int(S, TEXT("linger_until"), -1));
 			const FString Policy = PolicyFor(*Build, TEXT("lease"), TEXT("release"));
 			const int64 Held = Int(S, TEXT("held_until")) ? Int(S, TEXT("held_until")) : -1;
-			if (Policy == TEXT("keep")) Offer(FDue{FDue::EKind::LetGo}, TEXT("lease"), Held);
+			const auto* Button = Obj(*Build, TEXT("hold"));
+			// A loop that lasts as long as the button is down ends with it. The action goes on.
+			const bool bGoesOn = Held >= 0 && Policy == TEXT("release") && (Bool(S, TEXT("let_go")) || (Button && Str(*Button, TEXT("on_release")) == TEXT("keep")) || HeldBranch(S));
+			if (bGoesOn) Offer(FDue{FDue::EKind::Release}, TEXT("lease"), Held);
+			else if (Policy == TEXT("keep")) Offer(FDue{FDue::EKind::LetGo}, TEXT("lease"), Held);
 			else Ends(Policy == TEXT("cancel") ? TEXT("cancelled") : TEXT("released"), TEXT("lease"), Held);
 			Ends(TEXT("cancelled"), TEXT("timeout"), Int(S, TEXT("expires"), -1));
 			const auto* Pending = Obj(S, TEXT("pending"));
@@ -181,6 +185,10 @@ namespace ESG::Dynamic
 			return End(C, Key, Due.Phase, Due.Cause);
 		case FDue::EKind::LetGo:
 			return StartBuffered(C, LetGo(C, Key));
+		case FDue::EKind::Release:
+			Work = TEXT("lease");
+			if (!S.HasField(TEXT("held_ms"))) S.SetNumberField(TEXT("held_ms"), HeldMs(S, FMath::Min(C.Now, Int(S, TEXT("held_until"), C.Now))));
+			return LeaveHeld(C, Key);
 		case FDue::EKind::Branch:
 		{
 			Work = TEXT("wait");

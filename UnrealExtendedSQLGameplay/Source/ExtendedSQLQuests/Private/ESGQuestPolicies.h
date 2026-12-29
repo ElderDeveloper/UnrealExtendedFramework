@@ -137,7 +137,9 @@ namespace ESG::Quests
 	/** True when a step counts from a moment that lies before its own opening. */
 	bool CountsEarly(const FRow& Step);
 	/** Whether an event may count for a step. It changes nothing. Why names the first test that failed. */
-	bool Qualifies(const FRow& S, const FRow& Step, const FRow& P, const FRow& Event, FString* Why = nullptr);
+	bool Qualifies(const FRow& Root, const FRow& S, const FRow& Step, const FRow& P, const FRow& Event, FString* Why = nullptr);
+	/** Who has done it for this step: the actor, or the one of this run whose event it is with "contributors":"person". */
+	FString DoerOf(const FRow& Root, const FRow& S, const FRow& Step, const FRow& Event);
 	/** Count one qualifying event. True when it completes the step. */
 	bool Credit(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FRow& Event, bool bRecount);
 	void AddShare(FRow& P, const FString& Person, int64 Units);
@@ -155,7 +157,8 @@ namespace ESG::Quests
 	/** Put the arguments of a run into its definition. */
 	bool Prepared(FESGContext& C, const FRow& A, TSharedRef<FRow>& Out);
 	/** The day of a calendar at a place of the log, or -1 for a calendar that nobody has made. */
-	int64 DayAt(const FRow& Root, const FString& Clock, int64 Seq = MAX_int64);
+	/** The day of a calendar at an event, or the day of the world ("world") at this time. -1 for a calendar that nobody has made. */
+	int64 DayAt(const FRow& Root, const FString& Clock, int64 Now, int64 Seq = MAX_int64);
 	bool CheckActions(FESGContext& C, const FRow& Row, const TCHAR* Field, const TCHAR* Refusal, bool bNeeded = false);
 	bool CheckCondition(FESGContext& C, const FRow& Row, const TCHAR* Field);
 	bool CheckFields(FESGContext& C, const FRow& Row, const TCHAR* Known, const TCHAR* Refusal);
@@ -299,6 +302,7 @@ namespace ESG::Quests
 	bool Track(FESGContext& C, FRow& S, const FRow& A);
 	bool Journal(FESGContext& C, const FRow& A);
 	bool Inspect(FESGContext& C, const FRow& A);
+	bool Days(FESGContext& C, const FRow& A);
 	bool Publish(FESGContext& C, const FRow& A);
 	bool Tracker(FESGContext& C, const FRow& A);
 	bool Explain(FESGContext& C, const FRow& A);

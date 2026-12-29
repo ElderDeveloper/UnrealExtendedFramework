@@ -34,7 +34,22 @@ The same menu of both editors swaps to any other database. Each one keeps its ow
 
 Each `CREATE TABLE` explains its columns in comments. Except for `item_recipe_def`, the tables of modules 01 to 06 and the world tables of 07 are the ones of the SQL reference in [UnrealExtendedSQLGameplay.html](../../../../../Documents/UnrealExtendedSQLGameplay.html), with a few more columns for what the editor writes. The other tables carry the names of that page's storage contracts. Their columns are a proposal.
 
-The runtime of version 0.5 does not read these tables. It keeps its records in its own tables and takes definitions through operations such as `item_define` ([README](../../README.md#boundaries)).
+The runtime reads the definitions out of this file. It installs them in a world and brings a saved one up to date when they change ([guide](../../Docs/Content.md)). The world and work tables on the right belong to the test world of the editor. A game keeps its state in the rows of its own save.
+
+## Play it
+
+**Open Gameplay Sandbox** with this file in `Content` makes a world of the town. Watch a scope, put the players into the group `party`, and send what they do:
+
+```json
+{"do":[
+  {"do":"attribute_add","owner":"ada","player":"ada","set":"scout"},
+  {"do":"item_container_add","container":"ada_bag","owner":"ada","kind":"shoulder_bag"},
+  {"do":"rule_group","group":"party","member":"ada","joined":true},
+  {"do":"dialogue_start","session":"talk","dialogue":"arrival"}
+]}
+```
+
+The [scenario files](../../Tests/Scenarios/content) play every module of the example this way, with the answers that have to come out.
 
 ## After a change
 

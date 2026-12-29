@@ -68,6 +68,11 @@ bool UESGDirectorSteps::ReadDirectorAdmit(const FString& Output, FESGDirectorAdm
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -108,6 +113,27 @@ bool UESGDirectorSteps::ReadDirectorAdvance(const FString& Output, FESGDirectorA
 	bWhole &= ESG::Typed::Get(*O, TEXT("attempts"), Reply.Attempts);
 	bWhole &= ESG::Typed::Get(*O, TEXT("next"), Reply.Next);
 	bWhole &= ESG::Typed::Get(*O, TEXT("more"), Reply.More);
+	return bWhole;
+}
+
+FESGStep FESGDirectorBeginArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("director_begin"));
+	ESG::Typed::Set(*O, TEXT("definition"), Definition);
+	if (!Session.IsEmpty()) ESG::Typed::Set(*O, TEXT("session"), Session);
+	if (Replace.IsValid()) ESG::Typed::Set(*O, TEXT("replace"), Replace);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGDirectorSteps::ReadDirectorBegin(const FString& Output, FESGDirectorBeginReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	bWhole &= ESG::Typed::Get(*O, TEXT("source"), Reply.Source);
+	bWhole &= ESG::Typed::Get(*O, TEXT("revision"), Reply.Revision);
 	return bWhole;
 }
 
@@ -205,6 +231,11 @@ bool UESGDirectorSteps::ReadDirectorConfirm(const FString& Output, FESGDirectorC
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -292,6 +323,7 @@ FESGStep FESGDirectorDefineArgs::Step() const
 	if (SetPlace) ESG::Typed::Set(*O, TEXT("place"), EESGDirectorDefinePlaceNames[uint8(Place)]);
 	if (SetKeep) ESG::Typed::Set(*O, TEXT("keep"), EESGDirectorDefineKeepNames[uint8(Keep)]);
 	if (SetVisible) ESG::Typed::Set(*O, TEXT("visible"), EESGDirectorDefineVisibleNames[uint8(Visible)]);
+	if (Fill.IsValid()) ESG::Typed::Set(*O, TEXT("fill"), Fill);
 	return ESG::Typed::Finish(O);
 }
 
@@ -355,6 +387,11 @@ bool UESGDirectorSteps::ReadDirectorDispatch(const FString& Output, FESGDirector
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -447,6 +484,11 @@ bool UESGDirectorSteps::ReadDirectorExpire(const FString& Output, FESGDirectorEx
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -476,6 +518,28 @@ bool UESGDirectorSteps::ReadDirectorExpirePermits(const FString& Output, FESGDir
 	if (!ESG::Decode(Output, O)) return false;
 	bool bWhole = true;
 	bWhole &= ESG::Typed::Get(*O, TEXT("expired"), Reply.Expired);
+	return bWhole;
+}
+
+FESGStep FESGDirectorFillArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("director_fill"));
+	ESG::Typed::Set(*O, TEXT("source"), Source);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGDirectorSteps::ReadDirectorFill(const FString& Output, FESGDirectorFillReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	ESG::Typed::Get(*O, TEXT("reason"), Reply.Reason);
+	ESG::Typed::Get(*O, TEXT("entry"), Reply.Entry);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	ESG::Typed::Get(*O, TEXT("subject"), Reply.Subject);
+	ESG::Typed::Get(*O, TEXT("destination"), Reply.Destination);
 	return bWhole;
 }
 
@@ -620,6 +684,11 @@ bool UESGDirectorSteps::ReadDirectorPark(const FString& Output, FESGDirectorPark
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -899,6 +968,11 @@ bool UESGDirectorSteps::ReadDirectorRebind(const FString& Output, FESGDirectorRe
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -969,6 +1043,11 @@ bool UESGDirectorSteps::ReadDirectorReconcile(const FString& Output, FESGDirecto
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -1028,6 +1107,11 @@ bool UESGDirectorSteps::ReadDirectorRedirect(const FString& Output, FESGDirector
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -1070,6 +1154,25 @@ bool UESGDirectorSteps::ReadDirectorRemoveCapacity(const FString& Output, FESGDi
 	return bWhole;
 }
 
+FESGStep FESGDirectorRenameArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("director_rename"));
+	ESG::Typed::Set(*O, TEXT("definition"), Definition);
+	ESG::Typed::Set(*O, TEXT("to"), To);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGDirectorSteps::ReadDirectorRename(const FString& Output, FESGDirectorRenameReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("definition"), Reply.Definition);
+	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
+	return bWhole;
+}
+
 static const TCHAR* const EESGDirectorReserveKindNames[] = {TEXT("logical"), TEXT("ground"), TEXT("air")};
 FESGStep FESGDirectorReserveArgs::Step() const
 {
@@ -1088,6 +1191,10 @@ FESGStep FESGDirectorReserveArgs::Step() const
 	if (!Fallback.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("fallback"), Fallback);
 	if (SetChecks) ESG::Typed::Set(*O, TEXT("checks"), Checks);
 	if (SetHoldMs) ESG::Typed::Set(*O, TEXT("hold_ms"), HoldMs);
+	if (SetAhead) ESG::Typed::Set(*O, TEXT("ahead"), Ahead);
+	if (SetStays) ESG::Typed::Set(*O, TEXT("stays"), Stays);
+	if (SetLoad) ESG::Typed::Set(*O, TEXT("load"), Load);
+	if (!Member.IsEmpty()) ESG::Typed::Set(*O, TEXT("member"), Member);
 	return ESG::Typed::Finish(O);
 }
 
@@ -1120,6 +1227,11 @@ bool UESGDirectorSteps::ReadDirectorReserve(const FString& Output, FESGDirectorR
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -1272,6 +1384,11 @@ bool UESGDirectorSteps::ReadDirectorRetire(const FString& Output, FESGDirectorRe
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -1471,6 +1588,7 @@ FESGStep FESGDirectorStartArgs::Step() const
 	if (SetPlace) ESG::Typed::Set(*O, TEXT("place"), EESGDirectorStartPlaceNames[uint8(Place)]);
 	if (SetKeep) ESG::Typed::Set(*O, TEXT("keep"), EESGDirectorStartKeepNames[uint8(Keep)]);
 	if (SetVisible) ESG::Typed::Set(*O, TEXT("visible"), EESGDirectorStartVisibleNames[uint8(Visible)]);
+	if (Fill.IsValid()) ESG::Typed::Set(*O, TEXT("fill"), Fill);
 	return ESG::Typed::Finish(O);
 }
 
@@ -1616,6 +1734,11 @@ bool UESGDirectorSteps::ReadDirectorTransfer(const FString& Output, FESGDirector
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);
@@ -1747,6 +1870,11 @@ bool UESGDirectorSteps::ReadDirectorWake(const FString& Output, FESGDirectorWake
 	ESG::Typed::Get(*O, TEXT("fire"), Reply.Fire);
 	ESG::Typed::Get(*O, TEXT("cause"), Reply.Cause);
 	ESG::Typed::Get(*O, TEXT("warning"), Reply.Warning);
+	ESG::Typed::Get(*O, TEXT("member"), Reply.Member);
+	Reply.HasLoad = ESG::Typed::Get(*O, TEXT("load"), Reply.Load);
+	Reply.HasReady = ESG::Typed::Get(*O, TEXT("ready"), Reply.Ready);
+	Reply.HasStays = ESG::Typed::Get(*O, TEXT("stays"), Reply.Stays);
+	Reply.HasLeaves = ESG::Typed::Get(*O, TEXT("leaves"), Reply.Leaves);
 	ESG::Typed::Get(*O, TEXT("binding"), Reply.Binding);
 	Reply.HasBindingGeneration = ESG::Typed::Get(*O, TEXT("binding_generation"), Reply.BindingGeneration);
 	ESG::Typed::Get(*O, TEXT("evidence"), Reply.Evidence);

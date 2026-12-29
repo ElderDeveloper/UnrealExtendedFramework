@@ -11,7 +11,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionAddArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Metric;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Amount = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Occurrence;
@@ -203,7 +204,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionCancelArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDue = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDue")) int64 Due = 0;
@@ -226,6 +228,18 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionCancelReply
 };
 
 UENUM(BlueprintType)
+enum class EESGProgressionCheckHolder : uint8 { Character, Group, Party, World };
+
+UENUM(BlueprintType)
+enum class EESGProgressionCheckTo : uint8 { Holder, Each };
+
+UENUM(BlueprintType)
+enum class EESGProgressionCheckPaidBy : uint8 { Holder, Buyer };
+
+UENUM(BlueprintType)
+enum class EESGProgressionCheckPaidWith : uint8 { Fact, Item };
+
+UENUM(BlueprintType)
 enum class EESGProgressionCheckPrices : uint8 { Track, Holder };
 
 UENUM(BlueprintType)
@@ -238,6 +252,15 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionCheckArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Nodes;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Node;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHolder = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolder")) EESGProgressionCheckHolder Holder = EESGProgressionCheckHolder::Character;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Group;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTo = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTo")) EESGProgressionCheckTo To = EESGProgressionCheckTo::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPaidBy = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPaidBy")) EESGProgressionCheckPaidBy PaidBy = EESGProgressionCheckPaidBy::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPaidWith = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPaidWith")) EESGProgressionCheckPaidWith PaidWith = EESGProgressionCheckPaidWith::Fact;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Currency;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetWalletCap = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetWalletCap")) int64 WalletCap = 0;
@@ -280,7 +303,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionClaimArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Metric;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Collection;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAt = false;
@@ -383,7 +407,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionCompleteArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAtCap = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAtCap")) EESGProgressionCompleteAtCap AtCap = EESGProgressionCompleteAtCap::Refuse;
@@ -434,7 +459,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionDiscoverArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Collection;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Entry;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Variant;
@@ -467,6 +493,7 @@ USTRUCT(BlueprintType, meta=(DisplayName="Progression Discover Answer"))
 struct EXTENDEDSQLPROGRESSION_API FESGProgressionDiscoverReply
 {
 	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Known = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Sightings = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Current = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Entries = 0;
@@ -511,7 +538,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionGrantArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Node;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCount = false;
@@ -609,7 +637,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionImportArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Data;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Transfer;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetReplace = false;
@@ -645,6 +674,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionKnowledgeArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHost = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHost")) bool Host = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Collection;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Entry;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Variant;
@@ -684,6 +715,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionMeterArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHost = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHost")) bool Host = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Metric;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Season;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetBasis = false;
@@ -751,7 +784,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionMigrateArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Tree;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCatalogVersion = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCatalogVersion")) int64 CatalogVersion = 0;
@@ -792,6 +826,12 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionMigrateReply
 };
 
 UENUM(BlueprintType)
+enum class EESGProgressionOpenTo : uint8 { Holder, Each };
+
+UENUM(BlueprintType)
+enum class EESGProgressionOpenPaidBy : uint8 { Holder, Buyer };
+
+UENUM(BlueprintType)
 enum class EESGProgressionOpenVisible : uint8 { Holder, All };
 
 UENUM(BlueprintType)
@@ -815,6 +855,10 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionOpenArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Player;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Payer;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Group;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTo = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTo")) EESGProgressionOpenTo To = EESGProgressionOpenTo::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPaidBy = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPaidBy")) EESGProgressionOpenPaidBy PaidBy = EESGProgressionOpenPaidBy::Holder;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Spenders;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVisible = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVisible")) EESGProgressionOpenVisible Visible = EESGProgressionOpenVisible::Holder;
@@ -904,7 +948,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionPauseArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDue = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDue")) int64 Due = 0;
@@ -932,7 +977,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionPrestigeArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Carry;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> CarryMetrics;
@@ -1116,6 +1162,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRankArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Node;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHost = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHost")) bool Host = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetBasis = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetBasis")) EESGProgressionRankBasis Basis = EESGProgressionRankBasis::Owned;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
@@ -1151,7 +1199,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRefundArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRank = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRank")) int64 Rank = 0;
@@ -1206,6 +1255,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRenameArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTree = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTree")) bool Tree = false;
 	FESGStep Step() const;
 };
 
@@ -1225,7 +1276,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRepriceArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Node;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPrice = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPrice")) int64 Price = 0;
@@ -1256,7 +1308,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionResearchArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Node;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCost = false;
@@ -1292,7 +1345,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionResetArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Remove;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCascade = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCascade")) bool Cascade = false;
@@ -1344,7 +1398,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionResumeArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDue = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDue")) int64 Due = 0;
@@ -1373,7 +1428,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRetryGrantArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRank = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRank")) int64 Rank = 0;
@@ -1446,7 +1502,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRevokeArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRank = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRank")) int64 Rank = 0;
@@ -1501,7 +1558,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRolloverArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Season;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Through = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Next;
@@ -1559,7 +1617,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionRushArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 By = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCost = false;
@@ -1653,7 +1712,8 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionSpendArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Track;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Of;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Metric;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Amount = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Value;
@@ -1738,6 +1798,24 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionTravelReply
 };
 
 UENUM(BlueprintType)
+enum class EESGProgressionTreeHolder : uint8 { Character, Group, Party, World };
+
+UENUM(BlueprintType)
+enum class EESGProgressionTreeTo : uint8 { Holder, Each };
+
+UENUM(BlueprintType)
+enum class EESGProgressionTreePaidBy : uint8 { Holder, Buyer };
+
+UENUM(BlueprintType)
+enum class EESGProgressionTreeOverCap : uint8 { Refuse, Refund };
+
+UENUM(BlueprintType)
+enum class EESGProgressionTreeStranded : uint8 { Refuse, Refund, Keep };
+
+UENUM(BlueprintType)
+enum class EESGProgressionTreePaidWith : uint8 { Fact, Item };
+
+UENUM(BlueprintType)
 enum class EESGProgressionTreePrices : uint8 { Track, Holder };
 
 UENUM(BlueprintType)
@@ -1749,12 +1827,28 @@ struct EXTENDEDSQLPROGRESSION_API FESGProgressionTreeArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Tree;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Nodes;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPart = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPart")) int64 Part = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetParts = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetParts")) int64 Parts = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHolder = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolder")) EESGProgressionTreeHolder Holder = EESGProgressionTreeHolder::Character;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Group;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTo = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTo")) EESGProgressionTreeTo To = EESGProgressionTreeTo::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPaidBy = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPaidBy")) EESGProgressionTreePaidBy PaidBy = EESGProgressionTreePaidBy::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOverCap = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOverCap")) EESGProgressionTreeOverCap OverCap = EESGProgressionTreeOverCap::Refuse;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetStranded = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetStranded")) EESGProgressionTreeStranded Stranded = EESGProgressionTreeStranded::Refuse;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPaidWith = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPaidWith")) EESGProgressionTreePaidWith PaidWith = EESGProgressionTreePaidWith::Fact;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Currency;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetWalletCap = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetWalletCap")) int64 WalletCap = 0;

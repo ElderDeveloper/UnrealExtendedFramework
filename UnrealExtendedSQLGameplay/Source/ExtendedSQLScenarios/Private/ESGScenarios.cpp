@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGScenarioInternal.h"
 #include "ESGAlarm.h"
+#include "ESGContent.h"
 #include "ESGOpening.h"
 #include "ESGTransfer.h"
 
@@ -65,15 +66,17 @@ static bool ValidPlan(FContext& C, const FRow& A, TArray<FValue>& Lonely)
 	const int64 Seats = Positive(A, TEXT("seats"), 1, 64), Quorum = Positive(A, TEXT("quorum"), 1, Seats);
 	if (!Seats || !Quorum || !Positive(A, TEXT("version"), 1) || !OptionalIds(A, {TEXT("late_phase"), TEXT("destination"), TEXT("home"), TEXT("ruleset"), TEXT("difficulty"), TEXT("first")}) ||
 		!OptionalIntegers(A, {TEXT("seed")}, 0) || !OptionalIntegers(A, {TEXT("quote"), TEXT("load_ms"), TEXT("first_ms"), TEXT("trial_ms"), TEXT("grace_ms"), TEXT("reopen_ms"), TEXT("hold_ms"), TEXT("empty_ms")}, 1, MAX_int32) || !OptionalIntegers(A, {TEXT("return_ms")}, 1, LastTick) ||
+		!OptionalIntegers(A, {TEXT("lives"), TEXT("gather_ms")}, 1, MAX_int32) || !Choice(A, TEXT("loses"), {TEXT("all"), TEXT("half"), TEXT("none")}) ||
 		!OptionalFields(A, EJson::Object, {TEXT("loops"), TEXT("exit"), TEXT("phases")}) || (A.HasField(TEXT("trial_ms")) && Seats != 1) ||
-		!Choice(A, TEXT("last_member"), {TEXT("wait"), TEXT("empty"), TEXT("down")}) || !Choice(A, TEXT("team_short"), {TEXT("wait"), TEXT("forfeit"), TEXT("fail")}) || !Choice(A, TEXT("offline"), {TEXT("run"), TEXT("pause")}) ||
+		!Choice(A, TEXT("last_member"), {TEXT("wait"), TEXT("empty"), TEXT("down"), TEXT("fails")}) || !Choice(A, TEXT("fallen"), {TEXT("lost"), TEXT("home")}) || !Choice(A, TEXT("team_short"), {TEXT("wait"), TEXT("forfeit"), TEXT("fail")}) || !Choice(A, TEXT("offline"), {TEXT("run"), TEXT("pause")}) ||
 		!Choice(A, TEXT("roster_visible"), {TEXT("all"), TEXT("team"), TEXT("self")}) || !Choice(A, TEXT("progress_visible"), {TEXT("all"), TEXT("team"), TEXT("self")})) return C.Fail(TEXT("invalid_run"));
 	if (const FRow* Loops = Obj(A, TEXT("loops")))
 		for (const auto& Pair : Loops->Values) if (!Id(Pair.Key) || !Positive(*Loops, Pair.Key, 0, 128)) return C.Fail(TEXT("invalid_loop"));
 	if (const FRow* Exit = Obj(A, TEXT("exit")))
 	{
-		if (!IdList(*Exit, TEXT("forks")) || !OptionalFields(*Exit, EJson::Boolean, {TEXT("credit")}) || Arr(*Exit, TEXT("forks")).Num() > 128 ||
-			!Positive(*Exit, TEXT("required"), 0, Arr(*Exit, TEXT("forks")).Num() + int64(Bool(*Exit, TEXT("credit"))))) return C.Fail(TEXT("invalid_exit"));
+		const bool bClosed = Bool(*Exit, TEXT("closed"));
+		if (!IdList(*Exit, TEXT("forks")) || !OptionalFields(*Exit, EJson::Boolean, {TEXT("credit"), TEXT("closed")}) || (bClosed && Exit->Values.Num() > 1) || Arr(*Exit, TEXT("forks")).Num() > 128 ||
+			(!bClosed && !Positive(*Exit, TEXT("required"), 0, Arr(*Exit, TEXT("forks")).Num() + int64(Bool(*Exit, TEXT("credit")))))) return C.Fail(TEXT("invalid_exit"));
 		// Without phases the host opens the forks and knows their names. Otherwise a wrong one would close the way out for good.
 		if (const FRow* Phases = Obj(A, TEXT("phases")))
 			for (const auto& Name : Arr(*Exit, TEXT("forks"))) if (!NamesPhase(*Phases, Name->AsString())) { C.Where = TEXT("exit.forks"); return C.Fail(TEXT("invalid_exit")); }
@@ -110,16 +113,18 @@ static bool ValidPlan(FContext& C, const FRow& A, TArray<FValue>& Lonely)
 	}
 	int32 Work = 0;
 	for (const TCHAR* Field : {TEXT("admission"), TEXT("resumed")}) if (!CheckList(C, A, Field) || !CheckNames(C, A.TryGetField(Field), {}, Field)) return false;
+	if (!CheckList(C, A, TEXT("hand_over")) || !CheckNames(C, A.TryGetField(TEXT("hand_over")), {TEXT("lot"), TEXT("asset"), TEXT("count"), TEXT("player")}, TEXT("hand_over"))) return false;
 	for (const TCHAR* Field : {TEXT("compensation"), TEXT("cleanup"), TEXT("income"), TEXT("rollover")}) if (!CheckList(C, A, Field) || !CheckNames(C, A.TryGetField(Field), {TEXT("state"), TEXT("success")}, Field)) return false;
 	for (const TCHAR* Field : {TEXT("cleanup"), TEXT("income"), TEXT("rollover")}) Work += Arr(A, Field).Num();
 	// The settlement is one transaction. Refuse one that cannot fit before anybody plays.
 	if (Work > EndSteps) return C.Fail(TEXT("settlement_too_large"));
-	return CheckPhases(C, A, Lonely);
+	return CheckTooFew(C, A) && CheckPhases(C, A, Lonely);
 }
 
 static const TCHAR* const PlanFields[] = {TEXT("version"), TEXT("seats"), TEXT("quorum"), TEXT("seed"), TEXT("quote"), TEXT("ruleset"), TEXT("difficulty"), TEXT("digest"), TEXT("destination"), TEXT("home"), TEXT("late_phase"),
 	TEXT("load_ms"), TEXT("first_ms"), TEXT("trial_ms"), TEXT("grace_ms"), TEXT("reopen_ms"), TEXT("hold_ms"), TEXT("empty_ms"), TEXT("return_ms"), TEXT("loops"), TEXT("exit"), TEXT("teams"), TEXT("providers"), TEXT("regenerate"), TEXT("phases"), TEXT("first"),
-	TEXT("last_member"), TEXT("team_short"), TEXT("offline"), TEXT("roster_visible"), TEXT("progress_visible"), TEXT("admission"), TEXT("compensation"), TEXT("cleanup"), TEXT("income"), TEXT("rollover"), TEXT("resumed")};
+	TEXT("last_member"), TEXT("team_short"), TEXT("offline"), TEXT("roster_visible"), TEXT("progress_visible"), TEXT("admission"), TEXT("compensation"), TEXT("cleanup"), TEXT("income"), TEXT("rollover"), TEXT("resumed"),
+	TEXT("lives"), TEXT("loses"), TEXT("gather_ms"), TEXT("hand_over"), TEXT("fallen"), TEXT("too_few")};
 
 bool CheckPlan(FContext& C, const FRow& Plan)
 {
@@ -154,6 +159,8 @@ static bool Define(FContext& C, const FRow& A)
 	const FHeld Old = Hold(Family(*C.Root, TEXT("definitions")), Key);
 	const int64 Before = Old ? Int(*Old, TEXT("revision")) : 0;
 	if (Int(A, TEXT("revision"), -1) != Before) return C.Fail(TEXT("stale_definition"));
+	// Nothing but another name.
+	if (!Was.IsEmpty() && !A.HasField(TEXT("phases"))) { C.Output->SetNumberField(TEXT("revision"), Before); return true; }
 	if (Bool(A, TEXT("close")))
 	{
 		// Runs keep their own copy. Content that would create a run of it needs it still.
@@ -205,6 +212,7 @@ static bool CreateRun(FContext& C, const FRow& A)
 	Head->SetNumberField(TEXT("quorum"), Int(*Plan, TEXT("quorum"), 1));
 	for (const TCHAR* Field : {TEXT("roster"), TEXT("objectives"), TEXT("inventory"), TEXT("epoch")}) Head->SetNumberField(Field, 1);
 	if (Plan->HasField(TEXT("quote"))) Head->SetField(TEXT("quote"), Plan->TryGetField(TEXT("quote")));
+	if (Plan->HasField(TEXT("gather_ms"))) Head->SetNumberField(TEXT("gather_until"), C.Now + Int(*Plan, TEXT("gather_ms")));
 	if (A.HasField(TEXT("authority")))
 	{
 		Head->SetStringField(TEXT("authority"), Str(A, TEXT("authority")));
@@ -345,6 +353,14 @@ static bool Ready(FContext& C, const FRow& A)
 	FRow& Row = EditPart(C, Part::Members, Run.Key, Key);
 	Row.SetNumberField(TEXT("quote"), Quote);
 	Row.SetNumberField(TEXT("ready"), Roster);
+	if (Run->HasField(TEXT("gather_until")))
+	{
+		// Nobody is left to wait for. The next wake begins.
+		int64 Waiting = Int(*Run, TEXT("seats"));
+		for (const FString& Other : PartsOf(*C.Root, Part::Members, Run.Key))
+			if (const FHeld Seat = PartOf(*C.Root, Part::Members, Run.Key, Other); Standing(*Seat) && Seat->HasField(TEXT("ready"))) --Waiting;
+		if (Waiting <= 0) Edit(C, Run.Key).SetNumberField(TEXT("gather_until"), C.Now);
+	}
 	return true;
 }
 
@@ -396,6 +412,7 @@ static bool Start(FContext& C, const FRow& A)
 	}
 	{
 		FRow& Head = Edit(C, Run.Key);
+		Head.RemoveField(TEXT("gather_until"));
 		Head.SetNumberField(TEXT("start"), C.Now);
 		Head.SetStringField(TEXT("state"), TEXT("active"));
 	}
@@ -415,7 +432,10 @@ static bool Start(FContext& C, const FRow& A)
 	Notice->SetStringField(TEXT("run"), Run.Key);
 	Notice->SetNumberField(TEXT("sequence"), Sequence);
 	C.EmitOwned(TEXT("scenario_started"), Notice);
-	if (Run.Plan->HasField(TEXT("phases")) && !EnterPhase(C, Run.Key, Str(*Run.Plan, TEXT("first")), Sequence, FString())) return C.Fail(TEXT("loop_limit"));
+	const FRow* Few = Bool(*FindRun(*C.Root, Run.Key), TEXT("too_few")) ? Obj(*Run.Plan, TEXT("too_few")) : nullptr;
+	if (Few && !Perform(C, Run.Key, Arr(*Few, TEXT("actions")), {}, ActorOf(C, Run.Key))) return false;
+	if (Few && Few->HasField(TEXT("end"))) Conclude(C, Run.Key, Str(*Few, TEXT("end")) == TEXT("success"), TEXT("too_few"));
+	else if (Run.Plan->HasField(TEXT("phases")) && !EnterPhase(C, Run.Key, Str(Few ? *Few : *Run.Plan, Few ? TEXT("to") : TEXT("first")), Sequence, FString())) return C.Fail(TEXT("loop_limit"));
 	CheckCrew(C, Run.Key);
 	C.Output = MakeShared<FRow>();
 	C.Output->SetStringField(TEXT("run"), Run.Key);
@@ -476,6 +496,8 @@ static void CrewRules(FContext& C, const FString& Run, bool bNow)
 	if (Wait > 0 && !bNow) { Edit(C, Run).SetNumberField(TEXT("empty_at"), ClockOf(C, *R) + Wait); return; }
 	// A crew that got out through the exit has made it.
 	const bool bMade = bOut && !bInside;
+	// What they were at has failed, and the author says where that leads.
+	if (!bMade && Last == TEXT("fails") && !bOut && FailPhases(C, Run)) return;
 	Conclude(C, Run, bMade, bMade ? TEXT("everybody_out") : TEXT("nobody_left"), true);
 }
 
@@ -500,6 +522,8 @@ bool ExitOpen(const FContext& C, const FRun& Run, const FRow& A, FRow* Preview)
 {
 	const FRow* Exit = Obj(*Run.Plan, TEXT("exit"));
 	if (!Exit) return Bool(A, TEXT("gate"));
+	// Nobody leaves before the end, which brings them home.
+	if (Bool(*Exit, TEXT("closed"))) return false;
 	// A phase counts once, whichever of its visits succeeded.
 	TSet<FString> Done;
 	for (const FString& Key : PartsOf(*C.Root, Part::Forks, Run.Key))
@@ -559,6 +583,8 @@ static bool Member(FContext& C, const FRow& A)
 		FRow& Row = EditPart(C, Part::Members, Run.Key, Key);
 		Row.SetStringField(TEXT("state"), TEXT("fallen"));
 		C.EmitOwned(TEXT("scenario_fallen"), Shown(Row));
+		// The last life of this run is over.
+		if (const int64 Lives = Int(*Run.Plan, TEXT("lives")); Lives && Int(*P, TEXT("life")) >= Lives) Resolve(C, Run.Key, Key, TEXT("forfeited"));
 	}
 	else if (Op == TEXT("revive") && !bAlive)
 	{
@@ -600,6 +626,7 @@ static bool Member(FContext& C, const FRow& A)
 	else if (Op == TEXT("withdraw") && bConnected) Resolve(C, Run.Key, Key, TEXT("withdrawn"));
 	else return C.Fail(TEXT("transition_denied"));
 	if (!C.Error.IsEmpty() || !Perform(C, Run.Key, Arr(A, TEXT("actions")), {{TEXT("participant"), Text(Key)}, {TEXT("player"), P->TryGetField(TEXT("player"))}})) return false;
+	HandOver(C, Run.Key);
 	CheckCrew(C, Run.Key);
 	C.Output = Shown(*PartOf(*C.Root, Part::Members, Run.Key, Key));
 	return C.Error.IsEmpty();
@@ -646,6 +673,7 @@ bool SettleRun(FContext& C, const FString& Key, bool bSuccess, const FRow& A, bo
 	TArray<FValue> Owed;
 	FString Why;
 	CloseMembers(C, Key, bSuccess);
+	HandOver(C, Key);
 	const auto Do = [&](const TCHAR* Name, const FRow& From, const FString& As)
 	{
 		const TArray<FValue> Work = Arr(From, Name);
@@ -731,7 +759,8 @@ static bool Settle(FContext& C, const FRow& A)
 	const FRow* Ending = Obj(*Run, TEXT("ending"));
 	if (!bFinish && !Ending && !A.HasField(TEXT("success"))) return C.Fail(TEXT("missing_result"));
 	const bool bSuccess = bFinish ? ClockOf(C, *Run) - Int(*Run, TEXT("start")) <= Int(*Run.Plan, TEXT("trial_ms")) : Bool(A, TEXT("success"), Ending && Bool(*Ending, TEXT("success")));
-	if (bSuccess && !ExitOpen(C, Run, A) && Run.Plan->HasField(TEXT("exit"))) return C.Fail(TEXT("unfinished_objectives"));
+	const FRow* Exit = Obj(*Run.Plan, TEXT("exit"));
+	if (bSuccess && Exit && !Bool(*Exit, TEXT("closed")) && !ExitOpen(C, Run, A)) return C.Fail(TEXT("unfinished_objectives"));
 	return SettleRun(C, Run.Key, bSuccess, A);
 }
 
@@ -764,8 +793,8 @@ bool Fresh(const FRow& Head, const FRow& A) { return FreshExit(Head, A); }
 
 void RegisterRuns()
 {
-	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_define"), &Define, TEXT("host definition:id revision:int was:id? close:bool? version:count? seats:count? quorum:count? seed:int? quote:count? ruleset:id? difficulty:id? digest:text? destination:id? home:id? late_phase:id? load_ms:count? first_ms:count? trial_ms:count? grace_ms:count? reopen_ms:count? hold_ms:count? empty_ms:count? return_ms:int? loops:object? exit:object? teams:object? providers:object? regenerate:object? phases:object? first:id? last_member:wait|empty|down? team_short:wait|forfeit|fail? offline:run|pause? roster_visible:all|team|self? progress_visible:all|team|self? admission:steps? compensation:steps? cleanup:steps? income:steps? rollover:steps? resumed:steps? > revision:int? unreachable:ids?"));
-	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_create"), &CreateRun, TEXT("host run:id definition:id? epoch:int? authority:text? version:count? seats:count? quorum:count? seed:int? quote:count? ruleset:id? difficulty:id? digest:text? destination:id? home:id? late_phase:id? load_ms:count? first_ms:count? trial_ms:count? grace_ms:count? reopen_ms:count? hold_ms:count? empty_ms:count? return_ms:int? loops:object? exit:object? teams:object? providers:object? regenerate:object? phases:object? first:id? last_member:wait|empty|down? team_short:wait|forfeit|fail? offline:run|pause? roster_visible:all|team|self? progress_visible:all|team|self? admission:steps? compensation:steps? cleanup:steps? income:steps? rollover:steps? resumed:steps? > run:id state:id seats:int quorum:int roster:int objectives:int inventory:int epoch:int quote:int?"));
+	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_define"), &Define, TEXT("host definition:id revision:int was:id? close:bool? version:count? seats:count? quorum:count? seed:int? quote:count? ruleset:id? difficulty:id? digest:text? destination:id? home:id? late_phase:id? load_ms:count? first_ms:count? trial_ms:count? grace_ms:count? reopen_ms:count? hold_ms:count? empty_ms:count? return_ms:int? loops:object? exit:object? teams:object? providers:object? regenerate:object? phases:object? first:id? last_member:wait|empty|down|fails? fallen:lost|home? too_few:object? team_short:wait|forfeit|fail? offline:run|pause? roster_visible:all|team|self? progress_visible:all|team|self? admission:steps? compensation:steps? cleanup:steps? income:steps? rollover:steps? resumed:steps? lives:count? loses:all|half|none? gather_ms:count? hand_over:steps? > revision:int? unreachable:ids?"));
+	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_create"), &CreateRun, TEXT("host run:id definition:id? epoch:int? authority:text? version:count? seats:count? quorum:count? seed:int? quote:count? ruleset:id? difficulty:id? digest:text? destination:id? home:id? late_phase:id? load_ms:count? first_ms:count? trial_ms:count? grace_ms:count? reopen_ms:count? hold_ms:count? empty_ms:count? return_ms:int? loops:object? exit:object? teams:object? providers:object? regenerate:object? phases:object? first:id? last_member:wait|empty|down|fails? fallen:lost|home? too_few:object? team_short:wait|forfeit|fail? offline:run|pause? roster_visible:all|team|self? progress_visible:all|team|self? admission:steps? compensation:steps? cleanup:steps? income:steps? rollover:steps? resumed:steps? lives:count? loses:all|half|none? gather_ms:count? hand_over:steps? > run:id state:id seats:int quorum:int roster:int objectives:int inventory:int epoch:int quote:int?"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_join"), &Join, TEXT("run:id participant:id roster:int epoch:int? authority:text? quote:int? role:id? team:id? phase:id? sequence:int? credit:ids? loading:bool? reserve:steps? release:steps? > roster:int"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_ready"), &Ready, TEXT("run:id participant:id roster:int epoch:int? authority:text? quote:int?"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_start"), &Start, TEXT("host run:id roster:int epoch:int? authority:text? quote:int? sequence:int? providers:object? generation:int? destination:id? elapsed:int? abort:bool? > run:id state:id sequence:int?"));
@@ -776,6 +805,8 @@ void RegisterRuns()
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_pause"), &Pause, TEXT("host run:id paused:bool epoch:int? authority:text?"));
 }
 }
+
+void RegisterESGScenarioContent();
 
 void RegisterESGScenarios()
 {
@@ -790,9 +821,11 @@ void RegisterESGScenarios()
 	Scenarios::RegisterViews();
 	Scenarios::RegisterCare();
 	Scenarios::RegisterVisits();
+	Scenarios::RegisterAuthored();
+	RegisterESGScenarioContent();
 	FESGContext::DeclareNames(TEXT("scenarios"), TEXT("definition:mission asset:item action:word"));
 	FESGContext::DeclareEvents(TEXT("scenarios"), TEXT("scenario_started scenario_fallen scenario_revived scenario_ending scenario_sealed scenario_paused scenario_settled scenario_prepared scenario_cancelled scenario_returned ")
-		TEXT("scenario_stalled scenario_dispatch_ready participant_resolved phase_entered phase_waiting phase_resolved phase_subject_resolved phase_left checkpoint_resumed round_settled cargo_moved cargo_crafted cargo_claimed ")
+		TEXT("scenario_stalled scenario_dispatch_ready participant_resolved phase_entered phase_waiting phase_resolved phase_subject_resolved phase_left phase_round checkpoint_resumed round_settled cargo_moved cargo_crafted cargo_claimed ")
 		TEXT("scenario_awarded scenario_collected scenario_award_lapsed scenario_goods_arrived match_ready matches_ready match_resolved bracket_resolved"));
 	FESGAlarmSource Alarm;
 	Alarm.Next = &Scenarios::NextDue;
@@ -804,6 +837,7 @@ void RegisterESGScenarios()
 
 void UnregisterESGScenarios()
 {
+	ESG::Content::Unregister(TEXT("scenarios"));
 	ESG::UnregisterAlarm(TEXT("scenarios"));
 	ESG::Opening::Unregister(TEXT("scenarios"));
 	ESG::Retention::Unregister(TEXT("scenarios"));

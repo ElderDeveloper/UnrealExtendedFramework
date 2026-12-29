@@ -15,4 +15,6 @@ namespace ESG::Travel
 		Changing
 	};
 	EHands HandsOf(const FString& Kind);
+	/** The feature that has declared this kind of record, or nothing. */
+	FString FeatureOf(const FString& Kind);
 }

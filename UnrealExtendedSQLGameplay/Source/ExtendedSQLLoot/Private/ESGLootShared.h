@@ -198,6 +198,9 @@ struct FAuthor
 	TGuardValue<bool> Rights;
 	TGuardValue<const TArray<FString>*> Questions;
 };
+/** A published table can say which attribute of its owner is the luck and which group plays together. Null if the caller
+ * has said it already or nothing is known, else the same arguments with both numbers. */
+TSharedPtr<FJsonObject> WithLuck(FESGContext& C, const FJsonObject& A);
 /** Whether a condition holds, in the scope or in the view of a rehearsal. An open question refuses the roll. A player who
  * asks for the odds sees an entry as possible when the condition reads something that is hidden from that player. */
 bool Condition(FESGContext& C, const FJsonObject& Row, bool& bPass, const FJsonObject* World = nullptr, bool bForPlayer = false);
@@ -230,6 +233,8 @@ public:
 	const FJsonObject* World = nullptr;
 	FLedger* Ledger;
 	const bool bChoice;
+	/** How many options the player takes. An offer that is smaller than that can lower it. */
+	int32 Choose;
 private:
 	enum class EAward : uint8 { Refused, Blocked, Empty, Paid };
 	struct FBudget
@@ -262,7 +267,6 @@ private:
 	int32 Visits = 0, Actions = 0, Fields = 0;
 	/** The offer is full with so many options. */
 	int32 Places = 128;
-	const int32 Choose;
 	const bool bForgets, bWaits;
 	bool bShared = false;
 

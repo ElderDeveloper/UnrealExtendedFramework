@@ -228,10 +228,11 @@ static FPost ReadPost(const FRow& Root, const FString& Post)
 	return Out;
 }
 
-bool PostTaken(const FRow& Root, const FString& Post, const FString& Agent, int64 Tick)
+bool PostTaken(const FRow& Root, const FString& Post, const FString& Agent, int64 Tick, int64* Until)
 {
 	if (Post.IsEmpty()) return false;
 	const FPost Held = ReadPost(Root, Post);
+	if (Until) *Until = Held.Until;
 	return !Held.Agent.IsEmpty() && Held.Agent != Agent && Held.Until > Tick;
 }
 
@@ -434,7 +435,7 @@ void Announce(FContext& C, const FRow& Worker, const FString& Source)
 {
 	auto Event = MakeShared<FRow>();
 	for (const TCHAR* Field : {TEXT("agent"), TEXT("generation"), TEXT("token"), TEXT("duty"), TEXT("due"), TEXT("logical_at"), TEXT("ordinal"), TEXT("version"),
-		TEXT("role"), TEXT("post"), TEXT("job"), TEXT("scene"), TEXT("segment"), TEXT("selected_priority")})
+		TEXT("role"), TEXT("post"), TEXT("job"), TEXT("scene"), TEXT("segment"), TEXT("selected_priority"), TEXT("arrives")})
 		if (const FValue V = Worker.TryGetField(Field); V && !(V->Type == EJson::String && V->AsString().IsEmpty())) Event->SetField(Field, V);
 	if (!Source.IsEmpty()) Event->SetStringField(TEXT("source"), Source);
 	Report(C, TEXT("activity_changed"), Event, FString::Printf(TEXT("%s|%s|%lld"), *Str(Worker, TEXT("agent")), *RunOf(Worker), Int(Worker, TEXT("token"))));
@@ -444,7 +445,7 @@ TSharedRef<FRow> WorkerView(const FRow& Worker, bool bWhole)
 {
 	auto View = Clone(Worker);
 	// When the host reported the end of the last work is its own business. The work ended at logical_at.
-	for (const TCHAR* Field : {TEXT("seed"), TEXT("born"), TEXT("freed_at"), TEXT("decided_at"), TEXT("ends_at"), TEXT("ended"), TEXT("closed_at")}) View->RemoveField(Field);
+	for (const TCHAR* Field : {TEXT("seed"), TEXT("born"), TEXT("freed_at"), TEXT("decided_at"), TEXT("ends_at"), TEXT("by_day"), TEXT("last_duty"), TEXT("ended"), TEXT("closed_at")}) View->RemoveField(Field);
 	if (!bWhole) for (const TCHAR* Field : {TEXT("needs"), TEXT("decision"), TEXT("route"), TEXT("position")}) View->RemoveField(Field);
 	return View;
 }

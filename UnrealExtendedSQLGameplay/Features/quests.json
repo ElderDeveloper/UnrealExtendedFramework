@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "quest_def",
+    "quest_step"
+  ],
   "declarations": {
     "quest_advance": {
       "answer": [
@@ -956,6 +960,16 @@
           "type": "bool"
         },
         {
+          "name": "ends_on_failure",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "excuses_skipped",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "choices": [
             "by_itself",
             "claimed"
@@ -1624,6 +1638,24 @@
       "live": false,
       "open": false
     },
+    "quest_days": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "run",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": true,
+      "open": false
+    },
     "quest_define": {
       "answer": [
         {
@@ -1666,6 +1698,7 @@
         {
           "choices": [
             "actor",
+            "person",
             "roster",
             "group",
             "owner",
@@ -1920,6 +1953,16 @@
         },
         {
           "name": "can_give_up",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "ends_on_failure",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "excuses_skipped",
           "optional": true,
           "type": "bool"
         },
@@ -4933,6 +4976,16 @@
           "type": "bool"
         },
         {
+          "name": "ends_on_failure",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "excuses_skipped",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "choices": [
             "by_itself",
             "claimed"
@@ -6052,6 +6105,16 @@
           "type": "bool"
         },
         {
+          "name": "ends_on_failure",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "excuses_skipped",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "choices": [
             "by_itself",
             "claimed"
@@ -6415,6 +6478,7 @@
     "quest_choose_reward",
     "quest_claim",
     "quest_claims",
+    "quest_days",
     "quest_define",
     "quest_explain",
     "quest_fail",
@@ -6451,6 +6515,7 @@
     "quest_backlog",
     "quest_can_start",
     "quest_claims",
+    "quest_days",
     "quest_explain",
     "quest_journal",
     "quest_rewards",

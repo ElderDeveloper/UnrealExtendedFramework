@@ -73,6 +73,13 @@ A step needs an `event`, a `measure`, a `done_when`, or a `duration` with `when_
 
 A step opens when the steps before it are done and counts events from then on. `needs_steps` in the quest says how many steps that are not optional are enough. All of them are needed when it is left out.
 
+Two words of the quest change what a lost step means:
+
+| Field | Meaning |
+| --- | --- |
+| `ends_on_failure` | True ends the quest as failed as soon as any step fails, also an optional one or one of several ways. A step with a replacement that can still be done does not count as failed. |
+| `excuses_skipped` | True asks no more for a step that was closed or skipped. What waits for a step that was skipped for its time or its condition opens. What only follows closed steps is not needed either. `needs_steps` stays as it is if you give it. |
+
 A quest that nobody could finish is refused as `impossible_quest` when it is defined or accepted. If the way is lost while it is played, the quest fails with the reason `impossible`.
 
 **Another way.** A step with `replaces` opens when the other step fails or is lost, and everything that needs the other step accepts this one instead. It does not open when the player decided against the other step through `closes`.
@@ -86,7 +93,7 @@ A quest that nobody could finish is refused as `impossible_quest` when it is def
 
 ## Counting
 
-An event counts for a step when its name, `subject` and every test of `filter` fit. `also` lists other events that count too, each with its own `subject` and `filter`. One event counts once for a step.
+An event counts for a step when its name, `subject` and every test of `filter` fit. An event of a feature has [a subject and an amount too](Rules.md#what-an-event-is-about): `item_gained` its item and the count. `also` lists other events that count too, each with its own `subject` and `filter`. One event counts once for a step.
 
 ```json
 {"do":"quest_start","run":"sales","quest_id":"sales","roles":{"seller":"ivo"},"args":{"tier":2},"steps":[
@@ -108,14 +115,14 @@ An event counts for a step when its name, `subject` and every test of `filter` f
 | `counts` | What is added |
 | --- | --- |
 | `events` | 1 for each event (default) |
-| `amounts` | the positive amount in `count_key`, by default `amount` |
+| `amounts` | the positive amount in `count_key`, by default `amount`. `default_amount` is what an event without one is worth. |
 | `sum` | the amount in `count_key`, also a negative one. `floor` is the lowest it can fall to. |
-| `different` | 1 for each new value of `count_key`, by default `subject` |
+| `different` | 1 for each new value of `count_key`, by default `subject`. An item that gets a new ID meanwhile is still the same one. |
 | `in_order` | the next key of `sequence`. `if_wrong` is `restart`, `ignore`, `overlap` or `fail`. |
 
 * Limits: `per_event` for one event, `per_actor` for one person, `per_subject` for one subject or the field in `subject_key`.
 * Fractions: `scale` 10 counts tenths. Without a scale a fraction is not counted. `unit` names what is counted for the journal.
-* Who: `contributors` is `anyone`, `owner` or `members_at_event`. The last one asks whether the person belonged to this run when the event happened. An event with a `group` counts for the run of this group only, one with a `roster` when a member is on it. For a run without a list of people the flag `member` of the event decides.
+* Who: `contributors` is `anyone`, `owner`, `person` or `members_at_event`. `owner` counts what the owner of the run has caused, `person` what has [happened to the owner](Rules.md#what-an-event-is-about), such as a gift from somebody else. Both mean the members of a crew. The last one asks whether the person belonged to this run when the event happened. An event with a `group` counts for the run of this group only, one with a `roster` when a member is on it. For a run without a list of people the flag `member` of the event decides.
 * `actor_role` and `subject_role` want the person who plays this role at the time of the event. `run_key` and `attempt_key` name fields that must equal the run and the attempt.
 * An event that fits but cannot be used, for example without an amount, is noted on the step: `ignored`, `ignored_reason` and `ignored_seq`.
 
@@ -136,7 +143,9 @@ An event counts for a step when its name, `subject` and every test of `filter` f
 | `{"event":"festival","subject":"autumn","occurrence":"first"}` | an event of the past. `occurrence` is `last` (default), `first` or a number. |
 | `always` | the first event of the world |
 
-`marker_missing` means that the event never happened. `history_unavailable` means that the log no longer reaches back so far. For a lifetime count use a registered event type instead, because its totals never leave:
+`marker_missing` means that the event never happened. `history_unavailable` means that the log no longer reaches back so far.
+
+With `always` a step counts from the log while it is complete. Later it goes on from the [totals](Rules.md#count-events-after-the-history-window-moves) of the event if it is a declared one: what the owner has done, the members of the crew, or everybody, as `contributors` says. Totals know the event and its subject. A step with a filter, a limit or a field of its own still needs the log. For what was recorded with `rule_note` name the type instead:
 
 ```json
 {"quest_step_id":"career","since":"always","target":100,
@@ -171,7 +180,7 @@ A question without an answer, for example about a character who is not loaded, l
 
 ## Time
 
-`duration` limits an open step in milliseconds. When it is over, the step is done (`when_over` `done`, for holding a position) or missed. A missed step fails, is skipped or starts again, as `if_missed` says. `time_limit` gives the whole quest so many milliseconds from its opening, `deadline` names its last world millisecond.
+`duration` limits an open step in milliseconds. When it is over, the step is done (`when_over` `done`, for holding a position) or missed. A missed step fails, is skipped or starts again, as `if_missed` says. `if_failed` says the same for a step whose `fail_when` has come true. `time_limit` gives the whole quest so many milliseconds from its opening, `deadline` names its last world millisecond.
 
 What happened up to the last millisecond counts, however late the host looks: an event that is written down later, and also a condition that was true at that moment. Before a plan changes something that a condition asks about, everything that was due until then is settled with the world as it was. Only what quests decide about each other is as late as the look: the event of a quest that is done carries the time when the host found out. A limit that has passed already is refused as `deadline_passed`, unless the quest looks at the past with `begins`, `after` or `since`.
 
@@ -182,7 +191,7 @@ What happened up to the last millisecond counts, however late the host looks: an
  "repeats":"always","once_per":{"clock":"town","days":1},"steps":[{"quest_step_id":"bake","event":"baked","target":10}]}
 ```
 
-`day_ms` instead of `clock` is a day of fixed length that starts at zero.
+`day_ms` instead of `clock` is a day of fixed length that starts at zero. `"clock":"world"` is the [day of the world](Scheduling.md#days-of-the-world), which needs no calendar. With `"rolling":true` in `once_per` the days are counted from the last run: three days later at the same hour, not at the third midnight. `quest_days` answers how many days ago a `run` began.
 
 **A clock of your own.** A limit can also run on another clock of [Scheduling](Scheduling.md), such as the time inside of a rift. Let a job of that clock report the end, and let an optional step that waits for it close the others:
 
@@ -262,7 +271,7 @@ Earning and paying are separate. At the moment of the decision the run fixes who
 | `allocation` | Who |
 | --- | --- |
 | `owner` | The owner (default). For a group one member collects for all. A quest of the `world` pays it to the world by itself, because nobody can collect there. |
-| `credited` | The person who completed the step or the quest. Give a `fallback` if time or a condition can complete it. |
+| `credited` | The person who completed the step or the quest. Give a `fallback` if time or a condition can complete it. `"$taker"` is whoever took the quest, or whose deed began it, as long as this person belongs to the crew. |
 | `members` | Every member |
 | `shared` | One member collects for `beneficiary`, by default the owner |
 | `contributors` | Everybody who worked on it, from `minimum` units on. `split` shares out a number. A step reward looks at its own step, or at the whole quest with `share_of` `quest`. Give a `fallback` if nobody can work on it, for example on a hold. |
@@ -324,7 +333,7 @@ A step can offer one `recovery`, for example a new key for a lost one: `when` de
  "rewards":[{"reward_id":"pay","automatic":true,"actions":[{"do":"rule_change","owner":"$recipient","key":"gold","amount":20}]}]}
 ```
 
-With `begins_for` nobody has to accept it: the event starts it for its `actor`, everybody on its `roster`, its `group`, the `owner` of the definition or the `world`. `event_owner` takes the `owner` that the event names, for a quest that follows another one of the same player. An event that nobody caused begins nothing for an `actor`, and `quest_backlog` says so in `not_started`. Such a run is called `first_brew_41` after the number of the event. It begins at the time of its event, however late the host looks: a rest, a period and a day are measured there, and a run of yesterday whose time was over ends first.
+With `begins_for` nobody has to accept it: the event starts it for its `actor`, for the [`person`](Rules.md#what-an-event-is-about) it is about, everybody on its `roster`, its `group`, the `owner` of the definition or the `world`. `event_owner` takes the `owner` that the event names, for a quest that follows another one of the same player. An event that nobody caused begins nothing for an `actor`, and `quest_backlog` says so in `not_started`. Such a run is called `first_brew_41` after the number of the event. It begins at the time of its event, however late the host looks: a rest, a period and a day are measured there, and a run of yesterday whose time was over ends first.
 
 **A new version.** Raise `version`, send the whole definition and describe under `upgrades` how a run of an older one changes. Open runs take it over when the world opens, or at once with `quest_upgrade`.
 

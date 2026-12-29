@@ -67,12 +67,14 @@ namespace ESG::Progression
 		auto Reach = [&](const FString& Key, const FRow& Level, int64 At, const FString& Set)
 		{
 			if ((Pending && Pending->HasField(Key)) || (Settled && Settled->HasField(Key))) return;
+			const auto Names = Roster(T, Level);
+			if (Names && Names->Values.IsEmpty()) { FollowGroup(T); return; }
 			auto& Progress = Edit(C, TEXT("collections"), Place);
 			if (bSilent) { Ensure(Progress, TEXT("settled")).SetStringField(Key, TEXT("start")); return; }
 			auto Claim = MakeShared<FRow>();
 			if (At) Claim->SetNumberField(TEXT("at"), At);
 			if (auto Actions = Level.TryGetField(TEXT("actions"))) Claim->SetField(TEXT("actions"), Actions);
-			if (const auto Names = Roster(T, Level)) Claim->SetObjectField(TEXT("roster"), Names);
+			if (Names) Claim->SetObjectField(TEXT("roster"), Names.ToSharedRef());
 			Ensure(Progress, TEXT("pending")).SetObjectField(Key, Claim);
 			Report(T, A, TEXT("milestone_reached"), Book, Set.IsEmpty() ? Book : Set, At, Set);
 		};
@@ -100,6 +102,7 @@ namespace ESG::Progression
 			const FRow None;
 			// What was found before a new edition counts for its new thresholds. Its seeds do not.
 			if (!Reward(T, Book, None, false)) return false;
+			Rouse(T);
 			int32 Added = 0;
 			for (const auto& V : Arr(*Obj(*Defs, Book), TEXT("seed")))
 				if (!EntryOf(T, Book, V->AsString())) { EditEntry(T, Book, V->AsString()).SetBoolField(TEXT("seeded"), true); ++Added; }
@@ -127,6 +130,18 @@ namespace ESG::Progression
 		const bool bNamed = A.HasField(TEXT("occurrence")) || A.HasField(TEXT("cursor"));
 		if (Def && !bNamed) return C.Fail(TEXT("missing_occurrence"));
 		const FString Place = T.Under(Book);
+		// Something that cannot be found yet is no mistake of whoever looks at it. It stays unknown, and the same event can
+		// find it later.
+		if (const auto* Conditions = Def ? Obj(*Def, TEXT("when")) : nullptr; Conditions && Conditions->HasField(Entry) && !EntryOf(T, Book, Entry) && !Agrees(T, Conditions->TryGetField(Entry), Entry, 1))
+		{
+			const auto* Stats = Find(C, TEXT("collections"), Place);
+			C.Output = MakeShared<FRow>();
+			C.Output->SetBoolField(TEXT("known"), false);
+			C.Output->SetNumberField(TEXT("sightings"), 0);
+			C.Output->SetNumberField(TEXT("current"), Stats ? Int(*Stats, Str(*Def, TEXT("unit"), TEXT("entries"))) : 0);
+			C.Output->SetNumberField(TEXT("entries"), Stats ? Int(*Stats, TEXT("entries")) : 0);
+			return true;
+		}
 		auto& Progress = Edit(C, TEXT("collections"), Place);
 		if (bNamed && !Once(T, A, Place + Finds, Progress)) return false;
 		if (Int(Progress, TEXT("sightings")) >= LastExact) return C.Fail(TEXT("collection_limit"));
@@ -151,8 +166,10 @@ namespace ESG::Progression
 		}
 		const int64 Sightings = Int(Info, TEXT("sightings"));
 		if (!Reward(T, Book, A, false)) return false;
+		Rouse(T);
 		const auto& Now = *Find(C, TEXT("collections"), Place);
 		C.Output = MakeShared<FRow>();
+		C.Output->SetBoolField(TEXT("known"), true);
 		C.Output->SetNumberField(TEXT("sightings"), Sightings);
 		C.Output->SetNumberField(TEXT("current"), Int(Now, Def ? Str(*Def, TEXT("unit"), TEXT("entries")) : FString(TEXT("entries"))));
 		C.Output->SetNumberField(TEXT("entries"), Int(Now, TEXT("entries")));
@@ -189,17 +206,8 @@ namespace ESG::Progression
 		auto& C = T.C;
 		const FString Book = Str(A, TEXT("collection")), Set = Str(A, TEXT("set")), Place = T.Under(Book);
 		if (!Id(Book) || !Find(C, TEXT("collections"), Place) || A.HasField(TEXT("metric")) || !OptionalIds(A, {TEXT("set")}) || A.HasField(TEXT("set")) == A.HasField(TEXT("at"))) return C.Fail(TEXT("invalid_collection"));
-		FClaim Claim;
-		const int64 At = Int(A, TEXT("at"));
-		if (!TakeClaim(T, TEXT("collections"), Place, Set.IsEmpty() ? LexToString(At) : TEXT("set/") + Set, A, Claim) ||
-			!PayClaim(T, Claim, Set.IsEmpty() ? Book : Set, At, Book + TEXT("|") + Set)) return false;
-		FRow E;
-		E.SetStringField(TEXT("collection"), Book);
-		E.SetStringField(TEXT("recipient"), Claim.Recipient);
-		if (!Set.IsEmpty()) E.SetStringField(TEXT("set"), Set);
-		Notify(T, TEXT("claim_settled"), Set.IsEmpty() ? Book : Set, At, &E);
-		C.Output = MakeShared<FRow>();
-		return C.Error.IsEmpty();
+		int64 Left = 0;
+		return Collect(T, TEXT("collections"), Place, Set.IsEmpty() ? LexToString(Int(A, TEXT("at"))) : TEXT("set/") + Set, A, Left);
 	}
 
 	bool MergeKnowledge(const FTrack& T, const FString& Book, const FRow& Data, const FRow& Names, const FRow* Claims, bool bSilent)

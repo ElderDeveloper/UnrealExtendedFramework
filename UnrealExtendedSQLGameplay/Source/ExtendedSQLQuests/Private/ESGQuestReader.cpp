@@ -438,9 +438,10 @@ namespace ESG::Quests
 			TArray<FString> Owners;
 			if (For == TEXT("roster"))
 				for (const auto& V : Arr(Event, TEXT("roster"))) { if (V->Type == EJson::String) Owners.AddUnique(V->AsString()); }
+			else if (For == TEXT("person")) Owners = FESGContext::EventPeople(*C.Root, Event);
 			else Owners.Add(For == TEXT("group") ? Str(Event, TEXT("group")) : For == TEXT("world") ? FString(TEXT("world")) : For == TEXT("owner") ? Str(*Terms, TEXT("owner")) :
 				For == TEXT("event_owner") ? Str(Event, TEXT("owner")) : ActorOf(Event));
-			if (For != TEXT("roster") && !Id(Owners[0]))
+			if (For != TEXT("roster") && (Owners.IsEmpty() || !Id(Owners[0])))
 			{
 				// An event that nobody caused, or one without a group or an owner.
 				NoteStart(C, Quest, {}, Seq, TEXT("nobody_to_begin_for"));
@@ -508,7 +509,7 @@ namespace ESG::Quests
 
 	// ---- The shared page
 
-	static bool Fits(const FRow& S, const FOutlook& Out, const FRow& Event)
+	static bool Fits(const FRow& Root, const FRow& S, const FOutlook& Out, const FRow& Event)
 	{
 		const FString Name = Str(Event, TEXT("event"));
 		if (!Out.Names.Contains(Name) || Int(Event, TEXT("seq")) <= Int(S, TEXT("cursor"))) return false;
@@ -517,7 +518,7 @@ namespace ESG::Quests
 		return Arr(S, TEXT("steps")).ContainsByPredicate([&](const FValue& V)
 		{
 			const FRow* P = ProgressOf(S, Str(*AsRow(V), TEXT("quest_step_id")));
-			return P && Qualifies(S, *AsRow(V), *P, Event);
+			return P && Qualifies(Root, S, *AsRow(V), *P, Event);
 		});
 	}
 
@@ -598,7 +599,7 @@ namespace ESG::Quests
 				if (!Out.bReads || ReadsAlone(*C.Root, Run, S)) return true;
 				const bool bDue = Out.Due >= 0 && Out.Due <= (bEnd ? FMath::Max(Last, C.Now) : Last);
 				if (bDue || Out.Ask <= Through || (bEnd && bLook && S.HasField(TEXT("asks"))) || (bTick && Out.bLive) ||
-					Events.ContainsByPredicate([&](const FRow* Event) { return Fits(S, Out, *Event); })) Names.Add(Run);
+					Events.ContainsByPredicate([&](const FRow* Event) { return Fits(*C.Root, S, Out, *Event); })) Names.Add(Run);
 				return true;
 			});
 			Names.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
@@ -638,7 +639,7 @@ namespace ESG::Quests
 		const FOutlook Out = OutlookOf(Run, S);
 		if (Out.Ask != MAX_int64 || (Out.Due >= 0 && Out.Due <= C.Now)) return true;
 		for (int64 Seq = Reached(*C.Root, Run, S) + 1, End = Committed(*C.Root); Seq <= End; ++Seq)
-			if (const FRow* Event = EventAt(*C.Root, Seq); Event && Fits(S, Out, *Event)) return true;
+			if (const FRow* Event = EventAt(*C.Root, Seq); Event && Fits(*C.Root, S, Out, *Event)) return true;
 		return false;
 	}
 

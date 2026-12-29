@@ -806,7 +806,6 @@ namespace ESG::Page
 		FStr* amount_;
 		FStr* rule_later_;
 		FStr* seconds_;
-		FStr* do_;
 		FStr* plan_;
 		FStr* object_set_;
 		FStr* dock_chest_;
@@ -819,8 +818,39 @@ namespace ESG::Page
 		FStr* when_;
 		FStr* then_;
 		FStr* else_;
+		FStr* do_;
 		FStr* subject_;
 		FStr* owner_;
+		FStr* encounter_;
+		FStr* item_gained_;
+		FStr* item_lost_;
+		FStr* item_used_;
+		FStr* item_job_collected_;
+		FStr* attribute_changed_;
+		FStr* attribute_empty_;
+		FStr* attribute_full_;
+		FStr* effect_applied_;
+		FStr* effect_ended_;
+		FStr* effect_used_;
+		FStr* loot_paid_;
+		FStr* rewards_;
+		FStr* dialogue_started_;
+		FStr* dialogue_ended_;
+		FStr* quest_started_;
+		FStr* quest_step_done_;
+		FStr* quest_ready_;
+		FStr* quest_done_;
+		FStr* quest_failed_;
+		FStr* rank_changed_;
+		FStr* rank_;
+		FStr* ranks_;
+		FStr* discovery_added_;
+		FStr* entry_;
+		FStr* entries_;
+		FStr* fact_changed_;
+		FStr* encounter_settled_;
+		FStr* object_used_;
+		FStr* state_changed_;
 		FStr* x24_;
 		FStr* empty_;
 		FStr* msg_;
@@ -845,14 +875,15 @@ namespace ESG::Page
 		FStr* edited_;
 		FStr* NULL_;
 		FStr* boolean_;
+		FStr* was_;
 		FStr* loc_;
 		FStr* texts_;
+		FStr* cols_;
 		FStr* reference_;
 		FStr* _copy_;
 		FStr* onCopy_;
 		FStr* blocked_;
 		FStr* Undo_;
-		FStr* cols_;
 		FStr* col_;
 		FStr* field_;
 		FStr* keep_;
@@ -864,8 +895,6 @@ namespace ESG::Page
 		FStr* edge_;
 		FStr* edges_;
 		FStr* steps_;
-		FStr* entry_;
-		FStr* entries_;
 		FStr* extra_;
 		FStr* row_;
 		FStr* fk_;
@@ -996,7 +1025,6 @@ namespace ESG::Page
 		FStr* ends_at_;
 		FStr* period_;
 		FStr* tick_from_;
-		FStr* ranks_;
 		FStr* progression_owned_;
 		FStr* progression_node_id_;
 		FStr* known_;
@@ -1038,7 +1066,6 @@ namespace ESG::Page
 		FStr* opened_;
 		FStr* columns_;
 		FStr* slot_names_;
-		FStr* loot_paid_;
 		FStr* Ada_;
 		FStr* Bo_;
 		FStr* SQL_;
@@ -1128,7 +1155,6 @@ namespace ESG::Page
 		FStr* suggestedName_;
 		FStr* memory_;
 		FStr* tables_;
-		FStr* was_;
 		FStr* now_;
 		FStr* counts_;
 		FStr* strongest_;
@@ -1202,24 +1228,15 @@ namespace ESG::Page
 		FStr* trace_;
 		FStr* events_;
 		FStr* unknown_;
-		FStr* item_gained_;
-		FStr* item_lost_;
-		FStr* attribute_changed_;
-		FStr* effect_ended_;
 		FStr* fortune_;
 		FStr* awards_;
 		FStr* choose_;
 		FStr* actions_;
 		FStr* roll_;
 		FStr* paid_;
-		FStr* fact_set_;
-		FStr* dialogue_started_;
 		FStr* at_cap_;
-		FStr* rank_changed_;
-		FStr* discovery_added_;
 		FStr* later_;
 		FStr* work_scheduled_;
-		FStr* object_changed_;
 		FStr* starts_;
 		FStr* to_start_;
 		FStr* not_now_;
@@ -1228,10 +1245,8 @@ namespace ESG::Page
 		FStr* immune_;
 		FStr* removes_;
 		FStr* protected_;
-		FStr* pool_empty_;
 		FStr* lifetime_;
 		FStr* instant_;
-		FStr* effect_applied_;
 		FStr* ended_;
 		FStr* refuse_;
 		FStr* again_;
@@ -1243,6 +1258,7 @@ namespace ESG::Page
 		FStr* help_step_;
 		FStr* partyStep_;
 		FStr* party_step_;
+		FStr* most_value_;
 		FStr* count_min_;
 		FStr* count_max_;
 		FStr* count_rolls_;
@@ -1252,6 +1268,7 @@ namespace ESG::Page
 		FStr* quality_bias_;
 		FStr* quality_;
 		FStr* forced_;
+		FStr* trimmed_;
 		FStr* reward_;
 		FStr* most_times_;
 		FStr* limit_;
@@ -1259,12 +1276,11 @@ namespace ESG::Page
 		FStr* condition_;
 		FStr* gate_;
 		FStr* draws_;
+		FStr* worth_;
 		FStr* skip_;
 		FStr* sure_;
 		FStr* picks_min_;
 		FStr* picks_max_;
-		FStr* most_value_;
-		FStr* trimmed_;
 		FStr* units_;
 		FStr* already_;
 		FStr* repeats_;
@@ -1272,7 +1288,6 @@ namespace ESG::Page
 		FStr* once_;
 		FStr* start_when_;
 		FStr* locked_;
-		FStr* quest_started_;
 		FStr* also_;
 		FStr* in_order_;
 		FStr* count_key_;
@@ -1282,27 +1297,21 @@ namespace ESG::Page
 		FStr* fail_;
 		FStr* ignore_;
 		FStr* closes_;
-		FStr* quest_step_done_;
-		FStr* rewards_;
 		FStr* for_;
 		FStr* pending_;
 		FStr* needs_count_;
 		FStr* done_when_;
 		FStr* fail_when_;
-		FStr* quest_failed_;
 		FStr* needs_steps_;
 		FStr* ends_;
 		FStr* by_itself_;
 		FStr* allocation_;
 		FStr* each_;
-		FStr* quest_done_;
-		FStr* quest_ready_;
 		FStr* claim_;
 		FStr* notes_;
 		FStr* begins_;
 		FStr* began_;
 		FStr* Refused_;
-		FStr* dialogue_ended_;
 		FStr* stack_;
 		FStr* log_;
 		FStr* rolls_;
@@ -1320,9 +1329,11 @@ namespace ESG::Page
 		FStr* only_once_;
 		FStr* way_;
 		FStr* picks_;
+		FStr* shuffle_;
 		FStr* words_;
 		FStr* main_;
 		FStr* second_;
+		FStr* character_;
 		FStr* steptags_;
 		FStr* repeatable_;
 		FStr* energy_;
@@ -1350,6 +1361,7 @@ namespace ESG::Page
 		FStr* traits_;
 		FStr* shelf_;
 		FStr* Other_;
+		FStr* strikes_;
 		FStr* turns_into_;
 		FStr* lasts_;
 		FStr* relic_;
@@ -1370,8 +1382,11 @@ namespace ESG::Page
 		FStr* Calculated_;
 		FStr* Value_;
 		FStr* Timed_;
+		FStr* calculates_;
 		FStr* to_stay_;
 		FStr* time_;
+		FStr* rhythm_;
+		FStr* own_;
 		FStr* ability_;
 		FStr* Abilities_;
 		FStr* costs_;
@@ -1400,7 +1415,6 @@ namespace ESG::Page
 		FStr* on_start_;
 		FStr* on_fail_;
 		FStr* Tracks_;
-		FStr* character_;
 		FStr* per_weight_;
 		FStr* growth_;
 		FStr* root_;
@@ -1409,7 +1423,6 @@ namespace ESG::Page
 		FStr* Ladders_;
 		FStr* collection_;
 		FStr* Collections_;
-		FStr* rank_;
 		FStr* milestone_;
 		FStr* settle_;
 		FStr* Settlement_;
@@ -1467,7 +1480,7 @@ namespace ESG::Page
 		FStr* allow_;
 		FStr* safe_;
 		FStr* gap_;
-		FStr* encounter_;
+		FStr* warn_;
 		FStr* Encounters_;
 		FStr* saltmere_square_;
 		FStr* place_entered_;
@@ -1480,7 +1493,6 @@ namespace ESG::Page
 		FStr* limits_;
 		FStr* load_;
 		FStr* heads_;
-		FStr* warn_;
 		FStr* east_;
 		FStr* East_;
 		FStr* score_;
@@ -1533,6 +1545,7 @@ namespace ESG::Page
 		FStr* iron_bar_;
 		FStr* holds_;
 		FStr* person_;
+		FStr* opens_;
 		FStr* hasAsset_;
 		FStr* Vitals_;
 		FStr* Mind_;
@@ -1689,7 +1702,6 @@ namespace ESG::Page
 		FStr* Restores_;
 		FStr* Takes_;
 		FStr* Held_;
-		FStr* strikes_;
 		FStr* Resize_;
 		FStr* fieldbad_;
 		FStr* Fixed_;
@@ -1740,7 +1752,6 @@ namespace ESG::Page
 		FStr* Ground_;
 		FStr* Worn_;
 		FStr* Carried_;
-		FStr* placed_;
 		FStr* backpack_;
 		FStr* off_hand_;
 		FStr* Recipe_;
@@ -1765,14 +1776,12 @@ namespace ESG::Page
 		FStr* Owner_;
 		FStr* Attribute_;
 		FStr* lvl_;
-		FStr* own_;
 		FStr* Base_;
 		FStr* odds_;
 		FStr* times_by_;
 		FStr* Reorder_;
 		FStr* lockSeed_;
 		FStr* took_;
-		FStr* opens_;
 		FStr* chestbox_;
 		FStr* gets_;
 		FStr* offer_;
@@ -1811,7 +1820,6 @@ namespace ESG::Page
 		FStr* cue_;
 		FStr* pushed_;
 		FStr* restart_;
-		FStr* rhythm_;
 		FStr* ticks_;
 		FStr* refreshed_;
 		FStr* final_tick_;
@@ -1868,7 +1876,6 @@ namespace ESG::Page
 		FStr* tnode_;
 		FStr* walked_;
 		FStr* Back_;
-		FStr* shuffle_;
 		FStr* talkp_;
 		FStr* follow_;
 		FStr* interrupt_;
@@ -1941,8 +1948,6 @@ namespace ESG::Page
 		FStr* Place_;
 		FStr* Who_;
 		FStr* With_;
-		FStr* Object_;
-		FStr* Subject_;
 		FStr* Any_;
 		FStr* Yes_;
 		FStr* No_;
@@ -1986,7 +1991,6 @@ namespace ESG::Page
 		FStr* nothing_;
 		FStr* Everybody_;
 		FStr* Vocabulary_;
-		FStr* earlier_;
 		FStr* alt_;
 		FStr* capstone_;
 		FStr* ownw_;
@@ -1995,6 +1999,8 @@ namespace ESG::Page
 		FStr* reset_fee_;
 		FStr* cheapest_;
 		FStr* directly_;
+		FStr* across_;
+		FStr* earlier_;
 		FStr* points_;
 		FStr* rung_;
 		FStr* milestone__;
@@ -2004,6 +2010,7 @@ namespace ESG::Page
 		FStr* Entry_;
 		FStr* prices_;
 		FStr* Prices_;
+		FStr* let_go_;
 		FStr* entry_key_;
 		FStr* targets_;
 		FStr* what_;
@@ -2145,17 +2152,11 @@ namespace ESG::Page
 		FStr* Saves_;
 		FStr* Stakes_;
 		FStr* segs_;
-		FStr* since_;
-		FStr* behind_;
-		FStr* waited_;
 		FStr* mp_;
 		FStr* spot_;
-		FStr* busy_;
 		FStr* chosen_;
 		FStr* lived_;
-		FStr* waits_;
 		FStr* occ_;
-		FStr* queue_;
 		FStr* playDay_;
 		FStr* otherDay_;
 		FStr* whyr_;
@@ -2203,15 +2204,17 @@ namespace ESG::Page
 		FStr* firstItem_;
 		FStr* homeSample_;
 		FStr* shot_;
+		FStr* field_draught_;
 		FStr* _tiles_;
 		FStr* web_;
 		FStr* rest_;
+		FStr* busy_;
 		FStr* esqlProject_;
 	};
 	extern FAtoms A;
 
 	/** All other texts. */
-	extern FStr* K[5967];
+	extern FStr* K[6046];
 
 	/** What the window brings. */
 	struct FNames
@@ -2400,6 +2403,9 @@ namespace ESG::Page
 		FVal condRefs_;
 		FVal planRefs_;
 		FVal SUBJECT_;
+		FVal NATIVE_;
+		FVal reporterOf_;
+		FVal reportedIn_;
 		FVal subjectRef_;
 		FVal one_;
 		FVal refsOf_;
@@ -2427,6 +2433,9 @@ namespace ESG::Page
 		FVal freeId_;
 		FVal renameKey_;
 		FVal renameInWorld_;
+		FVal formerIds_;
+		FVal savedAs_;
+		FVal traceNames_;
 		FVal renameId_;
 		FVal duplicate_;
 		FVal removeRecord_;
@@ -2490,6 +2499,7 @@ namespace ESG::Page
 		FVal diffRows_;
 		FVal sqlLine_;
 		FVal execute_;
+		FVal inOrder_;
 		FVal attempt_;
 		FVal refusal_;
 		FVal syncDraft_;
@@ -2554,6 +2564,8 @@ namespace ESG::Page
 		FVal atLevel_;
 		FVal chanceNow_;
 		FVal counterOf_;
+		FVal manyOf_;
+		FVal weightNow_;
 		FVal opensTable_;
 		FVal entryChance_;
 		FVal rollLoot_;
@@ -2575,12 +2587,15 @@ namespace ESG::Page
 		FVal edgesFrom_;
 		FVal talkText_;
 		FVal fillText_;
+		FVal entryOf_;
+		FVal menuAt_;
 		FVal talkStart_;
 		FVal talkX_;
 		FVal talkEnter_;
 		FVal talkView_;
 		FVal talkGo_;
 		FVal people_;
+		FVal sharers_;
 		FVal partner_;
 		FVal foeOf_;
 		FVal poolsOf_;
@@ -2604,7 +2619,7 @@ namespace ESG::Page
 		FVal listRefs_;
 		FVal span_;
 		FVal timeText_;
-		FVal amountRefs_;
+		FVal partRefs_;
 		FVal effectSay_;
 		FVal rewardItem_;
 		FVal lootLoop_;
@@ -2820,6 +2835,7 @@ namespace ESG::Page
 		FVal stepTarget_;
 		FVal subjectName_;
 		FVal stepLine_;
+		FVal nodesOf_;
 		FVal subjectList_;
 		FVal StepNode_;
 		FVal Tracker_;
@@ -2836,9 +2852,11 @@ namespace ESG::Page
 		FVal ScheduleStage_;
 		FVal SmallStage_;
 		FVal VocabStage_;
+		FVal takeEvent_;
 		FVal RuleInspect_;
 		FVal treeUi_;
 		FVal priceOf_;
+		FVal paidIn_;
 		FVal nextTo_;
 		FVal gateOpen_;
 		FVal routesTo_;
@@ -2851,6 +2869,8 @@ namespace ESG::Page
 		FVal CollectionStage_;
 		FVal TrackInspect_;
 		FVal perStack_;
+		FVal heldAt_;
+		FVal HELD_;
 		FVal hits_;
 		FVal compileAction_;
 		FVal runAction_;
@@ -2909,6 +2929,7 @@ namespace ESG::Page
 		FVal DAY_;
 		FVal TINT_;
 		FVal siUi_;
+		FVal openHours_;
 		FVal simDay_;
 		FVal GROUND_;
 		FVal SiteMap_;
@@ -3146,7 +3167,6 @@ namespace ESG::Page
 	FVal F_amountIn(const FCall& C);
 	FVal F_amountKind(const FCall& C);
 	FVal F_amountOf(const FCall& C);
-	FVal F_amountRefs(const FCall& C);
 	FVal F_amountText(const FCall& C);
 	FVal F_amountsKey(const FCall& C);
 	FVal F_answer(const FCall& C);
@@ -3228,6 +3248,7 @@ namespace ESG::Page
 	FVal F_edit(const FCall& C);
 	FVal F_effectSay(const FCall& C);
 	FVal F_entryChance(const FCall& C);
+	FVal F_entryOf(const FCall& C);
 	FVal F_entryWhat(const FCall& C);
 	FVal F_eventRow(const FCall& C);
 	FVal F_eventText(const FCall& C);
@@ -3251,6 +3272,7 @@ namespace ESG::Page
 	FVal F_foeOf(const FCall& C);
 	FVal F_fold(const FCall& C);
 	FVal F_forgetIn(const FCall& C);
+	FVal F_formerIds(const FCall& C);
 	FVal F_fortuneOf(const FCall& C);
 	FVal F_freeId(const FCall& C);
 	FVal F_freePart(const FCall& C);
@@ -3265,6 +3287,7 @@ namespace ESG::Page
 	FVal F_guessArt(const FCall& C);
 	FVal F_guessGlyph(const FCall& C);
 	FVal F_hash32(const FCall& C);
+	FVal F_heldAt(const FCall& C);
 	FVal F_heldBack(const FCall& C);
 	FVal F_hideTip(const FCall& C);
 	FVal F_hits(const FCall& C);
@@ -3273,6 +3296,7 @@ namespace ESG::Page
 	FVal F_homeUi(const FCall& C);
 	FVal F_html(const FCall& C);
 	FVal F_icon(const FCall& C);
+	FVal F_inOrder(const FCall& C);
 	FVal F_inSQL(const FCall& C);
 	FVal F_inZone(const FCall& C);
 	FVal F_inner(const FCall& C);
@@ -3313,7 +3337,9 @@ namespace ESG::Page
 	FVal F_mainPool(const FCall& C);
 	FVal F_mainText(const FCall& C);
 	FVal F_makeNode(const FCall& C);
+	FVal F_manyOf(const FCall& C);
 	FVal F_menu(const FCall& C);
+	FVal F_menuAt(const FCall& C);
 	FVal F_misshapen(const FCall& C);
 	FVal F_missingColumns(const FCall& C);
 	FVal F_modifiersOf(const FCall& C);
@@ -3325,6 +3351,7 @@ namespace ESG::Page
 	FVal F_newNodeId(const FCall& C);
 	FVal F_nextTo(const FCall& C);
 	FVal F_niceStep(const FCall& C);
+	FVal F_nodesOf(const FCall& C);
 	FVal F_note(const FCall& C);
 	FVal F_objUi(const FCall& C);
 	FVal F_offersOf(const FCall& C);
@@ -3337,13 +3364,16 @@ namespace ESG::Page
 	FVal F_openDock(const FCall& C);
 	FVal F_openExample(const FCall& C);
 	FVal F_openFile(const FCall& C);
+	FVal F_openHours(const FCall& C);
 	FVal F_openPalette(const FCall& C);
 	FVal F_openRecent(const FCall& C);
 	FVal F_openSheet(const FCall& C);
 	FVal F_opensTable(const FCall& C);
+	FVal F_paidIn(const FCall& C);
 	FVal F_pairs(const FCall& C);
 	FVal F_parseStrict(const FCall& C);
 	FVal F_parseTpl(const FCall& C);
+	FVal F_partRefs(const FCall& C);
 	FVal F_partner(const FCall& C);
 	FVal F_patch(const FCall& C);
 	FVal F_patchKids(const FCall& C);
@@ -3398,6 +3428,8 @@ namespace ESG::Page
 	FVal F_renameKey(const FCall& C);
 	FVal F_renamePop(const FCall& C);
 	FVal F_renderInst(const FCall& C);
+	FVal F_reportedIn(const FCall& C);
+	FVal F_reporterOf(const FCall& C);
 	FVal F_resetWorld(const FCall& C);
 	FVal F_restoreDraft(const FCall& C);
 	FVal F_reviewSteps(const FCall& C);
@@ -3420,6 +3452,7 @@ namespace ESG::Page
 	FVal F_saveFileAs(const FCall& C);
 	FVal F_saveLayout(const FCall& C);
 	FVal F_saveNow(const FCall& C);
+	FVal F_savedAs(const FCall& C);
 	FVal F_sayText(const FCall& C);
 	FVal F_scBar(const FCall& C);
 	FVal F_scDo(const FCall& C);
@@ -3448,6 +3481,7 @@ namespace ESG::Page
 	FVal F_settleAfter(const FCall& C);
 	FVal F_settleQuest(const FCall& C);
 	FVal F_settled(const FCall& C);
+	FVal F_sharers(const FCall& C);
 	FVal F_show(const FCall& C);
 	FVal F_showVal(const FCall& C);
 	FVal F_shown(const FCall& C);
@@ -3494,6 +3528,7 @@ namespace ESG::Page
 	FVal F_tablesOf(const FCall& C);
 	FVal F_tablesOfModule(const FCall& C);
 	FVal F_tagMenu(const FCall& C);
+	FVal F_takeEvent(const FCall& C);
 	FVal F_takeItem(const FCall& C);
 	FVal F_talkEnter(const FCall& C);
 	FVal F_talkGo(const FCall& C);
@@ -3514,6 +3549,7 @@ namespace ESG::Page
 	FVal F_toast(const FCall& C);
 	FVal F_tokMenu(const FCall& C);
 	FVal F_touch(const FCall& C);
+	FVal F_traceNames(const FCall& C);
 	FVal F_treeUi(const FCall& C);
 	FVal F_twins(const FCall& C);
 	FVal F_uiOf(const FCall& C);
@@ -3535,6 +3571,7 @@ namespace ESG::Page
 	FVal F_waysOf(const FCall& C);
 	FVal F_wearDef(const FCall& C);
 	FVal F_web(const FCall& C);
+	FVal F_weightNow(const FCall& C);
 	FVal F_whyNot(const FCall& C);
 	FVal F_words(const FCall& C);
 	FVal F_worldDiff(const FCall& C);

@@ -32,7 +32,7 @@ bool RollSettings(const FJsonObject& A)
 	if (!OptionalIntegers(A,{TEXT("level")},0,MAX_int32) || !OptionalIntegers(A,{TEXT("stream_version")},1,2) ||
 		!OptionalIntegers(A,{TEXT("resolver_version")},1,1) || !OptionalIntegers(A,{TEXT("catalog_version"),TEXT("policy_version")},1) ||
 		!OptionalIntegers(A,{TEXT("choose"),TEXT("offer_size")},0,128) || !OptionalIntegers(A,{TEXT("party")},1,10000) ||
-		!OptionalFields(A,EJson::Boolean,{TEXT("exact_tier"),TEXT("preflight"),TEXT("allow_fewer")}) || !IdList(A,TEXT("exclude_on")) ||
+		!OptionalFields(A,EJson::Boolean,{TEXT("exact_tier"),TEXT("preflight"),TEXT("allow_fewer"),TEXT("takes_fewer")}) || !IdList(A,TEXT("exclude_on")) ||
 		!OptionalFields(A,EJson::Number,{TEXT("fortune"),TEXT("amount_multiplier")}) || Num(A,TEXT("amount_multiplier"),1) < 0 || Num(A,TEXT("fortune")) < 0 ||
 		(Bool(A,TEXT("exact_tier")) && Int(A,TEXT("level")) > 4) || (A.HasField(TEXT("offer_size")) && Int(A,TEXT("offer_size")) < Int(A,TEXT("choose"))) ||
 		!OptionalFields(A,EJson::Object,{TEXT("scopes")})) return false;
@@ -421,6 +421,12 @@ bool Finish(FESGContext& C, const FString& Key, const FJsonObject& A, EEnd End)
 	if (Keep == TEXT("none")) Edit(C,TEXT("rolls")).RemoveField(Key);
 	else if (Keep != TEXT("all")) Slim(Row);
 	if (Keep == TEXT("none") && bNamed) NextUse(C,Key,true);
+	// How often somebody has opened a table outlasts the receipts. A roll that keeps nothing is not counted either.
+	if (const FString Table = Str(Event,TEXT("table")); bIssue && !Table.IsEmpty() && Keep != TEXT("none"))
+	{
+		auto& Opened = Ensure(Edit(C,TEXT("opened")),Str(Event,TEXT("owner")));
+		Opened.SetNumberField(Table,Int(Opened,Table) + 1);
+	}
 	C.Emit(End == EEnd::Expire ? TEXT("loot_expired") : End == EEnd::Cancel ? TEXT("loot_cancelled") : TEXT("loot_paid"),Event);
 	C.Output = Shown;
 	return true;
@@ -451,7 +457,7 @@ static bool Reopened(const FESGContext& C, const FJsonObject& R)
 	return S && Int(*S,TEXT("generation")) == Int(R,TEXT("generation")) && !(Slots && Slots->HasField(Bool(*S,TEXT("shared")) ? FString(TEXT("*")) : Str(R,TEXT("owner"))));
 }
 
-static bool Roll(FESGContext& C, const FJsonObject& A)
+static bool RollOne(FESGContext& C, const FJsonObject& A)
 {
 	const FString Key = Str(A,TEXT("roll")), Owner = Str(A,TEXT("owner"),C.Issuer), Chest = Str(A,TEXT("source")), Keep = Str(A,TEXT("keep"),TEXT("receipt"));
 	const bool bNamed = A.HasField(TEXT("table")), bSeeded = A.HasField(TEXT("seed"));
@@ -521,7 +527,7 @@ static bool Roll(FESGContext& C, const FJsonObject& A)
 	R->SetStringField(TEXT("owner"),Owner);
 	R->SetStringField(TEXT("status"),TEXT("open"));
 	R->SetNumberField(TEXT("revision"),Revision);
-	R->SetNumberField(TEXT("choose"),Int(A,TEXT("choose")));
+	R->SetNumberField(TEXT("choose"),Resolver.Choose);
 	if (bNamed) R->SetStringField(TEXT("table_id"),Str(A,TEXT("table")));
 	if (bSeeded) R->SetNumberField(TEXT("seed"),Int(A,TEXT("seed")));
 	R->SetNumberField(TEXT("start_stream"),Start);
@@ -549,7 +555,7 @@ static bool Roll(FESGContext& C, const FJsonObject& A)
 	{
 		auto Inputs = MakeShared<FJsonObject>();
 		for (const TCHAR* K : {TEXT("choose"),TEXT("party"),TEXT("seed"),TEXT("fortune"),TEXT("amount_multiplier"),TEXT("level"),TEXT("exact_tier"),TEXT("resolver_version"),TEXT("stream_version"),
-			TEXT("catalog_version"),TEXT("policy_version"),TEXT("offer_size"),TEXT("allow_fewer"),TEXT("preflight"),TEXT("exclude_on"),TEXT("provider"),TEXT("scopes"),TEXT("keep")})
+			TEXT("catalog_version"),TEXT("policy_version"),TEXT("offer_size"),TEXT("allow_fewer"),TEXT("takes_fewer"),TEXT("preflight"),TEXT("exclude_on"),TEXT("provider"),TEXT("scopes"),TEXT("keep")})
 			if (A.HasField(K)) Inputs->SetField(K,A.TryGetField(K));
 		if (bNamed && A.HasField(TEXT("most_value"))) Inputs->SetNumberField(TEXT("most_value"),Int(A,TEXT("most_value")));
 		// Another player may ask for the next offer of a shared chest. It still counts for the one who opened it.
@@ -567,7 +573,7 @@ static bool Roll(FESGContext& C, const FJsonObject& A)
 	}
 	Ledger.Save(C);
 	Edit(C,TEXT("rolls")).SetObjectField(Key,R);
-	if (Int(A,TEXT("choose")) || (Bool(A,TEXT("defer")) && !Resolver.Options.IsEmpty()))
+	if (Resolver.Choose || (Bool(A,TEXT("defer")) && !Resolver.Options.IsEmpty()))
 	{
 		Announce(C,TEXT("loot_opened"),*R);
 		Show(C,*R);
@@ -610,6 +616,8 @@ static bool Reroll(FESGContext& C, const FString& Key)
 	Resolver.bFenced = false;
 	Resolver.Begin(Start);
 	if (!Resolver.Run(*Table)) return false;
+	// Nobody pays for an offer without anything in it.
+	if (!Resolver.Choose) return C.Fail(TEXT("short_offer"));
 	Ledger.Save(C);
 	auto Earlier = MakeShared<FJsonObject>();
 	for (const TCHAR* K : {TEXT("start_stream"),TEXT("stream"),TEXT("draws")}) Earlier->SetField(K,R->TryGetField(K));
@@ -621,6 +629,7 @@ static bool Reroll(FESGContext& C, const FString& Key)
 	Row.SetNumberField(TEXT("start_stream"),Start);
 	Row.SetNumberField(TEXT("stream"),Resolver.Stream.GetCurrentSeed());
 	Row.SetNumberField(TEXT("draws"),Resolver.Draws);
+	Row.SetNumberField(TEXT("choose"),Resolver.Choose);
 	Row.SetArrayField(TEXT("options"),Resolver.Options);
 	Row.SetArrayField(TEXT("trace"),Resolver.Trace);
 	if (const int64 Grow = Int(*Price,TEXT("grow"))) Ensure(Row,TEXT("reroll")).SetNumberField(TEXT("fee"),FMath::Min<int64>(Fee+Grow,MAX_int32));
@@ -666,6 +675,82 @@ bool Cancel(FESGContext& C, const FJsonObject& A)
 	if (Slots && Str(*Slots,Slot) == Key) Ensure(Edit(C,TEXT("sources"),Chest),TEXT("rolls")).RemoveField(Slot);
 	return true;
 }
+
+/** What another feature answers to the author of a table, or null. */
+static TSharedPtr<FJsonObject> Told(FESGContext& C, const TCHAR* Question, const FJsonObject& Args)
+{
+	const FAuthor Author(C);
+	const auto Kept = C.Output;
+	TSharedPtr<FJsonObject> Answer;
+	FString Refusal;
+	C.Attempt([&]
+	{
+		if (!C.Run(Question,Args)) return false;
+		Answer = C.Output;
+		return true;
+	},Refusal);
+	C.Output = Kept;
+	return Answer;
+}
+
+TSharedPtr<FJsonObject> WithLuck(FESGContext& C, const FJsonObject& A)
+{
+	const auto* Table = Id(Str(A,TEXT("table"))) ? Find(*C.Root,TEXT("catalog"),Str(A,TEXT("table"))) : nullptr;
+	const FString Owner = Str(A,TEXT("owner"),C.Issuer), Luck = Table && !A.HasField(TEXT("fortune")) ? Str(*Table,TEXT("fortune_by")) : FString(),
+		Group = Table && !A.HasField(TEXT("party")) ? Str(*Table,TEXT("party_by")) : FString();
+	TSharedPtr<FJsonObject> Own;
+	if (!Luck.IsEmpty())
+	{
+		FJsonObject Asked;
+		Asked.SetStringField(TEXT("owner"),Owner);
+		Asked.SetStringField(TEXT("attribute"),Luck);
+		Asked.SetNumberField(TEXT("unheld"),0);
+		const auto Answer = Told(C,TEXT("attribute_amount"),Asked);
+		const double Fortune = Answer ? Num(*Answer,TEXT("amount")) : 0;
+		if (Fortune > 0 && FMath::IsFinite(Fortune)) { Own = Clone(A); Own->SetNumberField(TEXT("fortune"),Fortune); }
+	}
+	if (!Group.IsEmpty())
+	{
+		// Somebody who plays alone is a party of one.
+		FJsonObject Asked;
+		Asked.SetStringField(TEXT("group"),Group);
+		Asked.SetStringField(TEXT("member"),Owner);
+		const auto Answer = Told(C,TEXT("rule_group"),Asked);
+		const int64 Many = Answer && Bool(*Answer,TEXT("value")) ? Int(*Answer,TEXT("count")) : 0;
+		if (Many > 1) { if (!Own) Own = Clone(A); Own->SetNumberField(TEXT("party"),FMath::Min<int64>(Many,10000)); }
+	}
+	return Own;
+}
+
+static bool Roll(FESGContext& C, const FJsonObject& Given)
+{
+	auto Own = WithLuck(C,Given);
+	// A table can say itself how many of its results a player takes.
+	if (Given.HasField(TEXT("table")) && !Given.HasField(TEXT("choose")))
+		if (const auto* Table = Find(*C.Root,TEXT("catalog"),Str(Given,TEXT("table"))); Table && Int(*Table,TEXT("choose")) > 0)
+		{
+			if (!Own) Own = Clone(Given);
+			Own->SetField(TEXT("choose"),Table->TryGetField(TEXT("choose")));
+			for (const TCHAR* K : {TEXT("allow_fewer"),TEXT("takes_fewer")}) if (!Given.HasField(K)) Own->SetBoolField(K,true);
+			return RollOne(C,*Own);
+		}
+	const FJsonObject& A = Own ? *Own : Given;
+	// The host opens a table for somebody else as if that player had opened it.
+	const FString Owner = Str(A,TEXT("owner"),C.Issuer);
+	if (Owner == C.Issuer || C.bResolvedIntent || A.HasField(TEXT("source")) || Bool(A,TEXT("defer")) || Int(A,TEXT("choose")) > 0) return RollOne(C,A);
+	TGuardValue<FString> Who(C.Issuer,Owner);
+	return RollOne(C,A);
+}
+
+/** How often somebody has opened a table and got its results. */
+static bool Opened(FESGContext& C, const FJsonObject& A)
+{
+	const FString Owner = Str(A,TEXT("owner"),C.Issuer);
+	if ((C.bResolvedIntent || C.VisibleQuestions) && Owner != C.Issuer) return C.Fail(TEXT("denied"));
+	const auto* Row = Find(*C.Root,TEXT("opened"),Owner);
+	C.Output->SetNumberField(TEXT("value"),Row ? Int(*Row,Str(A,TEXT("table"))) : 0);
+	return true;
+}
 }
 
 void RegisterESGLoot()
@@ -687,18 +772,19 @@ void RegisterESGLoot()
 	FESGContext::Register(TEXT("loot"), TEXT("loot_dispatch"), &ESGLoot::Dispatch, TEXT("host roll:id revision:int provider:id dispatch:id generation:int? access_revision:int? picked:ids? > roll:id status:id revision:int dispatch:id"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_reconcile"), &ESGLoot::Reconcile, TEXT("host roll:id revision:int provider:id dispatch:id generation:int? confirmation:id? not_applied:bool? > roll:id status:id revision:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_outbox"), &ESGLoot::Outbox, TEXT("host provider:id dispatch:id? after:id? limit:count? > dispatch:id? provider:id? owner:id? roll:id? status:id? payload:array? picked:array? count:int? dispatches:array? next:id?"));
-	FESGContext::Register(TEXT("loot"), TEXT("loot_define"), &ESGLoot::Define, TEXT("host table:id entries:array gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? exact_tier:bool? title:text? > table:id"));
+	FESGContext::Register(TEXT("loot"), TEXT("loot_define"), &ESGLoot::Define, TEXT("host table:id entries:array gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? exact_tier:bool? title:text? choose:int? fortune_by:id? party_by:id? > table:id"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_publish"), &ESGLoot::Publish, TEXT("host tables:object? remove:ids? replace:bool? > count:int removed:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_check"), &ESGLoot::CheckTables, TEXT("host tables:object? remove:ids? replace:bool? table:id? exact_tier:bool? > value:bool count:int problems:array"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_retire_table"), &ESGLoot::RetireTable, TEXT("host table:id > table:id"));
-	FESGContext::Register(TEXT("loot"), TEXT("loot_roll"), &ESGLoot::Roll, TEXT("roll:id table:id? entries:array? seed:int? choose:int? offer_size:int? allow_fewer:bool? preflight:bool? exclude_on:ids? defer:bool? ends_at:int? owner:id? holder:id? scopes:object? source:id? generation:int? access_revision:int? provider:id? reroll:object? keep:receipt|all|none? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > roll:id status:id duplicate:bool? options:array? revision:int? choose:int? table:id? source:id? generation:int? shared:bool? ends_at:int? external:bool? compacted:bool? reroll:object? remaining:int? draws:int? stream:int? start_stream:int? seed:int? trace:array? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int?"));
-	FESGContext::Register(TEXT("loot"), TEXT("loot_open"), &ESGLoot::Roll, TEXT("roll:id table:id? entries:array? seed:int? choose:int? offer_size:int? allow_fewer:bool? preflight:bool? exclude_on:ids? defer:bool? ends_at:int? owner:id? holder:id? scopes:object? source:id? generation:int? access_revision:int? provider:id? reroll:object? keep:receipt|all|none? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > roll:id status:id duplicate:bool? options:array? revision:int? choose:int? table:id? source:id? generation:int? shared:bool? ends_at:int? external:bool? compacted:bool? reroll:object? remaining:int? draws:int? stream:int? start_stream:int? seed:int? trace:array? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int?"));
+	FESGContext::Register(TEXT("loot"), TEXT("loot_roll"), &ESGLoot::Roll, TEXT("roll:id table:id? entries:array? seed:int? choose:int? offer_size:int? allow_fewer:bool? takes_fewer:bool? preflight:bool? exclude_on:ids? defer:bool? ends_at:int? owner:id? holder:id? scopes:object? source:id? generation:int? access_revision:int? provider:id? reroll:object? keep:receipt|all|none? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > roll:id status:id duplicate:bool? options:array? revision:int? choose:int? table:id? source:id? generation:int? shared:bool? ends_at:int? external:bool? compacted:bool? reroll:object? remaining:int? draws:int? stream:int? start_stream:int? seed:int? trace:array? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int?"));
+	FESGContext::Register(TEXT("loot"), TEXT("loot_open"), &ESGLoot::Roll, TEXT("roll:id table:id? entries:array? seed:int? choose:int? offer_size:int? allow_fewer:bool? takes_fewer:bool? preflight:bool? exclude_on:ids? defer:bool? ends_at:int? owner:id? holder:id? scopes:object? source:id? generation:int? access_revision:int? provider:id? reroll:object? keep:receipt|all|none? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > roll:id status:id duplicate:bool? options:array? revision:int? choose:int? table:id? source:id? generation:int? shared:bool? ends_at:int? external:bool? compacted:bool? reroll:object? remaining:int? draws:int? stream:int? start_stream:int? seed:int? trace:array? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int?"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_take"), &ESGLoot::Close, TEXT("roll:id revision:int generation:int? access_revision:int? picked:ids? to:id? > roll:id status:id options:array? revision:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_reroll"), &ESGLoot::Close, TEXT("roll:id revision:int generation:int? access_revision:int? > roll:id status:id options:array? revision:int remaining:int reroll:object"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_choose"), &ESGLoot::Close, TEXT("roll:id revision:int picked:ids generation:int? access_revision:int? to:id? > roll:id status:id options:array? revision:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_expire"), &ESGLoot::Close, TEXT("roll:id revision:int generation:int? access_revision:int? > roll:id status:id options:array? revision:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_cancel"), &ESGLoot::Cancel, TEXT("host roll:id revision:int? generation:int? reason:id? reopen:bool? > roll:id status:id options:array? revision:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_wake"), &ESGLoot::Wake, TEXT("host limit:count? > count:int stuck:int more:bool next:int"));
+	FESGContext::Register(TEXT("loot"), TEXT("loot_openings"), &ESGLoot::Opened, TEXT("ask table:id owner:id? > value:int"));
 	FESGContext::Register(TEXT("loot"), TEXT("loot_times"), &ESGLoot::Times, TEXT("ask group:id scope:id? table:id? > value:int misses:int issued:int reserved:int pending:int generation:int revision:int"));
-	FESGContext::Register(TEXT("loot"), TEXT("loot_forecast"), &ESGLoot::Forecast, TEXT("entry:id? table:id? entries:array? trials:count? seed:int? offset:int? carry:bool? replay:int? runs:count? sequence:array? pay:bool? fresh:bool? rerolls:int? prefer:ids? pick:first|random|value? roll:id? holder:id? owner:id? scopes:object? choose:int? offer_size:int? allow_fewer:bool? preflight:bool? exclude_on:ids? provider:id? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > chance:number? low:number? high:number? rare:bool? mean:number? mean_low:number? mean_high:number? mean_value:number? hits:int? trials:int? empty_rate:number? gate_rate:number? chance_open:number? grades:object? odds:object? refused:int? reasons:object? seed:int? offset:int? stream_version:int? runs:int? without:int? first:number? first_half:int? first_most:int? blocked:int? rerolls:int? options:array? trace:array? draws:int? start_stream:int? stream:int? reason:id?"));
+	FESGContext::Register(TEXT("loot"), TEXT("loot_forecast"), &ESGLoot::Forecast, TEXT("entry:id? table:id? entries:array? trials:count? seed:int? offset:int? carry:bool? replay:int? runs:count? sequence:array? pay:bool? fresh:bool? rerolls:int? prefer:ids? pick:first|random|value? roll:id? holder:id? owner:id? scopes:object? choose:int? offer_size:int? allow_fewer:bool? takes_fewer:bool? preflight:bool? exclude_on:ids? provider:id? level:int? exact_tier:bool? party:int? fortune:number? amount_multiplier:number? gate:number? multiplier:number? picks:int? max_picks:int? most_value:int? quality_bias:number? qualities:object? by_level:object? fallback:id? resolver_version:int? stream_version:int? catalog_version:int? policy_version:int? > chance:number? low:number? high:number? rare:bool? mean:number? mean_low:number? mean_high:number? mean_value:number? hits:int? trials:int? empty_rate:number? gate_rate:number? chance_open:number? grades:object? odds:object? refused:int? reasons:object? seed:int? offset:int? stream_version:int? runs:int? without:int? first:number? first_half:int? first_most:int? blocked:int? rerolls:int? options:array? trace:array? draws:int? start_stream:int? stream:int? reason:id?"));
 }

@@ -23,17 +23,18 @@ void FESGActionView::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 	FESQLStatement Query;
 	// Check ownership in the same snapshot. The build, internal errors, chosen
 	// targets and even the activation ID stay out of the worker result.
-	Query.Sql = TEXT(R"SQL(SELECT s.revision AS resource_revision,json_extract(r.body,'$.v.revision') AS action_revision,
+	static const FString Sql = FString(TEXT(R"SQL(SELECT s.revision AS resource_revision,json_extract(r.body,'$.v.revision') AS action_revision,
 		CASE WHEN json_type(r.body,'$.v.sequence') IS NULL THEN 0 ELSE json_extract(r.body,'$.v.sequence') END AS input_sequence,
 		json_extract(r.body,'$.v.ordinal') AS ordinal,
 		CASE json_extract(r.body,'$.v.phase') WHEN 'active' THEN 1 WHEN 'completed' THEN 2
 			WHEN 'cancelled' THEN 3 WHEN 'released' THEN 4 ELSE 0 END AS phase
 		FROM rule_scope s JOIN rule_record r USING(scope) JOIN rule_state h USING(scope,module)
-		WHERE s.scope=:scope AND r.module='dynamic_actions' AND h.version BETWEEN 2 AND 3 AND r.family IN ('activations','closed')
+		WHERE s.scope=:scope AND r.module='dynamic_actions' AND @layout AND r.family IN ('activations','closed')
 		AND r.entity=:activation AND json_extract(r.body,'$.v.activation')=:activation
 		AND json_extract(r.body,'$.v.issuer')=:issuer
 		AND json_type(r.body,'$.v.revision')='integer' AND json_type(r.body,'$.v.ordinal')='integer'
-		AND coalesce(json_type(r.body,'$.v.sequence'),'integer')='integer')SQL");
+		AND coalesce(json_type(r.body,'$.v.sequence'),'integer')='integer')SQL")).Replace(TEXT("@layout"),*ESG::ReadsLayout(TEXT("h.version")));
+	Query.Sql = Sql;
 	Query.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
 	Query.Parameters.Add(TEXT("issuer"),FESQLValue::Text(Issuer));
 	Query.Parameters.Add(TEXT("activation"),FESQLValue::Text(Activation));

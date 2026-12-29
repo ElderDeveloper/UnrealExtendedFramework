@@ -1,0 +1,15 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "item_give", "item": "coin", "count": 20, "to": "ada_bag"}, {"do": "rule_day_set", "day": 1, "hour": 5}]},
+ {"at": 1000, "wake": true},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 20}},
+ {"do": [{"do": "rule_day_set", "day": 1, "hour": 7}]},
+ {"at": 1000, "wake": true, "events": ["job_finished"]},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 18}},
+ {"do": [{"do": "rule_day_set", "day": 9, "hour": 7}]},
+ {"at": 1000, "wake": true, "events": ["job_skipped", "job_finished"]},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 12}},
+ {"at": 79201000, "wake": true},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 12}},
+ {"at": 82801000, "wake": true, "events": ["job_finished"]},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 10}}
+]}

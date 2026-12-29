@@ -117,7 +117,9 @@ namespace ESG::Dynamic
 	{
 		const FString Type = Str(Port, TEXT("type")), Reduce = Str(Port, TEXT("reduce"));
 		return (IsNumeric(Type) || Type == TEXT("id") || Type == TEXT("bool") || Type == TEXT("object") || Type == TEXT("array")) &&
-			OptionalIds(Port, {TEXT("unit"), TEXT("reduce")}) && OptionalFields(Port, EJson::Number, {TEXT("min"), TEXT("max")}) &&
+			OptionalIds(Port, {TEXT("unit"), TEXT("reduce"), TEXT("fit"), TEXT("zero")}) &&
+			(!Port.HasField(TEXT("fit")) || (IsNumeric(Type) && (Str(Port, TEXT("fit")) == TEXT("nearest") || Str(Port, TEXT("fit")) == TEXT("floor") || Str(Port, TEXT("fit")) == TEXT("ceil") || Str(Port, TEXT("fit")) == TEXT("limits")))) &&
+			(!Port.HasField(TEXT("zero")) || (IsNumeric(Type) && Str(Port, TEXT("zero")) == TEXT("skip"))) && OptionalFields(Port, EJson::Number, {TEXT("min"), TEXT("max")}) &&
 			OptionalFields(Port, EJson::Boolean, {TEXT("optional"), TEXT("host")}) &&
 			(Reduce.IsEmpty() || Reduce == TEXT("last") || (Reduce == TEXT("list") && Type != TEXT("array")) || (Reduce == TEXT("sum") && IsNumeric(Type))) &&
 			Num(Port, TEXT("min"), -1.e30) <= Num(Port, TEXT("max"), 1.e30);
@@ -532,6 +534,26 @@ namespace ESG::Dynamic
 		return FitsPort(*Port, Default) || P.Add(TEXT("invalid_flow"), Where, TEXT("default"));
 	}
 
+	/** True if a stop somewhere below can end this step before its time. */
+	static bool IsStopped(const FRow& N, const FRow& Below, bool bInner)
+	{
+		auto Loops = [](const FString& Type) { return Type == TEXT("repeat") || Type == TEXT("each"); };
+		for (const auto& V : Arr(Below, TEXT("children")))
+		{
+			const auto* Child = AsRow(V);
+			if (!Child) continue;
+			const FString Type = Str(*Child, TEXT("type"));
+			if (Type == TEXT("stop"))
+			{
+				const auto* Params = Obj(*Child, TEXT("params"));
+				const FString Of = Params ? Str(*Params, TEXT("of")) : FString();
+				if (Of.IsEmpty() ? !bInner && Loops(Str(N, TEXT("type"))) : Str(N, TEXT("id")) == Of || Arr(N, TEXT("tags")).ContainsByPredicate([&](const FValue& Tag) { return Tag->AsString() == Of; })) return true;
+			}
+			if (IsStopped(N, *Child, bInner || Loops(Type))) return true;
+		}
+		return false;
+	}
+
 	static bool VisitNode(FProblems& P, const FRow& N, FPorts& Available, const FString& Where, bool bRepeating)
 	{
 		const FString Type = Str(N, TEXT("type"));
@@ -607,7 +629,7 @@ namespace ESG::Dynamic
 		const bool bChoice = Type == TEXT("weighted") || Type == TEXT("cycle") || Type == TEXT("branch") || Type == TEXT("periodic");
 		const bool bLoops = bRepeating || Type == TEXT("repeat") || Type == TEXT("each");
 		// These may find nothing to do. Then nobody wrote the value.
-		const bool bZero = Type == TEXT("each") || (Type == TEXT("repeat") && Obj(N, TEXT("params")) && Obj(*Obj(N, TEXT("params")), TEXT("times")));
+		const bool bZero = Type == TEXT("each") || HasBeat(N) || (Type == TEXT("repeat") && Obj(N, TEXT("params")) && Obj(*Obj(N, TEXT("params")), TEXT("times")));
 		bool bFirst = true;
 		FPorts Shared;
 		const FPorts Before = Available;
@@ -658,6 +680,10 @@ namespace ESG::Dynamic
 			bFirst = false;
 		}
 		if (bChoice) Available = MoveTemp(Shared);
+		// Whoever comes after a step that a stop can end early cannot count on its values.
+		if (IsStopped(N, N, false))
+			for (auto It = Available.CreateIterator(); It; ++It)
+				if (Before.FindRef(It.Key()) != It.Value()) It.RemoveCurrent();
 		return true;
 	}
 
@@ -720,6 +746,28 @@ namespace ESG::Dynamic
 		for (const auto& V : Arr(Node, TEXT("carry")))
 			if (const auto* Has = Known.Find(V->AsString())) Carried.Add(V->AsString(), *Has);
 		return Carried;
+	}
+
+	void FitInputs(const FRow& Node, FRow& Call)
+	{
+		if (const auto* Inputs = Obj(Node, TEXT("inputs")))
+			for (const auto& Pair : Inputs->Values)
+				if (const auto& Port = *AsRow(Pair.Value); Port.HasField(TEXT("fit")) && Call.HasTypedField<EJson::Number>(Pair.Key))
+					Call.SetNumberField(Pair.Key, FMath::Clamp(Rounded(Num(Call, Pair.Key), Str(Port, TEXT("fit"))), Num(Port, TEXT("min"), -double(Largest)), Num(Port, TEXT("max"), double(Largest))));
+	}
+
+	bool SkipsZero(const FRow& Node, const FRow& Call)
+	{
+		if (const auto* Inputs = Obj(Node, TEXT("inputs")))
+			for (const auto& Pair : Inputs->Values)
+				if (AsRow(Pair.Value)->HasField(TEXT("zero")) && Call.HasTypedField<EJson::Number>(Pair.Key) && !Num(Call, Pair.Key)) return true;
+		return false;
+	}
+
+	bool HasBeat(const FRow& Node)
+	{
+		const auto* Params = Obj(Node, TEXT("params"));
+		return Params && Params->HasField(TEXT("every")) && Str(Node, TEXT("type")) == TEXT("repeat");
 	}
 
 	bool CheckInputs(const FRow& Node, const FRow& Call)

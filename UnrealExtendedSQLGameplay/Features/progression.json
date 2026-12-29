@@ -1,6 +1,11 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "progression_edge",
+    "progression_node",
+    "progression_track"
+  ],
   "declarations": {
     "progression_add": {
       "answer": [
@@ -83,7 +88,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -489,7 +494,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -569,6 +574,49 @@
           "name": "node",
           "optional": true,
           "type": "id"
+        },
+        {
+          "choices": [
+            "character",
+            "group",
+            "party",
+            "world"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "holder",
+            "each"
+          ],
+          "name": "to",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "holder",
+            "buyer"
+          ],
+          "name": "paid_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "fact",
+            "item"
+          ],
+          "name": "paid_with",
+          "optional": true,
+          "type": "choice"
         },
         {
           "name": "currency",
@@ -668,7 +716,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -924,7 +972,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -982,6 +1030,11 @@
     "progression_discover": {
       "answer": [
         {
+          "name": "known",
+          "optional": false,
+          "type": "bool"
+        },
+        {
           "name": "sightings",
           "optional": false,
           "type": "int"
@@ -1025,7 +1078,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -1226,7 +1279,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -1420,7 +1473,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -1534,6 +1587,11 @@
           "name": "of",
           "optional": true,
           "type": "id"
+        },
+        {
+          "name": "host",
+          "optional": true,
+          "type": "bool"
         },
         {
           "name": "collection",
@@ -1659,6 +1717,11 @@
           "type": "id"
         },
         {
+          "name": "host",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "metric",
           "optional": false,
           "type": "id"
@@ -1715,7 +1778,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -1887,6 +1950,24 @@
           "name": "group",
           "optional": true,
           "type": "id"
+        },
+        {
+          "choices": [
+            "holder",
+            "each"
+          ],
+          "name": "to",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "holder",
+            "buyer"
+          ],
+          "name": "paid_by",
+          "optional": true,
+          "type": "choice"
         },
         {
           "name": "spenders",
@@ -2132,7 +2213,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -2195,7 +2276,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -2669,6 +2750,11 @@
           "type": "id"
         },
         {
+          "name": "host",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "choices": [
             "owned",
             "purchased",
@@ -2718,7 +2804,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -2843,6 +2929,11 @@
           "name": "to",
           "optional": false,
           "type": "id"
+        },
+        {
+          "name": "tree",
+          "optional": true,
+          "type": "bool"
         }
       ],
       "live": false,
@@ -2879,7 +2970,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -2942,7 +3033,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3049,7 +3140,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3172,7 +3263,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3270,7 +3361,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3403,7 +3494,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3566,7 +3657,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3694,7 +3785,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -3920,7 +4011,7 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
         },
         {
@@ -4081,13 +4172,18 @@
         },
         {
           "name": "version",
-          "optional": false,
+          "optional": true,
           "type": "count"
         },
         {
           "name": "nodes",
-          "optional": false,
+          "optional": true,
           "type": "object"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         },
         {
           "name": "part",
@@ -4098,6 +4194,68 @@
           "name": "parts",
           "optional": true,
           "type": "count"
+        },
+        {
+          "choices": [
+            "character",
+            "group",
+            "party",
+            "world"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "group",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "choices": [
+            "holder",
+            "each"
+          ],
+          "name": "to",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "holder",
+            "buyer"
+          ],
+          "name": "paid_by",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "refuse",
+            "refund"
+          ],
+          "name": "over_cap",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "refuse",
+            "refund",
+            "keep"
+          ],
+          "name": "stranded",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "choices": [
+            "fact",
+            "item"
+          ],
+          "name": "paid_with",
+          "optional": true,
+          "type": "choice"
         },
         {
           "name": "currency",
@@ -4286,6 +4444,7 @@
   },
   "events": [
     "claim_settled",
+    "claim_waits",
     "discovery_added",
     "milestone_reached",
     "order_placed",

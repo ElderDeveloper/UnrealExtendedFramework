@@ -1,0 +1,18 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "attribute_add", "owner": "eve", "player": "eve", "set": "scout"}, {"do": "item_container_add", "container": "eve_bag", "owner": "eve", "kind": "shoulder_bag"}]},
+ {"content": ["UPDATE quest_def SET fail_when='{\"ask\": \"rule_fact\", \"fact\": \"harbour_alarm\", \"at_least\": 1}' WHERE quest_id='lost_lantern'", "UPDATE quest_def SET days=2 WHERE quest_id='tide_bells'"], "out": {"content": {"changed": 2}}},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "lamp", "quest_id": "lost_lantern"}},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "bells", "quest_id": "tide_bells"}},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "talked", "subject": "tam", "amount": 1}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "lamp"}, "out": {"status": "active"}},
+ {"as": "ada", "do": [{"do": "rule_change", "owner": "world", "key": "harbour_alarm", "amount": 1}]},
+ {"wake": true, "events": ["quest_failed"]},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "lamp"}, "out": {"status": "failed", "reason": "condition"}},
+ {"as": "ada", "plan": {"do": "rule_day_set", "add": 1}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "bells"}, "out": {"status": "active"}},
+ {"as": "ada", "plan": {"do": "rule_day_set", "add": 1}},
+ {"wake": true, "events": ["quest_failed"]},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "bells"}, "out": {"status": "failed"}}
+]}

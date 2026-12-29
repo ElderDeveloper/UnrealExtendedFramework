@@ -28,14 +28,20 @@ A run keeps the definition that it was created with, even when `scenario_define`
 | `seats`, `quorum`, `teams` | Places, members needed to begin, and teams such as `{"red":{"max":4,"min":2}}`. |
 | `admission`, `cleanup`, `income`, `rollover`, `compensation`, `resumed` | Steps at the start, at the end, only on success, last on success, when a lobby is cancelled, and after a checkpoint was loaded. |
 | `phases`, `first` | The phases and the one that opens at the start. |
-| `exit` | What the way out needs: `{"forks":["find","record"],"required":3,"credit":true}`. |
+| `exit` | What the way out needs: `{"forks":["find","record"],"required":3,"credit":true}`. With `{"closed":true}` nobody leaves before the end, which brings them home. |
 | `providers` | Systems that must be there in this version, by name or by what they offer, for example `{"quest":4}`. See [Providers](#providers). |
 | `trial_ms` | A race against the clock for one seat. End it with `scenario_finish_trial`. |
 | `destination`, `load_ms`, `first_ms`, `home` | Travel before the start, its time limits, and where members go afterwards. |
 | `late_phase` | Members may join during the run, in this phase. |
 | `quote` | A revision of the price that every member has to agree to. |
+| `gather_ms` | The time to meet in the lobby. When it is over the run begins with those who are ready, or is called off if they are fewer than the `quorum`. When everybody is ready before, start it yourself. |
+| `too_few` | A way for the few who are ready when they are fewer than the `quorum`: `{"to":"harbour"}` or `{"end":"failure","actions":[...]}`. Nobody at all still calls the run off. |
+| `lives` | How many lives a member has. Whoever falls in the last one is out and cannot be revived. |
+| `loses` | What a member who does not come home loses of the cargo: `all` (default), `half` or `none` |
+| `hand_over` | Steps that give goods to their owner after the run, for example `item_give` with `@run.player`, `@run.asset` and `@run.count`. A full bag leaves them to be [claimed](#cargo) later. |
 | `grace_ms`, `reopen_ms`, `hold_ms`, `return_ms` | How long a seat waits after a lost connection (30 seconds), after the world was opened (5 minutes) and in the lobby, and how long a way home stays open (7 days). |
-| `last_member`, `empty_ms` | What happens when nobody is left: `wait` (the default), end when all have left (`empty`), or also when all are down (`down`). A crew that got out through the exit has won. |
+| `last_member`, `empty_ms` | What happens when nobody is left: `wait` (the default), end when all have left (`empty`), or also when all are down (`down`). `fails` is like `down`, but the open phase is lost first, whatever attempts it still has, and the run goes along its `failure` edge if it has one. A crew that got out through the exit has won. |
+| `fallen` | Whoever is down but not out when the run succeeds is `lost` (the default) or comes `home` with the others, with everything they carry |
 | `team_short` | A team below its minimum: `wait`, `forfeit` that team, or `fail` the run. |
 | `offline` | After the world was opened the clocks `run`, or `pause` until the first member is back. |
 | `roster_visible`, `progress_visible` | Whom and which phases a member sees: `all`, the own `team` with shared phases (the default), or only what is for `self`. |
@@ -71,6 +77,24 @@ A phase is a set of `branches` with a number of attempts each. It succeeds when 
 * `needs` and `sites` choose a place for every branch, with tags, scores, alternatives and room. The choice follows the `seed` and is stored.
 * With `"scope":"member"` or `"team"` everybody has to do it. Each member or team has a copy of the branches, and the evidence names it with `participant` or `team`. The phase succeeds when all have succeeded, or as many as `subjects` says. `on_success` and `on_failure` then run for each one, with `@run.participant`, `@run.player` or `@run.team`. The steps of an edge run once. Whoever leaves no longer counts, and whoever joins gets a copy too.
 * The second visit of `wave` is the fork `wave_2`. Another phase cannot have that name.
+
+**A phase that needs no code.** These fields of a phase that everybody shares spare the host its reports:
+
+| Field | Meaning |
+| --- | --- |
+| `proofs` | Which branches `scenario_prove` may report, `{"west":{"count":2}}`. `count` is how much it takes, and with `"anyone":true` nobody in particular has to do it. `{"west":{"parts":{"seen":{"count":2},"bell":{"count":1}}}}` takes several things, all of them. A proof then names its `part`. |
+| `crew` | Which teams go to a branch, `{"north":["helm"]}`. Only their members can prove it. |
+| `finds` | What lies there, `{"north":{"asset":"blue_pearl","count":3}}`. Whoever has proved the branch carries it as [cargo](#cargo) and has it when the run has succeeded. |
+| `rounds`, `on_round` | The same branches so many times, each with all attempts and the whole `duration`. The last one decides. `on_round` runs at the beginning of each, `@run.round` is its number and `@run.draw` a name that no other round of the run has. The event is `phase_round`. |
+| `enough` | For a phase of `member` or `team`: so many of them are enough when the time is over |
+| `present` | A meeting. It is won as soon as so many members stand, and nobody has to report it. |
+| `goes_home` | The way out for all. When the phase is won everybody who stands is out, with everything they carry. |
+
+```json
+{"do":"scenario_prove","definition":"first_voyage","phase":"survey","branch":"west","amount":1}
+```
+
+It counts in every run of this definition in which the player who sends the plan stands and whose phase is open, and `count` says in how many. So a [trigger](Triggers.md) can send it for every sighting without knowing about runs. `"success":false` costs an attempt. In a phase for every member a proof counts for the member who sends it. What `world` sends, for example a bell that a [schedule](Scheduling.md) rings, counts in every run.
 
 Without `phases` open each fork yourself with `scenario_fork`. It has the same fields and runs `on_success` or `on_failure`. With `"auto":true` the alarm closes it when its time is over, otherwise the host does.
 
@@ -114,7 +138,7 @@ A character who visits another world takes such goods and open prizes home if th
 
 ## Rewards
 
-`scenario_entitle` decides who gets a reward at the moment it is earned. By default it goes to everybody who stands, and at the end of a run, for example in `income`, to everybody who made it out. `among` can be `standing`, `present`, `extracted` or `all`. Use `recipients`, `team`, or `cause` to leave out those who came later. A late member can have a `credit` list for earlier rewards. `share` can be `each`, `split` or `draw`, and `once` names a reward that a character gets only one time in this world.
+`scenario_entitle` decides who gets a reward at the moment it is earned. By default it goes to everybody who stands, and at the end of a run, for example in `income`, to everybody who made it out. `among` can be `standing`, `present`, `extracted`, `home` or `all`. `home` is everybody who has made it out already and everybody who would, if the run succeeded now. Use `recipients`, `team`, or `cause` to leave out those who came later. A late member can have a `credit` list for earlier rewards. `share` can be `each`, `split` or `draw`, and `once` names a reward that a character gets only one time in this world.
 
 The steps run at once for each recipient. If one bag is full that reward stays due, and its player takes it later with `scenario_collect`. In a large crew the last ones get theirs with the next wake of the alarm. With `offers` the player chooses one, until `ttl` runs out and `fallback` is taken.
 
@@ -124,7 +148,7 @@ The steps run at once for each recipient. If one bag is full that reward stays d
 
 ## Rounds with stakes
 
-`scenario_open_round` names a currency, a cutoff and limits. `scenario_stake` places a stake of up to 1,000,000 and pays it in the same plan (`payment`), or asks an external bank through the outbox of Rules (`provider`, `version`). A payment that arrives late goes back. `scenario_settle_round` divides the pool among the winners, `scenario_void_round` returns everything, and `scenario_claim` pays each share once, also after the run is closed. The round locks at its cutoff by itself. If the crew rules end a run, its open rounds are void.
+`scenario_open_round` names a currency, limits and when it closes: `cutoff` as a time of the world, or `closes` as milliseconds from now. `scenario_stake` places a stake of up to 1,000,000 and pays it in the same plan (`payment`), or asks an external bank through the outbox of Rules (`provider`, `version`). A payment that arrives late goes back. `scenario_settle_round` divides the pool among the winners, `scenario_void_round` returns everything, and `scenario_claim` pays each share once, also after the run is closed. The round locks at its cutoff by itself. If the crew rules end a run, its open rounds are void.
 
 For an external bank bind the run to the open session: pass `authority` from `ESG::ScenarioAuthority` on every command, send what `ESG::ScenarioDispatches` hands you, and answer with `scenario_reconcile`. After a reopen or a restored save look the payment up first. Nothing is sent twice.
 

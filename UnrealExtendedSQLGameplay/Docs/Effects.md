@@ -41,7 +41,7 @@ Every command here has a [typed node](TypedSteps.md) for Blueprint and C++, for 
 | `calculates`, `components` | [Values from the host](EffectsHost.md#calculations) and [native parts](EffectsHost.md#native-code). |
 | `final_tick` | Order of an end and a beat at the same millisecond: `expiry_first` (default) or `tick_first`. |
 | `clock` | The name of a [calendar](Scheduling.md) that measures its time instead of the world clock. In a world without that calendar the effect is refused with `unknown_calendar`. |
-| `protected`, `ends_on_death` | Not removable by a cleanse, and ended by `effect_death`. |
+| `protected`, `ends_on_death` | Not removable by a cleanse, and ended by `effect_death`. A plan of the host takes it away with `"protected":true` in `effect_remove`. |
 | `travels` | The effect goes along when its owner [visits another world](EffectsHost.md#travelling). |
 | `seen_by` | `everyone` (default), `owner` or `server`: who may learn of it in views, cues and answers to players. |
 | `title`, `description`, `icon`, `display` | For the screen. `effect_info` hands them to a player, never the rules. |
@@ -55,7 +55,7 @@ An amount is a number or an object with one source:
 | Source | Value |
 | --- | --- |
 | `{"attribute":"power","of":"origin"}` | An attribute of a role. `read` chooses `final` (default), `base`, `bonus`, `earned` or `share`. |
-| `{"given":"damage"}` | A number that the host passed in `inputs`. |
+| `{"given":"damage"}` | A number that the host passed in `inputs`. `default` is what counts without it. |
 | `{"level":2}`, `{"copies":1}`, `{"stacks":1}` | The level, copies or stacks times this factor. |
 | `{"random":[2,6],"whole":true}` | A roll, both ends included. |
 | `{"curve":[[0,1],[10,3]],"at":{"level":1}}` | A point on a curve: `linear`, `step` or `smooth`, and `outside` it `stay`, `extend` or `refuse`. |
@@ -86,7 +86,7 @@ A roll is decided by the server and stays with the effect, so a retry, a reopene
 | `by` | `target`: one group for each owner. `origin`: one for each attacker. `source`: one for each item or spell, and `source_kind` keeps equal IDs of different kinds apart. `none`: no group. |
 | `max`, `full` | The size (1), and what the next one does: `refresh`, `replace` the one that would end first, `clear` the group and fire its `full` reactions, or `refuse`. |
 | `numbers` | Whose values count: `newest`, `strongest` (by `strength`), `equal` or `each`. |
-| `time` | `shared` or `each` for clocks of their own. The latter needs `"numbers":"each"`. |
+| `time` | `together`, or `each` for clocks of their own. The latter needs `"numbers":"each"`. |
 | `again` | The shared time does `restart`, `keep` or `extend` up to `extend_to` seconds. |
 | `rhythm` | The beat does `keep`, `restart` or is each member's `own`. |
 | `at_end` | `all` leave, `one` leaves and the rest begin again, or the group does `renew`. |
@@ -131,7 +131,7 @@ A moment that is too large for one plan continues in the next one with the value
 * `to_last` ends the effect when it becomes false.
 * `chance` is a number from 0 to 1 or an amount. A miss is refused with `chance`. In an [action](#actions) it is no refusal of the action.
 
-A condition joins `all`, `any` and `not`. It asks for a `label` or an `effect` on a role, with `at_least` and `at_most` also for their count, for an amount within bounds, for `{"there":"source"}`, for an attribute `set`, or for the result of a [native function or a calculation of the host](EffectsHost.md#native-code) with `call`. It cannot `ask` another feature directly. What nobody knows is neither true nor false: it does not start or remove anything, and `not` leaves it unknown. An immunity without an answer refuses the application with `unknown_immunity`.
+A condition joins `all`, `any` and `not`. It asks for a `label` or an `effect` on a role, with `at_least` and `at_most` also for their count, for an amount within bounds, for `{"there":"source"}`, for an attribute `set`, or for the result of a [native function or a calculation of the host](EffectsHost.md#native-code) with `call`. It cannot `ask` another feature directly, with one exception: `needs.asks` holds any condition of Rules, which is asked once, when the effect begins, and refuses it with `not_now`. What nobody knows is neither true nor false: it does not start or remove anything, and `not` leaves it unknown. An immunity without an answer refuses the application with `unknown_immunity`.
 
 `reacts.immune_to` refuses later applications that match a filter, with its `why`. `reacts.removes` takes matching effects away, at most `count` groups or `stacks` members, only `own` ones, or the `whole` group. Filters ask for `tags`, `labels`, `origin_labels` at the start and `origin_now` with `all`, `any` or `none`, for `effects`, `sources`, `origins`, `kinds`, handles in `ids`, changed attributes in `changes` and a range of levels.
 
@@ -182,9 +182,13 @@ A chain of reactions stops after 16 levels or 64 children and reports `effect_ch
 
 `effect_use` checks and pays in one transaction: permission, blocks, rest, conditions, price, then its effects. Whatever is refused costs nothing. An effect with the label `dash` or with `"reacts":{"allows":["dash"]}` gives it, one with `blocks` forbids it, and `cancels` interrupts it. All three name an action or one of its tags. `rest_label` shares a rest between actions, and `rest_effect` applies an effect for it.
 
+Without a `version` the host uses the present one, whatever has changed in it since. A player names the version that was shown, so nobody pays a price that has changed meanwhile: `stale_action`.
+
+`target` in `effect_use` is whom the action is aimed at. An entry of `effects` with `"of":"target"` goes there and all others to the owner, and `"of":"target"` in `only_when` asks about the same one. Without anybody the answer is `missing_target`. `asks` holds a condition of Rules for what only another feature knows. `was` gives an action another ID, and rests, running effects and everything that names it follow.
+
 An effect that misses its `chance` does not refuse the action. The price is paid, the other effects begin, and `refused` in the answer names it, as does the event `effect_refused`. With `"required":false` the action goes on whatever refuses this effect, and with `"required":true` also a miss refuses the action.
 
-`effect_ready` answers without using it: `ready` or the reason, the `remaining` rest and the `shortfall` of the price. `effect_cancel_use` ends what one use has started.
+`effect_ready` answers without using it, for one `target` if you name it: `ready` or the reason, the `remaining` rest and the `shortfall` of the price. As a condition it is true while the action can be used, and `effect_hinders` is true while it cannot. `effect_cancel_use` ends what one use has started.
 
 For a player, resolve the intent on the host with **Resolve Effect Action**, and call **Use Effect Action** or **Cancel Effect Action** on the client. The client sends the action, its version and nothing about the price.
 
@@ -231,6 +235,8 @@ A running effect keeps the definition with which it started, also after a patch.
 ```
 
 Handles, stacks and beats stay, and a longer remaining time is cut to the new length. A value that was pinned at the start stays if the same formula still stands in the same place. `"retire":true` ends them instead. Repeat it with the returned `after` while `more` is true.
+
+`{"do":"effect_define","effect":"haste","remove":true}` takes a definition away that nothing runs, waits for or names any more. Otherwise the answer is `effect_in_use` with the place. `effect_use_def` ends an action in the same way.
 
 If an effect only gets another ID, use `{"do":"effect_rename","effect":"haste","to":"swiftness"}`. It moves the definition, everything that runs or waits, and what other features have written down about it, such as the grants of an item. A `grant` that has a name of its own keeps it. One plan moves all of it, so under a profile with 30,000 steps about 200 people can have the effect at that moment.
 

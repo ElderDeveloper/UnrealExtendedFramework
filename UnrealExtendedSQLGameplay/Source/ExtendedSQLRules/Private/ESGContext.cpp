@@ -1,9 +1,11 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGContext.h"
+#include "ESGContent.h"
 #include "ESGWorkerDispatch.h"
 #include "ESGOccurrences.h"
 #include "ESGStorage.h"
 #include "ESGPlan.h"
+#include "ESGWorld.h"
 #include "ESGExtensions.h"
 #include "ESQLFormat.h"
 #include "Modules/ModuleManager.h"
@@ -27,8 +29,8 @@ namespace ESG
 	struct FEventType
 	{
 		FString Owner;
-		/** The kind of content that its subject names. */
-		FString Subject;
+		/** The kind of content that its subject names, and the fields that hold subject and amount when they are called otherwise. */
+		FString Subject, SubjectField, AmountField;
 	};
 	/** By feature and field. */
 	static TMap<FString,TMap<FString,FString>>& FieldKinds()
@@ -103,6 +105,8 @@ namespace ESG
 		return true;
 	}
 #endif
+
+	bool Content::IsFeature(const FString& Name) { return Name == TEXT("rules") || OptionalModules().Contains(Name); }
 
 	bool Enable(const FString& Name)
 	{
@@ -423,15 +427,19 @@ bool FESGContext::DeclareEvents(const FString& Owner, const TCHAR* Names)
 	FString(Names).ParseIntoArrayWS(List);
 	for (const FString& Token : List)
 	{
-		FString Name = Token, Subject;
-		Token.Split(TEXT(":"),&Name,&Subject);
+		FString Name = Token, Rest, Subject, About, Amount;
+		if (Name.Split(TEXT("*"),&Rest,&Amount)) Name = Rest;
+		if (Name.Split(TEXT("="),&Rest,&About)) Name = Rest;
+		if (Name.Split(TEXT(":"),&Rest,&Subject)) Name = Rest;
+		// A field that is called like its content needs no other word for it.
+		if (Subject.IsEmpty()) Subject = About;
 		const auto* Known = ESG::EventTypes().Find(Name);
-		if (!ESG::Id(Name) || (!Subject.IsEmpty() && !ESG::Id(Subject)) || (Known && Known->Owner != Owner))
+		if (!ESG::Id(Name) || (!Subject.IsEmpty() && !ESG::Id(Subject)) || (!About.IsEmpty() && !ESG::Id(About)) || (!Amount.IsEmpty() && !ESG::Id(Amount)) || (Known && Known->Owner != Owner))
 		{
 			UE_LOG(LogExtendedSQLGameplay,Error,TEXT("Gameplay event %s of %s is invalid or belongs to another feature."),*Token,*Owner);
 			return false;
 		}
-		ESG::EventTypes().Add(Name,{Owner,Subject});
+		ESG::EventTypes().Add(Name,{Owner,Subject,About,Amount});
 	}
 	return true;
 }
@@ -442,7 +450,7 @@ bool FESGContext::DeclareNames(const FString& Owner, const TCHAR* Names)
 	for (const FString& Token : List)
 	{
 		FString Field, Kind;
-		if (!Token.Split(TEXT(":"),&Field,&Kind) || !ESG::Id(Field) || !ESG::Id(Kind))
+		if (!Token.Split(TEXT(":"),&Field,&Kind) || !ESG::Id(Field) || !ESG::Id(Kind.StartsWith(TEXT("fact|")) ? Kind.Mid(5) : Kind))
 		{
 			UE_LOG(LogExtendedSQLGameplay,Error,TEXT("%s of %s is no field with the kind of its content."),*Token,*Owner);
 			return false;
@@ -460,6 +468,28 @@ FString FESGContext::EventOwner(const FString& Event)
 {
 	const auto* Type = ESG::EventTypes().Find(Event);
 	return Type ? Type->Owner : FString();
+}
+TSharedPtr<FJsonValue> FESGContext::EventValue(const FJsonObject& Event, const FString& Field)
+{
+	if (const auto Own = Event.TryGetField(Field)) return Own;
+	const bool bAmount = Field.Equals(TEXT("amount"),ESearchCase::CaseSensitive);
+	if (!bAmount && !Field.Equals(TEXT("subject"),ESearchCase::CaseSensitive)) return nullptr;
+	const auto* Type = ESG::EventTypes().Find(ESG::Str(Event,TEXT("event")));
+	const FString Named = !Type ? FString() : bAmount ? Type->AmountField : Type->SubjectField;
+	return Named.IsEmpty() ? nullptr : Event.TryGetField(Named);
+}
+TArray<FString> FESGContext::EventPeople(const FJsonObject& Root, const FJsonObject& Event)
+{
+	const FString Owner = EventOwner(ESG::Str(Event,TEXT("event"))).IsEmpty() ? FString() : ESG::Str(Event,TEXT("owner"));
+	if (!ESG::Id(Owner))
+	{
+		const FString Actor = ESG::Bool(Event,TEXT("actorless")) ? FString() : ESG::Str(Event,TEXT("actor"));
+		return ESG::Id(Actor) ? TArray<FString>{Actor} : TArray<FString>();
+	}
+	const auto* Rules = ESG::Obj(Root,TEXT("rules"));
+	const auto* Groups = Rules ? ESG::Obj(*Rules,TEXT("groups")) : nullptr;
+	const auto* Members = Groups ? ESG::Obj(*Groups,Owner) : nullptr;
+	return Members ? ESG::World::SortedKeys(*Members) : TArray<FString>{Owner};
 }
 FString FESGContext::EventSubject(const FString& Event)
 {
@@ -556,7 +586,7 @@ void FESGContext::Remark(const FString& Field, const TSharedRef<FJsonValue>& Val
 }
 bool FESGContext::Run(const FString& Action, const FJsonObject& Args)
 {
-	if (const auto Named = Worker ? nullptr : ESG::NameIssuer(Args,Issuer))
+	if (const auto Named = Worker ? nullptr : ESG::NameIssuer(*this,Args,Issuer))
 	{
 		// The copy takes the place of the page that the host sent.
 		TGuardValue<const FJsonObject*> Sent(Page,Page == &Args ? Named.Get() : Page);
@@ -653,4 +683,5 @@ void FESGContext::EmitOwned(const FString& Event, TSharedRef<FJsonObject> Copy)
 	// An author cannot write a name with a tilde.
 	if (Chain > 0) Copy->SetNumberField(TEXT("~chain"), Chain);
 	Events.Add(MakeShared<FJsonValueObject>(Copy));
+	if (Event != TEXT("rule_noted")) ESG::Evidence::Count(*this, Event, *Copy);
 }

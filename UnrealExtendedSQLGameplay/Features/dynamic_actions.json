@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "dynamic_action",
+    "dynamic_modifier"
+  ],
   "declarations": {
     "dynamic_abandon": {
       "answer": [
@@ -1599,7 +1603,12 @@
       "answer": [
         {
           "name": "action",
-          "optional": false,
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "modifier",
+          "optional": true,
           "type": "id"
         },
         {
@@ -1611,7 +1620,12 @@
       "arguments": [
         {
           "name": "action",
-          "optional": false,
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "modifier",
+          "optional": true,
           "type": "id"
         },
         {

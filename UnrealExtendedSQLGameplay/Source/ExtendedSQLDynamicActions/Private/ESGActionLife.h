@@ -80,6 +80,7 @@ namespace ESG::Dynamic
 	/** Continue a branch that waited in a graph, with the answer in Args or after its time ran out. With bAgain it was
 	 * refused before, so its next timer counts from now. */
 	bool ContinueBranch(FESGContext& C, const FString& Key, int64 Number, const FString& Outcome, const FRow& Args, bool bAgain = false);
+	bool LeaveHeld(FESGContext& C, const FString& Key);
 	/** Give up everything that still waits together with this branch. */
 	bool DiscardWaits(FESGContext& C, const FString& Key, int64 Number, const FString& Reason);
 	/** A queued reaction answers a result that is certain. In the plan that queued it nothing is certain yet. */

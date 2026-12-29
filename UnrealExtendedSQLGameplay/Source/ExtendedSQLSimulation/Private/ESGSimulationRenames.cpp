@@ -29,7 +29,7 @@ static const TArray<FNaming>& Namings()
 			{TEXT("agent"), TEXT("holder"), TEXT("route_agent"), TEXT("member"), TEXT("members"), TEXT("person"), TEXT("people"), TEXT("recipient"), TEXT("replacement")},
 			{TEXT("cast"), TEXT("accepted"), TEXT("interrupted")}, {}, TEXT("agent")},
 		{TEXT("resource"), {TEXT("buckets"), TEXT("production")}, nullptr, {TEXT("resource"), TEXT("redirect")}, {}, {TEXT("costs"), TEXT("generations")}, TEXT("resource")},
-		{TEXT("duty"), {}, TEXT("activity"), {TEXT("duty")}, {TEXT("rename"), TEXT("renames")}, {}, TEXT("duty")},
+		{TEXT("duty"), {}, TEXT("activity"), {TEXT("duty"), TEXT("at_duty"), TEXT("last_duty")}, {TEXT("rename"), TEXT("renames")}, {}, TEXT("duty")},
 		{TEXT("post"), {TEXT("posts")}, nullptr, {TEXT("post")}, {}, {}, TEXT("post")},
 		{TEXT("job"), {TEXT("jobs")}, TEXT("job"), {TEXT("job"), TEXT("parent"), TEXT("paused"), TEXT("requires")}, {}, {}, TEXT("job")},
 		{TEXT("profile"), {}, TEXT("profile"), {TEXT("profile")}, {}, {}, TEXT("profile")},
@@ -37,7 +37,8 @@ static const TArray<FNaming>& Namings()
 		{TEXT("shift"), {}, TEXT("shift"), {TEXT("shifts")}, {}, {}, TEXT("shift")},
 		{TEXT("slot"), {}, TEXT("slot"), {}, {}, {}, nullptr},
 		{TEXT("scene"), {}, TEXT("scene"), {TEXT("chain")}, {}, {}, nullptr},
-		{TEXT("happening"), {TEXT("happenings")}, TEXT("happening"), {TEXT("happening")}, {}, {}, TEXT("happening")}};
+		{TEXT("happening"), {TEXT("happenings")}, TEXT("happening"), {TEXT("happening")}, {}, {}, TEXT("happening")},
+		{TEXT("line"), {}, TEXT("line"), {}, {}, {}, nullptr}};
 	return All;
 }
 
@@ -47,6 +48,7 @@ static const TCHAR* UseOf(const FString& Operation)
 	if (Operation == TEXT("simulation_offer")) return TEXT("job");
 	if (Operation == TEXT("simulation_resource")) return TEXT("slot");
 	if (Operation == TEXT("simulation_scene")) return TEXT("scene");
+	if (Operation == TEXT("simulation_production")) return TEXT("line");
 	return Operation == TEXT("simulation_happening") ? TEXT("happening") : nullptr;
 }
 
@@ -113,6 +115,15 @@ struct FRenaming
 			return bFound;
 		}
 		const FRow* Row = AsRow(V);
+		if (Row && IsKind(TEXT("duty")) && Field == TEXT("decision"))
+		{
+			// Why somebody is where they are is told in the words of today.
+			TSharedPtr<FRow> Next;
+			for (const TCHAR* Name : {TEXT("choice"), TEXT("alternative")})
+				if (Is(Row->TryGetField(Name))) { if (!Next) Next = MakeShared<FRow>(*Row); Next->SetStringField(Name, To); }
+			if (Next) V = MakeShared<FJsonValueObject>(Next);
+			return Next.IsValid();
+		}
 		if (Row && IsKind(TEXT("agent")) && Field == TEXT("roles"))
 		{
 			auto Next = MakeShared<FRow>(*Row);
@@ -197,6 +208,27 @@ struct FRenaming
 	}
 };
 
+static bool RenameContent(FContext& C, const FRow& A);
+/** The posts of an activity with room for several have its name, unless it says another one. */
+static bool RenamePosts(FContext& C, const FString& From, const FString& To)
+{
+	int64 Newest = 0;
+	const FRow* Activity = Defined(*C.Root, TEXT("activity"), To, Newest);
+	const int64 Room = Activity && !Activity->HasField(TEXT("post")) ? Int(*Activity, TEXT("room")) : 0;
+	for (int64 I = 1; I <= Room; ++I)
+	{
+		const FString Tail = I == 1 ? FString() : TEXT("_") + LexToString(I);
+		const FRow* Posts = Rows(*C.Root, TEXT("posts"));
+		if (!Posts || !Posts->HasField(From + Tail)) continue;
+		FRow Post;
+		Post.SetStringField(TEXT("kind"), TEXT("post"));
+		Post.SetStringField(TEXT("from"), From + Tail);
+		Post.SetStringField(TEXT("to"), To + Tail);
+		if (!RenameContent(C, Post)) return false;
+	}
+	return true;
+}
+
 static bool RenameContent(FContext& C, const FRow& A)
 {
 	const FString Kind = Str(A, TEXT("kind")), From = Str(A, TEXT("from")), To = Str(A, TEXT("to"));
@@ -223,7 +255,7 @@ static bool RenameContent(FContext& C, const FRow& A)
 	if (Renaming.IsKind(TEXT("resource"))) bFree = bFree && Renaming.MoveRows(C, TEXT("receipts"), FString(), Count);
 	if (Naming->Definition) bFree = bFree && Renaming.MoveRows(C, TEXT("definitions"), FString(Naming->Definition) + TEXT("|"), Count);
 	if (!bFree) return C.Fail(TEXT("name_taken"));
-	static const TMap<FString,const TCHAR*> Uses = {{TEXT("jobs"), TEXT("job")}, {TEXT("scenes"), TEXT("scene")}, {TEXT("happenings"), TEXT("happening")}};
+	static const TMap<FString,const TCHAR*> Uses = {{TEXT("jobs"), TEXT("job")}, {TEXT("scenes"), TEXT("scene")}, {TEXT("happenings"), TEXT("happening")}, {TEXT("production"), TEXT("line")}};
 	const FRow* State = Obj(*C.Root, TEXT("simulation"));
 	const TArray<FString> Families = State ? SortedKeys(*State) : TArray<FString>();
 	for (const FString& Family : Families)
@@ -249,9 +281,10 @@ static bool RenameContent(FContext& C, const FRow& A)
 	if (Renaming.bTaken) return C.Fail(TEXT("name_taken"));
 	if (bAgent && !ListenAgain(C, To)) return false;
 	if (bHappening && !RestartTrigger(C, To)) return false;
-	// Steps that other features keep name four kinds of descriptions in "use". They follow while only one of them has the name.
+	if (Renaming.IsKind(TEXT("duty")) && !RenamePosts(C, From, To)) return false;
+	// Steps that other features keep name five kinds of descriptions in "use". They follow while only one of them has the name.
 	bool bUse = false, bOnly = true;
-	for (const TCHAR* Described : {TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening")})
+	for (const TCHAR* Described : {TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening"), TEXT("line")})
 	{
 		int64 Version = 0;
 		if (Renaming.IsKind(Described)) bUse = true;
@@ -274,6 +307,6 @@ static bool RenameContent(FContext& C, const FRow& A)
 
 void RegisterRenames()
 {
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_rename"), &ESG::Simulation::RenameContent, TEXT("host kind:agent|resource|duty|post|job|profile|routine|shift|slot|scene|happening from:id to:id > count:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_rename"), &ESG::Simulation::RenameContent, TEXT("host kind:agent|resource|duty|post|job|profile|routine|shift|slot|scene|happening|line from:id to:id > count:int"));
 }
 }

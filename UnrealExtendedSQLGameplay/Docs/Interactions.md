@@ -29,8 +29,10 @@ The gate opens, one key is gone and `object_used` tells the rest of the game. A 
 | `capacity`, `holder_cap` | Places on the object, and how many of them one player may hold. |
 | `timers` | What happens after a time in a state: `after`, `next`, `restock`, `actions`. |
 | `offer_ttl` | How long a shown choice stays valid, 15 seconds by default. |
+| `reach` | How near a player has to be, in the unit of your level. The host measures it, and views carry it, so a screen can hide a prompt that is too far away. |
+| `on_remove` | What becomes of the things on it: `store` (default) or `drop` is written into the answer of `interaction_retire` for the host, and `refuse` keeps an object while other objects stand on it. |
 
-`interaction_set` changes state and values by the host, `interaction_owner` the owner, `interaction_timer` moves or stops a running timer. A resource that several objects share, such as the two leaves of one door, is made with `interaction_resource` and named in `costs` of a verb.
+`interaction_set` changes state and values by the host, `interaction_owner` the owner, `interaction_timer` moves or stops a running timer. With `definition` in place of `object` the first of them changes every object of one kind. Those that are registered later begin in the same way, unless `interaction_register` names a state or values of their own. A resource that several objects share, such as the two leaves of one door, is made with `interaction_resource` and named in `costs` of a verb.
 
 ## Verbs
 
@@ -41,6 +43,7 @@ The gate opens, one key is gone and `object_used` tells the rest of the game. A 
 | `ready_when` | A condition of Rules. An open answer keeps the verb closed. During a use the stake counts as if the player still had it, so a lock may ask for the key that `reserve` takes. |
 | `hold`, `ttl`, `max_ttl` | Milliseconds to hold, how long a claim lives, and how far it can be renewed. |
 | `reserve`, `actions`, `failure`, `refund` | Steps when it begins, succeeds, fails, or ends without success. |
+| `stock` | Every success takes something out of a value: `{"value":"stock","take":1,"empty":"sold_out"}`. While there is not enough the verb is closed. Whoever takes the last one leaves the object in the state `empty` instead of `next`. A verb with `set` and `restock` fills it again. |
 | `skill`, `chance` | The host reports success, or the module draws once per attempt. |
 | `cooldown`, `quota`, `period` | Wait after a use, and uses per period for one player. |
 | `limits` | The same for other subjects, up to eight: `[{"name":"daily","per":"party","count":3,"calendar":"days"}]`. `per` is `player`, `performer`, `party` or `world`. `of` counts this `object`, every object of the `definition`, or a `pool` with a name. Give each limit a `name` if you may change it later. |
@@ -57,7 +60,7 @@ Mistakes are refused when a definition or an object is stored: an unknown field,
 
 Steps can name the use: `@use.object`, `@use.holder`, `@use.cycle`, `@use.value.price`, `@use.args.count`, and `@-use.value.price` for a price that is taken. A name made of values is `@use.lot_{cycle}`. A step with `"as":"roll"` keeps its answer for the next ones, `@use.roll.count`, and `@use.last` is the step before. A step that names no owner means the player of the use. In a timer it means the owner of the object, or the object itself.
 
-A player gets one verb for a tap and one for a hold. The highest `priority` wins, then the lowest `order`, then the ID. A verb that is on cooldown, used up or occupied stays visible as `disabled` with `reason` and `ready_at`. Give it `fallback` if the next verb should show instead.
+A player gets one verb for a tap and one for a hold. The highest `priority` wins, then the lowest `order`, then the ID. A verb that is on cooldown, used up or occupied stays visible as `disabled` with `reason` and `ready_at`. Give it `fallback` if the next verb should show instead. A verb whose `ready_when` does not hold is not shown. With `block` it stays in its place and shows its `reason`, and with `fallback` beside it only as long as no other verb is open there.
 
 ## Use an object
 
@@ -98,7 +101,7 @@ For focus prompts of many players use [FFocusQueue](../Source/ExtendedSQLInterac
 
 ## Groups
 
-Call `interaction_contribute` in the plan that finishes a use. Either `required` different objects (or `performers`) within `window` milliseconds, an `order` of objects, or `roles` that different players hold at the same time in sessions. The steps in `actions` run once, with the contribution that completes the group. `interaction_group` shows the progress, `interaction_group_reset` starts over.
+Call `interaction_contribute` in the plan that finishes a use. Either `required` different objects within `window` milliseconds, or different `performers`, or with `part` different parts of the same object, such as two winches of one machine, an `order` of objects, or `roles` that different players hold at the same time in sessions. The steps in `actions` run once, with the contribution that completes the group. `interaction_group` shows the progress, `interaction_group_reset` starts over. Leave out `cycle` if the present one is meant.
 
 ## Objects on objects
 

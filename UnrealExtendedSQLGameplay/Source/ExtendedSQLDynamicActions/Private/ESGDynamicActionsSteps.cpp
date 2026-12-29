@@ -736,7 +736,8 @@ bool UESGDynamicActionsSteps::ReadDynamicRelease(const FString& Output, FESGDyna
 FESGStep FESGDynamicRenameArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("dynamic_rename"));
-	ESG::Typed::Set(*O, TEXT("action"), Action);
+	if (!Action.IsEmpty()) ESG::Typed::Set(*O, TEXT("action"), Action);
+	if (!Modifier.IsEmpty()) ESG::Typed::Set(*O, TEXT("modifier"), Modifier);
 	ESG::Typed::Set(*O, TEXT("to"), To);
 	return ESG::Typed::Finish(O);
 }
@@ -747,7 +748,8 @@ bool UESGDynamicActionsSteps::ReadDynamicRename(const FString& Output, FESGDynam
 	TSharedPtr<FJsonObject> O;
 	if (!ESG::Decode(Output, O)) return false;
 	bool bWhole = true;
-	bWhole &= ESG::Typed::Get(*O, TEXT("action"), Reply.Action);
+	ESG::Typed::Get(*O, TEXT("action"), Reply.Action);
+	ESG::Typed::Get(*O, TEXT("modifier"), Reply.Modifier);
 	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
 	return bWhole;
 }

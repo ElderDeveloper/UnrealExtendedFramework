@@ -394,13 +394,13 @@ namespace ESG::Quests
 		const FString Holder = Str(A, TEXT("holder"));
 		if (!WordIn(A, TEXT("holder"), TEXT("player character account group party world scenario")) || !WordIn(A, TEXT("repeats"), TEXT("never after_failure always")) ||
 			!WordIn(A, TEXT("ends"), TEXT("by_itself claimed")) || !WordIn(A, TEXT("penalty"), TEXT("by_itself by_hand")) || !WordIn(A, TEXT("open_claims"), TEXT("carry clear release")) || !WordIn(A, TEXT("exclusion_for"), TEXT("owner world")) ||
-			!OptionalFields(A, EJson::Boolean, {TEXT("personal"), TEXT("share"), TEXT("can_give_up"), TEXT("allow_roster_change"), TEXT("members_act"), TEXT("travels")}) ||
+			!OptionalFields(A, EJson::Boolean, {TEXT("personal"), TEXT("share"), TEXT("can_give_up"), TEXT("allow_roster_change"), TEXT("members_act"), TEXT("travels"), TEXT("ends_on_failure"), TEXT("excuses_skipped")}) ||
 			!OptionalIntegers(A, {TEXT("rest"), TEXT("failure_rest"), TEXT("most_runs"), TEXT("period")}, 0, MaxUnits) || !OptionalIntegers(A, {TEXT("quorum"), TEXT("generation")}, 1, MAX_int32) ||
 			!OptionalIds(A, {TEXT("exclusion"), TEXT("source"), TEXT("act_role"), TEXT("turn_in_poi"), TEXT("turn_in_role")}) ||
 			!IdList(A, TEXT("replaceable")) || !Positive(A, TEXT("version"), 1) || (Bool(A, TEXT("personal")) && A.HasField(TEXT("quorum")))) return C.Fail(TEXT("invalid_admission"));
 		// Only what belongs to one person can go with this person, and the days of a calendar mean nothing elsewhere.
 		if (Bool(A, TEXT("travels")) && (!WordIn(A, TEXT("holder"), TEXT("player character account")) || Arr(A, TEXT("members")).Num() || A.HasField(TEXT("clock")) || A.HasField(TEXT("day_ms")) ||
-			A.HasField(TEXT("once_per")) || !WordIn(A, TEXT("begins_for"), TEXT("actor roster owner event_owner")))) return C.Fail(TEXT("invalid_travel"));
+			A.HasField(TEXT("once_per")) || !WordIn(A, TEXT("begins_for"), TEXT("actor person roster owner event_owner")))) return C.Fail(TEXT("invalid_travel"));
 		if (!CheckActions(C, A, TEXT("on_fail"), TEXT("invalid_failure")) || !PinDeadline(C, S, A)) return false;
 		if (!Holder.IsEmpty()) S.SetStringField(TEXT("holder"), Holder);
 		if (!Bind(C, S, A, true) || !Roster(C, S, A)) return false;
@@ -435,7 +435,7 @@ namespace ESG::Quests
 		else if (A.HasField(TEXT("candidates"))) return C.Fail(TEXT("invalid_binding"));
 		if (const FRow* Once = Obj(A, TEXT("once_per")))
 		{
-			if (!Id(Str(*Once, TEXT("clock"))) || !Positive(*Once, TEXT("days"), 1) || !CheckFields(C, *Once, TEXT("clock days"), TEXT("invalid_admission"))) return C.Fail(TEXT("invalid_admission"));
+			if (!Id(Str(*Once, TEXT("clock"))) || !Positive(*Once, TEXT("days"), 1) || !OptionalFields(*Once, EJson::Boolean, {TEXT("rolling")}) || !CheckFields(C, *Once, TEXT("clock days rolling"), TEXT("invalid_admission"))) return C.Fail(TEXT("invalid_admission"));
 		}
 		else if (A.HasField(TEXT("once_per"))) return C.Fail(TEXT("invalid_admission"));
 		if (const FRow* Cycle = Obj(A, TEXT("cycle_since")); Cycle ? !ValidPattern(*Cycle, NamesOf(A)) : A.HasField(TEXT("cycle_since"))) return C.Fail(TEXT("invalid_since"));
@@ -446,7 +446,7 @@ namespace ESG::Quests
 		S.SetStringField(TEXT("cause"), C.Request);
 		for (const TCHAR* Key : {TEXT("source"), TEXT("exclusion"), TEXT("exclusion_for"), TEXT("allow_roster_change"), TEXT("share"), TEXT("members_act"), TEXT("act_role"),
 			TEXT("replaceable"), TEXT("rest"), TEXT("failure_rest"), TEXT("most_runs"), TEXT("period"), TEXT("personal"), TEXT("quorum"), TEXT("on_fail"), TEXT("penalty"), TEXT("on_loss"), TEXT("candidates"),
-			TEXT("once_per"), TEXT("open_claims"), TEXT("cycle_since"), TEXT("turn_in_poi"), TEXT("turn_in_role"), TEXT("args"), TEXT("travels"), TEXT("time_limit"), TEXT("data")})
+			TEXT("once_per"), TEXT("open_claims"), TEXT("cycle_since"), TEXT("turn_in_poi"), TEXT("turn_in_role"), TEXT("args"), TEXT("travels"), TEXT("time_limit"), TEXT("ends_on_failure"), TEXT("excuses_skipped"), TEXT("data")})
 			if (A.HasField(Key)) S.SetField(Key, A.Values[Key]);
 		return true;
 	}

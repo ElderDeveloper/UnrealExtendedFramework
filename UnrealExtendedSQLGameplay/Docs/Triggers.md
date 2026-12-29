@@ -15,7 +15,7 @@ Two players ring `a` at 0, `b` at 5,000, `a` at 10,000 and `c` at 20,000. Every 
 | Field | Meaning |
 | --- | --- |
 | `event`, `filter` | The event name and fields that must match. A list accepts any of its values. A path such as `payload.depot` reads a nested field. |
-| `holder` | Who collects: `actor` (default), every member of an event's `roster`, or `scope` for all together. |
+| `holder` | Who collects: `actor` (default), the [`person`](Rules.md#what-an-event-is-about) whom the event is about, every member of an event's `roster`, or `scope` for all together. |
 | `per` | Up to four event fields that separate the progress, for example `["payload.depot","payload.season"]`. |
 | `count`, `distinct` | How many events are needed, up to 64. With `distinct` the values of that field must differ. A repeated value only renews its time. |
 | `order`, `by` | Instead of a count: the exact sequence of values of the field `by`. A wrong value keeps the longest end that still begins the sequence. |
@@ -23,11 +23,11 @@ Two players ring `a` at 0, `b` at 5,000, `a` at 10,000 and `c` at 20,000. Every 
 | `keep` | World milliseconds that a beginning waits for its next event. After that it is forgotten as a whole. |
 | `repeat` | `once` (default) or `always`, for each holder and group. |
 | `count_when` | A condition, asked as the holder when the event is read. False skips the event. Without an answer the event waits, and later ones of the same progress wait behind it. |
-| `actions` | The plan, up to 64 steps. It runs as the holder, or as the author of the trigger when the holder is `scope`, and `"@issuer"` names whoever it runs as. `"@event.field"` inserts a value of the event that completed the pattern. |
+| `actions` | The plan, up to 64 steps. It runs as the holder, or as the author of the trigger when the holder is `scope`, and `"@issuer"` names whoever it runs as. `"@event.field"` inserts a value of the event that completed the pattern. `"@event.amount"` of an event without an amount is 1. |
 | `after` | Start after this event number instead of now. The log must still hold everything behind it. |
 | `visible` | `holder` or `all` shows the progress in `rule_triggers_view`. |
 
-Pass the current `revision` to change a trigger. A changed pattern starts to collect again with the next event. What happened before does not count for it, read or not. What was granted stays granted, and a plan that is already earned keeps its own actions. A plan may define, change and stop triggers, also its own. New actions count at once, also for the other members of a roster whose event is just being read. In the actions of a trigger that a plan defines, `"@event.field"` means the event of that inner one.
+Pass the current `revision` to change a trigger. A changed pattern starts to collect again with the next event. What happened before does not count for it, read or not. What was granted stays granted, and a plan that is already earned keeps its own actions. A plan may define, change and stop triggers, also its own. New actions count at once, also for the other members of a roster whose event is just being read. `{"do":"rule_trigger_rename","trigger":"bells","to":"tide_bells"}` changes only its name: what it has not read yet, has counted and still owes goes along. In the actions of a trigger that a plan defines, `"@event.field"` means the event of that inner one.
 
 ## How long a beginning stays
 

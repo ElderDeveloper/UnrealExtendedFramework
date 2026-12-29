@@ -36,6 +36,29 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 	FStore S(C);
 	const auto Key = Str(A,TEXT("recipe"));
 	const auto* Prior = Obj(S.Rows(TEXT("recipes")),Key);
+	if (A.HasField(TEXT("was")))
+	{
+		// Only the name is another one: of the recipe, of the jobs that came from it and in the plans and filters of all features.
+		const FString Was = Str(A,TEXT("was"));
+		const auto* Known_ = Id(Was) ? Obj(S.Rows(TEXT("recipes")),Was) : nullptr;
+		if (C.bResolvedIntent || C.VisibleQuestions || !Id(Key) || Prior || A.Values.Num() != 3 + int32(A.HasField(TEXT("do")))) return C.Fail(TEXT("invalid_recipe"));
+		if (!Known_ || Int(A,TEXT("revision"),-1) != Int(*Known_,TEXT("revision"))) return C.Fail(TEXT("stale_recipe"));
+		const auto Moved = Clone(*Known_);
+		Moved->SetStringField(TEXT("recipe"),Key);
+		S.Family(TEXT("recipes")).RemoveField(Was);
+		S.Family(TEXT("recipes")).SetObjectField(Key,Moved);
+		for (const TCHAR* Family : {TEXT("jobs"),TEXT("attempts")})
+			for (const auto& Name : Ordered(S.Rows(Family)))
+				if (Str(*Obj(S.Rows(Family),Name),TEXT("recipe")) == Was) Ensure(S.Family(Family),Name).SetStringField(TEXT("recipe"),Key);
+		FJsonObject Follow;
+		Follow.SetStringField(TEXT("kind"),TEXT("recipe"));
+		Follow.SetStringField(TEXT("from"),Was);
+		Follow.SetStringField(TEXT("to"),Key);
+		if (!C.Run(TEXT("rule_rename"),Follow)) return false;
+		C.Output = MakeShared<FJsonObject>();
+		C.Output->SetNumberField(TEXT("revision"),Int(*Moved,TEXT("revision")));
+		return true;
+	}
 	const bool bCurrent = Int(A,TEXT("revision"),-1) == (Prior ? Int(*Prior,TEXT("revision")) : 0);
 	if (C.bResolvedIntent || C.VisibleQuestions || !Id(Key) || (!bCurrent && (!Prior || Bool(A,TEXT("remove"))))) return C.Fail(TEXT("stale_recipe"));
 	if (Bool(A,TEXT("remove")))
@@ -54,9 +77,10 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 		!OptionalIntegers(A,{TEXT("duration"),TEXT("min_level")},0,MAX_int32) || (A.HasField(TEXT("min_level")) && !A.HasField(TEXT("level_fact"))) ||
 		(A.HasField(TEXT("fee")) && (!Id(Str(A,TEXT("currency"))) || !OptionalIntegers(A,{TEXT("fee")},1,MAX_int32)))) return C.Fail(TEXT("invalid_recipe"));
 	for (const TCHAR* Name : {TEXT("price"),TEXT("catalysts"),TEXT("tools")})
-		for (const auto& V : Arr(A,Name))
+		for (int32 I=0; I<Arr(A,Name).Num(); ++I)
 		{
-			auto Line = Clone(*V->AsObject());
+			auto Line = Clone(*Arr(A,Name)[I]->AsObject());
+			C.Where = FString::Printf(TEXT("%s[%d]"),Name,I);
 			const bool bTool = FCString::Strcmp(Name,TEXT("tools")) == 0;
 			if (const auto* Wear = bTool ? Obj(*Line,TEXT("wear")) : nullptr)
 				for (const auto& Pair : Wear->Values) if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || Pair.Value->AsNumber() <= 0) return C.Fail(TEXT("invalid_recipe"));
@@ -64,7 +88,9 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 			if (bTool) for (const auto& Field : ToolFields) Line->RemoveField(Field);
 			if (!Selector(C,*Line,true)) return C.Fail(TEXT("invalid_recipe"));
 		}
-	if (Product ? !ValidProduct(S,*Product) : !ValidUpgrade(C,*Upgrade,false)) return C.Fail(TEXT("invalid_recipe"));
+	C.Where.Reset();
+	if (const auto Gate = A.TryGetField(TEXT("only_when")))
+		if (const FString Problem = ESG::CheckCondition(C,Gate,C.Where,TEXT("only_when"),true); !Problem.IsEmpty()) return C.Fail(Problem);
 	// A misspelled name would only be missing when a player stands at the forge.
 	auto Named = [&](const FJsonObject& Line, const FString& Where, const FJsonObject* Reads)
 	{
@@ -85,9 +111,18 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 	for (const TCHAR* Name : {TEXT("price"),TEXT("catalysts"),TEXT("tools")})
 		for (int32 I=0; I<Arr(A,Name).Num(); ++I)
 			if (const auto& Line = *Arr(A,Name)[I]->AsObject(); !Named(Line,FString::Printf(TEXT("%s[%d]"),Name,I),Obj(Line,TEXT("wear")))) return false;
+	auto Makes = [&](const FJsonObject* Line, const FString& Where)
+	{
+		if (Line && !Named(*Line,Where,nullptr)) return false;
+		if (Line && ValidProduct(S,*Line)) return true;
+		C.Where = Where;
+		return C.Fail(TEXT("invalid_recipe"));
+	};
+	if (Upgrade && !ValidUpgrade(C,*Upgrade,false)) { C.Where = TEXT("upgrade"); return C.Fail(TEXT("invalid_recipe")); }
 	if (Upgrade && !Named(*Upgrade,TEXT("upgrade"),nullptr)) return false;
-	for (const auto& V : Arr(A,TEXT("byproducts")))
-		if (V->Type != EJson::Object || !ValidProduct(S,*V->AsObject())) return C.Fail(TEXT("invalid_recipe"));
+	if (Product && !Makes(Product,TEXT("output"))) return false;
+	for (int32 I=0; I<Arr(A,TEXT("byproducts")).Num(); ++I)
+		if (const auto& V = Arr(A,TEXT("byproducts"))[I]; !Makes(V->Type == EJson::Object ? V->AsObject().Get() : nullptr,FString::Printf(TEXT("byproducts[%d]"),I))) return false;
 	if (const auto* Quality = Obj(A,TEXT("quality")))
 	{
 		static const TSet<FString> Fields = Words(TEXT("from lines plus per_level least most step"));
@@ -178,6 +213,16 @@ static bool Prepare(FESGContext& C, const FJsonObject& A, FRow Plan, FList* Shor
 		else Level = Int(*C.Output,TEXT("value"));
 	}
 	if (Level < Int(*Accepted,TEXT("min_level"))) return C.Fail(TEXT("low_level"));
+	if (const auto Gate = Accepted->TryGetField(TEXT("only_when")))
+	{
+		FAuthorRights Author(C);
+		FJsonObject Query;
+		Query.SetField(TEXT("when"),Gate);
+		if (!C.Run(TEXT("rule_evaluate"),Query)) return false;
+		const FString Holds = Str(*C.Output,TEXT("answer"));
+		C.Output = MakeShared<FJsonObject>();
+		if (Holds != TEXT("true")) return C.Fail(Holds == TEXT("unknown") ? TEXT("unknown") : TEXT("not_now"));
+	}
 	const int64 Batch = Int(A,TEXT("batch"),1), Units = Int(A,TEXT("units"),1);
 	const int64 Fee = Batch * Units * Int(*Accepted,TEXT("fee")), Duration = Batch * Int(*Accepted,TEXT("duration"));
 	if (Fee > MAX_int32 || Duration > MAX_int32) return C.Fail(TEXT("invalid_batch"));

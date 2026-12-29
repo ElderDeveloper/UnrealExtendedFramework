@@ -247,6 +247,8 @@ FESGStep FESGQuestCanStartArgs::Step() const
 	if (SetPersonal) ESG::Typed::Set(*O, TEXT("personal"), Personal);
 	if (SetQuorum) ESG::Typed::Set(*O, TEXT("quorum"), Quorum);
 	if (SetCanGiveUp) ESG::Typed::Set(*O, TEXT("can_give_up"), CanGiveUp);
+	if (SetEndsOnFailure) ESG::Typed::Set(*O, TEXT("ends_on_failure"), EndsOnFailure);
+	if (SetExcusesSkipped) ESG::Typed::Set(*O, TEXT("excuses_skipped"), ExcusesSkipped);
 	if (SetEnds) ESG::Typed::Set(*O, TEXT("ends"), EESGQuestCanStartEndsNames[uint8(Ends)]);
 	if (!TurnInPoi.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_poi"), TurnInPoi);
 	if (!TurnInRole.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_role"), TurnInRole);
@@ -461,7 +463,24 @@ bool UESGQuestsSteps::ReadQuestClaims(const FString& Output, FESGQuestClaimsRepl
 	return bWhole;
 }
 
-static const TCHAR* const EESGQuestDefineBeginsForNames[] = {TEXT("actor"), TEXT("roster"), TEXT("group"), TEXT("owner"), TEXT("event_owner"), TEXT("world")};
+FESGStep FESGQuestDaysArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("quest_days"));
+	ESG::Typed::Set(*O, TEXT("run"), Run);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGQuestsSteps::ReadQuestDays(const FString& Output, FESGQuestDaysReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	return bWhole;
+}
+
+static const TCHAR* const EESGQuestDefineBeginsForNames[] = {TEXT("actor"), TEXT("person"), TEXT("roster"), TEXT("group"), TEXT("owner"), TEXT("event_owner"), TEXT("world")};
 static const TCHAR* const EESGQuestDefineHolderNames[] = {TEXT("player"), TEXT("character"), TEXT("account"), TEXT("group"), TEXT("party"), TEXT("world"), TEXT("scenario")};
 static const TCHAR* const EESGQuestDefinePenaltyNames[] = {TEXT("by_itself"), TEXT("by_hand")};
 static const TCHAR* const EESGQuestDefineReuseNames[] = {TEXT("fresh"), TEXT("lifetime"), TEXT("cycle")};
@@ -520,6 +539,8 @@ FESGStep FESGQuestDefineArgs::Step() const
 	if (SetPersonal) ESG::Typed::Set(*O, TEXT("personal"), Personal);
 	if (SetQuorum) ESG::Typed::Set(*O, TEXT("quorum"), Quorum);
 	if (SetCanGiveUp) ESG::Typed::Set(*O, TEXT("can_give_up"), CanGiveUp);
+	if (SetEndsOnFailure) ESG::Typed::Set(*O, TEXT("ends_on_failure"), EndsOnFailure);
+	if (SetExcusesSkipped) ESG::Typed::Set(*O, TEXT("excuses_skipped"), ExcusesSkipped);
 	if (SetEnds) ESG::Typed::Set(*O, TEXT("ends"), EESGQuestDefineEndsNames[uint8(Ends)]);
 	if (!TurnInPoi.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_poi"), TurnInPoi);
 	if (!TurnInRole.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_role"), TurnInRole);
@@ -1402,6 +1423,8 @@ FESGStep FESGQuestStartArgs::Step() const
 	if (SetPersonal) ESG::Typed::Set(*O, TEXT("personal"), Personal);
 	if (SetQuorum) ESG::Typed::Set(*O, TEXT("quorum"), Quorum);
 	if (SetCanGiveUp) ESG::Typed::Set(*O, TEXT("can_give_up"), CanGiveUp);
+	if (SetEndsOnFailure) ESG::Typed::Set(*O, TEXT("ends_on_failure"), EndsOnFailure);
+	if (SetExcusesSkipped) ESG::Typed::Set(*O, TEXT("excuses_skipped"), ExcusesSkipped);
 	if (SetEnds) ESG::Typed::Set(*O, TEXT("ends"), EESGQuestStartEndsNames[uint8(Ends)]);
 	if (!TurnInPoi.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_poi"), TurnInPoi);
 	if (!TurnInRole.IsEmpty()) ESG::Typed::Set(*O, TEXT("turn_in_role"), TurnInRole);
@@ -1691,6 +1714,8 @@ FESGStep FESGQuestUpgradeArgs::Step() const
 	if (SetDeadline) ESG::Typed::Set(*O, TEXT("deadline"), Deadline);
 	if (SetTimeLimit) ESG::Typed::Set(*O, TEXT("time_limit"), TimeLimit);
 	if (SetCanGiveUp) ESG::Typed::Set(*O, TEXT("can_give_up"), CanGiveUp);
+	if (SetEndsOnFailure) ESG::Typed::Set(*O, TEXT("ends_on_failure"), EndsOnFailure);
+	if (SetExcusesSkipped) ESG::Typed::Set(*O, TEXT("excuses_skipped"), ExcusesSkipped);
 	if (SetEnds) ESG::Typed::Set(*O, TEXT("ends"), EESGQuestUpgradeEndsNames[uint8(Ends)]);
 	if (SetShare) ESG::Typed::Set(*O, TEXT("share"), Share);
 	if (SetMembersAct) ESG::Typed::Set(*O, TEXT("members_act"), MembersAct);

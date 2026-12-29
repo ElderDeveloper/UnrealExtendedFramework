@@ -1,11 +1,12 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGSimulationDefinitions.h"
 #include "ESGPlan.h"
+#include "ESGSimulationDays.h"
 #include "ESGSimulationProviders.h"
 
 namespace ESG::Simulation
 {
-static constexpr int32 MaxConditions = 96;
+static constexpr int32 MaxConditions = 96, MaxRoom = 256;
 
 static FString DefinitionKey(const FString& Kind, const FString& Name) { return Kind + TEXT("|") + Name; }
 static FString VersionKey(const FString& Kind, const FString& Name, int64 Version) { return DefinitionKey(Kind, Name) + TEXT("|") + LexToString(Version); }
@@ -90,7 +91,8 @@ FString BadShift(const FRow& Shift)
 	const bool bValid = Id(Str(Shift, TEXT("duty"))) && OptionalIds(Shift, {TEXT("post")}) && OptionalIntegers(Shift, {TEXT("priority")}, MIN_int32, MAX_int32) &&
 		OptionalIntegers(Shift, {TEXT("from"), TEXT("until")}, 0) && OptionalIntegers(Shift, {TEXT("every"), TEXT("duration")}, 1) && From < Until &&
 		(!Every || (Until != MAX_int64 && Until - From <= Every)) && IsCondition(Shift, TEXT("when")) &&
-		OnlyFields(Shift, {TEXT("duty"), TEXT("post"), TEXT("from"), TEXT("until"), TEXT("every"), TEXT("priority"), TEXT("when"), TEXT("duration")});
+		AreHours(Shift, {TEXT("from"), TEXT("until"), TEXT("every")}) && AreMinutes(Shift) &&
+		OnlyFields(Shift, {TEXT("duty"), TEXT("post"), TEXT("from"), TEXT("until"), TEXT("every"), TEXT("hours"), TEXT("priority"), TEXT("when"), TEXT("duration"), TEXT("minutes")});
 	return bValid ? TEXT("") : TEXT("bad_shift");
 }
 
@@ -104,10 +106,12 @@ FString BadRoutine(const TArray<FValue>& Steps, const TArray<FValue>& Ids)
 		for (const auto& Pair : Group->Values)
 		{
 			const FRow* Candidate = AsRow(Pair.Value);
-			if (!Id(Pair.Key) || !Candidate || !OptionalFields(*Candidate, EJson::Boolean, {TEXT("eligible")}) ||
+			if (!Id(Pair.Key) || !Candidate || !OptionalFields(*Candidate, EJson::Boolean, {TEXT("eligible"), TEXT("again")}) ||
+				!AreHours(*Candidate, {TEXT("from"), TEXT("until")}) || !AreMinutes(*Candidate) ||
 				!OptionalIntegers(*Candidate, {TEXT("weight"), TEXT("chance")}, 0, 1000000) || !OptionalIntegers(*Candidate, {TEXT("from"), TEXT("until")}, 0) ||
 				!OptionalIntegers(*Candidate, {TEXT("duration")}, 1) || !OptionalIds(*Candidate, {TEXT("post"), TEXT("utility")}) || !IsCondition(*Candidate, TEXT("when")) ||
-				!OnlyFields(*Candidate, {TEXT("weight"), TEXT("chance"), TEXT("eligible"), TEXT("from"), TEXT("until"), TEXT("post"), TEXT("when"), TEXT("duration"), TEXT("utility")}))
+				!OnlyFields(*Candidate, {TEXT("weight"), TEXT("chance"), TEXT("eligible"), TEXT("from"), TEXT("until"), TEXT("post"), TEXT("when"), TEXT("duration"), TEXT("utility"),
+					TEXT("hours"), TEXT("minutes"), TEXT("again")}))
 				return TEXT("bad_duty");
 		}
 	}
@@ -256,10 +260,25 @@ FString BadAuthored(FContext& C, const FRow& Row, const FString& Path)
 	return Providers::Unavailable(*Own) ? FString(TEXT("missing_provider")) : BadAuthored(C, MakeShared<FJsonValueObject>(Own), Path);
 }
 
+bool IsPace(const FRow& Plan)
+{
+	return !Plan.HasField(TEXT("pace")) || (Plan.HasTypedField<EJson::Number>(TEXT("pace")) && Num(Plan, TEXT("pace")) >= 0 && Num(Plan, TEXT("pace")) <= 1.e6);
+}
+
+/** Where a place lies, in whatever unit "pace" counts its steps. */
+static bool IsSpot(const FRow& Spec)
+{
+	if (!Spec.HasField(TEXT("at"))) return true;
+	const FRow* At = Obj(Spec, TEXT("at"));
+	if (!At || !OnlyFields(*At, {TEXT("x"), TEXT("y"), TEXT("z")}) || !OptionalFields(*At, EJson::Number, {TEXT("x"), TEXT("y"), TEXT("z")})) return false;
+	for (const auto& Pair : At->Values) if (Pair.Value->Type != EJson::Number || !(FMath::Abs(Pair.Value->AsNumber()) <= 1.e9)) return false;
+	return true;
+}
+
 /** The schedule of a profile. Without this look a mistake would only show when the first agent registers. */
 static FString BadPlan(const FRow& Plan)
 {
-	if (!Positive(Plan, TEXT("duration"), 0, LastTick)) return TEXT("bad_schedule");
+	if (!AreMinutes(Plan) || (!Plan.HasField(TEXT("minutes")) && !Positive(Plan, TEXT("duration"), 0, LastTick)) || !IsPace(Plan)) return TEXT("bad_schedule");
 	for (const FValue& Entry : Arr(Plan, TEXT("shifts")))
 	{
 		const FRow* Shift = AsRow(Entry);
@@ -271,8 +290,13 @@ static FString BadPlan(const FRow& Plan)
 static FString BadSpec(FContext& C, const FString& Kind, const FRow& Spec)
 {
 	if (Kind == TEXT("activity"))
-		return OnlyFields(Spec, {TEXT("duration"), TEXT("post"), TEXT("needs")}) && OptionalIntegers(Spec, {TEXT("duration")}, 1) &&
-			OptionalIds(Spec, {TEXT("post")}) ? BadNeeds(Spec, true) : FString(TEXT("invalid_definition"));
+		return OnlyFields(Spec, {TEXT("duration"), TEXT("minutes"), TEXT("post"), TEXT("room"), TEXT("hours"), TEXT("at"), TEXT("needs")}) && OptionalIntegers(Spec, {TEXT("duration")}, 1) &&
+			OptionalIds(Spec, {TEXT("post")}) && OptionalIntegers(Spec, {TEXT("room")}, 1, MaxRoom) && AreHours(Spec) && AreMinutes(Spec) && IsSpot(Spec) ?
+			BadNeeds(Spec, true) : FString(TEXT("invalid_definition"));
+	if (Kind == TEXT("line"))
+		return OnlyFields(Spec, {TEXT("unit"), TEXT("every"), TEXT("room"), TEXT("post"), TEXT("keep"), TEXT("fold")}) && Id(Str(Spec, TEXT("unit"))) && Positive(Spec, TEXT("every"), 0, LastTick / 1024) &&
+			OptionalIntegers(Spec, {TEXT("room"), TEXT("keep")}, 1, MAX_int32) && OptionalIds(Spec, {TEXT("post")}) && OptionalFields(Spec, EJson::Boolean, {TEXT("fold")}) ?
+			FString() : FString(TEXT("invalid_definition"));
 	if (Kind == TEXT("routine"))
 		return OnlyFields(Spec, {TEXT("steps"), TEXT("step_ids")}) && IdList(Spec, TEXT("step_ids")) && Arr(Spec, TEXT("steps")).Num() ?
 			BadRoutine(Arr(Spec, TEXT("steps")), Arr(Spec, TEXT("step_ids"))) : FString(TEXT("invalid_definition"));
@@ -291,8 +315,8 @@ static FString BadSpec(FContext& C, const FString& Kind, const FRow& Spec)
 		return Why.IsEmpty() ? BadProgram(Spec) : Why;
 	}
 	if (Kind == TEXT("happening")) return BadHappening(Spec);
-	if (!OnlyFields(Spec, {TEXT("role"), TEXT("skill"), TEXT("home"), TEXT("hired"), TEXT("order"), TEXT("needs"), TEXT("schedule")}) ||
-		!OptionalIds(Spec, {TEXT("role"), TEXT("home")}) || !OptionalIntegers(Spec, {TEXT("skill")}, 0, 1000) || !OptionalFields(Spec, EJson::Boolean, {TEXT("hired")}) ||
+	if (!OnlyFields(Spec, {TEXT("role"), TEXT("skill"), TEXT("wage"), TEXT("home"), TEXT("hired"), TEXT("order"), TEXT("needs"), TEXT("schedule")}) ||
+		!OptionalIds(Spec, {TEXT("role"), TEXT("home")}) || !OptionalIntegers(Spec, {TEXT("skill")}, 0, 1000) || !OptionalIntegers(Spec, {TEXT("wage")}, 0, MAX_int32) || !OptionalFields(Spec, EJson::Boolean, {TEXT("hired")}) ||
 		!OptionalFields(Spec, EJson::Object, {TEXT("schedule"), TEXT("needs")})) return TEXT("invalid_definition");
 	FString Why = BadOrder(Spec);
 	if (const FRow* Plan = Obj(Spec, TEXT("schedule")); Plan && Why.IsEmpty()) Why = BadPlan(*Plan);
@@ -310,10 +334,29 @@ static TSet<FString> BoundVersions(const FRow& Root)
 		for (const FValue& V : Arr(W, TEXT("shifts")))
 			if (const FRow* Shift = AsRow(V)) Out.Add(VersionKey(TEXT("shift"), Str(*Shift, TEXT("use")), Int(*Shift, TEXT("version"))));
 	});
-	for (const TCHAR* Kind : {TEXT("scene"), TEXT("happening")})
-		Each(Rows(Root, Kind == FString(TEXT("scene")) ? TEXT("scenes") : TEXT("happenings")),
-			[&](const FString&, const FRow& R) { Out.Add(VersionKey(Kind, Str(R, TEXT("use")), Int(R, TEXT("use_version")))); });
+	for (const auto& Used : {MakeTuple(TEXT("scenes"), TEXT("scene")), MakeTuple(TEXT("happenings"), TEXT("happening")), MakeTuple(TEXT("production"), TEXT("line"))})
+		Each(Rows(Root, Used.Get<0>()), [&](const FString&, const FRow& R) { Out.Add(VersionKey(Used.Get<1>(), Str(R, TEXT("use")), Int(R, TEXT("use_version")))); });
 	return Out;
+}
+
+/** Somebody does this duty, or a definition that is still there names this one. */
+static bool IsNamed(const FRow& Root, const FString& Kind, const FString& Name)
+{
+	bool bFound = false;
+	const bool bActivity = Kind == TEXT("activity");
+	if (bActivity) Each(Rows(Root, TEXT("agents")), [&](const FString&, const FRow& W) { bFound |= Str(W, TEXT("duty")) == Name; });
+	if (bActivity) Each(Rows(Root, TEXT("jobs")), [&](const FString&, const FRow& J) { bFound |= Str(J, TEXT("duty")) == Name; });
+	const FString Quoted = TEXT("\"") + Name + TEXT("\"");
+	// The heads have no spec. A duty, a routine, a shift and a scene are named by their ID as a text or as a key.
+	const auto Look = [&](const FString& Key, const FRow& Row)
+	{
+		const FRow* Spec = Obj(Row, TEXT("spec"));
+		bFound |= Spec && !Key.StartsWith(DefinitionKey(Kind, Name) + TEXT("|"), ESearchCase::CaseSensitive) && Json(*Spec).Contains(Quoted, ESearchCase::CaseSensitive);
+	};
+	if (!bFound) Each(Rows(Root, TEXT("definitions")), Look);
+	if (!bFound && (bActivity || Kind == TEXT("shift") || Kind == TEXT("routine")))
+		Each(Rows(Root, TEXT("wakes")), [&](const FString&, const FRow& Plan) { bFound |= Json(Plan).Contains(Quoted, ESearchCase::CaseSensitive); });
+	return bFound;
 }
 
 static bool Define(FContext& C, const FRow& A)
@@ -324,6 +367,22 @@ static bool Define(FContext& C, const FRow& A)
 	const FRow* Spec = Obj(A, TEXT("spec"));
 	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("host_only"));
 	if (!Id(Name) || !Version || !OptionalFields(A, EJson::Object, {TEXT("spec"), TEXT("rename")}) || !OptionalFields(A, EJson::Boolean, {TEXT("retired")})) return C.Fail(TEXT("invalid_definition"));
+	if (Bool(A, TEXT("remove")))
+	{
+		// What nobody needs any more leaves the save. What somebody is bound to is only retired.
+		if (Spec || A.HasField(TEXT("retired"))) return C.Fail(TEXT("invalid_definition"));
+		if (!Index) return C.Fail(TEXT("unknown_definition"));
+		const FString Prefix = Key + TEXT("|");
+		bool bBound = false;
+		for (const FString& Used : BoundVersions(*C.Root)) bBound |= Used.StartsWith(Prefix, ESearchCase::CaseSensitive);
+		bBound = bBound || IsNamed(*C.Root, Kind, Name);
+		C.Output->SetNumberField(TEXT("version"), Int(*Index, TEXT("latest")));
+		C.Output->SetBoolField(TEXT("changed"), true);
+		if (bBound) { Edit(C, TEXT("definitions"), Key).SetBoolField(TEXT("retired"), true); return true; }
+		FRow& All = Table(C, TEXT("definitions"));
+		for (const FString& Old : SortedKeys(All)) if (Old == Key || Old.StartsWith(Prefix, ESearchCase::CaseSensitive)) All.RemoveField(Old);
+		return true;
+	}
 	if (!Spec)
 	{
 		// Nobody can begin with a retired definition. What is bound to it goes on.
@@ -393,8 +452,8 @@ static bool ReadDefinition(FContext& C, const FRow& A)
 
 bool RegisterDefinitions()
 {
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_define"), &ESG::Simulation::Define, TEXT("host kind:profile|activity|routine|shift|job|slot|scene|happening id:id version:count? spec:object? rename:object? retired:bool? > version:int changed:bool"));
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_definition"), &ESG::Simulation::ReadDefinition, TEXT("host ask kind:profile|activity|routine|shift|job|slot|scene|happening id:id version:count? > value:int latest:int retired:bool spec:object"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_define"), &ESG::Simulation::Define, TEXT("host kind:profile|activity|routine|shift|job|slot|scene|happening|line id:id version:count? spec:object? rename:object? retired:bool? remove:bool? > version:int changed:bool"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_definition"), &ESG::Simulation::ReadDefinition, TEXT("host ask kind:profile|activity|routine|shift|job|slot|scene|happening|line id:id version:count? > value:int latest:int retired:bool spec:object"));
 	return true;
 }
 }

@@ -6,6 +6,19 @@ namespace ESG::Quests
 {
 	static bool IsGuest(const FESGContext& C) { return C.bResolvedIntent || C.VisibleQuestions; }
 
+	/** Days of the world since a run began. Its first day is day 0. */
+	bool Days(FESGContext& C, const FRow& A)
+	{
+		const auto* S = FindRun(*C.Root, Str(A, TEXT("run")));
+		if (!S) return C.Fail(IsGuest(C) ? TEXT("quest_private") : TEXT("missing_quest"));
+		if (!AllowedViewer(*C.Root, *S, C.Issuer)) return C.Fail(TEXT("quest_private"));
+		const int64 Today = DayAt(*C.Root, TEXT("world"), C.Now);
+		// A run of an earlier build only knows the time of its beginning. Nobody could move the days then.
+		const int64 First = Int(*S, TEXT("begun_day"), S->HasField(TEXT("begun_at")) ? DayAt(*C.Root, TEXT("world"), Int(*S, TEXT("begun_at"))) : Today);
+		C.Output->SetNumberField(TEXT("value"), FMath::Max<int64>(0, Today - First));
+		return true;
+	}
+
 	/** What became of a quest, whichever run it was. The answer is about one owner, never a sum over several. */
 	static bool InspectQuest(FESGContext& C, const FRow& A)
 	{
@@ -57,7 +70,8 @@ namespace ESG::Quests
 			if (!Last || Order(*Last) < Order(*S)) Last = S;
 		}
 		C.Output->SetStringField(TEXT("value"), Str(*Last, TEXT("status")));
-		C.Output->SetStringField(TEXT("run"), Str(*Last, TEXT("run")));
+		// A traveller has told of it, and its run is in another world.
+		if (Last->HasField(TEXT("run"))) C.Output->SetField(TEXT("run"), Last->TryGetField(TEXT("run")));
 		C.Output->SetNumberField(TEXT("runs"), Count);
 		C.Output->SetNumberField(TEXT("done"), Done);
 		C.Output->SetNumberField(TEXT("failed"), Failed);
@@ -262,7 +276,7 @@ namespace ESG::Quests
 			FString Why;
 			if (Event)
 			{
-				const bool bCounts = P && Qualifies(*S, Step, *P, *Event, &Why);
+				const bool bCounts = P && Qualifies(*C.Root, *S, Step, *P, *Event, &Why);
 				Item.SetBoolField(TEXT("counts"), bCounts);
 				if (!bCounts) Item.SetStringField(TEXT("because"), P ? Why : FString(TEXT("not_open")));
 			}

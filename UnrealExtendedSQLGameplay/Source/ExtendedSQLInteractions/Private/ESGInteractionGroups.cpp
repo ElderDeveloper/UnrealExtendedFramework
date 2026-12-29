@@ -16,7 +16,7 @@ static FString PatternOf(const FRow& A)
 static bool SameRule(const FRow& G, const FRow& A, int64 Required)
 {
 	return G.HasField(TEXT("window")) && Str(G, TEXT("pattern"), TEXT("{}")).Equals(PatternOf(A), ESearchCase::CaseSensitive) && Int(G, TEXT("required")) == Required &&
-		Int(G, TEXT("window")) == Int(A, TEXT("window")) && Bool(G, TEXT("performers")) == Bool(A, TEXT("performers"));
+		Int(G, TEXT("window")) == Int(A, TEXT("window")) && Bool(G, TEXT("performers")) == Bool(A, TEXT("performers")) && Bool(G, TEXT("parts")) == A.HasField(TEXT("part"));
 }
 static bool ByRole(const FRow& G) { return Str(G, TEXT("pattern")).StartsWith(TEXT("{\"roles\"")); }
 
@@ -88,8 +88,8 @@ static bool ValidGroup(const FRow& A)
 	const auto& Order = Arr(A, TEXT("order"));
 	const FString Restore = Str(A, TEXT("on_open"), TEXT("keep"));
 	if ((A.HasField(TEXT("roles")) && (!Roles || Roles->Values.IsEmpty())) || (A.HasField(TEXT("order")) && Order.IsEmpty()) ||
-		(Roles && !Order.IsEmpty()) || ((Roles || !Order.IsEmpty()) && Bool(A, TEXT("performers"))) || (Restore != TEXT("keep") && Restore != TEXT("reset")) ||
-		!OptionalFields(A, EJson::Boolean, {TEXT("performers")}) || !OptionalFields(A, EJson::Array, {TEXT("actions")}) || !OptionalIds(A, {TEXT("role")})) return false;
+		(Roles && !Order.IsEmpty()) || ((Roles || !Order.IsEmpty()) && (Bool(A, TEXT("performers")) || A.HasField(TEXT("part")))) || (Bool(A, TEXT("performers")) && A.HasField(TEXT("part"))) || (Restore != TEXT("keep") && Restore != TEXT("reset")) ||
+		!OptionalFields(A, EJson::Boolean, {TEXT("performers")}) || !OptionalFields(A, EJson::Array, {TEXT("actions")}) || !OptionalIds(A, {TEXT("role"), TEXT("part")})) return false;
 	for (const auto& Step : Order) if (!Step || Step->Type != EJson::String || !Id(Step->AsString())) return false;
 	if (Roles) for (const auto& Pair : Roles->Values) if (!Id(Pair.Key) || !Id(Str(*Roles, Pair.Key))) return false;
 	return true;
@@ -108,6 +108,8 @@ static bool Contribute(FContext& C, const FRow& A)
 	if (!Id(Group) || !Required || (Slots && Required != Slots) || !Window || !T || (Roles ? !Occupied(C, *T) : Str(*T, TEXT("status")) != TEXT("committed")) ||
 		Int(*T, TEXT("finished"), -1) != C.Now || Str(*T, TEXT("object")) != Endpoint || Listed(*T, TEXT("groups"), Group)) return C.Fail(TEXT("invalid_contribution"));
 	if (Roles && (!Id(Role) || Str(*Roles, Role) != Endpoint)) return C.Fail(TEXT("wrong_endpoint"));
+	// Two winches of one machine are two parts of the same object.
+	const FString Part = Str(A, TEXT("part"));
 	// A mistake in the reward is found with the first contribution and not with the one that completes the group.
 	if (!CheckWork(C, A, TEXT("actions"))) return false;
 	const FString Helper = Str(*T, TEXT("performer")), Worker = Helper.IsEmpty() ? C.Issuer : Helper;
@@ -115,7 +117,7 @@ static bool Contribute(FContext& C, const FRow& A)
 	const int64 Cycle = Known ? Int(*Known, TEXT("cycle"), 1) : 1;
 	// A new rule may follow as soon as nothing waits under the old one.
 	const bool bNew = !Known || !SameRule(*Known, A, Required);
-	if (Cycle != Int(A, TEXT("cycle")) || (bNew && Known && !Counting(C, *Known).IsEmpty())) return C.Fail(TEXT("stale_cycle"));
+	if (Cycle != Int(A, TEXT("cycle"), Cycle) || (bNew && Known && !Counting(C, *Known).IsEmpty())) return C.Fail(TEXT("stale_cycle"));
 	if (!Spend(C, Attempt, Roles != nullptr, Group)) return C.Fail(TEXT("invalid_contribution"));
 	FRow& G = Ensure(Table(C, TEXT("groups")), Group);
 	if (bNew) for (const TCHAR* Field : {TEXT("members"), TEXT("tail")}) G.RemoveField(Field);
@@ -124,6 +126,8 @@ static bool Contribute(FContext& C, const FRow& A)
 	G.SetNumberField(TEXT("required"), Required);
 	G.SetNumberField(TEXT("window"), Window);
 	G.SetBoolField(TEXT("performers"), Bool(A, TEXT("performers")));
+	if (!Part.IsEmpty()) G.SetBoolField(TEXT("parts"), true);
+	else G.RemoveField(TEXT("parts"));
 	G.SetStringField(TEXT("on_open"), Str(A, TEXT("on_open"), TEXT("keep")));
 	G.SetNumberField(TEXT("used_at"), C.Now);
 	bool bComplete = false;
@@ -157,7 +161,7 @@ static bool Contribute(FContext& C, const FRow& A)
 	{
 		FRow& Members = Ensure(G, TEXT("members"));
 		for (const FString& Name : SortedKeys(Members)) if (C.Now - Int(Members, Name) > Window) Members.RemoveField(Name);
-		Members.SetNumberField(Bool(A, TEXT("performers")) ? Worker : Endpoint, C.Now);
+		Members.SetNumberField(Bool(A, TEXT("performers")) ? Worker : Part.IsEmpty() ? Endpoint : Part, C.Now);
 		bComplete = Members.Values.Num() >= Required;
 	}
 	const TArray<FString> Winners = Counting(C, G);
@@ -222,7 +226,7 @@ static bool ResetGroup(FContext& C, const FRow& A)
 
 void RegisterGroups()
 {
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_contribute"), &Contribute, TEXT("group:id cycle:int window:count attempt:id endpoint:id required:count? performers:bool? order:array? roles:object? role:id? on_open:keep|reset? actions:steps? > complete:bool cycle:int count:int required:int"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_contribute"), &Contribute, TEXT("group:id cycle:int? window:count attempt:id endpoint:id required:count? performers:bool? part:id? order:array? roles:object? role:id? on_open:keep|reset? actions:steps? > complete:bool cycle:int count:int required:int"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_group"), &GroupState, TEXT("live group:id > count:int cycle:int required:int? window:int? members:array?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_group_reset"), &ResetGroup, TEXT("host group:id cycle:int? close:bool? > cycle:int"));
 }

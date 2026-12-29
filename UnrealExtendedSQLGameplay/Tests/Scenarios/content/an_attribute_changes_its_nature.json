@@ -1,0 +1,12 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "saltmere", "set": "saltmere"}]},
+ {"as": "host", "plan": {"do": "attribute_amount", "owner": "saltmere", "attribute": "fame"}, "out": {"amount": 12}},
+ {"content": ["UPDATE attribute_def SET writer='domain_owned', domain='guild' WHERE attribute_id='fame'", "UPDATE attribute_def SET unit='km/h' WHERE attribute_id='speed'", "UPDATE attribute_def SET domain='old_guild' WHERE attribute_id='armor'", "UPDATE attribute_def SET unit='hp' WHERE attribute_id='health'"], "out": {"content": {"changed": 1}}},
+ {"as": "host", "plan": {"do": "attribute_amount", "owner": "saltmere", "attribute": "fame"}, "out": {"amount": 12}},
+ {"as": "host", "plan": {"do": "attribute_change", "owner": "saltmere", "attribute": "fame", "amount": 1}, "expect": "*"},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "speed"}, "out": {"amount": 5}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "health"}, "out": {"amount": 60}},
+ {"content": ["UPDATE attribute_def SET writer='open', domain='' WHERE attribute_id='fame'"], "out": {"content": {"changed": 1}}},
+ {"as": "host", "plan": {"do": "attribute_change", "owner": "saltmere", "attribute": "fame", "amount": 1}},
+ {"as": "host", "plan": {"do": "attribute_amount", "owner": "saltmere", "attribute": "fame"}, "out": {"amount": 13}}
+]}

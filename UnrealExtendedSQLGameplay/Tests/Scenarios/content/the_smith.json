@@ -1,0 +1,12 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}]},
+ {"as": "ada", "plan": {"do": "dialogue_start", "session": "a", "dialogue": "smith_order"}},
+ {"as": "ada", "plan": {"do": "dialogue_answer", "session": "a", "answer": "choose", "selection": 0}, "expect": "*"},
+ {"as": "ada", "plan": {"do": "dialogue_answer", "session": "a", "answer": "choose", "selection": 1}},
+ {"as": "ada", "do": [{"do": "item_give", "item": "iron_ore", "count": 5, "to": "ada_bag"}]},
+ {"as": "ada", "plan": {"do": "dialogue_start", "session": "b", "dialogue": "smith_order"}},
+ {"as": "ada", "plan": {"do": "dialogue_answer", "session": "b", "answer": "choose", "selection": 0}},
+ {"as": "ada", "plan": {"do": "dialogue_answer", "session": "b", "answer": "continue"}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "iron_sword"}, "out": {"count": 1}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "iron_ore"}, "out": {"count": 0}}
+]}

@@ -1,0 +1,18 @@
+{"content":"Saltmere/Saltmere.db","steps":[
+ {"at": 0, "do": [{"do": "rule_day_set", "day": 1, "hour": 6}, {"do": "simulation_register", "agent": "ellis", "profile": "harbour_works_ellis", "seed": 1}, {"do": "simulation_register", "agent": "ivo", "profile": "harbour_works_ivo", "seed": 2}, {"do": "simulation_register", "agent": "tam", "profile": "harbour_works_tam", "seed": 3}, {"do": "simulation_register", "agent": "mira", "profile": "harbour_works_mira", "seed": 4}, {"do": "simulation_production", "action": "open", "resource": "works", "use": "harbour_works"}]},
+ {"plan": {"do": "simulation_tick"}},
+ {"plan": {"do": "simulation_read", "agent": "ellis"}},
+ {"at": 7200000, "plan": {"do": "simulation_tick"}},
+ {"plan": {"do": "simulation_read", "agent": "ellis"}},
+ {"plan": {"do": "simulation_read", "agent": "mira"}},
+ {"plan": {"do": "simulation_explain", "agent": "mira"}},
+ {"plan": {"do": "simulation_production", "action": "inspect", "resource": "works"}},
+ {"plan": {"do": "rule_day_set", "hour": 14}},
+ {"plan": {"do": "simulation_tick"}},
+ {"plan": {"do": "simulation_read", "agent": "ellis"}},
+ {"plan": {"do": "simulation_production", "action": "inspect", "resource": "works"}},
+ {"plan": {"do": "rule_day_set", "day": 3, "hour": 3}},
+ {"plan": {"do": "simulation_production", "action": "inspect", "resource": "works"}},
+ {"plan": {"do": "simulation_tick"}},
+ {"plan": {"do": "simulation_read", "agent": "tam"}}
+]}

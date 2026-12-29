@@ -218,10 +218,11 @@ static FRow RoleNames(const FString& Key, const FRow& S)
 
 /** The activity of a member who is an agent. Everybody else only exists by name. Beside other work, or in a lane of its
  * own, a scene has no say over what the body does. */
-static void Occupy(FContext& C, const FString& Key, const FString& Member, const FString& Duty, const FString& Post, int64 Until)
+static void Occupy(FContext& C, const FString& Key, const FString& Member, const FString& Duty, const FString& Named, int64 Until)
 {
 	const FRow* Worker = Find(*C.Root, TEXT("agents"), Member);
 	if (!Worker || Worker->HasField(TEXT("route")) || Str(*Worker, TEXT("scene")) != Key) return;
+	const FString Post = PlaceOf(*C.Root, Duty, Named, Member, C.Now);
 	TakePost(C, Member, PostTaken(*C.Root, Post, Member, C.Now) ? FString() : Post, Until);
 	FRow& W = Edit(C, TEXT("agents"), Member);
 	W.SetStringField(TEXT("duty"), Duty);
@@ -322,7 +323,7 @@ static bool Begin(FContext& C, const FString& Key, const FString& Name, const FR
 	if (Kind == TEXT("work"))
 	{
 		const FString Duty = Str(Step, TEXT("duty"));
-		Occupy(C, Key, MemberOf(S, Role), Duty, PlaceOf(*C.Root, Duty, Str(Step, TEXT("post"))), Until);
+		Occupy(C, Key, MemberOf(S, Role), Duty, Str(Step, TEXT("post")), Until);
 		Wait(Thread(C, Key, Name), TEXT("work"), Until, Role);
 		return true;
 	}
@@ -539,7 +540,7 @@ void PauseRole(FContext& C, const FString& Key, const FString& Role, bool bPause
 				const int32 Index = int32(Int(*T, TEXT("index")));
 				const FRow* Step = List && List->IsValidIndex(Index) ? AsRow((*List)[Index]) : nullptr;
 				// Whoever takes the role over also takes the place where it works.
-				if (Step) Occupy(C, Key, MemberOf(*Find(*C.Root, TEXT("scenes"), Key), Role), Str(*Step, TEXT("duty")), PlaceOf(*C.Root, Str(*Step, TEXT("duty")), Str(*Step, TEXT("post"))), Until);
+				if (Step) Occupy(C, Key, MemberOf(*Find(*C.Root, TEXT("scenes"), Key), Role), Str(*Step, TEXT("duty")), Str(*Step, TEXT("post")), Until);
 			}
 		}
 	}

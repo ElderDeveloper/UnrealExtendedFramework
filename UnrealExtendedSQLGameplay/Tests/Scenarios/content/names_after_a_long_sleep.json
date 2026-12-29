@@ -1,0 +1,5 @@
+{"content":"Saltmere/Saltmere.db","steps":[
+ {"at": 1000, "do": [{"do": "item_container_add", "container": "bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_give", "item": "rope", "count": 3, "to": "bag"}, {"do": "item_give", "item": "honey", "count": 2, "to": "bag"}, {"do": "item_give", "item": "moonleaf", "count": 5, "to": "bag"}]},
+ {"content": ["UPDATE item_def SET item_id='twine', was='[\"rope\",\"cord\",\"line\"]' WHERE item_id='rope'", "UPDATE item_recipe_def SET inputs=replace(inputs,'\"rope\"','\"twine\"')", "UPDATE item_recipe_def SET makes=replace(makes,'\"rope\"','\"twine\"')", "UPDATE loot_entry SET reward=replace(reward,'\"rope\"','\"twine\"')", "UPDATE rule_def SET actions=replace(actions,'\"rope\"','\"twine\"')", "UPDATE rule_def SET only_when=replace(only_when,'\"rope\"','\"twine\"')"], "out": {"content": {"renamed": 1}}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "twine"}, "out": {"count": 3}}
+]}

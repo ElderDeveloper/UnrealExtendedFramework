@@ -120,6 +120,9 @@ namespace ESG
 	EXTENDEDSQLRULES_API void SetAdvanceProjection(bool (*CanAdvance)(const FJsonObject& State));
 	/** Append before creating the world. Reopening an existing profile requires the same schema. */
 	EXTENDEDSQLRULES_API FString Schema();
+	/** For SQL that reads the rows of a scope by itself: the row layouts that this build understands, as a condition on the
+	 * version of the module header, "h.version BETWEEN 2 AND 4". */
+	EXTENDEDSQLRULES_API FString ReadsLayout(const TCHAR* Version);
 	/** Immutable history for managed bundles, including the original module-document format. */
 	EXTENDEDSQLRULES_API TArray<FESQLRelease> Releases();
 	/** Install a trusted registry produced by Tools/sqlrules.py after loading project contracts. */

@@ -85,9 +85,12 @@ def operations():
             for owner, text in EVENTS.findall(code):
                 require(owner == feature, f"{path.name} declares events for {owner}")
                 for token in literal(text).split():
-                    # quest_done:quest says that the subject of this event is the ID of a quest.
-                    event, _, subject = token.partition(":")
-                    require(name(event) == event and (not subject or name(subject) == subject), f"Invalid event {token}")
+                    # quest_done:quest says that the subject of this event is the ID of a quest, item_gained=item*count that its
+                    # field "item" is the subject and "count" the amount.
+                    head, _, amount = token.partition("*")
+                    head, _, about = head.partition("=")
+                    event, _, subject = head.partition(":")
+                    require(all(name(part) == part for part in (event, subject, about, amount) if part), f"Invalid event {token}")
                     require(event not in events, f"Event {event} is declared twice")
-                    events[event] = dict(feature=feature, subject=subject)
+                    events[event] = dict(feature=feature, subject=subject or about, fields={k: v for k, v in (("subject", about), ("amount", amount)) if v})
     return found, events

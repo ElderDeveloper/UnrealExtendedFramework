@@ -9,7 +9,7 @@ namespace ESGItems
 const TSet<FString>& DefinitionFields()
 {
 	static const TSet<FString> Fields = Words(TEXT("do item title description icon value weight tags max_stack width height rotate slotless also_fills pins portable ")
-		TEXT("stays bind binds_on allows most_owned owned_by lasts lasts_step clock freshness turns_into fields traits identity gives use charges data retired"));
+		TEXT("stays bind binds_on allows most_owned owned_by lasts lasts_step clock freshness turns_into inner fields traits identity gives use charges data retired"));
 	return Fields;
 }
 
@@ -103,13 +103,15 @@ bool ValidDefinition(FStore& S, const FJsonObject& A, bool bStored)
 		!OneOf(A,TEXT("stays"),TEXT("free owner container")) || !OneOf(A,TEXT("binds_on"),TEXT("arrival equip use")) || !OneOf(A,TEXT("owned_by"),TEXT("owner world")) ||
 		!OneOf(A,TEXT("freshness"),TEXT("lots separate earliest average")) || !OptionalFields(A,EJson::Object,{TEXT("fields"),TEXT("traits"),TEXT("charges"),TEXT("data")}) ||
 		(Bool(A,TEXT("slotless")) && (A.HasField(TEXT("width")) || A.HasField(TEXT("height")) || Bool(A,TEXT("rotate")) || A.HasField(TEXT("also_fills")))) ||
-		!OptionalFields(A,EJson::Array,{TEXT("gives"),TEXT("use")}) || !OptionalIds(A,{TEXT("turns_into"),TEXT("clock")}) ||
+		!OptionalFields(A,EJson::Array,{TEXT("gives"),TEXT("use")}) || !OptionalIds(A,{TEXT("turns_into"),TEXT("clock"),TEXT("inner")}) ||
 		(A.HasField(TEXT("clock")) && (!A.HasField(TEXT("lasts")) || Str(A,TEXT("clock")) == TEXT("world")))) return C.Fail(TEXT("invalid_item"));
 	// Something may last a hundred years of world time.
 	if (!OptionalIntegers(A,{TEXT("max_stack"),TEXT("width"),TEXT("height"),TEXT("most_owned")},1,MAX_int32) || !OptionalIntegers(A,{TEXT("lasts"),TEXT("lasts_step")},1,3155760000000LL)) return C.Fail(TEXT("invalid_item"));
 	if (Int(A,TEXT("width")) > 64 || Int(A,TEXT("height")) > 64 || Int(A,TEXT("max_stack")) > MaxUnits || (A.HasField(TEXT("lasts_step")) && !A.HasField(TEXT("lasts")))) return C.Fail(TEXT("invalid_item"));
 	if (!bStored && Json(A).Len() > 32768) return C.Fail(TEXT("definition_too_large"));
 	if (A.HasField(TEXT("turns_into")) && (!A.HasField(TEXT("lasts")) || !S.Definition(Str(A,TEXT("turns_into"))))) return C.Fail(TEXT("invalid_conversion"));
+	// Every copy brings a container of its own along, so copies never share a stack.
+	if (A.HasField(TEXT("inner")) && (Int(A,TEXT("max_stack"),1) != 1 || (!bStored && !Obj(S.Rows(TEXT("kinds")),Str(A,TEXT("inner")))))) { C.Where = TEXT("inner"); return C.Fail(TEXT("unknown_container_kind")); }
 	if (const auto* Fields = FieldsOf(A); Fields && !ValidFields(C,*Fields)) return false;
 	if (const auto* Traits = Obj(A,TEXT("traits")))
 		for (const auto& Pair : Traits->Values)
@@ -122,17 +124,20 @@ bool ValidDefinition(FStore& S, const FJsonObject& A, bool bStored)
 		if (!Field || Str(*Field,TEXT("type")) != TEXT("int") || !OptionalIntegers(*Charges,{TEXT("cost")},1,MaxUnits) || !OneOf(*Charges,TEXT("empty"),TEXT("keep consume"))) return C.Fail(TEXT("invalid_charges"));
 	}
 	TSet<FString> Names;
-	for (const auto& V : Arr(A,TEXT("gives")))
+	for (int32 I=0; I<Arr(A,TEXT("gives")).Num(); ++I)
 	{
+		const auto& V = Arr(A,TEXT("gives"))[I];
+		C.Where = FString::Printf(TEXT("gives[%d]"),I);
 		if (V->Type != EJson::Object) return C.Fail(TEXT("invalid_grant"));
 		const auto& Grant = *V->AsObject();
 		const FString Key = Str(Grant,TEXT("as"),Str(Grant,TEXT("effect")));
 		if (!bStored && !Known(C,Grant,GrantFields)) return false;
+		if (ESG::OwnerOf(TEXT("effect_apply")).IsEmpty()) return C.Fail(TEXT("missing_provider"));
 		if (!OptionalIds(Grant,{TEXT("as")}) || !OptionalFields(Grant,EJson::Boolean,{TEXT("inherit")}) || !OptionalFields(Grant,EJson::Object,{TEXT("inputs"),TEXT("inputs_from")}) ||
 			!OptionalFields(Grant,EJson::Number,{TEXT("strength")}) || !ValidNumber(Grant.TryGetField(TEXT("level"))) || !ValidNumber(Grant.TryGetField(TEXT("copies"))) ||
 			(Grant.HasField(TEXT("level_from")) && (Grant.HasField(TEXT("level")) || Str(Grant,TEXT("level_from")) != TEXT("quality"))) ||
 			(Grant.HasField(TEXT("copies_from")) && (Grant.HasField(TEXT("copies")) || Str(Grant,TEXT("copies_from")) != TEXT("count"))) || !Id(Key) || Names.Contains(Key) ||
-			!Id(Str(Grant,TEXT("effect"))) || !IdList(Grant,TEXT("in")) || ESG::OwnerOf(TEXT("effect_apply")).IsEmpty()) return C.Fail(TEXT("invalid_grant"));
+			!Id(Str(Grant,TEXT("effect"))) || !IdList(Grant,TEXT("in"))) return C.Fail(TEXT("invalid_grant"));
 		if (const auto* Inputs = Obj(Grant,TEXT("inputs")))
 			for (const auto& Pair : Inputs->Values) if (!Id(Pair.Key) || (Pair.Value->Type == EJson::Object && !ValidNumber(Pair.Value))) return C.Fail(TEXT("invalid_grant"));
 		if (const auto* Map = Obj(Grant,TEXT("inputs_from")))
@@ -337,7 +342,41 @@ bool DefineKind(FESGContext& C, const FJsonObject& A)
 	const auto Kind = Str(A,TEXT("kind"));
 	const auto* Old = Obj(S.Rows(TEXT("kinds")),Kind);
 	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("host_only"));
-	if (!Id(Kind)) return C.Fail(TEXT("invalid_container"));
+	if (!Id(Kind) || !OptionalIds(A,{TEXT("was")})) return C.Fail(TEXT("invalid_container"));
+	const FString Was = Str(A,TEXT("was"));
+	if (!Was.IsEmpty() || Bool(A,TEXT("remove")))
+	{
+		const FString From = Was.IsEmpty() ? Kind : Was;
+		const auto* Known_ = Obj(S.Rows(TEXT("kinds")),From);
+		if (!Known_ || (!Was.IsEmpty() && Old)) return C.Fail(TEXT("unknown_container_kind"));
+		const auto Moved = Clone(*Known_);
+		TArray<FString> Bags;
+		for (const auto& Name : Ordered(S.Rows(TEXT("containers")))) if (Str(*S.Bag(Name),TEXT("kind")) == From) Bags.Add(Name);
+		TArray<FString> Items;
+		for (const auto& Name : Ordered(S.Rows(TEXT("catalog")))) if (Str(*S.Definition(Name),TEXT("inner")) == From) Items.Add(Name);
+		if (Was.IsEmpty() && (Bags.Num() || Items.Num()))
+		{
+			C.Where = Bags.Num() ? TEXT("items/containers/") + Bags[0] : TEXT("items/catalog/") + Items[0];
+			return C.Fail(TEXT("container_kind_in_use"));
+		}
+		S.Family(TEXT("kinds")).RemoveField(From);
+		C.Output->SetNumberField(TEXT("containers"),Bags.Num());
+		C.Output->SetNumberField(TEXT("revision"),Was.IsEmpty() ? 0 : Int(*Moved,TEXT("revision")));
+		if (Was.IsEmpty()) return true;
+		// Only the name is another one. Nothing in the containers moves.
+		S.Family(TEXT("kinds")).SetObjectField(Kind,Moved);
+		for (const auto& Name : Bags) S.EditBag(Name).SetStringField(TEXT("kind"),Kind);
+		for (const auto& Name : Items) Ensure(S.Family(TEXT("catalog")),Name).SetStringField(TEXT("inner"),Kind);
+		// The plans of all features that make such a container follow, and the luggage of the travellers.
+		FJsonObject Follow;
+		Follow.SetStringField(TEXT("kind"),TEXT("container_kind"));
+		Follow.SetStringField(TEXT("from"),From);
+		Follow.SetStringField(TEXT("to"),Kind);
+		const auto Answer = C.Output;
+		if (!C.Run(TEXT("rule_rename"),Follow)) return false;
+		C.Output = Answer;
+		return true;
+	}
 	if (!ValidLimits(C,A)) return false;
 	auto Row = MakeShared<FJsonObject>();
 	CopyLimits(A,*Row);
@@ -782,6 +821,7 @@ static bool ApplyRelease(FESGContext& C, const FJsonObject& A, FList* Problems)
 		FillState(D,Row);
 		Refresh(D,Row);
 		Touch(Row);
+		if (!S.Furnish(Key)) return false;
 	}
 	if (Problems)
 	{

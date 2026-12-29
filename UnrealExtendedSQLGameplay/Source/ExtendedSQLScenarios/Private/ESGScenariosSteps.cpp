@@ -434,11 +434,13 @@ bool UESGScenariosSteps::ReadScenarioCraft(const FString& Output, FESGScenarioCr
 	return bWhole;
 }
 
-static const TCHAR* const EESGScenarioCreateLastMemberNames[] = {TEXT("wait"), TEXT("empty"), TEXT("down")};
+static const TCHAR* const EESGScenarioCreateLastMemberNames[] = {TEXT("wait"), TEXT("empty"), TEXT("down"), TEXT("fails")};
+static const TCHAR* const EESGScenarioCreateFallenNames[] = {TEXT("lost"), TEXT("home")};
 static const TCHAR* const EESGScenarioCreateTeamShortNames[] = {TEXT("wait"), TEXT("forfeit"), TEXT("fail")};
 static const TCHAR* const EESGScenarioCreateOfflineNames[] = {TEXT("run"), TEXT("pause")};
 static const TCHAR* const EESGScenarioCreateRosterVisibleNames[] = {TEXT("all"), TEXT("team"), TEXT("self")};
 static const TCHAR* const EESGScenarioCreateProgressVisibleNames[] = {TEXT("all"), TEXT("team"), TEXT("self")};
+static const TCHAR* const EESGScenarioCreateLosesNames[] = {TEXT("all"), TEXT("half"), TEXT("none")};
 FESGStep FESGScenarioCreateArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("scenario_create"));
@@ -473,6 +475,8 @@ FESGStep FESGScenarioCreateArgs::Step() const
 	if (Phases.IsValid()) ESG::Typed::Set(*O, TEXT("phases"), Phases);
 	if (!First.IsEmpty()) ESG::Typed::Set(*O, TEXT("first"), First);
 	if (SetLastMember) ESG::Typed::Set(*O, TEXT("last_member"), EESGScenarioCreateLastMemberNames[uint8(LastMember)]);
+	if (SetFallen) ESG::Typed::Set(*O, TEXT("fallen"), EESGScenarioCreateFallenNames[uint8(Fallen)]);
+	if (TooFew.IsValid()) ESG::Typed::Set(*O, TEXT("too_few"), TooFew);
 	if (SetTeamShort) ESG::Typed::Set(*O, TEXT("team_short"), EESGScenarioCreateTeamShortNames[uint8(TeamShort)]);
 	if (SetOffline) ESG::Typed::Set(*O, TEXT("offline"), EESGScenarioCreateOfflineNames[uint8(Offline)]);
 	if (SetRosterVisible) ESG::Typed::Set(*O, TEXT("roster_visible"), EESGScenarioCreateRosterVisibleNames[uint8(RosterVisible)]);
@@ -483,6 +487,10 @@ FESGStep FESGScenarioCreateArgs::Step() const
 	if (Income.Num()) ESG::Typed::Set(*O, TEXT("income"), Income);
 	if (Rollover.Num()) ESG::Typed::Set(*O, TEXT("rollover"), Rollover);
 	if (Resumed.Num()) ESG::Typed::Set(*O, TEXT("resumed"), Resumed);
+	if (SetLives) ESG::Typed::Set(*O, TEXT("lives"), Lives);
+	if (SetLoses) ESG::Typed::Set(*O, TEXT("loses"), EESGScenarioCreateLosesNames[uint8(Loses)]);
+	if (SetGatherMs) ESG::Typed::Set(*O, TEXT("gather_ms"), GatherMs);
+	if (HandOver.Num()) ESG::Typed::Set(*O, TEXT("hand_over"), HandOver);
 	return ESG::Typed::Finish(O);
 }
 
@@ -526,11 +534,13 @@ bool UESGScenariosSteps::ReadScenarioCursor(const FString& Output, FESGScenarioC
 	return bWhole;
 }
 
-static const TCHAR* const EESGScenarioDefineLastMemberNames[] = {TEXT("wait"), TEXT("empty"), TEXT("down")};
+static const TCHAR* const EESGScenarioDefineLastMemberNames[] = {TEXT("wait"), TEXT("empty"), TEXT("down"), TEXT("fails")};
+static const TCHAR* const EESGScenarioDefineFallenNames[] = {TEXT("lost"), TEXT("home")};
 static const TCHAR* const EESGScenarioDefineTeamShortNames[] = {TEXT("wait"), TEXT("forfeit"), TEXT("fail")};
 static const TCHAR* const EESGScenarioDefineOfflineNames[] = {TEXT("run"), TEXT("pause")};
 static const TCHAR* const EESGScenarioDefineRosterVisibleNames[] = {TEXT("all"), TEXT("team"), TEXT("self")};
 static const TCHAR* const EESGScenarioDefineProgressVisibleNames[] = {TEXT("all"), TEXT("team"), TEXT("self")};
+static const TCHAR* const EESGScenarioDefineLosesNames[] = {TEXT("all"), TEXT("half"), TEXT("none")};
 FESGStep FESGScenarioDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("scenario_define"));
@@ -565,6 +575,8 @@ FESGStep FESGScenarioDefineArgs::Step() const
 	if (Phases.IsValid()) ESG::Typed::Set(*O, TEXT("phases"), Phases);
 	if (!First.IsEmpty()) ESG::Typed::Set(*O, TEXT("first"), First);
 	if (SetLastMember) ESG::Typed::Set(*O, TEXT("last_member"), EESGScenarioDefineLastMemberNames[uint8(LastMember)]);
+	if (SetFallen) ESG::Typed::Set(*O, TEXT("fallen"), EESGScenarioDefineFallenNames[uint8(Fallen)]);
+	if (TooFew.IsValid()) ESG::Typed::Set(*O, TEXT("too_few"), TooFew);
 	if (SetTeamShort) ESG::Typed::Set(*O, TEXT("team_short"), EESGScenarioDefineTeamShortNames[uint8(TeamShort)]);
 	if (SetOffline) ESG::Typed::Set(*O, TEXT("offline"), EESGScenarioDefineOfflineNames[uint8(Offline)]);
 	if (SetRosterVisible) ESG::Typed::Set(*O, TEXT("roster_visible"), EESGScenarioDefineRosterVisibleNames[uint8(RosterVisible)]);
@@ -575,6 +587,10 @@ FESGStep FESGScenarioDefineArgs::Step() const
 	if (Income.Num()) ESG::Typed::Set(*O, TEXT("income"), Income);
 	if (Rollover.Num()) ESG::Typed::Set(*O, TEXT("rollover"), Rollover);
 	if (Resumed.Num()) ESG::Typed::Set(*O, TEXT("resumed"), Resumed);
+	if (SetLives) ESG::Typed::Set(*O, TEXT("lives"), Lives);
+	if (SetLoses) ESG::Typed::Set(*O, TEXT("loses"), EESGScenarioDefineLosesNames[uint8(Loses)]);
+	if (SetGatherMs) ESG::Typed::Set(*O, TEXT("gather_ms"), GatherMs);
+	if (HandOver.Num()) ESG::Typed::Set(*O, TEXT("hand_over"), HandOver);
 	return ESG::Typed::Finish(O);
 }
 
@@ -643,7 +659,7 @@ bool UESGScenariosSteps::ReadScenarioDispatch(const FString& Output, FESGScenari
 	return bWhole;
 }
 
-static const TCHAR* const EESGScenarioEntitleAmongNames[] = {TEXT("standing"), TEXT("present"), TEXT("all"), TEXT("extracted")};
+static const TCHAR* const EESGScenarioEntitleAmongNames[] = {TEXT("standing"), TEXT("present"), TEXT("all"), TEXT("extracted"), TEXT("home")};
 static const TCHAR* const EESGScenarioEntitleShareNames[] = {TEXT("each"), TEXT("split"), TEXT("draw")};
 static const TCHAR* const EESGScenarioEntitleDeliverNames[] = {TEXT("now"), TEXT("claim")};
 FESGStep FESGScenarioEntitleArgs::Step() const
@@ -1071,7 +1087,8 @@ FESGStep FESGScenarioOpenRoundArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("scenario_open_round"));
 	ESG::Typed::Set(*O, TEXT("run"), Run);
 	ESG::Typed::Set(*O, TEXT("round"), Round);
-	ESG::Typed::Set(*O, TEXT("cutoff"), Cutoff);
+	if (SetCutoff) ESG::Typed::Set(*O, TEXT("cutoff"), Cutoff);
+	if (SetCloses) ESG::Typed::Set(*O, TEXT("closes"), Closes);
 	ESG::Typed::Set(*O, TEXT("asset"), Asset);
 	if (SetEpoch) ESG::Typed::Set(*O, TEXT("epoch"), Epoch);
 	if (SetAuthority) ESG::Typed::Set(*O, TEXT("authority"), Authority);
@@ -1183,6 +1200,28 @@ bool UESGScenariosSteps::ReadScenarioPrepareSave(const FString& Output, FESGScen
 	bWhole &= ESG::Typed::Get(*O, TEXT("scope"), Reply.Scope);
 	bWhole &= ESG::Typed::Get(*O, TEXT("run"), Reply.Run);
 	bWhole &= ESG::Typed::Get(*O, TEXT("rows"), Reply.Rows);
+	return bWhole;
+}
+
+FESGStep FESGScenarioProveArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("scenario_prove"));
+	ESG::Typed::Set(*O, TEXT("definition"), Definition);
+	ESG::Typed::Set(*O, TEXT("phase"), Phase);
+	ESG::Typed::Set(*O, TEXT("branch"), Branch);
+	if (!Part.IsEmpty()) ESG::Typed::Set(*O, TEXT("part"), Part);
+	if (SetAmount) ESG::Typed::Set(*O, TEXT("amount"), Amount);
+	if (SetSuccess) ESG::Typed::Set(*O, TEXT("success"), Success);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGScenariosSteps::ReadScenarioProve(const FString& Output, FESGScenarioProveReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
 	return bWhole;
 }
 

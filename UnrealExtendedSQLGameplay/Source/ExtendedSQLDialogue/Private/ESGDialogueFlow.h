@@ -50,7 +50,7 @@ namespace ESG::Dialogue
 	/** The speaker of the outer scene that stands behind a name in a called one. */
 	FString Cast(const FJsonObject& S, const FString& Speaker);
 	bool Bind(FESGContext& C, const FJsonObject& S, FValue& V);
-	EAnswer Decide(FESGContext& C, const FJsonObject& S, const FValue& Condition, const FString& Subject, FString& Reason);
+	EAnswer Decide(FESGContext& C, const FJsonObject& S, const FValue& Condition, const FString& Subject, FString& Reason, const FJsonObject* Row = nullptr);
 	/** The guard and the condition of a row together. A row without either passes. */
 	EAnswer Passes(FESGContext& C, const FJsonObject& S, const FJsonObject& Row, const FString& Subject, FString& Reason);
 	/** A literal, a local, a fact or the answer of a question. Null while it is unknown. */
@@ -110,6 +110,8 @@ namespace ESG::Dialogue
 	/** A number below Bound for the present node of a talk. The talk draws the same again when a refused move is
 	 * repeated, whoever repeats it. Nobody can work it out from earlier ones, unless the start gave a seed. */
 	int32 Draw(FESGContext& C, FJsonObject& S, const TCHAR* Purpose, int32 Bound);
+	/** From 0 up to 1 for a condition with a chance, always the same for this place of the talk and this name. */
+	double Luck(FESGContext& C, const FJsonObject& S, const FString& Name);
 	/** The next number of a saved stream. */
 	int32 DrawFrom(FJsonObject& Stream, int32 Bound);
 	/** This place of a talk as the request of its draws. The name of a talk can come back, its secret mark cannot. */

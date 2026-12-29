@@ -1,6 +1,13 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "dialogue",
+    "dialogue_edge",
+    "dialogue_node",
+    "dialogue_text",
+    "editor_translation"
+  ],
   "declarations": {
     "dialogue_advance": {
       "answer": [
@@ -2884,6 +2891,11 @@
           "name": "per",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
         },
         {
           "name": "speaker",

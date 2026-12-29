@@ -29,9 +29,27 @@ Start at world time 0, send `{"do":"rule_pause","line":"forge"}` at 4 and `{"do"
 * An effect inside a job settles the effects of the scope first that are due before it. If they do not fit into the page, the job is left as it is and the answer of the wake names `alarm_first` as its `reason`. Wake the effects, then the jobs again. The scope alarm does both in turn. `more` is false when a page could do nothing for this reason.
 * A line keeps the lanes and the capacity that a job has named, also when it is empty. `rule_line_close` removes an empty line, for example with the furnace that it stood for.
 
+## Days of the world
+
+A world has one clock of days without any setup: a day of 24 hours that begins with the world time 0. The host gives it another length, moves it on or stops it.
+
+```json
+{"do":"rule_day_set","length":1440000,"day":3,"hour":18.5}
+```
+
+* A day of 24 minutes passes now, and it is half past six in the evening of the third day. `add` moves on by whole days, for example after everybody has slept. `"stands":true` stops the clock, and `false` lets it go on.
+* Day time never runs backwards. An earlier day or hour is refused as `day_is_over`.
+* `rule_day` and `rule_hour` answer in conditions and with `day`, `hour` and `minute` for a screen: `{"ask":"rule_hour","at_least":22}`. The event is `day_changed`. A quest counts these days with `"clock":"world"`, and the people of [Simulation](Simulation.md) live by them.
+* A job with `hour` comes every day at this hour. Its next day is part of the job, so it follows when the days are moved or get another length.
+
+```json
+{"do":"rule_schedule","job":"dues","hour":6,"units":1000000,"catch_up":3,"if_refused":"skip",
+ "actions":[{"do":"rule_change","key":"coins","amount":-2}]}
+```
+
 ## Late and missed occurrences
 
-A repeating job that was asleep for a while catches up. `missed` decides how: `replay` (default) settles every occurrence in order, `latest` settles only the last one, `skip` settles none of them and goes on with the next future one. That concerns occurrences that a wake finds together. A single one that is merely late is always settled. Skipped occurrences are reported as `job_skipped`. The interval counts from the planned time, also after a retry. With `"anchor":"completion"` it counts from the moment when the last occurrence was settled.
+A repeating job that was asleep for a while catches up. `missed` decides how: `replay` (default) settles every occurrence in order, `latest` settles only the last one, `skip` settles none of them and goes on with the next future one. `catch_up` instead of `missed` is the number of missed ones that are made up for. A job with `hour` counts missed days, also when the host has moved them on at once. With `"if_refused":"skip"` an occurrence that is refused, after its `retries` if it has any, passes and is reported as `job_skipped` with its reason, and the next one comes as planned. Otherwise the job keeps it. Catching up concerns occurrences that a wake finds together. A single one that is merely late is always settled. Skipped occurrences are reported as `job_skipped`. The interval counts from the planned time, also after a retry. With `"anchor":"completion"` it counts from the moment when the last occurrence was settled.
 
 A job settles at its own time, not at the time of the wake: effects that it starts and events that it causes carry the due time. All work of a named calendar runs at the present world time. Its events carry `clock` and `tick` beside `at`.
 

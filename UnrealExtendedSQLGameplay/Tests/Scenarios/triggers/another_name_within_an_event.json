@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {"plan": {"do": [
+      {"do": "rule_trigger", "trigger": "a", "event": "boss_down", "revision": 0, "holder": "roster", "repeat": "always", "actions": [{"do": "rule_change", "key": "from_a", "amount": 1}]},
+      {"do": "rule_trigger", "trigger": "m", "event": "boss_down", "revision": 0, "holder": "roster", "repeat": "always", "actions": [{"do": "rule_change", "key": "from_m", "amount": 1}]},
+      {"do": "rule_trigger", "trigger": "z", "event": "boss_down", "revision": 0, "holder": "roster", "repeat": "always", "actions": [{"do": "rule_change", "key": "from_z", "amount": 1}]}]}, "expect": "ok"},
+    {"as": "ada", "at": 1, "do": [{"do": "rule_emit", "event": "boss_down", "roster": ["ada", "bo", "cy"]}], "expect": "ok"},
+    {"as": "alarm", "at": 1, "plan": {"do": "rule_wake", "limit": 5}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "from_m", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "cy", "key": "from_m", "is": 0}, "expect": "true"},
+    {"plan": {"do": [{"do": "rule_trigger_rename", "trigger": "a", "to": "zz"}, {"do": "rule_trigger_rename", "trigger": "m", "to": "b"}, {"do": "rule_trigger_rename", "trigger": "z", "to": "aa"}]}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok"},
+    {"as": "alarm", "at": 2, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "from_a", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "from_m", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "cy", "key": "from_m", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "from_z", "is": 1}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "cy", "key": "from_z", "is": 1}, "expect": "true"},
+    {"as": "ada", "at": 3, "do": [{"do": "rule_emit", "event": "boss_down", "roster": ["ada", "bo", "cy"]}], "expect": "ok"},
+    {"as": "alarm", "at": 3, "plan": {"do": "rule_wake", "limit": 32}, "expect": "ok"},
+    {"ask": {"ask": "rule_read", "owner": "ada", "key": "from_a", "is": 2}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "cy", "key": "from_m", "is": 2}, "expect": "true"},
+    {"ask": {"ask": "rule_read", "owner": "bo", "key": "from_z", "is": 2}, "expect": "true"}
+  ]
+}

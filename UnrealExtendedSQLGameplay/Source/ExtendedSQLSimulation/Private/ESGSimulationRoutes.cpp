@@ -255,6 +255,8 @@ void ShowWork(const FRow& Root, const FString& Agent, const FString& Role, int64
 	Out.SetStringField(TEXT("value"), Str(Worker, TEXT("duty"), TEXT("idle")));
 	Out.SetNumberField(TEXT("start"), Int(Worker, TEXT("logical_at")));
 	Out.SetNumberField(TEXT("end"), FMath::Max(Int(Worker, TEXT("due")), Int(Worker, TEXT("logical_at"))));
+	// Until then the agent is on its way to the place of its duty.
+	if (Worker.HasField(TEXT("arrives"))) Out.SetNumberField(TEXT("arrives"), Int(Worker, TEXT("arrives")));
 	if (const FRow* Route = Obj(Worker, TEXT("route")))
 	{
 		Out.SetNumberField(TEXT("segment"), Int(Worker, TEXT("segment")));
@@ -290,7 +292,7 @@ bool ViewWork(FContext& C, const FRow& A)
 void RegisterRoutes()
 {
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_publish"), &ESG::Simulation::Publish, TEXT("host agent:id revision:int viewers:object? generation:count? everyone:member|spectator? schedule:bool? > revision:int"));
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_work_state"), &ESG::Simulation::ViewWork, TEXT("live view agent:id generation:count? revision:int? token:count? view_ticket:id? > agent:id generation:int revision:int token:int value:id start:int end:int position:object? goal:object? segment:int? view_ticket:id? sample_ms:int?"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_work_state"), &ESG::Simulation::ViewWork, TEXT("live view agent:id generation:count? revision:int? token:count? view_ticket:id? > agent:id generation:int revision:int token:int value:id start:int end:int arrives:int? position:object? goal:object? segment:int? view_ticket:id? sample_ms:int?"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_travel"), &ESG::Simulation::Travel, TEXT("host agent:id ticket:id duration:count route_revision:count goal:object generation:count? token:count? fence:count? origin:object? segment:count? complete:bool? partial:bool? verified:bool? auto:bool? arrive_when:condition? actions:steps? fallback:steps? scene:id? at:int? > origin:object goal:object start:int end:int ticket:id fence:int route_revision:int token:int segment:int"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_arrive"), &ESG::Simulation::ArriveAtSite, TEXT("host agent:id generations:object generation:count? token:count? segment:count? ticket:id? fence:count? route_revision:count? verified:bool? complete:bool? actions:steps? > agent:id? token:int? due:int? duty:id?"));
 }

@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGDynamicBuild.h"
 #include "ESGValidation.h"
+#include "Algo/Reverse.h"
 
 namespace ESG::Dynamic
 {
@@ -56,15 +57,16 @@ namespace ESG::Dynamic
 		return true;
 	}
 
-	/** {"base":1,"per_stack":0.5} at the combined count, or a plain number. */
+	/** {"base":1,"per_stack":0.5} at the combined count, with "round" and between "min" and "max", or a plain number. */
 	static bool FormulaOf(const FRow& Op, const FString& Field, int64 Stacks, double Default, double& Value)
 	{
 		if (!Op.HasField(Field)) Value = Default;
 		else if (const auto* Formula = Obj(Op, Field))
 		{
-			if (!OptionalFields(*Formula, EJson::Number, {TEXT("base"), TEXT("per_stack")}) || Formula->Values.IsEmpty() ||
-				Formula->Values.Num() != int32(Formula->HasField(TEXT("base"))) + int32(Formula->HasField(TEXT("per_stack")))) return false;
-			Value = Num(*Formula, TEXT("base")) + Num(*Formula, TEXT("per_stack")) * double(Stacks);
+			const int32 Parts = int32(Formula->HasField(TEXT("base"))) + int32(Formula->HasField(TEXT("per_stack"))), Limits = int32(Formula->HasField(TEXT("min"))) + int32(Formula->HasField(TEXT("max"))) + int32(Formula->HasField(TEXT("round")));
+			const double Low = Num(*Formula, TEXT("min"), -double(Largest)), High = Num(*Formula, TEXT("max"), double(Largest));
+			if (!OptionalFields(*Formula, EJson::Number, {TEXT("base"), TEXT("per_stack"), TEXT("min"), TEXT("max")}) || !ValidRound(*Formula) || !Parts || Formula->Values.Num() != Parts + Limits || Low > High) return false;
+			Value = FMath::Clamp(Rounded(Num(*Formula, TEXT("base")) + Num(*Formula, TEXT("per_stack")) * double(Stacks), Str(*Formula, TEXT("round"))), Low, High);
 		}
 		else if (Op.HasTypedField<EJson::Number>(Field)) Value = Op.GetNumberField(Field);
 		else return false;
@@ -165,23 +167,32 @@ namespace ESG::Dynamic
 		return true;
 	}
 
+	/** The numbers that a node of the graph itself understands. */
+	static bool IsCount(const FString& Type, const TCHAR* Field)
+	{
+		const FString Known = Type == TEXT("repeat") ? TEXT(" times ms every ") : Type == TEXT("periodic") ? TEXT(" frequency ") : Type == TEXT("each") ? TEXT(" limit ") : Type == TEXT("wait") || Type == TEXT("group") ? TEXT(" ms ") : TEXT("");
+		return Known.Contains(TEXT(" ") + FString(Field) + TEXT(" "), ESearchCase::CaseSensitive);
+	}
+
 	// The counts of an inserted repeat, periodic, each or wait node may follow the stacks directly.
 	static bool FoldCounts(FRow& Node, int64 Stacks)
 	{
 		const FString Type = Str(Node, TEXT("type"));
-		const TCHAR* Field = Type == TEXT("repeat") ? TEXT("times") : Type == TEXT("periodic") ? TEXT("frequency") : Type == TEXT("each") ? TEXT("limit") : Type == TEXT("wait") ? TEXT("ms") : nullptr;
-		const auto* Params = Obj(Node, TEXT("params"));
-		const auto* Formula = Field && Params ? Obj(*Params, Field) : nullptr;
-		FString Name;
-		if (Formula && (Formula->HasField(TEXT("base")) || Formula->HasField(TEXT("per_stack"))))
+		for (const TCHAR* Field : {TEXT("times"), TEXT("frequency"), TEXT("limit"), TEXT("ms"), TEXT("every")})
 		{
-			double Value = 0;
-			if (!FormulaOf(*Params, Field, Stacks, 1., Value)) return false;
-			if (Type == TEXT("periodic")) Value = FMath::Max(1., Value);
-			else if (Type != TEXT("wait") && (Value < 1 || Value > 64)) return false;
-			Ensure(Node, TEXT("params")).SetNumberField(Field, Value);
+			const auto* Params = Obj(Node, TEXT("params"));
+			const auto* Formula = Params && IsCount(Type, Field) ? Obj(*Params, Field) : nullptr;
+			FString Name;
+			if (Formula && (Formula->HasField(TEXT("base")) || Formula->HasField(TEXT("per_stack"))))
+			{
+				double Value = 0;
+				if (!FormulaOf(*Params, Field, Stacks, 1., Value)) return false;
+				if (Type == TEXT("periodic")) Value = FMath::Max(1., Value);
+				else if ((FCString::Strcmp(Field, TEXT("times")) == 0 || FCString::Strcmp(Field, TEXT("limit")) == 0) && (Value < 0 || Value > (HasBeat(Node) ? 1024 : 64))) return false;
+				Ensure(Node, TEXT("params")).SetNumberField(Field, Value);
+			}
+			else if (Formula && RefOf(*Formula, Name) == ERef::None) return false;
 		}
-		else if (Formula && RefOf(*Formula, Name) == ERef::None) return false;
 		for (const auto& V : Arr(Node, TEXT("children"))) if (AsRow(V) && !FoldCounts(*V->AsObject(), Stacks)) return false;
 		return true;
 	}
@@ -310,7 +321,7 @@ namespace ESG::Dynamic
 		if (const auto* Hold = Obj(Def, TEXT("hold")))
 		{
 			if (!P.Known(*Hold, TEXT("hold"), {TEXT("levels"), TEXT("on_release"), TEXT("linger_ms"), TEXT("next"), TEXT("min_level"), TEXT("tap"), TEXT("tap_ms")}) || !OptionalFields(*Hold, EJson::Array, {TEXT("levels")}) ||
-				!OneOf(*Hold, TEXT("on_release"), {TEXT("stop"), TEXT("complete"), TEXT("linger"), TEXT("transition")}) ||
+				!OneOf(*Hold, TEXT("on_release"), {TEXT("stop"), TEXT("complete"), TEXT("linger"), TEXT("transition"), TEXT("keep")}) ||
 				!OptionalIds(*Hold, {TEXT("next"), TEXT("tap")}) || !OptionalIntegers(*Hold, {TEXT("min_level")}, 0, 32) || Hold->HasField(TEXT("tap")) != Hold->HasField(TEXT("tap_ms")) ||
 				(Str(*Hold, TEXT("on_release")) == TEXT("linger")) != Hold->HasField(TEXT("linger_ms")) || (Str(*Hold, TEXT("on_release")) == TEXT("transition")) != Hold->HasField(TEXT("next")))
 				return P.Add(TEXT("invalid_action"), TEXT("hold"));
@@ -388,7 +399,10 @@ namespace ESG::Dynamic
 		if (!P.Known(Def, TEXT("definition"), {TEXT("addressing"), TEXT("templates"), TEXT("modifiers"), TEXT("root"), TEXT("costs"), TEXT("opening_costs"), TEXT("target_costs"), TEXT("permission"), TEXT("reserve"), TEXT("on_finish"), TEXT("on_cancel"),
 			TEXT("scope"), TEXT("memory_key"), TEXT("coefficient"), TEXT("generation_limit"), TEXT("pulses"), TEXT("warmup"), TEXT("interval"), TEXT("wait_for"), TEXT("callbacks"), TEXT("timeout_ms"), TEXT("listen_ms"),
 			TEXT("targets"), TEXT("lock_ms"), TEXT("grace_ms"), TEXT("target_min"), TEXT("target_limit"), TEXT("target_sort"), TEXT("target_set"), TEXT("target_keep"), TEXT("target_empty"), TEXT("target_failure"), TEXT("target_events"), TEXT("target_age_ms"), TEXT("target_question"), TEXT("otherwise"),
-			TEXT("inputs"), TEXT("samples"), TEXT("stats"), TEXT("units"), TEXT("cooldown"), TEXT("charges"), TEXT("burst"), TEXT("hold"), TEXT("input"), TEXT("follow_ups"), TEXT("ends"), TEXT("auto"), TEXT("cues"), TEXT("visible"), TEXT("public"), TEXT("signals")})) return false;
+			TEXT("inputs"), TEXT("samples"), TEXT("stats"), TEXT("units"), TEXT("cooldown"), TEXT("charges"), TEXT("burst"), TEXT("hold"), TEXT("input"), TEXT("follow_ups"), TEXT("ends"), TEXT("auto"), TEXT("cues"), TEXT("visible"), TEXT("public"), TEXT("signals"), TEXT("grants")})) return false;
+		if (!OptionalFields(Def, EJson::Object, {TEXT("grants")})) return P.Add(TEXT("invalid_action"), TEXT("grants"));
+		if (const auto* Own = Obj(Def, TEXT("grants")))
+			for (const auto& Pair : Own->Values) if (!Id(Pair.Key) || !Positive(*Own, Pair.Key, 0, 256) || Own->Values.Num() > 64) return P.Add(TEXT("invalid_stack"), TEXT("grants.") + Pair.Key);
 		if (!OptionalIds(Def, {TEXT("memory_key"), TEXT("scope")}) || (Kind != TEXT("owner") && Kind != TEXT("activation") && !SharedScope(Kind))) return P.Add(TEXT("invalid_scope"), TEXT("scope"));
 		if (!Positive(Def, TEXT("generation_limit"), 4, 4) || !Positive(Def, TEXT("addressing"), 1, 2)) return P.Add(TEXT("invalid_action"), TEXT("generation_limit"));
 		for (const auto* Field : {TEXT("reserve"), TEXT("on_cancel"), TEXT("on_finish"), TEXT("permission"), TEXT("costs"), TEXT("opening_costs"), TEXT("target_costs")})
@@ -454,6 +468,7 @@ namespace ESG::Dynamic
 		const bool bKnown = bStat ? P.Known(Op, Where, {TEXT("op"), TEXT("key"), TEXT("target"), TEXT("match"), TEXT("stat"), TEXT("field"), TEXT("mode"), TEXT("value"), TEXT("min"), TEXT("max"), TEXT("round")}) :
 			Kind == TEXT("weight") ? P.Known(Op, Where, {TEXT("op"), TEXT("key"), TEXT("target"), TEXT("match"), TEXT("entry"), TEXT("value")}) :
 			Kind == TEXT("replace") ? P.Known(Op, Where, {TEXT("op"), TEXT("key"), TEXT("target"), TEXT("match"), TEXT("node"), TEXT("inherit"), TEXT("keep")}) :
+			Kind == TEXT("entry") ? P.Known(Op, Where, {TEXT("op"), TEXT("key"), TEXT("target"), TEXT("match"), TEXT("node"), TEXT("once")}) && OptionalFields(Op, EJson::Boolean, {TEXT("once")}) :
 			P.Known(Op, Where, {TEXT("op"), TEXT("key"), TEXT("target"), TEXT("match"), TEXT("node")});
 		if (!bKnown) return false;
 		if (!OneOf(Op, TEXT("match"), {TEXT("all"), TEXT("first"), TEXT("exact")})) return P.Add(Code, Where, TEXT("match"));
@@ -496,10 +511,12 @@ namespace ESG::Dynamic
 		return true;
 	}
 
+	static void FitNode(FRow& N);
+
 	static bool Waits(const FRow& N)
 	{
 		const FString Type = Str(N, TEXT("type"));
-		return Type == TEXT("wait") || Type == TEXT("group") || Arr(N, TEXT("children")).ContainsByPredicate([](const FValue& V) { return AsRow(V) && Waits(*AsRow(V)); });
+		return Type == TEXT("wait") || Type == TEXT("group") || HasBeat(N) || Arr(N, TEXT("children")).ContainsByPredicate([](const FValue& V) { return AsRow(V) && Waits(*AsRow(V)); });
 	}
 
 	struct FCompiler
@@ -644,6 +661,8 @@ namespace ESG::Dynamic
 				if (Type == TEXT("branch") || Type == TEXT("periodic")) return Bad(TEXT("both arms are taken"));
 				if ((Type == TEXT("weighted") || Type == TEXT("cycle")) != (Kind == TEXT("entry"))) return Bad(TEXT("unsupported node"));
 				FList List = Arr(N, TEXT("children"));
+				// Two upgrades may bring the same thing. It is not twice as likely then.
+				if (Bool(Op, TEXT("once")) && List.ContainsByPredicate([&](const FValue& V) { return EdgeOf(*AsRow(V)) == EdgeOf(*Insert); })) return true;
 				List.Add(MakeShared<FJsonValueObject>(Insert));
 				N.SetArrayField(TEXT("children"), List);
 				return true;
@@ -688,8 +707,9 @@ namespace ESG::Dynamic
 				else if (bKeep && !Insert->HasField(Field)) Insert->SetField(Field, Clone(N.TryGetField(Field)));
 				else if (!Insert->HasField(Field)) Lost += (Lost.IsEmpty() ? TEXT("") : TEXT(" ")) + FString(Field);
 			}
+			if (Arr(Op, TEXT("keep")).ContainsByPredicate([](const FValue& V) { return V->AsString() == TEXT("id"); })) Insert->SetStringField(TEXT("id"), Str(N, TEXT("id")));
 			for (const auto& V : Arr(Op, TEXT("keep")))
-				if (!FString(TEXT("|children|event|outputs|tags|carry|point_from|")).Contains(TEXT("|") + V->AsString() + TEXT("|"), ESearchCase::CaseSensitive)) return Bad(TEXT("keep"));
+				if (!FString(TEXT("|id|children|event|outputs|tags|carry|point_from|")).Contains(TEXT("|") + V->AsString() + TEXT("|"), ESearchCase::CaseSensitive)) return Bad(TEXT("keep"));
 			if (!Lost.IsEmpty()) Note(TEXT("replacement_drops"), Modifier, Str(Op, TEXT("key")), Hit.Address + TEXT(": ") + Lost);
 			N.Values = MoveTemp(Insert->Values);
 			return true;
@@ -727,6 +747,7 @@ namespace ESG::Dynamic
 			else if (!bSet || (Obj(*Params, Field) && RefOf(*Obj(*Params, Field), Name) == ERef::None) || Params->HasTypedField<EJson::Array>(Field) || Params->HasTypedField<EJson::Boolean>(Field)) return -1;
 			if (!FoldNumber(Op, Stacks, Fold)) return -1;
 			Params->SetNumberField(Field, Fold.After);
+			Hit.Node->SetBoolField(TEXT("$fit"), true);
 			Record(Modifier, Hit.Address, Path, Fold);
 			return 1;
 		}
@@ -751,15 +772,8 @@ namespace ESG::Dynamic
 				return P.Add(Code, TEXT("match"), Matches.IsEmpty() ? TEXT("exact match found nothing") : TEXT("exact match found several"));
 			}
 			if (Mode == TEXT("first") && Matches.Num() > 1) Matches.SetNum(1);
-			// A replacement must never release a later, nested match.
-			if (Matches.Num() > 1 && (Kind == TEXT("wrap") || Kind == TEXT("replace")))
-				for (const auto& Hit : Matches)
-				{
-					TArray<FHit> Below;
-					if (!Locate(*Hit.Node, FRow{}, Below, 0, FPlace{TEXT("nested")})) return false;
-					for (const auto& Child : Below)
-						if (Child.Node != Hit.Node && Matches.ContainsByPredicate([&](const FHit& Other) { return Other.Node == Child.Node; })) return P.Add(Code, Hit.Address, TEXT("matches a node and its descendant"));
-				}
+			// The inner one of two nested matches comes first. What goes around it takes it along as it is then.
+			if (Kind == TEXT("wrap") || Kind == TEXT("replace")) Algo::Reverse(Matches);
 			int32 Done = 0;
 			if (bStat)
 			{
@@ -918,7 +932,7 @@ namespace ESG::Dynamic
 		static bool IsStep(FProblems& P, const FRow& N, const FString& Where)
 		{
 			const FString Type = Str(N, TEXT("type"));
-			for (const TCHAR* Known : {TEXT("action"), TEXT("wait"), TEXT("sequence"), TEXT("repeat"), TEXT("signal"), TEXT("group"), TEXT("each")}) if (Type == Known) return KnownFields(P, N, Where);
+			for (const TCHAR* Known : {TEXT("action"), TEXT("wait"), TEXT("sequence"), TEXT("repeat"), TEXT("signal"), TEXT("group"), TEXT("each"), TEXT("stop")}) if (Type == Known) return KnownFields(P, N, Where);
 			return IsChoice(Type) ? KnownFields(P, N, Where) : P.Add(TEXT("invalid_graph"), Where, TEXT("type"));
 		}
 		static bool KnownFields(FProblems& P, const FRow& N, const FString& Where)
@@ -978,15 +992,25 @@ namespace ESG::Dynamic
 			if (Type == TEXT("branch") && (!N.HasField(TEXT("when")) || Children.Num() != 2)) return Bad(TEXT("a branch has a condition and two arms"));
 			if (Type == TEXT("periodic") && (!Params || !Positive(*Params, TEXT("frequency"), 0, MAX_int32) || Children.Num() != 2)) return Bad(TEXT("a periodic node has a frequency and two arms"));
 			if (Type == TEXT("signal") && (!N.HasField(TEXT("event")) || Children.Num())) return Bad(TEXT("a signal only has an event"));
+			if (Type == TEXT("stop") && (Children.Num() || N.HasField(TEXT("event")) || (Params && (!P.Known(*Params, Where, {TEXT("of")}) || !OptionalIds(*Params, {TEXT("of")}))))) return Bad(TEXT("a stop only names what it ends"));
 			int64 Turns = 1;
 			FString Name;
 			if (Type == TEXT("repeat"))
 			{
 				const auto* Ref = Params ? Obj(*Params, TEXT("times")) : nullptr;
-				const bool bLater = Ref && RefOf(*Ref, Name) != ERef::None && MostOf(*Ref) >= 1;
-				if (!Params || !P.Known(*Params, Where, {TEXT("times")}) || (!bLater && !Positive(*Params, TEXT("times"), 0, 64)) || (bLater && MostOf(*Ref) > 64)) return Bad(TEXT("times"));
+				const bool bLater = Ref && RefOf(*Ref, Name) != ERef::None && MostOf(*Ref) >= 1, bBeat = HasBeat(N), bTimes = Params && Params->HasField(TEXT("times"));
+				const int64 Most = bBeat ? 1024 : 64;
+				if (!Params || !P.Known(*Params, Where, {TEXT("times"), TEXT("every"), TEXT("ms"), TEXT("held")}) || (bTimes && !bLater && (Ref || !Whole(Params->TryGetField(TEXT("times")), 0, Most, false, false))) || (bLater && MostOf(*Ref) > Most)) return Bad(TEXT("times"));
+				if (!OptionalFields(*Params, EJson::Boolean, {TEXT("held")}) || (!bBeat && (!bTimes || Params->HasField(TEXT("ms")) || Params->HasField(TEXT("held"))))) return Bad(TEXT("times, or every with times or ms"));
+				if (bBeat)
+				{
+					// It rests before each turn, and each one is a plan of its own. So one turn is what the pulse has to hold.
+					for (const TCHAR* Time : {TEXT("every"), TEXT("ms")}) if (!Whole(Params->TryGetField(Time), FCString::Strcmp(Time, TEXT("ms")) == 0 ? 0 : 1, MAX_int32)) return Bad(Time);
+					const double Beat = Num(*Params, TEXT("every")), Length = Num(*Params, TEXT("ms"));
+					if ((bTimes && Params->HasField(TEXT("ms"))) || (Beat && Length / Beat >= 1025)) return Bad(TEXT("either times or ms, and 1024 turns at most"));
+				}
 				// A count that is only known later needs a maximum, so its work can be reserved.
-				Turns = bLater ? int64(MostOf(*Ref)) : Int(*Params, TEXT("times"));
+				else Turns = bLater ? int64(MostOf(*Ref)) : Int(*Params, TEXT("times"));
 			}
 			if (Type == TEXT("each"))
 			{
@@ -1045,7 +1069,7 @@ namespace ESG::Dynamic
 			}
 			// Continuations exclude each other.
 			for (const auto& Pair : Slots) Most = FMath::Max(Most, Pair.Value);
-			if ((!bAction && !bWait && Type != TEXT("signal") && Children.IsEmpty()) || (Type == TEXT("weighted") && ((!Total && !N.HasField(TEXT("fallback"))) || Total > MAX_int32))) return Bad(Type == TEXT("weighted") && Children.Num() ? TEXT("weights") : TEXT("no children"));
+			if ((!bAction && !bWait && Type != TEXT("signal") && Type != TEXT("stop") && Children.IsEmpty()) || (Type == TEXT("weighted") && ((!Total && !N.HasField(TEXT("fallback"))) || Total > MAX_int32))) return Bad(Type == TEXT("weighted") && Children.Num() ? TEXT("weights") : TEXT("no children"));
 			const int64 Own = Int(N, TEXT("work"), 1);
 			if (Own + Turns * (Plain + Most) > 192) return Bad(TEXT("192 visits at most"));
 			Cost = int32(Own + Turns * (Plain + Most));
@@ -1195,6 +1219,30 @@ namespace ESG::Dynamic
 		}
 	};
 
+	/** The finished numbers of a step that upgrades have changed: a time takes the nearest millisecond, a count loses its
+	 * fraction, and none of them falls below what is possible. The ports of a command say so themselves. */
+	static void FitNode(FRow& N)
+	{
+		const FString Type = Str(N, TEXT("type"));
+		const bool bChanged = Bool(N, TEXT("$fit"));
+		N.RemoveField(TEXT("$fit"));
+		if (Obj(N, TEXT("params")) && (bChanged || Type == TEXT("action")))
+		{
+			auto& Params = Ensure(N, TEXT("params"));
+			if (Type == TEXT("action")) FitInputs(N, Params);
+			else
+				for (const TCHAR* Field : {TEXT("times"), TEXT("frequency"), TEXT("limit"), TEXT("ms"), TEXT("every")})
+				{
+					if (!IsCount(Type, Field) || !Params.HasTypedField<EJson::Number>(Field)) continue;
+					const FString Name = Field;
+					const bool bTime = Name == TEXT("ms") || Name == TEXT("every"), bZero = Name == TEXT("times") || (Name == TEXT("ms") && Type == TEXT("repeat"));
+					const double Value = Num(Params, Field), Even = FMath::Max(bZero ? 0. : 1., Rounded(Value, bTime ? TEXT("nearest") : TEXT("floor")));
+					if (Even != Value) Params.SetNumberField(Field, Even);
+				}
+		}
+		for (const auto& V : Arr(N, TEXT("children"))) if (AsRow(V)) FitNode(*V->AsObject());
+	}
+
 	static bool CompileOnce(FESGContext& C, const FRow& Definition, const FGrants& Grants, FCompiled& Out, FProblems& P)
 	{
 		if (!ValidDefinition(C, Definition, P)) return false;
@@ -1319,6 +1367,9 @@ namespace ESG::Dynamic
 			if (auto* When = Rule.Values.Find(TEXT("when")); When && !Work.FoldStats(*When, {}, RuleKey(Rule))) return false;
 		}
 		for (const auto& Row : Numeric) if (!Row.Edit->HasField(TEXT("stat")) && !Work.Apply(*Row.Edit, Row.Count, Row.From)) return false;
+		FitNode(*Work.Root);
+		if (Obj(Build, TEXT("otherwise"))) FitNode(Ensure(Build, TEXT("otherwise")));
+		for (const auto& V : Work.Rules) FitNode(Ensure(*V->AsObject(), TEXT("node")));
 		P.Modifier.Reset();
 		P.Operation.Reset();
 		// Times take the nearest millisecond, counts lose their fraction. Then every number has to be a possible one.
@@ -1415,6 +1466,7 @@ namespace ESG::Dynamic
 			FValue Added = MakeShared<FJsonValueObject>(Clone(*Obj(Op, TEXT("node"))));
 			auto& Node = *Added->AsObject();
 			if (!FoldInsertion(Node, 1)) return P.Add(TEXT("invalid_modifier"), At, TEXT("stack value"));
+			FitNode(Node);
 			AssumeStats(Added);
 			// What it continues is decided by the step that it is added to.
 			Node.RemoveField(TEXT("on"));
@@ -1510,9 +1562,15 @@ namespace ESG::Dynamic
 		FWorkBound Bound{int32(FMath::Clamp<int64>(Int(N, TEXT("work"), 1), 1, 193)), 0};
 		const auto* Params = Obj(N, TEXT("params"));
 		int64 Times = 1;
-		if (Type == TEXT("repeat") && Params) Times = Obj(*Params, TEXT("times")) ? int64(FMath::Min(65., MostOf(*Obj(*Params, TEXT("times"))))) : Int(*Params, TEXT("times"));
+		if (HasBeat(N))
+		{
+			// Each turn has visits of its own, but the queue of reactions is one for the whole action.
+			const double Beat = Num(*Params, TEXT("every"), 1.), Length = Num(*Params, TEXT("ms"), -1.);
+			Children.Jobs = int32(FMath::Min(65., Children.Jobs * (Length >= 0 && Beat > 0 ? FMath::FloorToDouble(Length / Beat) : Num(*Params, TEXT("times"), 65.))));
+		}
+		else if (Type == TEXT("repeat") && Params) Times = Obj(*Params, TEXT("times")) ? int64(FMath::Min(65., MostOf(*Obj(*Params, TEXT("times"))))) : Int(*Params, TEXT("times"));
 		if (Type == TEXT("each") && Params) Times = Int(*Params, TEXT("limit"), 16);
-		if (Times < 1 || Times > 64) return {193, 65};
+		if (Times < 0 || Times > 64) return {193, 65};
 		Bound.Add(Children, int32(Times));
 		Bound.Path = Deepest;
 		if (!bCanFire || !N.HasField(TEXT("event"))) return Bound;

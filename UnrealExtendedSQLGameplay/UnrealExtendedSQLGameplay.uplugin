@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
-	"Version": 6,
-	"VersionName": "0.6.0",
+	"Version": 7,
+	"VersionName": "0.7.0",
 	"FriendlyName": "Unreal Extended SQL Gameplay",
 	"Description": "Composable host-authoritative gameplay plans, durable receipts and optional gameplay features.",
 	"Category": "Extended",

@@ -26,6 +26,7 @@ They need no graphics card and no person, work in folders of their own, and take
 | `Review` | Runs the review that the page carries, 101 steps through all studios. Afterwards nothing differs from the file and nothing is left in memory. |
 | `Files` | Saves, undoes over a save, keeps a draft over a restart, saves under another name, merges with a change of somebody else, and refuses read-only files, held files and open logs |
 | `OddFiles` | Opens files that are no gameplay databases, dropped files and files that are gone, and starts an empty one |
+| `Names` | Renames items and saves. The file remembers the IDs that it had for each of them, in their order. An ID that was only tried between two saves leaves no trace, a copy has none, and an older file gets the column with the first rename. |
 | `Typing` | Letters, caret, selection by keys and pointer, undo in a field, lines of a text area |
 | `Scroll` | What a list shows stays in its place when a row above it goes or comes, as in a browser |
 | `Assets` | Picks, shows and misses icons of the project, follows assets that come and go, stands still behind the asset dialog, and takes a larger texture when a window needs it |

@@ -57,9 +57,11 @@ public:
 	static bool UpgradeGameplayWorld(UObject* WorldContextObject, const FString& Profile, const FString& SourceSlot,
 		const FString& CandidateSlot, FString& Error);
 
-	/** Start a private, disposable authority. Production profiles use the same schema in their world bundle. */
+	/** Start a private, disposable authority. Production profiles use the same schema in their world bundle.
+	 * Content is a database of the Gameplay editor, absolute or in the folder of the project. Its definitions are there as
+	 * soon as Watch Gameplay Scope has opened a scope. So a designer can save and play without staging anything. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay", meta=(WorldContext="WorldContextObject"))
-	static bool OpenGameplaySandbox(UObject* WorldContextObject, const FString& Profile);
+	static bool OpenGameplaySandbox(UObject* WorldContextObject, const FString& Profile, const FString& Content = TEXT(""));
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESGReplyPin, const FESGReceipt&, Receipt);

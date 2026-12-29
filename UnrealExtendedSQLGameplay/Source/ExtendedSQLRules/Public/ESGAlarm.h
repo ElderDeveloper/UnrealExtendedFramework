@@ -33,8 +33,9 @@ namespace ESG
 class EXTENDEDSQLRULES_API FESGAlarm final : public TSharedFromThis<FESGAlarm>
 {
 public:
-	/** The profile must track rule_scope. The host advances the world clock of the session. Install new
-	 * definitions before. Catalog names their version, so features can tell whether something changed. */
+	/** The profile must track rule_scope. The host advances the world clock of the session. What the Gameplay editor has
+	 * written into the catalog of the profile is installed by itself. Definitions of your own go in before, and Catalog
+	 * names their version, so features can tell whether something changed. */
 	static TSharedPtr<FESGAlarm> Start(TSharedRef<FESQLSession> Session, const FString& Scope, const FString& Issuer = TEXT("alarm"), const FString& Catalog = {});
 	~FESGAlarm();
 	void Stop();
@@ -66,6 +67,7 @@ private:
 		bool bKnown = false;
 	};
 	void Update();
+	void Name();
 	void Open();
 	void Clean();
 	void Look();
@@ -79,6 +81,8 @@ private:
 	double LookAt = 0, CleanAt = 0;
 	int32 LookFailures = 0, OpenPage = 32;
 	bool bDirty = true, bFresh = false, bBusy = false, bOpened = false;
+	/** The tables of the editor have been read, or the profile has none. */
+	bool bRead = false;
 	/** Why the next page has to go on without the feature that it stands at. */
 	FString GiveUp;
 	/** A single piece of work did not fit into the scope. First the finished records leave. When the world opens and that was
@@ -111,9 +115,11 @@ public:
 	virtual void Deinitialize() override;
 
 	/** Open this scope for play, then settle jobs, offers and the deadlines of every enabled feature when they
-	 * are due. Install new definitions first and name their version in Catalog. With KeepFinishedMs above zero
-	 * records that ended longer ago than that leave the world by themselves. Call it again after installing other
-	 * definitions while the game runs: with another Catalog the scope opens once more for them. */
+	 * are due. The definitions of the Gameplay editor that lie in the catalog of the profile are installed first, and a
+	 * saved world follows what has changed in them. Install definitions of your own before and name their version in
+	 * Catalog. With KeepFinishedMs above zero records that ended longer ago than that leave the world by themselves.
+	 * Call it again after installing other definitions while the game runs: with another Catalog the scope opens once
+	 * more for them. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Extended SQL|Gameplay")
 	bool WatchGameplayScope(const FString& Profile, const FString& Scope, const FString& Issuer = TEXT("alarm"), const FString& Catalog = TEXT(""), int64 KeepFinishedMs = 0);
 
@@ -127,7 +133,8 @@ public:
 	/** A feature could not settle due work. It is tried again later, less and less often. */
 	UPROPERTY(BlueprintAssignable, Category="Gameplay") FESGAlarmStalled OnGameplayWakeStalled;
 
-	/** The saved world is ready for players. The report lists records that a feature could not repair. */
+	/** The saved world is ready for players. The report lists records that a feature could not repair, and in "content"
+	 * what was done with the definitions of the editor. */
 	UPROPERTY(BlueprintAssignable, Category="Gameplay") FESGScopeOpened OnGameplayScopeOpened;
 
 private:

@@ -8,7 +8,11 @@ import gameplay
 
 
 def embedded(path):
-    return re.findall(r'R"SQL\((.*?)\)SQL"', (gameplay.ROOT / "Source" / path).read_text(encoding="utf-8"), re.S)
+    """The statements of a native file, with the row layouts that the runtime puts in."""
+    numbers = (gameplay.ROOT / "Source/ExtendedSQLRules/Private/ESGStorage.h").read_text(encoding="utf-8")
+    oldest, newest = re.search(r"OldestLayout = (\d+), NewestLayout = (\d+)", numbers).groups()
+    return [text.replace("@layout", f"version BETWEEN {oldest} AND {newest}").replace("@newest", newest)
+            for text in re.findall(r'R"SQL\((.*?)\)SQL"', (gameplay.ROOT / "Source" / path).read_text(encoding="utf-8"), re.S)]
 
 
 class FrameStatements(unittest.TestCase):

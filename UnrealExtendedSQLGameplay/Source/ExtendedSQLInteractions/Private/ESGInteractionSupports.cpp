@@ -399,8 +399,12 @@ static bool Retire(FContext& C, const FRow& A)
 	auto Answer = MakeShared<FRow>();
 	Answer->SetNumberField(TEXT("revision"), Revision);
 	Answer->SetObjectField(TEXT("children"), Children ? Clone(*Children) : MakeShared<FRow>());
+	// What becomes of the things on it is written down with the object. The host moves them.
+	const FString Leaves = Str(*O.Shape, TEXT("on_remove"));
+	if (!Leaves.IsEmpty()) Answer->SetStringField(TEXT("on_remove"), Leaves);
 	if (!Bool(*O, TEXT("retiring")))
 	{
+		if (Leaves == TEXT("refuse") && Children && Children->Values.Num()) return C.Fail(TEXT("dependents_remain"));
 		DetachParts(C, Key);
 		FRow& Row = Edit(C, Key);
 		Row.SetBoolField(TEXT("retiring"), true);
@@ -518,7 +522,7 @@ void RegisterSupports()
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_attach"), &Attach, TEXT("object:id generation:int revision:int support:id? support_generation:int? support_revision:int? surface:id? point:id? pose:object? verified:bool > revision:int"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_shift"), &Shift, TEXT("host object:id generation:int > footing:int children:object"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_revalidate"), &Revalidate, TEXT("host object:id generation:int footing:int verdict:valid|invalid|unknown > supported:bool"));
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_retire"), &Retire, TEXT("object:id generation:int revision:int custody_resolved:bool? recovery:steps? > revision:int children:object"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_retire"), &Retire, TEXT("object:id generation:int revision:int custody_resolved:bool? recovery:steps? > revision:int children:object on_remove:id?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_evacuate"), &Evacuate, TEXT("host object:id generation:int actions:steps limit:count? > moved:ids left:int stranded:object"));
 }
 }

@@ -70,6 +70,12 @@ Copy-Part "$root/Resources" $target
 Copy-Part "$root/Samples" $target
 python -B "$root/Tools/gameplay.py" stage (Join-Path $Destination 'Content') @Features --id survey
 if ($LASTEXITCODE -ne 0) { throw 'Could not stage the gameplay survey profile.' }
+# With every feature the example of the Gameplay editor can be played as well. It goes along in the catalog of its own bundle.
+$whole = $Features.Count -eq 12
+if ($whole) {
+    python -B "$root/Tools/gameplay.py" stage (Join-Path $Destination 'Content') @Features --id harbour --content "$root/Samples/Saltmere/Saltmere.db"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the example of the Gameplay editor.' }
+}
 $config = Join-Path $Destination 'Config/DefaultGame.ini'
 Add-Content -LiteralPath $config -Value "`n[ExtendedSQLGameplay]"
 foreach ($feature in $Features) {
@@ -99,6 +105,7 @@ $baseBundle = 'RuntimeDependencies.Add("$(ProjectDir)/Content/Expedition/...", S
 $surveyBundle = 'RuntimeDependencies.Add("$(ProjectDir)/Content/ExtendedSQLGenerated/survey/...", StagedFileType.UFS);'
 if (!$rules.Contains($baseBundle)) { throw 'Update the gameplay staging rules for this SQL probe.' }
 $rules = $rules.Replace($baseBundle, $baseBundle + "`n`t`t" + $surveyBundle)
+if ($whole) { $rules = $rules.Replace($surveyBundle, $surveyBundle + "`n`t`t" + $surveyBundle.Replace('survey', 'harbour')) }
 $attributes = ('attributes' -in $Features -or 'effects' -in $Features)
 $effects = 'effects' -in $Features
 $scenarios = 'scenarios' -in $Features

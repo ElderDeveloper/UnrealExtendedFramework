@@ -24,9 +24,15 @@ Every plan runs six times: in memory, in memory after a save round trip, as a pr
 | `guest` | True runs the plan as the resolved intent of a guest. |
 | `preview`, `revision`, `key` | Request fields. Repeat a key to test a retry. |
 | `ask` | A condition instead of a plan. `expect` is `true`, `false` or `unknown`. With `visible` it is asked by a viewer who was granted exactly these questions. |
-| `world` | Changes the world facts of `rule_world`. |
+| `world` | Changes the world facts of `rule_world` and `rule_found`. |
+| `wake` | True settles everything that is due by itself until now, in the order of the [alarm](HostWork.md). `events` names what must happen meanwhile. |
+| `content` | SQL statements that change the [database of the editor](Content.md), then the world is closed and opened with it. `out` is compared with the report. An empty list only opens it again. |
 
-At the top level `world` declares facts, for example `{"distance":{"version":1,"values":{"gate":3}}}`, `seed` changes the draws, `memory_only` leaves out the database and `no_reopen` keeps it open for long cases. Rolls repeat for the same seed.
+A value `"@answer.quote"` in a plan is that field of the last answer, also a deeper one such as `"@answer.tap.offer"`. So a step sends back what a player was shown.
+
+At the top level `content` names a database of the Gameplay editor whose definitions the world begins with, in the `Samples` folder of this plugin or by its full path. `world` declares facts, for example `{"distance":{"version":1,"values":{"gate":3}}}`, or with `found` who is there: `{"allies":{"version":1,"found":{"ada":["bo","cy"]}}}`. `seed` changes the draws, `memory_only` leaves out the database and `no_reopen` keeps it open for long cases. Rolls repeat for the same seed.
+
+With `-ESGScenarioLog=<folder>` each file leaves its answers and events there, one line for each step. That is the quickest way to write a new one: play it without expectations first, read, and then write down what is right.
 
 Add `-ESGVerifyImages` to run every plan twice, on shared rows and on a private copy, and to compare the rows in memory with the file after each commit. Use it for your own native features: it finds a handler that changes a row in place.
 

@@ -105,7 +105,7 @@ namespace ESG
 		State->Clear();
 		State->bReading=true;
 		FESQLStatement Q;
-		Q.Sql=TEXT("SELECT m.version BETWEEN 2 AND 3,s.clock_ms,r.family,r.entity,r.body FROM rule_scope s JOIN rule_state m ON m.scope=s.scope ")
+		Q.Sql=TEXT("SELECT ") + ReadsLayout(TEXT("m.version")) + TEXT(",s.clock_ms,r.family,r.entity,r.body FROM rule_scope s JOIN rule_state m ON m.scope=s.scope ")
 			TEXT("JOIN rule_record r ON r.scope=s.scope AND r.module=m.module WHERE s.scope=:scope AND m.module='scenarios' ")
 			TEXT("AND ((r.family IN ('runs','plans') AND r.entity=:run) OR (r.family='members' AND r.entity>:run||'/' AND r.entity<:run||'0'))");
 		Q.Parameters.Add(TEXT("scope"),FESQLValue::Text(State->Scope));

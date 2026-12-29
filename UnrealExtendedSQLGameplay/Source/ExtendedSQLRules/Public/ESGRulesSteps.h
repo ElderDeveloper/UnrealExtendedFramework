@@ -331,6 +331,57 @@ struct EXTENDEDSQLRULES_API FESGRuleCountReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
 };
 
+/** Inputs of rule_day. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Day Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleDayArgs
+{
+	GENERATED_BODY()
+	FESGStep Step() const;
+};
+
+/** Answer of rule_day. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Day Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleDayReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Hour = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Minute = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Length = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Stands = false;
+};
+
+/** Inputs of rule_day_set. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Day Set Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleDaySetArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLength = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLength")) int64 Length = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDay = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDay")) int64 Day = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHour = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHour")) double Hour = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAdd = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAdd")) int64 Add = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetStands = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetStands")) bool Stands = false;
+	FESGStep Step() const;
+};
+
+/** Answer of rule_day_set. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Day Set Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleDaySetReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Hour = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Minute = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Length = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Stands = false;
+};
+
 /** Inputs of rule_debt. */
 USTRUCT(BlueprintType, meta=(DisplayName="Rule Debt Inputs"))
 struct EXTENDEDSQLRULES_API FESGRuleDebtArgs
@@ -386,10 +437,15 @@ struct EXTENDEDSQLRULES_API FESGRuleDefineArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Name;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Params;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGCondition Condition;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Actions;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetReplace = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetReplace")) bool Replace = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	FESGStep Step() const;
 };
 
@@ -600,6 +656,8 @@ struct EXTENDEDSQLRULES_API FESGRuleFactArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAdd")) int64 Add = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetClear = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetClear")) bool Clear = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetClamp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetClamp")) bool Clamp = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMin = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMin")) int64 Min = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMax = false;
@@ -638,13 +696,19 @@ enum class EESGRuleFactDefineVisible : uint8 { Host, Holder, All };
 UENUM(BlueprintType)
 enum class EESGRuleFactDefineTravels : uint8 { Replace, Max, Min };
 
+UENUM(BlueprintType)
+enum class EESGRuleFactDefineHolder : uint8 { Player, Group, World };
+
 /** Inputs of rule_fact_define. */
 USTRUCT(BlueprintType, meta=(DisplayName="Rule Fact Define Inputs"))
 struct EXTENDEDSQLRULES_API FESGRuleFactDefineArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Key;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetType = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetType")) EESGRuleFactDefineType Type = EESGRuleFactDefineType::Int;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Default;
@@ -659,6 +723,8 @@ struct EXTENDEDSQLRULES_API FESGRuleFactDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersioned")) bool Versioned = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTravels = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTravels")) EESGRuleFactDefineTravels Travels = EESGRuleFactDefineTravels::Replace;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHolder = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolder")) EESGRuleFactDefineHolder Holder = EESGRuleFactDefineHolder::Player;
 	FESGStep Step() const;
 };
 
@@ -686,6 +752,32 @@ struct EXTENDEDSQLRULES_API FESGRuleFactsViewReply
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Owner;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Facts;
+};
+
+/** Inputs of rule_found. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Found Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleFoundArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Target;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRange = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRange")) double Range = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCount = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCount")) int64 Count = 0;
+	FESGStep Step() const;
+};
+
+/** Answer of rule_found. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Found Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleFoundReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
+	/** The answer held value. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasValue = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") TArray<FESGData> Found;
 };
 
 /** Inputs of rule_group. */
@@ -789,6 +881,27 @@ struct EXTENDEDSQLRULES_API FESGRuleGroupViewReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasCapacity = false;
 };
 
+/** Inputs of rule_hour. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Hour Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleHourArgs
+{
+	GENERATED_BODY()
+	FESGStep Step() const;
+};
+
+/** Answer of rule_hour. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Hour Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleHourReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Hour = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Minute = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Length = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Stands = false;
+};
+
 /** Inputs of rule_hurry. */
 USTRUCT(BlueprintType, meta=(DisplayName="Rule Hurry Inputs"))
 struct EXTENDEDSQLRULES_API FESGRuleHurryArgs
@@ -839,6 +952,9 @@ struct EXTENDEDSQLRULES_API FESGRuleHurryReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Skipped = 0;
 	/** The answer held skipped. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasSkipped = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	/** The answer held day. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasDay = false;
 };
 
 /** Inputs of rule_jobs_view. */
@@ -859,6 +975,9 @@ struct EXTENDEDSQLRULES_API FESGRuleJobsViewReply
 
 UENUM(BlueprintType)
 enum class EESGRuleLaterMissed : uint8 { Replay, Latest, Skip };
+
+UENUM(BlueprintType)
+enum class EESGRuleLaterIfRefused : uint8 { Hold, Skip };
 
 UENUM(BlueprintType)
 enum class EESGRuleLaterAnchor : uint8 { Cadence, Completion };
@@ -901,6 +1020,12 @@ struct EXTENDEDSQLRULES_API FESGRuleLaterArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> IfCancelled;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMissed = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMissed")) EESGRuleLaterMissed Missed = EESGRuleLaterMissed::Replay;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetIfRefused = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetIfRefused")) EESGRuleLaterIfRefused IfRefused = EESGRuleLaterIfRefused::Hold;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCatchUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCatchUp")) int64 CatchUp = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHour = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHour")) double Hour = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAnchor = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAnchor")) EESGRuleLaterAnchor Anchor = EESGRuleLaterAnchor::Cadence;
 	FESGStep Step() const;
@@ -939,6 +1064,9 @@ struct EXTENDEDSQLRULES_API FESGRuleLaterReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Skipped = 0;
 	/** The answer held skipped. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasSkipped = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	/** The answer held day. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasDay = false;
 };
 
 /** Inputs of rule_line. */
@@ -1178,6 +1306,7 @@ struct EXTENDEDSQLRULES_API FESGRuleOpenReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 ProblemCount = 0;
 	/** The answer held problem_count. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasProblemCount = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Content;
 };
 
 /** Inputs of rule_page. */
@@ -1457,14 +1586,20 @@ struct EXTENDEDSQLRULES_API FESGRuleRegisterEventArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Type;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVersion = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVersion")) int64 Version = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Producer;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Unit;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString SubjectKind;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") EESGRuleRegisterEventCredit Credit = EESGRuleRegisterEventCredit::Actor;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCredit = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCredit")) EESGRuleRegisterEventCredit Credit = EESGRuleRegisterEventCredit::Actor;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Fields;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVisible = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVisible")) EESGRuleRegisterEventVisible Visible = EESGRuleRegisterEventVisible::Holder;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCounted = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCounted")) bool Counted = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	FESGStep Step() const;
 };
 
@@ -1581,6 +1716,9 @@ UENUM(BlueprintType)
 enum class EESGRuleScheduleMissed : uint8 { Replay, Latest, Skip };
 
 UENUM(BlueprintType)
+enum class EESGRuleScheduleIfRefused : uint8 { Hold, Skip };
+
+UENUM(BlueprintType)
 enum class EESGRuleScheduleAnchor : uint8 { Cadence, Completion };
 
 /** Inputs of rule_schedule. */
@@ -1621,6 +1759,12 @@ struct EXTENDEDSQLRULES_API FESGRuleScheduleArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> IfCancelled;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMissed = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMissed")) EESGRuleScheduleMissed Missed = EESGRuleScheduleMissed::Replay;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetIfRefused = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetIfRefused")) EESGRuleScheduleIfRefused IfRefused = EESGRuleScheduleIfRefused::Hold;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCatchUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCatchUp")) int64 CatchUp = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHour = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHour")) double Hour = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAnchor = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAnchor")) EESGRuleScheduleAnchor Anchor = EESGRuleScheduleAnchor::Cadence;
 	FESGStep Step() const;
@@ -1659,6 +1803,9 @@ struct EXTENDEDSQLRULES_API FESGRuleScheduleReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Skipped = 0;
 	/** The answer held skipped. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasSkipped = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Day = 0;
+	/** The answer held day. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasDay = false;
 };
 
 UENUM(BlueprintType)
@@ -1670,7 +1817,10 @@ struct EXTENDEDSQLRULES_API FESGRuleSettingArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Key;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetType = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetType")) EESGRuleSettingType Type = EESGRuleSettingType::Int;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Default;
@@ -1679,10 +1829,13 @@ struct EXTENDEDSQLRULES_API FESGRuleSettingArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetReset")) bool Reset = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPublic = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPublic")) bool Public = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetShared = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetShared")) bool Shared = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMin = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMin")) double Min = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMax = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMax")) double Max = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Places;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetActivateAt = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetActivateAt")) int64 ActivateAt = 0;
 	FESGStep Step() const;
@@ -1705,6 +1858,7 @@ struct EXTENDEDSQLRULES_API FESGRuleSettingReadArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Key;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Place;
 	FESGStep Step() const;
 };
 
@@ -1761,6 +1915,24 @@ struct EXTENDEDSQLRULES_API FESGRuleSettleReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Owed = 0;
 	/** The answer held owed. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasOwed = false;
+};
+
+/** Inputs of rule_times. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Times Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleTimesArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Event;
+	FESGStep Step() const;
+};
+
+/** Answer of rule_times. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Times Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleTimesReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Times = 0;
 };
 
 UENUM(BlueprintType)
@@ -1960,7 +2132,7 @@ struct EXTENDEDSQLRULES_API FESGRuleTraitTemplateReply
 };
 
 UENUM(BlueprintType)
-enum class EESGRuleTriggerHolder : uint8 { Actor, Roster, Scope };
+enum class EESGRuleTriggerHolder : uint8 { Actor, Person, Roster, Scope };
 
 UENUM(BlueprintType)
 enum class EESGRuleTriggerRepeat : uint8 { Once, Always };
@@ -2039,6 +2211,24 @@ struct EXTENDEDSQLRULES_API FESGRuleTriggerReadReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Waiting = 0;
 	/** The answer held waiting. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasWaiting = false;
+};
+
+/** Inputs of rule_trigger_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Trigger Rename Inputs"))
+struct EXTENDEDSQLRULES_API FESGRuleTriggerRenameArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Trigger;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
+	FESGStep Step() const;
+};
+
+/** Answer of rule_trigger_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Rule Trigger Rename Answer"))
+struct EXTENDEDSQLRULES_API FESGRuleTriggerRenameReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
 };
 
 /** Inputs of rule_trigger_resolve. */
@@ -2177,6 +2367,7 @@ struct EXTENDEDSQLRULES_API FESGRuleWorldArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Name;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Version = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Target;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Player;
 	FESGStep Step() const;
 };
 
@@ -2265,6 +2456,18 @@ public:
 	/** Read the output of rule_count. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Count"))
 	static bool ReadRuleCount(const FString& Output, FESGRuleCountReply& Reply);
+	/** rule_day can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Day"))
+	static FESGStep RuleDay(const FESGRuleDayArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_day. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Day"))
+	static bool ReadRuleDay(const FString& Output, FESGRuleDayReply& Reply);
+	/** rule_day_set */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Day Set"))
+	static FESGStep RuleDaySet(const FESGRuleDaySetArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_day_set. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Day Set"))
+	static bool ReadRuleDaySet(const FString& Output, FESGRuleDaySetReply& Reply);
 	/** rule_debt can also be asked in a condition. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Debt"))
 	static FESGStep RuleDebt(const FESGRuleDebtArgs& Inputs) { return Inputs.Step(); }
@@ -2343,6 +2546,12 @@ public:
 	/** Read the output of rule_facts_view. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Facts View"))
 	static bool ReadRuleFactsView(const FString& Output, FESGRuleFactsViewReply& Reply);
+	/** rule_found can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Found"))
+	static FESGStep RuleFound(const FESGRuleFoundArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_found. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Found"))
+	static bool ReadRuleFound(const FString& Output, FESGRuleFoundReply& Reply);
 	/** rule_group can also be asked in a condition. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Group"))
 	static FESGStep RuleGroup(const FESGRuleGroupArgs& Inputs) { return Inputs.Step(); }
@@ -2367,6 +2576,12 @@ public:
 	/** Read the output of rule_group_view. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Group View"))
 	static bool ReadRuleGroupView(const FString& Output, FESGRuleGroupViewReply& Reply);
+	/** rule_hour can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Hour"))
+	static FESGStep RuleHour(const FESGRuleHourArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_hour. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Hour"))
+	static bool ReadRuleHour(const FString& Output, FESGRuleHourReply& Reply);
 	/** rule_hurry */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Hurry"))
 	static FESGStep RuleHurry(const FESGRuleHurryArgs& Inputs) { return Inputs.Step(); }
@@ -2556,6 +2771,12 @@ public:
 	/** Read the output of rule_settle. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Settle"))
 	static bool ReadRuleSettle(const FString& Output, FESGRuleSettleReply& Reply);
+	/** rule_times can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Times"))
+	static FESGStep RuleTimes(const FESGRuleTimesArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_times. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Times"))
+	static bool ReadRuleTimes(const FString& Output, FESGRuleTimesReply& Reply);
 	/** rule_total can also be asked in a condition. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Total"))
 	static FESGStep RuleTotal(const FESGRuleTotalArgs& Inputs) { return Inputs.Step(); }
@@ -2613,6 +2834,12 @@ public:
 	/** Read the output of rule_trigger_read. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Trigger Read"))
 	static bool ReadRuleTriggerRead(const FString& Output, FESGRuleTriggerReadReply& Reply);
+	/** rule_trigger_rename */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Trigger Rename"))
+	static FESGStep RuleTriggerRename(const FESGRuleTriggerRenameArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of rule_trigger_rename. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Read Rule Trigger Rename"))
+	static bool ReadRuleTriggerRename(const FString& Output, FESGRuleTriggerRenameReply& Reply);
 	/** rule_trigger_resolve */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Rules", meta=(DisplayName="Rule Trigger Resolve"))
 	static FESGStep RuleTriggerResolve(const FESGRuleTriggerResolveArgs& Inputs) { return Inputs.Step(); }

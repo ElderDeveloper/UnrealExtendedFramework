@@ -241,6 +241,79 @@ bool FESGEditorFilesTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGEditorNamesTest, "UnrealExtendedSQLGameplay.Editor.Names", Kind)
+
+/** A saved world finds a record again by the IDs that the file has had for it. */
+bool FESGEditorNamesTest::RunTest(const FString&)
+{
+	ALONE();
+	const FRoom Room;
+	const FString File = Room.Copy(TEXT("Harbour.db"));
+	FDriver Driver(Room.Outside(), FIntPoint(1600, 960));
+	Driver.Outside.Open = [&](const FString&, const FString&) { return File; };
+	Driver.Reopen();
+	const auto Press = [&](const TCHAR* Keys) { const bool bDone = Driver.Key(Keys); Driver.Settle(100); return bDone; };
+	const auto Rename = [&](const TCHAR* Id) { return Driver.Click(TEXT("#rename")) && Driver.Type(TEXT("#newId"), Id) && Driver.Click(TEXT("#applyId")); };
+	const auto Was = [&](const TCHAR* Id)
+	{
+		FString Out = TEXT("no such item");
+		FSQLiteDatabase Database;
+		if (Database.Open(*File, ESQLiteDatabaseOpenMode::ReadOnly))
+			Database.Execute(*FString::Printf(TEXT("SELECT was FROM item_def WHERE item_id = '%s'"), Id), [&](const FSQLitePreparedStatement& Row) { Row.GetColumnValueByIndex(0, Out); return ESQLitePreparedStatementExecuteRowResult::Continue; });
+		Database.Close();
+		return Out;
+	};
+
+	DO(Driver.Click(TEXT("#homeOpen")));
+	DO(Driver.Click(TEXT("#open-items")) && Driver.Click(TEXT("row:item:field_tonic")));
+	// Two names in one sitting. No save has ever seen the first one.
+	DO(Rename(TEXT("tonic_draft")));
+	DO(Rename(TEXT("harbour_tonic")));
+	DO(Press(TEXT("Ctrl+S")));
+	SAYS("Saved to Harbour.db.");
+	TestEqual(TEXT("The file remembers the name that it had"), Was(TEXT("harbour_tonic")), FString(TEXT("[\"field_tonic\"]")));
+	TestEqual(TEXT("The old name has gone"), Was(TEXT("field_tonic")), FString(TEXT("no such item")));
+
+	// There and back without a save is no change at all.
+	DO(Rename(TEXT("brew")));
+	DO(Rename(TEXT("harbour_tonic")));
+	TestTrue(TEXT("Nothing differs"), WordsOf(Driver, TEXT("#draftState")).Contains(TEXT("unchanged")) || WordsOf(Driver, TEXT("#draftState")).Contains(TEXT("Saved")));
+
+	// Back to the first name after a save. Both have been in files, in this order.
+	DO(Rename(TEXT("field_tonic")));
+	DO(Press(TEXT("Ctrl+S")));
+	TestEqual(TEXT("Both names in their order"), Was(TEXT("field_tonic")), FString(TEXT("[\"field_tonic\",\"harbour_tonic\"]")));
+
+	// Another item takes over a name that is free now. The first one still knows it.
+	DO(Rename(TEXT("quay_tonic")));
+	DO(Driver.Click(TEXT("row:item:rope")));
+	DO(Rename(TEXT("field_tonic")));
+	DO(Press(TEXT("Ctrl+S")));
+	TestEqual(TEXT("The one that gave the name away"), Was(TEXT("quay_tonic")), FString(TEXT("[\"field_tonic\",\"harbour_tonic\",\"field_tonic\"]")));
+	TestEqual(TEXT("The one that took it over"), Was(TEXT("field_tonic")), FString(TEXT("[\"rope\"]")));
+
+	// A copy is something new.
+	DO(Press(TEXT("Ctrl+D")));
+	DO(Press(TEXT("Ctrl+S")));
+	TestEqual(TEXT("A copy was never called anything else"), Was(TEXT("field_tonic_copy")), FString(TEXT("[]")));
+	TestEqual(TEXT("The script had no errors"), PageErrors().Num(), 0);
+
+	// A file from before this column gets it with the first rename.
+	const FString Older = Room.Copy(TEXT("Older.db"));
+	TestTrue(TEXT("An older file"), Write(Older, TEXT("ALTER TABLE item_def DROP COLUMN was")));
+	Driver.Outside.Open = [&](const FString&, const FString&) { return Older; };
+	Driver.Reopen();
+	DO(Press(TEXT("Ctrl+O")));
+	SAYS("Older.db is open.");
+	DO(Driver.Click(TEXT("#open-items")) && Driver.Click(TEXT("row:item:field_tonic")));
+	DO(Rename(TEXT("harbour_tonic")));
+	DO(Press(TEXT("Ctrl+S")));
+	SAYS("Saved to Older.db.");
+	TestTrue(TEXT("It has the column and the name"), Content(Older).Array().ContainsByPredicate([](const FString& R) { return R.Contains(TEXT("item_id='harbour_tonic'")) && R.Contains(TEXT("was='[\"field_tonic\"]'")); }));
+	TestEqual(TEXT("The script had no errors"), PageErrors().Num(), 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGEditorOddFilesTest, "UnrealExtendedSQLGameplay.Editor.OddFiles", Kind)
 
 /** Files that are no gameplay databases, dropped files, files that are gone and a database without rows. */

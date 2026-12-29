@@ -81,6 +81,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorAdmitReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -134,6 +147,27 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorAdvanceReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Attempts = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Next = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool More = false;
+};
+
+/** Inputs of director_begin. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Begin Inputs"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorBeginArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Definition;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Session;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Replace;
+	FESGStep Step() const;
+};
+
+/** Answer of director_begin. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Begin Answer"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorBeginReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Value = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Source;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Revision = 0;
 };
 
 /** Inputs of director_cancel_group. */
@@ -249,6 +283,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorConfirmReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -390,6 +437,7 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetKeep")) EESGDirectorDefineKeep Keep = EESGDirectorDefineKeep::Receipt;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVisible = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVisible")) EESGDirectorDefineVisible Visible = EESGDirectorDefineVisible::All;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Fill;
 	FESGStep Step() const;
 };
 
@@ -468,6 +516,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorDispatchReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -580,6 +641,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorExpireReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -622,6 +696,28 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorExpirePermitsReply
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Expired = 0;
+};
+
+/** Inputs of director_fill. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Fill Inputs"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorFillArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Source;
+	FESGStep Step() const;
+};
+
+/** Answer of director_fill. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Fill Answer"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorFillReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Value = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Reason;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Entry;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Subject;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Destination;
 };
 
 /** Inputs of director_fits. */
@@ -785,6 +881,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorParkReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1131,6 +1240,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorRebindReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1233,6 +1355,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorReconcileReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1314,6 +1449,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorRedirectReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1370,6 +1518,25 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorRemoveCapacityReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Bucket;
 };
 
+/** Inputs of director_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Rename Inputs"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorRenameArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Definition;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
+	FESGStep Step() const;
+};
+
+/** Answer of director_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Director Rename Answer"))
+struct EXTENDEDSQLDIRECTOR_API FESGDirectorRenameReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Definition;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
+};
+
 UENUM(BlueprintType)
 enum class EESGDirectorReserveKind : uint8 { Logical, Ground, Air };
 
@@ -1396,6 +1563,13 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorReserveArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetChecks")) int64 Checks = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHoldMs = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHoldMs")) int64 HoldMs = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAhead = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAhead")) int64 Ahead = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetStays = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetStays")) int64 Stays = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLoad = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLoad")) double Load = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Member;
 	FESGStep Step() const;
 };
 
@@ -1435,6 +1609,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorReserveReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1649,6 +1836,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorRetireReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -1980,6 +2180,7 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorStartArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetKeep")) EESGDirectorStartKeep Keep = EESGDirectorStartKeep::Receipt;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetVisible = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetVisible")) EESGDirectorStartVisible Visible = EESGDirectorStartVisible::All;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Fill;
 	FESGStep Step() const;
 };
 
@@ -2204,6 +2405,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorTransferReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -2361,6 +2575,19 @@ struct EXTENDEDSQLDIRECTOR_API FESGDirectorWakeReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Fire;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cause;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Warning;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Member;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Load = 0;
+	/** The answer held load. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLoad = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Ready = 0;
+	/** The answer held ready. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReady = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Stays = 0;
+	/** The answer held stays. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasStays = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Leaves = 0;
+	/** The answer held leaves. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLeaves = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Binding;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 BindingGeneration = 0;
 	/** The answer held binding_generation. */
@@ -2474,6 +2701,12 @@ public:
 	/** Read the output of director_advance. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Advance"))
 	static bool ReadDirectorAdvance(const FString& Output, FESGDirectorAdvanceReply& Reply);
+	/** director_begin */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Begin"))
+	static FESGStep DirectorBegin(const FESGDirectorBeginArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of director_begin. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Begin"))
+	static bool ReadDirectorBegin(const FString& Output, FESGDirectorBeginReply& Reply);
 	/** director_cancel_group */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Cancel Group"))
 	static FESGStep DirectorCancelGroup(const FESGDirectorCancelGroupArgs& Inputs) { return Inputs.Step(); }
@@ -2534,6 +2767,12 @@ public:
 	/** Read the output of director_expire_permits. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Expire Permits"))
 	static bool ReadDirectorExpirePermits(const FString& Output, FESGDirectorExpirePermitsReply& Reply);
+	/** director_fill */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Fill"))
+	static FESGStep DirectorFill(const FESGDirectorFillArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of director_fill. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Fill"))
+	static bool ReadDirectorFill(const FString& Output, FESGDirectorFillReply& Reply);
 	/** director_fits can also be asked in a condition. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Fits"))
 	static FESGStep DirectorFits(const FESGDirectorFitsArgs& Inputs) { return Inputs.Step(); }
@@ -2645,6 +2884,12 @@ public:
 	/** Read the output of director_remove_capacity. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Remove Capacity"))
 	static bool ReadDirectorRemoveCapacity(const FString& Output, FESGDirectorRemoveCapacityReply& Reply);
+	/** director_rename */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Rename"))
+	static FESGStep DirectorRename(const FESGDirectorRenameArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of director_rename. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Read Director Rename"))
+	static bool ReadDirectorRename(const FString& Output, FESGDirectorRenameReply& Reply);
 	/** director_reserve */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Director", meta=(DisplayName="Director Reserve"))
 	static FESGStep DirectorReserve(const FESGDirectorReserveArgs& Inputs) { return Inputs.Step(); }

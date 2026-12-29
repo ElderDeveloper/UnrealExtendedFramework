@@ -389,6 +389,10 @@ struct EXTENDEDSQLQUESTS_API FESGQuestCanStartArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetQuorum")) int64 Quorum = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCanGiveUp = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCanGiveUp")) bool CanGiveUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEndsOnFailure")) bool EndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetExcusesSkipped = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetExcusesSkipped")) bool ExcusesSkipped = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEnds = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEnds")) EESGQuestCanStartEnds Ends = EESGQuestCanStartEnds::ByItself;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString TurnInPoi;
@@ -701,8 +705,25 @@ struct EXTENDEDSQLQUESTS_API FESGQuestClaimsReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasMore = false;
 };
 
+/** Inputs of quest_days. */
+USTRUCT(BlueprintType, meta=(DisplayName="Quest Days Inputs"))
+struct EXTENDEDSQLQUESTS_API FESGQuestDaysArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Run;
+	FESGStep Step() const;
+};
+
+/** Answer of quest_days. */
+USTRUCT(BlueprintType, meta=(DisplayName="Quest Days Answer"))
+struct EXTENDEDSQLQUESTS_API FESGQuestDaysReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Value = 0;
+};
+
 UENUM(BlueprintType)
-enum class EESGQuestDefineBeginsFor : uint8 { Actor, Roster, Group, Owner, EventOwner, World };
+enum class EESGQuestDefineBeginsFor : uint8 { Actor, Person, Roster, Group, Owner, EventOwner, World };
 
 UENUM(BlueprintType)
 enum class EESGQuestDefineHolder : uint8 { Player, Character, Account, Group, Party, World, Scenario };
@@ -804,6 +825,10 @@ struct EXTENDEDSQLQUESTS_API FESGQuestDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetQuorum")) int64 Quorum = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCanGiveUp = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCanGiveUp")) bool CanGiveUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEndsOnFailure")) bool EndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetExcusesSkipped = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetExcusesSkipped")) bool ExcusesSkipped = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEnds = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEnds")) EESGQuestDefineEnds Ends = EESGQuestDefineEnds::ByItself;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString TurnInPoi;
@@ -2116,6 +2141,10 @@ struct EXTENDEDSQLQUESTS_API FESGQuestStartArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetQuorum")) int64 Quorum = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCanGiveUp = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCanGiveUp")) bool CanGiveUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEndsOnFailure")) bool EndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetExcusesSkipped = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetExcusesSkipped")) bool ExcusesSkipped = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEnds = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEnds")) EESGQuestStartEnds Ends = EESGQuestStartEnds::ByItself;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString TurnInPoi;
@@ -2542,6 +2571,10 @@ struct EXTENDEDSQLQUESTS_API FESGQuestUpgradeArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTimeLimit")) int64 TimeLimit = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCanGiveUp = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCanGiveUp")) bool CanGiveUp = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEndsOnFailure")) bool EndsOnFailure = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetExcusesSkipped = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetExcusesSkipped")) bool ExcusesSkipped = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEnds = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEnds")) EESGQuestUpgradeEnds Ends = EESGQuestUpgradeEnds::ByItself;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetShare = false;
@@ -2802,6 +2835,12 @@ public:
 	/** Read the output of quest_claims. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Quests", meta=(DisplayName="Read Quest Claims"))
 	static bool ReadQuestClaims(const FString& Output, FESGQuestClaimsReply& Reply);
+	/** quest_days can also be asked in a condition. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Quests", meta=(DisplayName="Quest Days"))
+	static FESGStep QuestDays(const FESGQuestDaysArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of quest_days. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Quests", meta=(DisplayName="Read Quest Days"))
+	static bool ReadQuestDays(const FString& Output, FESGQuestDaysReply& Reply);
 	/** quest_define */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Quests", meta=(DisplayName="Quest Define"))
 	static FESGStep QuestDefine(const FESGQuestDefineArgs& Inputs) { return Inputs.Step(); }

@@ -4,6 +4,16 @@
     "rule_feature"
   ],
   "catalog_version": 4,
+  "content_tables": [
+    "rule_def",
+    "rule_event_def",
+    "rule_fact_def",
+    "rule_group",
+    "rule_group_def",
+    "rule_schedule_def",
+    "rule_setting",
+    "rule_setting_def"
+  ],
   "declarations": {
     "rule_alarm": {
       "answer": [
@@ -580,6 +590,101 @@
       "live": false,
       "open": false
     },
+    "rule_day": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "minute",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "length",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stands",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
+    "rule_day_set": {
+      "answer": [
+        {
+          "name": "day",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "minute",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "length",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stands",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "length",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "add",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stands",
+          "optional": true,
+          "type": "bool"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
     "rule_debt": {
       "answer": [
         {
@@ -670,12 +775,12 @@
         },
         {
           "name": "version",
-          "optional": false,
+          "optional": true,
           "type": "count"
         },
         {
           "name": "params",
-          "optional": false,
+          "optional": true,
           "type": "object"
         },
         {
@@ -687,6 +792,16 @@
           "name": "actions",
           "optional": true,
           "type": "steps"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         }
       ],
       "live": false,
@@ -1090,6 +1205,11 @@
           "type": "bool"
         },
         {
+          "name": "clamp",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "min",
           "optional": true,
           "type": "int"
@@ -1134,8 +1254,13 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         },
         {
           "choices": [
@@ -1190,6 +1315,16 @@
           "name": "travels",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "choices": [
+            "player",
+            "group",
+            "world"
+          ],
+          "name": "holder",
+          "optional": true,
+          "type": "choice"
         }
       ],
       "live": false,
@@ -1216,6 +1351,49 @@
         }
       ],
       "live": false,
+      "open": false
+    },
+    "rule_found": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "found",
+          "optional": true,
+          "type": "array"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "name",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "version",
+          "optional": false,
+          "type": "count"
+        },
+        {
+          "name": "target",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "range",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "count",
+          "optional": true,
+          "type": "int"
+        }
+      ],
+      "live": true,
       "open": false
     },
     "rule_group": {
@@ -1385,6 +1563,43 @@
       "live": false,
       "open": false
     },
+    "rule_hour": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "minute",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "length",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "stands",
+          "optional": false,
+          "type": "bool"
+        }
+      ],
+      "arguments": [],
+      "live": true,
+      "open": false
+    },
     "rule_hurry": {
       "answer": [
         {
@@ -1474,6 +1689,11 @@
         },
         {
           "name": "skipped",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "day",
           "optional": true,
           "type": "int"
         }
@@ -1616,6 +1836,11 @@
           "name": "skipped",
           "optional": true,
           "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": true,
+          "type": "int"
         }
       ],
       "arguments": [
@@ -1723,6 +1948,25 @@
           "name": "missed",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "choices": [
+            "hold",
+            "skip"
+          ],
+          "name": "if_refused",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "catch_up",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": true,
+          "type": "number"
         },
         {
           "choices": [
@@ -2146,6 +2390,11 @@
           "name": "problem_count",
           "optional": true,
           "type": "int"
+        },
+        {
+          "name": "content",
+          "optional": true,
+          "type": "object"
         }
       ],
       "arguments": [
@@ -2704,22 +2953,22 @@
         },
         {
           "name": "version",
-          "optional": false,
+          "optional": true,
           "type": "count"
         },
         {
           "name": "producer",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
           "name": "unit",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
           "name": "subject_kind",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
@@ -2728,12 +2977,12 @@
             "roster"
           ],
           "name": "credit",
-          "optional": false,
+          "optional": true,
           "type": "choice"
         },
         {
           "name": "fields",
-          "optional": false,
+          "optional": true,
           "type": "object"
         },
         {
@@ -2744,6 +2993,16 @@
           "name": "visible",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "name": "counted",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         }
       ],
       "live": false,
@@ -3015,6 +3274,11 @@
           "name": "skipped",
           "optional": true,
           "type": "int"
+        },
+        {
+          "name": "day",
+          "optional": true,
+          "type": "int"
         }
       ],
       "arguments": [
@@ -3125,6 +3389,25 @@
         },
         {
           "choices": [
+            "hold",
+            "skip"
+          ],
+          "name": "if_refused",
+          "optional": true,
+          "type": "choice"
+        },
+        {
+          "name": "catch_up",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "hour",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "choices": [
             "cadence",
             "completion"
           ],
@@ -3167,8 +3450,13 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         },
         {
           "choices": [
@@ -3202,6 +3490,11 @@
           "type": "bool"
         },
         {
+          "name": "shared",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "min",
           "optional": true,
           "type": "number"
@@ -3210,6 +3503,11 @@
           "name": "max",
           "optional": true,
           "type": "number"
+        },
+        {
+          "name": "places",
+          "optional": true,
+          "type": "object"
         },
         {
           "name": "activate_at",
@@ -3247,6 +3545,11 @@
         {
           "name": "key",
           "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "place",
+          "optional": true,
           "type": "id"
         }
       ],
@@ -3322,6 +3625,29 @@
         {
           "name": "owner",
           "optional": true,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "rule_times": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "int"
+        },
+        {
+          "name": "times",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "event",
+          "optional": false,
           "type": "id"
         }
       ],
@@ -3787,6 +4113,7 @@
         {
           "choices": [
             "actor",
+            "person",
             "roster",
             "scope"
           ],
@@ -3913,6 +4240,29 @@
         }
       ],
       "live": true,
+      "open": false
+    },
+    "rule_trigger_rename": {
+      "answer": [
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "trigger",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
       "open": false
     },
     "rule_trigger_resolve": {
@@ -4135,6 +4485,11 @@
           "name": "target",
           "optional": false,
           "type": "id"
+        },
+        {
+          "name": "player",
+          "optional": true,
+          "type": "id"
         }
       ],
       "live": true,
@@ -4142,9 +4497,54 @@
     }
   },
   "depends_on": [],
+  "event_fields": {
+    "fact_changed": {
+      "subject": "key"
+    },
+    "group_closed": {
+      "subject": "group"
+    },
+    "job_cancelled": {
+      "subject": "job"
+    },
+    "job_finished": {
+      "subject": "job"
+    },
+    "job_forfeited": {
+      "subject": "job"
+    },
+    "job_ready": {
+      "subject": "job"
+    },
+    "job_skipped": {
+      "subject": "job"
+    },
+    "membership_changed": {
+      "subject": "group"
+    },
+    "setting_changed": {
+      "subject": "key"
+    },
+    "word_changed": {
+      "subject": "key"
+    }
+  },
+  "event_subjects": {
+    "fact_changed": "fact",
+    "group_closed": "group",
+    "job_cancelled": "job",
+    "job_finished": "job",
+    "job_forfeited": "job",
+    "job_ready": "job",
+    "job_skipped": "job",
+    "membership_changed": "group",
+    "setting_changed": "setting",
+    "word_changed": "fact"
+  },
   "events": [
     "chance_drawn",
     "content_renamed",
+    "day_changed",
     "day_started",
     "debt_repaid",
     "fact_changed",
@@ -4186,6 +4586,7 @@
   "literal_events": [
     "chance_drawn",
     "content_renamed",
+    "day_changed",
     "day_started",
     "debt_repaid",
     "fact_changed",
@@ -4234,6 +4635,8 @@
     "rule_command",
     "rule_consent",
     "rule_count",
+    "rule_day",
+    "rule_day_set",
     "rule_debt",
     "rule_debts_view",
     "rule_define",
@@ -4248,10 +4651,12 @@
     "rule_fact",
     "rule_fact_define",
     "rule_facts_view",
+    "rule_found",
     "rule_group",
     "rule_group_close",
     "rule_group_define",
     "rule_group_view",
+    "rule_hour",
     "rule_hurry",
     "rule_jobs_view",
     "rule_later",
@@ -4286,6 +4691,7 @@
     "rule_setting_read",
     "rule_settings_view",
     "rule_settle",
+    "rule_times",
     "rule_total",
     "rule_totals_view",
     "rule_trait_read",
@@ -4297,6 +4703,7 @@
     "rule_transfer",
     "rule_trigger",
     "rule_trigger_read",
+    "rule_trigger_rename",
     "rule_trigger_resolve",
     "rule_trigger_stop",
     "rule_triggers_view",
@@ -4320,12 +4727,15 @@
   "questions": [
     "rule_alarm",
     "rule_count",
+    "rule_day",
     "rule_debt",
     "rule_debts_view",
     "rule_fact",
     "rule_facts_view",
+    "rule_found",
     "rule_group",
     "rule_group_view",
+    "rule_hour",
     "rule_jobs_view",
     "rule_line",
     "rule_members",
@@ -4336,6 +4746,7 @@
     "rule_scalar",
     "rule_setting_read",
     "rule_settings_view",
+    "rule_times",
     "rule_total",
     "rule_totals_view",
     "rule_trait_read",

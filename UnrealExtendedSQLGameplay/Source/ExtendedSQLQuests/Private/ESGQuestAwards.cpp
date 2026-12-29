@@ -82,7 +82,7 @@ namespace ESG::Quests
 				Reward->HasField(TEXT("fallback")) || Reward->HasField(TEXT("beneficiary")) || Reward->HasField(TEXT("minimum"))))
 				return C.Fail(TEXT("invalid_audience"));
 			if (!CheckAward(C, *Reward)) return false;
-			auto Person = [&](const TCHAR* Field) { return !Reward->HasField(Field) || Id(Str(*Reward, Field)) || Names.Contains(Str(*Reward, Field)); };
+			auto Person = [&](const TCHAR* Field) { return !Reward->HasField(Field) || Id(Str(*Reward, Field)) || Names.Contains(Str(*Reward, Field)) || Str(*Reward, Field) == TEXT("$taker"); };
 			const FString From = Str(*Reward, TEXT("share_of"));
 			if (!Id(Key) || RewardIds.Contains(Key) || !OptionalIds(*Reward, {TEXT("allocation")}) || !Person(TEXT("fallback")) || !Person(TEXT("beneficiary")) || !Person(TEXT("chooser")) ||
 				!Positive(*Reward, TEXT("minimum"), 1) ||
@@ -163,6 +163,12 @@ namespace ESG::Quests
 		const FNames Names{&S, LastRoles(S), From};
 		auto Named = [&](const FRow& Row, const TCHAR* Field)
 		{
+			if (Str(Row, Field) == TEXT("$taker"))
+			{
+				// What belongs to whoever took the quest stays theirs, also after leaving the crew.
+				const FString Owner = Str(S, TEXT("owner")), Taker = Str(S, TEXT("taker"));
+				return !KnowsCrew(S) ? Owner : Id(Taker) && (FCString::Strcmp(Field, TEXT("beneficiary")) == 0 || InCrew(*C.Root, S, Taker)) ? Taker : FString();
+			}
 			const FValue V = Filled(Row.TryGetField(Field), [&](const FString& Token) { return Names.Find(Token); });
 			return V && V->Type == EJson::String && Id(V->AsString()) ? V->AsString() : FString();
 		};
@@ -195,8 +201,9 @@ namespace ESG::Quests
 					for (const auto& Person : Crew->Values) Give(Person.Key);
 				if (Allocation == TEXT("shared"))
 				{
+					// When nobody took it, because the world has begun it, it is for the one of the crew who collects.
 					const FString Beneficiary = Named(*Reward, TEXT("beneficiary"));
-					Claim.SetStringField(TEXT("beneficiary"), Beneficiary.IsEmpty() ? Str(S, TEXT("owner")) : Beneficiary);
+					Claim.SetStringField(TEXT("beneficiary"), Beneficiary.IsEmpty() && Str(*Reward, TEXT("beneficiary")) != TEXT("$taker") ? Str(S, TEXT("owner")) : Beneficiary);
 				}
 			}
 			else if (Allocation == TEXT("contributors"))
@@ -404,7 +411,7 @@ namespace ESG::Quests
 			: Claim(InClaim), Run(Str(S, TEXT("run"))), Quest(Str(S, TEXT("quest_id"))), Owner(Str(S, TEXT("owner"))), Step(Str(InClaim, TEXT("step"))), Player(InPlayer)
 		{
 			const bool bShared = Str(Claim, TEXT("allocation")) == TEXT("shared");
-			Beneficiary = bShared ? Str(Claim, TEXT("beneficiary")) : Player;
+			Beneficiary = bShared && !Str(Claim, TEXT("beneficiary")).IsEmpty() ? Str(Claim, TEXT("beneficiary")) : Player;
 			// Claims of earlier saves have no name yet. Run and reward were unique for them.
 			Name = ClaimName(Str(Claim, TEXT("name"), Run + TEXT("|") + Step) + TEXT("|") + (bShared ? FString(TEXT("$shared")) : Player));
 		}

@@ -10,6 +10,60 @@ namespace ESG::Simulation
 static constexpr int32 DrawVersion = 1;
 static constexpr int32 MaxSchedules = 2048, MaxCauses = 16, MaxListening = 32;
 
+FDecision::FDecision(FContext& InC, const FRow& InPlan, const FString& InAgent, int64 InTick) :
+	C(InC), Plan(InPlan), Agent(InAgent), Tick(InTick), Clock(Day::Read(*InC.Root)), Pace(Num(InPlan, TEXT("pace"))), Questions{InC}
+{
+	Names.SetStringField(TEXT("agent"), InAgent);
+	const FRow* Worker = Pace > 0 ? Find(*C.Root, TEXT("agents"), Agent) : nullptr;
+	if (!Worker) return;
+	Stand = Str(*Worker, TEXT("at_duty"));
+	Left = FMath::Max<int64>(0, Int(*Worker, TEXT("arrives"), Tick) - Tick);
+}
+
+int64 FDecision::Way(const FString& From, const FString& To)
+{
+	if (Pace <= 0 || From.IsEmpty() || To.IsEmpty() || From == To) return 0;
+	int64 FromVersion = 0, ToVersion = 0;
+	const FRow *Start = Defined(*C.Root, TEXT("activity"), From, FromVersion), *Goal = Defined(*C.Root, TEXT("activity"), To, ToVersion);
+	Start = Start ? Obj(*Start, TEXT("at")) : nullptr;
+	Goal = Goal ? Obj(*Goal, TEXT("at")) : nullptr;
+	if (!Start || !Goal) return 0;
+	double Sum = 0;
+	for (const TCHAR* Axis : {TEXT("x"), TEXT("y"), TEXT("z")}) Sum += FMath::Square(Num(*Goal, Axis) - Num(*Start, Axis));
+	bDaily = true;
+	return Sum > 0 ? MinutesOf(Clock, FMath::Sqrt(Sum) * Pace) : 0;
+}
+
+bool FDecision::IsOpen(const FString& At, int64 When, FSpan& Hours)
+{
+	int64 Newest = 0;
+	const FRow* Activity = Defined(*C.Root, TEXT("activity"), At, Newest);
+	Hours = FSpan();
+	if (!Activity || !HasHours(*Activity)) return true;
+	bDaily = true;
+	Hours = SpanOf(Clock, *Activity, When);
+	return Hours.Holds(When);
+}
+
+int64 FDecision::StaysUntil(const FString& With, int32 Own)
+{
+	int64 First = LastTick;
+	const auto& Shifts = Arr(Plan, TEXT("shifts"));
+	for (int32 I = 0; I < Shifts.Num(); ++I)
+	{
+		const FRow* One = ShiftOf(*C.Root, Shifts[I]);
+		if (!One) continue;
+		bDaily |= HasHours(*One);
+		FSpan Span = SpanOf(Clock, *One, Tick);
+		// One that runs now and was not chosen matters again when it begins the next time.
+		if (I != Own && Span.Holds(Tick) && Span.End < LastTick) Span = SpanOf(Clock, *One, Span.End);
+		if (Span.End <= Tick || (I != Own && Span.Holds(Tick))) continue;
+		const int64 Leave = Span.From - Way(With, Str(*One, TEXT("duty")));
+		First = FMath::Min(First, I == Own ? Span.End : Leave > Tick ? Leave : Span.From > Tick ? Span.From : Span.End);
+	}
+	return First;
+}
+
 void FDecision::Reject(const FString& Name, int64 Score, const TCHAR* Reason)
 {
 	const FString Known = Str(*Why, TEXT("alternative"));
@@ -66,7 +120,7 @@ bool RegisterAgent(FContext& C, const FRow& A)
 	if (C.bResolvedIntent || !Id(Key) || !Generation ||
 		(Previous && (!Bool(*Previous, TEXT("retired")) || Generation <= Int(*Previous, TEXT("generation")))) ||
 		!OptionalIds(A, {TEXT("role"), TEXT("home"), TEXT("profile")}) || !OptionalFields(A, EJson::Boolean, {TEXT("hired")}) ||
-		!OptionalIntegers(A, {TEXT("skill")}, 0, 1000) || !OptionalIntegers(A, {TEXT("seed")}) || !Version || !BadOrder(A).IsEmpty())
+		!OptionalIntegers(A, {TEXT("skill")}, 0, 1000) || !OptionalIntegers(A, {TEXT("wage")}, 0, MAX_int32) || !OptionalIntegers(A, {TEXT("seed")}) || !Version || !BadOrder(A).IsEmpty())
 		return C.Fail(TEXT("invalid_agent"));
 	// A described profile completes what the call leaves out. Without a description it stays a label.
 	int64 Newest = A.HasField(TEXT("version")) ? Version : 0;
@@ -78,7 +132,7 @@ bool RegisterAgent(FContext& C, const FRow& A)
 	FRow& Worker = Edit(C, TEXT("agents"), Key);
 	BeBorn(C, Worker);
 	if (!Profile.IsEmpty()) Worker.SetStringField(TEXT("profile"), Profile);
-	for (const TCHAR* Field : {TEXT("home"), TEXT("role"), TEXT("skill"), TEXT("hired"), TEXT("order")})
+	for (const TCHAR* Field : {TEXT("home"), TEXT("role"), TEXT("skill"), TEXT("wage"), TEXT("hired"), TEXT("order")})
 		if (const FValue V = A.HasField(Field) ? A.TryGetField(Field) : Spec->TryGetField(Field)) Worker.SetField(Field, V);
 	Worker.SetNumberField(TEXT("version"), Version);
 	Worker.SetStringField(TEXT("agent"), Key);
@@ -106,12 +160,12 @@ static bool ChangeAgent(FContext& C, const FRow& A)
 	FString Agent;
 	if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
 	if (!Handle(C, A, Agent)) return false;
-	if (!OptionalIds(A, {TEXT("role"), TEXT("home")}) || !OptionalFields(A, EJson::Boolean, {TEXT("hired"), TEXT("retire")}) || !OptionalIntegers(A, {TEXT("skill")}, 0, 1000) ||
+	if (!OptionalIds(A, {TEXT("role"), TEXT("home")}) || !OptionalFields(A, EJson::Boolean, {TEXT("hired"), TEXT("retire")}) || !OptionalIntegers(A, {TEXT("skill")}, 0, 1000) || !OptionalIntegers(A, {TEXT("wage")}, 0, MAX_int32) ||
 		!BadOrder(A).IsEmpty() || (A.HasField(TEXT("position")) && !Obj(A, TEXT("position")))) return C.Fail(TEXT("invalid_agent"));
 	const FRow* Before = Find(*C.Root, TEXT("agents"), Agent);
 	if (A.HasField(TEXT("position")) && (Before->HasField(TEXT("route")) || !IsPoint(Obj(A, TEXT("position"))))) return C.Fail(TEXT("invalid_position"));
 	FRow& Worker = Edit(C, TEXT("agents"), Agent);
-	for (const TCHAR* Field : {TEXT("role"), TEXT("home"), TEXT("hired"), TEXT("skill"), TEXT("order"), TEXT("position")})
+	for (const TCHAR* Field : {TEXT("role"), TEXT("home"), TEXT("hired"), TEXT("skill"), TEXT("wage"), TEXT("order"), TEXT("position")})
 		if (A.HasField(Field)) Worker.SetField(Field, A.TryGetField(Field));
 	// Somebody whom the host gives another place in the town is not about to leave it.
 	if (A.HasField(TEXT("role")) || Bool(A, TEXT("hired"))) Worker.RemoveField(TEXT("leaving"));
@@ -137,29 +191,27 @@ static bool WeightOf(FDecision& D, const FRow& Candidate, const FString& Name, i
 	return true;
 }
 
-/** A shift that is running at this tick. Its next beginning or end limits the decision, also when it is not chosen. */
-static bool IsRunning(FDecision& D, const FRow& Shift)
-{
-	const int64 Every = Int(Shift, TEXT("every"));
-	int64 From = Int(Shift, TEXT("from")), End = Int(Shift, TEXT("until"), MAX_int64);
-	if (Every && D.Tick > From)
-	{
-		// The same hours on another day.
-		const int64 Passed = (D.Tick - From) / Every * Every;
-		From += Passed;
-		End += Passed;
-		if (End <= D.Tick) { From += Every; End += Every; }
-	}
-	if (End <= D.Tick) return false;
-	D.Limit = FMath::Min(D.Limit, From > D.Tick ? From : End);
-	return From <= D.Tick;
-}
-
-FString PlaceOf(const FRow& Root, const FString& Duty, const FString& Named)
+FString PlaceOf(const FRow& Root, const FString& Duty, const FString& Named, const FString& Agent, int64 Tick, int64* FreeAt)
 {
 	int64 Version = 0;
 	const FRow* Activity = Named.IsEmpty() ? Defined(Root, TEXT("activity"), Duty, Version) : nullptr;
-	return Activity ? Str(*Activity, TEXT("post")) : Named;
+	const int64 Room = Activity ? Int(*Activity, TEXT("room")) : 0;
+	const FString First = Activity ? Str(*Activity, TEXT("post"), Room > 0 ? Duty : FString()) : Named;
+	if (Room <= 0) return First;
+	const FRow* Worker = Find(Root, TEXT("agents"), Agent);
+	const FString Own = Worker ? Str(*Worker, TEXT("post")) : FString();
+	FString Free;
+	int64 Next = LastTick;
+	for (int64 I = 1; I <= Room; ++I)
+	{
+		const FString Post = I == 1 ? First : First + TEXT("_") + LexToString(I);
+		int64 Until = 0;
+		if (PostTaken(Root, Post, Agent, Tick, &Until)) { Next = FMath::Min(Next, Until); continue; }
+		if (Post == Own) return Post;
+		if (Free.IsEmpty()) Free = Post;
+	}
+	if (FreeAt && Free.IsEmpty()) *FreeAt = Next;
+	return Free.IsEmpty() ? First : Free;
 }
 
 static bool TryShifts(FDecision& D)
@@ -168,11 +220,18 @@ static bool TryShifts(FDecision& D)
 	for (int32 I = 0; I < Shifts.Num(); ++I)
 	{
 		const FRow* Shift = ShiftOf(*D.C.Root, Shifts[I]);
-		if (!Shift || !IsRunning(D, *Shift)) continue;
-		const int64 Priority = Int(*Shift, TEXT("priority"));
-		const FString Name = Str(*Shift, TEXT("duty")), Place = PlaceOf(*D.C.Root, Name, Str(*Shift, TEXT("post")));
+		if (!Shift) continue;
+		const FString Name = Str(*Shift, TEXT("duty"));
+		const FSpan Span = SpanOf(D.Clock, *Shift, D.Tick);
+		const int64 Priority = Int(*Shift, TEXT("priority")), Way = D.WayTo(Name);
+		// Whoever has to walk sets out before it begins.
+		if (Span.End <= D.Tick || Span.From - Way > D.Tick) continue;
+		int64 FreeAt = 0;
+		const FString Place = PlaceOf(*D.C.Root, Name, Str(*Shift, TEXT("post")), D.Agent, D.Tick, &FreeAt);
 		if (Priority < D.Priority || (Priority == D.Priority && Name.Compare(D.Duty, ESearchCase::CaseSensitive) >= 0)) { D.Reject(Name, Priority, TEXT("lower_priority")); continue; }
-		if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, Priority, TEXT("post_taken")); continue; }
+		if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, Priority, TEXT("post_taken")); D.Later(FreeAt); continue; }
+		FSpan Hours;
+		if (!D.IsOpen(Name, FMath::Max(D.Tick + Way, Span.From), Hours)) { D.Reject(Name, Priority, TEXT("closed")); D.Later(Hours.From - Way); continue; }
 		const EPass Pass = Test(D.C, *Shift, TEXT("when"), D.Names, FString::Printf(TEXT("shift|%d"), I));
 		if (!D.C.Error.IsEmpty()) return false;
 		if (Pass != EPass::Yes) { D.Reject(Name, Priority, Pass == EPass::No ? TEXT("blocked") : TEXT("unknown")); continue; }
@@ -180,7 +239,10 @@ static bool TryShifts(FDecision& D)
 		D.Choose(TEXT("shift"), Name, Priority);
 		D.Priority = Priority;
 		D.Post = Place;
-		D.Duration = Int(*Shift, TEXT("duration"));
+		D.Shift = I;
+		D.Closing = Hours.End;
+		D.Duration = LengthOf(D.Clock, *Shift);
+		D.bDaily |= Shift->HasField(TEXT("minutes"));
 	}
 	return true;
 }
@@ -192,7 +254,14 @@ static bool TryRoutine(FDecision& D, const FRow& Worker, int64 Ordinal)
 	if (const FString Why = BadRoutine(*Routine.Steps, *Routine.Ids); !Why.IsEmpty()) return D.C.Fail(Why);
 	const FString Stream = D.C.Scope + TEXT("|") + D.Agent + TEXT("|") + LexToString(Int(Worker, TEXT("generation"))) + TEXT("|") + LexToString(Int(Worker, TEXT("seed"))) + TEXT("|") + LexToString(Ordinal);
 	const int64 First = FMath::Max<int64>(0, Int(Worker, TEXT("step")));
-	auto Place = [&](const FString& Name, const FRow& Candidate) { return PlaceOf(*D.C.Root, Name, Str(Candidate, TEXT("post"), Str(D.Plan, TEXT("post")))); };
+	auto Place = [&](const FString& Name, const FRow& Candidate) { return PlaceOf(*D.C.Root, Name, Str(Candidate, TEXT("post"), Str(D.Plan, TEXT("post"))), D.Agent, D.Tick); };
+	// How long a choice lasts by its own words, by those of its activity or by the schedule.
+	auto Length = [&](const FString& Name, const FRow& Candidate)
+	{
+		int64 Newest = 0, Out = LengthOf(D.Clock, Candidate);
+		if (const FRow* Activity = Out ? nullptr : Defined(*D.C.Root, TEXT("activity"), Name, Newest)) Out = LengthOf(D.Clock, *Activity);
+		return Out ? Out : LengthOf(D.Clock, D.Plan);
+	};
 	for (int32 I = 0; I < Routine.Steps->Num() && !D.Chosen(); ++I)
 	{
 		const int32 Index = static_cast<int32>((First + I) % Routine.Steps->Num());
@@ -204,8 +273,17 @@ static bool TryRoutine(FDecision& D, const FRow& Worker, int64 Ordinal)
 			const FRow& Candidate = *Obj(Group, Name);
 			const int64 Authored = Int(Candidate, TEXT("weight"), 1);
 			if (!Bool(Candidate, TEXT("eligible"), true)) { D.Reject(Name, Authored, TEXT("ineligible")); continue; }
-			if (D.Tick < Int(Candidate, TEXT("from")) || D.Tick >= Int(Candidate, TEXT("until"), MAX_int64)) { D.Reject(Name, Authored, TEXT("closed")); continue; }
+			const int64 There = D.Tick + D.WayTo(Name);
+			const bool bHours = HasHours(Candidate);
+			D.bDaily |= bHours;
+			if (!SpanOf(D.Clock, Candidate, bHours ? There : D.Tick).Holds(bHours ? There : D.Tick)) { D.Reject(Name, Authored, TEXT("closed")); continue; }
 			if (PostTaken(*D.C.Root, Place(Name, Candidate), D.Agent, D.Tick)) { D.Reject(Name, Authored, TEXT("post_taken")); continue; }
+			FSpan Hours;
+			if (!D.IsOpen(Name, There, Hours)) { D.Reject(Name, Authored, TEXT("closed")); continue; }
+			const bool bOnce = !Bool(Candidate, TEXT("again"), true) && Group.Values.Num() > 1;
+			if (bOnce && Str(Worker, TEXT("last_duty")) == Name) { D.Reject(Name, Authored, TEXT("just_done")); continue; }
+			// Nobody walks to a place only to leave it again. A quarter of the time has to be left there.
+			if (D.Pace > 0 && FMath::Min(D.StaysUntil(Name, INDEX_NONE), Hours.End) - There < (Length(Name, Candidate) + 3) / 4) { D.Reject(Name, Authored, TEXT("no_time")); continue; }
 			const EPass Pass = Test(D.C, Candidate, TEXT("when"), D.Names, TEXT("step|") + Label + TEXT("|") + Name);
 			if (!D.C.Error.IsEmpty()) return false;
 			int64 Weight = 0;
@@ -222,7 +300,12 @@ static bool TryRoutine(FDecision& D, const FRow& Worker, int64 Ordinal)
 		if (Draw(Key + TEXT("|chance")) >= Int(*Picked, TEXT("chance"), 1000000)) { D.Reject(Winner, Weights[Winner], TEXT("no_chance")); continue; }
 		D.Choose(TEXT("routine"), Winner, Weights[Winner]);
 		D.Post = Place(Winner, *Picked);
-		D.Duration = Int(*Picked, TEXT("duration"));
+		D.Duration = LengthOf(D.Clock, *Picked);
+		D.bDaily |= Picked->HasField(TEXT("minutes"));
+		FSpan Hours;
+		D.IsOpen(Winner, D.Tick + D.WayTo(Winner), Hours);
+		D.Closing = HasHours(*Picked) ? FMath::Min(Hours.End, SpanOf(D.Clock, *Picked, D.Tick + D.WayTo(Winner)).End) : Hours.End;
+		for (const auto& Pair : Group.Values) if (!Bool(*AsRow(Pair.Value), TEXT("again"), true)) D.Last = Winner;
 		D.Step = (Index + 1) % Routine.Steps->Num();
 		D.Why->SetStringField(TEXT("step"), Label);
 		D.Why->SetNumberField(TEXT("total"), Total);
@@ -243,7 +326,6 @@ static bool Decide(FDecision& D, int64 Ordinal)
 		const FRow* Shift = ShiftOf(*D.C.Root, Entry);
 		if (!Shift) return D.C.Fail(AsRow(Entry) && AsRow(Entry)->HasField(TEXT("use")) ? TEXT("unknown_definition") : TEXT("bad_shift"));
 		if (const FString Why = BadShift(*Shift); !Why.IsEmpty()) return D.C.Fail(Why);
-		IsRunning(D, *Shift);
 	}
 	TArray<FString> Order;
 	for (const FValue& V : Arr(D.Plan, TEXT("order"))) Order.Add(TextOf(V));
@@ -255,15 +337,21 @@ static bool Decide(FDecision& D, int64 Ordinal)
 		if (Source == TEXT("shift") && !TryShifts(D)) return false;
 		if (Source == TEXT("duty"))
 		{
-			const FString Name = Str(D.Plan, TEXT("duty")), Place = PlaceOf(*D.C.Root, Name, Str(D.Plan, TEXT("post")));
+			int64 FreeAt = 0;
+			const FString Name = Str(D.Plan, TEXT("duty")), Place = PlaceOf(*D.C.Root, Name, Str(D.Plan, TEXT("post")), D.Agent, D.Tick, &FreeAt);
 			if (Name.IsEmpty()) continue;
-			if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, 0, TEXT("post_taken")); continue; }
+			if (PostTaken(*D.C.Root, Place, D.Agent, D.Tick)) { D.Reject(Name, 0, TEXT("post_taken")); D.Later(FreeAt); continue; }
+			FSpan Hours;
+			// An order of the host counts at any hour.
+			if (const int64 Way = D.WayTo(Name); !D.bDirect && !D.IsOpen(Name, D.Tick + Way, Hours)) { D.Reject(Name, 0, TEXT("closed")); D.Later(Hours.From - Way); continue; }
 			D.Choose(TEXT("duty"), Name, 0);
 			D.Post = Place;
+			D.Closing = Hours.End;
 		}
 		if (Source == TEXT("jobs") && !PickJob(D)) return false;
 		if (Source == TEXT("routine") && !TryRoutine(D, *Worker, Ordinal)) return false;
 	}
+	D.Limit = FMath::Min3(D.Limit, D.Closing, D.StaysUntil(D.Chosen() ? D.Duty : D.Stand, D.Shift));
 	return true;
 }
 
@@ -273,9 +361,18 @@ static bool Take(FDecision& D, int64 Ordinal)
 	FContext& C = D.C;
 	int64 Version = 0;
 	const FRow* Activity = Defined(*C.Root, TEXT("activity"), D.Duty, Version);
-	const int64 Duration = D.Duration > 0 ? D.Duration : Activity && Activity->HasField(TEXT("duration")) ? Int(*Activity, TEXT("duration")) : Positive(D.Plan, TEXT("duration"), 1, LastTick);
-	if (Duration <= 0 || Duration > LastTick - D.Tick) return C.Fail(TEXT("invalid_duration"));
-	const int64 Next = FMath::Min(D.Tick + Duration, FMath::Max(D.Limit, D.Tick + 1));
+	int64 Duration = D.Duration;
+	for (const FRow* Row : {Activity, &D.Plan})
+	{
+		if (Duration > 0 || !Row) continue;
+		Duration = LengthOf(D.Clock, *Row);
+		D.bDaily |= Row->HasField(TEXT("minutes"));
+	}
+	if (Duration <= 0 && !D.Plan.HasField(TEXT("duration"))) Duration = 1;
+	// The time counts from the arrival.
+	const int64 Way = D.Chosen() ? D.WayTo(D.Duty) : D.Left;
+	if (Duration <= 0 || Duration > LastTick - D.Tick - Way) return C.Fail(TEXT("invalid_duration"));
+	const int64 Next = FMath::Min(D.Tick + (D.Chosen() ? Way : 0) + Duration, FMath::Max(D.Limit, D.Tick + 1));
 	TakePost(C, D.Agent, D.Post, Next);
 	FRow& Worker = Edit(C, TEXT("agents"), D.Agent);
 	// Whoever goes on waiting does nothing new. Telling everybody could wake others who wait, and they would wake this one.
@@ -290,6 +387,10 @@ static bool Take(FDecision& D, int64 Ordinal)
 	Worker.SetNumberField(TEXT("decided_at"), D.Tick);
 	if (D.Step != INDEX_NONE) Worker.SetNumberField(TEXT("step"), D.Step);
 	if (D.Priority != MIN_int64) Worker.SetNumberField(TEXT("selected_priority"), D.Priority);
+	if (Way > 0) Worker.SetNumberField(TEXT("arrives"), D.Tick + Way);
+	if (D.bDaily) Worker.SetBoolField(TEXT("by_day"), true);
+	if (D.Chosen() && D.Pace > 0 && Activity && Activity->HasField(TEXT("at"))) Worker.SetStringField(TEXT("at_duty"), D.Duty);
+	if (!D.Last.IsEmpty()) Worker.SetStringField(TEXT("last_duty"), D.Last);
 	Worker.SetObjectField(TEXT("decision"), D.Why);
 	Recover(Worker);
 	Retune(C, D.Agent, D.Tick);
@@ -319,7 +420,7 @@ bool Asleep(const FRow& Root, const FString& Agent, const FRow& Worker)
 TSharedPtr<FRow> PlanOf(FContext& C, const FRow& A)
 {
 	auto Refuse = [&](const FString& Why) -> TSharedPtr<FRow> { C.Fail(Why); return nullptr; };
-	if (!OptionalFields(A, EJson::Array, {TEXT("shifts")}) || !OptionalIds(A, {TEXT("post"), TEXT("duty")}) || !IdList(A, TEXT("step_ids"))) return Refuse(TEXT("bad_routine"));
+	if (!OptionalFields(A, EJson::Array, {TEXT("shifts")}) || !OptionalIds(A, {TEXT("post"), TEXT("duty")}) || !IdList(A, TEXT("step_ids")) || !IsPace(A)) return Refuse(TEXT("bad_routine"));
 	if (const FString Why = BadOrder(A); !Why.IsEmpty()) return Refuse(Why);
 	auto Plan = Clone(A);
 	TArray<FValue> Shifts;
@@ -404,7 +505,7 @@ static bool Duty(FContext& C, const FRow& A)
 	D.bDirect = true;
 	if (!Decide(D, Ordinal)) return false;
 	// A direct order that cannot be carried out is an answer for the host, not a day of waiting.
-	if (const FString Name = Str(A, TEXT("duty")); !D.Chosen() && !Name.IsEmpty() && PostTaken(*C.Root, PlaceOf(*C.Root, Name, Str(A, TEXT("post"))), Agent, Tick)) return C.Fail(TEXT("post_taken"));
+	if (const FString Name = Str(A, TEXT("duty")); !D.Chosen() && !Name.IsEmpty() && PostTaken(*C.Root, PlaceOf(*C.Root, Name, Str(A, TEXT("post")), Agent, Tick), Agent, Tick)) return C.Fail(TEXT("post_taken"));
 	if (!CarryOut(D, Ordinal)) return false;
 	if (!Bool(A, TEXT("keep_schedule"))) Unschedule(C, Agent);
 	// Without a schedule nobody would decide again, so the end of the order is due work of its own.
@@ -481,7 +582,8 @@ static bool Schedule(FContext& C, const FRow& A)
 	if (Asleep(*C.Root, Agent, Before)) return C.Fail(TEXT("agent_committed"));
 	const int64 Due = Int(A, TEXT("due"), A.HasField(TEXT("due")) ? -1 : C.Now);
 	const FString Missed = Str(A, TEXT("missed"), TEXT("replay"));
-	if (Due < C.Now || !Positive(A, TEXT("duration"), 0, LastTick - Due) || !OptionalIntegers(A, {TEXT("priority")}, MIN_int32, MAX_int32) ||
+	const int64 Length = LengthOf(Day::Read(*C.Root), A);
+	if (Due < C.Now || !AreMinutes(A) || Length <= 0 || Length > LastTick - Due || !OptionalIntegers(A, {TEXT("priority")}, MIN_int32, MAX_int32) ||
 		!OptionalIds(A, {TEXT("line"), TEXT("duty"), TEXT("post"), TEXT("missed")}) || !OptionalIntegers(A, {TEXT("until")}, Due + 1) ||
 		(Missed != TEXT("replay") && Missed != TEXT("latest")) || !OptionalFields(A, EJson::Boolean, {TEXT("interrupt")}) ||
 		!OptionalFields(A, EJson::Array, {TEXT("wake_on")})) return C.Fail(TEXT("bad_schedule"));
@@ -539,7 +641,7 @@ bool SettleWake(FContext& C, const FString& Agent)
 	}
 	const auto Causes = Arr(*Plan, TEXT("causes"));
 	TGuardValue<FString> Origin(C.Issuer, Str(*Plan, TEXT("owner"), C.Issuer));
-	const int64 Tick = C.Now, Until = Int(*Plan, TEXT("until"), MAX_int64), Duration = Positive(*Plan, TEXT("duration"), 1, LastTick);
+	const int64 Tick = C.Now, Until = Int(*Plan, TEXT("until"), MAX_int64), Duration = FMath::Max<int64>(1, LengthOf(Day::Read(*C.Root), *Plan));
 	if (Str(*Plan, TEXT("missed")) == TEXT("latest") && Duration && FMath::Min(Through, Until - 1) - Tick >= Duration)
 	{
 		// Nobody watched these hours. Go on with the last decision that would be due by now, but in its turn: the
@@ -621,7 +723,7 @@ static bool Explain(FContext& C, const FRow& A)
 	if (const FRow* Why = Obj(*Worker, TEXT("decision"))) C.Output = Clone(*Why);
 	C.Output->SetStringField(TEXT("agent"), Agent);
 	C.Output->SetStringField(TEXT("value"), Str(*Worker, TEXT("duty"), TEXT("idle")));
-	for (const TCHAR* Field : {TEXT("ordinal"), TEXT("logical_at"), TEXT("due"), TEXT("stalled"), TEXT("held"), TEXT("retry_at")})
+	for (const TCHAR* Field : {TEXT("ordinal"), TEXT("logical_at"), TEXT("arrives"), TEXT("due"), TEXT("stalled"), TEXT("held"), TEXT("retry_at")})
 		if (const FValue V = Worker->TryGetField(Field)) C.Output->SetField(Field, V);
 	return true;
 }
@@ -677,13 +779,13 @@ void TellNextDuty(FContext& C, const FString& Agent)
 
 bool RegisterAgents()
 {
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_register"), &ESG::Simulation::RegisterAgent, TEXT("host agent:id generation:count? profile:id? home:id? role:id? skill:int? hired:bool? seed:int? version:count? order:ids? > agent:id generation:int token:int due:int version:int"));
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_agent"), &ESG::Simulation::ChangeAgent, TEXT("host agent:id generation:count? token:count? role:id? home:id? skill:int? hired:bool? order:ids? position:object? retire:bool? > agent:id generation:int token:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_register"), &ESG::Simulation::RegisterAgent, TEXT("host agent:id generation:count? profile:id? home:id? role:id? skill:int? wage:int? hired:bool? seed:int? version:count? order:ids? > agent:id generation:int token:int due:int version:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_agent"), &ESG::Simulation::ChangeAgent, TEXT("host agent:id generation:count? token:count? role:id? home:id? skill:int? wage:int? hired:bool? order:ids? position:object? retire:bool? > agent:id generation:int token:int"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_assign_duty"), &ESG::Simulation::Duty, TEXT("host agent:id generation:count? token:count? duty:id? post:id? duration:count? routine:any? shifts:array? step_ids:ids? order:ids? interrupt:bool? keep_schedule:bool? at:int? > agent:id generation:int token:int due:int duty:id post:text? logical_at:int"));
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_schedule"), &ESG::Simulation::Schedule, TEXT("host agent:id duration:count generation:count? token:count? due:int? until:int? priority:int? line:id? duty:id? post:id? routine:any? shifts:array? step_ids:ids? order:ids? wake_on:array? missed:replay|latest? interrupt:bool? > agent:id generation:int token:int due:int"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_schedule"), &ESG::Simulation::Schedule, TEXT("host agent:id duration:count? minutes:number? pace:number? generation:count? token:count? due:int? until:int? priority:int? line:id? duty:id? post:id? routine:any? shifts:array? step_ids:ids? order:ids? wake_on:array? missed:replay|latest? interrupt:bool? > agent:id generation:int token:int due:int"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_next_duty"), &ESG::Simulation::NextDuty, TEXT("live agent:id? generation:count? revision:int? token:count? > value:int more:bool count:int? overdue:int? agent:id? generation:int? token:int? due:int? line:id? priority:int?"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_wake"), &ESG::Simulation::Wake, TEXT("host agent:id generation:count? cause:id? sequence:int? interrupt:bool? > value:int"));
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_explain"), &ESG::Simulation::Explain, TEXT("host ask agent:id > agent:id value:id source:id? choice:id? score:int? step:text? total:int? draw:int? alternative:id? alternative_score:int? reason:id? job:id? ordinal:int? logical_at:int? due:int?"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_explain"), &ESG::Simulation::Explain, TEXT("host ask agent:id > agent:id value:id source:id? choice:id? score:int? step:text? total:int? draw:int? alternative:id? alternative_score:int? reason:id? job:id? ordinal:int? logical_at:int? arrives:int? due:int?"));
 	return true;
 }
 }

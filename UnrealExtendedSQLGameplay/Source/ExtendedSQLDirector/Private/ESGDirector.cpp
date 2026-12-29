@@ -12,7 +12,7 @@ static const TSet<FString>& DefinitionFields()
 	static const TSet<FString> Names = {TEXT("lifetime"),TEXT("provider"),TEXT("version"),TEXT("catalog"),TEXT("roster"),TEXT("roster_of"),TEXT("chance"),TEXT("threshold"),TEXT("seed"),
 		TEXT("cooldown"),TEXT("during_cooldown"),TEXT("warning"),TEXT("intensity"),TEXT("max_fires"),TEXT("attempts_per_pass"),TEXT("backlog"),TEXT("pool"),TEXT("draws"),
 		TEXT("pool_mode"),TEXT("replacement"),TEXT("actions"),TEXT("filter"),TEXT("event"),TEXT("rewards"),TEXT("curve"),TEXT("interval"),TEXT("first"),TEXT("missed"),
-		TEXT("duration"),TEXT("timer_amount"),TEXT("timer_child"),TEXT("region"),TEXT("marker"),TEXT("respawn"),TEXT("space"),TEXT("place"),TEXT("keep"),TEXT("visible")};
+		TEXT("duration"),TEXT("timer_amount"),TEXT("timer_child"),TEXT("region"),TEXT("marker"),TEXT("respawn"),TEXT("space"),TEXT("place"),TEXT("keep"),TEXT("visible"),TEXT("fill")};
 	return Names;
 }
 
@@ -108,7 +108,7 @@ bool ValidDefinition(FContext& C, const FRow& D)
 		(D.HasField(TEXT("replacement")) && Str(D,TEXT("pool_mode")) != TEXT("live"))) return C.Fail(TEXT("invalid_source"));
 	if (Region && (Region->Values.Num() != 2 + int32(Region->HasField(TEXT("forget"))) || Num(*Region,TEXT("enter"),-1) < 0 || Num(*Region,TEXT("leave"),-1) <= Num(*Region,TEXT("enter")) ||
 		!OptionalIntegers(*Region,{TEXT("forget")},1000,MAX_int32))) return C.Fail(TEXT("invalid_region"));
-	if (!StepMap(C,D,TEXT("rewards"),TEXT("invalid_reward")) || !StepMap(C,D,TEXT("actions"),TEXT("invalid_actions")) || !ValidTiming(C,D)) return false;
+	if (!StepMap(C,D,TEXT("rewards"),TEXT("invalid_reward")) || !StepMap(C,D,TEXT("actions"),TEXT("invalid_actions")) || !ValidTiming(C,D) || !ValidFill(C,D)) return false;
 	if (const auto* Pool = Obj(D,TEXT("pool")))
 	{
 		if (Pool->Values.IsEmpty() || Pool->Values.Num() > 128) return C.Fail(TEXT("invalid_pool"));
@@ -177,6 +177,95 @@ static bool Define(FContext& C, const FRow& A)
 	Row->SetObjectField(TEXT("fields"),Clone(*Fields));
 	Edit(C,TEXT("definitions")).SetObjectField(Name,Row);
 	C.Output->SetNumberField(TEXT("revision"),Revision);
+	return true;
+}
+
+/** True if something below V names the source. Then V is a copy with the new name. */
+static bool FollowSource(FValue& V, const FString& From, const FString& To)
+{
+	static const TSet<FString> Fields = {TEXT("source"),TEXT("home"),TEXT("holder"),TEXT("base")};
+	if (V && V->Type == EJson::Array)
+	{
+		auto Items = V->AsArray();
+		bool bFound = false;
+		for (auto& Item : Items) bFound |= FollowSource(Item,From,To);
+		if (bFound) V = MakeShared<FJsonValueArray>(MoveTemp(Items));
+		return bFound;
+	}
+	const auto* Row = AsRow(V);
+	if (!Row) return false;
+	TSharedPtr<FRow> Next;
+	for (const auto& Pair : Row->Values)
+	{
+		FValue Child = Pair.Value;
+		if (Child && Child->Type == EJson::String ? Fields.Contains(Pair.Key) && Child->AsString() == From : FollowSource(Child,From,To))
+		{
+			if (!Next) Next = MakeShared<FRow>(*Row);
+			Next->SetField(Pair.Key,Child->Type == EJson::String ? MakeShared<FJsonValueString>(To) : Child);
+		}
+	}
+	if (Next) V = MakeShared<FJsonValueObject>(Next);
+	return Next.IsValid();
+}
+/** What runs under the name of a definition goes on under the new one, with everybody whom it has sent. */
+static void RenameSource(FContext& C, const FString& From, const FString& To)
+{
+	for (const FString& Family : SortedKeys(*Obj(*C.Root,TEXT("director"))))
+	{
+		const bool bAnswers = Family == TEXT("decisions"), bSources = Family == TEXT("sources");
+		for (const FString& Key : SortedKeys(Bank(*C.Root,*Family)))
+		{
+			FValue Row = Bank(*C.Root,*Family).TryGetField(Key);
+			const bool bName = (bSources && Key == From) || (bAnswers && Key.StartsWith(From + TEXT("/"),ESearchCase::CaseSensitive));
+			if (!FollowSource(Row,From,To) && !bName) continue;
+			auto& All = Edit(C,*Family);
+			if (bName) All.RemoveField(Key);
+			All.SetField(bName ? To + Key.Mid(From.Len()) : Key,Row);
+		}
+	}
+	auto& Readers = Ensure(C.State(TEXT("rules")),TEXT("readers"));
+	if (const auto Cursor = Readers.TryGetField(TEXT("director/") + From))
+	{
+		Readers.RemoveField(TEXT("director/") + From);
+		Readers.SetField(TEXT("director/") + To,Cursor);
+	}
+}
+
+/** Players have worlds in which the encounter has its old name. The triggers and plans of all features follow the new one, and
+ * so does a source that has the name of its definition. Another one keeps its name, and all of them their own copy. */
+static bool RenameDefinition(FContext& C, const FRow& A)
+{
+	const FString From = Str(A,TEXT("definition")), To = Str(A,TEXT("to"));
+	if (!HostOnly(C)) return false;
+	if (!Id(From) || !Id(To) || From == To) return C.Fail(TEXT("invalid_rename"));
+	int64 Count = 0;
+	if (const auto* Old = Find(*C.Root,TEXT("definitions"),From))
+	{
+		const auto Row = Clone(*Old);
+		auto& All = Edit(C,TEXT("definitions"));
+		All.RemoveField(From);
+		// The new name may be defined already. Then only the old definition leaves.
+		if (!All.HasField(To)) All.SetObjectField(To,Row);
+		++Count;
+	}
+	// director_begin gives a source the name of its definition. They stay together.
+	const auto* Own = Find(*C.Root,TEXT("sources"),From);
+	const bool bSource = Own && Str(*Own,TEXT("base")) == From && !Find(*C.Root,TEXT("sources"),To);
+	if (bSource) RenameSource(C,From,To);
+	for (const TCHAR* Kind : {TEXT("encounter"),TEXT("source")})
+	{
+		if (!bSource && FCString::Strcmp(Kind,TEXT("source")) == 0) continue;
+		auto Others = MakeShared<FRow>();
+		Others->SetStringField(TEXT("do"),TEXT("rule_rename"));
+		Others->SetStringField(TEXT("kind"),Kind);
+		Others->SetStringField(TEXT("from"),From);
+		Others->SetStringField(TEXT("to"),To);
+		if (!ESG::Actions(C,{MakeShared<FJsonValueObject>(Others)})) return false;
+		Count += Int(*C.Output,TEXT("count"));
+	}
+	C.Output = MakeShared<FRow>();
+	C.Output->SetStringField(TEXT("definition"),To);
+	C.Output->SetNumberField(TEXT("count"),Count);
 	return true;
 }
 
@@ -302,7 +391,7 @@ static bool Start(FContext& C, const FRow& A)
 		if (Known > 1) Revision = Known+1;
 	}
 	auto D = MakeShared<FRow>();
-	if (!Resolve(C,A,*D) || !ValidDefinition(C,*D)) return false;
+	if (!Resolve(C,A,*D) || !ValidDefinition(C,*D) || !Harden(C,*D)) return false;
 	const FString Lifetime = Str(*D,TEXT("lifetime"),TEXT("durable")), Party = Str(*D,TEXT("roster_of"));
 	const int64 Roster = Party.IsEmpty() ? Int(*D,TEXT("roster")) : RosterOf(C,Party);
 	if (!Party.IsEmpty() && (!Roster || Int(*D,TEXT("roster"),Roster) != Roster)) return Refuse(C,TEXT("stale_roster"),Party);
@@ -870,7 +959,7 @@ static TArray<TPair<FString,TArray<FValue>>> ActionsOf(const FRow& S, const FRow
 	}
 	return Out;
 }
-bool RunsItself(const FRow& S, const FRow& Warning) { return !ActionsOf(S,Warning).IsEmpty(); }
+bool RunsItself(const FRow& S, const FRow& Warning) { return DefinitionOf(S).HasField(TEXT("fill")) || !ActionsOf(S,Warning).IsEmpty(); }
 
 bool RunFire(FContext& C, const FString& Source, const FString& Fire, bool bAlone)
 {
@@ -900,6 +989,7 @@ bool RunFire(FContext& C, const FString& Source, const FString& Fire, bool bAlon
 	if (C.Attempt([&]
 	{
 		int32 Index = 0;
+		if (DefinitionOf(*S).HasField(TEXT("fill")) && !FillSource(C,Source)) return false;
 		for (const auto& Work : Works)
 		{
 			Names->SetStringField(TEXT("child"),Work.Key);
@@ -1168,8 +1258,10 @@ void RegisterESGDirector()
 	RegisterState();
 	RegisterUpkeep();
 	RegisterProvider();
-	FESGContext::Register(TEXT("director"), TEXT("director_define"), &ESG::Director::Define, TEXT("host definition:id revision:int remove:bool? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? > revision:int"));
-	FESGContext::Register(TEXT("director"), TEXT("director_start"), &ESG::Director::Start, TEXT("host source:id session:id? base:id? replace:object? revision:int? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int?"));
+	RegisterFill();
+	FESGContext::Register(TEXT("director"), TEXT("director_rename"), &ESG::Director::RenameDefinition, TEXT("host definition:id to:id > definition:id count:int"));
+	FESGContext::Register(TEXT("director"), TEXT("director_define"), &ESG::Director::Define, TEXT("host definition:id revision:int remove:bool? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? fill:object? > revision:int"));
+	FESGContext::Register(TEXT("director"), TEXT("director_start"), &ESG::Director::Start, TEXT("host source:id session:id? base:id? replace:object? revision:int? lifetime:durable|transient|rebuildable? provider:id? version:count? catalog:count? roster:count? roster_of:id? event:id? filter:object? threshold:count? chance:int? cooldown:int? during_cooldown:ignore|count? max_fires:count? attempts_per_pass:count? backlog:count? warning:int? marker:id? interval:count? first:int? timer_amount:count? timer_child:id? missed:all|skip|coalesce? duration:count? region:object? pool:object? draws:count? pool_mode:start|live? replacement:bool? actions:object? rewards:object? intensity:int? curve:array? seed:int? respawn:count? space:id? place:keep|release? keep:receipt|none? visible:all|host? fill:object? > source:id state:id revision:int lifetime:id? session:id? roster:int? intensity:int? started:int? stop_at:int? timer:int? armed:object? attempts:int? fires:int? progress:int? next:int? suspended:bool? resting:bool? reconciling:bool? outstanding:int? expired:bool? visibility:int? closed_at:int? dropped:int?"));
 	FESGContext::Register(TEXT("director"), TEXT("director_trigger"), &ESG::Director::Trigger, TEXT("source:id occurrence:id session:id? child:id? amount:int? payload:object? > attempts:int fires:int progress:int"));
 	FESGContext::Register(TEXT("director"), TEXT("director_poll"), &ESG::Director::Poll, TEXT("host source:id session:id? limit:count? > through:int matched:int skipped:int missed:int attempts:int fires:int progress:int more:bool"));
 	FESGContext::Register(TEXT("director"), TEXT("director_advance"), &ESG::Director::Advance, TEXT("host source:id revision:int session:id? limit:count? > state:id count:int overdue:int fires:int attempts:int next:int more:bool"));

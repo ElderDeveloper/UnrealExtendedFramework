@@ -6,9 +6,9 @@
 // quest that nobody could ever finish are refused here, because later they would only look like a quest that hangs.
 namespace ESG::Quests
 {
-	static const TCHAR* StepFields = TEXT("quest_step_id event subject filter also counts count_key target scale unit per_event floor per_actor per_subject ")
+	static const TCHAR* StepFields = TEXT("quest_step_id event subject filter also counts count_key default_amount target scale unit per_event floor per_actor per_subject ")
 		TEXT("subject_key sequence if_wrong contributors exclusive since since_admission evidence actor_role subject_role attempt_key run_key participants_key ")
-		TEXT("eligible_key needs needs_count closes replaces optional priority hidden quiet duration when_over if_missed done_when fail_when measure hand_in ")
+		TEXT("eligible_key needs needs_count closes replaces optional priority hidden quiet duration when_over if_missed if_failed done_when fail_when measure hand_in ")
 		TEXT("partial recovery rewards poi fallback_poi show_role data");
 
 	/** Where a refused definition has its mistake, for the host who wrote it. */
@@ -190,7 +190,7 @@ namespace ESG::Quests
 	{
 		const FString Mode = Str(D, TEXT("counts"), TEXT("events"));
 		if (!OneOf(D, TEXT("counts"), {TEXT("events"), TEXT("amounts"), TEXT("sum"), TEXT("different"), TEXT("in_order")}) ||
-			!OptionalIds(D, {TEXT("unit"), TEXT("exclusive")}) || !Positive(D, TEXT("target"), 1, MaxUnits) || !Positive(D, TEXT("scale"), 1, 1000000)) return C.Fail(TEXT("invalid_step"));
+			!OptionalIds(D, {TEXT("unit"), TEXT("exclusive")}) || !Positive(D, TEXT("target"), 1, MaxUnits) || !Positive(D, TEXT("scale"), 1, 1000000) || !Positive(D, TEXT("default_amount"), 1, MaxUnits)) return C.Fail(TEXT("invalid_step"));
 		for (const TCHAR* Field : {TEXT("count_key"), TEXT("subject_key")})
 			if (D.HasField(Field) && !IsPath(Str(D, Field))) return C.Fail(TEXT("invalid_step"));
 		const auto& Pattern = Arr(D, TEXT("sequence"));
@@ -201,7 +201,7 @@ namespace ESG::Quests
 		const bool bCapped = Mode == TEXT("events") || Mode == TEXT("amounts");
 		for (const TCHAR* Cap : {TEXT("per_actor"), TEXT("per_subject")})
 			if (D.HasField(Cap) && (!Positive(D, Cap) || !bCapped)) return C.Fail(TEXT("invalid_cap"));
-		if ((D.HasField(TEXT("per_event")) && (!Positive(D, TEXT("per_event")) || !bUnits)) || (D.HasField(TEXT("scale")) && !bUnits) ||
+		if ((D.HasField(TEXT("per_event")) && (!Positive(D, TEXT("per_event")) || !bUnits)) || (D.HasField(TEXT("scale")) && !bUnits) || (D.HasField(TEXT("default_amount")) && !bUnits) ||
 			(D.HasField(TEXT("floor")) && (Mode != TEXT("sum") || !OptionalIntegers(D, {TEXT("floor")}))) || (Mode == TEXT("sum") && !D.HasField(TEXT("count_key"))) ||
 			(D.HasField(TEXT("exclusive")) && (Mode == TEXT("sum") || !D.HasField(TEXT("event"))))) return C.Fail(TEXT("invalid_step"));
 		if (Mode == TEXT("different")) Distinct += Int(D, TEXT("target"), 1);
@@ -245,8 +245,9 @@ namespace ESG::Quests
 			(D.HasField(TEXT("since_admission")) && !D.HasField(TEXT("event"))) ||
 			!OptionalIntegers(D, {TEXT("needs_count")}, 0, MaxSteps) || !OptionalIntegers(D, {TEXT("priority")}, MIN_int32, MAX_int32) ||
 			!OptionalIds(D, {TEXT("replaces"), TEXT("poi"), TEXT("fallback_poi")}) ||
-			!OneOf(D, TEXT("contributors"), {TEXT("anyone"), TEXT("members_at_event"), TEXT("owner")}) ||
-			!OneOf(D, TEXT("when_over"), {TEXT("done"), TEXT("missed")}) || !OneOf(D, TEXT("if_missed"), {TEXT("fail"), TEXT("skip"), TEXT("restart")}) ||
+			!OneOf(D, TEXT("contributors"), {TEXT("anyone"), TEXT("members_at_event"), TEXT("owner"), TEXT("person")}) ||
+			!OneOf(D, TEXT("when_over"), {TEXT("done"), TEXT("missed")}) || !OneOf(D, TEXT("if_missed"), {TEXT("fail"), TEXT("skip"), TEXT("restart")}) || !OneOf(D, TEXT("if_failed"), {TEXT("fail"), TEXT("skip"), TEXT("restart")}) ||
+			(D.HasField(TEXT("if_failed")) && !D.HasField(TEXT("fail_when"))) ||
 			(D.HasField(TEXT("duration")) && !Positive(D, TEXT("duration"), 0, MaxUnits)))
 			return C.Fail(TEXT("invalid_step"));
 		const FRow* Roles = Obj(Quest, TEXT("roles"));
@@ -377,7 +378,9 @@ namespace ESG::Quests
 		}
 		Threshold = Int(A, TEXT("needs_steps"), Required);
 		if (Threshold < 1 || Threshold > Required) return C.Fail(TEXT("invalid_boundary"));
-		if (!HasPath(Defs, Threshold)) return C.Fail(TEXT("impossible_quest"));
+		// Whatever closes a step also excuses it, so there is always a way.
+		const bool bExcuses = Bool(A, TEXT("excuses_skipped")) && !A.HasField(TEXT("needs_steps"));
+		if (!bExcuses && !HasPath(Defs, Threshold)) return C.Fail(TEXT("impossible_quest"));
 		Ordered = Defs;
 		Ordered.Sort([&](const FValue& L, const FValue& R)
 		{
@@ -514,7 +517,7 @@ namespace ESG::Quests
 			for (const auto& Pattern : Arr(*Whole, TEXT("begins")))
 				if (!AsRow(Pattern) || !ValidPattern(*AsRow(Pattern), NamesOf(*Whole)) || !CheckFields(C, *AsRow(Pattern), TEXT("event subject filter"), TEXT("invalid_trigger"))) return C.Fail(TEXT("invalid_trigger"));
 			// "owner" is the one whom the definition names. Without a name it could never begin.
-			if (!OneOf(*Whole, TEXT("begins_for"), {TEXT("actor"), TEXT("roster"), TEXT("group"), TEXT("owner"), TEXT("event_owner"), TEXT("world")}) ||
+			if (!OneOf(*Whole, TEXT("begins_for"), {TEXT("actor"), TEXT("person"), TEXT("roster"), TEXT("group"), TEXT("owner"), TEXT("event_owner"), TEXT("world")}) ||
 				(Whole->HasField(TEXT("begins_for")) && Arr(*Whole, TEXT("begins")).IsEmpty()) ||
 				(Str(*Whole, TEXT("begins_for")) == TEXT("owner") && !Id(Str(*Terms, TEXT("owner"))))) return C.Fail(TEXT("invalid_trigger"));
 		}

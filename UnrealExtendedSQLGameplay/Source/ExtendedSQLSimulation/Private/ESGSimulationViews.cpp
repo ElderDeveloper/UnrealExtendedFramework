@@ -2,6 +2,8 @@
 #include "ESGSimulationUpkeep.h"
 #include "ESGSimulationAgents.h"
 #include "ESGSimulationDefinitions.h"
+#include "ESGSimulationDays.h"
+#include "ESGSimulationProduction.h"
 
 // What the host can look up, and what a player may see. A view answers for the one who asks and for nobody
 // else. It returns IDs, values and absolute world times, never the order of a queue or a reason of the host.
@@ -190,14 +192,14 @@ static void ShowSchedule(const FContext& C, const FString& Agent, FRow& Out)
 	const FRow* Plan = ScheduleOf(*C.Root, Agent);
 	if (!Plan) return;
 	TArray<TPair<int64,FValue>> Hours;
+	const Day::FClock Clock = Day::Read(*C.Root);
 	for (const FValue& Entry : Arr(*Plan, TEXT("shifts")))
 	{
 		const FRow* Shift = ShiftOf(*C.Root, Entry);
 		if (!Shift) continue;
-		const int64 Every = Int(*Shift, TEXT("every"));
-		int64 From = Int(*Shift, TEXT("from")), Until = Int(*Shift, TEXT("until"), LastTick);
-		if (Every && C.Now >= Until) { const int64 Rounds = (C.Now - Until) / Every + 1; From += Rounds * Every; Until += Rounds * Every; }
-		if (Until <= C.Now) continue;
+		const FSpan Span = SpanOf(Clock, *Shift, C.Now);
+		const int64 From = Span.From, Until = Span.End;
+		if (Until <= C.Now || From >= LastTick) continue;
 		auto One = MakeShared<FRow>();
 		One->SetStringField(TEXT("duty"), Str(*Shift, TEXT("duty")));
 		if (!Str(*Shift, TEXT("post")).IsEmpty()) One->SetStringField(TEXT("post"), Str(*Shift, TEXT("post")));
@@ -260,6 +262,7 @@ static bool CreditView(FContext& C, const FRow&)
 		const FRow& Stream = *Tray;
 		auto One = MakeShared<FRow>();
 		for (const TCHAR* Field : {TEXT("unit"), TEXT("generation"), TEXT("balance"), TEXT("pending"), TEXT("applied"), TEXT("admitted"), TEXT("revision"), TEXT("closed"), TEXT("room")}) if (const FValue V = Stream.TryGetField(Field)) One->SetField(Field, V);
+		ShowLine(*C.Root, Stream, *One);
 		Streams->SetObjectField(Key, One);
 	}
 	C.Output->SetObjectField(TEXT("production"), Streams);

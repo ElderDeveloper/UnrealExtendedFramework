@@ -279,7 +279,8 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionContributeArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Group;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Cycle = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCycle = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCycle")) int64 Cycle = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Window = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Attempt;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Endpoint;
@@ -287,6 +288,7 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionContributeArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRequired")) int64 Required = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPerformers = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPerformers")) bool Performers = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Part;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Order;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Roles;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Role;
@@ -306,6 +308,9 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionContributeReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Required = 0;
 };
+
+UENUM(BlueprintType)
+enum class EESGInteractionDefineOnRemove : uint8 { Store, Drop, Refuse };
 
 /** Inputs of interaction_define. */
 USTRUCT(BlueprintType, meta=(DisplayName="Interaction Define Inputs"))
@@ -331,6 +336,10 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolderCap")) int64 HolderCap = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOfferTtl = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferTtl")) int64 OfferTtl = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetReach = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetReach")) double Reach = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOnRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOnRemove")) EESGInteractionDefineOnRemove OnRemove = EESGInteractionDefineOnRemove::Store;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Renames;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetQuarantine = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetQuarantine")) bool Quarantine = false;
@@ -812,6 +821,9 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionReadReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Retiring = false;
 	/** The answer held retiring. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasRetiring = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Reach = 0;
+	/** The answer held reach. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReach = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Values;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cue;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 CueSequence = 0;
@@ -874,6 +886,9 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionRefundArgs
 	FESGStep Step() const;
 };
 
+UENUM(BlueprintType)
+enum class EESGInteractionRegisterOnRemove : uint8 { Store, Drop, Refuse };
+
 /** Inputs of interaction_register. */
 USTRUCT(BlueprintType, meta=(DisplayName="Interaction Register Inputs"))
 struct EXTENDEDSQLINTERACTIONS_API FESGInteractionRegisterArgs
@@ -901,6 +916,10 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionRegisterArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolderCap")) int64 HolderCap = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOfferTtl = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferTtl")) int64 OfferTtl = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetReach = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetReach")) double Reach = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOnRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOnRemove")) EESGInteractionRegisterOnRemove OnRemove = EESGInteractionRegisterOnRemove::Store;
 	FESGStep Step() const;
 };
 
@@ -1052,6 +1071,7 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionRetireReply
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Revision = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Children;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString OnRemove;
 };
 
 UENUM(BlueprintType)
@@ -1139,6 +1159,7 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionSetArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Object;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Definition;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
@@ -1157,7 +1178,14 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionSetReply
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString State;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Revision = 0;
+	/** The answer held revision. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasRevision = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Cycle = 0;
+	/** The answer held cycle. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasCycle = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
+	/** The answer held count. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasCount = false;
 };
 
 /** Inputs of interaction_shift. */
@@ -1227,6 +1255,9 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionTransferReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Expiry = 0;
 };
 
+UENUM(BlueprintType)
+enum class EESGInteractionUpdateOnRemove : uint8 { Store, Drop, Refuse };
+
 /** Inputs of interaction_update. */
 USTRUCT(BlueprintType, meta=(DisplayName="Interaction Update Inputs"))
 struct EXTENDEDSQLINTERACTIONS_API FESGInteractionUpdateArgs
@@ -1255,6 +1286,10 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionUpdateArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHolderCap")) int64 HolderCap = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOfferTtl = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOfferTtl")) int64 OfferTtl = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetReach = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetReach")) double Reach = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOnRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetOnRemove")) EESGInteractionUpdateOnRemove OnRemove = EESGInteractionUpdateOnRemove::Store;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Renames;
 	FESGStep Step() const;
 };
@@ -1350,6 +1385,9 @@ struct EXTENDEDSQLINTERACTIONS_API FESGInteractionViewReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Retiring = false;
 	/** The answer held retiring. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasRetiring = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") double Reach = 0;
+	/** The answer held reach. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasReach = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Values;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Cue;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 CueSequence = 0;

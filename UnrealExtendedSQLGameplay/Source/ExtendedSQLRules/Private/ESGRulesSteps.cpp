@@ -270,6 +270,52 @@ bool UESGRulesSteps::ReadRuleCount(const FString& Output, FESGRuleCountReply& Re
 	return bWhole;
 }
 
+FESGStep FESGRuleDayArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_day"));
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleDay(const FString& Output, FESGRuleDayReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	bWhole &= ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
+	bWhole &= ESG::Typed::Get(*O, TEXT("hour"), Reply.Hour);
+	bWhole &= ESG::Typed::Get(*O, TEXT("minute"), Reply.Minute);
+	bWhole &= ESG::Typed::Get(*O, TEXT("length"), Reply.Length);
+	bWhole &= ESG::Typed::Get(*O, TEXT("stands"), Reply.Stands);
+	return bWhole;
+}
+
+FESGStep FESGRuleDaySetArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_day_set"));
+	if (SetLength) ESG::Typed::Set(*O, TEXT("length"), Length);
+	if (SetDay) ESG::Typed::Set(*O, TEXT("day"), Day);
+	if (SetHour) ESG::Typed::Set(*O, TEXT("hour"), Hour);
+	if (SetAdd) ESG::Typed::Set(*O, TEXT("add"), Add);
+	if (SetStands) ESG::Typed::Set(*O, TEXT("stands"), Stands);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleDaySet(const FString& Output, FESGRuleDaySetReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
+	bWhole &= ESG::Typed::Get(*O, TEXT("hour"), Reply.Hour);
+	bWhole &= ESG::Typed::Get(*O, TEXT("minute"), Reply.Minute);
+	bWhole &= ESG::Typed::Get(*O, TEXT("length"), Reply.Length);
+	bWhole &= ESG::Typed::Get(*O, TEXT("stands"), Reply.Stands);
+	return bWhole;
+}
+
 FESGStep FESGRuleDebtArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_debt"));
@@ -317,10 +363,12 @@ FESGStep FESGRuleDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_define"));
 	ESG::Typed::Set(*O, TEXT("name"), Name);
-	ESG::Typed::Set(*O, TEXT("version"), Version);
-	ESG::Typed::Set(*O, TEXT("params"), Params);
+	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (Params.IsValid()) ESG::Typed::Set(*O, TEXT("params"), Params);
 	if (Condition.IsSet()) ESG::Typed::Set(*O, TEXT("condition"), Condition);
 	if (Actions.Num()) ESG::Typed::Set(*O, TEXT("actions"), Actions);
+	if (SetReplace) ESG::Typed::Set(*O, TEXT("replace"), Replace);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	return ESG::Typed::Finish(O);
 }
 
@@ -500,6 +548,7 @@ FESGStep FESGRuleFactArgs::Step() const
 	if (SetValue) ESG::Typed::Set(*O, TEXT("value"), Value);
 	if (SetAdd) ESG::Typed::Set(*O, TEXT("add"), Add);
 	if (SetClear) ESG::Typed::Set(*O, TEXT("clear"), Clear);
+	if (SetClamp) ESG::Typed::Set(*O, TEXT("clamp"), Clamp);
 	if (SetMin) ESG::Typed::Set(*O, TEXT("min"), Min);
 	if (SetMax) ESG::Typed::Set(*O, TEXT("max"), Max);
 	if (SetAtLeast) ESG::Typed::Set(*O, TEXT("at_least"), AtLeast);
@@ -525,11 +574,13 @@ bool UESGRulesSteps::ReadRuleFact(const FString& Output, FESGRuleFactReply& Repl
 static const TCHAR* const EESGRuleFactDefineTypeNames[] = {TEXT("int"), TEXT("text")};
 static const TCHAR* const EESGRuleFactDefineVisibleNames[] = {TEXT("host"), TEXT("holder"), TEXT("all")};
 static const TCHAR* const EESGRuleFactDefineTravelsNames[] = {TEXT("replace"), TEXT("max"), TEXT("min")};
+static const TCHAR* const EESGRuleFactDefineHolderNames[] = {TEXT("player"), TEXT("group"), TEXT("world")};
 FESGStep FESGRuleFactDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_fact_define"));
 	ESG::Typed::Set(*O, TEXT("key"), Key);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetType) ESG::Typed::Set(*O, TEXT("type"), EESGRuleFactDefineTypeNames[uint8(Type)]);
 	if (!Default.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("default"), Default);
 	if (SetMin) ESG::Typed::Set(*O, TEXT("min"), Min);
@@ -538,6 +589,7 @@ FESGStep FESGRuleFactDefineArgs::Step() const
 	if (SetVisible) ESG::Typed::Set(*O, TEXT("visible"), EESGRuleFactDefineVisibleNames[uint8(Visible)]);
 	if (SetVersioned) ESG::Typed::Set(*O, TEXT("versioned"), Versioned);
 	if (SetTravels) ESG::Typed::Set(*O, TEXT("travels"), EESGRuleFactDefineTravelsNames[uint8(Travels)]);
+	if (SetHolder) ESG::Typed::Set(*O, TEXT("holder"), EESGRuleFactDefineHolderNames[uint8(Holder)]);
 	return ESG::Typed::Finish(O);
 }
 
@@ -566,6 +618,28 @@ bool UESGRulesSteps::ReadRuleFactsView(const FString& Output, FESGRuleFactsViewR
 	bool bWhole = true;
 	bWhole &= ESG::Typed::Get(*O, TEXT("owner"), Reply.Owner);
 	bWhole &= ESG::Typed::Get(*O, TEXT("facts"), Reply.Facts);
+	return bWhole;
+}
+
+FESGStep FESGRuleFoundArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_found"));
+	ESG::Typed::Set(*O, TEXT("name"), Name);
+	ESG::Typed::Set(*O, TEXT("version"), Version);
+	ESG::Typed::Set(*O, TEXT("target"), Target);
+	if (SetRange) ESG::Typed::Set(*O, TEXT("range"), Range);
+	if (SetCount) ESG::Typed::Set(*O, TEXT("count"), Count);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleFound(const FString& Output, FESGRuleFoundReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	Reply.HasValue = ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	ESG::Typed::Get(*O, TEXT("found"), Reply.Found);
 	return bWhole;
 }
 
@@ -656,6 +730,27 @@ bool UESGRulesSteps::ReadRuleGroupView(const FString& Output, FESGRuleGroupViewR
 	return bWhole;
 }
 
+FESGStep FESGRuleHourArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_hour"));
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleHour(const FString& Output, FESGRuleHourReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	bWhole &= ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
+	bWhole &= ESG::Typed::Get(*O, TEXT("hour"), Reply.Hour);
+	bWhole &= ESG::Typed::Get(*O, TEXT("minute"), Reply.Minute);
+	bWhole &= ESG::Typed::Get(*O, TEXT("length"), Reply.Length);
+	bWhole &= ESG::Typed::Get(*O, TEXT("stands"), Reply.Stands);
+	return bWhole;
+}
+
 FESGStep FESGRuleHurryArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_hurry"));
@@ -692,6 +787,7 @@ bool UESGRulesSteps::ReadRuleHurry(const FString& Output, FESGRuleHurryReply& Re
 	ESG::Typed::Get(*O, TEXT("reason"), Reply.Reason);
 	Reply.HasRetries = ESG::Typed::Get(*O, TEXT("retries"), Reply.Retries);
 	Reply.HasSkipped = ESG::Typed::Get(*O, TEXT("skipped"), Reply.Skipped);
+	Reply.HasDay = ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
 	return bWhole;
 }
 
@@ -712,6 +808,7 @@ bool UESGRulesSteps::ReadRuleJobsView(const FString& Output, FESGRuleJobsViewRep
 }
 
 static const TCHAR* const EESGRuleLaterMissedNames[] = {TEXT("replay"), TEXT("latest"), TEXT("skip")};
+static const TCHAR* const EESGRuleLaterIfRefusedNames[] = {TEXT("hold"), TEXT("skip")};
 static const TCHAR* const EESGRuleLaterAnchorNames[] = {TEXT("cadence"), TEXT("completion")};
 FESGStep FESGRuleLaterArgs::Step() const
 {
@@ -736,6 +833,9 @@ FESGStep FESGRuleLaterArgs::Step() const
 	if (Reserve.Num()) ESG::Typed::Set(*O, TEXT("reserve"), Reserve);
 	if (IfCancelled.Num()) ESG::Typed::Set(*O, TEXT("if_cancelled"), IfCancelled);
 	if (SetMissed) ESG::Typed::Set(*O, TEXT("missed"), EESGRuleLaterMissedNames[uint8(Missed)]);
+	if (SetIfRefused) ESG::Typed::Set(*O, TEXT("if_refused"), EESGRuleLaterIfRefusedNames[uint8(IfRefused)]);
+	if (SetCatchUp) ESG::Typed::Set(*O, TEXT("catch_up"), CatchUp);
+	if (SetHour) ESG::Typed::Set(*O, TEXT("hour"), Hour);
 	if (SetAnchor) ESG::Typed::Set(*O, TEXT("anchor"), EESGRuleLaterAnchorNames[uint8(Anchor)]);
 	return ESG::Typed::Finish(O);
 }
@@ -764,6 +864,7 @@ bool UESGRulesSteps::ReadRuleLater(const FString& Output, FESGRuleLaterReply& Re
 	ESG::Typed::Get(*O, TEXT("reason"), Reply.Reason);
 	Reply.HasRetries = ESG::Typed::Get(*O, TEXT("retries"), Reply.Retries);
 	Reply.HasSkipped = ESG::Typed::Get(*O, TEXT("skipped"), Reply.Skipped);
+	Reply.HasDay = ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
 	return bWhole;
 }
 
@@ -951,6 +1052,7 @@ bool UESGRulesSteps::ReadRuleOpen(const FString& Output, FESGRuleOpenReply& Repl
 	Reply.HasPages = ESG::Typed::Get(*O, TEXT("pages"), Reply.Pages);
 	ESG::Typed::Get(*O, TEXT("problems"), Reply.Problems);
 	Reply.HasProblemCount = ESG::Typed::Get(*O, TEXT("problem_count"), Reply.ProblemCount);
+	ESG::Typed::Get(*O, TEXT("content"), Reply.Content);
 	return bWhole;
 }
 
@@ -1202,13 +1304,15 @@ FESGStep FESGRuleRegisterEventArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_register_event"));
 	ESG::Typed::Set(*O, TEXT("type"), Type);
-	ESG::Typed::Set(*O, TEXT("version"), Version);
-	ESG::Typed::Set(*O, TEXT("producer"), Producer);
-	ESG::Typed::Set(*O, TEXT("unit"), Unit);
-	ESG::Typed::Set(*O, TEXT("subject_kind"), SubjectKind);
-	ESG::Typed::Set(*O, TEXT("credit"), EESGRuleRegisterEventCreditNames[uint8(Credit)]);
-	ESG::Typed::Set(*O, TEXT("fields"), Fields);
+	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (!Producer.IsEmpty()) ESG::Typed::Set(*O, TEXT("producer"), Producer);
+	if (!Unit.IsEmpty()) ESG::Typed::Set(*O, TEXT("unit"), Unit);
+	if (!SubjectKind.IsEmpty()) ESG::Typed::Set(*O, TEXT("subject_kind"), SubjectKind);
+	if (SetCredit) ESG::Typed::Set(*O, TEXT("credit"), EESGRuleRegisterEventCreditNames[uint8(Credit)]);
+	if (Fields.IsValid()) ESG::Typed::Set(*O, TEXT("fields"), Fields);
 	if (SetVisible) ESG::Typed::Set(*O, TEXT("visible"), EESGRuleRegisterEventVisibleNames[uint8(Visible)]);
+	if (SetCounted) ESG::Typed::Set(*O, TEXT("counted"), Counted);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	return ESG::Typed::Finish(O);
 }
 
@@ -1315,6 +1419,7 @@ bool UESGRulesSteps::ReadRuleScalar(const FString& Output, FESGRuleScalarReply& 
 }
 
 static const TCHAR* const EESGRuleScheduleMissedNames[] = {TEXT("replay"), TEXT("latest"), TEXT("skip")};
+static const TCHAR* const EESGRuleScheduleIfRefusedNames[] = {TEXT("hold"), TEXT("skip")};
 static const TCHAR* const EESGRuleScheduleAnchorNames[] = {TEXT("cadence"), TEXT("completion")};
 FESGStep FESGRuleScheduleArgs::Step() const
 {
@@ -1339,6 +1444,9 @@ FESGStep FESGRuleScheduleArgs::Step() const
 	if (Reserve.Num()) ESG::Typed::Set(*O, TEXT("reserve"), Reserve);
 	if (IfCancelled.Num()) ESG::Typed::Set(*O, TEXT("if_cancelled"), IfCancelled);
 	if (SetMissed) ESG::Typed::Set(*O, TEXT("missed"), EESGRuleScheduleMissedNames[uint8(Missed)]);
+	if (SetIfRefused) ESG::Typed::Set(*O, TEXT("if_refused"), EESGRuleScheduleIfRefusedNames[uint8(IfRefused)]);
+	if (SetCatchUp) ESG::Typed::Set(*O, TEXT("catch_up"), CatchUp);
+	if (SetHour) ESG::Typed::Set(*O, TEXT("hour"), Hour);
 	if (SetAnchor) ESG::Typed::Set(*O, TEXT("anchor"), EESGRuleScheduleAnchorNames[uint8(Anchor)]);
 	return ESG::Typed::Finish(O);
 }
@@ -1367,6 +1475,7 @@ bool UESGRulesSteps::ReadRuleSchedule(const FString& Output, FESGRuleScheduleRep
 	ESG::Typed::Get(*O, TEXT("reason"), Reply.Reason);
 	Reply.HasRetries = ESG::Typed::Get(*O, TEXT("retries"), Reply.Retries);
 	Reply.HasSkipped = ESG::Typed::Get(*O, TEXT("skipped"), Reply.Skipped);
+	Reply.HasDay = ESG::Typed::Get(*O, TEXT("day"), Reply.Day);
 	return bWhole;
 }
 
@@ -1375,14 +1484,17 @@ FESGStep FESGRuleSettingArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_setting"));
 	ESG::Typed::Set(*O, TEXT("key"), Key);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetType) ESG::Typed::Set(*O, TEXT("type"), EESGRuleSettingTypeNames[uint8(Type)]);
 	if (!Default.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("default"), Default);
 	if (!Override.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("override"), Override);
 	if (SetReset) ESG::Typed::Set(*O, TEXT("reset"), Reset);
 	if (SetPublic) ESG::Typed::Set(*O, TEXT("public"), Public);
+	if (SetShared) ESG::Typed::Set(*O, TEXT("shared"), Shared);
 	if (SetMin) ESG::Typed::Set(*O, TEXT("min"), Min);
 	if (SetMax) ESG::Typed::Set(*O, TEXT("max"), Max);
+	if (Places.IsValid()) ESG::Typed::Set(*O, TEXT("places"), Places);
 	if (SetActivateAt) ESG::Typed::Set(*O, TEXT("activate_at"), ActivateAt);
 	return ESG::Typed::Finish(O);
 }
@@ -1404,6 +1516,7 @@ FESGStep FESGRuleSettingReadArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("rule_setting_read"));
 	ESG::Typed::Set(*O, TEXT("key"), Key);
+	if (!Place.IsEmpty()) ESG::Typed::Set(*O, TEXT("place"), Place);
 	return ESG::Typed::Finish(O);
 }
 
@@ -1459,6 +1572,24 @@ bool UESGRulesSteps::ReadRuleSettle(const FString& Output, FESGRuleSettleReply& 
 	bWhole &= ESG::Typed::Get(*O, TEXT("net"), Reply.Net);
 	bWhole &= ESG::Typed::Get(*O, TEXT("payments"), Reply.Payments);
 	Reply.HasOwed = ESG::Typed::Get(*O, TEXT("owed"), Reply.Owed);
+	return bWhole;
+}
+
+FESGStep FESGRuleTimesArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_times"));
+	ESG::Typed::Set(*O, TEXT("event"), Event);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleTimes(const FString& Output, FESGRuleTimesReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
+	bWhole &= ESG::Typed::Get(*O, TEXT("times"), Reply.Times);
 	return bWhole;
 }
 
@@ -1644,7 +1775,7 @@ bool UESGRulesSteps::ReadRuleTraitTemplate(const FString& Output, FESGRuleTraitT
 	return bWhole;
 }
 
-static const TCHAR* const EESGRuleTriggerHolderNames[] = {TEXT("actor"), TEXT("roster"), TEXT("scope")};
+static const TCHAR* const EESGRuleTriggerHolderNames[] = {TEXT("actor"), TEXT("person"), TEXT("roster"), TEXT("scope")};
 static const TCHAR* const EESGRuleTriggerRepeatNames[] = {TEXT("once"), TEXT("always")};
 static const TCHAR* const EESGRuleTriggerVisibleNames[] = {TEXT("holder"), TEXT("all"), TEXT("host")};
 FESGStep FESGRuleTriggerArgs::Step() const
@@ -1702,6 +1833,24 @@ bool UESGRulesSteps::ReadRuleTriggerRead(const FString& Output, FESGRuleTriggerR
 	Reply.HasUntil = ESG::Typed::Get(*O, TEXT("until"), Reply.Until);
 	Reply.HasOwed = ESG::Typed::Get(*O, TEXT("owed"), Reply.Owed);
 	Reply.HasWaiting = ESG::Typed::Get(*O, TEXT("waiting"), Reply.Waiting);
+	return bWhole;
+}
+
+FESGStep FESGRuleTriggerRenameArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("rule_trigger_rename"));
+	ESG::Typed::Set(*O, TEXT("trigger"), Trigger);
+	ESG::Typed::Set(*O, TEXT("to"), To);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGRulesSteps::ReadRuleTriggerRename(const FString& Output, FESGRuleTriggerRenameReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
 	return bWhole;
 }
 
@@ -1827,6 +1976,7 @@ FESGStep FESGRuleWorldArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("name"), Name);
 	ESG::Typed::Set(*O, TEXT("version"), Version);
 	ESG::Typed::Set(*O, TEXT("target"), Target);
+	if (!Player.IsEmpty()) ESG::Typed::Set(*O, TEXT("player"), Player);
 	return ESG::Typed::Finish(O);
 }
 

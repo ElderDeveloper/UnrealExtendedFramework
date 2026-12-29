@@ -241,12 +241,13 @@ FESGStep FESGInteractionContributeArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("interaction_contribute"));
 	ESG::Typed::Set(*O, TEXT("group"), Group);
-	ESG::Typed::Set(*O, TEXT("cycle"), Cycle);
+	if (SetCycle) ESG::Typed::Set(*O, TEXT("cycle"), Cycle);
 	ESG::Typed::Set(*O, TEXT("window"), Window);
 	ESG::Typed::Set(*O, TEXT("attempt"), Attempt);
 	ESG::Typed::Set(*O, TEXT("endpoint"), Endpoint);
 	if (SetRequired) ESG::Typed::Set(*O, TEXT("required"), Required);
 	if (SetPerformers) ESG::Typed::Set(*O, TEXT("performers"), Performers);
+	if (!Part.IsEmpty()) ESG::Typed::Set(*O, TEXT("part"), Part);
 	if (!Order.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("order"), Order);
 	if (Roles.IsValid()) ESG::Typed::Set(*O, TEXT("roles"), Roles);
 	if (!Role.IsEmpty()) ESG::Typed::Set(*O, TEXT("role"), Role);
@@ -268,6 +269,7 @@ bool UESGInteractionsSteps::ReadInteractionContribute(const FString& Output, FES
 	return bWhole;
 }
 
+static const TCHAR* const EESGInteractionDefineOnRemoveNames[] = {TEXT("store"), TEXT("drop"), TEXT("refuse")};
 FESGStep FESGInteractionDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("interaction_define"));
@@ -287,6 +289,8 @@ FESGStep FESGInteractionDefineArgs::Step() const
 	if (SetCapacity) ESG::Typed::Set(*O, TEXT("capacity"), Capacity);
 	if (SetHolderCap) ESG::Typed::Set(*O, TEXT("holder_cap"), HolderCap);
 	if (SetOfferTtl) ESG::Typed::Set(*O, TEXT("offer_ttl"), OfferTtl);
+	if (SetReach) ESG::Typed::Set(*O, TEXT("reach"), Reach);
+	if (SetOnRemove) ESG::Typed::Set(*O, TEXT("on_remove"), EESGInteractionDefineOnRemoveNames[uint8(OnRemove)]);
 	if (Renames.IsValid()) ESG::Typed::Set(*O, TEXT("renames"), Renames);
 	if (SetQuarantine) ESG::Typed::Set(*O, TEXT("quarantine"), Quarantine);
 	if (SetClose) ESG::Typed::Set(*O, TEXT("close"), Close);
@@ -699,6 +703,7 @@ bool UESGInteractionsSteps::ReadInteractionRead(const FString& Output, FESGInter
 	ESG::Typed::Get(*O, TEXT("definition"), Reply.Definition);
 	Reply.HasUnbound = ESG::Typed::Get(*O, TEXT("unbound"), Reply.Unbound);
 	Reply.HasRetiring = ESG::Typed::Get(*O, TEXT("retiring"), Reply.Retiring);
+	Reply.HasReach = ESG::Typed::Get(*O, TEXT("reach"), Reply.Reach);
 	ESG::Typed::Get(*O, TEXT("values"), Reply.Values);
 	ESG::Typed::Get(*O, TEXT("cue"), Reply.Cue);
 	Reply.HasCueSequence = ESG::Typed::Get(*O, TEXT("cue_sequence"), Reply.CueSequence);
@@ -755,6 +760,7 @@ FESGStep FESGInteractionRefundArgs::Step() const
 	return ESG::Typed::Finish(O);
 }
 
+static const TCHAR* const EESGInteractionRegisterOnRemoveNames[] = {TEXT("store"), TEXT("drop"), TEXT("refuse")};
 FESGStep FESGInteractionRegisterArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("interaction_register"));
@@ -776,6 +782,8 @@ FESGStep FESGInteractionRegisterArgs::Step() const
 	if (SetCapacity) ESG::Typed::Set(*O, TEXT("capacity"), Capacity);
 	if (SetHolderCap) ESG::Typed::Set(*O, TEXT("holder_cap"), HolderCap);
 	if (SetOfferTtl) ESG::Typed::Set(*O, TEXT("offer_ttl"), OfferTtl);
+	if (SetReach) ESG::Typed::Set(*O, TEXT("reach"), Reach);
+	if (SetOnRemove) ESG::Typed::Set(*O, TEXT("on_remove"), EESGInteractionRegisterOnRemoveNames[uint8(OnRemove)]);
 	return ESG::Typed::Finish(O);
 }
 
@@ -901,6 +909,7 @@ bool UESGInteractionsSteps::ReadInteractionRetire(const FString& Output, FESGInt
 	bool bWhole = true;
 	bWhole &= ESG::Typed::Get(*O, TEXT("revision"), Reply.Revision);
 	bWhole &= ESG::Typed::Get(*O, TEXT("children"), Reply.Children);
+	ESG::Typed::Get(*O, TEXT("on_remove"), Reply.OnRemove);
 	return bWhole;
 }
 
@@ -972,7 +981,8 @@ bool UESGInteractionsSteps::ReadInteractionSession(const FString& Output, FESGIn
 FESGStep FESGInteractionSetArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("interaction_set"));
-	ESG::Typed::Set(*O, TEXT("object"), Object);
+	if (!Object.IsEmpty()) ESG::Typed::Set(*O, TEXT("object"), Object);
+	if (!Definition.IsEmpty()) ESG::Typed::Set(*O, TEXT("definition"), Definition);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	if (!State.IsEmpty()) ESG::Typed::Set(*O, TEXT("state"), State);
@@ -987,9 +997,10 @@ bool UESGInteractionsSteps::ReadInteractionSet(const FString& Output, FESGIntera
 	TSharedPtr<FJsonObject> O;
 	if (!ESG::Decode(Output, O)) return false;
 	bool bWhole = true;
-	bWhole &= ESG::Typed::Get(*O, TEXT("state"), Reply.State);
-	bWhole &= ESG::Typed::Get(*O, TEXT("revision"), Reply.Revision);
-	bWhole &= ESG::Typed::Get(*O, TEXT("cycle"), Reply.Cycle);
+	ESG::Typed::Get(*O, TEXT("state"), Reply.State);
+	Reply.HasRevision = ESG::Typed::Get(*O, TEXT("revision"), Reply.Revision);
+	Reply.HasCycle = ESG::Typed::Get(*O, TEXT("cycle"), Reply.Cycle);
+	Reply.HasCount = ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
 	return bWhole;
 }
 
@@ -1056,6 +1067,7 @@ bool UESGInteractionsSteps::ReadInteractionTransfer(const FString& Output, FESGI
 	return bWhole;
 }
 
+static const TCHAR* const EESGInteractionUpdateOnRemoveNames[] = {TEXT("store"), TEXT("drop"), TEXT("refuse")};
 FESGStep FESGInteractionUpdateArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("interaction_update"));
@@ -1077,6 +1089,8 @@ FESGStep FESGInteractionUpdateArgs::Step() const
 	if (SetCapacity) ESG::Typed::Set(*O, TEXT("capacity"), Capacity);
 	if (SetHolderCap) ESG::Typed::Set(*O, TEXT("holder_cap"), HolderCap);
 	if (SetOfferTtl) ESG::Typed::Set(*O, TEXT("offer_ttl"), OfferTtl);
+	if (SetReach) ESG::Typed::Set(*O, TEXT("reach"), Reach);
+	if (SetOnRemove) ESG::Typed::Set(*O, TEXT("on_remove"), EESGInteractionUpdateOnRemoveNames[uint8(OnRemove)]);
 	if (Renames.IsValid()) ESG::Typed::Set(*O, TEXT("renames"), Renames);
 	return ESG::Typed::Finish(O);
 }
@@ -1163,6 +1177,7 @@ bool UESGInteractionsSteps::ReadInteractionView(const FString& Output, FESGInter
 	ESG::Typed::Get(*O, TEXT("definition"), Reply.Definition);
 	Reply.HasUnbound = ESG::Typed::Get(*O, TEXT("unbound"), Reply.Unbound);
 	Reply.HasRetiring = ESG::Typed::Get(*O, TEXT("retiring"), Reply.Retiring);
+	Reply.HasReach = ESG::Typed::Get(*O, TEXT("reach"), Reply.Reach);
 	ESG::Typed::Get(*O, TEXT("values"), Reply.Values);
 	ESG::Typed::Get(*O, TEXT("cue"), Reply.Cue);
 	Reply.HasCueSequence = ESG::Typed::Get(*O, TEXT("cue_sequence"), Reply.CueSequence);

@@ -1,0 +1,19 @@
+{"content":"Saltmere/Saltmere.db","steps":[
+ {"at": 1000, "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "wolf", "set": "brine_wolf"}]},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "watch", "quest_id": "wolf_watch"}, "events": ["quest_started"]},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "place_entered", "subject": "old_pier", "amount": 1}},
+ {"wake": true, "events": ["encounter_scheduled", "encounter_planned"]},
+ {"at": 2000, "as": "ada", "do": [{"do": "attribute_change", "owner": "wolf", "attribute": "health", "amount": -22}, {"do": "effect_apply", "owner": "wolf", "effect": "bleed", "origin": "ada"}]},
+ {"as": "bo", "plan": {"do": "effect_apply", "owner": "wolf", "effect": "bleed", "origin": "bo"}},
+ {"as": "ada", "plan": {"do": "effect_stacks", "owner": "wolf", "effect": "bleed"}, "out": {"count": 2}},
+ {"at": 5000, "wake": true, "events": ["effect_tick"]},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "wolf", "attribute": "health"}, "out": {"amount": 66}},
+ {"as": "ada", "do": [{"do": "rule_emit", "event": "enemy_down", "subject": "brine_wolf", "amount": 1}, {"do": "loot_roll", "roll": "spoils", "table": "wolf_spoils", "owner": "ada"}], "no_peek": true, "events": ["loot_paid"]},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "quest_status", "quest_id": "wolf_watch", "owner": "party"}, "out": {"value": "active"}},
+ {"at": 20000, "as": "ada", "plan": {"do": "rule_emit", "event": "enemy_down", "subject": "brine_wolf", "amount": 4}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "quest_status", "quest_id": "wolf_watch", "owner": "party"}, "out": {"value": "active"}},
+ {"at": 92000, "wake": true},
+ {"as": "ada", "plan": {"do": "quest_status", "quest_id": "wolf_watch", "owner": "party"}, "out": {"value": "ready"}}
+]}

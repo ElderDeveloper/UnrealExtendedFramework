@@ -2,6 +2,13 @@
 #pragma once
 #include "ESGPlan.h"
 
+struct FESGContext;
+namespace ESG::Evidence
+{
+	/** Every declared event passes here. Its totals outlast the log. */
+	bool Count(FESGContext& C, const FString& Type, const FJsonObject& Event);
+}
+
 namespace ESG
 {
 	/** Occurrence receipts live outside the snapshot. Only keys encountered in

@@ -801,6 +801,7 @@ struct EXTENDEDSQLDYNAMICACTIONS_API FESGDynamicRenameArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Action;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Modifier;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
 	FESGStep Step() const;
 };
@@ -811,6 +812,7 @@ struct EXTENDEDSQLDYNAMICACTIONS_API FESGDynamicRenameReply
 {
 	GENERATED_BODY()
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Action;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Modifier;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
 };
 

@@ -126,6 +126,12 @@ namespace ESG::Director
 	 * before it has used up this transaction, so a fire that does not fit never will. False when it only has to wait. */
 	bool RunFire(FContext& C, const FString& Source, const FString& Fire, bool bAlone);
 	int64 Pressure(const FRow& S, int64 Now);
+	/** How many may be there, who comes into question and where they arrive, all of it in the definition. */
+	bool ValidFill(FContext& C, const FRow& D);
+	/** Make the definition of a starting source as hard as the world is. */
+	bool Harden(FContext& C, FRow& D);
+	/** Let at most one arrive, if the source still lacks somebody. The answer says who, or why nobody. */
+	bool FillSource(FContext& C, const FString& Source);
 	/** End admission. Entries that are not in the world yet are cancelled, at most Limit of them now. Returns their
 	 * number through Ended. */
 	bool Shut(FContext& C, const FString& Source, bool bExpireLive, int32 Limit, bool& bMore, int32* Ended = nullptr);
@@ -173,4 +179,5 @@ namespace ESG::Director
 	void RegisterUpkeep();
 	void UnregisterUpkeep();
 	void RegisterProvider();
+	void RegisterFill();
 }

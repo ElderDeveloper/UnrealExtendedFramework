@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {"plan": {"do": "dialogue_define", "dialogue": "ferry", "nodes": {"start": {"type": "start", "next": "x"}, "x": {"type": "end", "complete": true}}}},
+    {"as": "bo", "plan": {"do": "dialogue_start", "session": "s", "membership": "b", "dialogue": "ferry"}, "out": {"phase": "closed"}},
+    {"as": "host", "plan": {"do": "dialogue_times", "dialogue": "ferry", "event": "completed", "player": "bo"}, "out": {"count": 1}},
+    {"as": "host", "plan": {"do": "dialogue_times", "dialogue": "ferry", "event": "completed", "player": "ada"}, "out": {"count": 0}},
+    {"as": "ada", "guest": true, "plan": {"do": "dialogue_times", "dialogue": "ferry", "event": "completed", "player": "ada"}, "out": {"count": 0}},
+    {"as": "ada", "guest": true, "plan": {"do": "dialogue_times", "dialogue": "ferry", "event": "completed", "player": "bo"}, "expect": "access_denied"}
+  ]
+}

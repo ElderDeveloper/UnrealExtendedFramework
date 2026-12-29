@@ -24,6 +24,18 @@ namespace ESG::Extensions
 		return Versions && Version > 0 ? Obj(*Versions, LexToString(Version)) : nullptr;
 	}
 
+	/** The newest version, for a call that names none. A definition that calls another one names it, so that it cannot
+	 * become a circle. */
+	static int64 Latest(const FESGContext& C, const FString& Name)
+	{
+		const auto* Rules = Obj(*C.Root, TEXT("rules"));
+		const auto* Definitions = Rules ? Obj(*Rules, TEXT("extensions")) : nullptr;
+		const auto* Versions = Definitions ? Obj(*Definitions, Name) : nullptr;
+		int64 Last = 0;
+		if (Versions) for (const auto& Pair : Versions->Values) Last = FMath::Max(Last, FCString::Atoi64(*Pair.Key));
+		return Last;
+	}
+
 	static bool Reserved(const FString& Name)
 	{
 		return Name == TEXT("ask") || Name == TEXT("do") || Name == TEXT("version") || Name == TEXT("when") ||
@@ -75,10 +87,26 @@ namespace ESG::Extensions
 		const FString Name = Str(A, TEXT("name"));
 		const int64 Version = Int(A, TEXT("version"));
 		const auto* Params = Obj(A, TEXT("params"));
-		const bool bQuestion = A.HasField(TEXT("condition"));
+		// With both, the condition is asked before the actions, and it can be asked alone.
+		const bool bQuestion = A.HasField(TEXT("condition")), bAction = A.HasField(TEXT("actions"));
+		if (Bool(A, TEXT("remove")))
+		{
+			if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
+			auto& Known = Ensure(C.State(TEXT("rules")), TEXT("extensions"));
+			if (!Known.HasField(Name)) return C.Fail(TEXT("invalid_extension"));
+			Known.RemoveField(Name);
+			return true;
+		}
 		if (!Id(Name) || !Name.StartsWith(TEXT("custom_"), ESearchCase::CaseSensitive) || Name.Len() <= 7 || !OwnerOf(Name).IsEmpty() ||
-			Version < 1 || Version > MAX_int32 || !Params || Params->Values.Num() > 32 || bQuestion == A.HasField(TEXT("actions")))
+			Version < 1 || Version > MAX_int32 || !Params || Params->Values.Num() > 32 || !(bQuestion || bAction))
 			return C.Fail(TEXT("invalid_extension"));
+		if (Bool(A, TEXT("replace")))
+		{
+			// A name that nobody calls by its version keeps one edition alone. The old one goes first, so the new one cannot call
+			// itself by it.
+			if (C.bResolvedIntent) return C.Fail(TEXT("host_only"));
+			Ensure(C.State(TEXT("rules")), TEXT("extensions")).RemoveField(Name);
+		}
 		if (Find(C, Name, Version)) return C.Fail(TEXT("duplicate_extension"));
 		for (const auto& Pair : Params->Values)
 		{
@@ -94,7 +122,7 @@ namespace ESG::Extensions
 				Condition->HasField(TEXT("chance")) || Condition->HasField(TEXT("each"))))
 				return C.Fail(TEXT("invalid_question"));
 		}
-		else
+		if (bAction)
 		{
 			const auto& List = Arr(A, TEXT("actions"));
 			if (List.IsEmpty() || List.Num() > 64) return C.Fail(TEXT("invalid_actions"));
@@ -103,13 +131,13 @@ namespace ESG::Extensions
 					return C.Fail(TEXT("invalid_actions"));
 		}
 		int32 Budget = 1024;
-		const FString Key = bQuestion ? TEXT("condition") : TEXT("actions");
-		if (!Check(C, *Params, A.TryGetField(Key), 0, Budget)) return C.Fail(TEXT("invalid_dependency"));
+		for (const TCHAR* Key : {TEXT("condition"), TEXT("actions")})
+			if (A.HasField(Key) && !Check(C, *Params, A.TryGetField(Key), 0, Budget)) return C.Fail(TEXT("invalid_dependency"));
 		auto& Catalog = Ensure(C.State(TEXT("rules")), TEXT("extensions"));
 		auto& Versions = Ensure(Catalog, Name);
 		auto& Saved = Ensure(Versions, LexToString(Version));
 		Saved.SetObjectField(TEXT("params"), Clone(*Params));
-		Saved.SetField(Key, ESG::Clone(A.TryGetField(Key)));
+		for (const TCHAR* Key : {TEXT("condition"), TEXT("actions")}) if (A.HasField(Key)) Saved.SetField(Key, ESG::Clone(A.TryGetField(Key)));
 		return true;
 	}
 
@@ -142,7 +170,7 @@ namespace ESG::Extensions
 
 	static TSharedPtr<FJsonObject> Resolve(FESGContext& C, const FJsonObject& A, const FString& Name, bool bQuestion)
 	{
-		const auto* D = Find(C, Name, Int(A, TEXT("version")));
+		const auto* D = Find(C, Name, A.HasField(TEXT("version")) ? Int(A, TEXT("version")) : Latest(C, Name));
 		if (!D)
 		{
 			C.Fail(bQuestion ? FString(TEXT("unknown_question")) : TEXT("missing_handler_") + Name);
@@ -172,14 +200,24 @@ namespace ESG::Extensions
 			}
 		}
 		auto Bound = Clone(*D);
-		Bind(Bound->Values[Body], A);
+		for (const TCHAR* Part : {TEXT("condition"), TEXT("actions")}) if (Bound->HasField(Part)) Bind(Bound->Values[Part], A);
 		return Bound;
 	}
 
 	bool Action(FESGContext& C, const FJsonObject& A)
 	{
 		auto D = Resolve(C, A, C.Operation, false);
-		return D && Actions(C, Arr(*D, TEXT("actions")));
+		if (!D) return false;
+		if (const auto Gate = D->TryGetField(TEXT("condition")))
+		{
+			FJsonObject Q;
+			Q.SetField(TEXT("when"), Gate);
+			if (!C.Run(TEXT("rule_evaluate"), Q)) return false;
+			const FString Answer = Str(*C.Output, TEXT("answer"));
+			C.Output = MakeShared<FJsonObject>();
+			if (Answer != TEXT("true")) return C.Fail(Answer == TEXT("unknown") ? TEXT("unknown") : TEXT("not_now"));
+		}
+		return Actions(C, Arr(*D, TEXT("actions")));
 	}
 
 	TSharedPtr<FJsonValue> Question(FESGContext& C, const FJsonObject& A)
@@ -201,12 +239,12 @@ bool ESG::HasDefinedAction(const FESGContext& Context, const FJsonObject& Call)
 {
 	const FString Name = Str(Call, TEXT("do"));
 	if (!Name.StartsWith(TEXT("custom_"), ESearchCase::CaseSensitive)) return false;
-	const auto* Definition = Extensions::Find(Context, Name, Int(Call, TEXT("version")));
+	const auto* Definition = Extensions::Find(Context, Name, Call.HasField(TEXT("version")) ? Int(Call, TEXT("version")) : Extensions::Latest(Context, Name));
 	return Definition && Definition->HasTypedField<EJson::Array>(TEXT("actions")) &&
 		!Arr(*Definition, TEXT("actions")).IsEmpty();
 }
 
 void RegisterESGExtensions()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_define"), &ESG::Extensions::Define, TEXT("name:id version:count params:object condition:condition? actions:steps?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_define"), &ESG::Extensions::Define, TEXT("name:id version:count? params:object? condition:condition? actions:steps? replace:bool? remove:bool?"));
 }

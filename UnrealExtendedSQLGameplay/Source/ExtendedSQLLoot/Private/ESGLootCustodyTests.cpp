@@ -164,12 +164,23 @@ bool FESGLootRecipientFenceTest::RunTest(const FString&)
 	using namespace ESG;
 	Tests::FSQLFixture DB(*this);
 	if (!DB.Open()) return false;
-	auto Offer = Parse(TEXT(R"({"do":"loot_roll","roll":"gift","seed":1,"owner":"bo","entries":[
+	auto Offer = Parse(TEXT(R"({"do":"loot_roll","roll":"now","seed":1,"owner":"bo","entries":[
 		{"id":"gold","chance":1,"actions":[{"do":"rule_change","key":"gold","amount":2}]}]})"));
-	DB.Send(TEXT("instant"), *Json(*Offer), 0, TEXT("denied"));
+	// The host opens it for bo. A guest cannot do that for somebody else.
+	DB.Send(TEXT("instant"), *Json(*Offer));
+	FESGRequest Guest;
+	Guest.Scope = TEXT("test_world"); Guest.Issuer = TEXT("alice"); Guest.Request = TEXT("guest"); Guest.Input = TEXT("{}");
+	Guest.Resolve = [Offer](const FJsonObject&, const FJsonObject&)
+	{
+		auto Own = Clone(*Offer);
+		Own->SetStringField(TEXT("roll"),TEXT("stolen"));
+		return TSharedPtr<FJsonObject>(Own);
+	};
+	TestEqual(TEXT("Only for oneself"), DB.Run(Guest).Reason, FString(TEXT("denied")));
+	Offer->SetStringField(TEXT("roll"),TEXT("gift"));
 	const TCHAR* Read = TEXT(R"({"do":"rule_read","key":"gold"})");
 	TestEqual(TEXT("No award to opener"), Int(*Parse(DB.Send(TEXT("alice"),Read).Output),TEXT("value")), int64(0));
-	TestEqual(TEXT("No payment to other recipient"), Int(*Parse(DB.Send(TEXT("bo"),Read,0,TEXT(""),TEXT("bo")).Output),TEXT("value")), int64(0));
+	TestEqual(TEXT("The one it was opened for has it"), Int(*Parse(DB.Send(TEXT("bo"),Read,0,TEXT(""),TEXT("bo")).Output),TEXT("value")), int64(2));
 	Offer->SetBoolField(TEXT("defer"),true);
 	DB.Send(TEXT("defer"),*Json(*Offer));
 	Offer->RemoveField(TEXT("defer"));
@@ -181,7 +192,7 @@ bool FESGLootRecipientFenceTest::RunTest(const FString&)
 	DB.Send(TEXT("wrong"),Take,0,TEXT("denied"));
 	DB.Send(TEXT("collect"),Take,0,TEXT(""),TEXT("bo"));
 	DB.Send(TEXT("select"),TEXT(R"({"do":"loot_choose","roll":"choice","revision":1,"picked":["option_1"]})"),0,TEXT(""),TEXT("bo"));
-	TestEqual(TEXT("Both payments go to recipient"), Int(*Parse(DB.Send(TEXT("paid"),Read,0,TEXT(""),TEXT("bo")).Output),TEXT("value")), int64(4));
+	TestEqual(TEXT("All payments go to recipient"), Int(*Parse(DB.Send(TEXT("paid"),Read,0,TEXT(""),TEXT("bo")).Output),TEXT("value")), int64(6));
 	TestEqual(TEXT("No payment to issuer"), Int(*Parse(DB.Send(TEXT("unpaid"),Read).Output),TEXT("value")), int64(0));
 	return true;
 }

@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAlarm.h"
+#include "ESGContent.h"
 #include "ESGContext.h"
 #include "ESGRetention.h"
 #include "ESGStorage.h"
@@ -22,6 +23,7 @@ void RegisterESGRetention();
 void RegisterESGTriggers();
 void RegisterESGOpening();
 void RegisterESGRuleViews();
+void RegisterESGRuleContent();
 
 class FExtendedSQLRulesModule final : public IModuleInterface
 {
@@ -41,9 +43,10 @@ public:
 		RegisterESGTriggers();
 		RegisterESGOpening();
 		RegisterESGRuleViews();
-		FESGContext::DeclareEvents(TEXT("rules"),TEXT("chance_drawn content_renamed day_started debt_repaid fact_changed facts_carried group_closed income_settled job_cancelled job_finished job_forfeited ")
-			TEXT("job_ready job_skipped membership_changed quote_cancelled quote_expired quote_settled quote_stuck reader_dropped records_pruned rule_noted setting_changed transfer_changed transfer_left_out ")
-			TEXT("trigger_crowded trigger_fired trigger_forfeited trigger_lapsed trigger_owed trigger_skipped trigger_waiting word_changed world_opened"));
+		RegisterESGRuleContent();
+		FESGContext::DeclareEvents(TEXT("rules"),TEXT("chance_drawn content_renamed day_changed day_started debt_repaid fact_changed:fact=key facts_carried group_closed=group income_settled job_cancelled=job job_finished=job job_forfeited=job ")
+			TEXT("job_ready=job job_skipped=job membership_changed=group quote_cancelled quote_expired quote_settled quote_stuck reader_dropped records_pruned rule_noted setting_changed:setting=key transfer_changed transfer_left_out ")
+			TEXT("trigger_crowded trigger_fired trigger_forfeited trigger_lapsed trigger_owed trigger_skipped trigger_waiting word_changed:fact=key world_opened"));
 		FESGAlarmSource Jobs;
 		Jobs.Next = &ESG::Scheduler::NextWake;
 		Jobs.Plan = [](int32 Limit) { return FString::Printf(TEXT(R"({"do":"rule_wake","limit":%d})"),Limit); };
@@ -59,6 +62,7 @@ public:
 
 	void ShutdownModule() override
 	{
+		ESG::Content::Unregister(TEXT("rules"));
 		ESG::UnregisterAlarm(TEXT("rules"));
 		ESG::UnregisterPortable(TEXT("rules"));
 		ESG::Retention::Unregister(TEXT("rules"));

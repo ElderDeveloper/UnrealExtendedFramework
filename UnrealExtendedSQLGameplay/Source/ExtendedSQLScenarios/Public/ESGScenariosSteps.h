@@ -510,7 +510,10 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioCraftReply
 };
 
 UENUM(BlueprintType)
-enum class EESGScenarioCreateLastMember : uint8 { Wait, Empty, Down };
+enum class EESGScenarioCreateLastMember : uint8 { Wait, Empty, Down, Fails };
+
+UENUM(BlueprintType)
+enum class EESGScenarioCreateFallen : uint8 { Lost, Home };
 
 UENUM(BlueprintType)
 enum class EESGScenarioCreateTeamShort : uint8 { Wait, Forfeit, Fail };
@@ -523,6 +526,9 @@ enum class EESGScenarioCreateRosterVisible : uint8 { All, Team, Self };
 
 UENUM(BlueprintType)
 enum class EESGScenarioCreateProgressVisible : uint8 { All, Team, Self };
+
+UENUM(BlueprintType)
+enum class EESGScenarioCreateLoses : uint8 { All, Half, None };
 
 /** Inputs of scenario_create. */
 USTRUCT(BlueprintType, meta=(DisplayName="Scenario Create Inputs"))
@@ -577,6 +583,9 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioCreateArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString First;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLastMember = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLastMember")) EESGScenarioCreateLastMember LastMember = EESGScenarioCreateLastMember::Wait;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetFallen = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetFallen")) EESGScenarioCreateFallen Fallen = EESGScenarioCreateFallen::Lost;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData TooFew;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTeamShort = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTeamShort")) EESGScenarioCreateTeamShort TeamShort = EESGScenarioCreateTeamShort::Wait;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOffline = false;
@@ -591,6 +600,13 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioCreateArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Income;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Rollover;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Resumed;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLives = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLives")) int64 Lives = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLoses = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLoses")) EESGScenarioCreateLoses Loses = EESGScenarioCreateLoses::All;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGatherMs = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGatherMs")) int64 GatherMs = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> HandOver;
 	FESGStep Step() const;
 };
 
@@ -638,7 +654,10 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioCursorReply
 };
 
 UENUM(BlueprintType)
-enum class EESGScenarioDefineLastMember : uint8 { Wait, Empty, Down };
+enum class EESGScenarioDefineLastMember : uint8 { Wait, Empty, Down, Fails };
+
+UENUM(BlueprintType)
+enum class EESGScenarioDefineFallen : uint8 { Lost, Home };
 
 UENUM(BlueprintType)
 enum class EESGScenarioDefineTeamShort : uint8 { Wait, Forfeit, Fail };
@@ -651,6 +670,9 @@ enum class EESGScenarioDefineRosterVisible : uint8 { All, Team, Self };
 
 UENUM(BlueprintType)
 enum class EESGScenarioDefineProgressVisible : uint8 { All, Team, Self };
+
+UENUM(BlueprintType)
+enum class EESGScenarioDefineLoses : uint8 { All, Half, None };
 
 /** Inputs of scenario_define. */
 USTRUCT(BlueprintType, meta=(DisplayName="Scenario Define Inputs"))
@@ -704,6 +726,9 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString First;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLastMember = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLastMember")) EESGScenarioDefineLastMember LastMember = EESGScenarioDefineLastMember::Wait;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetFallen = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetFallen")) EESGScenarioDefineFallen Fallen = EESGScenarioDefineFallen::Lost;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData TooFew;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTeamShort = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTeamShort")) EESGScenarioDefineTeamShort TeamShort = EESGScenarioDefineTeamShort::Wait;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetOffline = false;
@@ -718,6 +743,13 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Income;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Rollover;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> Resumed;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLives = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLives")) int64 Lives = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLoses = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLoses")) EESGScenarioDefineLoses Loses = EESGScenarioDefineLoses::All;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGatherMs = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGatherMs")) int64 GatherMs = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FESGStep> HandOver;
 	FESGStep Step() const;
 };
 
@@ -793,7 +825,7 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioDispatchReply
 };
 
 UENUM(BlueprintType)
-enum class EESGScenarioEntitleAmong : uint8 { Standing, Present, All, Extracted };
+enum class EESGScenarioEntitleAmong : uint8 { Standing, Present, All, Extracted, Home };
 
 UENUM(BlueprintType)
 enum class EESGScenarioEntitleShare : uint8 { Each, Split, Draw };
@@ -1315,7 +1347,10 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioOpenRoundArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Run;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Round;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Cutoff = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCutoff = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCutoff")) int64 Cutoff = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCloses = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCloses")) int64 Closes = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Asset;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetEpoch = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEpoch")) int64 Epoch = 0;
@@ -1446,6 +1481,30 @@ struct EXTENDEDSQLSCENARIOS_API FESGScenarioPrepareSaveReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Scope;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Run;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") TArray<FESGData> Rows;
+};
+
+/** Inputs of scenario_prove. */
+USTRUCT(BlueprintType, meta=(DisplayName="Scenario Prove Inputs"))
+struct EXTENDEDSQLSCENARIOS_API FESGScenarioProveArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Definition;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Phase;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Branch;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Part;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetAmount = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetAmount")) int64 Amount = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetSuccess = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetSuccess")) bool Success = false;
+	FESGStep Step() const;
+};
+
+/** Answer of scenario_prove. */
+USTRUCT(BlueprintType, meta=(DisplayName="Scenario Prove Answer"))
+struct EXTENDEDSQLSCENARIOS_API FESGScenarioProveReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
 };
 
 /** Inputs of scenario_provider. */
@@ -2451,6 +2510,12 @@ public:
 	/** Read the output of scenario_prepare_save. False when it is no complete answer. */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Scenarios", meta=(DisplayName="Read Scenario Prepare Save"))
 	static bool ReadScenarioPrepareSave(const FString& Output, FESGScenarioPrepareSaveReply& Reply);
+	/** scenario_prove */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Scenarios", meta=(DisplayName="Scenario Prove"))
+	static FESGStep ScenarioProve(const FESGScenarioProveArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of scenario_prove. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Scenarios", meta=(DisplayName="Read Scenario Prove"))
+	static bool ReadScenarioProve(const FString& Output, FESGScenarioProveReply& Reply);
 	/** scenario_provider */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Scenarios", meta=(DisplayName="Scenario Provider"))
 	static FESGStep ScenarioProvider(const FESGScenarioProviderArgs& Inputs) { return Inputs.Step(); }

@@ -935,6 +935,7 @@ FESGStep FESGDialogueTimesArgs::Step() const
 	if (!Node.IsEmpty()) ESG::Typed::Set(*O, TEXT("node"), Node);
 	if (SetEvent) ESG::Typed::Set(*O, TEXT("event"), EESGDialogueTimesEventNames[uint8(Event)]);
 	if (SetPer) ESG::Typed::Set(*O, TEXT("per"), EESGDialogueTimesPerNames[uint8(Per)]);
+	if (!Player.IsEmpty()) ESG::Typed::Set(*O, TEXT("player"), Player);
 	if (!Speaker.IsEmpty()) ESG::Typed::Set(*O, TEXT("speaker"), Speaker);
 	if (!Group.IsEmpty()) ESG::Typed::Set(*O, TEXT("group"), Group);
 	if (!Session.IsEmpty()) ESG::Typed::Set(*O, TEXT("session"), Session);

@@ -1,5 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGSimulationProduction.h"
+#include "ESGSimulationDays.h"
+#include "ESGSimulationDefinitions.h"
 
 // A stream holds what a machine has made: a balance up to an applied sequence and the accepted changes
 // after it. Answers of single operations are kept in pages of their own rows, so a machine that runs for
@@ -74,9 +76,58 @@ static int64 HeldAt(const FRow& Stream, int64 Now)
 	return Held;
 }
 
-static TSharedRef<FRow> StreamView(const FRow& Stream, int64 Now, int64 Delivered)
+/** The described line of a machine that works, or null. */
+static const FRow* LineOf(const FRow& Root, const FRow& Stream)
 {
-	const int64 Balance = Int(Stream, TEXT("balance")), Pending = Int(Stream, TEXT("pending")), Held = HeldAt(Stream, Now);
+	int64 Version = Int(Stream, TEXT("use_version"));
+	const FRow* Line = Bool(Stream, TEXT("closed")) ? nullptr : Defined(Root, TEXT("line"), Str(Stream, TEXT("use")), Version);
+	return Line && Int(*Line, TEXT("every")) > 0 ? Line : nullptr;
+}
+
+/** A described machine makes its units by itself, by the time of the days. Whoever looks at the tray or takes from it
+ * counts what has been made since the last time. A full tray stops the machine, and the next unit begins when there is
+ * room again. */
+static void CountMade(const FContext& C, FRow& Stream)
+{
+	const FRow* Line = LineOf(*C.Root, Stream);
+	if (!Line) return;
+	const int64 Every = Int(*Line, TEXT("every")), Now = DayTime(Day::Read(*C.Root), C.Now), Since = Int(Stream, TEXT("made_at"), Now), Balance = Int(Stream, TEXT("balance"));
+	const int64 Space = FMath::Max<int64>(0, Int(Stream, TEXT("room"), MAX_int32) - Balance - Int(Stream, TEXT("pending")));
+	const int64 Made = FMath::Max<int64>(0, Now - Since) / Every, Added = FMath::Min(Made, Space);
+	Stream.SetNumberField(TEXT("made_at"), Added < Space ? Since + Made * Every : Now);
+	if (Added) Stream.SetNumberField(TEXT("balance"), Balance + Added);
+}
+
+void ShowLine(const FRow& Root, const FRow& Stream, FRow& Out)
+{
+	const FRow* Line = LineOf(Root, Stream);
+	if (!Line) return;
+	const Day::FClock Clock = Day::Read(Root);
+	const bool bFull = Int(Stream, TEXT("balance")) + Int(Stream, TEXT("pending")) >= Int(Stream, TEXT("room"), MAX_int32);
+	const int64 Every = Int(*Line, TEXT("every")), Next = bFull ? LastTick : WorldTime(Clock, Int(Stream, TEXT("made_at")) + Every);
+	Out.SetNumberField(TEXT("next"), Next < LastTick ? Next : -1);
+	Out.SetNumberField(TEXT("every"), FMath::Max<int64>(1, int64(double(Every) / 86400000. * double(Clock.Length))));
+}
+
+bool AdoptLine(FContext& C, const FString& Resource)
+{
+	FRow& Stream = Edit(C, TEXT("production"), Resource);
+	// What was made up to now counts by the old description.
+	CountMade(C, Stream);
+	int64 Newest = 0;
+	const FRow* Line = Defined(*C.Root, TEXT("line"), Str(Stream, TEXT("use")), Newest);
+	if (!Line) return false;
+	if (Str(*Line, TEXT("unit")) != Str(Stream, TEXT("unit")) && Int(Stream, TEXT("balance")) + Int(Stream, TEXT("pending")) > 0) return false;
+	Stream.SetNumberField(TEXT("use_version"), Newest);
+	for (const TCHAR* Field : {TEXT("unit"), TEXT("room"), TEXT("post"), TEXT("keep"), TEXT("fold")})
+		if (const FValue V = Line->TryGetField(Field)) Stream.SetField(Field, V);
+		else Stream.RemoveField(Field);
+	return true;
+}
+
+static TSharedRef<FRow> StreamView(const FContext& C, const FRow& Stream, int64 Delivered)
+{
+	const int64 Now = C.Now, Balance = Int(Stream, TEXT("balance")), Pending = Int(Stream, TEXT("pending")), Held = HeldAt(Stream, Now);
 	auto Out = MakeShared<FRow>();
 	Out->SetNumberField(TEXT("revision"), Int(Stream, TEXT("revision"), 1));
 	Out->SetNumberField(TEXT("held"), Held);
@@ -89,6 +140,7 @@ static TSharedRef<FRow> StreamView(const FRow& Stream, int64 Now, int64 Delivere
 	Out->SetNumberField(TEXT("delivered"), Delivered);
 	Out->SetBoolField(TEXT("closed"), Bool(Stream, TEXT("closed")));
 	Out->SetBoolField(TEXT("retired"), Bool(Stream, TEXT("retired")));
+	ShowLine(*C.Root, Stream, *Out);
 	return Out;
 }
 
@@ -124,8 +176,11 @@ static bool Fold(FContext& C, FRow& Stream, int64 Through)
 	return true;
 }
 
-static bool Open(FContext& C, const FRow& A, const FString& Resource, int64 Generation)
+static bool Open(FContext& C, const FRow& Given, const FString& Resource, int64 Generation)
 {
+	const auto Whole = Completed(C, TEXT("line"), Given);
+	if (!Whole) return false;
+	const FRow& A = *Whole;
 	const FRow* Old = Known(*C.Root, TEXT("production"), Resource);
 	// A machine that was cleared away leaves nothing to its owner. The next one of that name may belong to somebody else.
 	const bool bInUse = Old && !Bool(*Old, TEXT("retired"));
@@ -141,14 +196,21 @@ static bool Open(FContext& C, const FRow& A, const FString& Resource, int64 Gene
 	New.SetNumberField(TEXT("balance"), Int(A, TEXT("balance")));
 	New.SetStringField(TEXT("unit"), Str(A, TEXT("unit")));
 	New.SetNumberField(TEXT("revision"), 1);
-	for (const TCHAR* Field : {TEXT("owner"), TEXT("room"), TEXT("keep"), TEXT("fold")}) if (const FValue V = A.TryGetField(Field)) New.SetField(Field, V);
-	C.Output = StreamView(New, C.Now, 0);
+	for (const TCHAR* Field : {TEXT("owner"), TEXT("room"), TEXT("keep"), TEXT("fold"), TEXT("use"), TEXT("use_version")}) if (const FValue V = A.TryGetField(Field)) New.SetField(Field, V);
+	if (A.HasField(TEXT("use")))
+	{
+		if (!Str(A, TEXT("post")).IsEmpty()) New.SetStringField(TEXT("post"), Str(A, TEXT("post")));
+		New.SetNumberField(TEXT("made_at"), DayTime(Day::Read(*C.Root), C.Now));
+	}
+	C.Output = StreamView(C, New, 0);
 	return true;
 }
 
-static bool Inspect(FContext& C, const FString& Resource, const FRow& Stream)
+static bool Inspect(FContext& C, const FString& Resource, const FRow& Kept)
 {
-	C.Output = StreamView(Stream, C.Now, 0);
+	FRow Stream = Kept;
+	CountMade(C, Stream);
+	C.Output = StreamView(C, Stream, 0);
 	const FRow* Credits = Find(*C.Root, TEXT("credits"), C.Issuer);
 	C.Output->SetNumberField(TEXT("credited"), Credits ? Int(*Credits, Str(Stream, TEXT("unit"))) : 0);
 	return true;
@@ -211,11 +273,12 @@ static bool Production(FContext& C, const FRow& A)
 	if (bNumbered && !FromProducer(C, A, Resource, bRepeated)) return false;
 	if (bRepeated)
 	{
-		C.Output = StreamView(*Find(*C.Root, TEXT("production"), Resource), C.Now, 0);
+		C.Output = StreamView(C, *Find(*C.Root, TEXT("production"), Resource), 0);
 		C.Output->SetBoolField(TEXT("repeated"), true);
 		return true;
 	}
 	FRow& Stream = Edit(C, TEXT("production"), Resource);
+	CountMade(C, Stream);
 	FRow& Holds = Ensure(Stream, TEXT("holds"));
 	for (const FString& Hold_ : SortedKeys(Holds)) if (const FRow* Claim = Obj(Holds, Hold_); !Claim || C.Now >= Int(*Claim, TEXT("until"))) Holds.RemoveField(Hold_);
 	const int64 Applied = Int(Stream, TEXT("applied")), Admitted = Int(Stream, TEXT("admitted"));
@@ -274,7 +337,7 @@ static bool Production(FContext& C, const FRow& A)
 	else return C.Fail(TEXT("unknown_operation"));
 	Stream.SetNumberField(TEXT("revision"), Int(Stream, TEXT("revision"), 1) + 1);
 	const FString Unit = Str(Stream, TEXT("unit"));
-	const auto View = StreamView(Stream, C.Now, Delivered);
+	const auto View = StreamView(C, Stream, Delivered);
 	// Whoever takes something out names the operation. After a refusal another name must not bring other luck.
 	const FString Fate = FString::Printf(TEXT("sim|tray|%s|%s|"), *Resource, *RunOf(Stream)) + (Delivered ? LexToString(Int(Stream, TEXT("taken"))) : Op + TEXT("|") + Key);
 	AnnounceStream(C, Resource, Stream, *View, Op, Key, Recipient);
@@ -318,7 +381,7 @@ bool SettleHolds(FContext& C, const FString& Resource)
 		if (Claim && C.Now < Int(*Claim, TEXT("until"))) continue;
 		const FString Recipient = Claim ? Str(*Claim, TEXT("recipient")) : FString();
 		Holds.RemoveField(Key);
-		AnnounceStream(C, Resource, Stream, *StreamView(Stream, C.Now, 0), TEXT("hold_expired"), Key, Recipient);
+		AnnounceStream(C, Resource, Stream, *StreamView(C, Stream, 0), TEXT("hold_expired"), Key, Recipient);
 	}
 	return C.Error.IsEmpty();
 }
@@ -360,7 +423,7 @@ static bool Credit(FContext& C, const FRow& A)
 
 bool RegisterProduction()
 {
-	FESGContext::Register(TEXT("simulation"), TEXT("simulation_production"), &ESG::Simulation::Production, TEXT("resource:id action:open|append|hold|release|flush|withdraw|close|pickup|inspect generation:count? operation:id? unit:id? balance:int? owner:id? room:count? keep:count? fold:bool? amount:count? recipient:id? ttl:count? hold:id? through:int? applied:int? space:bool? revision:int? producer:id? number:count? actions:steps? > revision:int held:int available:int display:int applied:int admitted:int balance:int pending:int delivered:int closed:bool retired:bool credited:int? repeated:bool?"));
+	FESGContext::Register(TEXT("simulation"), TEXT("simulation_production"), &ESG::Simulation::Production, TEXT("resource:id action:open|append|hold|release|flush|withdraw|close|pickup|inspect generation:count? operation:id? use:id? use_version:count? unit:id? balance:int? owner:id? room:count? keep:count? fold:bool? amount:count? recipient:id? ttl:count? hold:id? through:int? applied:int? space:bool? revision:int? producer:id? number:count? actions:steps? > revision:int held:int available:int display:int applied:int admitted:int balance:int pending:int delivered:int closed:bool retired:bool next:int? every:int? credited:int? repeated:bool?"));
 	FESGContext::Register(TEXT("simulation"), TEXT("simulation_credit"), &ESG::Simulation::Credit, TEXT("unit:id recipient:id? amount:count? expect:int? actions:steps? > amount:int value:int"));
 	return true;
 }

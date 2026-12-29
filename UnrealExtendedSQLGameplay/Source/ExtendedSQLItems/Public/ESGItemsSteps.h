@@ -493,7 +493,11 @@ struct EXTENDEDSQLITEMS_API FESGItemContainerDefineArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Kind;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRevision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRevision")) int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Was;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTitle = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetTitle")) FString Title;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetSlots = false;
@@ -762,6 +766,7 @@ struct EXTENDEDSQLITEMS_API FESGItemDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetFreshness = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetFreshness")) EESGItemDefineFreshness Freshness = EESGItemDefineFreshness::Lots;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString TurnsInto;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Inner;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Fields;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Traits;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Identity;
@@ -879,6 +884,8 @@ struct EXTENDEDSQLITEMS_API FESGItemGiveArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Item;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> OrTo;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Roles;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCount = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCount")) int64 Count = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Stack;
@@ -1709,6 +1716,7 @@ struct EXTENDEDSQLITEMS_API FESGItemRecipeArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Recipe;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Revision = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Was;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetTitle = false;
@@ -1731,6 +1739,7 @@ struct EXTENDEDSQLITEMS_API FESGItemRecipeArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString LevelFact;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMinLevel = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMinLevel")) int64 MinLevel = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGCondition OnlyWhen;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Quality;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetCosts = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetCosts")) EESGItemRecipeCosts Costs = EESGItemRecipeCosts::Authored;
@@ -1810,6 +1819,8 @@ struct EXTENDEDSQLITEMS_API FESGItemRoomArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> OrTo;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Roles;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Item;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetQuality = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetQuality")) double Quality = 0;

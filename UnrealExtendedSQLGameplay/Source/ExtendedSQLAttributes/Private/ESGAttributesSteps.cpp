@@ -9,6 +9,7 @@ FESGStep FESGAttributeAddArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	if (Attributes.IsValid()) ESG::Typed::Set(*O, TEXT("attributes"), Attributes);
 	if (!Set.IsEmpty()) ESG::Typed::Set(*O, TEXT("set"), Set);
+	if (SetLevel) ESG::Typed::Set(*O, TEXT("level"), Level);
 	if (Amounts.IsValid()) ESG::Typed::Set(*O, TEXT("amounts"), Amounts);
 	if (!Sources.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("sources"), Sources);
 	if (Links.IsValid()) ESG::Typed::Set(*O, TEXT("links"), Links);
@@ -50,6 +51,7 @@ FESGStep FESGAttributeAmountArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("attribute_amount"));
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	ESG::Typed::Set(*O, TEXT("attribute"), Attribute);
+	if (SetUnheld) ESG::Typed::Set(*O, TEXT("unheld"), Unheld);
 	if (IncludeSources.Num()) ESG::Typed::Set(*O, TEXT("include_sources"), IncludeSources);
 	if (ExcludeSources.Num()) ESG::Typed::Set(*O, TEXT("exclude_sources"), ExcludeSources);
 	if (!SourceKind.IsEmpty()) ESG::Typed::Set(*O, TEXT("source_kind"), SourceKind);
@@ -140,6 +142,7 @@ FESGStep FESGAttributeCheckArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("attribute_check"));
 	if (Attributes.IsValid()) ESG::Typed::Set(*O, TEXT("attributes"), Attributes);
 	if (!Set.IsEmpty()) ESG::Typed::Set(*O, TEXT("set"), Set);
+	if (SetLevel) ESG::Typed::Set(*O, TEXT("level"), Level);
 	if (Amounts.IsValid()) ESG::Typed::Set(*O, TEXT("amounts"), Amounts);
 	if (!Sources.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("sources"), Sources);
 	if (Links.IsValid()) ESG::Typed::Set(*O, TEXT("links"), Links);
@@ -303,6 +306,7 @@ FESGStep FESGAttributeOwnerSetArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	if (!Player.IsEmpty()) ESG::Typed::Set(*O, TEXT("player"), Player);
 	if (!Area.IsEmpty()) ESG::Typed::Set(*O, TEXT("area"), Area);
+	if (SetLevel) ESG::Typed::Set(*O, TEXT("level"), Level);
 	if (Links.IsValid()) ESG::Typed::Set(*O, TEXT("links"), Links);
 	if (Clear.Num()) ESG::Typed::Set(*O, TEXT("clear"), Clear);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
@@ -557,6 +561,26 @@ FESGStep FESGAttributeRemoveArgs::Step() const
 	if (SetOwnerRevision) ESG::Typed::Set(*O, TEXT("owner_revision"), OwnerRevision);
 	if (SetDiscard) ESG::Typed::Set(*O, TEXT("discard"), Discard);
 	return ESG::Typed::Finish(O);
+}
+
+FESGStep FESGAttributeRenameArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("attribute_rename"));
+	if (!Attribute.IsEmpty()) ESG::Typed::Set(*O, TEXT("attribute"), Attribute);
+	if (!Set.IsEmpty()) ESG::Typed::Set(*O, TEXT("set"), Set);
+	ESG::Typed::Set(*O, TEXT("to"), To);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGAttributesSteps::ReadAttributeRename(const FString& Output, FESGAttributeRenameReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("count"), Reply.Count);
+	bWhole &= ESG::Typed::Get(*O, TEXT("followed"), Reply.Followed);
+	return bWhole;
 }
 
 FESGStep FESGAttributeSettleArgs::Step() const

@@ -12,6 +12,8 @@ struct EXTENDEDSQLATTRIBUTES_API FESGAttributeAddArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Attributes;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Set;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLevel = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLevel")) int64 Level = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Amounts;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Sources;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Links;
@@ -54,6 +56,8 @@ struct EXTENDEDSQLATTRIBUTES_API FESGAttributeAmountArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Attribute;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetUnheld = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetUnheld")) double Unheld = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> IncludeSources;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> ExcludeSources;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString SourceKind;
@@ -181,6 +185,8 @@ struct EXTENDEDSQLATTRIBUTES_API FESGAttributeCheckArgs
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Attributes;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Set;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLevel = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLevel")) int64 Level = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Amounts;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Sources;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Links;
@@ -381,6 +387,8 @@ struct EXTENDEDSQLATTRIBUTES_API FESGAttributeOwnerSetArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Owner;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Player;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Area;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetLevel = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetLevel")) int64 Level = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Links;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Clear;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
@@ -677,6 +685,26 @@ struct EXTENDEDSQLATTRIBUTES_API FESGAttributeRemoveArgs
 	FESGStep Step() const;
 };
 
+/** Inputs of attribute_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Attribute Rename Inputs"))
+struct EXTENDEDSQLATTRIBUTES_API FESGAttributeRenameArgs
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Attribute;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Set;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString To;
+	FESGStep Step() const;
+};
+
+/** Answer of attribute_rename. */
+USTRUCT(BlueprintType, meta=(DisplayName="Attribute Rename Answer"))
+struct EXTENDEDSQLATTRIBUTES_API FESGAttributeRenameReply
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Count = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Followed = 0;
+};
+
 /** Inputs of attribute_settle. */
 USTRUCT(BlueprintType, meta=(DisplayName="Attribute Settle Inputs"))
 struct EXTENDEDSQLATTRIBUTES_API FESGAttributeSettleArgs
@@ -952,6 +980,12 @@ public:
 	/** attribute_remove */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Attributes", meta=(DisplayName="Attribute Remove"))
 	static FESGStep AttributeRemove(const FESGAttributeRemoveArgs& Inputs) { return Inputs.Step(); }
+	/** attribute_rename */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Attributes", meta=(DisplayName="Attribute Rename"))
+	static FESGStep AttributeRename(const FESGAttributeRenameArgs& Inputs) { return Inputs.Step(); }
+	/** Read the output of attribute_rename. False when it is no complete answer. */
+	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Attributes", meta=(DisplayName="Read Attribute Rename"))
+	static bool ReadAttributeRename(const FString& Output, FESGAttributeRenameReply& Reply);
 	/** attribute_settle */
 	UFUNCTION(BlueprintPure, Category="Extended SQL|Gameplay|Attributes", meta=(DisplayName="Attribute Settle"))
 	static FESGStep AttributeSettle(const FESGAttributeSettleArgs& Inputs) { return Inputs.Step(); }

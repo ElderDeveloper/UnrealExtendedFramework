@@ -59,16 +59,14 @@ namespace ESG::Progression
 		return Known_ && Known_->HasField(Str(A, TEXT("occurrence")));
 	}
 
-	/** Who may collect a reward for each member: the group as it is when the milestone is reached. */
+	/** Who may collect a reward for each member: the group as it is when the milestone is reached. A level that says nothing
+	 * follows its tree. */
 	TSharedPtr<FJsonObject> Roster(const FTrack& T, const FRow& Level)
 	{
-		if (Str(Level, TEXT("to")) != TEXT("each")) return nullptr;
+		if (Level.HasField(TEXT("to")) ? Str(Level, TEXT("to")) != TEXT("each") : !T.ForEach()) return nullptr;
 		auto Names = MakeShared<FRow>();
-		const auto* Rules = Obj(*T.C.Root, TEXT("rules"));
-		const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
-		if (const auto* Members = Groups && T.Row().HasField(TEXT("group")) ? Obj(*Groups, Str(T.Row(), TEXT("group"))) : nullptr)
-			for (const auto& Pair : Members->Values) Names->SetBoolField(Pair.Key, true);
-		if (Names->Values.IsEmpty()) Names->SetBoolField(T.Owner(), true);
+		for (const FString& Name : T.Members()) Names->SetBoolField(Name, true);
+		if (Names->Values.IsEmpty() && !T.ForEach()) Names->SetBoolField(T.Owner(), true);
 		return Names;
 	}
 
@@ -90,6 +88,8 @@ namespace ESG::Progression
 		const auto* Settled = Obj(*Before, TEXT("settled"));
 		auto Reach = [&](int64 At, const FRow& Level, int64 Laps = 0)
 		{
+			const auto Names = Roster(T, Level);
+			if (Names && Names->Values.IsEmpty()) { FollowGroup(T); return; }
 			auto& Row = Edit(C, TEXT("meters"), Place);
 			// An edition with shorter laps can reach a place where an older one still waits. Both are owed.
 			if (const auto* Open = Laps ? Obj(Row, TEXT("pending")) : nullptr) while (Open->HasField(LexToString(At))) ++At;
@@ -98,7 +98,7 @@ namespace ESG::Progression
 			auto Claim = MakeShared<FRow>();
 			Claim->SetNumberField(TEXT("at"), At);
 			if (auto Actions = Level.TryGetField(TEXT("actions"))) Claim->SetField(TEXT("actions"), Actions);
-			if (const auto Names = Roster(T, Level)) Claim->SetObjectField(TEXT("roster"), Names);
+			if (Names) Claim->SetObjectField(TEXT("roster"), Names.ToSharedRef());
 			// Laps are counted in the meter, so nobody has to remember each of them.
 			if (Laps) Claim->SetBoolField(TEXT("lap"), true);
 			if (Laps > 1) Claim->SetNumberField(TEXT("count"), Laps);
@@ -122,7 +122,7 @@ namespace ESG::Progression
 		{
 			const int64 Every = Int(*Repeat, TEXT("every"));
 			const int64 Laps = FMath::Min((Value - Last) / Every, Int(*Repeat, TEXT("times"), LastExact)), Had = Int(*Before, TEXT("laps"));
-			if (Laps > Had)
+			if (const auto Names = Roster(T, *Repeat); Laps > Had && (!Names || Names->Values.Num()))
 			{
 				Edit(C, TEXT("meters"), Place).SetNumberField(TEXT("laps"), Laps);
 				// A long way at once is one claim that counts, under the last lap. A veteran may get an endless ladder late.
@@ -138,13 +138,31 @@ namespace ESG::Progression
 	{
 		const FString Season = Str(T.Row(), TEXT("season"));
 		const auto* Defs = Obj(T.Terms(), TEXT("metrics"));
-		if (!Defs) return true;
-		for (const FString& Metric : SortedKeys(*Defs))
+		if (Defs) for (const FString& Metric : SortedKeys(*Defs))
 		{
 			const FString Place = Season.IsEmpty() ? T.Under(Metric) : T.Under(Season) + TEXT("/") + Metric;
 			if (Find(T.C, TEXT("meters"), Place) && !Cross(T, Metric, *Obj(*Defs, Metric), Place, Season)) return false;
 		}
+		Rouse(T);
 		return true;
+	}
+	void Rouse(const FTrack& T)
+	{
+		auto& C = T.C;
+		for (const TCHAR* Family : {TEXT("meters"),TEXT("collections")})
+			for (const FString& Place : Keys(C, Family, T.Under({})))
+			{
+				int32 Slash = INDEX_NONE;
+				Place.FindLastChar(TEXT('/'), Slash);
+				const auto* Def = T.Part(FCString::Strcmp(Family, TEXT("meters")) ? Family : TEXT("metrics"), Place.Mid(Slash + 1));
+				const auto* Open = Def && Bool(*Def, TEXT("auto")) ? Obj(*Find(C, Family, Place), TEXT("pending")) : nullptr;
+				if (!Open) continue;
+				TArray<FString> Fresh;
+				for (const auto& Pair : Open->Values)
+					if (const auto& Claim = *Pair.Value->AsObject(); !Claim.HasField(TEXT("due")) && !Claim.HasField(TEXT("tries")) && !Bool(Claim, TEXT("elsewhere"))) Fresh.Add(Pair.Key);
+				for (const FString& Key : Fresh) Ensure(Ensure(Edit(C, Family, Place), TEXT("pending")), Key).SetNumberField(TEXT("due"), C.Now);
+				if (Fresh.Num()) WakeBy(T, C.Now);
+			}
 	}
 
 	/** The first change writes down what a holder begins with. That was not earned, so its thresholds give nothing. */
@@ -229,6 +247,7 @@ namespace ESG::Progression
 		Meter.SetNumberField(TEXT("current"), Now);
 		Meter.SetNumberField(TEXT("peak"), FMath::Max(Peak, Now));
 		if (!Cross(T, Metric, *Def, Place, Season)) return false;
+		Rouse(T);
 		C.Output = MakeShared<FRow>();
 		Describe(*Def, Find(C, TEXT("meters"), Place), *C.Output);
 		if (Lost) C.Output->SetNumberField(TEXT("lost"), Lost);
@@ -344,7 +363,7 @@ namespace ESG::Progression
 	static bool IsFormer(const FString& Key) { return !Key.StartsWith(TEXT("set/")) && Key.Contains(TEXT("g")); }
 
 	/** Take one pending reward. With a roster every member has an own right that nobody else can use. */
-	bool TakeClaim(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, FClaim& Claim)
+	bool TakeClaim(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, FClaim& Claim, const FString& Member)
 	{
 		auto& C = T.C;
 		const auto* Row = Find(C, Family, Place);
@@ -354,7 +373,7 @@ namespace ESG::Progression
 		Claim.Row = Clone(*Found);
 		const auto* Names = Obj(*Claim.Row, TEXT("roster"));
 		// A reward for all of them belongs to the holder, one for each to the member who collects it.
-		Claim.Recipient = Names ? C.Issuer : T.Owner();
+		Claim.Recipient = !Names ? T.Owner() : Member.IsEmpty() ? C.Issuer : Member;
 		if (A.HasField(TEXT("recipient")))
 		{
 			if (Restricted(C) || !Id(Str(A, TEXT("recipient")))) return C.Fail(TEXT("host_only"));
@@ -382,12 +401,34 @@ namespace ESG::Progression
 		if (!IsFormer(Key) && !Bool(*Claim.Row, TEXT("lap"))) Ensure(Edited, TEXT("settled")).SetStringField(Key, C.Request);
 		return true;
 	}
-	bool PayClaim(const FTrack& T, const FClaim& Claim, const FString& Subject, int64 At, const FString& Place)
+	bool Collect(const FTrack& T, const TCHAR* Family, const FString& Place, const FString& Key, const FRow& A, int64& Left, const FString& Member)
 	{
+		// The place says of which meter and window, or of which guide. The key is a threshold, "5g2" one of an earlier
+		// generation, and "set/night" a set.
+		const bool bMeter = !FCString::Strcmp(Family, TEXT("meters"));
+		FString Name = Place.Mid(T.Key.Len() + 1), Season, Set, Mark = Key, Life;
+		if (int32 Slash = INDEX_NONE; bMeter && Name.FindChar(TEXT('/'), Slash)) { Season = Name.Left(Slash); Name.MidInline(Slash + 1); }
+		if (Mark.RemoveFromStart(TEXT("set/"), ESearchCase::CaseSensitive)) Set = Mark;
+		else Key.Split(TEXT("g"), &Mark, &Life, ESearchCase::CaseSensitive);
+		const int64 At = Set.IsEmpty() ? FCString::Atoi64(*Mark) : 0;
+		const FString Subject = Set.IsEmpty() ? Name : Set;
+		// The reward names its draws, so a refused one draws the same when it is tried again.
+		const FString Draws = bMeter ? FString::Printf(TEXT("%s|%s|%lld"), *Season, *Name, Life.IsEmpty() ? Int(T.Row(), TEXT("generation")) : FCString::Atoi64(*Life)) : Name + TEXT("|") + Set;
+		FClaim Claim;
+		if (!TakeClaim(T, Family, Place, Key, A, Claim, Member)) return false;
 		// Each lap of a long row draws for itself.
 		for (int64 Lap = Claim.Left + Claim.Times; Lap > Claim.Left; --Lap)
-			if (!Perform(T, *Claim.Row, TEXT("actions"), Subject, At, Claim.Recipient, FString::Printf(TEXT("claim|%s|%lld|%lld"), *Place, At, Lap))) return false;
-		return true;
+			if (!Perform(T, *Claim.Row, TEXT("actions"), Subject, At, Claim.Recipient, FString::Printf(TEXT("claim|%s|%lld|%lld"), *Draws, At, Lap))) return false;
+		Left = Claim.Left;
+		FRow E;
+		E.SetStringField(bMeter ? TEXT("metric") : TEXT("collection"), Name);
+		E.SetStringField(TEXT("recipient"), Claim.Recipient);
+		if (!Season.IsEmpty()) E.SetStringField(TEXT("season"), Season);
+		if (!Set.IsEmpty()) E.SetStringField(TEXT("set"), Set);
+		if (Claim.Times > 1) E.SetNumberField(TEXT("count"), Claim.Times);
+		Notify(T, TEXT("claim_settled"), Subject, At, &E);
+		T.C.Output = MakeShared<FRow>();
+		return T.C.Error.IsEmpty();
 	}
 	static FString ClaimKey(const FTrack& T, const FRow& A)
 	{
@@ -420,18 +461,10 @@ namespace ESG::Progression
 			if (!Id(Season) || !Find(C, TEXT("seasons"), T.Under(Season))) return C.Fail(TEXT("unknown_season"));
 		const FString Place = Season.IsEmpty() ? T.Under(Metric) : T.Under(Season) + TEXT("/") + Metric;
 		if (!Find(C, TEXT("meters"), Place)) return C.Fail(T.Part(TEXT("metrics"), Metric) ? TEXT("no_claim") : TEXT("unknown_metric"));
-		FClaim Claim;
-		if (!TakeClaim(T, TEXT("meters"), Place, ClaimKey(T, A), A, Claim) ||
-			!PayClaim(T, Claim, Metric, Int(A, TEXT("at")), FString::Printf(TEXT("%s|%s|%lld"), *Season, *Metric, Int(A, TEXT("generation"), Int(T.Row(), TEXT("generation")))))) return false;
-		FRow E;
-		E.SetStringField(TEXT("metric"), Metric);
-		E.SetStringField(TEXT("recipient"), Claim.Recipient);
-		if (!Season.IsEmpty()) E.SetStringField(TEXT("season"), Season);
-		if (Claim.Times > 1) E.SetNumberField(TEXT("count"), Claim.Times);
-		Notify(T, TEXT("claim_settled"), Metric, Int(A, TEXT("at")), &E);
-		C.Output = MakeShared<FRow>();
-		if (Claim.Left) C.Output->SetNumberField(TEXT("left"), Claim.Left);
-		return C.Error.IsEmpty();
+		int64 Left = 0;
+		if (!Collect(T, TEXT("meters"), Place, ClaimKey(T, A), A, Left)) return false;
+		if (Left) C.Output->SetNumberField(TEXT("left"), Left);
+		return true;
 	}
 
 	// ---- Seasons
@@ -722,7 +755,65 @@ namespace ESG::Progression
 		});
 		for (const FString& Key : Keys(T.C, TEXT("jobs"), T.Under({})))
 			if (const auto& Job = *Find(T.C, TEXT("jobs"), Key); !Job.HasField(TEXT("ready"))) Sooner(Int(Job, TEXT("due")));
+		for (const TCHAR* Family : {TEXT("meters"),TEXT("collections")})
+			for (const FString& Key : Keys(T.C, Family, T.Under({})))
+				if (const auto* Open = Obj(*Find(T.C, Family, Key), TEXT("pending")))
+					for (const auto& Pair : Open->Values) if (const auto& Claim = *Pair.Value->AsObject(); Claim.HasField(TEXT("due"))) Sooner(FMath::Max<int64>(1, Int(Claim, TEXT("due"))));
 		return Next;
+	}
+	/** Pay the rewards that nobody has to collect, the lowest threshold first. Each is on its own: one that is refused, for
+	 * example by a full bag, is tried again later, less and less often, and after a while it waits for progression_claim. */
+	static bool PayDue(const FTrack& T, int32& Settled)
+	{
+		auto& C = T.C;
+		// The steps of a reward can change everything here, so each row is looked up again.
+		auto Pending = [&](const TCHAR* Family, const FString& Place)
+		{
+			const auto* Row = Find(C, Family, Place);
+			return Row ? Obj(*Row, TEXT("pending")) : nullptr;
+		};
+		for (const TCHAR* Family : {TEXT("meters"),TEXT("collections")})
+			for (const FString& Place : Keys(C, Family, T.Under({})))
+			{
+				const auto* Open = Pending(Family, Place);
+				if (!Open) continue;
+				struct FDue { int64 At; FString Key; TArray<FString> Members; };
+				TArray<FDue> Due;
+				for (const auto& Pair : Open->Values)
+				{
+					const auto& Claim = *Pair.Value->AsObject();
+					if (!Claim.HasField(TEXT("due")) || Int(Claim, TEXT("due")) > C.Now) continue;
+					const auto* Names = Obj(Claim, TEXT("roster"));
+					Due.Add({Int(Claim, TEXT("at")),Pair.Key,Names ? SortedKeys(*Names) : TArray<FString>{FString()}});
+				}
+				Due.Sort([](const FDue& L, const FDue& R) { return L.At == R.At ? L.Key.Compare(R.Key, ESearchCase::CaseSensitive) < 0 : L.At < R.At; });
+				for (const FDue& Reward : Due)
+				{
+					FString Trouble;
+					for (const FString& Member : Reward.Members)
+					{
+						FString Refusal;
+						int64 Left = 0;
+						if (C.Attempt([&] { return Collect(T, Family, Place, Reward.Key, FRow(), Left, Member); }, Refusal)) { ++Settled; continue; }
+						// What is done so far counts. The rest follows with the next wake.
+						if (IsNotNow(Refusal, false)) return Settled ? true : C.Fail(Refusal);
+						Trouble = Refusal;
+					}
+					if (Trouble.IsEmpty()) continue;
+					++Settled;
+					if (const auto* Still = Pending(Family, Place); !Still || !Still->HasField(Reward.Key)) continue;
+					auto& Claim = Ensure(Ensure(Edit(C, Family, Place), TEXT("pending")), Reward.Key);
+					const int64 Tries = Int(Claim, TEXT("tries")) + 1;
+					Claim.SetNumberField(TEXT("tries"), Tries);
+					if (Tries < 12) Claim.SetNumberField(TEXT("due"), C.Now + 1000 * (1LL << Tries));
+					else Claim.RemoveField(TEXT("due"));
+					if (Tries > 1) continue;
+					FRow E;
+					E.SetStringField(TEXT("reason"), Trouble);
+					Notify(T, TEXT("claim_waits"), Reward.Key.StartsWith(TEXT("set/")) ? Reward.Key.Mid(4) : Place.Mid(Place.Find(TEXT("/"), ESearchCase::CaseSensitive, ESearchDir::FromEnd) + 1), Reward.At, &E);
+				}
+			}
+		return C.Error.IsEmpty();
 	}
 	/** End the temporary ranks that are over. */
 	static bool EndGrants(const FTrack& T, int32& Settled)
@@ -803,7 +894,7 @@ namespace ESG::Progression
 			Edit(C, TEXT("jobs"), Key).SetBoolField(TEXT("ready"), true);
 			ResearchEvent(T, TEXT("research_ready"), Source, *Job, Refusal);
 		}
-		return C.Error.IsEmpty();
+		return PayDue(T, Settled);
 	}
 	static bool AdvanceAll(FESGContext& C, const FRow& A)
 	{
@@ -982,11 +1073,10 @@ namespace ESG::Progression
 
 	// ---- What a player may see
 
-	static bool View(FESGContext& C, const FRow& Asked)
+	static bool ViewOf(FTrack& T, const FRow& Asked)
 	{
-		FTrack T(C);
+		FESGContext& C = T.C;
 		FRow Room;
-		if (!Locate(C, Asked, T, ERight::See)) return false;
 		const auto& A = WithNewNames(T, Asked, Room);
 		if (!IdList(A, TEXT("nodes"))) return C.Fail(TEXT("invalid_view"));
 		const bool bInside = Allowed(C, T.Row(), ERight::Act);
@@ -1095,17 +1185,34 @@ namespace ESG::Progression
 		return true;
 	}
 
+	static bool View(FESGContext& C, const FRow& Asked)
+	{
+		return Ask(C, Asked, ERight::See, [&](FTrack& T) { return ViewOf(T, Asked); });
+	}
+
 	// ---- Operations
 
 	enum class EEarn : uint8 { Season, Meter, Knowledge, Add, Spend, Claim, Rollover, Prestige, Discover, Research, Complete, Cancel, Pause, Resume, Rush };
+	template<EEarn Op>
+	static bool EarnOn(FTrack& T, const FRow& Asked);
 	template<EEarn Op>
 	static bool Earn(FESGContext& C, const FRow& Asked)
 	{
 		constexpr bool bRead = Op <= EEarn::Knowledge;
 		constexpr ERight Right = bRead ? ERight::Act : Op == EEarn::Claim ? ERight::Act : Op == EEarn::Spend || Op == EEarn::Research || Op == EEarn::Cancel || Op == EEarn::Rush ? ERight::Spend : ERight::Produce;
-		FTrack T(C);
+		if constexpr (bRead) return Ask(C, Asked, Right, [&](FTrack& T) { return EarnOn<Op>(T, Asked); });
+		else
+		{
+			FTrack T(C);
+			return ((Op == EEarn::Claim && OnRoster(C, Asked, T)) || LocateOrOpen(C, Asked, T, Right)) && EarnOn<Op>(T, Asked);
+		}
+	}
+	template<EEarn Op>
+	static bool EarnOn(FTrack& T, const FRow& Asked)
+	{
+		constexpr bool bRead = Op <= EEarn::Knowledge;
+		FESGContext& C = T.C;
 		FRow Room;
-		if (!(Op == EEarn::Claim && OnRoster(C, Asked, T)) && !Locate(C, Asked, T, Right)) return false;
 		const auto& A = WithNewNames(T, Asked, Room);
 		if (!bRead && !Begin(T, A)) return false;
 		C.Output = MakeShared<FRow>();
@@ -1125,8 +1232,7 @@ namespace ESG::Progression
 	}
 	static bool GuideView(FESGContext& C, const FRow& A)
 	{
-		FTrack T(C);
-		return Locate(C, A, T, ERight::Act) && ViewKnowledge(T, A);
+		return Ask(C, A, ERight::Act, [&](FTrack& T) { return ViewKnowledge(T, A); });
 	}
 }
 
@@ -1147,20 +1253,20 @@ void RegisterESGProgressionEarning()
 	// with the step that was decided on it. The fields that only describe that moment are accepted for this and not read.
 	// Tools/test_answers.py holds the pairs.
 	FESGContext::Register(TEXT("progression"), TEXT("progression_season"), &Earn<EEarn::Season>, TEXT("ask track:id of:id? season:id? metric:id? > season:id? closed:bool? starts_at:int? ends_at:int? through:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_meter"), &Earn<EEarn::Meter>, TEXT("ask track:id of:id? metric:id season:id? basis:current|peak|total|level|available? > value:int current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? revision:int catalog_version:int generation:int season:id? closed:bool? starts_at:int? ends_at:int? through:int?"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_knowledge"), &Earn<EEarn::Knowledge>, TEXT("ask track:id of:id? collection:id entry:id? variant:id? > known:bool value:bool sightings:int current:int? entries:int? variants:int? awards:object? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_add"), &Earn<EEarn::Add>, TEXT("track:id of:id? revision:int metric:id amount:int occurrence:id? cursor:id? through:int? season:id? sequence:count? occurred_at:int? closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? value:any? > current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? lost:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_spend"), &Earn<EEarn::Spend>, TEXT("track:id of:id? revision:int metric:id amount:count value:any? season:id? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? closed:bool? starts_at:int? ends_at:int? through:int? > current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_claim"), &Earn<EEarn::Claim>, TEXT("track:id of:id? revision:int metric:id? collection:id? at:int? set:id? season:id? generation:int? recipient:id? closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? through:int? known:bool? value:any? sightings:int? entries:int? variants:int? awards:object? catalog_version:int? left:int? lost:int? > left:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_rollover"), &Earn<EEarn::Rollover>, TEXT("host track:id of:id? revision:int season:id through:int next:object closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? > next:id season:id closed:bool starts_at:int ends_at:int through:int revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_prestige"), &Earn<EEarn::Prestige>, TEXT("host track:id of:id? revision:int generation:int carry:ids carry_metrics:ids? retire_paid:int > retired_paid:int generation:int revision:int catalog_version:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_discover"), &Earn<EEarn::Discover>, TEXT("track:id of:id? revision:int collection:id entry:id variant:id? occurrence:id? cursor:id? through:count? known:bool? value:bool? sightings:int? entries:int? variants:int? awards:object? current:int? catalog_version:int? generation:int? > sightings:int current:int entries:int revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_research"), &Earn<EEarn::Research>, TEXT("track:id of:id? revision:int source:id node:id cost:int? duration:count auto:bool? free:bool? cancel:refund|forfeit? > due:int revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_complete"), &Earn<EEarn::Complete>, TEXT("track:id of:id? revision:int source:id at_cap:refuse|convert|convert_all|wait|substitute? refund_policy:pay|reserve|defer|record_zero? instead:steps? due:int? catalog_version:int? generation:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_cancel"), &Earn<EEarn::Cancel>, TEXT("track:id of:id? revision:int source:id due:int? catalog_version:int? generation:int? > refund:int revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_pause"), &Earn<EEarn::Pause>, TEXT("track:id of:id? revision:int source:id due:int? catalog_version:int? generation:int? > revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_resume"), &Earn<EEarn::Resume>, TEXT("track:id of:id? revision:int source:id due:int? catalog_version:int? generation:int? > due:int revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_rush"), &Earn<EEarn::Rush>, TEXT("track:id of:id? revision:int source:id by:count cost:int? due:int? catalog_version:int? generation:int? > due:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_meter"), &Earn<EEarn::Meter>, TEXT("ask track:id of:id? host:bool? metric:id season:id? basis:current|peak|total|level|available? > value:int current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? revision:int catalog_version:int generation:int season:id? closed:bool? starts_at:int? ends_at:int? through:int?"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_knowledge"), &Earn<EEarn::Knowledge>, TEXT("ask track:id of:id? host:bool? collection:id entry:id? variant:id? > known:bool value:bool sightings:int current:int? entries:int? variants:int? awards:object? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_add"), &Earn<EEarn::Add>, TEXT("track:id of:id? revision:int? metric:id amount:int occurrence:id? cursor:id? through:int? season:id? sequence:count? occurred_at:int? closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? value:any? > current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? lost:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_spend"), &Earn<EEarn::Spend>, TEXT("track:id of:id? revision:int? metric:id amount:count value:any? season:id? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? closed:bool? starts_at:int? ends_at:int? through:int? > current:int peak:int total:int level:int next_at:int? into:int? needed:int? pending:int available:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_claim"), &Earn<EEarn::Claim>, TEXT("track:id of:id? revision:int? metric:id? collection:id? at:int? set:id? season:id? generation:int? recipient:id? closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? through:int? known:bool? value:any? sightings:int? entries:int? variants:int? awards:object? catalog_version:int? left:int? lost:int? > left:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_rollover"), &Earn<EEarn::Rollover>, TEXT("host track:id of:id? revision:int? season:id through:int next:object closed:bool? starts_at:int? ends_at:int? current:int? peak:int? total:int? level:int? next_at:int? into:int? needed:int? pending:int? available:int? catalog_version:int? generation:int? > next:id season:id closed:bool starts_at:int ends_at:int through:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_prestige"), &Earn<EEarn::Prestige>, TEXT("host track:id of:id? revision:int? generation:int carry:ids carry_metrics:ids? retire_paid:int > retired_paid:int generation:int revision:int catalog_version:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_discover"), &Earn<EEarn::Discover>, TEXT("track:id of:id? revision:int? collection:id entry:id variant:id? occurrence:id? cursor:id? through:count? known:bool? value:bool? sightings:int? entries:int? variants:int? awards:object? current:int? catalog_version:int? generation:int? > known:bool sightings:int current:int entries:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_research"), &Earn<EEarn::Research>, TEXT("track:id of:id? revision:int? source:id node:id cost:int? duration:count auto:bool? free:bool? cancel:refund|forfeit? > due:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_complete"), &Earn<EEarn::Complete>, TEXT("track:id of:id? revision:int? source:id at_cap:refuse|convert|convert_all|wait|substitute? refund_policy:pay|reserve|defer|record_zero? instead:steps? due:int? catalog_version:int? generation:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_cancel"), &Earn<EEarn::Cancel>, TEXT("track:id of:id? revision:int? source:id due:int? catalog_version:int? generation:int? > refund:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_pause"), &Earn<EEarn::Pause>, TEXT("track:id of:id? revision:int? source:id due:int? catalog_version:int? generation:int? > revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_resume"), &Earn<EEarn::Resume>, TEXT("track:id of:id? revision:int? source:id due:int? catalog_version:int? generation:int? > due:int revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_rush"), &Earn<EEarn::Rush>, TEXT("track:id of:id? revision:int? source:id by:count cost:int? due:int? catalog_version:int? generation:int? > due:int revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_advance"), &AdvanceAll, TEXT("host limit:count? > count:int next:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_view"), &View, TEXT("view track:id of:id? nodes:ids? > track:id owner:id catalog_version:int generation:int nodes:object revision:int? currency:id? meters:object? season:id? season_ends_at:int? research:object? refunds:object?"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_guide_view"), &GuideView, TEXT("view track:id of:id? collection:id? > track:id revision:int collections:object"));

@@ -46,6 +46,7 @@ All operations are for the host. Only `director_trigger` and the [permits](#how-
 | `missed` | What a long pause does: `all` ticks one after another (default), `skip` to the last one, or `coalesce` their amounts into it. |
 | `region` | `{"enter":10,"leave":15}` counts arrivals reported with `director_observe`. With `"forget":60000` somebody who was not observed for a minute has left. At most 128 are inside, and those not seen for a minute make room. |
 | `pool`, `draws`, `pool_mode`, `replacement` | Weighted children. `start` draws them once, and only those count. `live` draws for every fire, and without `replacement` each child comes once before the pool is filled again. |
+| `fill` | The source [fills its place by itself](#a-source-that-fills-its-place) at every tick. |
 | `actions` | Plans that run when the warning is over, by child or `any`. A child of the pool without actions waits for the host. |
 | `rewards` | Plans that run when a live entry ends, by outcome. |
 | `intensity`, `curve` | Pressure in thousandths, now and over time. `director_set_intensity` changes it while the source runs. |
@@ -69,6 +70,8 @@ A closed source can run again under its name, also in the same host session and 
 
 After somebody has joined or left the group in `roster_of`, nothing new is reserved or sent: `stale_roster`. Look at your plans again, then accept the people of now with `director_set_roster`.
 
+`director_begin` starts the source of a definition under the name of that definition, for a trigger that need not know whether it runs already: `value` is false then, and nothing happens. `director_rename` gives a definition another name. Triggers and plans of all features follow, and so does the source that `director_begin` has started under its name. A source with a name of its own keeps that name.
+
 Give every trigger its own `occurrence`. A repeated one returns the first answer, also after a restart and until the record is cleaned up. The names `timer_`, `ledger_` and `region_` are reserved.
 
 ## What a fire does
@@ -86,6 +89,30 @@ The steps of `actions` and `rewards` are checked when the source starts, so a wr
 Sources can start each other. After eight rounds from one cause the next event is set aside as `chain_limit`. An event with an unusable amount is set aside as well. `director_read` shows both under `skipped`, and the others go on. When events are gone before a source could read them, for example because an operator removed its reader, it starts again behind the gap and reports `encounter_gap` with `from` and `to`.
 
 A stop comes after everything that happened before it, however long the frame was: events that nobody has read yet, ticks and due fires. That holds for the end of a `duration`, for `director_advance`, for a `director_stop` by hand and for a source whose host never came back. A tick at exactly the stop time belongs to the stop. A refused fire outlives its source, is tried again and stays in `director_warnings`. Fires that were announced and are not due yet are given up, and `dropped` says how many.
+
+## A source that fills its place
+
+With `fill` nobody has to plan who comes. Every tick of `interval` brings at most one, as long as there is less than there should be:
+
+```json
+{"do":"director_define","definition":"harbour","revision":0,"provider":"bodies","version":1,"interval":3000,"duration":90000,"missed":"skip",
+ "curve":[{"at":0,"value":600},{"at":40000,"value":1600}],
+ "fill":{"target":6,"each":350,"group":"party","load":9,"heads":6,"rest":4000,"ahead":1000,"safe":2,
+  "mix":{"wolf":{"subject":"brine_wolf","weight":3.7,"cost":2,"stays":17000},"warden":{"subject":"tide_warden","cost":5,"cap":1,"minimum":1300}},
+  "sites":{"pier":{"score":95},"steps":{"score":82}}}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `target`, `each`, `group` | How much should be there for one player, and how many thousandths more for every further member of the group. The intensity of the moment scales it. |
+| `difficulty` | A fact of the world in thousandths, for example 700 for a calm game and 1400 for a rough one. So much more should be there, and so much sooner comes the next one. It is read when the source starts. Without a value it is 1000. |
+| `load`, `heads` | Never more than this in all, by cost and by number |
+| `mix` | Who comes into question: `subject`, `weight`, `cost`, `cap` for how many of them at once, `minimum` for the intensity from which on they come, and `stays` for the time that one stays, a quarter less or more. Whoever is there already comes less often. |
+| `sites`, `kind` | Where they arrive, with a `score` and `cells`. A place `rest`s after each arrival. With `"place":"release"` in the definition it is free again as soon as the body stands, otherwise only when the body has left. |
+| `safe` | No place that is closer to a player than this. The level answers with [the fact](Extensions.md#ask-the-host-about-the-world) `player_distance`, version 1, for the place. |
+| `ahead` | An arrival is announced so many milliseconds before the body may appear |
+
+`director_fill` does one such step by hand and says in `reason` why nobody came: `enough`, `full`, `no_place` or `closed`. The entries carry their `member` of the mix, their `load`, and `ready` and `leaves` when they are announced or go by themselves. One whose time is over ends with the outcome `left`. A plan of your own can use the same three: `director_reserve` takes `load`, `ahead` and `stays`.
 
 ## Places
 

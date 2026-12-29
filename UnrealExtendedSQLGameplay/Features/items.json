@@ -1,6 +1,11 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "item_container_def",
+    "item_def",
+    "item_recipe_def"
+  ],
   "declarations": {
     "item_attachment_collect": {
       "answer": [],
@@ -1144,8 +1149,18 @@
         },
         {
           "name": "revision",
-          "optional": false,
+          "optional": true,
           "type": "int"
+        },
+        {
+          "name": "was",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
         },
         {
           "name": "title",
@@ -1825,6 +1840,11 @@
           "type": "id"
         },
         {
+          "name": "inner",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "fields",
           "optional": true,
           "type": "object"
@@ -2098,11 +2118,21 @@
         },
         {
           "name": "to",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
           "name": "or_to",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
           "optional": true,
           "type": "ids"
         },
@@ -3974,6 +4004,11 @@
           "type": "int"
         },
         {
+          "name": "was",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "remove",
           "optional": true,
           "type": "bool"
@@ -4057,6 +4092,11 @@
           "name": "min_level",
           "optional": true,
           "type": "int"
+        },
+        {
+          "name": "only_when",
+          "optional": true,
+          "type": "condition"
         },
         {
           "name": "quality",
@@ -4194,7 +4234,7 @@
         },
         {
           "name": "container",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
@@ -4211,11 +4251,21 @@
       "arguments": [
         {
           "name": "to",
-          "optional": false,
+          "optional": true,
           "type": "id"
         },
         {
           "name": "or_to",
+          "optional": true,
+          "type": "ids"
+        },
+        {
+          "name": "owner",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "roles",
           "optional": true,
           "type": "ids"
         },
@@ -5151,6 +5201,124 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "item_attempt_damaged": {
+      "subject": "item"
+    },
+    "item_attempt_destroyed": {
+      "subject": "item"
+    },
+    "item_attempt_failed": {
+      "subject": "item"
+    },
+    "item_attempt_forfeited": {
+      "subject": "item"
+    },
+    "item_attempt_protected": {
+      "subject": "item"
+    },
+    "item_attempt_refund_due": {
+      "subject": "item"
+    },
+    "item_attempt_refunded": {
+      "subject": "item"
+    },
+    "item_attempt_started": {
+      "subject": "item"
+    },
+    "item_attempt_success": {
+      "subject": "item"
+    },
+    "item_changed": {
+      "subject": "item"
+    },
+    "item_deferred": {
+      "subject": "item"
+    },
+    "item_expired": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_gained": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_given": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_job_cancelled": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_job_claim": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_job_collected": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_job_hurried": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_job_paused": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_job_resumed": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_job_started": {
+      "amount": "units",
+      "subject": "item"
+    },
+    "item_lost": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_moved": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_taken": {
+      "amount": "count",
+      "subject": "item"
+    },
+    "item_used": {
+      "amount": "count",
+      "subject": "item"
+    }
+  },
+  "event_subjects": {
+    "item_attempt_damaged": "item",
+    "item_attempt_destroyed": "item",
+    "item_attempt_failed": "item",
+    "item_attempt_forfeited": "item",
+    "item_attempt_protected": "item",
+    "item_attempt_refund_due": "item",
+    "item_attempt_refunded": "item",
+    "item_attempt_started": "item",
+    "item_attempt_success": "item",
+    "item_changed": "item",
+    "item_deferred": "item",
+    "item_expired": "item",
+    "item_gained": "item",
+    "item_given": "item",
+    "item_job_cancelled": "item",
+    "item_job_claim": "item",
+    "item_job_collected": "item",
+    "item_job_hurried": "item",
+    "item_job_paused": "item",
+    "item_job_resumed": "item",
+    "item_job_started": "item",
+    "item_lost": "item",
+    "item_moved": "item",
+    "item_taken": "item",
+    "item_used": "item"
+  },
   "events": [
     "item_access_revoked",
     "item_attachment_changed",

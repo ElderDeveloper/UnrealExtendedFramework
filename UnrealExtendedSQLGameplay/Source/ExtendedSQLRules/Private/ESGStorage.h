@@ -6,8 +6,9 @@
 namespace ESG::Storage
 {
 	/** The layout of the stored rows. Every module header carries the number. A build reads the older ones and refuses a
-	 * later one, so an earlier version of a game cannot misread a save that this one has written. */
-	constexpr int32 OldestLayout = 2, NewestLayout = 3;
+	 * later one, so an earlier version of a game cannot misread a save that this one has written. The rows of 3 and 4 look
+	 * alike. A build that writes 3 would pass over what definitions say since then, such as ranks that cost items. */
+	constexpr int32 OldestLayout = 2, NewestLayout = 4;
 
 	/** One revision of a scope. Nothing changes it after publication, also while several plans and
 	 * the SQL worker read it at once. A later revision shares every row that it did not replace. */

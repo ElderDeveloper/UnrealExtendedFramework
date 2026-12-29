@@ -6,7 +6,7 @@
 
 namespace ESG::Director
 {
-enum class EWork : uint8 { Ledger, Timer, Crossing, Fire, Stop, Leftover, Hold, Owed, Permits };
+enum class EWork : uint8 { Ledger, Timer, Crossing, Fire, Stop, Leftover, Hold, Owed, Permits, Leave };
 struct FWork
 {
 	int64 At = 0;
@@ -108,6 +108,7 @@ static void CollectRows(const FRow& Root, int64 Now, TFunctionRef<void(FWork)> A
 		}
 		const bool bPending = Is(*E,TEXTVIEW("pending"));
 		if (bPending && E->HasField(TEXTVIEW("until"))) Add({FMath::Max(Int(*E,TEXT("until")),Int(*E,TEXT("retry_at"))),EWork::Hold,Pair.Key,{}});
+		if (E->HasField(TEXTVIEW("leaves")) && Is(*E,TEXTVIEW("live"))) Add({FMath::Max(Int(*E,TEXT("leaves")),Int(*E,TEXT("retry_at"))),EWork::Leave,Pair.Key,{}});
 		if (Draining.IsEmpty()) continue;
 		const bool bWaits = bPending || Is(*E,TEXTVIEW("away"));
 		if (!bWaits && !Is(*E,TEXTVIEW("live"))) continue;
@@ -281,6 +282,7 @@ static bool Settle(FContext& C, const FWork& W, bool bAlone, bool& bRefused)
 	case EWork::Stop: return Conclude(C,W.Key,64,bAlone,bMore);
 	case EWork::Leftover: return !S || !Is(*S,TEXT("draining")) || Shut(C,W.Key,Bool(*S,TEXT("expired")),64,bMore);
 	case EWork::Hold: return !E || !Is(*E,TEXT("pending")) || Int(*E,TEXT("until"),MAX_int64) > C.Now || ExpireHold(C,W.Key);
+	case EWork::Leave: return !E || !Is(*E,TEXT("live")) || Int(*E,TEXT("leaves"),MAX_int64) > C.Now || Finish(C,W.Key,TEXT("left"));
 	case EWork::Owed:
 	{
 		if (!E || !Obj(*E,TEXT("owed"))) return true;
@@ -297,12 +299,12 @@ static bool Settle(FContext& C, const FWork& W, bool bAlone, bool& bRefused)
 // One piece that cannot be settled waits longer each time. The others go on, and the host reads the reason.
 static void SetAside(FContext& C, const FWork& W, const FString& Reason)
 {
-	const bool bEntry = W.Kind == EWork::Hold || W.Kind == EWork::Owed;
+	const bool bOwn = W.Kind == EWork::Hold || W.Kind == EWork::Leave, bEntry = bOwn || W.Kind == EWork::Owed;
 	const TCHAR* Family = bEntry ? TEXT("entries") : TEXT("sources");
 	if (W.Kind == EWork::Permits || !Find(*C.Root,Family,W.Key)) return;
 	auto& Known = Edit(C,Family,W.Key);
 	// An owed reward looks at its own debt.
-	auto& Row = W.Kind == EWork::Hold ? Known : bEntry ? Ensure(Known,TEXT("owed")) : Ensure(Ensure(Known,TEXT("waits")),WaitOf(W.Kind));
+	auto& Row = bOwn ? Known : bEntry ? Ensure(Known,TEXT("owed")) : Ensure(Ensure(Known,TEXT("waits")),WaitOf(W.Kind));
 	const int64 Tries = Int(Row,TEXT("tries"))+1;
 	Row.SetNumberField(TEXT("tries"),Tries);
 	Row.SetNumberField(TEXT("retry_at"),Later(C.Now,Tries));
@@ -312,9 +314,10 @@ static void SetAside(FContext& C, const FWork& W, const FString& Reason)
 static void Freed(FContext& C, const FWork& W)
 {
 	if (W.Kind == EWork::Permits || W.Kind == EWork::Owed) return;
-	const auto* Row = Find(*C.Root,W.Kind == EWork::Hold ? TEXT("entries") : TEXT("sources"),W.Key);
-	if (Row && W.Kind == EWork::Hold && Row->HasField(TEXT("retry_at"))) for (const TCHAR* K : {TEXT("tries"),TEXT("retry_at"),TEXT("reason")}) Edit(C,TEXT("entries"),W.Key).RemoveField(K);
-	const auto* Waits = Row && W.Kind != EWork::Hold ? Obj(*Row,TEXT("waits")) : nullptr;
+	const bool bOwn = W.Kind == EWork::Hold || W.Kind == EWork::Leave;
+	const auto* Row = Find(*C.Root,bOwn ? TEXT("entries") : TEXT("sources"),W.Key);
+	if (Row && bOwn && Row->HasField(TEXT("retry_at"))) for (const TCHAR* K : {TEXT("tries"),TEXT("retry_at"),TEXT("reason")}) Edit(C,TEXT("entries"),W.Key).RemoveField(K);
+	const auto* Waits = Row && !bOwn ? Obj(*Row,TEXT("waits")) : nullptr;
 	if (!Waits || !Waits->HasField(WaitOf(W.Kind))) return;
 	auto& Free = Edit(C,TEXT("sources"),W.Key);
 	auto& Left = Ensure(Free,TEXT("waits"));
@@ -345,7 +348,7 @@ static bool Tick(FContext& C, const FRow& A)
 	{
 		if (L.At != R.At) return L.At < R.At;
 		// At one tick what ends comes before what begins, so freed places can be used at once.
-		static const int32 Rank[] = {4,5,6,7,0,1,2,8,3};
+		static const int32 Rank[] = {5,6,7,8,0,1,2,9,4,3};
 		if (L.Kind != R.Kind) return Rank[int32(L.Kind)] < Rank[int32(R.Kind)];
 		return L.Key != R.Key ? L.Key.Compare(R.Key,ESearchCase::CaseSensitive) < 0 : L.Fire.Compare(R.Fire,ESearchCase::CaseSensitive) < 0;
 	});

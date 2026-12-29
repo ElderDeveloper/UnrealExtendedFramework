@@ -413,6 +413,7 @@ FESGStep FESGEffectDefineArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("effect_define"));
 	if (!Effect.IsEmpty()) ESG::Typed::Set(*O, TEXT("effect"), Effect);
 	if (!EffectId.IsEmpty()) ESG::Typed::Set(*O, TEXT("effect_id"), EffectId);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetTitle) ESG::Typed::Set(*O, TEXT("title"), Title);
 	if (SetDescription) ESG::Typed::Set(*O, TEXT("description"), Description);
 	if (SetIcon) ESG::Typed::Set(*O, TEXT("icon"), Icon);
@@ -610,6 +611,7 @@ FESGStep FESGEffectHindersArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	ESG::Typed::Set(*O, TEXT("use"), Use);
 	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (!Target.IsEmpty()) ESG::Typed::Set(*O, TEXT("target"), Target);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (SetOwnerRevision) ESG::Typed::Set(*O, TEXT("owner_revision"), OwnerRevision);
 	if (SetSeed) ESG::Typed::Set(*O, TEXT("seed"), Seed);
@@ -1043,6 +1045,7 @@ FESGStep FESGEffectReadyArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	ESG::Typed::Set(*O, TEXT("use"), Use);
 	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (!Target.IsEmpty()) ESG::Typed::Set(*O, TEXT("target"), Target);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (SetOwnerRevision) ESG::Typed::Set(*O, TEXT("owner_revision"), OwnerRevision);
 	if (SetSeed) ESG::Typed::Set(*O, TEXT("seed"), Seed);
@@ -1133,6 +1136,7 @@ FESGStep FESGEffectRemoveArgs::Step() const
 	if (SetCount) ESG::Typed::Set(*O, TEXT("count"), Count);
 	if (SetStacks) ESG::Typed::Set(*O, TEXT("stacks"), Stacks);
 	if (SetWhole) ESG::Typed::Set(*O, TEXT("whole"), Whole);
+	if (SetProtected) ESG::Typed::Set(*O, TEXT("protected"), Protected);
 	if (!Why.IsEmpty()) ESG::Typed::Set(*O, TEXT("why"), Why);
 	return ESG::Typed::Finish(O);
 }
@@ -1444,6 +1448,7 @@ FESGStep FESGEffectUseArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("owner"), Owner);
 	ESG::Typed::Set(*O, TEXT("use"), Use);
 	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (!Target.IsEmpty()) ESG::Typed::Set(*O, TEXT("target"), Target);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (SetOwnerRevision) ESG::Typed::Set(*O, TEXT("owner_revision"), OwnerRevision);
 	if (SetSeed) ESG::Typed::Set(*O, TEXT("seed"), Seed);
@@ -1456,6 +1461,7 @@ FESGStep FESGEffectUseArgs::Step() const
 	if (!RestEffect.IsEmpty()) ESG::Typed::Set(*O, TEXT("rest_effect"), RestEffect);
 	if (SetCancellable) ESG::Typed::Set(*O, TEXT("cancellable"), Cancellable);
 	if (OnlyWhen.IsValid()) ESG::Typed::Set(*O, TEXT("only_when"), OnlyWhen);
+	if (Asks.IsSet()) ESG::Typed::Set(*O, TEXT("asks"), Asks);
 	if (Tags.Num()) ESG::Typed::Set(*O, TEXT("tags"), Tags);
 	return ESG::Typed::Finish(O);
 }
@@ -1498,7 +1504,10 @@ FESGStep FESGEffectUseDefArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("effect_use_def"));
 	ESG::Typed::Set(*O, TEXT("use"), Use);
-	ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (!Was.IsEmpty()) ESG::Typed::Set(*O, TEXT("was"), Was);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
+	if (Asks.IsSet()) ESG::Typed::Set(*O, TEXT("asks"), Asks);
 	if (SetTitle) ESG::Typed::Set(*O, TEXT("title"), Title);
 	if (SetDescription) ESG::Typed::Set(*O, TEXT("description"), Description);
 	if (SetIcon) ESG::Typed::Set(*O, TEXT("icon"), Icon);

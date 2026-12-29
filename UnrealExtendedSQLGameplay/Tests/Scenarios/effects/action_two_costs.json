@@ -17,7 +17,11 @@
   {"at":0,"plan":{"do":"attribute_amount","owner":"hero","attribute":"stamina"},"expect":"ok","out":{"amount":0}},
   {"at":0,"plan":{"do":"attribute_amount","owner":"team","attribute":"mana"},"expect":"ok","out":{"amount":0}},
   {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u","version":1,"generation":1},"expect":"stale_action"},
-  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u","generation":1},"expect":"stale_action"},
+  {"at":0,"as":"hero","guest":true,"plan":{"do":"effect_use","owner":"hero","use":"u","generation":1},"expect":"stale_action"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u"},"expect":"too_expensive"},
   {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u","version":2,"generation":7},"expect":"stale_owner"},
-  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u","version":2,"generation":1},"expect":"too_expensive"}
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u","version":2,"generation":1},"expect":"too_expensive"},
+  {"at":0,"plan":{"do":[{"do":"attribute_change","owner":"hero","attribute":"stamina","amount":20},{"do":"attribute_change","owner":"team","attribute":"mana","amount":3}]},"expect":"ok"},
+  {"at":0,"plan":{"do":"effect_use","owner":"hero","use":"u"},"expect":"ok","out":{"use_version":2}},
+  {"at":0,"plan":{"do":"attribute_amount","owner":"team","attribute":"mana"},"expect":"ok","out":{"amount":0}}
 ]}

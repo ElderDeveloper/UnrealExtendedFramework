@@ -6,7 +6,9 @@ The tab and the page [UnrealExtendedSQLGameplayEditor.html](../../../../Document
 
 The module `ExtendedSQLGameplayEditor` is of the type Editor and for Win64. Packaged games do not contain it, and no runtime module depends on it.
 
-**What the runtime takes from it.** Version 0.5 of the runtime does not read these tables. It keeps its records in its own format and takes definitions through plans ([boundaries](../README.md#boundaries)). The editor writes the table layouts of the design. A project that wants to use them today has to turn the rows into plans itself.
+**What the runtime takes from it.** All definitions. A game attaches the file to its profile, and every world installs what is new or has changed when it opens ([guide](Content.md)). The world tables, such as `item_stack`, belong to the test world of the editor and stay in it.
+
+**IDs that people have saved.** When you give a record another ID, every reference in the file follows, and the record remembers the ID that it had in the column `was`. A saved world finds its items, quests and ranks again by that. Only IDs of a saved file are remembered, so a name that you try and drop leaves no trace. The dialog shows the earlier ones. A copy of a record begins without any.
 
 ## Open, change and save
 
@@ -19,7 +21,7 @@ The first start opens a copy of the example [Saltmere](../Samples/Saltmere/READM
 | Save | **Ctrl+S**. The first save of the example or of a new database asks for a place. |
 | Save under another name | **Ctrl+Shift+S**. Later saves go there. |
 | See what a save would change | **Review**, record by record and as SQL |
-| Take something back | **Ctrl+Z**. This also works after a save. |
+| Take something back | **Ctrl+Z**. This also works after a save. If it takes back a new ID that was saved already, the record remembers that one as well, so every world finds its way. |
 | Find anything or run a command | **Ctrl+K** |
 | See all shortcuts | **?** |
 

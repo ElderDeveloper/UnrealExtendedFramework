@@ -58,6 +58,8 @@ namespace ESG::Director
 		E.Generation = Int(Row,TEXT("generation"));
 		E.Delivery = Int(Row,TEXT("delivery"));
 		E.Quantity = Int(Row,TEXT("quantity"),1);
+		E.Ready = Int(Row,TEXT("ready"));
+		E.Member = Str(Row,TEXT("member"));
 		const auto* Warning = Obj(Row,TEXT("warning"));
 		const auto* Context = Warning ? Obj(*Warning,TEXT("context")) : nullptr;
 		if (const auto* Payload = Context ? Obj(*Context,TEXT("payload")) : nullptr) E.Payload = Clone(*Payload);
@@ -270,6 +272,7 @@ void FESGEncounterHost::Update()
 		// Nothing has changed in the scope. Only entries that had to wait may be tried again.
 		bool bDue = false;
 		for (const auto& Wait : Waits) bDue |= Wait.Value.Until > 0 && Clock >= Wait.Value.Until;
+		bDue |= NextReady > 0 && Now() >= NextReady;
 		if (!bDue) return;
 		bChanged = true;
 	}
@@ -324,6 +327,13 @@ void FESGEncounterHost::BringBack()
 			Problem(Whole,Result.bAccepted ? FString(TEXT("provider_missing")) : Result.Reason,Key);
 		});
 	}
+}
+
+/** The clock of the world. An arrival that was announced waits for it. */
+int64 FESGEncounterHost::Now() const
+{
+	const auto Session = Database.Pin();
+	return Session && Session->IsOpen() ? Session->GetWorldTimeUs()/1000 : 0;
 }
 
 void FESGEncounterHost::Look()
@@ -426,6 +436,8 @@ void FESGEncounterHost::Apply()
 	for (const auto& Pair : Seen)
 		if (const auto Stage = Pair.Value.Stage; Stage != EStage::Over && (Stage != EStage::Live || !Bodies.Contains(Pair.Key))) Keys.Add(Pair.Key);
 	Keys.Sort();
+	const int64 Clock_ = Now();
+	NextReady = 0;
 	int32 Started = 0;
 	for (const FString& Key : Keys)
 	{
@@ -434,6 +446,13 @@ void FESGEncounterHost::Apply()
 		if (!Origin || Origin->Provider.IsEmpty() || Origin->bResting || Returning.Contains(Item.Entry.Source)) continue;
 		const bool bGrouped = !Item.Entry.Group.IsEmpty();
 		if (bGrouped && Item.Stage == EStage::Flight) Uncertain.Add(Item.Entry.Group);
+		if (Item.Stage == EStage::Pending && Item.Entry.Ready > Clock_)
+		{
+			// It has been announced. Its whole group comes when the last one may.
+			NextReady = NextReady ? FMath::Min(NextReady,Item.Entry.Ready) : Item.Entry.Ready;
+			if (bGrouped) Uncertain.Add(Item.Entry.Group);
+			continue;
+		}
 		Item.Entry = Complete(Item);
 		// The members go together or not at all, so they also wait together.
 		if (bGrouped && Item.Stage == EStage::Pending) { Groups.FindOrAdd(Item.Entry.Group).Add(Item); continue; }

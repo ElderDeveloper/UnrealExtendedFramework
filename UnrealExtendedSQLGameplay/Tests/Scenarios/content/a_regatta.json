@@ -1,0 +1,17 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "item_give", "item": "coin", "count": 30, "to": "ada_bag"}, {"do": "item_give", "item": "coin", "count": 30, "to": "bo_bag"}]},
+ {"as": "host", "plan": {"do": "scenario_create", "run": "race", "definition": "harbour_regatta"}},
+ {"as": "ada", "plan": {"do": "scenario_join", "run": "race", "participant": "ada", "roster": 1, "team": "red"}},
+ {"as": "bo", "plan": {"do": "scenario_join", "run": "race", "participant": "bo", "roster": 2, "team": "blue"}},
+ {"as": "ada", "plan": {"do": "scenario_ready", "run": "race", "participant": "ada", "roster": 3}},
+ {"as": "bo", "plan": {"do": "scenario_ready", "run": "race", "participant": "bo", "roster": 3}},
+ {"as": "host", "plan": {"do": "scenario_start", "run": "race", "roster": 3}},
+ {"wake": true},
+ {"at": 5000, "as": "ada", "plan": {"do": "scenario_prove", "definition": "harbour_regatta", "phase": "heats", "branch": "done"}, "out": {"count": 1}},
+ {"wake": true},
+ {"at": 35000, "as": "ada", "plan": {"do": "scenario_prove", "definition": "harbour_regatta", "phase": "heats", "branch": "done"}, "out": {"count": 1}},
+ {"wake": true},
+ {"at": 65000, "as": "ada", "plan": {"do": "scenario_prove", "definition": "harbour_regatta", "phase": "heats", "branch": "done"}, "out": {"count": 1}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "rule_read", "key": "trust"}, "out": {"value": 3}}
+]}

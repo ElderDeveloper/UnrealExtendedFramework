@@ -16,13 +16,13 @@ namespace ESG::Dialogue
 		{
 			const TPair<const TCHAR*, const TCHAR*> Rows[] = {
 				{TEXT("start"), TEXT("next inputs role priority when guard needs memory travels")},
-				{TEXT("line"), TEXT("text variants picks after fallback words speaker by_role shows memory travels cap cooldown per options next decides timeout late late_guard late_when guard interrupt interrupts empty waits_for terms shows_votes actor")},
+				{TEXT("line"), TEXT("text variants picks after fallback words speaker by_role shows memory travels cap cooldown per options next decides timeout late late_guard late_when guard interrupt interrupts empty waits_for terms shows_votes actor optional")},
 				{TEXT("option"), TEXT("button next only guard when says words locked cap per memory travels all_when split price declined shows")},
 				{TEXT("check"), TEXT("guard when yes no tests ask answers actor memory travels")},
 				{TEXT("roll"), TEXT("bonus threshold die yes no save_as reveal actor memory travels")},
-				{TEXT("step"), TEXT("actions next guard when refused service operation external owner returns timeout late leaving acknowledge actor rights memory travels")},
+				{TEXT("step"), TEXT("actions next guard when refused try service operation external owner returns timeout late leaving acknowledge actor rights memory travels")},
 				{TEXT("call"), TEXT("entry args returns next dialogue speakers limit refused memory travels")},
-				{TEXT("end"), TEXT("outcome complete values next dialogue entry args credit memory travels cap per")}};
+				{TEXT("end"), TEXT("outcome complete values next dialogue entry args credit memory travels cap per leaves")}};
 			TMap<FString, TSet<FString>> Out;
 			for (const auto& Row : Rows)
 			{
@@ -97,16 +97,6 @@ namespace ESG::Dialogue
 					Bad(Key, FString(Field) + TEXT(".") + Pair.Key, TEXT("unknown_argument_") + Pair.Key, false);
 		}
 
-		static bool HasChance(const FValue& V)
-		{
-			if (V && V->Type == EJson::Array) return V->AsArray().ContainsByPredicate([](const FValue& Item) { return HasChance(Item); });
-			const auto* O = AsRow(V);
-			if (!O) return false;
-			if (O->HasField(TEXT("chance"))) return true;
-			for (const TCHAR* Part : {TEXT("all"), TEXT("any"), TEXT("not"), TEXT("each")}) if (HasChance(O->TryGetField(Part))) return true;
-			return false;
-		}
-
 		/** The core checks what every feature knows. A value of the talk is put in when the time has come, so a question of
 		 * Rules stands here for a condition about it and a name for a number. Every place in a report stays the same. */
 		static FValue StandIn(const FValue& V, bool bCondition)
@@ -145,8 +135,6 @@ namespace ESG::Dialogue
 			if (!V) return;
 			if (V->Type != EJson::Object && V->Type != EJson::Array) return Bad(Key, Field, TEXT("invalid_condition"));
 			if (bSaved) return;
-			// A chance inside a question would never be drawn. The graph has a kind of its own for luck.
-			if (HasChance(V)) return Bad(Key, Field, TEXT("chance_needs_roll"), false);
 			Leaves(Key, Field, V);
 			FString Where;
 			const FString Problem = CheckCondition(C, StandIn(V, true), Where, Field, true);
@@ -365,7 +353,8 @@ namespace ESG::Dialogue
 					Text(Key, Place, Str(*Row, TEXT("text")), Row->HasField(TEXT("words")) ? Row : &N);
 				}
 			if (bSaved) return;
-			if (!Variants.IsEmpty() && !bAlways && !N.HasField(TEXT("fallback"))) Bad(Key, TEXT("fallback"), TEXT("missing_fallback"), false);
+			if (!OptionalFields(N, EJson::Boolean, {TEXT("optional")})) Bad(Key, TEXT("optional"), TEXT("invalid_policy"));
+			if (!Variants.IsEmpty() && !bAlways && !N.HasField(TEXT("fallback")) && !Bool(N, TEXT("optional"))) Bad(Key, TEXT("fallback"), TEXT("missing_fallback"), false);
 			if (!OneOf(Str(N, TEXT("picks"), TEXT("shuffle")), {TEXT("first"), TEXT("random"), TEXT("sequence"), TEXT("shuffle"), TEXT("best")}) ||
 				!OneOf(Str(N, TEXT("after"), TEXT("cycle")), {TEXT("cycle"), TEXT("stop")}) || !OptionalIds(N, {TEXT("picks"), TEXT("after")})) Bad(Key, TEXT("picks"), TEXT("invalid_policy"));
 			const bool bTimed = Int(N, TEXT("timeout")) > 0;
@@ -463,7 +452,8 @@ namespace ESG::Dialogue
 		void Step(const FString& Key, const FJsonObject& N)
 		{
 			if (!OptionalFields(N, EJson::Array, {TEXT("actions")})) Bad(Key, TEXT("actions"), TEXT("invalid_step"));
-			if (N.HasField(TEXT("refused")) && !N.HasField(TEXT("guard")) && !N.HasField(TEXT("when")) && !N.HasField(TEXT("service"))) Bad(Key, TEXT("refused"), TEXT("missing_condition"));
+			if (N.HasField(TEXT("refused")) && !N.HasField(TEXT("guard")) && !N.HasField(TEXT("when")) && !N.HasField(TEXT("service")) && !Bool(N, TEXT("try"))) Bad(Key, TEXT("refused"), TEXT("missing_condition"));
+			if (N.HasField(TEXT("try")) && (!OptionalFields(N, EJson::Boolean, {TEXT("try")}) || !N.HasField(TEXT("refused")) || N.HasField(TEXT("service")))) Bad(Key, TEXT("try"), TEXT("missing_fallback"));
 			if (N.HasField(TEXT("service")))
 			{
 				if (!Id(Str(N, TEXT("service"))) || !Id(Str(N, TEXT("operation"))) || N.HasField(TEXT("actions")) || !OptionalFields(N, EJson::Boolean, {TEXT("external"), TEXT("acknowledge")}) || !OptionalIds(N, {TEXT("owner")})) Bad(Key, TEXT("service"), TEXT("invalid_service"));
@@ -556,7 +546,8 @@ namespace ESG::Dialogue
 			}
 			else if (Kind == TEXT("end"))
 			{
-				if (!OptionalFields(N, EJson::Boolean, {TEXT("complete")})) Bad(Key, TEXT("complete"), TEXT("invalid_policy"));
+				if (!OptionalFields(N, EJson::Boolean, {TEXT("complete"), TEXT("leaves")})) Bad(Key, TEXT("complete"), TEXT("invalid_policy"));
+				if (Bool(N, TEXT("leaves")) && (N.HasField(TEXT("next")) || N.HasField(TEXT("dialogue")) || N.HasField(TEXT("values")))) Bad(Key, TEXT("leaves"), TEXT("mixed_routes"));
 				if (!bSaved && !OptionalIds(N, {TEXT("outcome"), TEXT("dialogue"), TEXT("entry")})) Bad(Key, TEXT("outcome"), TEXT("invalid_id"));
 				if (!bSaved && N.HasField(TEXT("credit")) && !OneOf(Str(N, TEXT("credit")), {TEXT("everyone")}) && !Refers(Str(N, TEXT("credit")))) Bad(Key, TEXT("credit"), TEXT("invalid_actor"));
 				if (N.HasField(TEXT("next")) && N.HasField(TEXT("dialogue"))) Bad(Key, TEXT("dialogue"), TEXT("mixed_routes"));
@@ -568,9 +559,12 @@ namespace ESG::Dialogue
 			Ways(N, [&](const FString& Field, const FString& To, bool bOption)
 			{
 				const auto* Target = Obj(Nodes, To);
-				// Option nodes are reachable only by resolving their owning menu.
-				if (!Target) Bad(Key, Field, TEXT("missing_target"));
-				else if ((Str(*Target, TEXT("type")) == TEXT("option")) != bOption) Bad(Key, Field, TEXT("wrong_target"));
+				if (!Target) return Bad(Key, Field, TEXT("missing_target"));
+				// Option nodes are reachable only by resolving their owning menu. Time or a change in the world can choose one too,
+				// but it can never agree to a price.
+				const bool bIsOption = Str(*Target, TEXT("type")) == TEXT("option");
+				const bool bChooses = bIsOption && !Target->HasField(TEXT("price")) && OneOf(Field, {TEXT("late"), TEXT("interrupts"), TEXT("interrupt")});
+				if (bIsOption != bOption && !bChooses) Bad(Key, Field, TEXT("wrong_target"));
 			});
 		}
 
@@ -602,11 +596,15 @@ namespace ESG::Dialogue
 				if (Next.End >= 0) Out.End = FMath::Max(Out.End, 1 + Next.End);
 			};
 			const FString Kind = Str(*N, TEXT("type"));
-			if (Kind == TEXT("line")) { if (N->HasField(TEXT("empty"))) Follow(Str(*N, TEXT("empty"))); }
+			if (Kind == TEXT("line"))
+			{
+				if (N->HasField(TEXT("empty"))) Follow(Str(*N, TEXT("empty")));
+				if (Bool(*N, TEXT("optional")) && N->HasField(TEXT("next"))) Follow(Str(*N, TEXT("next")));
+			}
 			else if (Kind == TEXT("end"))
 			{
 				if (N->HasField(TEXT("next"))) Follow(Str(*N, TEXT("next")));
-				else Out.End = 1;
+				else if (!Bool(*N, TEXT("leaves"))) Out.End = 1;
 			}
 			else if (Kind == TEXT("call"))
 			{
@@ -725,7 +723,7 @@ namespace ESG::Dialogue
 				for (const FString& Member : Members)
 				{
 					const auto& N = *Obj(Nodes, Member);
-					if (Str(N, TEXT("type")) != TEXT("end") || N.HasField(TEXT("next")) || N.HasField(TEXT("dialogue"))) continue;
+					if (Str(N, TEXT("type")) != TEXT("end") || N.HasField(TEXT("next")) || N.HasField(TEXT("dialogue")) || Bool(N, TEXT("leaves"))) continue;
 					const auto* Values = Obj(N, TEXT("values"));
 					bool bFits = Matches(Types, Values, true);
 					if (bFits && Values)

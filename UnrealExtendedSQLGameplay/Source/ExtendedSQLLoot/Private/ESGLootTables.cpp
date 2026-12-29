@@ -14,7 +14,7 @@ static bool KnownField(const FString& Key, bool bEntry)
 		TEXT("party_step"),TEXT("most_times"),TEXT("limit_by"),TEXT("scope"),TEXT("pity_scope"),TEXT("group"),TEXT("visible"),TEXT("generation"),
 		TEXT("pity_generation"),TEXT("expected_revision"),TEXT("pity_revision"),TEXT("title")};
 	static const TSet<FString> Table = {TEXT("table"),TEXT("entries"),TEXT("gate"),TEXT("multiplier"),TEXT("picks"),TEXT("max_picks"),TEXT("most_value"),
-		TEXT("quality_bias"),TEXT("qualities"),TEXT("by_level"),TEXT("fallback"),TEXT("exact_tier"),TEXT("title")};
+		TEXT("quality_bias"),TEXT("qualities"),TEXT("by_level"),TEXT("fallback"),TEXT("exact_tier"),TEXT("title"),TEXT("choose"),TEXT("fortune_by"),TEXT("party_by")};
 	return Key.StartsWith(TEXT("_")) || (bEntry ? Entry : Table).Contains(Key);
 }
 
@@ -268,12 +268,15 @@ static bool LegalStep(const TSharedPtr<FJsonValue>& V, int32& Budget, int32 Dept
 	return !Named || Named->Type == EJson::Boolean || Id(Str(Step,TEXT("use_count")));
 }
 
-/** The quantity of an entry. An item that stands alone may carry it in its own count. */
+/** The quantity of an entry. An item that stands alone may carry it in its own count. If both say something, such a drop
+ * is worth so many of the item. */
 static bool QuantityOf(const FJsonObject& E, int64& Low, int64& High, bool& bItem)
 {
 	const auto& Steps = Arr(E,TEXT("actions"));
 	const auto* Only = Steps.Num() == 1 && Steps[0]->Type == EJson::Object ? Steps[0]->AsObject().Get() : nullptr;
 	bItem = Only && Str(*Only,TEXT("do")) == TEXT("item_give") && QuantityField(*Only) == TEXT("count");
+	const bool bGiven = E.HasField(TEXT("min")) || E.HasField(TEXT("count"));
+	if (bItem && bGiven && Only->HasTypedField<EJson::Number>(TEXT("count"))) bItem = false;
 	int64 Own = 1, Most = 1;
 	if (bItem && Only->HasField(TEXT("count")))
 	{
@@ -286,7 +289,6 @@ static bool QuantityOf(const FJsonObject& E, int64& Low, int64& High, bool& bIte
 		}
 		else if (Own = Most = Int(*Only,TEXT("count")); Own < 1) return false;
 	}
-	const bool bGiven = E.HasField(TEXT("min")) || E.HasField(TEXT("count"));
 	Low = Int(E,TEXT("min"),Int(E,TEXT("count"),Own));
 	High = Int(E,TEXT("max"),bGiven ? Low : Most);
 	return Low >= 0 && High >= Low && High > 0 && High <= 1000000;
@@ -325,7 +327,7 @@ static bool LegalEntry(const FJsonObject& E, bool bEffective)
 static bool LegalTable(const FJsonObject& T)
 {
 	const int64 Picks = Int(T,TEXT("picks"),1), Most = Int(T,TEXT("max_picks"),Picks);
-	return OptionalIds(T,{TEXT("fallback")}) && OptionalFields(T,EJson::Object,{TEXT("by_level")}) && GradeMap(T,TEXT("qualities"),false) &&
+	return OptionalIds(T,{TEXT("fallback"),TEXT("fortune_by"),TEXT("party_by")}) && OptionalFields(T,EJson::Object,{TEXT("by_level")}) && GradeMap(T,TEXT("qualities"),false) &&
 		OptionalFields(T,EJson::Boolean,{TEXT("exact_tier")}) && OptionalFields(T,EJson::String,{TEXT("title")}) &&
 		OptionalFields(T,EJson::Number,{TEXT("gate"),TEXT("multiplier"),TEXT("quality_bias")}) && OptionalIntegers(T,{TEXT("picks"),TEXT("max_picks"),TEXT("most_value")},0) &&
 		Num(T,TEXT("quality_bias"),1) >= 0 && Num(T,TEXT("gate"),1) >= 0 && Num(T,TEXT("gate"),1) <= 1 && Num(T,TEXT("multiplier"),1) >= 0 &&

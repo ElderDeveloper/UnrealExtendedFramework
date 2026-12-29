@@ -156,8 +156,16 @@ static bool Totals(FContext& C, const FRow& A)
 		{
 			if (!Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive)) continue;
 			const FString Select = Pair.Key.Mid(Prefix.Len());
-			if (Select == TEXT("all")) for (const auto& Measure : AsRow(Pair.Value)->Values) C.Output->SetField(Measure.Key, Measure.Value);
-			else if (Select.StartsWith(TEXT("one/"))) Subjects->SetObjectField(Select.Mid(4), Clone(*AsRow(Pair.Value)));
+			// What was recorded with proof stands in rows of its own, and what was only reported in one for the person.
+			auto AddTo = [](FRow& Sum, const FRow& More)
+			{
+				for (const TCHAR* Measure : {TEXT("events"), TEXT("quantity"), TEXT("signed")})
+					Sum.SetNumberField(Measure, Int(Sum, Measure) + Int(More, More.HasField(Measure) ? Measure : TEXT("quantity")));
+			};
+			if (Select == TEXT("all") || Select == TEXT("~")) AddTo(*C.Output, *AsRow(Pair.Value));
+			else if (Select.StartsWith(TEXT("one/"))) AddTo(Ensure(*Subjects, Select.Mid(4)), *AsRow(Pair.Value));
+			if (const FRow* By = Select == TEXT("~") ? Obj(*AsRow(Pair.Value), TEXT("by")) : nullptr)
+				for (const auto& One : By->Values) AddTo(Ensure(*Subjects, One.Key), *Obj(*By, One.Key));
 		}
 	C.Output->SetObjectField(TEXT("subjects"), Subjects);
 	return true;

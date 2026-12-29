@@ -1,6 +1,12 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "director_pool_entry",
+    "director_pressure",
+    "director_query",
+    "director_trigger"
+  ],
   "declarations": {
     "director_acquire_permit": {
       "answer": [
@@ -183,6 +189,31 @@
           "type": "object"
         },
         {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "binding",
           "optional": true,
           "type": "id"
@@ -336,6 +367,44 @@
           "name": "limit",
           "optional": true,
           "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_begin": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "revision",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "session",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "replace",
+          "optional": true,
+          "type": "object"
         }
       ],
       "live": false,
@@ -533,6 +602,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -966,6 +1060,11 @@
           "name": "visible",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "name": "fill",
+          "optional": true,
+          "type": "object"
         }
       ],
       "live": false,
@@ -1087,6 +1186,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -1397,6 +1521,31 @@
           "type": "object"
         },
         {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "binding",
           "optional": true,
           "type": "id"
@@ -1500,6 +1649,49 @@
           "name": "limit",
           "optional": true,
           "type": "count"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
+    "director_fill": {
+      "answer": [
+        {
+          "name": "value",
+          "optional": false,
+          "type": "bool"
+        },
+        {
+          "name": "reason",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "entry",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "subject",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "destination",
+          "optional": true,
+          "type": "id"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "source",
+          "optional": false,
+          "type": "id"
         }
       ],
       "live": false,
@@ -1825,6 +2017,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -2531,6 +2748,31 @@
           "type": "object"
         },
         {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "binding",
           "optional": true,
           "type": "id"
@@ -2812,6 +3054,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -3097,6 +3364,31 @@
           "type": "object"
         },
         {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "binding",
           "optional": true,
           "type": "id"
@@ -3252,6 +3544,34 @@
       "live": false,
       "open": false
     },
+    "director_rename": {
+      "answer": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "count",
+          "optional": false,
+          "type": "int"
+        }
+      ],
+      "arguments": [
+        {
+          "name": "definition",
+          "optional": false,
+          "type": "id"
+        },
+        {
+          "name": "to",
+          "optional": false,
+          "type": "id"
+        }
+      ],
+      "live": false,
+      "open": false
+    },
     "director_reserve": {
       "answer": [
         {
@@ -3368,6 +3688,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -3505,6 +3850,26 @@
           "name": "hold_ms",
           "optional": true,
           "type": "count"
+        },
+        {
+          "name": "ahead",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "count"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
         }
       ],
       "live": false,
@@ -3885,6 +4250,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -4750,6 +5140,11 @@
           "name": "visible",
           "optional": true,
           "type": "choice"
+        },
+        {
+          "name": "fill",
+          "optional": true,
+          "type": "object"
         }
       ],
       "live": false,
@@ -5052,6 +5447,31 @@
           "name": "warning",
           "optional": true,
           "type": "object"
+        },
+        {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
         },
         {
           "name": "binding",
@@ -5456,6 +5876,31 @@
           "type": "object"
         },
         {
+          "name": "member",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "load",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "ready",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "stays",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "leaves",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "binding",
           "optional": true,
           "type": "id"
@@ -5721,8 +6166,26 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "encounter_due": {
+      "subject": "source"
+    },
+    "encounter_fired": {
+      "subject": "source"
+    },
+    "encounter_scheduled": {
+      "subject": "source"
+    },
+    "encounter_settled": {
+      "subject": "source"
+    }
+  },
   "event_subjects": {
+    "encounter_due": "source",
+    "encounter_fired": "source",
     "encounter_planned": "spawn",
+    "encounter_scheduled": "source",
+    "encounter_settled": "source",
     "encounter_stuck": "spawn",
     "entry_dispatch_ready": "spawn",
     "entry_parked": "spawn",
@@ -5772,6 +6235,7 @@
     "director_acquire_permit",
     "director_admit",
     "director_advance",
+    "director_begin",
     "director_cancel_group",
     "director_capacity",
     "director_confirm",
@@ -5782,6 +6246,7 @@
     "director_encounters",
     "director_expire",
     "director_expire_permits",
+    "director_fill",
     "director_fits",
     "director_load",
     "director_look",
@@ -5802,6 +6267,7 @@
     "director_redirect",
     "director_release_permit",
     "director_remove_capacity",
+    "director_rename",
     "director_reserve",
     "director_reserve_group",
     "director_resolve",

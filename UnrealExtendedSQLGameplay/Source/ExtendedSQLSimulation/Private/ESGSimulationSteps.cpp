@@ -32,6 +32,7 @@ FESGStep FESGSimulationAgentArgs::Step() const
 	if (!Role.IsEmpty()) ESG::Typed::Set(*O, TEXT("role"), Role);
 	if (!Home.IsEmpty()) ESG::Typed::Set(*O, TEXT("home"), Home);
 	if (SetSkill) ESG::Typed::Set(*O, TEXT("skill"), Skill);
+	if (SetWage) ESG::Typed::Set(*O, TEXT("wage"), Wage);
 	if (SetHired) ESG::Typed::Set(*O, TEXT("hired"), Hired);
 	if (Order.Num()) ESG::Typed::Set(*O, TEXT("order"), Order);
 	if (Position.IsValid()) ESG::Typed::Set(*O, TEXT("position"), Position);
@@ -262,7 +263,7 @@ bool UESGSimulationSteps::ReadSimulationCreditView(const FString& Output, FESGSi
 	return bWhole;
 }
 
-static const TCHAR* const EESGSimulationDefineKindNames[] = {TEXT("profile"), TEXT("activity"), TEXT("routine"), TEXT("shift"), TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening")};
+static const TCHAR* const EESGSimulationDefineKindNames[] = {TEXT("profile"), TEXT("activity"), TEXT("routine"), TEXT("shift"), TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening"), TEXT("line")};
 FESGStep FESGSimulationDefineArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("simulation_define"));
@@ -272,6 +273,7 @@ FESGStep FESGSimulationDefineArgs::Step() const
 	if (Spec.IsValid()) ESG::Typed::Set(*O, TEXT("spec"), Spec);
 	if (Rename.IsValid()) ESG::Typed::Set(*O, TEXT("rename"), Rename);
 	if (SetRetired) ESG::Typed::Set(*O, TEXT("retired"), Retired);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	return ESG::Typed::Finish(O);
 }
 
@@ -286,7 +288,7 @@ bool UESGSimulationSteps::ReadSimulationDefine(const FString& Output, FESGSimula
 	return bWhole;
 }
 
-static const TCHAR* const EESGSimulationDefinitionKindNames[] = {TEXT("profile"), TEXT("activity"), TEXT("routine"), TEXT("shift"), TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening")};
+static const TCHAR* const EESGSimulationDefinitionKindNames[] = {TEXT("profile"), TEXT("activity"), TEXT("routine"), TEXT("shift"), TEXT("job"), TEXT("slot"), TEXT("scene"), TEXT("happening"), TEXT("line")};
 FESGStep FESGSimulationDefinitionArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("simulation_definition"));
@@ -358,6 +360,7 @@ bool UESGSimulationSteps::ReadSimulationExplain(const FString& Output, FESGSimul
 	ESG::Typed::Get(*O, TEXT("job"), Reply.Job);
 	Reply.HasOrdinal = ESG::Typed::Get(*O, TEXT("ordinal"), Reply.Ordinal);
 	Reply.HasLogicalAt = ESG::Typed::Get(*O, TEXT("logical_at"), Reply.LogicalAt);
+	Reply.HasArrives = ESG::Typed::Get(*O, TEXT("arrives"), Reply.Arrives);
 	Reply.HasDue = ESG::Typed::Get(*O, TEXT("due"), Reply.Due);
 	return bWhole;
 }
@@ -652,6 +655,8 @@ FESGStep FESGSimulationProductionArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("action"), EESGSimulationProductionActionNames[uint8(Action)]);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (!Operation.IsEmpty()) ESG::Typed::Set(*O, TEXT("operation"), Operation);
+	if (!Use.IsEmpty()) ESG::Typed::Set(*O, TEXT("use"), Use);
+	if (SetUseVersion) ESG::Typed::Set(*O, TEXT("use_version"), UseVersion);
 	if (!Unit.IsEmpty()) ESG::Typed::Set(*O, TEXT("unit"), Unit);
 	if (SetBalance) ESG::Typed::Set(*O, TEXT("balance"), Balance);
 	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);
@@ -689,6 +694,8 @@ bool UESGSimulationSteps::ReadSimulationProduction(const FString& Output, FESGSi
 	bWhole &= ESG::Typed::Get(*O, TEXT("delivered"), Reply.Delivered);
 	bWhole &= ESG::Typed::Get(*O, TEXT("closed"), Reply.Closed);
 	bWhole &= ESG::Typed::Get(*O, TEXT("retired"), Reply.Retired);
+	Reply.HasNext = ESG::Typed::Get(*O, TEXT("next"), Reply.Next);
+	Reply.HasEvery = ESG::Typed::Get(*O, TEXT("every"), Reply.Every);
 	Reply.HasCredited = ESG::Typed::Get(*O, TEXT("credited"), Reply.Credited);
 	Reply.HasRepeated = ESG::Typed::Get(*O, TEXT("repeated"), Reply.Repeated);
 	return bWhole;
@@ -743,6 +750,7 @@ FESGStep FESGSimulationRegisterArgs::Step() const
 	if (!Home.IsEmpty()) ESG::Typed::Set(*O, TEXT("home"), Home);
 	if (!Role.IsEmpty()) ESG::Typed::Set(*O, TEXT("role"), Role);
 	if (SetSkill) ESG::Typed::Set(*O, TEXT("skill"), Skill);
+	if (SetWage) ESG::Typed::Set(*O, TEXT("wage"), Wage);
 	if (SetHired) ESG::Typed::Set(*O, TEXT("hired"), Hired);
 	if (SetSeed) ESG::Typed::Set(*O, TEXT("seed"), Seed);
 	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
@@ -764,7 +772,7 @@ bool UESGSimulationSteps::ReadSimulationRegister(const FString& Output, FESGSimu
 	return bWhole;
 }
 
-static const TCHAR* const EESGSimulationRenameKindNames[] = {TEXT("agent"), TEXT("resource"), TEXT("duty"), TEXT("post"), TEXT("job"), TEXT("profile"), TEXT("routine"), TEXT("shift"), TEXT("slot"), TEXT("scene"), TEXT("happening")};
+static const TCHAR* const EESGSimulationRenameKindNames[] = {TEXT("agent"), TEXT("resource"), TEXT("duty"), TEXT("post"), TEXT("job"), TEXT("profile"), TEXT("routine"), TEXT("shift"), TEXT("slot"), TEXT("scene"), TEXT("happening"), TEXT("line")};
 FESGStep FESGSimulationRenameArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("simulation_rename"));
@@ -909,7 +917,9 @@ FESGStep FESGSimulationScheduleArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("simulation_schedule"));
 	ESG::Typed::Set(*O, TEXT("agent"), Agent);
-	ESG::Typed::Set(*O, TEXT("duration"), Duration);
+	if (SetDuration) ESG::Typed::Set(*O, TEXT("duration"), Duration);
+	if (SetMinutes) ESG::Typed::Set(*O, TEXT("minutes"), Minutes);
+	if (SetPace) ESG::Typed::Set(*O, TEXT("pace"), Pace);
 	if (SetGeneration) ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	if (SetToken) ESG::Typed::Set(*O, TEXT("token"), Token);
 	if (SetDue) ESG::Typed::Set(*O, TEXT("due"), Due);
@@ -1205,6 +1215,7 @@ bool UESGSimulationSteps::ReadSimulationWorkState(const FString& Output, FESGSim
 	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
 	bWhole &= ESG::Typed::Get(*O, TEXT("start"), Reply.Start);
 	bWhole &= ESG::Typed::Get(*O, TEXT("end"), Reply.End);
+	Reply.HasArrives = ESG::Typed::Get(*O, TEXT("arrives"), Reply.Arrives);
 	ESG::Typed::Get(*O, TEXT("position"), Reply.Position);
 	ESG::Typed::Get(*O, TEXT("goal"), Reply.Goal);
 	Reply.HasSegment = ESG::Typed::Get(*O, TEXT("segment"), Reply.Segment);

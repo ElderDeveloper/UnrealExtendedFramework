@@ -26,16 +26,17 @@ Three units stay in the bag, two are in the chest. A plan happens completely or 
 | `title`, `description`, `icon`, `value`, `data` | For screens and shops. `data` is an object of your own. |
 | `max_stack` | Units in one stack, 1 by default. |
 | `weight` | Up to four decimals, added up exactly. Ten times 0.1 is 1. |
-| `width`, `height`, `rotate` | Cells in a container with `columns`. |
+| `width`, `height`, `rotate` | Cells in a container with `columns`. With `rotate` it may lie across. |
 | `slotless` | Takes no place, but weighs and counts. |
 | `tags` | Words that containers, places and prices ask for. |
-| `also_fills` | Further named places that it occupies, such as the off hand for a bow. |
+| `also_fills` | Further named places that stay empty beside it, such as the off hand for a bow. They need not accept it, and a container without them does not mind. |
 | `stays`, `bind`, `binds_on`, `allows`, `most_owned`, `owned_by` | [Belonging](#belonging). |
 | `lasts`, `lasts_step`, `clock`, `freshness`, `turns_into` | [Spoiling](#spoiling). |
 | `fields`, `traits`, `identity` | State of one copy, shared values, and [what counts as the same](#what-joins-a-stack). |
 | `gives` | [What it gives while it is worn](#what-worn-items-give). |
 | `use`, `charges` | [What happens when somebody uses it](#change-and-use). |
 | `pins`, `portable` | Names of pins that may hold it, and `false` for an item that never leaves this world. |
+| `inner` | A [kind of container](#containers) that every copy brings along, such as the sockets of a sword or the inside of a chest. Its `max_stack` is 1. The container is called `inner_7` with a number of its own, and the views list it with the copy. An empty one leaves together with the item. |
 
 Installing the same definition again is no change, and the same goes for container kinds and recipes, so a game can install its catalog at every start. Another definition for a known item is refused. Use [a release](#releases) for that. A definition can have 32 KB.
 
@@ -93,7 +94,9 @@ Give a template ID instead of the object to use a template.
 ]}
 ```
 
-A later `item_container_define` with the current revision changes every pouch at once, or none if one of them could not hold its contents any more. When places are added, renamed or removed, or a grid gets other `columns`, everything stays at the place with the same name, or in the same column and row. What has lost its place gets a free one. With `"explain":true` it changes nothing and names those containers under `problems`.
+A later `item_container_define` with the current revision changes every pouch at once, or none if one of them could not hold its contents any more. When places are added, renamed or removed, or a grid gets other `columns`, everything stays at the place with the same name, or in the same column and row. What has lost its place gets a free one. With `"explain":true` it changes nothing and names those containers under `problems`. `{"do":"item_container_define","kind":"satchel","was":"pouch"}` only gives the kind another name: every pouch, the items with such an interior and the plans that make one follow.
+
+`was` gives a kind another name, and nothing in the containers moves. `"remove":true` ends a kind that no container and no item uses.
 
 `item_container_set` changes one container. `clear` removes limits. `owner` hands the container and everything in it to somebody else, `shared` opens or closes it for others. Both end every open view, only the host may do them, and a new owner is refused while something inside is reserved.
 
@@ -105,13 +108,13 @@ A later `item_container_define` with the current revision changes every pouch at
 
 ## Give and move
 
-`item_give` puts a new grant into one container. It joins equal stacks first and then uses free places. `or_to` lists where it may go instead, and the answer names the `container`. A grant is never spread over two of them.
+`item_give` puts a new grant into one container. Without `to` it goes to an `owner`, by default the issuer, into the first of their containers that takes all of it: those with these `roles` in this order, or else every one that is no equipment and no socket. It joins equal stacks first and then uses free places. `or_to` lists where it may go instead, and the answer names the `container`. A grant is never spread over two of them.
 
 ```json
 {"do":"item_give","item":"ore","count":4,"to":"bag","or_to":["chest"]}
 ```
 
-`cost` is the price of the whole grant, `cost_parts` the same by input, for example `{"wood":3,"fee":2}`. A missing cost stays unknown. `quality`, `state`, `variant`, `provenance` and `bound` describe the copies. `item_room` tells how many more units a container could take, at most.
+`cost` is the price of the whole grant, `cost_parts` the same by input, for example `{"wood":3,"fee":2}`. A missing cost stays unknown. `quality`, `state`, `variant`, `provenance` and `bound` describe the copies. `item_room` tells how many more units a container could take, at most. With `owner` it is the best of the containers in which `item_give` would look, and the answer names it.
 
 `item_move` moves one stack, or up to 128 with `moves`. All of them leave before the first arrives, so a full bag can still swap.
 
@@ -338,7 +341,7 @@ A reserved copy cannot move, pay or change, and neither can the bags around it. 
 
 ## Recipes and jobs
 
-A recipe says what is taken and what comes out. It names only items that are defined, so install these first. Changing it needs the current `revision`, which [`item_catalog`](#releases) tells, and `"remove":true` ends it. Running jobs keep the recipe with which they started.
+A recipe says what is taken and what comes out. It names only items that are defined, so install these first. Changing it needs the current `revision`, which [`item_catalog`](#releases) tells, and `"remove":true` ends it. `{"do":"item_recipe","recipe":"smelt_ore","was":"smelt","revision":3}` gives it another ID and changes nothing else: its jobs and the plans and filters of all features follow. Running jobs keep the recipe with which they started. `only_when` is a condition for whoever crafts, asked with the quote and at the start: `{"ask":"progression_rank","track":"navigation","node":"knots","at_least":1}`. Otherwise the answer is `not_now`.
 
 ```json
 {"do":[

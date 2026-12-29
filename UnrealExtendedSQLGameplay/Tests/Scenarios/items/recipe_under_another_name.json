@@ -1,0 +1,18 @@
+{
+ "steps": [
+  {"plan": {"do": [{"do": "item_define", "item": "bar"}, {"do": "item_define", "item": "ore"}, {"do": "item_container_add", "container": "chest", "owner": "ada"}, {"do": "item_give", "item": "ore", "count": 4, "to": "chest"},
+    {"do": "item_recipe", "recipe": "smelt", "revision": 0, "route": "forge", "lane": "fire", "duration": 5000, "price": [{"item": "ore", "count": 2}], "output": {"item": "bar"}},
+    {"do": "rule_trigger", "trigger": "first_bar", "event": "item_job_collected", "revision": 0, "filter": {"recipe": "smelt"}, "actions": [{"do": "rule_change", "key": "praise", "amount": 1}]}]}, "expect": "ok"},
+  {"as": "ada", "plan": {"do": "item_job_quote", "recipe": "smelt", "route": "forge", "from": "chest", "to": "chest"}, "expect": "ok"},
+  {"as": "ada", "plan": {"do": "item_job_start", "job": "j", "recipe": "smelt", "route": "forge", "from": "chest", "to": "chest", "quote": "@answer.quote"}, "expect": "ok"},
+  {"plan": {"do": "item_recipe", "recipe": "melt", "was": "smelt", "revision": 0}, "expect": "stale_recipe"},
+  {"plan": {"do": "item_recipe", "recipe": "melt", "was": "smelt", "revision": 1, "duration": 9}, "expect": "invalid_recipe"},
+  {"plan": {"do": "item_recipe", "recipe": "melt", "was": "smelt", "revision": 1}, "expect": "ok", "out": {"revision": 1}},
+  {"at": 5000, "wake": true},
+  {"as": "ada", "at": 5000, "plan": {"do": "item_job_collect", "job": "j", "to": "chest"}, "expect": "ok"},
+  {"wake": true},
+  {"ask": {"ask": "rule_read", "owner": "ada", "key": "praise", "is": 1}, "expect": "true"},
+  {"as": "ada", "plan": {"do": "item_job_quote", "recipe": "smelt", "route": "forge", "from": "chest", "to": "chest"}, "expect": "*"},
+  {"as": "ada", "plan": {"do": "item_job_quote", "recipe": "melt", "route": "forge", "from": "chest", "to": "chest"}, "expect": "ok"}
+ ]
+}

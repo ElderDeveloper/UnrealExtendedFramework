@@ -90,6 +90,12 @@ namespace ESG::Dynamic
 
 	bool CallbackValue(const FRow& Binding, const FValue& Value);
 	bool CheckInputs(const FRow& Node, const FRow& Call);
+	/** Bring the numbers whose port has "fit" to a whole one between its limits. */
+	void FitInputs(const FRow& Node, FRow& Call);
+	/** True if a number whose port has "zero":"skip" is nothing. */
+	bool SkipsZero(const FRow& Node, const FRow& Call);
+	/** True for a loop that rests before each of its turns. */
+	bool HasBeat(const FRow& Node);
 	bool CaptureOutputs(const FRow& Node, const FRow& Reply, FRow& Values);
 	bool CaptureAnswer(const FRow& Wait, const FValue& Answer, FRow& Values);
 	/** Give every output with an empty case that value before the graph runs. */

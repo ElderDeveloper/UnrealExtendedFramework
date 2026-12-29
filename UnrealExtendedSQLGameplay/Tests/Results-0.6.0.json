@@ -1,0 +1,993 @@
+{
+  "plugin": "UnrealExtendedSQLGameplay",
+  "version": "0.6.0",
+  "date": "2026-12-28",
+  "engine": "5.6.1-44394996+++UE5+Release-5.6",
+  "previous": "Results-0.5.0.json",
+  "host": "Isolated ESQLProbe on Win64, NullRHI",
+  "qualification": "Local runtime checks on one machine",
+  "evidenceScope": "One Win64 machine. The complete run, strict mode, the network cases, the packages and the old saves used the final sources. Parts that ran before the last two changes say so. The editor work of the plugin is recorded elsewhere.",
+  "runtime": {
+    "operations": 627,
+    "byFeature": {
+      "attributes": 27,
+      "dialogue": 39,
+      "director": 52,
+      "dynamic_actions": 47,
+      "effects": 54,
+      "interactions": 43,
+      "items": 62,
+      "loot": 30,
+      "progression": 40,
+      "quests": 41,
+      "rules": 84,
+      "scenarios": 64,
+      "simulation": 44
+    },
+    "questions": 168,
+    "views": 48,
+    "events": 298,
+    "worldVersion": 4
+  },
+  "automation": {
+    "complete": {
+      "filter": "UnrealExtendedSQL",
+      "created": "2026.12.28-03.16.47",
+      "succeeded": 3287,
+      "failed": 0,
+      "notRun": 0,
+      "succeededWithWarnings": 0
+    },
+    "gameplayPassed": 2921,
+    "gameplayByArea": {
+      "Attributes": 53,
+      "Dialogue": 33,
+      "Director": 27,
+      "DynamicActions": 63,
+      "Editor": 9,
+      "Effects": 81,
+      "Expedition": 1,
+      "Interactions": 18,
+      "Items": 68,
+      "Journeys": 4,
+      "Loot": 62,
+      "Played": 2254,
+      "Progression": 27,
+      "Quests": 45,
+      "Rules": 82,
+      "Scenarios": 23,
+      "Simulation": 70,
+      "Traits": 1
+    },
+    "scenarioFiles": {
+      "attributes": 61,
+      "dialogue": 315,
+      "director": 106,
+      "dynamic_actions": 88,
+      "effects": 383,
+      "interactions": 159,
+      "items": 217,
+      "loot": 98,
+      "progression": 129,
+      "quests": 157,
+      "rules": 100,
+      "scenarios": 206,
+      "simulation": 183,
+      "triggers": 52
+    },
+    "strictMode": {
+      "what": "Every plan runs once on shared rows and once on a full copy, and both have to agree.",
+      "tests": 2914,
+      "different": 0,
+      "earlier": "The run before the last changes found one difference, a waiting ticket in Simulation with a tick that was over."
+    },
+    "guardedMemory": {
+      "what": "The editor ran with -stompmalloc, so a pointer into a replaced row ends it at once.",
+      "scenarioFiles": 2817,
+      "invalidAccesses": 0,
+      "when": "Before the last two changes, the queue in Simulation and the freeing of old rows. The files of Simulation and Scenarios ran again after the first of them.",
+      "filesAgain": 529
+    },
+    "otherBuilds": {
+      "withoutUnityFiles": "Every source file compiled on its own."
+    },
+    "provider": {
+      "option": "-InteractionProvider",
+      "test": "UnrealExtendedSQLGameplay.Interactions.GameplayProviderSQL",
+      "interactionTests": 19,
+      "failed": 0
+    }
+  },
+  "comparisons": {
+    "attributes": [
+      "100000 changes, 26765 refusals, 81132 matching event rows",
+      "Restored 7575 held attributes from 841 sets and checked each repeat open"
+    ],
+    "loot": [
+      "Private loot c8fa1b2ea07b00ee1c62a5c1d3c2b04fa41a6e2e5b195976d8efbda8aa7517d5. 56 tables, 192 full and 181 demo entries, 5600 independent replay cases. Eight archived contrasts.",
+      "Seed 47, 41677/100000 hits, expected 5/12, absolute tolerance 0.005",
+      "Independent version 2 forecast 89942/100000, expected .9 +/- .004"
+    ],
+    "effects": [
+      "Executed 65 effects, compared 39 modifiers and checked 22 weapon links.",
+      "SeededEffects trials=12 first_seed=501 last_seed=512 reopens=22 events=339"
+    ],
+    "dialogue": [
+      "1112 variants in 488 groups including review-only rows, 4 unresolved routes blocked.",
+      "Dialogue 637ed3fc522d4a859d6174b44233590168218bc010b73bc98c67bbfff2feed2b. 34 entries, 37 traces, 70 lines, 39 menus, 3 interrupts, 4 service replies, 81 ambient, 2 libraries, 46 source diagnostics. Peak view 1029 bytes, SQL steps 1140, reopen and rejoin 39.99 ms."
+    ],
+    "quests": [
+      "Admission filters 218, past 94, interrupted SQL recounts 31.",
+      "Quest 637ed3fc522d4a859d6174b44233590168218bc010b73bc98c67bbfff2feed2b. 118 definitions, 218 objectives, 84 host-bound, pages 1/3/8, 12/12 SQL cases.",
+      "QuestRouteFixture draws=256 quests=12 cards=13 board=2 quiet=3 scenarios=1",
+      "ESGQuestSweep histories=1000 runs=3000 session_reopens=64 preview_rollbacks=1000 receipt_replays=2000"
+    ],
+    "dynamicActions": [
+      "ESGActionEdits changed=408 other_slot=4 missing_kind=2 unchanged_value=10 neutral_dispatches=16",
+      "Projection a9eef869d2b1c19682a9a0e523f55a9eac0955c9a55987a8bae1bb30bda50d1c. 726 builds, 424 eligible, 418 matched, 31 direct modifiers, 11 mixed pairs, 33 delayed SQL callback probes."
+    ],
+    "items": [
+      "160 native item histories, 14919 accepted, 17081 refused, 1972 catalog revisions, 1280 JSON reloads",
+      "ESGItemArchive sqlite=3.47.1 histories=160 steps=32000 statements=782529 savepoints=32739 rollbacks=17283 reopens=629 queries=384629 rows=1095483 seconds=15.01"
+    ],
+    "progression": [
+      "Prior paid 0, first-rank sum 563476",
+      "Prior paid 1, first-rank sum 582992",
+      "Prior paid 10, first-rank sum 758636",
+      "Prior paid 25, first-rank sum 1051376",
+      "Compared 2660 routes through 666 nodes, longest 15 steps"
+    ],
+    "scenarios": [
+      "ProjectWorld quests=12 cards=13 games=16 house=4 draws=10 decisions=239 reopened=97 source=a12fff820805faca7cc1da6fdfac4caf02da561e3ff72fea24d9d1c4e44999e0"
+    ],
+    "simulation": [
+      "ProjectTown fps=0 alternatives=7 decisions=4 paid=15 debt=7 stock=0 late_ms=0 steps=5880 bound_bytes=25001 view_bytes=478 elapsed_ms=75.973",
+      "ProjectTown fps=15 alternatives=7 decisions=4 paid=15 debt=7 stock=0 late_ms=100 steps=7274 bound_bytes=24998 view_bytes=478 elapsed_ms=81.544",
+      "ProjectTown fps=30 alternatives=7 decisions=4 paid=15 debt=7 stock=0 late_ms=100 steps=7274 bound_bytes=25005 view_bytes=478 elapsed_ms=82.007",
+      "ProjectTown fps=60 alternatives=7 decisions=4 paid=15 debt=7 stock=0 late_ms=100 steps=7274 bound_bytes=25005 view_bytes=478 elapsed_ms=80.157",
+      "ProjectTown fps=120 alternatives=7 decisions=4 paid=15 debt=7 stock=0 late_ms=91 steps=7274 bound_bytes=25008 view_bytes=478 elapsed_ms=78.465"
+    ]
+  },
+  "measurements": {
+    "attributeFrames": [
+      {
+        "frame": 0,
+        "read": 20571,
+        "write": 14759,
+        "bytes": 24974,
+        "worker_us": 4878.8,
+        "callbacks_and_submit_us": 303.6,
+        "publish_us": 7.1,
+        "latency_ms": 4.986,
+        "read_us": 1635.8,
+        "projection_us": 760.6,
+        "write_us": 2482.4
+      },
+      {
+        "frame": 1,
+        "read": 21579,
+        "write": 14759,
+        "bytes": 25090,
+        "worker_us": 3491.2,
+        "callbacks_and_submit_us": 99.8,
+        "publish_us": 5.3,
+        "latency_ms": 3.61,
+        "read_us": 679.8,
+        "projection_us": 535.2,
+        "write_us": 2276.2
+      },
+      {
+        "frame": 2,
+        "read": 22579,
+        "write": 14759,
+        "bytes": 25090,
+        "worker_us": 3863.2,
+        "callbacks_and_submit_us": 74.6,
+        "publish_us": 6.1,
+        "latency_ms": 3.95,
+        "read_us": 1093.0,
+        "projection_us": 537.2,
+        "write_us": 2233.0
+      },
+      {
+        "frame": 3,
+        "read": 23579,
+        "write": 14759,
+        "bytes": 24980,
+        "worker_us": 4356.8,
+        "callbacks_and_submit_us": 71.6,
+        "publish_us": 7.3,
+        "latency_ms": 4.432,
+        "read_us": 679.8,
+        "projection_us": 516.6,
+        "write_us": 3160.4
+      },
+      {
+        "frame": 4,
+        "read": 24579,
+        "write": 14759,
+        "bytes": 24988,
+        "worker_us": 5558.1,
+        "callbacks_and_submit_us": 97.7,
+        "publish_us": 8.2,
+        "latency_ms": 5.669,
+        "read_us": 1191.6,
+        "projection_us": 1013.2,
+        "write_us": 3353.3
+      },
+      {
+        "frame": 5,
+        "read": 25579,
+        "write": 15213,
+        "bytes": 25007,
+        "worker_us": 4273.3,
+        "callbacks_and_submit_us": 94.0,
+        "publish_us": 7.4,
+        "latency_ms": 4.376,
+        "read_us": 1117.2,
+        "projection_us": 546.8,
+        "write_us": 2609.3
+      },
+      {
+        "frame": 6,
+        "read": 25699,
+        "write": 15273,
+        "bytes": 25001,
+        "worker_us": 5519.8,
+        "callbacks_and_submit_us": 93.3,
+        "publish_us": 10.1,
+        "latency_ms": 5.623,
+        "read_us": 1216.3,
+        "projection_us": 935.0,
+        "write_us": 3368.5
+      },
+      {
+        "frame": 7,
+        "read": 25699,
+        "write": 15273,
+        "bytes": 25009,
+        "worker_us": 4110.0,
+        "callbacks_and_submit_us": 435.5,
+        "publish_us": 6.5,
+        "latency_ms": 4.223,
+        "read_us": 779.3,
+        "projection_us": 599.1,
+        "write_us": 2731.6
+      },
+      {
+        "frame": 8,
+        "read": 25699,
+        "write": 15273,
+        "bytes": 25009,
+        "worker_us": 5346.0,
+        "callbacks_and_submit_us": 84.4,
+        "publish_us": 7.0,
+        "latency_ms": 5.441,
+        "read_us": 1217.4,
+        "projection_us": 967.9,
+        "write_us": 3160.7
+      }
+    ],
+    "attributeFramesWithinBudget": false,
+    "largeInventory": [
+      "3 containers, 100 stacks: nothing 0.025 ms, move 0.118 ms, count 0.029 ms, pay 0.120 ms, add 200 18.604 ms,",
+      "100 containers, 1000 stacks: nothing 0.036 ms, move 0.187 ms, count 0.040 ms, pay 0.188 ms, add 200 18.698 ms,",
+      "400 containers, 3000 stacks: nothing 0.049 ms, move 0.357 ms, count 0.050 ms, pay 0.347 ms, add 200 20.528 ms,",
+      "400 containers, 6000 stacks: nothing 0.046 ms, move 0.633 ms, count 0.050 ms, pay 0.538 ms, add 200 21.005 ms,",
+      "One container with 500 stacks: sort 14.47 ms, again 2.03 ms, one more 0.34 ms, a move inside 0.26 ms",
+      "One container with 1000 stacks: sort 28.13 ms, again 3.97 ms, one more 0.48 ms, a move inside 0.36 ms",
+      "One container with 2000 stacks: sort 58.84 ms, again 9.91 ms, one more 0.99 ms, a move inside 0.79 ms",
+      "One container with 4000 stacks: sort 115.59 ms, again 19.19 ms, one more 2.11 ms, a move inside 1.55 ms"
+    ],
+    "crowdedTown": [
+      "crowded town residents=300 tickets=1000 offers=300 ticks=304 p50_ms=0.407 p95_ms=3.425 p99_ms=5.070"
+    ],
+    "town": [
+      "town residents=32 ticks=4800 activities=5657 rows=641 p50_ms=0.157 p95_ms=0.393 p99_ms=0.500"
+    ],
+    "directorAdmissions": [
+      {
+        "party": 1,
+        "sites": 64,
+        "admissions": 12,
+        "p50_ms": 4.675,
+        "p95_ms": 22.641,
+        "p99_ms": 22.641,
+        "oldest_wait_ms": 110,
+        "read_steps": 1139,
+        "write_steps": 5043,
+        "bound_bytes": 60057,
+        "catalog": 3,
+        "capacity": 1,
+        "peak_live_bindings": 1
+      },
+      {
+        "party": 2,
+        "sites": 64,
+        "admissions": 12,
+        "p50_ms": 5.353,
+        "p95_ms": 70.965,
+        "p99_ms": 70.965,
+        "oldest_wait_ms": 110,
+        "read_steps": 1139,
+        "write_steps": 5513,
+        "bound_bytes": 103725,
+        "catalog": 3,
+        "capacity": 1,
+        "peak_live_bindings": 1
+      },
+      {
+        "party": 3,
+        "sites": 64,
+        "admissions": 12,
+        "p50_ms": 6.18,
+        "p95_ms": 6.582,
+        "p99_ms": 6.582,
+        "oldest_wait_ms": 110,
+        "read_steps": 1139,
+        "write_steps": 5560,
+        "bound_bytes": 144857,
+        "catalog": 3,
+        "capacity": 1,
+        "peak_live_bindings": 1
+      },
+      {
+        "party": 4,
+        "sites": 64,
+        "admissions": 12,
+        "p50_ms": 7.758,
+        "p95_ms": 34.249,
+        "p99_ms": 34.249,
+        "oldest_wait_ms": 110,
+        "read_steps": 1139,
+        "write_steps": 5560,
+        "bound_bytes": 185779,
+        "catalog": 3,
+        "capacity": 1,
+        "peak_live_bindings": 1
+      }
+    ],
+    "effectExpiry": [
+      {
+        "idle": 0,
+        "expired": 60,
+        "age_ms": 300,
+        "snapshot_rows": 3506,
+        "payload_before": 565427,
+        "payload_after": 531946,
+        "read_steps": 44,
+        "write_steps": 22906,
+        "bound_bytes": 46689,
+        "sql_callbacks": 2,
+        "worker_us": 18101.9,
+        "submit_and_callbacks_us": 466.5,
+        "publish_us": 8.5,
+        "latency_ms": 18.581,
+        "projection_us": 11749.0
+      },
+      {
+        "idle": 300,
+        "expired": 60,
+        "age_ms": 300,
+        "snapshot_rows": 4419,
+        "payload_before": 652691,
+        "payload_after": 615405,
+        "read_steps": 44,
+        "write_steps": 23170,
+        "bound_bytes": 47053,
+        "sql_callbacks": 2,
+        "worker_us": 21935.0,
+        "submit_and_callbacks_us": 450.1,
+        "publish_us": 7.2,
+        "latency_ms": 22.375,
+        "projection_us": 15593.4
+      }
+    ],
+    "progressionTree": [
+      "A plan that has nothing to do with the tree: 0.02 ms",
+      "Quote of a node near the entry: 0.10 ms",
+      "View of ten nodes: 0.20 ms",
+      "View of the whole tree: 13.97 ms",
+      "Content of the whole tree: 6.77 ms",
+      "Text of the whole tree: 1.99 ms",
+      "Numbers for the search: 3.29 ms",
+      "Quote of the last node: 3.86 ms"
+    ],
+    "sharedAttributeWatch": [
+      {
+        "viewers": 600,
+        "owners": 300,
+        "pages": 1,
+        "steps": 21028,
+        "worker_us": 1601.4,
+        "callback_us": 272.1
+      }
+    ],
+    "tenMinuteChest": "Passed listen with four guests. 1092 transfers, one bag and seven ore.",
+    "largeWorld": [
+      "ESGSCALE stacks=50 game_ms median=0.38 max=0.47 longest_callback=0.08 wall_ms=0.78 read_steps=44",
+      "ESGSCALE stacks=250 game_ms median=0.40 max=0.52 longest_callback=0.10 wall_ms=0.79 read_steps=44",
+      "ESGSCALE stacks=1000 game_ms median=0.58 max=0.71 longest_callback=0.15 wall_ms=1.11 read_steps=44",
+      "ESGSCALE stacks=2000 game_ms median=0.60 max=0.76 longest_callback=0.17 wall_ms=1.20 read_steps=44",
+      "ESGSCALE stacks=4000 game_ms median=0.46 max=0.71 longest_callback=0.15 wall_ms=0.89 read_steps=44",
+      "ESGSCALE stacks=7600 game_ms median=0.45 max=0.86 longest_callback=0.14 wall_ms=0.89 read_steps=44",
+      "ESGSCALE DONE"
+    ]
+  },
+  "loopback": [
+    {
+      "case": "plain",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 20,
+      "result": "Passed listen on 127.0.0.1:62491. One grant, replay and redacted refusal."
+    },
+    {
+      "case": "views",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 34,
+      "result": "Passed listen. 18 updates for 81 commits, twelve lamps, 2 stale offers, longest answer 350 ms."
+    },
+    {
+      "case": "lane",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 27,
+      "result": "Passed listen. 3 busy retries, restored 8 paid starts and cancellations and blocked the missing receipt."
+    },
+    {
+      "case": "reconnect",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 32,
+      "result": "Passed listen on 127.0.0.1:59669. Lost reply, reconnect, replay, denial and revocation."
+    },
+    {
+      "case": "actions",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 44,
+      "result": "Passed listen. Reconnected miner, one energy spent, six ore, one gem and a cue-only spectator."
+    },
+    {
+      "case": "attributes",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 45,
+      "result": "Passed listen with 300 owners, 903 hits and two viewers. 3009 verified updates including revocation and reconnect."
+    },
+    {
+      "case": "effects",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 25,
+      "result": "Passed listen with one debit, one cancellation and two replays. Maximum countdown error 3 ms."
+    },
+    {
+      "case": "scenarios",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 25,
+      "result": "Passed listen. Two survey views applied and two revoked in 13 chunks."
+    },
+    {
+      "case": "expedition",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 21,
+      "result": "Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery."
+    },
+    {
+      "case": "chest60",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 115,
+      "result": "Passed listen with four guests. 166 transfers, one bag and seven ore."
+    },
+    {
+      "case": "narrative",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 42,
+      "result": "Passed listen with a forced service cut, one ticket, one debit and one quest credit."
+    },
+    {
+      "case": "inventory",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 48,
+      "result": "{\"rounds\": 6, \"lost_replies\": 6, \"verified_guest_views\": 48, \"leases\": 0, \"key_payments\": 3, \"broken\": 3, \"winners\": [\"alice\", \"alice\", \"bob\", \"bob\", \"alice\", \"bob\"]}"
+    },
+    {
+      "case": "world",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 33,
+      "result": "Passed listen Iris 0. Reconnected freight crew, 4 delivered, 11 retained."
+    },
+    {
+      "case": "worldtravel",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 28,
+      "result": "Passed listen Iris 0. Reconnected freight crew, 4 delivered, 11 retained."
+    },
+    {
+      "case": "questcut",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 70,
+      "result": "{\"passed\": true, \"interrupted_after_commit\": true, \"histories\": 1000, \"runs\": 3000, \"matching_receipts\": 2000}"
+    },
+    {
+      "case": "furnace",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 39,
+      "result": "{\"passed\": true, \"interrupted_after_commit\": true, \"heated\": 1, \"fuel\": 1, \"ingots\": 1, \"blocked_replay\": true}"
+    },
+    {
+      "case": "upgrade",
+      "mode": "listen",
+      "iris": false,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 38,
+      "result": "{\"passed\": true, \"interrupted_after_commit\": true, \"interrupted_between_releases\": true, \"source_version\": 1, \"staged_version\": 2, \"recovered_versions\": [1, 2, 3, 4], \"resumed_once_per_version\": true, \"source_preserved\": true, \"sh"
+    },
+    {
+      "case": "plain",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 21,
+      "result": "Passed dedicated on 127.0.0.1:54172. One grant, replay and redacted refusal."
+    },
+    {
+      "case": "views",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 24,
+      "result": "Passed dedicated. 22 updates for 103 commits, twelve lamps, 5 stale offers, longest answer 383 ms."
+    },
+    {
+      "case": "lane",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 25,
+      "result": "Passed dedicated. 3 busy retries, restored 8 paid starts and cancellations and blocked the missing receipt."
+    },
+    {
+      "case": "reconnect",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 44,
+      "result": "Passed dedicated on 127.0.0.1:53323. Lost reply, reconnect, replay, denial and revocation."
+    },
+    {
+      "case": "actions",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 42,
+      "result": "Passed dedicated. Reconnected miner, one energy spent, six ore, one gem and a cue-only spectator."
+    },
+    {
+      "case": "attributes",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 45,
+      "result": "Passed dedicated with 300 owners, 903 hits and two viewers. 3009 verified updates including revocation and reconnect."
+    },
+    {
+      "case": "effects",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 23,
+      "result": "Passed dedicated with one debit, one cancellation and two replays. Maximum countdown error 0 ms."
+    },
+    {
+      "case": "scenarios",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 21,
+      "result": "Passed dedicated. Two survey views applied and two revoked in 13 chunks."
+    },
+    {
+      "case": "expedition",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 18,
+      "result": "Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery."
+    },
+    {
+      "case": "chest60",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 91,
+      "result": "Passed dedicated with four guests. 176 transfers, one bag and seven ore."
+    },
+    {
+      "case": "narrative",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 35,
+      "result": "Passed dedicated with a forced service cut, one ticket, one debit and one quest credit."
+    },
+    {
+      "case": "inventory",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 45,
+      "result": "{\"rounds\": 6, \"lost_replies\": 6, \"verified_guest_views\": 48, \"leases\": 0, \"key_payments\": 3, \"broken\": 3, \"winners\": [\"alice\", \"alice\", \"bob\", \"bob\", \"alice\", \"bob\"]}"
+    },
+    {
+      "case": "world",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 47,
+      "result": "Passed dedicated Iris 1. Reconnected freight crew, 4 delivered, 11 retained."
+    },
+    {
+      "case": "worldtravel",
+      "mode": "dedicated",
+      "iris": true,
+      "packet_loss_percent": 5,
+      "packet_lag_ms": 60,
+      "passed": true,
+      "seconds": 29,
+      "result": "Passed dedicated Iris 1. Reconnected freight crew, 4 delivered, 11 retained."
+    }
+  ],
+  "olderWorlds": {
+    "what": "Saves that version 0.5 wrote while playing the scenario files. One group goes on playing, the other opens first and then goes on.",
+    "saves": 3507,
+    "playedOn": {
+      "asBefore": 3283,
+      "different": 224
+    },
+    "openedFirst": {
+      "asBefore": 3140,
+      "different": 367
+    },
+    "lost": 0,
+    "differences": "Each is a changed rule from the update notes: other luck, refusals that say more, held inputs and sessions that end with the old host, fields that version 0.5 ignored."
+  },
+  "packaged": {
+    "shippingCheck": "passed",
+    "configuration": "Win64 Shipping and Development",
+    "network": [
+      {
+        "case": "expedition_packaged_listen",
+        "passed": true,
+        "result": "Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery."
+      },
+      {
+        "case": "expedition_packaged_guest_dedicated",
+        "passed": true,
+        "result": "Passed co-op Expedition. Two crew, two reopens, one paid award and one discovery."
+      },
+      {
+        "case": "attributes_packaged_guest_dedicated",
+        "passed": true,
+        "result": "Passed dedicated with 300 owners, 903 hits and two viewers. 3009 verified updates including revocation and reconnect."
+      },
+      {
+        "case": "views_packaged_guest_dedicated",
+        "passed": true,
+        "result": "Passed dedicated. 19 updates for 86 commits, twelve lamps, 2 stale offers, longest answer 383 ms."
+      },
+      {
+        "case": "actions_packaged_guest_dedicated",
+        "passed": true,
+        "result": "Passed dedicated. Reconnected miner, one energy spent, six ore, one gem and a cue-only spectator."
+      },
+      {
+        "case": "effects_packaged_guest_dedicated",
+        "passed": true,
+        "result": "Passed dedicated with one debit, one cancellation and two replays. Maximum countdown error 4 ms."
+      },
+      {
+        "case": "views_packaged_listen",
+        "passed": true,
+        "result": "Passed listen. 33 updates for 152 commits, twelve lamps, 12 stale offers, longest answer 383 ms."
+      },
+      {
+        "case": "lane_packaged_listen",
+        "passed": true,
+        "result": "Passed listen. 4 busy retries, restored 8 paid starts and cancellations and blocked the missing receipt."
+      }
+    ],
+    "budget": [
+      {
+        "launch": 1,
+        "attributeWorkerUs": [
+          4407.5,
+          3112.4,
+          3259.4,
+          3446.8,
+          3004.2,
+          3440.5,
+          3036.2,
+          3837.0,
+          3488.7
+        ],
+        "gameThreadUs": [
+          64.5,
+          45.6,
+          44.3,
+          48.5,
+          50.1,
+          43.0,
+          41.5,
+          54.8,
+          44.6
+        ],
+        "effectWaveWorkerUs": [
+          14743.6,
+          18033.5
+        ],
+        "effectWaveGameThreadUs": [
+          87.3,
+          105.4
+        ],
+        "withinBudget": true
+      },
+      {
+        "launch": 2,
+        "attributeWorkerUs": [
+          3519.0,
+          3333.6,
+          3144.5,
+          3068.4,
+          2838.3,
+          2798.0,
+          3041.1,
+          3395.5,
+          3138.0
+        ],
+        "gameThreadUs": [
+          60.4,
+          48.6,
+          37.2,
+          34.0,
+          31.1,
+          32.9,
+          37.1,
+          44.1,
+          35.9
+        ],
+        "effectWaveWorkerUs": [
+          13935.7,
+          14004.7
+        ],
+        "effectWaveGameThreadUs": [
+          86.9,
+          79.0
+        ],
+        "withinBudget": true
+      },
+      {
+        "launch": 3,
+        "attributeWorkerUs": [
+          3793.1,
+          3082.3,
+          3226.9,
+          2887.8,
+          3021.5,
+          2955.8,
+          3138.5,
+          3741.2,
+          3222.5
+        ],
+        "gameThreadUs": [
+          64.8,
+          41.5,
+          53.5,
+          41.3,
+          37.5,
+          38.8,
+          40.5,
+          70.6,
+          42.9
+        ],
+        "effectWaveWorkerUs": [
+          14764.9,
+          12857.7
+        ],
+        "effectWaveGameThreadUs": [
+          78.6,
+          70.6
+        ],
+        "withinBudget": true
+      },
+      {
+        "launch": 4,
+        "attributeWorkerUs": [
+          3714.9,
+          2895.3,
+          2945.0,
+          3068.3,
+          2998.8,
+          2900.9,
+          3172.5,
+          3580.6,
+          3089.4
+        ],
+        "gameThreadUs": [
+          60.4,
+          37.7,
+          33.1,
+          40.2,
+          44.1,
+          39.5,
+          34.8,
+          50.5,
+          41.5
+        ],
+        "effectWaveWorkerUs": [
+          13977.6,
+          13503.8
+        ],
+        "effectWaveGameThreadUs": [
+          69.4,
+          75.6
+        ],
+        "withinBudget": true
+      },
+      {
+        "launch": 5,
+        "attributeWorkerUs": [
+          4850.8,
+          4223.6,
+          3214.9,
+          3107.7,
+          2866.0,
+          4044.7,
+          3317.8,
+          3573.2,
+          3423.8
+        ],
+        "gameThreadUs": [
+          66.4,
+          47.0,
+          40.4,
+          39.4,
+          38.9,
+          46.4,
+          54.6,
+          78.3,
+          54.3
+        ],
+        "effectWaveWorkerUs": [
+          15525.5,
+          12883.7
+        ],
+        "effectWaveGameThreadUs": [
+          82.7,
+          90.5
+        ],
+        "withinBudget": true
+      }
+    ]
+  },
+  "independentConsumers": {
+    "what": "Two new projects, one without C++. Before the last two changes.",
+    "passed": [
+      "TradingBlank rules",
+      "TradingBlank rules+dialogue+quests+loot+items",
+      "TradingBlank rules+items+loot",
+      "EffectsNative rules",
+      "EffectsNative rules+attributes+effects"
+    ]
+  },
+  "profiles": {
+    "what": "Modules that each selection loaded. Before the last two changes.",
+    "rules": 1,
+    "trade": 3,
+    "effects": 3,
+    "narrative": 3,
+    "production": 4,
+    "action": 4,
+    "roguelike": 10,
+    "full": 13
+  },
+  "journeys": "Ten pairs of five journeys verified against Tests/JourneyEvidence.json. Outcomes, receipts and refusals equal those of version 0.5. New are the events item_gained, item_lost and cargo_moved.",
+  "notRun": [
+    "a second machine and independent networks",
+    "a session of eight hours",
+    "a packaged dedicated server",
+    "platforms other than Win64",
+    "an author who does not know the plugin",
+    "signed performance budgets",
+    "a live game that uses the plugin",
+    "content from the tables of the editor, which the runtime does not read"
+  ]
+}

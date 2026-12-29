@@ -1,0 +1,11 @@
+{"content":"Saltmere/Saltmere.db","steps":[
+ {"at": 1000, "do": [{"do": "item_container_add", "container": "bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_give", "item": "rope", "count": 3, "to": "bag"}, {"do": "item_give", "item": "honey", "count": 2, "to": "bag"}, {"do": "item_give", "item": "moonleaf", "count": 5, "to": "bag"}]},
+ {"content": ["DELETE FROM item_def WHERE item_id='rope'", "UPDATE item_recipe_def SET inputs=replace(inputs,'\"rope\"','\"lantern_oil\"')", "UPDATE item_recipe_def SET makes=replace(makes,'\"rope\"','\"lantern_oil\"')", "UPDATE loot_entry SET reward=replace(reward,'\"rope\"','\"lantern_oil\"')", "UPDATE rule_def SET actions=replace(actions,'\"rope\"','\"lantern_oil\"')", "UPDATE rule_def SET only_when=replace(only_when,'\"rope\"','\"lantern_oil\"')", "UPDATE item_def SET item_id='rope', was='[\"honey\"]' WHERE item_id='honey'", "UPDATE item_recipe_def SET inputs=replace(inputs,'\"honey\"','\"rope\"')", "UPDATE item_recipe_def SET makes=replace(makes,'\"honey\"','\"rope\"')", "UPDATE loot_entry SET reward=replace(reward,'\"honey\"','\"rope\"')", "UPDATE rule_def SET actions=replace(actions,'\"honey\"','\"rope\"')", "UPDATE rule_def SET only_when=replace(only_when,'\"honey\"','\"rope\"')"], "out": {"content": {"renamed": 1, "kept": 1}}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "rope_old"}, "out": {"count": 3}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "rope"}, "out": {"count": 2}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "honey"}, "out": {"count": 0}},
+ {"as": "ada", "plan": {"do": "item_take", "item": "rope_old", "count": 3, "from": "bag"}},
+ {"content": [], "out": {"content": {"removed": 1}}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "rope"}, "out": {"count": 2}},
+ {"as": "ada", "plan": {"do": "item_give", "item": "rope_old", "count": 1, "to": "bag"}, "expect": "not_known"}
+]}

@@ -156,6 +156,9 @@ FESGStep FESGLootDefineArgs::Step() const
 	if (!Fallback.IsEmpty()) ESG::Typed::Set(*O, TEXT("fallback"), Fallback);
 	if (SetExactTier) ESG::Typed::Set(*O, TEXT("exact_tier"), ExactTier);
 	if (SetTitle) ESG::Typed::Set(*O, TEXT("title"), Title);
+	if (SetChoose) ESG::Typed::Set(*O, TEXT("choose"), Choose);
+	if (!FortuneBy.IsEmpty()) ESG::Typed::Set(*O, TEXT("fortune_by"), FortuneBy);
+	if (!PartyBy.IsEmpty()) ESG::Typed::Set(*O, TEXT("party_by"), PartyBy);
 	return ESG::Typed::Finish(O);
 }
 
@@ -244,6 +247,7 @@ FESGStep FESGLootForecastArgs::Step() const
 	if (SetChoose) ESG::Typed::Set(*O, TEXT("choose"), Choose);
 	if (SetOfferSize) ESG::Typed::Set(*O, TEXT("offer_size"), OfferSize);
 	if (SetAllowFewer) ESG::Typed::Set(*O, TEXT("allow_fewer"), AllowFewer);
+	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
 	if (!Provider.IsEmpty()) ESG::Typed::Set(*O, TEXT("provider"), Provider);
@@ -360,6 +364,7 @@ FESGStep FESGLootOpenArgs::Step() const
 	if (SetChoose) ESG::Typed::Set(*O, TEXT("choose"), Choose);
 	if (SetOfferSize) ESG::Typed::Set(*O, TEXT("offer_size"), OfferSize);
 	if (SetAllowFewer) ESG::Typed::Set(*O, TEXT("allow_fewer"), AllowFewer);
+	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
 	if (SetDefer) ESG::Typed::Set(*O, TEXT("defer"), Defer);
@@ -424,6 +429,24 @@ bool UESGLootSteps::ReadLootOpen(const FString& Output, FESGLootOpenReply& Reply
 	Reply.HasStreamVersion = ESG::Typed::Get(*O, TEXT("stream_version"), Reply.StreamVersion);
 	Reply.HasCatalogVersion = ESG::Typed::Get(*O, TEXT("catalog_version"), Reply.CatalogVersion);
 	Reply.HasPolicyVersion = ESG::Typed::Get(*O, TEXT("policy_version"), Reply.PolicyVersion);
+	return bWhole;
+}
+
+FESGStep FESGLootOpeningsArgs::Step() const
+{
+	auto O = ESG::Typed::Begin(TEXT("loot_openings"));
+	ESG::Typed::Set(*O, TEXT("table"), Table);
+	if (!Owner.IsEmpty()) ESG::Typed::Set(*O, TEXT("owner"), Owner);
+	return ESG::Typed::Finish(O);
+}
+
+bool UESGLootSteps::ReadLootOpenings(const FString& Output, FESGLootOpeningsReply& Reply)
+{
+	Reply = {};
+	TSharedPtr<FJsonObject> O;
+	if (!ESG::Decode(Output, O)) return false;
+	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("value"), Reply.Value);
 	return bWhole;
 }
 
@@ -685,6 +708,7 @@ FESGStep FESGLootRollArgs::Step() const
 	if (SetChoose) ESG::Typed::Set(*O, TEXT("choose"), Choose);
 	if (SetOfferSize) ESG::Typed::Set(*O, TEXT("offer_size"), OfferSize);
 	if (SetAllowFewer) ESG::Typed::Set(*O, TEXT("allow_fewer"), AllowFewer);
+	if (SetTakesFewer) ESG::Typed::Set(*O, TEXT("takes_fewer"), TakesFewer);
 	if (SetPreflight) ESG::Typed::Set(*O, TEXT("preflight"), Preflight);
 	if (ExcludeOn.Num()) ESG::Typed::Set(*O, TEXT("exclude_on"), ExcludeOn);
 	if (SetDefer) ESG::Typed::Set(*O, TEXT("defer"), Defer);

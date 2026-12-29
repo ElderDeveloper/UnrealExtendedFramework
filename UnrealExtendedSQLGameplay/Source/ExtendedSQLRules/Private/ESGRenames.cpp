@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGRenames.h"
 #include "ESGPlan.h"
+#include "ESGTravel.h"
 #include "ESGValidation.h"
 #include "ESGWorkerDispatch.h"
 #include "ESGWorld.h"
@@ -31,6 +32,13 @@ struct FNames
 	TSet<FString> Counted;
 	/** Facts have no field of their own. Their operations, questions and events name them. */
 	bool bFact = false;
+	/** A fact of the old name is declared. Then it is meant where either a fact or this kind can stand. */
+	bool bAlsoFact = false;
+	/** Does a field that a feature has declared with this kind name such content? */
+	bool IsKind(const FString& Declared) const
+	{
+		return Declared == Kind || (Declared.StartsWith(TEXT("fact|"), ESearchCase::CaseSensitive) && (bFact || (!bAlsoFact && Declared.Mid(5) == Kind)));
+	}
 	/** "action" is a word of its own in some features. By feature, filled when it is needed. */
 	mutable TMap<FString, TSet<FString>> Words;
 
@@ -67,10 +75,11 @@ struct FTeller
 	{
 		int32 Cut = INDEX_NONE;
 		const FString Field = Path.FindLastChar(TEXT('.'), Cut) ? Path.Mid(Cut + 1) : Path;
-		if (const FString Kind = FContext::FieldKind(Feature, Field); !Kind.IsEmpty()) return Kind == N.Kind;
 		const auto* Known = Step ? Step->Arguments.FindByPredicate([&](const FArgument& A) { return A.Name == Field; }) : nullptr;
-		const bool bWord = Known ? Known->Kind == EArgument::Choice || Known->Kind == EArgument::Steps : N.WordsOf(Feature).Contains(Field);
-		return (N.Fields.Contains(Field) && !bWord) || (bEvent && Path == (N.bFact ? TEXT("key") : TEXT("subject"))) ||
+		if (Known && Known->Kind == EArgument::Choice) return false;
+		if (const FString Kind = FContext::FieldKind(Feature, Field); !Kind.IsEmpty()) return N.IsKind(Kind);
+		const bool bWord = Known ? Known->Kind == EArgument::Steps : N.WordsOf(Feature).Contains(Field);
+		return (N.Fields.Contains(Field) && !bWord) || (bEvent && (Path == TEXT("subject") || (N.bFact && Path == TEXT("key")))) ||
 			(bFactStep && (Field == TEXT("key") || Field == TEXT("fact") || Field == TEXT("asset")));
 	}
 };
@@ -150,6 +159,33 @@ static bool Follow(FValue& V, const FNames& N, const FString& Feature, bool bNam
 	return Next.IsValid();
 }
 
+/** The same for one record of a luggage, in the words of the feature that has packed it. */
+static bool FollowRecord(FRow& Record, const FNames& N)
+{
+	const FString Kind = Str(Record, TEXT("kind")), Feature = Travel::FeatureOf(Kind);
+	FValue Data = Record.TryGetField(TEXT("data"));
+	bool bFound = false;
+	if (!N.bFact || Kind != TEXT("facts")) bFound = Follow(Data, N, Feature.IsEmpty() ? FString(TEXT("rules")) : Feature, false);
+	else if (Data && Data->Type == EJson::Object)
+	{
+		// All facts and words of a person, by their names.
+		auto Next = Clone(*Data->AsObject());
+		for (const TCHAR* Field : {TEXT("facts"), TEXT("words"), TEXT("rest")})
+		{
+			const FRow* Held = Obj(*Next, Field);
+			if (!Held || !Held->HasField(N.From) || Held->HasField(N.To)) continue;
+			const FValue Value = Held->TryGetField(N.From);
+			FRow& Row = Ensure(*Next, Field);
+			Row.RemoveField(N.From);
+			Row.SetField(N.To, Value);
+			bFound = true;
+		}
+		Data = MakeShared<FJsonValueObject>(Next);
+	}
+	if (bFound) Record.SetField(TEXT("data"), Data);
+	return bFound;
+}
+
 /** The report about a new name keeps both of them. */
 static bool TellsNames(const FRow& Event) { return Str(Event, TEXT("event")).EndsWith(TEXT("_renamed"), ESearchCase::CaseSensitive); }
 
@@ -184,6 +220,7 @@ struct FWalk
 		if (N.bFact && !Purses()) return false;
 		Totals();
 		Progress();
+		Luggage();
 		for (const FString& Row : Traits::RowsOf(C, N.Kind, N.From, bWrite ? N.To : FString()))
 		{
 			FString Trait;
@@ -197,8 +234,8 @@ struct FWalk
 			for (const FString& Family : SortedKeys(*Obj(*C.Root, Module)))
 			{
 				const bool bRules = Module == TEXT("rules");
-				// The history is no use. The luggage of somebody who is away or visiting speaks the names of the home world.
-				if (bRules && (Family == TEXT("history") || Family == TEXT("renamed") || (N.bFact && Family == TEXT("transfers")))) continue;
+				// The history is no use.
+				if (bRules && (Family == TEXT("history") || Family == TEXT("renamed") || Family == TEXT("transfers"))) continue;
 				Follows(Module, Family);
 			}
 		}
@@ -211,12 +248,41 @@ struct FWalk
 		const FRow* Held = Obj(*C.Root, Module);
 		const FRow* Known = Held ? Obj(*Held, Family) : nullptr;
 		if (!Known) return;
+		// The rows of a family that is declared like a field are lists by name, such as the accounts of Simulation.
+		const bool bNamed = N.IsKind(FContext::FieldKind(Module, Family));
 		for (const FString& Key : SortedKeys(*Known))
 		{
 			FValue Row = Obj(*Obj(*C.Root, Module), Family)->TryGetField(Key);
-			if (!Row || Row->Type != EJson::Object || (Family == TEXT("history") && TellsNames(*Row->AsObject())) || !Follow(Row, N, Module, false)) continue;
+			if (!Row || Row->Type != EJson::Object || (Family == TEXT("history") && TellsNames(*Row->AsObject())) || !Follow(Row, N, Module, bNamed)) continue;
 			Find(Module + TEXT("/") + Family + TEXT("/") + Key);
 			if (bWrite) Ensure(C.State(Module), Family).SetObjectField(Key, Clone(*Row->AsObject()));
+		}
+	}
+
+	/** What the travellers have with them. What a visitor has taken along again is in the hands of another world, and what has
+	 * come home was unpacked. Only the records of a project may still be needed then. */
+	void Luggage()
+	{
+		const FRow* Visits = Rows(TEXT("transfers"));
+		if (!Visits) return;
+		for (const FString& Character : SortedKeys(*Visits))
+		{
+			const FString Status = Str(*Obj(*Rows(TEXT("transfers")), Character), TEXT("status"));
+			if (Status == TEXT("fenced")) continue;
+			for (const TCHAR* Field : {TEXT("records"), TEXT("sealed")})
+			{
+				const FRow* Things = Obj(*Obj(*Rows(TEXT("transfers")), Character), Field);
+				if (!Things) continue;
+				for (const FString& Key : SortedKeys(*Things))
+				{
+					const FRow& Known = *Obj(*Obj(*Obj(*Rows(TEXT("transfers")), Character), Field), Key);
+					if (Status == TEXT("home") && !Travel::FeatureOf(Str(Known, TEXT("kind"))).IsEmpty()) continue;
+					FRow Record = Known;
+					if (!FollowRecord(Record, N)) continue;
+					Find(TEXT("rules/transfers/") + Character);
+					if (bWrite) Ensure(Ensure(Ensure(Mutable(TEXT("transfers")), Character), Field), Key) = MoveTemp(Record);
+				}
+			}
 		}
 	}
 
@@ -257,20 +323,35 @@ struct FWalk
 		const FRow* Sums = Rows(TEXT("totals"));
 		if (!Types || !Sums) return;
 		const FString Tail = TEXT("/one/") + N.From;
+		auto Merge = [](FRow& Sum, const FRow& More) { for (const auto& Measure : More.Values) Sum.SetNumberField(Measure.Key, Int(Sum, Measure.Key) + Int(More, Measure.Key)); };
 		for (const FString& Key : SortedKeys(*Sums))
 		{
 			FString Type;
-			if (!Key.EndsWith(Tail, ESearchCase::CaseSensitive) || !Key.Split(TEXT("/"), &Type, nullptr)) continue;
+			if (!Key.Split(TEXT("/"), &Type, nullptr)) continue;
 			const FRow* Known = Obj(*Types, Type);
-			if (!Known || Str(*Known, TEXT("subject_kind")) != N.Kind) continue;
+			if (!Known || Str(*Known, TEXT("subject_kind"), FESGContext::EventSubject(Type)) != N.Kind) continue;
+			if (Key.EndsWith(TEXT("/~")))
+			{
+				// One row for a person, with the subjects inside.
+				const FRow* By = Obj(*Obj(*Rows(TEXT("totals")), Key), TEXT("by"));
+				const FRow* Old = By ? Obj(*By, N.From) : nullptr;
+				if (!Old) continue;
+				Find(TEXT("rules/totals/") + Key);
+				if (!bWrite) continue;
+				const auto Copy = Clone(*Old);
+				FRow& Now = Ensure(Ensure(Mutable(TEXT("totals")), Key), TEXT("by"));
+				Now.RemoveField(N.From);
+				Merge(Ensure(Now, N.To), *Copy);
+				continue;
+			}
+			if (!Key.EndsWith(Tail, ESearchCase::CaseSensitive)) continue;
 			const FString Next = Key.LeftChop(N.From.Len()) + N.To;
 			Move(TEXT("totals"), Key, Next);
 			if (!bWrite) continue;
 			const auto Old = Clone(*Obj(*Rows(TEXT("totals")), Key));
 			FRow& Kept = Mutable(TEXT("totals"));
 			Kept.RemoveField(Key);
-			FRow& Sum = Ensure(Kept, Next);
-			for (const auto& Measure : Old->Values) Sum.SetNumberField(Measure.Key, Int(Sum, Measure.Key) + Int(*Old, Measure.Key));
+			Merge(Ensure(Kept, Next), *Old);
 		}
 	}
 
@@ -328,6 +409,12 @@ struct FWalk
 	}
 };
 
+static bool IsFact(const FContext& C, const FString& Name)
+{
+	const FRow* Rules = Obj(*C.Root, TEXT("rules"));
+	const FRow* Types = Rules ? Obj(*Rules, TEXT("fact_types")) : nullptr;
+	return Types && Types->HasField(Name);
+}
 /** Fill in what names this kind of content, for everybody who writes such names down. */
 static void Describe(const FContext& C, const FString& Kind, FNames& N)
 {
@@ -371,10 +458,40 @@ TSharedRef<FJsonObject> Today(const FESGContext& C, const FJsonObject& Row, cons
 			{
 				N.From = Old;
 				N.To = Str(*Obj(*All, Kind), Old);
+				N.bAlsoFact = IsFact(C, Old);
 				Follow(V, N, Feature, false);
 			}
 		}
 	return Clone(*V->AsObject());
+}
+
+/** Every text of a value and every name in it. */
+static void Collect(const FValue& V, TSet<FString>& Out)
+{
+	if (V && V->Type == EJson::String) Out.Add(V->AsString());
+	else if (V && V->Type == EJson::Array) for (const auto& Item : V->AsArray()) Collect(Item, Out);
+	else if (V && V->Type == EJson::Object) for (const auto& Pair : V->AsObject()->Values) { Out.Add(Pair.Key); Collect(Pair.Value, Out); }
+}
+void Translate(const FESGContext& C, TArrayView<const FValue> Steps, bool bBack, FJsonObject& Records)
+{
+	TSet<FString> Said;
+	if (Steps.Num()) for (const auto& Pair : Records.Values) Collect(Pair.Value, Said);
+	for (int32 I = 0; I < Steps.Num(); ++I)
+	{
+		const FRow& Step = *AsRow(Steps[bBack ? Steps.Num() - 1 - I : I]);
+		const FString From = Str(Step, TEXT("from")), To = Str(Step, TEXT("to")), Aside = TEXT("~");
+		if (!Said.Contains(From) && !Said.Contains(To)) continue;
+		Said.Append({From, To});
+		FNames N;
+		Describe(C, Str(Step, TEXT("kind")), N);
+		N.bAlsoFact = Bool(Step, TEXT("also_fact"));
+		for (const TPair<FString, FString>& Turn : {TPair<FString, FString>(To, Aside), TPair<FString, FString>(From, To), TPair<FString, FString>(Aside, From)})
+		{
+			N.From = Turn.Key;
+			N.To = Turn.Value;
+			for (const FString& Key : SortedKeys(Records)) FollowRecord(Ensure(Records, Key), N);
+		}
+	}
 }
 
 /** Who still uses a piece of content. The feature that asks knows its own rows, and what has happened needs nothing any more. */
@@ -387,6 +504,7 @@ static bool Uses(FContext& C, const FRow& A)
 	Describe(C, Kind, N);
 	N.From = Name;
 	N.To = TEXT("~");
+	N.bAlsoFact = IsFact(C, N.From);
 	FWalk Walk{C, N, false};
 	if (!Walk.All()) return false;
 	TArray<FString> Names = Walk.Found.Array();
@@ -405,23 +523,36 @@ static bool Rename(FContext& C, const FRow& A)
 	Describe(C, Kind, N);
 	N.From = Str(A, TEXT("from"));
 	N.To = Str(A, TEXT("to"));
+	N.bAlsoFact = IsFact(C, N.From);
 	if (C.bResolvedIntent || C.VisibleQuestions) return C.Fail(TEXT("host_only"));
 	if (!Id(Kind) || !Id(N.From) || !Id(N.To) || N.Is(N.To)) return C.Fail(TEXT("invalid_rename"));
 	// A word is a fact with a text. Nobody owns such a kind, so its name here can only be a mistake.
 	if (Kind == TEXT("word")) return C.Fail(TEXT("invalid_rename"));
 	FWalk Walk{C, N, true};
 	int64 Count = 0;
-	if (const FRow* Types = N.bFact ? Walk.Rows(TEXT("fact_types")) : nullptr)
+	// What Rules itself declares under this name moves here. The totals of an event type stand under its name too.
+	static const TMap<FString, const TCHAR*> Own = {{TEXT("fact"), TEXT("fact_types")}, {TEXT("event"), TEXT("event_types")}, {TEXT("setting"), TEXT("settings")}};
+	const TCHAR* const* Family = Own.Find(Kind);
+	if (const FRow* Types = Family ? Walk.Rows(*Family) : nullptr)
 	{
 		if (Types->HasField(N.To)) return C.Fail(TEXT("name_taken"));
 		if (const FRow* Type = Obj(*Types, N.From))
 		{
 			const auto Copy = Clone(*Type);
-			Walk.Mutable(TEXT("fact_types")).RemoveField(N.From);
-			Walk.Mutable(TEXT("fact_types")).SetObjectField(N.To, Copy);
+			Walk.Mutable(*Family).RemoveField(N.From);
+			Walk.Mutable(*Family).SetObjectField(N.To, Copy);
 			++Count;
 		}
 	}
+	if (const FRow* Sums = Kind == TEXT("event") ? Walk.Rows(TEXT("totals")) : nullptr)
+		for (const FString& Key : SortedKeys(*Sums))
+			if (Key.StartsWith(N.From + TEXT("/"), ESearchCase::CaseSensitive))
+			{
+				const auto Copy = Clone(*Obj(*Walk.Rows(TEXT("totals")), Key));
+				Walk.Mutable(TEXT("totals")).RemoveField(Key);
+				Walk.Mutable(TEXT("totals")).SetObjectField(N.To + Key.Mid(N.From.Len()), Copy);
+				++Count;
+			}
 	if (!Walk.All()) return false;
 	Count += Walk.Found.Num();
 	// The history goes along, and so does what this plan has reported already. A trigger or a count may not have read the
@@ -436,6 +567,24 @@ static bool Rename(FContext& C, const FRow& A)
 		if (!TellsNames(*Event->AsObject()) && Follow(Told, N, TEXT("rules"), false)) { Event = Told; ++Count; }
 	}
 	Remember(C, N);
+	if (const FRow* Visits = Walk.Rows(TEXT("transfers")))
+		for (const FString& Character : SortedKeys(*Visits))
+		{
+			const FString Status = Str(*Obj(*Walk.Rows(TEXT("transfers")), Character), TEXT("status"));
+			if (Status != TEXT("departed") && Status != TEXT("active")) continue;
+			auto Step = MakeShared<FRow>();
+			Step->SetStringField(TEXT("kind"), Kind);
+			Step->SetStringField(TEXT("from"), N.From);
+			Step->SetStringField(TEXT("to"), N.To);
+			if (N.bAlsoFact) Step->SetBoolField(TEXT("also_fact"), true);
+			FRow& Visit = Ensure(Walk.Mutable(TEXT("transfers")), Character);
+			auto Steps = Arr(Visit, TEXT("renamed"));
+			Steps.Add(MakeShared<FJsonValueObject>(Step));
+			// After years away only the latest ones count.
+			if (Steps.Num() > 1024) Steps.RemoveAt(0);
+			Visit.SetArrayField(TEXT("renamed"), Steps);
+			if (Status == TEXT("departed")) Visit.SetNumberField(TEXT("names"), Int(Visit, TEXT("names")) + 1);
+		}
 	C.Output = MakeShared<FRow>();
 	C.Output->SetNumberField(TEXT("count"), Count);
 	FRow Note;

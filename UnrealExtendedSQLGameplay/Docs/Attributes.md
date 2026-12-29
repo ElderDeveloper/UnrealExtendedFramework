@@ -135,7 +135,19 @@ Install definitions once and add owners by name.
 {"do":"attribute_add","owner":"wolf_1","set":"wolf","amounts":{"max_health":85}}
 ```
 
-A pool joins its cap, a derived value its input. `holds` adds others, `without` leaves some out. Send a higher `version` with what changed. Then `was` names former IDs, and saved plans, filters and lists of all features follow the new name. `retired:true` ends an attribute, `retire` takes it from one set, and `transfer_from` hands it to another writer. Saved owners follow when the world opens, with the amounts of their own. A changed default moves the base by the same difference, so what was earned stays earned, within the bounds of now. An owner that cannot follow keeps its old numbers and is reported by `rule_open`.
+A set can grow. `by_level` holds a curve for each amount that does, `{"max_health":[[1,80],[20,400]]}`: between two points it grows evenly, and beyond the last one it stays. `attribute_add` takes the `level`, and `attribute_owner_set` changes it later. What somebody has earned beside the set stays. Between two points the curve can give a whole attribute a fraction. It counts with every bonus, and only the result is rounded. A pool begins with a whole amount inside its bounds.
+
+A question about an attribute that somebody does not have is refused with `unheld`. With `"unheld":0` in `attribute_amount` it answers this number instead, for example when an author asks whether somebody still has a ward.
+
+A pool joins its cap, a derived value its input. `holds` adds others, `without` leaves some out. Send a higher `version` with what changed. Then `was` names former IDs, and saved plans, filters and lists of all features follow the new name. `retired:true` ends an attribute, `"remove":true` takes a set away that no owner lives by, `retire` takes it from one set, and `transfer_from` hands it to another writer. Saved owners follow when the world opens, with the amounts of their own. A changed default moves the base by the same difference, so what was earned stays earned, within the bounds of now. An owner that cannot follow keeps its old numbers and is reported by `rule_open`.
+
+With `"only":true` a set lists everything that its owners have from it. What it no longer gives leaves them when the world opens. Without the word such an owner keeps all its numbers and is reported.
+
+`attribute_rename` gives one attribute another ID at once, or with `set` a set. Definitions, sets, owners, the luggage of travellers, plans, filters and lists follow in one step, so nothing has to wait for the next opening:
+
+```json
+{"do":"attribute_rename","attribute":"attack","to":"power"}
+```
 
 For owners without a set, or to move them at a moment of your choice, see [Upgrading saved attributes](AttributeUpgrades.md).
 

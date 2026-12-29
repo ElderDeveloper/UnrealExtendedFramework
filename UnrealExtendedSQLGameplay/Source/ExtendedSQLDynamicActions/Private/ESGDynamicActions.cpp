@@ -494,6 +494,22 @@ namespace ESG::Dynamic
 		return C.Error.IsEmpty();
 	}
 
+	/** The button is up. Every loop that lasted as long as it was down is over, and what follows goes on without it. */
+	bool LeaveHeld(FESGContext& C, const FString& Key)
+	{
+		for (int64 Last = 0;;)
+		{
+			const auto* S = FindRow(C, TEXT("activations"), Key);
+			const int64 Number = IsRunning(S) ? HeldBranch(*S) : 0;
+			// Whatever comes next stands behind the loop, so no branch is met twice.
+			if (Number <= Last) break;
+			if (!ContinueBranch(C, Key, Number, TEXT("released"), FRow(), true)) return false;
+			Last = Number;
+		}
+		if (IsRunning(FindRow(C, TEXT("activations"), Key))) ChangeRow(C, TEXT("activations"), Key).SetNumberField(TEXT("held_until"), 0);
+		return C.Error.IsEmpty();
+	}
+
 	/** The button came up. Next is the activation that follows from it. */
 	static bool LetUp(FESGContext& C, const FString& Key, const FRow& A, bool bGuest, FString& Next)
 	{
@@ -512,6 +528,15 @@ namespace ESG::Dynamic
 		Row.SetNumberField(TEXT("sequence"), Int(A, TEXT("sequence")));
 		Row.SetNumberField(TEXT("held_ms"), Held);
 		if (!Slot.IsEmpty()) ChangeSlot(C, Slot).SetNumberField(TEXT("sequence"), Int(A, TEXT("sequence")));
+		if (HeldBranch(Row) || Bool(Row, TEXT("let_go")) || Mode == TEXT("keep"))
+		{
+			FString Refusal;
+			if (C.Attempt([&] { return LeaveHeld(C, Key); }, Refusal)) return true;
+			if (IsNotNow(Refusal, false)) return C.Fail(Refusal);
+			// What follows cannot happen yet, but the button is up. The alarm tries it again.
+			ChangeRow(C, TEXT("activations"), Key).SetNumberField(TEXT("held_until"), C.Now);
+			return true;
+		}
 		if (bTap || Mode == TEXT("transition"))
 		{
 			// The button goes on to the next action. A press that waits for it goes on waiting.
@@ -618,7 +643,7 @@ namespace ESG::Dynamic
 			if (!SameTarget(C, Key, *Build, A, Aim) || !Run.List(Arr(*Build, TEXT("permission")), TEXT("permission"), true, Aim) || !Run.Answer(*Branch, A.TryGetField(TEXT("answer")))) return false;
 		}
 		const bool bPulse = Run.Name.StartsWith(TEXT("p"));
-		auto Go = [&] { return (Branch->State == FBranch::EState::Joining ? Run.Expire(*Branch) : Run.Resume(*Branch, Outcome)) && Run.Drain(); };
+		auto Go = [&] { return (Outcome == TEXT("released") ? Run.Release(*Branch) : Branch->State == FBranch::EState::Joining ? Run.Expire(*Branch) : Run.Resume(*Branch, Outcome)) && Run.Drain(); };
 		const auto* Whose = bPulse ? Run.TargetOf(*Branch) : nullptr;
 		const FAim Target = Whose ? *Whose : FAim();
 		FString Refusal;

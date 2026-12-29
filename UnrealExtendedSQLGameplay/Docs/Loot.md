@@ -38,6 +38,7 @@ An unpaid roll can be ended with `loot_cancel` and a `reason`. If a payment is r
 | `by_level` | Other values from a level on, for example `{"3":{"gate":1}}`. |
 | `exact_tier` | The values of `by_level` count at exactly their level only. A roll can ask for this too. |
 | `fallback` | Another table that gives what is missing in an offer that is too short. |
+| `fortune_by`, `party_by` | An attribute of whoever opens it, and a group: their amount and the number of its members count like `fortune` and `party` of a roll that does not name them. |
 
 | Field of an entry | Meaning |
 | --- | --- |
@@ -63,7 +64,7 @@ A table is checked when it is defined: unknown fields and actions, wrong or miss
 
 ## Quantities
 
-A single `item_give` takes the quantity of its entry. Write it on the entry or in the `count` of the action, the entry wins. With several actions the entry's quantity multiplies each of them: two kits of one sword and twenty arrows are two swords and forty arrows. This works for `item_give`, `rule_change`, `attribute_change` and `rule_fact` with `add`. `"use_count":"field"` names the field of another action, and `"use_count":false` leaves a step alone.
+A single `item_give` takes the quantity of its entry. Write it on the entry or in the `count` of the action. When both have one, and with several actions, the quantity of the entry multiplies each of them: two kits of one sword and twenty arrows are two swords and forty arrows. This works for `item_give`, `rule_change`, `attribute_change` and `rule_fact` with `add`. `"use_count":"field"` names the field of another action, and `"use_count":false` leaves a step alone.
 
 `{"roll":[5,9]}` draws any number inside an action. `amount_multiplier` of the roll and `multiplier` of the tables multiply the final quantity once, and only a remaining fraction costs another draw.
 
@@ -102,6 +103,8 @@ An offer never has more than `offer_size` options. If more chances come true, th
 
 `loot_reroll` replaces the options and takes the price from a fact of the player: `fee`, then more by `grow`, or the steps in `price`. A player sees the `currency`, the `fee` and how many are `left`, not the steps. The deadline stays. Guarantees and limits that a dropped option held are free again.
 
+A table can say itself how many a player takes, with `choose`. A roll with its own `choose` comes first. An offer of such a table that has fewer options lets the player take all of them (`takes_fewer`), and one without any is `paid` and gives nothing.
+
 A decision names the `revision` that the player has seen, and `picked` with the names of the options.
 
 ## Chests
@@ -126,6 +129,8 @@ A decision about a chest names its `generation`. To look at a roll its name is e
 `loot_rerolled`, `loot_paid`, `loot_expired` and `loot_cancelled` are flat events that triggers and quests can count.
 
 ## What stays in the world
+
+`{"do":"loot_openings","table":"supply_cache","owner":"ada"}` tells how often somebody has opened a table and got its results. The number outlasts the receipts. A roll with `"keep":"none"` is not counted.
 
 A settled roll keeps its receipt and drops its draws. `keep` changes that:
 

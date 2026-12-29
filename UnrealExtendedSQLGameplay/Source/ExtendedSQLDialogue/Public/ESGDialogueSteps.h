@@ -1206,6 +1206,7 @@ struct EXTENDEDSQLDIALOGUE_API FESGDialogueTimesArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetEvent")) EESGDialogueTimesEvent Event = EESGDialogueTimesEvent::Delivered;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPer = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPer")) EESGDialogueTimesPer Per = EESGDialogueTimesPer::Session;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Player;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Speaker;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Group;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Session;

@@ -1,0 +1,22 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "item_give", "item": "iron_sword", "count": 1, "to": "ada_bag"}, {"do": "item_give", "item": "guard_helm", "count": 1, "to": "ada_bag"}, {"do": "item_give", "item": "oak_shield", "count": 1, "to": "ada_bag"}, {"do": "item_give", "item": "copper_ring", "count": 1, "to": "ada_bag"}, {"do": "item_give", "item": "ember_gem", "count": 1, "to": "ada_bag"}, {"do": "item_give", "item": "dock_boots", "count": 1, "to": "ada_bag"}, {"do": "attribute_add", "owner": "wolf", "set": "brine_wolf"}]},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 9}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "armor"}, "out": {"amount": 2}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_2", "from": "ada_bag", "to": "ada_gear", "slot_name": "head"}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_4", "from": "ada_bag", "to": "ada_gear", "slot_name": "ring_left"}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_1", "from": "ada_bag", "to": "ada_gear", "slot_name": "main_hand"}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_6", "from": "ada_bag", "to": "ada_gear", "slot_name": "feet"}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_3", "from": "ada_bag", "to": "ada_gear", "slot_name": "off_hand"}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "strength"}, "out": {"amount": 12}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "armor"}, "out": {"amount": 16}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "speed"}, "out": {"amount": 5.4}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_5", "from": "ada_bag", "to": "inner_3", "slot_name": "gem"}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "max_health"}, "out": {"amount": 115}},
+ {"as": "wolf", "plan": {"do": "effect_apply", "owner": "ada", "effect": "bleed", "origin": "wolf"}},
+ {"at": 3000, "wake": true},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "health"}, "out": {"amount": 67}},
+ {"as": "ada", "plan": {"do": "item_move", "stack": "stack_2", "from": "ada_gear", "to": "ada_bag"}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "armor"}, "out": {"amount": 2}}
+]}

@@ -3,10 +3,14 @@ from pathlib import Path
 from contextlib import closing
 import json
 import re
+import shutil
 import sqlite3
 import tempfile
 import unittest
 import gameplay as game
+from test_frames import embedded
+
+EXAMPLE = game.ROOT / "Samples/Saltmere/Saltmere.db"
 
 
 class GameplaySource(unittest.TestCase):
@@ -21,7 +25,7 @@ class GameplaySource(unittest.TestCase):
 
     def migrate_attributes(self, db, rows, header='{"owners":{},"serial":3}'):
         owner = (game.ROOT / "Source/ExtendedSQLRules/Private/ESGReleases.cpp").read_text(encoding="utf-8")
-        _, split_check, migration, checks = re.findall(r'R"SQL\((.*?)\)SQL"', owner, re.S)
+        _, split_check, migration, checks = embedded("ExtendedSQLRules/Private/ESGReleases.cpp")
         keep = re.search(r'Copy\.KeepWhere = TEXT\("([^"]+)"\)', owner)[1]
         db.executescript("".join(game.schema().values()))
         db.execute("ATTACH ':memory:' AS old")
@@ -139,8 +143,7 @@ class GameplaySource(unittest.TestCase):
 
     def test_upgrade_and_indexed_reads(self):
         # Read the actual release text so the same fixture exercises Unreal and the SQL compiler.
-        owner = (game.ROOT / "Source/ExtendedSQLRules/Private/ESGReleases.cpp").read_text(encoding="utf-8")
-        migration, check = re.findall(r'R"SQL\((.*?)\)SQL"', owner, re.S)[:2]
+        migration, check = embedded("ExtendedSQLRules/Private/ESGReleases.cpp")[:2]
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript("".join(game.schema().values()))
             db.execute("ATTACH ':memory:' AS old")
@@ -387,6 +390,74 @@ class GameplaySource(unittest.TestCase):
                 rows = db.execute("SELECT id, version, operations FROM rule_feature ORDER BY id").fetchall()
                 self.assertEqual(rows, [(k, game.CATALOG, ",".join(registry[k]["operations"]))
                                         for k in ("attributes", "effects", "rules")])
+
+    def edited(self, folder, *statements):
+        """A copy of the example as somebody saved it in the Gameplay editor."""
+        path = Path(folder) / f"edited-{len(list(Path(folder).glob('edited-*')))}.db"
+        shutil.copyfile(EXAMPLE, path)
+        with closing(sqlite3.connect(path)) as db:
+            for sql in statements:
+                db.execute(sql)
+            db.commit()
+        return path
+
+    def test_staged_content(self):
+        every = [k for k in game.NUMBERS if k not in ("editor", "rules")]
+        with tempfile.TemporaryDirectory() as tmp:
+            result = game.stage(Path(tmp) / "content", every, "probe", source_file=EXAMPLE)
+            self.assertFalse(game.stage(Path(tmp) / "content", every, "probe", source_file=EXAMPLE)["changed"])
+            catalog = Path(result["directory"]) / result["generation"] / "Catalog.db"
+            named = {t for f in game.manifests().values() for t in f.get("content_tables", [])}
+            with closing(sqlite3.connect(catalog.as_uri() + "?mode=ro", uri=True)) as staged, \
+                    closing(sqlite3.connect(EXAMPLE.as_uri() + "?mode=ro", uri=True)) as source:
+                tables = {n for (n,) in staged.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                self.assertEqual(tables, named | {"rule_feature"})
+                self.assertEqual(len(named), 42)
+                for table in sorted(named):
+                    # The rows lie there as they are. Nobody has translated anything.
+                    ask = f'SELECT * FROM "{table}"'
+                    self.assertEqual([c[0] for c in staged.execute(ask).description], [c[0] for c in source.execute(ask).description])
+                    self.assertEqual(sorted(map(repr, staged.execute(ask))), sorted(map(repr, source.execute(ask))), table)
+
+    def test_content_of_some_features(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            files = game.definitions(EXAMPLE, ["items"])
+            tables = {Path(p).stem for p in files if p.startswith("schema/")}
+            self.assertIn("item_def", tables)
+            self.assertIn("rule_fact_def", tables)
+            self.assertFalse(tables & {"dialogue", "effect_def", "item_stack", "editor_desk", "attribute_owner"})
+            with self.assertRaisesRegex(ValueError, "has no table my_shops"):
+                game.definitions(EXAMPLE, ["items"], ["my_shops"])
+            own = self.edited(tmp, "CREATE TABLE my_shops(shop TEXT PRIMARY KEY, sells TEXT NOT NULL) STRICT", "INSERT INTO my_shops VALUES('quay','rope')")
+            self.assertIn("rows/my_shops.rows.sql", game.definitions(own, ["items"], ["my_shops"]))
+            empty = Path(tmp) / "empty.db"
+            with closing(sqlite3.connect(empty)) as db:
+                db.execute("CREATE TABLE notes(text TEXT)")
+                db.commit()
+            with self.assertRaisesRegex(ValueError, "holds nothing"):
+                game.definitions(empty, ["items"])
+            with self.assertRaisesRegex(ValueError, "Missing content file"):
+                game.definitions(Path(tmp) / "nowhere.db", ["items"])
+            clash = self.edited(tmp, "CREATE TABLE rule_record(x TEXT)", "INSERT INTO rule_record VALUES('mine')")
+            with self.assertRaisesRegex(ValueError, "name of a world table"):
+                game.compose(["items"], "probe", game.definitions(clash, ["items"], ["rule_record"]))
+
+    def test_changed_content_is_no_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "old", Path(tmp) / "new"
+            game.create(old, ["items"], "probe", game.definitions(EXAMPLE, ["items"]))
+            self.assertEqual(game.check(old), 2)
+            later = self.edited(tmp, "UPDATE item_def SET weight=9 WHERE item_id='rope'", "DELETE FROM item_def WHERE item_id='tide_map'")
+            game.create(new, ["items"], "probe", game.definitions(later, ["items"]))
+            report = game.review(old, new)
+            self.assertFalse(report["review_save_migration"])
+            self.assertEqual(report["world"]["mode"], "same_world_schema")
+            self.assertEqual(report["content"], {"item_def": {"rows_before": 2, "rows_after": 1}})
+            # A profile that lost its lock on a table is not one of ours any more.
+            rows = new / "rows/item_def.rows.sql"
+            rows.write_text(rows.read_text(encoding="utf-8").replace("'rope'", "'cord'"), encoding="utf-8", newline="\n")
+            with self.assertRaisesRegex(ValueError, "Changed gameplay source rows/item_def"):
+                game.check(new)
 
     def test_invalid(self):
         for feature in ["editor", "../items", "unknown"]:

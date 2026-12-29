@@ -433,6 +433,7 @@ bool Resolve(FESGContext& C, FJsonObject& Owner, EPass Pass, TSet<FString>* Dirt
 			{
 				if (!D.HasField(TEXT("amount")) && Cap.IsEmpty()) return Refuse(TEXT("invalid_initial"));
 				Result = Num(D, TEXT("amount"), Limit);
+				if (Bool(D, TEXT("grown"))) Result = FMath::Clamp(Round(D, Result), Low, Limit);
 				if (Pass == EPass::Check && (Result > Limit || Result < Low || Result != Round(D, Result))) return Refuse(TEXT("invalid_initial"));
 			}
 			else
@@ -457,7 +458,7 @@ bool Resolve(FESGContext& C, FJsonObject& Owner, EPass Pass, TSet<FString>* Dirt
 		}
 		else
 		{
-			if (Pass == EPass::Check && D.HasField(TEXT("amount")) && !D.HasField(TEXT("formula")) && (Result < Low || Result > Limit || Result != Round(D, Result))) return Refuse(TEXT("invalid_initial"));
+			if (Pass == EPass::Check && D.HasField(TEXT("amount")) && !D.HasField(TEXT("formula")) && !Bool(D, TEXT("grown")) && (Result < Low || Result > Limit || Result != Round(D, Result))) return Refuse(TEXT("invalid_initial"));
 			if (const auto* Formula = Obj(D, TEXT("formula")))
 			{
 				const FString Input = Str(*Formula, TEXT("attribute")), Role = Str(*Formula, TEXT("of"));
@@ -751,8 +752,24 @@ static void Upstream(const FJsonObject& Owner, const FString& Name, TSet<FString
 	if (D->HasField(TEXT("cap_id"))) Upstream(Owner, Str(*D, TEXT("cap_id")), Out);
 }
 
+/** Nobody has this attribute under this name, and whoever asks may know it. */
+static bool IsUnheld(const FESGContext& C, const FString& OwnerId, const FString& Name)
+{
+	const auto* Rows = OwnerRows(C);
+	const auto* O = Rows ? Obj(*Rows, OwnerId) : nullptr;
+	if (O && (O->HasField(TEXT("quarantine")) || FieldOf(*O, Name))) return false;
+	return !Restricted(C) || (O ? Str(*O, TEXT("player"), OwnerId) : OwnerId) == C.Issuer;
+}
+
 static bool Read(FESGContext& C, const FJsonObject& A)
 {
+	if (A.HasField(TEXT("unheld")) && IsUnheld(C, Str(A, TEXT("owner")), Str(A, TEXT("attribute"))))
+	{
+		// The author has said what counts then.
+		C.Output->SetNumberField(TEXT("amount"), Num(A, TEXT("unheld")));
+		for (const TCHAR* Field : {TEXT("earned"),TEXT("generation"),TEXT("owner_revision")}) C.Output->SetNumberField(Field, 0);
+		return true;
+	}
 	const auto* O = SeeOwner(C, A);
 	if (!O) return false;
 	const FString OwnerId = Str(A, TEXT("owner")), Name = Str(A, TEXT("attribute"));
@@ -1303,7 +1320,7 @@ void RegisterESGAttributes()
 	RegisterESGAttributeOwners();
 	RegisterESGAttributeTravel();
 	RegisterESGRelations();
-	FESGContext::Register(TEXT("attributes"), TEXT("attribute_amount"), &ESGAttributes::Read, TEXT("ask owner:id attribute:id include_sources:ids? exclude_sources:ids? source_kind:id? generation:int? owner_revision:int? > amount:number limit:number? base:number? earned:number share:number? units:int? available:bool? stale_at:int? generation:int owner_revision:int"));
+	FESGContext::Register(TEXT("attributes"), TEXT("attribute_amount"), &ESGAttributes::Read, TEXT("ask owner:id attribute:id unheld:number? include_sources:ids? exclude_sources:ids? source_kind:id? generation:int? owner_revision:int? > amount:number limit:number? base:number? earned:number share:number? units:int? available:bool? stale_at:int? generation:int owner_revision:int"));
 	FESGContext::Register(TEXT("attributes"), TEXT("attribute_explain"), &ESGAttributes::Read, TEXT("ask owner:id attribute:id include_sources:ids? exclude_sources:ids? source_kind:id? generation:int? owner_revision:int? > amount:number limit:number? base:number? earned:number share:number? units:int? available:bool? stale_at:int? terms:array? layers:array? set:id? binding:int? generation:int owner_revision:int"));
 	FESGContext::Register(TEXT("attributes"), TEXT("attribute_reach"), &ESGAttributes::Read, TEXT("ask owner:id attribute:id amount:number include_sources:ids? exclude_sources:ids? source_kind:id? generation:int? owner_revision:int? > value:number delta:number generation:int owner_revision:int"));
 	FESGContext::Register(TEXT("attributes"), TEXT("attribute_reach_why"), &ESGAttributes::Read, TEXT("ask owner:id attribute:id amount:number include_sources:ids? exclude_sources:ids? source_kind:id? generation:int? owner_revision:int? > value:bool why:id delta:number? generation:int owner_revision:int"));

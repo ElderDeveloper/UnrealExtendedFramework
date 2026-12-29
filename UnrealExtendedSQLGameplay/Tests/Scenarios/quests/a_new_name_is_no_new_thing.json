@@ -1,0 +1,17 @@
+{"steps":[
+  {"do":[{"do":"item_define","item":"perch","max_stack":9},{"do":"item_define","item":"eel","max_stack":9},{"do":"item_container_add","container":"bag","owner":"ada","slots":4},
+    {"do":"rule_register_event","type":"seen","version":1,"producer":"rules","unit":"times","subject_kind":"item","credit":"actor","fields":{}},
+    {"do":"quest_start","run":"kinds","quest_id":"kinds","steps":[{"quest_step_id":"fish","event":"item_gained","counts":"different","target":2}]},
+    {"do":"quest_start","run":"few","quest_id":"few","steps":[{"quest_step_id":"look","event":"seen","per_subject":2,"target":9}]}],"as":"ada"},
+  {"as":"ada","plan":{"do":[{"do":"item_give","item":"perch","to":"bag"},{"do":"rule_emit","event":"seen","subject":"perch"}]},"expect":"ok"},
+  {"plan":{"do":"quest_settle"},"expect":"ok"},
+  {"plan":{"do":"item_migrate","revision":0,"updates":[{"item":"perch","renamed":"river_perch"}]},"expect":"ok"},
+  {"as":"ada","plan":{"do":[{"do":"item_give","item":"river_perch","to":"bag"},{"do":"rule_emit","event":"seen","subject":"river_perch"},{"do":"rule_emit","event":"seen","subject":"river_perch"}]},"expect":"ok"},
+  {"plan":{"do":"quest_settle"},"expect":"ok"},
+  {"as":"ada","plan":{"do":"quest_view","run":"kinds"},"expect":"ok","out":{"steps":{"fish":{"count":1}}}},
+  {"as":"ada","plan":{"do":"quest_view","run":"few"},"expect":"ok","out":{"steps":{"look":{"count":2}}}},
+  {"as":"ada","plan":{"do":[{"do":"item_give","item":"eel","to":"bag"},{"do":"rule_emit","event":"seen","subject":"eel"}]},"expect":"ok"},
+  {"plan":{"do":"quest_settle"},"expect":"ok"},
+  {"as":"ada","plan":{"do":"quest_status","run":"kinds"},"expect":"ok","out":{"value":"done"}},
+  {"as":"ada","plan":{"do":"quest_view","run":"few"},"expect":"ok","out":{"steps":{"look":{"count":3}}}}
+]}

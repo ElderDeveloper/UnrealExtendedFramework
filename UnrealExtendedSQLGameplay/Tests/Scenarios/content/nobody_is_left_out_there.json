@@ -1,0 +1,20 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}]},
+ {"content": ["UPDATE scenario_def SET lives=1, loses='half' WHERE scenario_id='first_voyage'", "UPDATE scenario_phase SET finds='{\"item\": \"blue_pearl\", \"count\": 3}' WHERE scenario_id='first_voyage' AND scenario_phase_id='crossing'", "UPDATE scenario_phase SET gives='[{\"do\": \"rule_fact\", \"fact\": \"trust\", \"add\": -1}]' WHERE scenario_id='first_voyage' AND scenario_phase_id='lost'"], "out": {"content": {"changed": 1}}},
+ {"as": "host", "plan": {"do": "scenario_create", "run": "sea", "definition": "first_voyage"}},
+ {"as": "ada", "plan": {"do": "scenario_join", "run": "sea", "participant": "ada", "roster": 1, "team": "helm"}},
+ {"as": "bo", "plan": {"do": "scenario_join", "run": "sea", "participant": "bo", "roster": 2, "team": "diver"}},
+ {"as": "ada", "plan": {"do": "scenario_ready", "run": "sea", "participant": "ada", "roster": 3}},
+ {"as": "bo", "plan": {"do": "scenario_ready", "run": "sea", "participant": "bo", "roster": 3}},
+ {"as": "host", "plan": {"do": "scenario_start", "run": "sea", "roster": 3}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "place_entered", "subject": "sea_caves", "amount": 1}},
+ {"wake": true, "events": ["phase_resolved"]},
+ {"as": "ada", "do": [{"do": "scenario_member", "run": "sea", "participant": "ada", "life": 1, "action": "fall"}]},
+ {"wake": true},
+ {"as": "ada", "do": [{"do": "scenario_member", "run": "sea", "participant": "bo", "life": 1, "action": "fall"}]},
+ {"wake": true, "events": ["scenario_settled"]},
+ {"as": "ada", "plan": {"do": "rule_read", "owner": "ada", "key": "trust"}, "out": {"value": 1}},
+ {"as": "bo", "plan": {"do": "rule_read", "owner": "bo", "key": "trust"}, "out": {"value": 1}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "blue_pearl"}, "out": {"count": 0}}
+]}

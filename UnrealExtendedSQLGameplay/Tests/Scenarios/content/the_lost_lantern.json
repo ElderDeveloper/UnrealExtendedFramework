@@ -1,0 +1,21 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}]},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "l", "quest_id": "lost_lantern"}},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "place_entered", "subject": "sea_caves", "amount": 1}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "talked", "subject": "tam", "amount": 1}},
+ {"wake": true, "events": ["quest_step_done"]},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "place_entered", "subject": "sea_caves", "amount": 1}},
+ {"wake": true, "events": ["quest_step_done", "quest_step_skipped"]},
+ {"as": "ada", "do": [{"do": "item_give", "item": "guide_lantern", "count": 1, "to": "ada_bag"}]},
+ {"wake": true, "events": ["quest_step_done"]},
+ {"as": "ada", "do": [{"do": "item_give", "item": "lantern_oil", "count": 2, "to": "ada_bag"}]},
+ {"wake": true, "events": ["quest_step_done", "quest_reward_paid"]},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "talked", "subject": "tam", "amount": 1}},
+ {"wake": true, "events": ["quest_done", "quest_reward_paid"]},
+ {"as": "ada", "plan": {"do": "quest_status", "quest_id": "lost_lantern", "owner": "ada"}, "out": {"value": "done"}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "silver_key"}, "out": {"count": 1}},
+ {"as": "ada", "plan": {"do": "item_count", "owner": "ada", "item": "coin"}, "out": {"count": 5}},
+ {"as": "ada", "plan": {"do": "rule_read", "key": "trust"}, "out": {"value": 3}},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "l2", "quest_id": "lost_lantern"}, "expect": "*"}
+]}

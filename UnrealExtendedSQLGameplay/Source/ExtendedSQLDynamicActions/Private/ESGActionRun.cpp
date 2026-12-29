@@ -268,10 +268,39 @@ namespace ESG::Dynamic
 				if (!Enter(B)) return false;
 				if (B->State != FBranch::EState::Running) return true;
 			}
-			else if (!Next(*B)) return false;
+			else
+			{
+				if (!Next(*B)) return false;
+				if (B->State != FBranch::EState::Running) return true;
+			}
 		}
 		return Finish(B);
 	}
+
+	/** The closest step above that a stop means: by its ID or a tag, or the closest one that repeats. */
+	static int32 StopAt(const FBranch& B, const FString& Of)
+	{
+		for (int32 I = B.Stack.Num() - 2; I >= B.Floor; --I)
+		{
+			const FRow& N = *B.Stack[I].Node;
+			const FString Type = Str(N, TEXT("type"));
+			if (Of.IsEmpty() ? Type == TEXT("repeat") || Type == TEXT("each") : Str(N, TEXT("id")) == Of || Arr(N, TEXT("tags")).ContainsByPredicate([&](const FValue& Tag) { return Tag->AsString() == Of; })) return I;
+		}
+		return INDEX_NONE;
+	}
+
+	/** This step of the way is over at once. Without one the whole line of work is. */
+	void FActionRun::Leave(FBranch& B, int32 Frame)
+	{
+		B.Stack.SetNum(FMath::Max(Frame + 1, B.Floor));
+		if (Frame < B.Floor) return;
+		FFrame& F = B.Stack.Last();
+		F.Turn = F.Turns;
+		F.Ends = 0;
+	}
+
+	/** The turns of a loop that nobody has counted. */
+	static constexpr int32 Endless = MAX_int32;
 
 	bool FActionRun::Enter(const FBranchRef& Ref)
 	{
@@ -287,6 +316,12 @@ namespace ESG::Dynamic
 		if (Type == TEXT("each")) return Each(B);
 		if (Type == TEXT("cycle") || Type == TEXT("weighted")) return Choose(B);
 		if (Type == TEXT("signal")) Raise(B, F, nullptr);
+		if (Type == TEXT("stop"))
+		{
+			const auto* Params = Obj(N, TEXT("params"));
+			Leave(B, StopAt(B, Params ? Str(*Params, TEXT("of")) : FString()));
+			return true;
+		}
 		if (Type == TEXT("branch"))
 		{
 			bool bPass = false;
@@ -311,10 +346,28 @@ namespace ESG::Dynamic
 			Params.Values = Obj(N, TEXT("params"))->Values;
 			for (auto& Pair : Params.Values) Pair.Value = Clone(Pair.Value);
 			if (!Bind(Params, &B, &F, FString())) return false;
-			const int64 Times = Int(Params, TEXT("times"), -1);
+			int64 Times = Int(Params, TEXT("times"), -1), Most = 64;
+			if (Params.HasField(TEXT("every")))
+			{
+				const int64 Length = Int(Params, TEXT("ms"), -1);
+				F.Every = Int(Params, TEXT("every"));
+				if (F.Every < 1 || F.Every > MAX_int32 || (Params.HasField(TEXT("ms")) && (Length < 0 || Length > MAX_int32))) return C.Fail(TEXT("invalid_repeat"));
+				F.Since = Clock;
+				if (Length >= 0)
+				{
+					F.Ends = Clock + Length;
+					Times = Length / F.Every;
+				}
+				Most = 1024;
+				// With nothing but a beat it goes on until something ends it.
+				if (Length < 0 && !Params.HasField(TEXT("times"))) Times = Most = Endless;
+			}
 			// A count from a value may be zero. It never exceeds what the budget reserved.
-			if (Times < 0 || Times > 64) return C.Fail(TEXT("invalid_repeat"));
+			if (Times < 0 || Times > Most) return C.Fail(TEXT("invalid_repeat"));
 			F.Turns = int32(Times);
+			F.bHeld = Bool(Params, TEXT("held"));
+			// Nobody holds the button any more. An action that began without one goes its whole time.
+			if (F.bHeld && Activation().HasField(TEXT("held_ms"))) Leave(B, B.Stack.Num() - 1);
 		}
 		return true;
 	}
@@ -326,6 +379,8 @@ namespace ESG::Dynamic
 		const auto& Children = Arr(N, TEXT("children"));
 		while (F.Turn < F.Turns)
 		{
+			// A loop with a beat rests before each turn. Then the turn has the visits of a whole plan.
+			if (F.Every && !F.Child && F.Outcome.IsEmpty()) return Rest(B, F.Since + (F.Turn + 1) * F.Every);
 			int32 Chosen = INDEX_NONE;
 			if (F.bSingle)
 			{
@@ -354,8 +409,15 @@ namespace ESG::Dynamic
 				return true;
 			}
 			F.Child = 0;
-			++F.Turn;
+			if (F.Every) F.Outcome.Reset();
+			if (F.Turns != Endless) { ++F.Turn; continue; }
+			// The next beat counts from the beginning of this turn. A turn that took longer leaves nothing to make up for.
+			F.Since = FMath::Max(F.Since + F.Every, Clock - F.Every);
 		}
+		// It lasts as long as it says, also when the last turn was earlier.
+		if (F.Ends > Clock && F.Outcome.IsEmpty()) return Rest(B, F.Ends);
+		// What follows does not need the button. Letting it go now ends nothing.
+		if (F.bHeld && Int(Activation(), TEXT("held_until"))) ChangeRow(C, TEXT("activations"), Key).SetBoolField(TEXT("let_go"), true);
 		// An action reports its result before its children run, everything else when it is complete.
 		const FString Type = Str(N, TEXT("type"));
 		if (Type != TEXT("action") && Type != TEXT("signal")) Raise(B, F, nullptr);
@@ -372,10 +434,13 @@ namespace ESG::Dynamic
 		const FString Purpose = F.Address + TEXT("|") + Aim.Target + TEXT("|") + LexToString(Aim.Epoch) + TEXT("|") + LexToString(B.Generation);
 		const FString Unique = DigestText(NextStream(TEXT("unique|") + Purpose), TEXT('u'));
 		if (!Bind(*Call, &B, &F, Unique)) return false;
+		FitInputs(N, *Call);
 		// A repeated delivery needs a key of its own each time.
 		if (Str(*Call, TEXT("do")) == TEXT("rule_enqueue") && !Call->HasField(TEXT("delivery"))) Call->SetStringField(TEXT("delivery"), Unique);
 		if (!CheckInputs(N, *Call)) return C.Fail(TEXT("invalid_input"));
-		bool bSkip = false;
+		// Upgrades can bring a number down to nothing. Then there is nothing to do.
+		const bool bNothing = SkipsZero(N, *Call);
+		bool bSkip = bNothing;
 		if (const auto Shared = N.TryGetField(TEXT("shared")); Shared && (Shared->Type == EJson::String || Shared->AsBool()))
 		{
 			const FString Field = Shared->Type == EJson::String ? Shared->AsString() : FString(TEXT("amount"));
@@ -385,11 +450,15 @@ namespace ESG::Dynamic
 			const int64 Whole = FMath::Abs(Amount), Share = Whole / Aim.Count + (Aim.Index < Whole % Aim.Count);
 			Call->SetNumberField(Field, Amount < 0 ? -Share : Share);
 			// Three targets cannot share one unit. The others get nothing instead of a refused command.
-			bSkip = !Share && Aim.Count > 1;
-			if (const auto* Outputs = Obj(N, TEXT("outputs")))
-				for (const auto& Pair : Outputs->Values) bSkip &= AsRow(Pair.Value)->HasField(TEXT("empty"));
+			bSkip |= !Share && Aim.Count > 1;
 		}
-		if (bSkip) return true;
+		if (const auto* Outputs = Obj(N, TEXT("outputs")))
+			for (const auto& Pair : Outputs->Values) bSkip &= AsRow(Pair.Value)->HasField(TEXT("empty"));
+		if (bSkip)
+		{
+			if (bNothing && Bool(N, TEXT("try"))) F.Outcome = TEXT("done");
+			return true;
+		}
 		if (Commands)
 		{
 			auto Row = MakeShared<FRow>();
@@ -585,7 +654,13 @@ namespace ESG::Dynamic
 		if (Time < 0 || Time > MAX_int32) return C.Fail(TEXT("invalid_wait"));
 		B.Slot = Str(Params, TEXT("slot"));
 		B.Provider = Str(Params, TEXT("provider"));
-		B.Due = Params.HasField(TEXT("ms")) ? FMath::Max<int64>(1, Clock + Time) : 0;
+		return Rest(B, Params.HasField(TEXT("ms")) ? Clock + Time : 0);
+	}
+
+	/** Stop here until this time, or until an answer comes. */
+	bool FActionRun::Rest(FBranch& B, int64 Until)
+	{
+		B.Due = Until ? FMath::Max<int64>(1, FMath::Max(Clock, Until)) : 0;
 		B.State = FBranch::EState::Waiting;
 		auto& S = ChangeRow(C, TEXT("activations"), Key);
 		B.Number = Int(S, TEXT("branch_count")) + 1;
@@ -947,6 +1022,10 @@ namespace ESG::Dynamic
 		if (F.Turn) Row->SetNumberField(TEXT("turn"), F.Turn);
 		if (F.Turns != 1) Row->SetNumberField(TEXT("turns"), F.Turns);
 		if (F.bSingle) Row->SetBoolField(TEXT("single"), true);
+		if (F.Every) Row->SetNumberField(TEXT("every"), F.Every);
+		if (F.Since) Row->SetNumberField(TEXT("since"), F.Since);
+		if (F.Ends) Row->SetNumberField(TEXT("ends"), F.Ends);
+		if (F.bHeld) Row->SetBoolField(TEXT("held"), true);
 		// The member of a group that waits for the others has not begun.
 		if (!F.bEntered) Row->SetBoolField(TEXT("ahead"), true);
 		if (!F.Outcome.IsEmpty()) Row->SetStringField(TEXT("outcome"), F.Outcome);
@@ -997,6 +1076,10 @@ namespace ESG::Dynamic
 		F.Turn = int32(Int(Row, TEXT("turn")));
 		F.Turns = int32(Int(Row, TEXT("turns"), 1));
 		F.bSingle = Bool(Row, TEXT("single"));
+		F.Every = Int(Row, TEXT("every"));
+		F.Since = Int(Row, TEXT("since"));
+		F.Ends = Int(Row, TEXT("ends"));
+		F.bHeld = Bool(Row, TEXT("held"));
 		F.Outcome = Str(Row, TEXT("outcome"));
 		F.bEntered = !Bool(Row, TEXT("ahead"));
 		if (const auto* Aim = Obj(Row, TEXT("aim"))) F.Aim = ReadAim(*Aim);
@@ -1191,6 +1274,8 @@ namespace ESG::Dynamic
 		if (Outcome == TEXT("timeout") && !bAgain) Clock = B->Due;
 		F.Outcome = Outcome;
 		F.Child = 0;
+		// Every turn of a loop with a beat is settled by itself, so it may do as much as a pulse.
+		if (F.Every) Remaining = 192;
 		B->Slot.Reset();
 		B->Provider.Reset();
 		B->Due = 0;
@@ -1201,6 +1286,47 @@ namespace ESG::Dynamic
 		B->State = FBranch::EState::Arrived;
 		if (--Parent->Open > 0) return true;
 		return Join(Parent.ToSharedRef(), false) && Walk(Parent.ToSharedRef());
+	}
+
+	/** The first step of its own way that lasts as long as the button is down. */
+	static int32 HeldFrame(const FBranch& B)
+	{
+		for (int32 I = B.Floor; I < B.Stack.Num(); ++I) if (B.Stack[I].bHeld) return I;
+		return INDEX_NONE;
+	}
+
+	int64 HeldBranch(const FRow& S)
+	{
+		int64 First = 0;
+		if (const auto* Rows = Obj(S, TEXT("branches")))
+			for (const auto& Pair : Rows->Values)
+			{
+				const auto& Row = *AsRow(Pair.Value);
+				const auto& Frames = Arr(Row, TEXT("frames"));
+				for (int32 I = int32(Int(Row, TEXT("floor"))); I < Frames.Num(); ++I)
+					if (const int64 Number = FCString::Atoi64(*Pair.Key); AsRow(Frames[I]) && Bool(*AsRow(Frames[I]), TEXT("held")) && (!First || Number < First)) First = Number;
+			}
+		return First;
+	}
+
+	bool FActionRun::Release(FBranch& Held)
+	{
+		for (const auto& B : TArray<FBranchRef>(Branches))
+			if (&B.Get() == &Held)
+			{
+				const int32 Frame = HeldFrame(Held);
+				if (Frame == INDEX_NONE) break;
+				// What still waits inside of it ends here, the open members of a group too.
+				Forget(Held);
+				B->Slot.Reset();
+				B->Provider.Reset();
+				B->Due = 0;
+				B->Open = 0;
+				B->Results.Values.Reset();
+				Leave(*B, Frame);
+				return Walk(B);
+			}
+		return C.Fail(TEXT("stale_callback"));
 	}
 
 	bool FActionRun::Expire(FBranch& Group_)

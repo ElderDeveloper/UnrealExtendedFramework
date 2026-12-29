@@ -1,0 +1,19 @@
+{"content": "Saltmere/Saltmere.db", "world": {"allies": {"version": 1, "found": {"ada": ["bo", "cy"]}}}, "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "attribute_add", "owner": "cy", "player": "cy", "set": "scout"}, {"do": "item_container_add", "container": "cy_bag", "owner": "cy", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "cy_gear", "owner": "cy", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "cy", "joined": true}]},
+ {"as": "ada", "plan": {"do": "dynamic_start", "action": "healing_sweep", "activation": "short", "held_until": 9000}},
+ {"at": 2000, "as": "ada", "plan": {"do": "dynamic_release", "activation": "short", "sequence": 1}},
+ {"at": 3000, "wake": true},
+ {"as": "bo", "plan": {"do": "attribute_amount", "owner": "bo", "attribute": "health"}, "out": {"amount": 60}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "energy"}, "out": {"amount": 100}},
+ {"at": 4000, "as": "ada", "plan": {"do": "dynamic_start", "action": "healing_sweep", "activation": "sweep", "held_until": 12000}},
+ {"at": 8000, "wake": true},
+ {"as": "bo", "plan": {"do": "attribute_amount", "owner": "bo", "attribute": "health"}, "out": {"amount": 60}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "energy"}, "out": {"amount": 100}},
+ {"at": 8100, "as": "ada", "plan": {"do": "dynamic_release", "activation": "sweep", "sequence": 1}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "health"}, "out": {"amount": 60}},
+ {"as": "bo", "plan": {"do": "attribute_amount", "owner": "bo", "attribute": "health"}, "out": {"amount": 85}},
+ {"as": "cy", "plan": {"do": "attribute_amount", "owner": "cy", "attribute": "health"}, "out": {"amount": 85}},
+ {"as": "ada", "plan": {"do": "attribute_amount", "owner": "ada", "attribute": "energy"}, "out": {"amount": 88}},
+ {"as": "ada", "plan": {"do": "dynamic_status", "activation": "sweep"}, "out": {"phase": "completed"}}
+]}

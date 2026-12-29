@@ -211,7 +211,7 @@ static const TSet<FString>& InnerNames(const FString& Op, const FString& Field)
 	static const TSet<FString> Goods = {TEXT("lot"), TEXT("participant"), TEXT("asset"), TEXT("count"), TEXT("player")};
 	static const TSet<FString> Money = {TEXT("stake"), TEXT("player"), TEXT("participant")};
 	static const TSet<FString> Everything = {TEXT("id"), TEXT("epoch"), TEXT("leader"), TEXT("leader_player"), TEXT("fork"), TEXT("phase"), TEXT("visit"), TEXT("sequence"), TEXT("participant"), TEXT("player"),
-		TEXT("team"), TEXT("lot"), TEXT("asset"), TEXT("count"), TEXT("amount"), TEXT("choice"), TEXT("occurrence"), TEXT("slot"), TEXT("stake"), TEXT("bracket"), TEXT("winner"), TEXT("second"), TEXT("state"), TEXT("success"), TEXT("number")};
+		TEXT("team"), TEXT("lot"), TEXT("asset"), TEXT("count"), TEXT("amount"), TEXT("choice"), TEXT("occurrence"), TEXT("slot"), TEXT("stake"), TEXT("bracket"), TEXT("winner"), TEXT("second"), TEXT("state"), TEXT("success"), TEXT("number"), TEXT("round"), TEXT("draw")};
 	if (!Op.StartsWith(TEXT("scenario_"), ESearchCase::CaseSensitive)) return None;
 	const FString Name = Op.RightChop(9);
 	if (Name == TEXT("entitle")) return Field == TEXT("actions") || Field == TEXT("offers") ? Reward : None;
@@ -601,6 +601,7 @@ static void Collect(const FRow& Root, TFunctionRef<void(const FDue&)> Take)
 		if (Arr(*Head, TEXT("owed")).Num()) Take({Later(*Head, Int(*Head, TEXT("closed_at"))), TEXT("owed"), Pair.Key, FString()});
 		if (const FRow* Ending = Obj(*Head, TEXT("ending"))) Take({Later(*Head, Int(*Ending, TEXT("at"))), TEXT("ending"), Pair.Key, FString()});
 		if (Str(*Head, TEXT("state")) == TEXT("cancelling")) Take({Later(*Head, Int(*Head, TEXT("cancel_at"))), TEXT("cancelling"), Pair.Key, FString()});
+		if (Head->HasField(TEXT("gather_until")) && Str(*Head, TEXT("state")) == TEXT("forming")) Take({Later(*Head, Int(*Head, TEXT("gather_until"))), TEXT("gather"), Pair.Key, FString()});
 		if (Head->HasField(TEXT("empty_at"))) Take({Later(*Head, Int(*Head, TEXT("empty_at"))), TEXT("empty"), Pair.Key, FString()});
 	}
 	auto Each = [&](const TCHAR* Kind, TFunctionRef<void(const FString&, const FString&, const FRow&, const FRow&)> Visit)
@@ -685,6 +686,7 @@ static bool Serve(FContext& C, const FDue& Due, int32 Limit)
 	if (Kind == TEXT("cutoff")) return LockAtCutoff(C, Due.Run, Due.Key);
 	if (Kind == TEXT("award")) return CloseAward(C, Due.Run, Due.Key);
 	if (Kind == TEXT("cancelling")) return CancelPage(C, Due.Run, Limit);
+	if (Kind == TEXT("gather")) return Gather(C, Due.Run);
 	if (Kind == TEXT("empty"))
 	{
 		Edit(C, Due.Run).RemoveField(TEXT("empty_at"));

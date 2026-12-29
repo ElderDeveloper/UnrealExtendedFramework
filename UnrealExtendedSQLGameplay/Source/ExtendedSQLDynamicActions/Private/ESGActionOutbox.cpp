@@ -22,10 +22,10 @@ void FESGActionHead::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 	FESQLStatement Query;
 	// The sequence is the original event sequence, not an index into the
 	// retained history. Look up exactly through+1, never a later sibling.
-	Query.Sql=TEXT(R"SQL(WITH heads AS (
+	static const FString Sql = FString(TEXT(R"SQL(WITH heads AS (
 		SELECT r.entity AS activation,r.body AS body,coalesce(json_extract(r.body,'$.v.through'),0)+1 AS number
 		FROM rule_record r JOIN rule_state h USING(scope,module)
-		WHERE r.scope=:scope AND r.module='dynamic_actions' AND r.family='activations' AND h.version BETWEEN 2 AND 3
+		WHERE r.scope=:scope AND r.module='dynamic_actions' AND r.family='activations' AND @layout
 		AND json_extract(r.body,'$.v.issuer')=:issuer AND json_extract(r.body,'$.v.queued')>coalesce(json_extract(r.body,'$.v.through'),0)
 	), jobs AS (
 		SELECT activation,body,number,json_extract(body,'$.v.outbox.'||number) AS job FROM heads
@@ -33,7 +33,8 @@ void FESGActionHead::Read(TSharedRef<FESQLSession> Session, const FString& Scope
 	SELECT activation,number,json_extract(job,'$.seq') AS seq,json_extract(job,'$.target') AS target,
 		json_extract(job,'$.target_generation') AS generation,
 		json_extract(body,'$.v.budgets.'||json_extract(job,'$.pulse')||'.remaining') AS remaining
-	FROM jobs WHERE seq>:after OR seq IS NULL ORDER BY seq,activation LIMIT :page)SQL");
+	FROM jobs WHERE seq>:after OR seq IS NULL ORDER BY seq,activation LIMIT :page)SQL")).Replace(TEXT("@layout"),*ESG::ReadsLayout(TEXT("h.version")));
+	Query.Sql = Sql;
 	Query.Parameters.Add(TEXT("scope"),FESQLValue::Text(Scope));
 	Query.Parameters.Add(TEXT("issuer"),FESQLValue::Text(Issuer));
 	Query.Parameters.Add(TEXT("after"),FESQLValue::Integer(After));

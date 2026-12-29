@@ -144,7 +144,7 @@ namespace ESG::Dialogue
 		return (Str(O, TEXT("per")) == TEXT("session") && !O.HasField(TEXT("session"))) || (O.HasField(TEXT("node")) && !O.HasField(TEXT("dialogue")) && !O.HasField(TEXT("key")));
 	}
 
-	enum class ERef : uint8 { Name, Local, Here, Graph };
+	enum class ERef : uint8 { Name, Local, Here, Graph, Luck };
 	static bool Mentions(const FValue& V, ERef Kind)
 	{
 		if (!V) return false;
@@ -152,7 +152,8 @@ namespace ESG::Dialogue
 		if (V->Type == EJson::Array) return V->AsArray().ContainsByPredicate([Kind](const FValue& Item) { return Mentions(Item, Kind); });
 		if (V->Type != EJson::Object) return false;
 		const auto& O = *V->AsObject();
-		if ((Kind == ERef::Local && O.HasField(TEXT("local"))) || (Kind == ERef::Here && AsksHere(O)) || (Kind == ERef::Graph && O.HasTypedField<EJson::Object>(TEXT("nodes")))) return true;
+		if ((Kind == ERef::Local && O.HasField(TEXT("local"))) || (Kind == ERef::Here && AsksHere(O)) || (Kind == ERef::Graph && O.HasTypedField<EJson::Object>(TEXT("nodes"))) ||
+			(Kind == ERef::Luck && O.HasField(TEXT("chance")))) return true;
 		for (const auto& Pair : O.Values) if (Mentions(Pair.Value, Kind)) return true;
 		return false;
 	}
@@ -333,6 +334,29 @@ namespace ESG::Dialogue
 		return true;
 	}
 
+	/** Luck in a condition belongs to this visit of the node. Whoever looks again, a moment later or for another member,
+	 * finds the same, and the next visit draws anew. */
+	static void BindLuck(FESGContext& C, const FJsonObject& S, FValue& V, const FString& Place, int32& Index)
+	{
+		if (!V) return;
+		if (V->Type == EJson::Array)
+		{
+			auto Items = V->AsArray();
+			for (auto& Item : Items) BindLuck(C, S, Item, Place, Index);
+			V = MakeShared<FJsonValueArray>(MoveTemp(Items));
+		}
+		if (V->Type != EJson::Object) return;
+		auto Copy = MakeShared<FJsonObject>(*V->AsObject());
+		if (Copy->HasField(TEXT("chance")))
+		{
+			const bool bWon = Luck(C, S, Place + TEXT("|") + Str(*Copy, TEXT("slot"), LexToString(++Index))) < Num(*Copy, TEXT("chance"));
+			Copy = MakeShared<FJsonObject>();
+			Copy->SetArrayField(bWon ? TEXT("all") : TEXT("any"), {});
+		}
+		else for (const TCHAR* Part : {TEXT("all"), TEXT("any"), TEXT("not"), TEXT("each")}) if (auto* Child = Copy->Values.Find(Part)) BindLuck(C, S, *Child, Place, Index);
+		V = MakeShared<FJsonValueObject>(Copy);
+	}
+
 	static bool BindCondition(FESGContext& C, const FJsonObject& S, FValue& V)
 	{
 		BindTalk(S, V);
@@ -401,10 +425,16 @@ namespace ESG::Dialogue
 		return Eye;
 	}
 
-	EAnswer Decide(FESGContext& C, const FJsonObject& S, const FValue& Condition, const FString& Subject, FString& Reason)
+	EAnswer Decide(FESGContext& C, const FJsonObject& S, const FValue& Condition, const FString& Subject, FString& Reason, const FJsonObject* Row)
 	{
 		auto Eye = Observer(C, Subject);
 		FValue Bound = Condition;
+		if (Mentions(Bound, ERef::Luck))
+		{
+			// Two answers with the same odds are two draws, so what stands around the condition is part of its name.
+			int32 Index = 0;
+			BindLuck(C, S, Bound, Row ? Json(*Row) : FString(), Index);
+		}
 		if (!BindCondition(Eye, S, Bound))
 		{
 			Reason = Eye.Error;
@@ -441,7 +471,7 @@ namespace ESG::Dialogue
 		EAnswer Answer = EAnswer::Yes;
 		if (const auto* Guard = Obj(Row, TEXT("guard"))) Answer = Guarded(C, S, *Guard, Subject, Reason);
 		if (Answer == EAnswer::Yes)
-			if (const auto When = Row.TryGetField(TEXT("when"))) Answer = Decide(C, S, When, Subject, Reason);
+			if (const auto When = Row.TryGetField(TEXT("when"))) Answer = Decide(C, S, When, Subject, Reason, &Row);
 		return Answer;
 	}
 

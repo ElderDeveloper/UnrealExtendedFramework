@@ -129,19 +129,20 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 	if (Limits.MaxStatements < 7 || R.Input.Len() > Limits.MaxValueBytes / 3) return false;
 	// The first row fences both occupancy and revision. Count all omitted bytes,
 	// not just participating owners. Account for compound record identities
-	// at their actual byte length. Pinned readers require full retention.
+	// at their actual byte length. Pinned readers require full retention, and somebody may count every changed amount.
 	// Separate min/max queries seek the two event keys once via the primary key.
 	FESQLStatement Q;
 	Q.Parameters = Keys(R);
 	Q.Parameters.Add(TEXT("plan"),FESQLValue::Text(R.Input));
-	Q.Sql = TEXT(R"SQL(WITH active AS MATERIALIZED (
+	static const FString Occupancy = FString(TEXT(R"SQL(WITH active AS MATERIALIZED (
  SELECT s.revision,s.clock_ms FROM rule_scope s
  WHERE s.scope=:scope AND NOT EXISTS(
  SELECT 1 FROM rule_receipt WHERE scope=:scope AND issuer=:issuer AND request=:request)
  AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='readers')
+ AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='event_types' AND entity='attribute_changed')
  AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='attributes' AND family='owners')
  AND NOT EXISTS(SELECT 1 FROM rule_record WHERE scope=:scope AND module='rules' AND family='sessions' AND entity='current' AND json_extract(body,'$.v.status')='opening')
- AND EXISTS(SELECT 1 FROM rule_state WHERE scope=:scope AND module='attributes' AND version BETWEEN 2 AND 3 AND json_type(body,'$.owners')='object')
+ AND EXISTS(SELECT 1 FROM rule_state WHERE scope=:scope AND module='attributes' AND @layout AND json_type(body,'$.owners')='object')
 ), sizes AS (
  SELECT count(*) AS n,sum(octet_length(body)+octet_length(module)+octet_length(family)+octet_length(entity))+count(*)*27 AS b,max(octet_length(body)) AS largest,
   0 AS events,0 AS first_seq,0 AS last_seq FROM rule_record WHERE scope=:scope
@@ -155,10 +156,10 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
  FROM rule_event WHERE scope=:scope
 ), budget AS (SELECT sum(n) AS row_count,sum(b) AS bytes,max(largest) AS largest,
  sum(events) AS kept,max(first_seq) AS oldest,max(last_seq) AS latest FROM sizes)
- SELECT -1,revision,clock_ms,coalesce(r.body,'{}'),row_count,bytes,largest,kept,oldest,latest,coalesce(r.version,3),0
+ SELECT -1,revision,clock_ms,coalesce(r.body,'{}'),row_count,bytes,largest,kept,oldest,latest,coalesce(r.version,@newest),0
  FROM active CROSS JOIN budget LEFT JOIN rule_state r ON r.scope=:scope AND r.module='rules'
- UNION ALL )SQL");
-	Q.Sql += Projection.Select();
+ UNION ALL )SQL")).Replace(TEXT("@layout"),*ReadsLayout(TEXT("version"))).Replace(TEXT("@newest"),*LexToString(Storage::NewestLayout));
+	Q.Sql = Occupancy + Projection.Select();
 	// Consume the natural json_each order without a temporary sort. Preparation
 	// checks the header and every index. Any different order uses the full plan.
 	auto Draft = MakeShared<FFrameDraft>();
@@ -254,9 +255,9 @@ bool FOperation::TryFrame(TSharedRef<FESQLSession> Session)
 		Batch.DebugName=TEXT("gameplay_frame");
 		Batch.bFullSync=true;
 		Self->Fence(Batch, Result, Limits, Before, Stamp);
-		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',3,:body) ")
+		Self->AddOne(Batch,TEXT("INSERT INTO rule_state(scope,module,version,body) VALUES(:scope,'rules',:layout,:body) ")
 			TEXT("ON CONFLICT(scope,module) DO UPDATE SET body=excluded.body"),
-			{{TEXT("body"),FESQLValue::Text(Header)}});
+			{{TEXT("body"),FESQLValue::Text(Header)},{TEXT("layout"),FESQLValue::Integer(Storage::NewestLayout)}});
 		for (auto* Update : {&Write,&OwnerWrite})
 		{
 			Update->ExpectedChanges=Count;

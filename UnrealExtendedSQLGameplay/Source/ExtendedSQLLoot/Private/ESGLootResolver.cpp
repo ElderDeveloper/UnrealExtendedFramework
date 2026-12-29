@@ -147,8 +147,8 @@ bool Trial(const FESGContext& Context, const FJsonObject& Root, const FList& Ste
 }
 
 FResolver::FResolver(FESGContext& Context, const FJsonObject& Input, FLedger& Tally, const FJsonObject* Catalog)
-	: Ledger(&Tally), bChoice(Int(Input,TEXT("choose")) > 0), C(Context), Args(Input), Tables(Catalog),
-	Holder(Str(Input,TEXT("holder"),Context.Issuer)), Owner(Str(Input,TEXT("owner"),Context.Issuer)), Choose(int32(Int(Input,TEXT("choose")))),
+	: Ledger(&Tally), bChoice(Int(Input,TEXT("choose")) > 0), Choose(int32(Int(Input,TEXT("choose")))), C(Context), Args(Input), Tables(Catalog),
+	Holder(Str(Input,TEXT("holder"),Context.Issuer)), Owner(Str(Input,TEXT("owner"),Context.Issuer)),
 	bForgets(Str(Input,TEXT("keep")) == TEXT("none")), bWaits(Bool(Input,TEXT("defer")) && !bChoice)
 {
 	if (Input.HasField(TEXT("offer_size"))) Places = int32(Int(Input,TEXT("offer_size")));
@@ -913,6 +913,9 @@ bool FResolver::Run(const FJsonObject& Root)
 bool FResolver::Complete()
 {
 	if (!bChoice) return C.Error.IsEmpty();
+	// Whoever would take two gets the only one that has come, and without any the opening comes to nothing.
+	Choose = Bool(Args,TEXT("takes_fewer")) ? FMath::Min(int32(Int(Args,TEXT("choose"))),Options.Num()) : int32(Int(Args,TEXT("choose")));
+	if (!Choose) return C.Error.IsEmpty();
 	if (Options.Num() < Choose || (Options.Num() < Int(Args,TEXT("offer_size"),Choose) && !Bool(Args,TEXT("allow_fewer")))) return C.Fail(TEXT("short_offer"));
 	if (!Bool(Args,TEXT("preflight")) || Choose <= 1) return C.Error.IsEmpty();
 	int32 Trials = 0;

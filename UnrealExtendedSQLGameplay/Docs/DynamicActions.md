@@ -65,6 +65,7 @@ Training adds one ore per swing, Echo repeats the swing. The cost stands outside
 | Field | Meaning |
 | --- | --- |
 | `root`, `modifiers`, `templates` | The graph, the upgrades it knows, and reusable parts. |
+| `grants` | Upgrades that the action has from the start, `{"echo":1}`. They count together with those of the player's sources and belong to none of them. |
 | `costs`, `target_costs`, `opening_costs` | Paid per pulse, per accepted target, and once at the start. |
 | `permission` | Steps that must pass at the start, before every pulse and before every answer. A time limit and a queued reaction do not ask, because what was paid is owed. |
 | `reserve`, `on_finish`, `on_cancel` | Handles of other features: taken at the start, settled after the last pulse, given back at any other end. |
@@ -95,7 +96,9 @@ Each step has an `id` and a `type`. `children` run in their order. `tags` are fo
 | Type | What it does |
 | --- | --- |
 | `action` | Runs the command in `params`, for example `{"do":"item_give",…}`. `provider` insists on the feature that owns it. |
-| `sequence`, `repeat` | Runs its children once, or `params.times` times. |
+| `sequence`, `repeat` | Runs its children once, or `params.times` times. Zero times is nothing. |
+| `repeat` with `every` | A loop with a beat. It rests `params.every` milliseconds before each turn and makes `times` turns, or as many as fit into `ms`, at most 1,024. Without either it goes on until something ends it, and a turn that takes longer than the beat is followed by the next one at once. Each turn is a plan of its own. With `"held":true` it lasts only while the button is down, and what follows goes on without it. |
+| `stop` | Ends the closest step around it that repeats, or the one that `params.of` names by its ID or a tag. What it waited for ends too, and what follows goes on. |
 | `branch` | `when` decides: the first child on true, the second on false. Unknown refuses the pulse. |
 | `periodic` | Counts its visits. Every `params.frequency`th one takes the first child, all others the second. |
 | `weighted`, `cycle` | Picks one child by `weight`, or the next one in turn. `fallback` names the entry for the case that none is allowed. Without it the pulse refuses with `empty_choice` and nothing is paid. |
@@ -196,6 +199,8 @@ A number that decides how much work there is needs a `max`, because the work is 
   "outputs":{"total":{"type":"integer","field":"eyes","reduce":"sum","empty":0}}}]}
 ```
 
+A command that takes whole numbers declares `fit` on its port: `nearest`, `floor` or `ceil` make a number whole that upgrades have left with a fraction, and keep it between `min` and `max` of the port. `limits` only keeps it between them. With `"zero":"skip"` a step whose number has become 0 is left out.
+
 **Templates.** `use` puts a template in place, `with` replaces its typed inputs. A field replaces the whole field, also a list or an object. `null` clears an optional one. `{"value":3,"unit":"ore"}` states the unit. A template can come from the definition, from the shared library or from C++.
 
 ## Upgrades
@@ -207,8 +212,8 @@ A modifier is a list of edits. Every edit has a `key`, by default the ID of the 
 | `stat` | Changes a number: `"target"` and `"field":"amount"` on steps, or `"stat":"power"` for a global value. `mode` is `add`, `multiply`, `divide` or `set`, with `min`, `max` and `round`. |
 | `child` | Adds a step to each matching one. |
 | `wrap` | Puts a step around it. `$wrapped` stands once for the original. |
-| `replace` | Puts another step in its place. `inherit` names parameters to take over, `keep` any of `children`, `event`, `outputs`, `tags`, `carry` and `point_from`. |
-| `entry`, `weight` | Adds an entry to a pool, or changes the weight of one. |
+| `replace` | Puts another step in its place. `inherit` names parameters to take over, `keep` any of `id`, `children`, `event`, `outputs`, `tags`, `carry` and `point_from`. |
+| `entry`, `weight` | Adds an entry to a pool, or changes the weight of one. With `"once":true` an entry that another upgrade has brought already is not added again. |
 | `rule` | Adds a [reaction](#reactions). |
 
 A plain number in `value` works once per stack. `{"base":1,"per_stack":0.5}` is calculated once for all stacks. The same form works for `times` of a repeat, `frequency`, `limit`, `ms`, and as `{"stack_value":{…}}` anywhere inside the parameters of an added step.
@@ -217,7 +222,7 @@ A plain number in `value` works once per stack. `{"base":1,"per_stack":0.5}` is 
 
 Order: earliest `layer` of its sources, then `priority`, then the name. Edits of the structure come first in this order, then global values, then fields. An edit of a value that is only known later, such as `{"input":"power"}` or `"$input:power"`, works like one of a plain number: a limit binds what came before it and not what follows.
 
-A wrapped or replaced step gives its place to the new one: weight, condition and continuation. This holds for a `branch` too, whose own `when` is another question. The original keeps its address, so *every fifth harvest* goes on counting when a charm is put around it. Two upgrades may add a step or an entry of the same name.
+A wrapped or replaced step gives its place to the new one: weight, condition and continuation. This holds for a `branch` too, whose own `when` is another question. The original keeps its address, so *every fifth harvest* goes on counting when a charm is put around it. Two upgrades may add a step or an entry of the same name. If a filter finds a step and the one around it, the inner one is edited first.
 
 **Who has which upgrade.** Three ways, and they add up:
 
@@ -260,7 +265,7 @@ One of the same name in the definition comes first. A part that is broken in its
 | `dynamic_modifiers` | For every upgrade of an action: stacks, sources, whether it applies, what it does now and what one more would do. |
 | `dynamic_compare` | Two sets of grants, or one against what the player has. |
 | `dynamic_growth` | Whether a changed source would change the action. Use it for loot and rank offers. |
-| `dynamic_quote` | The full price of one use: the start and all `pulses` with their repeats and targets, each pulse like the first one. `value` and `reason` tell whether it would be accepted now. The price stands there also when it cannot be paid. A paying step inside the graph has the tag `cost`. The quote of an action that has begun rolls dice of its own, so it does not tell what will happen. |
+| `dynamic_quote` | The full price of one use: the start and all `pulses` with their repeats and targets, each pulse like the first one. What comes after a `wait` or belongs to a loop with a beat is not in it. `value` and `reason` tell whether it would be accepted now. The price stands there also when it cannot be paid. A paying step inside the graph has the tag `cost`. The quote of an action that has begun rolls dice of its own, so it does not tell what will happen. |
 | `dynamic_build_info` | Whether the cached build is current. |
 
 `reason` is one of `changed`, `capped` (a limit is reached), `masked` (a later edit hides it), `no_match`, `ineligible` and `unknown`. A step with `"opaque":true` looks at the upgrades itself, so the answer is `unknown` and a condition on it cannot pass. `changes` lists path, field and both values.
@@ -271,7 +276,7 @@ One of the same name in the definition comes first. A part that is broken in its
 {"do":"dynamic_rename","action":"slash","to":"cleave"}
 ```
 
-Send it before you install the definitions of the new release. If the new name is defined already, that definition stays. A second time nothing is left to move and `count` is zero, so it can stay in the start of the host until the old name is used again.
+Send it before you install the definitions of the new release. If the new name is defined already, that definition stays. A second time nothing is left to move and `count` is zero, so it can stay in the start of the host until the old name is used again. A shared upgrade gets another name with `modifier` instead of `action`: everybody keeps the stacks, what its reactions have counted goes on, and the plans that give it follow.
 
 ## Press, hold, release
 
@@ -309,7 +314,7 @@ One press at or after the opening and before the closing uses the window up. Its
 
 **Cooldown and charges.** `"cooldown":{"ms":500,"from":"start"}` (or `pulse`, `finish`) and `"charges":{"max":2,"recharge_ms":1000}`. They use the counters of the action's scope. If Effects already owns the cooldown of an ability, do not declare it here again.
 
-**Charge and release.** `hold.levels` are times. `on_release` is `stop` (default), `complete` (letting go is the shot), `linger` with `linger_ms`, or `transition` with `next`. Below `min_level` it only stops. `tap` with `tap_ms` starts another action after a short press. With `complete` and several `pulses` the others follow the first shot by `interval`, with `auto` by themselves. If the next action cannot start, the held one still ends, and `dynamic_press_dropped` tells the `reason`.
+**Charge and release.** `hold.levels` are times. `on_release` is `stop` (default), `complete` (letting go is the shot), `linger` with `linger_ms`, `transition` with `next`, or `keep`: the action goes on, and only its loops with `held` end. Below `min_level` it only stops. `tap` with `tap_ms` starts another action after a short press. With `complete` and several `pulses` the others follow the first shot by `interval`, with `auto` by themselves. If the next action cannot start, the held one still ends, and `dynamic_press_dropped` tells the `reason`.
 
 ```json
 {"do":"dynamic_define","action":"bow","revision":0,"definition":{

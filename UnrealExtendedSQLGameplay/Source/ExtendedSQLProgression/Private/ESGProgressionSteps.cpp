@@ -8,7 +8,7 @@ FESGStep FESGProgressionAddArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_add"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("metric"), Metric);
 	ESG::Typed::Set(*O, TEXT("amount"), Amount);
 	if (!Occurrence.IsEmpty()) ESG::Typed::Set(*O, TEXT("occurrence"), Occurrence);
@@ -152,7 +152,7 @@ FESGStep FESGProgressionCancelArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_cancel"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetDue) ESG::Typed::Set(*O, TEXT("due"), Due);
 	if (SetCatalogVersion) ESG::Typed::Set(*O, TEXT("catalog_version"), CatalogVersion);
@@ -173,6 +173,10 @@ bool UESGProgressionSteps::ReadProgressionCancel(const FString& Output, FESGProg
 	return bWhole;
 }
 
+static const TCHAR* const EESGProgressionCheckHolderNames[] = {TEXT("character"), TEXT("group"), TEXT("party"), TEXT("world")};
+static const TCHAR* const EESGProgressionCheckToNames[] = {TEXT("holder"), TEXT("each")};
+static const TCHAR* const EESGProgressionCheckPaidByNames[] = {TEXT("holder"), TEXT("buyer")};
+static const TCHAR* const EESGProgressionCheckPaidWithNames[] = {TEXT("fact"), TEXT("item")};
 static const TCHAR* const EESGProgressionCheckPricesNames[] = {TEXT("track"), TEXT("holder")};
 static const TCHAR* const EESGProgressionCheckWhenStrandedNames[] = {TEXT("refuse"), TEXT("suspend")};
 FESGStep FESGProgressionCheckArgs::Step() const
@@ -180,6 +184,11 @@ FESGStep FESGProgressionCheckArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_check"));
 	ESG::Typed::Set(*O, TEXT("nodes"), Nodes);
 	if (!Node.IsEmpty()) ESG::Typed::Set(*O, TEXT("node"), Node);
+	if (SetHolder) ESG::Typed::Set(*O, TEXT("holder"), EESGProgressionCheckHolderNames[uint8(Holder)]);
+	if (!Group.IsEmpty()) ESG::Typed::Set(*O, TEXT("group"), Group);
+	if (SetTo) ESG::Typed::Set(*O, TEXT("to"), EESGProgressionCheckToNames[uint8(To)]);
+	if (SetPaidBy) ESG::Typed::Set(*O, TEXT("paid_by"), EESGProgressionCheckPaidByNames[uint8(PaidBy)]);
+	if (SetPaidWith) ESG::Typed::Set(*O, TEXT("paid_with"), EESGProgressionCheckPaidWithNames[uint8(PaidWith)]);
 	if (!Currency.IsEmpty()) ESG::Typed::Set(*O, TEXT("currency"), Currency);
 	if (SetWalletCap) ESG::Typed::Set(*O, TEXT("wallet_cap"), WalletCap);
 	if (SetResetFee) ESG::Typed::Set(*O, TEXT("reset_fee"), ResetFee);
@@ -215,7 +224,7 @@ FESGStep FESGProgressionClaimArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_claim"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	if (!Metric.IsEmpty()) ESG::Typed::Set(*O, TEXT("metric"), Metric);
 	if (!Collection.IsEmpty()) ESG::Typed::Set(*O, TEXT("collection"), Collection);
 	if (SetAt) ESG::Typed::Set(*O, TEXT("at"), At);
@@ -288,7 +297,7 @@ FESGStep FESGProgressionCompleteArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_complete"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetAtCap) ESG::Typed::Set(*O, TEXT("at_cap"), EESGProgressionCompleteAtCapNames[uint8(AtCap)]);
 	if (SetRefundPolicy) ESG::Typed::Set(*O, TEXT("refund_policy"), EESGProgressionCompleteRefundPolicyNames[uint8(RefundPolicy)]);
@@ -324,7 +333,7 @@ FESGStep FESGProgressionDiscoverArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_discover"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("collection"), Collection);
 	ESG::Typed::Set(*O, TEXT("entry"), Entry);
 	if (!Variant.IsEmpty()) ESG::Typed::Set(*O, TEXT("variant"), Variant);
@@ -349,6 +358,7 @@ bool UESGProgressionSteps::ReadProgressionDiscover(const FString& Output, FESGPr
 	TSharedPtr<FJsonObject> O;
 	if (!ESG::Decode(Output, O)) return false;
 	bool bWhole = true;
+	bWhole &= ESG::Typed::Get(*O, TEXT("known"), Reply.Known);
 	bWhole &= ESG::Typed::Get(*O, TEXT("sightings"), Reply.Sightings);
 	bWhole &= ESG::Typed::Get(*O, TEXT("current"), Reply.Current);
 	bWhole &= ESG::Typed::Get(*O, TEXT("entries"), Reply.Entries);
@@ -388,7 +398,7 @@ FESGStep FESGProgressionGrantArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_grant"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("node"), Node);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetCount) ESG::Typed::Set(*O, TEXT("count"), Count);
@@ -459,7 +469,7 @@ FESGStep FESGProgressionImportArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_import"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("data"), Data);
 	ESG::Typed::Set(*O, TEXT("transfer"), Transfer);
 	if (SetReplace) ESG::Typed::Set(*O, TEXT("replace"), Replace);
@@ -489,6 +499,7 @@ FESGStep FESGProgressionKnowledgeArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_knowledge"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
+	if (SetHost) ESG::Typed::Set(*O, TEXT("host"), Host);
 	ESG::Typed::Set(*O, TEXT("collection"), Collection);
 	if (!Entry.IsEmpty()) ESG::Typed::Set(*O, TEXT("entry"), Entry);
 	if (!Variant.IsEmpty()) ESG::Typed::Set(*O, TEXT("variant"), Variant);
@@ -520,6 +531,7 @@ FESGStep FESGProgressionMeterArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_meter"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
+	if (SetHost) ESG::Typed::Set(*O, TEXT("host"), Host);
 	ESG::Typed::Set(*O, TEXT("metric"), Metric);
 	if (!Season.IsEmpty()) ESG::Typed::Set(*O, TEXT("season"), Season);
 	if (SetBasis) ESG::Typed::Set(*O, TEXT("basis"), EESGProgressionMeterBasisNames[uint8(Basis)]);
@@ -562,7 +574,7 @@ FESGStep FESGProgressionMigrateArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_migrate"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	if (!Tree.IsEmpty()) ESG::Typed::Set(*O, TEXT("tree"), Tree);
 	if (SetCatalogVersion) ESG::Typed::Set(*O, TEXT("catalog_version"), CatalogVersion);
 	if (Renames.IsValid()) ESG::Typed::Set(*O, TEXT("renames"), Renames);
@@ -596,6 +608,8 @@ bool UESGProgressionSteps::ReadProgressionMigrate(const FString& Output, FESGPro
 	return bWhole;
 }
 
+static const TCHAR* const EESGProgressionOpenToNames[] = {TEXT("holder"), TEXT("each")};
+static const TCHAR* const EESGProgressionOpenPaidByNames[] = {TEXT("holder"), TEXT("buyer")};
 static const TCHAR* const EESGProgressionOpenVisibleNames[] = {TEXT("holder"), TEXT("all")};
 static const TCHAR* const EESGProgressionOpenPaymentNames[] = {TEXT("wallet"), TEXT("external")};
 static const TCHAR* const EESGProgressionOpenPricesNames[] = {TEXT("track"), TEXT("holder")};
@@ -610,6 +624,8 @@ FESGStep FESGProgressionOpenArgs::Step() const
 	if (!Player.IsEmpty()) ESG::Typed::Set(*O, TEXT("player"), Player);
 	if (!Payer.IsEmpty()) ESG::Typed::Set(*O, TEXT("payer"), Payer);
 	if (!Group.IsEmpty()) ESG::Typed::Set(*O, TEXT("group"), Group);
+	if (SetTo) ESG::Typed::Set(*O, TEXT("to"), EESGProgressionOpenToNames[uint8(To)]);
+	if (SetPaidBy) ESG::Typed::Set(*O, TEXT("paid_by"), EESGProgressionOpenPaidByNames[uint8(PaidBy)]);
 	if (Spenders.Num()) ESG::Typed::Set(*O, TEXT("spenders"), Spenders);
 	if (SetVisible) ESG::Typed::Set(*O, TEXT("visible"), EESGProgressionOpenVisibleNames[uint8(Visible)]);
 	if (SetPayment) ESG::Typed::Set(*O, TEXT("payment"), EESGProgressionOpenPaymentNames[uint8(Payment)]);
@@ -683,7 +699,7 @@ FESGStep FESGProgressionPauseArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_pause"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetDue) ESG::Typed::Set(*O, TEXT("due"), Due);
 	if (SetCatalogVersion) ESG::Typed::Set(*O, TEXT("catalog_version"), CatalogVersion);
@@ -708,7 +724,7 @@ FESGStep FESGProgressionPrestigeArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_prestige"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("generation"), Generation);
 	ESG::Typed::Set(*O, TEXT("carry"), Carry);
 	if (CarryMetrics.Num()) ESG::Typed::Set(*O, TEXT("carry_metrics"), CarryMetrics);
@@ -850,6 +866,7 @@ FESGStep FESGProgressionRankArgs::Step() const
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	ESG::Typed::Set(*O, TEXT("node"), Node);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
+	if (SetHost) ESG::Typed::Set(*O, TEXT("host"), Host);
 	if (SetBasis) ESG::Typed::Set(*O, TEXT("basis"), EESGProgressionRankBasisNames[uint8(Basis)]);
 	if (!Source.IsEmpty()) ESG::Typed::Set(*O, TEXT("source"), Source);
 	return ESG::Typed::Finish(O);
@@ -880,7 +897,7 @@ FESGStep FESGProgressionRefundArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_refund"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetRank) ESG::Typed::Set(*O, TEXT("rank"), Rank);
 	if (SetPurchased) ESG::Typed::Set(*O, TEXT("purchased"), Purchased);
@@ -920,6 +937,7 @@ FESGStep FESGProgressionRenameArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_rename"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	ESG::Typed::Set(*O, TEXT("to"), To);
+	if (SetTree) ESG::Typed::Set(*O, TEXT("tree"), Tree);
 	return ESG::Typed::Finish(O);
 }
 
@@ -939,7 +957,7 @@ FESGStep FESGProgressionRepriceArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_reprice"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("node"), Node);
 	if (SetPrice) ESG::Typed::Set(*O, TEXT("price"), Price);
 	if (SetIncrease) ESG::Typed::Set(*O, TEXT("increase"), Increase);
@@ -965,7 +983,7 @@ FESGStep FESGProgressionResearchArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_research"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	ESG::Typed::Set(*O, TEXT("node"), Node);
 	if (SetCost) ESG::Typed::Set(*O, TEXT("cost"), Cost);
@@ -995,7 +1013,7 @@ FESGStep FESGProgressionResetArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_reset"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::SetJson(*O, TEXT("remove"), Remove);
 	if (SetCascade) ESG::Typed::Set(*O, TEXT("cascade"), Cascade);
 	if (SetStranded) ESG::Typed::Set(*O, TEXT("stranded"), EESGProgressionResetStrandedNames[uint8(Stranded)]);
@@ -1037,7 +1055,7 @@ FESGStep FESGProgressionResumeArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_resume"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetDue) ESG::Typed::Set(*O, TEXT("due"), Due);
 	if (SetCatalogVersion) ESG::Typed::Set(*O, TEXT("catalog_version"), CatalogVersion);
@@ -1063,7 +1081,7 @@ FESGStep FESGProgressionRetryGrantArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_retry_grant"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetRank) ESG::Typed::Set(*O, TEXT("rank"), Rank);
 	if (SetPurchased) ESG::Typed::Set(*O, TEXT("purchased"), Purchased);
@@ -1111,7 +1129,7 @@ FESGStep FESGProgressionRevokeArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_revoke"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	if (SetRank) ESG::Typed::Set(*O, TEXT("rank"), Rank);
 	if (SetPurchased) ESG::Typed::Set(*O, TEXT("purchased"), Purchased);
@@ -1151,7 +1169,7 @@ FESGStep FESGProgressionRolloverArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_rollover"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("season"), Season);
 	ESG::Typed::Set(*O, TEXT("through"), Through);
 	ESG::Typed::Set(*O, TEXT("next"), Next);
@@ -1195,7 +1213,7 @@ FESGStep FESGProgressionRushArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_rush"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("source"), Source);
 	ESG::Typed::Set(*O, TEXT("by"), By);
 	if (SetCost) ESG::Typed::Set(*O, TEXT("cost"), Cost);
@@ -1259,7 +1277,7 @@ FESGStep FESGProgressionSpendArgs::Step() const
 	auto O = ESG::Typed::Begin(TEXT("progression_spend"));
 	ESG::Typed::Set(*O, TEXT("track"), Track);
 	if (!Of.IsEmpty()) ESG::Typed::Set(*O, TEXT("of"), Of);
-	ESG::Typed::Set(*O, TEXT("revision"), Revision);
+	if (SetRevision) ESG::Typed::Set(*O, TEXT("revision"), Revision);
 	ESG::Typed::Set(*O, TEXT("metric"), Metric);
 	ESG::Typed::Set(*O, TEXT("amount"), Amount);
 	if (!Value.IsEmpty()) ESG::Typed::SetJson(*O, TEXT("value"), Value);
@@ -1322,16 +1340,30 @@ bool UESGProgressionSteps::ReadProgressionTravel(const FString& Output, FESGProg
 	return bWhole;
 }
 
+static const TCHAR* const EESGProgressionTreeHolderNames[] = {TEXT("character"), TEXT("group"), TEXT("party"), TEXT("world")};
+static const TCHAR* const EESGProgressionTreeToNames[] = {TEXT("holder"), TEXT("each")};
+static const TCHAR* const EESGProgressionTreePaidByNames[] = {TEXT("holder"), TEXT("buyer")};
+static const TCHAR* const EESGProgressionTreeOverCapNames[] = {TEXT("refuse"), TEXT("refund")};
+static const TCHAR* const EESGProgressionTreeStrandedNames[] = {TEXT("refuse"), TEXT("refund"), TEXT("keep")};
+static const TCHAR* const EESGProgressionTreePaidWithNames[] = {TEXT("fact"), TEXT("item")};
 static const TCHAR* const EESGProgressionTreePricesNames[] = {TEXT("track"), TEXT("holder")};
 static const TCHAR* const EESGProgressionTreeWhenStrandedNames[] = {TEXT("refuse"), TEXT("suspend")};
 FESGStep FESGProgressionTreeArgs::Step() const
 {
 	auto O = ESG::Typed::Begin(TEXT("progression_tree"));
 	ESG::Typed::Set(*O, TEXT("tree"), Tree);
-	ESG::Typed::Set(*O, TEXT("version"), Version);
-	ESG::Typed::Set(*O, TEXT("nodes"), Nodes);
+	if (SetVersion) ESG::Typed::Set(*O, TEXT("version"), Version);
+	if (Nodes.IsValid()) ESG::Typed::Set(*O, TEXT("nodes"), Nodes);
+	if (SetRemove) ESG::Typed::Set(*O, TEXT("remove"), Remove);
 	if (SetPart) ESG::Typed::Set(*O, TEXT("part"), Part);
 	if (SetParts) ESG::Typed::Set(*O, TEXT("parts"), Parts);
+	if (SetHolder) ESG::Typed::Set(*O, TEXT("holder"), EESGProgressionTreeHolderNames[uint8(Holder)]);
+	if (!Group.IsEmpty()) ESG::Typed::Set(*O, TEXT("group"), Group);
+	if (SetTo) ESG::Typed::Set(*O, TEXT("to"), EESGProgressionTreeToNames[uint8(To)]);
+	if (SetPaidBy) ESG::Typed::Set(*O, TEXT("paid_by"), EESGProgressionTreePaidByNames[uint8(PaidBy)]);
+	if (SetOverCap) ESG::Typed::Set(*O, TEXT("over_cap"), EESGProgressionTreeOverCapNames[uint8(OverCap)]);
+	if (SetStranded) ESG::Typed::Set(*O, TEXT("stranded"), EESGProgressionTreeStrandedNames[uint8(Stranded)]);
+	if (SetPaidWith) ESG::Typed::Set(*O, TEXT("paid_with"), EESGProgressionTreePaidWithNames[uint8(PaidWith)]);
 	if (!Currency.IsEmpty()) ESG::Typed::Set(*O, TEXT("currency"), Currency);
 	if (SetWalletCap) ESG::Typed::Set(*O, TEXT("wallet_cap"), WalletCap);
 	if (SetResetFee) ESG::Typed::Set(*O, TEXT("reset_fee"), ResetFee);

@@ -16,6 +16,8 @@ static void PublicState(const FContext& C, const FObject& O, FRow& Out)
 		if (O->HasField(Field)) Out.SetField(Field, O->TryGetField(Field));
 	// The name of a definition may tell what the player should find out, such as mimic_chest.
 	if (Trusted(C) && O->HasField(TEXT("definition"))) Out.SetField(TEXT("definition"), O->TryGetField(TEXT("definition")));
+	// The host measures it, and a screen can hide a prompt that is too far away.
+	if (O.Shape->HasField(TEXT("reach"))) Out.SetField(TEXT("reach"), O.Shape->TryGetField(TEXT("reach")));
 	for (const auto& Field : Arr(*O.Shape, TEXT("public")))
 		if (const FValue V = ValueOf(O, Field->AsString())) Ensure(Out, TEXT("values")).SetField(Field->AsString(), V);
 	const FRow* Part = Binding(*O, Str(*O, TEXT("cue_part")));
@@ -218,6 +220,7 @@ static bool Explain(FContext& C, const FRow& A)
 	bAll &= Note(TEXT("bound"), !Bool(*O, TEXT("unbound")) && !Bool(*O, TEXT("retiring")) && (!O.Shape->HasField(TEXT("parts")) || !A.HasField(TEXT("provider")) || Evidence(O, A, C.Issuer)));
 	bAll &= Note(TEXT("support"), Supported(*C.Root, *O));
 	bAll &= Note(TEXT("state"), V->HasField(TEXT("states")) ? Listed(*V, TEXT("states"), State) : Str(*V, TEXT("state")) == State, State);
+	bAll &= Note(TEXT("stock"), Stocked(O, *V));
 	bAll &= Note(TEXT("role"), (Str(*V, TEXT("role")).IsEmpty() || Str(*V, TEXT("role")) == Role) && (!V->HasField(TEXT("roles")) || Listed(*V, TEXT("roles"), Role)), Role.IsEmpty() ? TEXT("none") : Role);
 	bAll &= Note(TEXT("place"), Allowed(C, O, *V, A) || !bAll);
 	bAll &= Note(TEXT("enabled"), !Bool(*V, TEXT("disabled")) && !Bool(*V, TEXT("hidden")));
@@ -290,11 +293,11 @@ static bool Inspect(FContext& C, const FRow& A)
 
 void RegisterViews()
 {
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_read"), &Read, TEXT("ask object:id > object:id kind:id state:id cycle:int revision:int binding:int generation:int definition:id? unbound:bool? retiring:bool? values:object? cue:id? cue_sequence:int?"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_read"), &Read, TEXT("ask object:id > object:id kind:id state:id cycle:int revision:int binding:int generation:int definition:id? unbound:bool? retiring:bool? reach:number? values:object? cue:id? cue_sequence:int?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_outcome"), &Outcome, TEXT("ask attempt:id > attempt:id object:id verb:id status:id result:id? fence:int? expiry:int? finished:int? won:bool?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_offers"), &Offers, TEXT("live object:id generation:int? binding:int? revision:int? role:id? part:id? slot:id? provider:id? part_binding:int? performer:id? assignment:id? party:id? verified:bool? reachable:bool? sight:bool? route:bool? > tap:object? hold:object? generation:int binding:int revision:int cycle:int ask_at:int partial:bool?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_focus"), &Focus, TEXT("host viewers:array > offers:array"));
-	FESGContext::Register(TEXT("interactions"), TEXT("interaction_view"), &View, TEXT("view live object:id part:id? slot:id? > object:id kind:id state:id cycle:int revision:int binding:int generation:int definition:id? unbound:bool? retiring:bool? values:object? cue:id? cue_sequence:int? tap:object? hold:object? closed:bool? partial:bool?"));
+	FESGContext::Register(TEXT("interactions"), TEXT("interaction_view"), &View, TEXT("view live object:id part:id? slot:id? > object:id kind:id state:id cycle:int revision:int binding:int generation:int definition:id? unbound:bool? retiring:bool? reach:number? values:object? cue:id? cue_sequence:int? tap:object? hold:object? closed:bool? partial:bool?"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_uses_view"), &Mine, TEXT("view > uses:object last:object owed:object"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_occupancy"), &Occupancy, TEXT("live object:id > value:int capacity:int used:int own:int waiting:int"));
 	FESGContext::Register(TEXT("interactions"), TEXT("interaction_usage"), &Usage, TEXT("live object:id verb:id holder:id? party:id? performer:id? > value:int? ready:bool reason:id? ready_at:int? limits:object"));

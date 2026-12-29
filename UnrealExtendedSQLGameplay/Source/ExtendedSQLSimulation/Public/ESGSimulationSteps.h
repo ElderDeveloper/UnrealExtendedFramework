@@ -39,6 +39,8 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationAgentArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Home;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetSkill = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetSkill")) int64 Skill = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetWage = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetWage")) int64 Wage = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHired = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHired")) bool Hired = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") TArray<FString> Order;
@@ -295,7 +297,7 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationCreditViewReply
 };
 
 UENUM(BlueprintType)
-enum class EESGSimulationDefineKind : uint8 { Profile, Activity, Routine, Shift, Job, Slot, Scene, Happening };
+enum class EESGSimulationDefineKind : uint8 { Profile, Activity, Routine, Shift, Job, Slot, Scene, Happening, Line };
 
 /** Inputs of simulation_define. */
 USTRUCT(BlueprintType, meta=(DisplayName="Simulation Define Inputs"))
@@ -310,6 +312,8 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationDefineArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FESGData Rename;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRetired = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRetired")) bool Retired = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetRemove = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetRemove")) bool Remove = false;
 	FESGStep Step() const;
 };
 
@@ -323,7 +327,7 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationDefineReply
 };
 
 UENUM(BlueprintType)
-enum class EESGSimulationDefinitionKind : uint8 { Profile, Activity, Routine, Shift, Job, Slot, Scene, Happening };
+enum class EESGSimulationDefinitionKind : uint8 { Profile, Activity, Routine, Shift, Job, Slot, Scene, Happening, Line };
 
 /** Inputs of simulation_definition. */
 USTRUCT(BlueprintType, meta=(DisplayName="Simulation Definition Inputs"))
@@ -411,6 +415,9 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationExplainReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 LogicalAt = 0;
 	/** The answer held logical_at. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasLogicalAt = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Arrives = 0;
+	/** The answer held arrives. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasArrives = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Due = 0;
 	/** The answer held due. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasDue = false;
@@ -795,6 +802,9 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationProductionArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Operation;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Use;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetUseVersion = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetUseVersion")) int64 UseVersion = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Unit;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetBalance = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetBalance")) int64 Balance = 0;
@@ -842,6 +852,12 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationProductionReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Delivered = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Closed = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool Retired = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Next = 0;
+	/** The answer held next. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasNext = false;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Every = 0;
+	/** The answer held every. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasEvery = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Credited = 0;
 	/** The answer held credited. */
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasCredited = false;
@@ -913,6 +929,8 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationRegisterArgs
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Role;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetSkill = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetSkill")) int64 Skill = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetWage = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetWage")) int64 Wage = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetHired = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetHired")) bool Hired = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetSeed = false;
@@ -936,7 +954,7 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationRegisterReply
 };
 
 UENUM(BlueprintType)
-enum class EESGSimulationRenameKind : uint8 { Agent, Resource, Duty, Post, Job, Profile, Routine, Shift, Slot, Scene, Happening };
+enum class EESGSimulationRenameKind : uint8 { Agent, Resource, Duty, Post, Job, Profile, Routine, Shift, Slot, Scene, Happening, Line };
 
 /** Inputs of simulation_rename. */
 USTRUCT(BlueprintType, meta=(DisplayName="Simulation Rename Inputs"))
@@ -1122,7 +1140,12 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationScheduleArgs
 {
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") FString Agent;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay") int64 Duration = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetDuration = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetDuration")) int64 Duration = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetMinutes = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetMinutes")) double Minutes = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetPace = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetPace")) double Pace = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(EditCondition="SetGeneration")) int64 Generation = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Gameplay", meta=(InlineEditConditionToggle)) bool SetToken = false;
@@ -1474,6 +1497,9 @@ struct EXTENDEDSQLSIMULATION_API FESGSimulationWorkStateReply
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FString Value;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Start = 0;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 End = 0;
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Arrives = 0;
+	/** The answer held arrives. */
+	UPROPERTY(BlueprintReadOnly, Category="Gameplay") bool HasArrives = false;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Position;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") FESGData Goal;
 	UPROPERTY(BlueprintReadOnly, Category="Gameplay") int64 Segment = 0;

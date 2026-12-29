@@ -230,6 +230,11 @@ bool ESG::RegisterPortable(const FString& Feature, const FESGPortable& Portable)
 	return true;
 }
 void ESG::UnregisterPortable(const FString& Feature) { Travel::Portables().Remove(Feature); }
+FString ESG::Travel::FeatureOf(const FString& Kind)
+{
+	for (const auto& Entry : Portables()) if (Entry.Value.Kinds.Contains(Kind)) return Entry.Key;
+	return {};
+}
 
 void ESG::UseDeclaredTravel(FESGTransferPolicy& Policy, bool bPlayerHolds)
 {

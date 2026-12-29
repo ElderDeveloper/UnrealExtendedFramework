@@ -1,4 +1,5 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+#include "ESGContent.h"
 #include "ESGContext.h"
 #include "ESGOccurrences.h"
 #include "ESGRenames.h"
@@ -64,6 +65,35 @@ namespace ESG::Evidence
 	{
 		if (C.bResolvedIntent || C.CallingFeature!=TEXT("rules")) return C.Fail(TEXT("host_only"));
 		const auto Name=Str(A,TEXT("type")), Credit=Str(A,TEXT("credit"));
+		if (Bool(A,TEXT("remove")))
+		{
+			auto& State=C.State(TEXT("rules"));
+			auto& Known=Ensure(State,TEXT("event_types"));
+			if (!Known.HasField(Name)) return C.Fail(TEXT("unknown_event"));
+			Known.RemoveField(Name);
+			auto& Totals=Ensure(State,TEXT("totals"));
+			TArray<FString> Gone;
+			for (const auto& Pair : Totals.Values) if (Pair.Key.StartsWith(Name+TEXT("/"),ESearchCase::CaseSensitive)) Gone.Add(Pair.Key);
+			for (const FString& Key : Gone) Totals.RemoveField(Key);
+			return true;
+		}
+		if (A.HasField(TEXT("counted")))
+		{
+			// An event that a feature reports by itself. The feature says what is in it. A project can only have it counted.
+			if (!Bool(A,TEXT("counted")) || FESGContext::EventOwner(Name).IsEmpty()) return C.Fail(TEXT("invalid_event_type"));
+			for (const TCHAR* Own : {TEXT("producer"),TEXT("unit"),TEXT("subject_kind"),TEXT("credit"),TEXT("fields"),TEXT("visible")}) if (A.HasField(Own)) return C.Fail(TEXT("invalid_event_type"));
+			auto& Rules=C.State(TEXT("rules"));
+			auto& Types=Ensure(Rules,TEXT("event_types"));
+			const auto* Old=Obj(Types,Name);
+			if (Old && Int(A,TEXT("version"),1)<=Int(*Old,TEXT("version"))) return C.Fail(TEXT("event_type_exists"));
+			auto Counted=MakeShared<FJsonObject>();
+			Counted->SetBoolField(TEXT("counted"),true);
+			Counted->SetStringField(TEXT("unit"),TEXT("times"));
+			Counted->SetNumberField(TEXT("version"),Int(A,TEXT("version"),1));
+			Counted->SetNumberField(TEXT("from_seq"),Old ? Int(*Old,TEXT("from_seq")) : Through(C,Rules));
+			Types.SetObjectField(Name,Counted);
+			return true;
+		}
 		const auto* Fields=Obj(A,TEXT("fields"));
 		const auto Version=Int(A,TEXT("version"));
 		if (!Id(Name) || !Id(Str(A,TEXT("unit"))) || !Id(Str(A,TEXT("producer"))) ||
@@ -79,13 +109,17 @@ namespace ESG::Evidence
 		if (A.HasField(TEXT("visible")) && Str(A,TEXT("visible"))!=TEXT("holder") && Str(A,TEXT("visible"))!=TEXT("host")) return C.Fail(TEXT("invalid_event_type"));
 		auto& Rules=C.State(TEXT("rules"));
 		auto& Types=Ensure(Rules,TEXT("event_types"));
-		if (Types.HasField(Name)) return C.Fail(TEXT("event_type_exists"));
-		auto& Definition=Ensure(Types,Name);
+		// A later version replaces the declaration. The totals go on.
+		const auto* Old=Obj(Types,Name);
+		if (Old && Version<=Int(*Old,TEXT("version"))) return C.Fail(TEXT("event_type_exists"));
+		const int64 From=Old ? Int(*Old,TEXT("from_seq")) : Through(C,Rules);
+		auto Definition=MakeShared<FJsonObject>();
 		for (const auto* Field : {TEXT("unit"),TEXT("producer"),TEXT("subject_kind"),TEXT("credit"),TEXT("version")})
-			Definition.SetField(Field,A.TryGetField(Field));
-		if (A.HasField(TEXT("visible"))) Definition.SetStringField(TEXT("visible"),Str(A,TEXT("visible")));
-		Definition.SetObjectField(TEXT("fields"),Clone(*Fields));
-		Definition.SetNumberField(TEXT("from_seq"),Through(C,Rules));
+			Definition->SetField(Field,A.TryGetField(Field));
+		if (A.HasField(TEXT("visible"))) Definition->SetStringField(TEXT("visible"),Str(A,TEXT("visible")));
+		Definition->SetObjectField(TEXT("fields"),Clone(*Fields));
+		Definition->SetNumberField(TEXT("from_seq"),From);
+		Types.SetObjectField(Name,Definition);
 		return true;
 	}
 
@@ -111,6 +145,66 @@ namespace ESG::Evidence
 		if (Value < -MaxExact || Value > MaxExact) return false;
 		Total.SetNumberField(Field,Value);
 		return true;
+	}
+
+	/** Everybody together, under a name that nobody can have. */
+	static bool Tally(FESGContext& C, const FString& Type, int64 Amount)
+	{
+		auto& Total=Ensure(Ensure(C.State(TEXT("rules")),TEXT("totals")),Type+TEXT("/~/all"));
+		return (Add(Total,TEXT("events"),1) && Add(Total,TEXT("quantity"),Amount)) || C.Fail(TEXT("total_overflow"));
+	}
+
+	/** One person has one row for each event, however many subjects it has. So many of them are told apart. More only count in the sum. */
+	static constexpr int32 MostSubjects = 256;
+	static FString RowOf(const FString& Type, const FString& Holder) { return Type+TEXT("/")+Holder+TEXT("/~"); }
+
+	/** A declared event has happened. Who did it and what it was about are counted for good, also after the log has let it go.
+	 * What rule_note records has totals of its own. */
+	bool Count(FESGContext& C, const FString& Type, const FJsonObject& Event)
+	{
+		const auto* Rules=Obj(*C.Root,TEXT("rules"));
+		const auto* Types=Rules ? Obj(*Rules,TEXT("event_types")) : nullptr;
+		const auto* Known=Types ? Obj(*Types,Type) : nullptr;
+		if (!Known || (!Bool(*Known,TEXT("counted")) && !FESGContext::EventOwner(Type).IsEmpty())) return true;
+		const auto Many=FESGContext::EventValue(Event,TEXT("amount")), About=FESGContext::EventValue(Event,Content::SubjectOf(Type));
+		const int64 Amount=FMath::Max<int64>(1,int64(FMath::RoundToDouble(FMath::Clamp(Many && Many->Type==EJson::Number ? Many->AsNumber() : 1.,1.,double(MAX_int32)))));
+		if (!Tally(C,Type,Amount)) return false;
+		const FString Subject=About && About->Type==EJson::String ? About->AsString() : FString();
+		for (const FString& Holder : FESGContext::EventPeople(*C.Root,Event))
+		{
+			auto& Row=Ensure(Ensure(C.State(TEXT("rules")),TEXT("totals")),RowOf(Type,Holder));
+			bool bFits=Add(Row,TEXT("events"),1) && Add(Row,TEXT("quantity"),Amount);
+			if (Id(Subject))
+			{
+				auto& By=Ensure(Row,TEXT("by"));
+				if (By.HasField(Subject) || By.Values.Num()<MostSubjects)
+				{
+					auto& One=Ensure(By,Subject);
+					bFits=bFits && Add(One,TEXT("events"),1) && Add(One,TEXT("quantity"),Amount);
+				}
+			}
+			if (!bFits) return C.Fail(TEXT("total_overflow"));
+		}
+		return true;
+	}
+
+	/** What Count has written for one person: everything, one subject, or what had none. An amount is never below one here. */
+	int64 Counted(const FJsonObject& Root, const FString& Type, const FString& Holder, const FString& Select, const FString& Subject, const FString& Measure)
+	{
+		const auto* Rules=Obj(Root,TEXT("rules"));
+		const auto* Totals=Rules ? Obj(*Rules,TEXT("totals")) : nullptr;
+		const auto* Row=Totals ? Obj(*Totals,RowOf(Type,Holder)) : nullptr;
+		if (!Row) return 0;
+		const FString Field=Measure==TEXT("events") ? TEXT("events") : TEXT("quantity");
+		const auto* By=Obj(*Row,TEXT("by"));
+		if (Select==TEXT("one"))
+		{
+			const auto* One=By ? Obj(*By,Subject) : nullptr;
+			return One ? Int(*One,Field) : 0;
+		}
+		int64 Value=Int(*Row,Field);
+		if (Select==TEXT("none") && By) for (const auto& Pair : By->Values) Value-=Int(*Obj(*By,Pair.Key),Field);
+		return FMath::Max<int64>(0,Value);
 	}
 
 	static bool Note(FESGContext& C, const FJsonObject& A)
@@ -193,6 +287,7 @@ namespace ESG::Evidence
 					!Add(Total,TEXT("signed"),Delta)) return C.Fail(TEXT("total_overflow"));
 			}
 		}
+		if (!Tally(C,Name,Quantity)) return false;
 		Seen.SetStringField(Identity,Fingerprint);
 		C.EmitOwned(TEXT("rule_noted"),MoveTemp(Row));
 		C.Output->SetBoolField(TEXT("duplicate"),false);
@@ -220,7 +315,7 @@ namespace ESG::Evidence
 		const FString Key=Name+TEXT("/")+Holder+TEXT("/")+Select+(Select==TEXT("one") ? TEXT("/")+Str(A,TEXT("subject")) : FString());
 		const auto* Totals=Obj(Rules,TEXT("totals"));
 		const auto* Entry=Totals ? Obj(*Totals,Key) : nullptr;
-		C.Output->SetNumberField(TEXT("value"),Entry ? Int(*Entry,Measure) : 0);
+		C.Output->SetNumberField(TEXT("value"),(Entry ? Int(*Entry,Measure) : 0)+Counted(*C.Root,Name,Holder,Select,Str(A,TEXT("subject")),Measure));
 		C.Output->SetNumberField(TEXT("through"),Cut);
 		C.Output->SetNumberField(TEXT("from_seq"),Int(*Def,TEXT("from_seq")));
 		return true;
@@ -229,7 +324,7 @@ namespace ESG::Evidence
 
 void RegisterESGEvidence()
 {
-	FESGContext::Register(TEXT("rules"),TEXT("rule_register_event"),&ESG::Evidence::Define, TEXT("host type:id version:count producer:id unit:id subject_kind:id credit:actor|roster fields:object visible:holder|host?"));
+	FESGContext::Register(TEXT("rules"),TEXT("rule_register_event"),&ESG::Evidence::Define, TEXT("host type:id version:count? producer:id? unit:id? subject_kind:id? credit:actor|roster? fields:object? visible:holder|host? counted:bool? remove:bool?"));
 	FESGContext::Register(TEXT("rules"),TEXT("rule_note"),&ESG::Evidence::Note, TEXT("host type:id version:count occurrence:id ordinal:int quantity:count delta:int payload:object cause:id? subject:id? roster:array? > duplicate:bool"));
 	FESGContext::Register(TEXT("rules"),TEXT("rule_total"),&ESG::Evidence::Total, TEXT("ask type:id version:count unit:id measure:events|quantity|signed select:all|none|one subject:id? holder:id? through:int? from_seq:int? > value:int through:int from_seq:int"));
 }

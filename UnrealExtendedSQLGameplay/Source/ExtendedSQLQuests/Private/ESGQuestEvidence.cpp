@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGQuestPolicies.h"
+#include "ESGContent.h"
 #include "ESGValidation.h"
 #include "Algo/AnyOf.h"
 
@@ -89,7 +90,7 @@ namespace ESG::Quests
 	FValue Reach(const FRow& Event, const FString& Path)
 	{
 		FString Head, Tail;
-		if (!Path.Split(TEXT("."), &Head, &Tail)) return Event.TryGetField(Path);
+		if (!Path.Split(TEXT("."), &Head, &Tail)) return FESGContext::EventValue(Event, Path);
 		const FRow* Inner = Obj(Event, Head);
 		return Inner ? Reach(*Inner, Tail) : FValue();
 	}
@@ -215,7 +216,7 @@ namespace ESG::Quests
 		if (Str(Pattern, TEXT("event")) != Str(Event, TEXT("event"))) return No(TEXT("event"));
 		if (const FValue Subject = Pattern.TryGetField(TEXT("subject")))
 		{
-			const FValue Has = Event.TryGetField(TEXT("subject"));
+			const FValue Has = Reach(Event, TEXT("subject"));
 			if (!Has || !SameAs(Subject, Has, Names)) return No(TEXT("subject"));
 		}
 		const auto* Tests = Obj(Pattern, TEXT("filter"));
@@ -472,7 +473,17 @@ namespace ESG::Quests
 		return KnowsCrew(S) && Belongs(S, ActorOf(Event), Seq);
 	}
 
-	bool Qualifies(const FRow& S, const FRow& Step, const FRow& P, const FRow& E, FString* Why)
+	FString DoerOf(const FRow& Root, const FRow& S, const FRow& Step, const FRow& Event)
+	{
+		if (Str(Step, TEXT("contributors")) != TEXT("person")) return ActorOf(Event);
+		const auto People = FESGContext::EventPeople(Root, Event);
+		// Everybody works for the world. A crew has no hands of its own, its members work for it.
+		const bool bAll = Str(S, TEXT("holder")) == TEXT("world");
+		const auto* Found = People.FindByPredicate([&](const FString& Person) { return bAll || (HasGroup(S) ? WasMember(S, Person, Int(Event, TEXT("seq"))) : Person == Str(S, TEXT("owner"))); });
+		return Found ? *Found : FString();
+	}
+
+	bool Qualifies(const FRow& Root, const FRow& S, const FRow& Step, const FRow& P, const FRow& E, FString* Why)
 	{
 		auto No = [&](const TCHAR* Reason)
 		{
@@ -511,6 +522,7 @@ namespace ESG::Quests
 		if (From == TEXT("members_at_event") && !FromCrew(S, E)) return No(TEXT("not_a_member"));
 		// A crew has no hands of its own. Its members work for it, and everybody works for the world.
 		if (From == TEXT("owner") && Str(S, TEXT("holder")) != TEXT("world") && (HasGroup(S) ? !WasMember(S, ActorOf(E), Seq) : ActorOf(E) != Str(S, TEXT("owner")))) return No(TEXT("not_the_owner"));
+		if (From == TEXT("person") && Str(S, TEXT("holder")) != TEXT("world") && DoerOf(Root, S, Step, E).IsEmpty()) return No(TEXT("not_the_owner"));
 		// Recorded evidence names everybody who earned it. It counts for this run when one of its people did.
 		if (Step.HasField(TEXT("evidence")) && !Arr(E, TEXT("roster")).ContainsByPredicate([&](const FValue& V)
 			{ return V->AsString() == Str(S, TEXT("owner")) || (HasGroup(S) && WasMember(S, V->AsString(), Seq)); })) return No(TEXT("not_the_owner"));
@@ -529,7 +541,9 @@ namespace ESG::Quests
 
 	static bool AmountOf(const FRow& Step, const FRow& Event, const FString& Field, int64& Out)
 	{
-		const FValue V = Reach(Event, Field);
+		FValue V = Reach(Event, Field);
+		// The author says what an event without an amount is worth.
+		if (!V && Step.HasField(TEXT("default_amount"))) V = Step.TryGetField(TEXT("default_amount"));
 		if (!V || V->Type != EJson::Number || !FMath::IsFinite(V->AsNumber())) return false;
 		const double Scaled = FMath::Clamp(V->AsNumber() * Int(Step, TEXT("scale"), 1), -double(MaxUnits), double(MaxUnits));
 		// From here on a double holds nothing but whole numbers, and rounding one would change it.
@@ -649,10 +663,26 @@ namespace ESG::Quests
 		return true;
 	}
 
+	/** What a step may have written down for this value of an event: the value, and if it is the subject, the IDs that the same
+	 * thing had before. */
+	static TArray<FString> NamesOf(const FRow& Root, const FRow& E, const FString& Key, const FString& Name)
+	{
+		TArray<FString> Out = {Name};
+		const FRow* Rules = Key == TEXT("subject") ? Obj(Root, TEXT("rules")) : nullptr;
+		const FRow* Renamed = Rules ? Obj(*Rules, TEXT("renamed")) : nullptr;
+		if (!Renamed) return Out;
+		const FString Type = Str(E, TEXT("event"));
+		const FRow* Types = Obj(*Rules, TEXT("event_types"));
+		const FRow* Own = Types ? Obj(*Types, Type) : nullptr;
+		if (const FRow* Names = Obj(*Renamed, Own ? Str(*Own, TEXT("subject_kind")) : FESGContext::EventSubject(Type)))
+			for (const auto& Pair : Names->Values) if (Pair.Value->AsString().Equals(Name, ESearchCase::CaseSensitive)) Out.Add(Pair.Key);
+		return Out;
+	}
+
 	bool Credit(FESGContext& C, FRow& S, const FRow& Step, FRow& P, const FRow& E, bool bRecount)
 	{
 		const FString Mode = Str(Step, TEXT("counts"), TEXT("events"));
-		const FString Actor = ActorOf(E);
+		const FString Actor = DoerOf(*C.Root, S, Step, E);
 		const int64 Target = TargetOf(Step), Before = Int(P, TEXT("count")), Seq = Int(E, TEXT("seq"));
 		// A step that counts before it opens keeps what it has reached.
 		if (Before >= Target) return false;
@@ -663,9 +693,10 @@ namespace ESG::Quests
 		}
 		else if (Mode == TEXT("different"))
 		{
-			const FString Token = Label(Reach(E, Str(Step, TEXT("count_key"), TEXT("subject"))));
+			const FString Key = Str(Step, TEXT("count_key"), TEXT("subject")), Token = Label(Reach(E, Key));
 			if (Token.IsEmpty()) return Unusable(P, E, TEXT("no_key"));
-			if (const FRow* Seen = Obj(P, TEXT("seen")); Seen && Seen->HasField(Token)) return false;
+			if (const FRow* Seen = Obj(P, TEXT("seen")))
+				for (const FString& Name : NamesOf(*C.Root, E, Key, Token)) if (Seen->HasField(Name)) return false;
 			if (Take(C, S, Step, Seq, 1, 1, bRecount) < 1) return false;
 			Ensure(P, TEXT("seen")).SetBoolField(Token, true);
 			++Count;
@@ -686,16 +717,17 @@ namespace ESG::Quests
 				// The first crossing completes the step, so nothing beyond the target counts for anybody.
 				Delta = FMath::Min(Delta, Target - Count);
 				const int64 PerActor = Int(Step, TEXT("per_actor")), PerSubject = Int(Step, TEXT("per_subject"));
-				const FString Subject = PerSubject ? Label(Reach(E, Str(Step, TEXT("subject_key"), TEXT("subject")))) : FString();
+				const FString SubjectKey = Str(Step, TEXT("subject_key"), TEXT("subject")), Subject = PerSubject ? Label(Reach(E, SubjectKey)) : FString();
 				if (PerActor && !Id(Actor)) return Unusable(P, E, TEXT("no_actor"));
 				if (PerSubject && Subject.IsEmpty()) return Unusable(P, E, TEXT("no_key"));
-				auto Left = [&](const TCHAR* Map, const FString& Key, int64 Limit)
+				auto Left = [&](const TCHAR* Map, const TArray<FString>& Keys, int64 Limit)
 				{
 					const FRow* Used = Obj(P, Map);
-					if (Limit) Delta = FMath::Min(Delta, Limit - (Used ? Int(*Used, Key) : 0));
+					for (const FString& Key : Keys) Limit -= Used ? Int(*Used, Key) : 0;
+					Delta = FMath::Min(Delta, Limit);
 				};
-				Left(TEXT("credited"), Actor, PerActor);
-				Left(TEXT("by_subject"), Subject, PerSubject);
+				if (PerActor) Left(TEXT("credited"), {Actor}, PerActor);
+				if (PerSubject) Left(TEXT("by_subject"), NamesOf(*C.Root, E, SubjectKey, Subject), PerSubject);
 				if (Delta > 0) Delta = Take(C, S, Step, Seq, Delta, Whole, bRecount);
 				if (Delta <= 0) return false;
 				if ((PerActor && !AddUse(P, TEXT("credited"), Actor, Delta, MaxPeople)) ||
@@ -729,6 +761,42 @@ namespace ESG::Quests
 		// Never happened and no longer known are different answers.
 		Problem = Gone ? TEXT("history_unavailable") : TEXT("marker_missing");
 		return -1;
+	}
+
+	/** The log has lost its beginning. The totals of a declared event have not: what the owner has done so far, or the
+	 * people of the crew. They only know the event and its subject, so a step that asks for more still needs the log. */
+	static bool CountedBefore(FESGContext& C, const FRow& S, const FRow& Step, FRow& P)
+	{
+		const FString Type = Str(Step, TEXT("event")), About = Content::SubjectOf(Type), Mode = Str(Step, TEXT("counts"), TEXT("events"));
+		FString Subject = Str(Step, TEXT("subject"));
+		// Some events of a feature are counted by a field of their own, the ends of conversations by the conversation.
+		const bool bOwn = About != TEXT("subject");
+		const FRow* Filter = bOwn ? Obj(Step, TEXT("filter")) : nullptr;
+		if (bOwn && (!Subject.IsEmpty() || (Filter && (Filter->Values.Num() != 1 || !Filter->HasTypedField<EJson::String>(About))))) return false;
+		if (Filter) Subject = Str(*Filter, About);
+		const FRow* Rules = Obj(*C.Root, TEXT("rules"));
+		const FRow* Types = Rules ? Obj(*Rules, TEXT("event_types")) : nullptr;
+		const FRow* Totals = Rules ? Obj(*Rules, TEXT("totals")) : nullptr;
+		if (!Types || !Types->HasField(Type) || (Mode != TEXT("events") && Mode != TEXT("amounts")) || Str(Step, TEXT("count_key"), TEXT("amount")) != TEXT("amount") || Subject.StartsWith(TEXT("$"))) return false;
+		if (Step.HasField(TEXT("filter")) && !Filter) return false;
+		for (const TCHAR* More : {TEXT("also"), TEXT("actor_role"), TEXT("subject_role"), TEXT("exclusive"), TEXT("per_event"), TEXT("per_actor"), TEXT("per_subject"), TEXT("scale"), TEXT("run_key"), TEXT("attempt_key")})
+			if (Step.HasField(More)) return false;
+		int64 Sum = 0;
+		const FString Prefix = Type + TEXT("/"), Measure = Mode;
+		const bool bAnyone = Str(Step, TEXT("contributors"), TEXT("anyone")) == TEXT("anyone") || Str(S, TEXT("holder")) == TEXT("world");
+		if (Totals)
+			for (const auto& Pair : Totals->Values)
+			{
+				if (!Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive) || !Pair.Key.EndsWith(TEXT("/~"))) continue;
+				const FString Person = Pair.Key.Mid(Prefix.Len(), Pair.Key.Len() - Prefix.Len() - 2);
+				if (!bAnyone && !(HasGroup(S) ? InCrew(*C.Root, S, Person) : Person == Str(S, TEXT("owner")))) continue;
+				const FRow& Row = *AsRow(Pair.Value);
+				const FRow* By = Subject.IsEmpty() ? &Row : Obj(Row, TEXT("by")) ? Obj(*Obj(Row, TEXT("by")), Subject) : nullptr;
+				if (By) Sum = FMath::Min(MaxUnits, Sum + Int(*By, Measure == TEXT("events") ? TEXT("events") : TEXT("quantity")));
+			}
+		P.SetNumberField(TEXT("count"), FMath::Min(Sum, TargetOf(Step)));
+		Ensure(P, TEXT("baseline")).SetNumberField(TEXT("count"), Int(P, TEXT("count")));
+		return true;
 	}
 
 	bool Boundary(FESGContext& C, const FRow& S, const FRow& Step, FRow& P, int64 High)
@@ -772,6 +840,7 @@ namespace ESG::Quests
 			Ensure(P, TEXT("baseline")).SetNumberField(TEXT("count"), Int(P, TEXT("count")));
 			From = High;
 		}
+		else if (Trimmed(*C.Root) && CountedBefore(C, S, Step, P)) From = High;
 		if (Problem.IsEmpty() && From < Trimmed(*C.Root)) Problem = TEXT("history_unavailable");
 		if (!Problem.IsEmpty()) return C.Fail(Problem);
 		P.SetNumberField(TEXT("from"), From);

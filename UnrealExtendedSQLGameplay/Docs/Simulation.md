@@ -74,6 +74,24 @@ tells the source, the choice, its score or draw, and the strongest alternative w
 * `"until"` ends the schedule. The agent is `idle` after it.
 * Weights are drawn over the sorted IDs. The draw depends on scope, agent, generation, seed, number of the decision and step ID, on nothing else. Name your steps with `step_ids`, then a step keeps its draws when you move it.
 
+### Live by the hours of the day
+
+```json
+{"do":[
+  {"do":"simulation_define","kind":"activity","id":"forge","spec":{"hours":[6,21],"room":1,"at":{"x":10,"y":4}}},
+  {"do":"simulation_define","kind":"activity","id":"inn","spec":{"hours":[11,23.5],"room":3,"at":{"x":2,"y":12}}},
+  {"do":"simulation_schedule","agent":"ellis","minutes":30,"pace":0.55,
+   "shifts":[{"duty":"forge","hours":[7,12]},{"duty":"forge","hours":[13,17.5]}],
+   "step_ids":["free"],"routine":[{"inn":{"weight":3,"minutes":60,"again":false},"walk":{"minutes":45}}]}
+]}
+```
+
+* `hours` are hours of the [day of the world](Scheduling.md#days-of-the-world), every day. `[22,6]` goes over midnight. A shift has them instead of `from`, `until` and `every`, and an activity or an alternative of a routine is only possible in its hours. `minutes` instead of `duration` are minutes of that day. When the host moves the days, everybody who lives by them decides again.
+* `room` counts who does an activity, and `post_taken` is the answer when it is full.
+* `pace` is how many minutes of the day one step between two places takes, measured from `at` to `at`. Whoever has to walk sets out so early that the shift begins on time, and the time of an activity counts from the arrival. The row of the agent says `at_duty` and `arrives`. Nobody walks to a place where less than a quarter of the time would be left (`no_time`).
+* `"again":false` passes over what somebody has just done (`just_done`), unless it is all there is.
+* `wage` is a number for your game. Nothing here pays it.
+
 ### Whom a condition is about
 
 A description serves many people. So conditions and steps can name whoever they are about:
@@ -318,6 +336,17 @@ A tray has a `balance` up to the `applied` sequence and accepted changes after i
 * To remove the machine, `close` it and then `pickup` everything. `@amount` is the number of units. Until the pickup succeeds they stay where they are. The next machine of that name needs a higher `generation` and may belong to somebody else.
 * Nobody else may take from a tray that has an owner. When the owner has left for good, the host sends `close` and `pickup` in their name, with another `recipient`.
 
+### A machine that works by itself
+
+```json
+{"do":[
+  {"do":"simulation_define","kind":"line","id":"press","spec":{"unit":"bar","every":10800000,"room":40}},
+  {"do":"simulation_production","resource":"press","action":"open","use":"press"}
+]}
+```
+
+A tray with `use` fills itself, one unit every `every` milliseconds of a day of 24 hours. So here it is one every three hours of the [day of the world](Scheduling.md#days-of-the-world), however long that day is, and moving the day on counts too. Nothing runs meanwhile: whoever looks at the tray or takes from it counts what was made since the last time. A full tray stops the machine, and the next unit begins when there is room. The answer has `next`, when the next unit is ready, and `every`. A newer version of the line is adopted when the world opens.
+
 ## Describe once, use often
 
 ```json
@@ -333,13 +362,14 @@ A tray has a `balance` up to the `applied` sequence and accepted changes after i
 
 | Kind | Fields | Used by |
 | --- | --- | --- |
-| `activity` | `duration`, `post`, `needs` with a rate each | The duty of the same name. |
+| `activity` | `duration` or `minutes`, `post`, `needs` with a rate each, `room` for how many can be there at once, `hours` in which it is open, and `at` for where it lies | The duty of the same name. |
 | `routine`, `shift` | Steps with `step_ids`, or one shift | A schedule, by ID. |
-| `profile` | `role`, `skill`, `home`, `hired`, `order`, `needs`, `schedule` | `simulation_register` with `profile`. |
+| `profile` | `role`, `skill`, `home`, `hired`, `wage`, `order`, `needs`, `schedule` | `simulation_register` with `profile`. |
+| `line` | `unit`, `every`, `room`, `post`, `keep`, `fold` | [A machine that works by itself](#a-machine-that-works-by-itself) |
 | `job`, `slot`, `scene` | The fields of the operation | `simulation_offer`, `simulation_resource`, `simulation_scene` with `use`. Fields of the call win. |
 | `happening` | See above | `simulation_happening`. |
 
-A definition is checked when it is stored: every field, operation, argument, question, reference and provider in it has to exist, no needed argument may be missing, and `where` in the result names the place of a mistake. As soon as one activity is described, a duty that nobody described is refused as `unknown_activity`. Install all definitions at every start. The same content is no change. Other content needs a higher `version`. With `"retired":true` nobody can begin with a definition any more, and what is bound to it goes on.
+A definition is checked when it is stored: every field, operation, argument, question, reference and provider in it has to exist, no needed argument may be missing, and `where` in the result names the place of a mistake. As soon as one activity is described, a duty that nobody described is refused as `unknown_activity`. Install all definitions at every start. The same content is no change. Other content needs a higher `version`. With `"retired":true` nobody can begin with a definition any more, and what is bound to it goes on. `"remove":true` takes one away that nobody does and nothing names, and retires it otherwise.
 
 A record keeps the version that it began with. `{"do":"simulation_upgrade","agent":"max"}` moves an agent to the newest one, and opening a saved world does that for everybody: `role`, `skill`, `home`, `hired`, `order`, `needs` and the `schedule`. What you have changed for one person alone stays, and so does a schedule that you gave to somebody yourself. The present activity ends when it would have ended. `rename` on the new profile version maps old duty names to new ones, also for somebody who missed several versions. A routine step keeps its place by its `step_id`. A place takes over a new version of its `slot` when you send `simulation_resource` with `use` again. Without definitions, give `simulation_upgrade` the mapping in `rename`, all `available` duties and the versions, then one agent changes. `{"do":"simulation_upgrade","jobs":true,"rename":{"haul":"carry"}}` does the same for open offers.
 

@@ -1,0 +1,11 @@
+{"content": "Saltmere/Saltmere.db", "steps":[
+ {"at": 1000, "as": "ada", "do": [{"do": "attribute_add", "owner": "ada", "player": "ada", "set": "scout"}, {"do": "item_container_add", "container": "ada_bag", "owner": "ada", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "ada_gear", "owner": "ada", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "ada", "joined": true}, {"do": "attribute_add", "owner": "bo", "player": "bo", "set": "scout"}, {"do": "item_container_add", "container": "bo_bag", "owner": "bo", "kind": "shoulder_bag"}, {"do": "item_container_add", "container": "bo_gear", "owner": "bo", "kind": "equipment"}, {"do": "rule_group", "group": "party", "member": "bo", "joined": true}, {"do": "attribute_add", "owner": "eve", "player": "eve", "set": "scout"}, {"do": "item_container_add", "container": "eve_bag", "owner": "eve", "kind": "shoulder_bag"}]},
+ {"content": ["UPDATE quest_step SET if_wrong='fail' WHERE quest_step_id='ring_order'"], "out": {"content": {"changed": 1}}},
+ {"as": "ada", "plan": {"do": "quest_start", "run": "a", "quest_id": "tide_bells"}},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "bell_rung", "subject": "harbour_bell", "amount": 1, "bell": "low"}},
+ {"wake": true},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "a"}, "out": {"steps": {"ring_order": {"count": 1}}}},
+ {"as": "ada", "plan": {"do": "rule_emit", "event": "bell_rung", "subject": "harbour_bell", "amount": 1, "bell": "high"}},
+ {"wake": true, "events": ["quest_failed"]},
+ {"as": "ada", "plan": {"do": "quest_view", "run": "a"}, "out": {"status": "failed"}}
+]}

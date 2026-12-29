@@ -44,6 +44,13 @@ namespace ESG::Dialogue
 		return FMath::Min(Bound - 1, static_cast<int32>(C.RandomOf(PlaceOf(S) + TEXT("|") + Purpose) * Bound));
 	}
 
+	double Luck(FESGContext& C, const FJsonObject& S, const FString& Name)
+	{
+		// The luck of a talk with a seed must not hang on the world in which it is held.
+		if (!IsSeeded(S)) return C.RandomOf(PlaceOf(S) + TEXT("|luck|") + Name);
+		return World::Draw(FString::Printf(TEXT("dialogue|%lld|%lld|%s"), Int(S, TEXT("seed")), Int(S, TEXT("step")), *Name), MAX_int32) / double(MAX_int32);
+	}
+
 	int32 FreshSeed(FESGContext& C, const FJsonObject& A, const FString& Purpose)
 	{
 		// An author may number the talks. Neighbouring numbers must not roll neighbouring dice.
@@ -64,6 +71,16 @@ namespace ESG::Dialogue
 	// Resolve approved arguments at publication time. Replaying the same text never reads live facts. What a word says
 	// depends on the world and on the people in it. Without an answer, or with one that is neither a text nor a number, it
 	// is left out, so that no name and no missing provider ever keeps a player in front of a line.
+	/** A text calls a person by the name that the game has given with rule_word, and by the ID as long as there is none. */
+	static FString CalledIn(const FJsonObject& Root, const FString& Person)
+	{
+		const auto* Rules = Obj(Root, TEXT("rules"));
+		const auto* Words = Rules ? Obj(*Rules, TEXT("words")) : nullptr;
+		const auto* Own = Words ? Obj(*Words, Person) : nullptr;
+		const FString Name = Own ? Str(*Own, TEXT("display_name")) : FString();
+		return Name.IsEmpty() ? Person : Name;
+	}
+
 	void FreezeWords(FESGContext& C, const FJsonObject& S, const FString& Player, const FJsonObject& Source, FJsonObject& Out)
 	{
 		static constexpr int32 LongestWord = 1024;
@@ -74,7 +91,8 @@ namespace ESG::Dialogue
 		{
 			FString Reason;
 			const auto V = Read(C, S, Pair.Value, Player, Reason);
-			if (V && V->Type == EJson::String) Frozen->SetStringField(Pair.Key, V->AsString().Left(LongestWord));
+			const bool bPerson = Pair.Value && Pair.Value->Type == EJson::String && Pair.Value->AsString().StartsWith(TEXT("@"));
+			if (V && V->Type == EJson::String) Frozen->SetStringField(Pair.Key, (bPerson ? CalledIn(*C.Root, V->AsString()) : V->AsString()).Left(LongestWord));
 			else if (V && V->Type == EJson::Number && FMath::IsFinite(V->AsNumber())) Frozen->SetField(Pair.Key, V);
 		}
 		Out.SetObjectField(TEXT("words"), Frozen);

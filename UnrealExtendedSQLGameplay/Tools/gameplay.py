@@ -1,15 +1,17 @@
 """Build and check a standalone Extended SQL source profile for selected gameplay features."""
 import argparse
+from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "UnrealExtendedSQL" / "Tools"))
-from esql_source import compile_tree, name, parse, read_tree, require
+from esql_source import cell, compile_tree, literal, name, parse, quote, read_tree, require
 from operations import operations as declared_operations
 
 # The editor entry describes the module of the Unreal Editor. It cannot enter runtime closure.
@@ -106,8 +108,12 @@ def manifests():
                        durability="transaction", visibility="host", export="deny", schema=3,
                        recovery="reopen", migration="split_records_v2", downgrade="refuse"),
             limits=dict(depth=16, events_per_plan=256, calls_per_plan=256))
+        if tables := content_tables(module):
+            registry[feature]["content_tables"] = tables
         if subjects := {e: spec["subject"] for e, spec in sorted(events.items()) if spec["feature"] == feature and spec["subject"]}:
             registry[feature]["event_subjects"] = subjects
+        if fields := {e: spec["fields"] for e, spec in sorted(events.items()) if spec["feature"] == feature and spec["fields"]}:
+            registry[feature]["event_fields"] = fields
     questions = {q for q, spec in declared.items() if spec["question"]} | {"rule_fact"}
     for feature in registry.values():
         if feature["runtime"]:
@@ -128,6 +134,16 @@ def manifests():
     registry["rules"]["world_release"] = 4
     require(set(registry) == set(NUMBERS), "Module map differs from descriptor")
     return registry
+
+
+def content_tables(module):
+    """The tables of the Gameplay editor that the reader of a module names."""
+    found = set()
+    for path in sorted((ROOT / "Source" / module / "Private").glob("*Content.cpp")):
+        code = path.read_text(encoding="utf-8")
+        for block in re.findall(r'\.Tables = ((?:\s*TEXT\("[^"]*"\))+);', code):
+            found.update(re.findall(r"(\w+)\(", "".join(re.findall(r'TEXT\("([^"]*)"\)', block))))
+    return sorted(found)
 
 
 def ordered(features, registry):
@@ -194,12 +210,45 @@ def session_limits():
     return {names[k]: int(constants.get(v, v)) for k, v in sorted(limits.items())}
 
 
-def compose(features, identity="gameplay"):
+def definitions(database, features, also=()):
+    """The definitions of a file of the Gameplay editor as sources of the catalog, exactly as they lie there. Only the
+    tables come along that the readers of these features name, and those of a project in "also". The desk, the test
+    worlds and the saves of the editor stay behind."""
+    database = Path(database).resolve()
+    require(database.is_file(), f"Missing content file {database}")
+    registry = manifests()
+    wanted = {t for k in ordered(features, registry) for t in registry[k].get("content_tables", [])}
+    files = {}
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+        known = dict(db.execute("SELECT name,sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL"))
+        missing = sorted(set(also) - known.keys())
+        require(not missing, f"{database.name} has no table {', '.join(missing)}")
+        for table in sorted((wanted | set(also)) & known.keys()):
+            files[f"schema/{name(table)}.sql"] = known[table].replace("\r\n", "\n").strip() + ";\n"
+            rows = db.execute(f"SELECT * FROM {quote(table)}")
+            columns = ",".join(quote(c[0]) for c in rows.description)
+            lines = sorted(f"INSERT INTO {quote(table)}({columns}) VALUES({','.join(literal(cell(v)) for v in row)});\n" for row in rows)
+            if lines:
+                files[f"rows/{table}.rows.sql"] = "".join(lines)
+    require(any(p.startswith("rows/") for p in files), f"{database.name} holds nothing that these features read")
+    return files
+
+
+def content_of(files):
+    """The part of an installed profile that came from a file of the editor."""
+    tables = set(json.loads(files["profile.json"])["databases"]["catalog"]["tables"]) - {"rule_feature"}
+    return {p: files[p] for t in sorted(tables) for p in (f"schema/{name(t)}.sql", f"rows/{t}.rows.sql") if p in files}
+
+
+def compose(features, identity="gameplay", content=None):
     registry = manifests()
     keys = ordered(features, registry)
     tables = schema()
+    content = content or {}
+    defined = sorted(p[len("schema/"):-len(".sql")] for p in content if p.startswith("schema/"))
+    require(not set(defined) & (tables.keys() | {"rule_feature"}), "A content table has the name of a world table")
     profile = dict(id=name(identity), format=1, databases={
-        "catalog": {"storage": "image", "tables": ["rule_feature"]},
+        "catalog": {"storage": "image", "tables": ["rule_feature", *defined]},
         "world": {"storage": "durable", "tables": sorted(tables), "attach": ["catalog"]}},
         tracked=["world.rule_scope"], resident=[{"table": "catalog.rule_feature"}], budgets=session_limits())
     files = {"profile.json": encode(profile),
@@ -208,6 +257,7 @@ def compose(features, identity="gameplay"):
                  f"INSERT INTO rule_feature VALUES('{k}',{registry[k]['catalog_version']},'{','.join(registry[k]['operations'])}');\n"
                  for k in keys)}
     files.update({f"schema/{k}.sql": v for k, v in tables.items()})
+    files.update(content)
     for key, (sql, contract) in queries().items():
         files[f"queries/{key}.sql"] = sql
         files[f"queries/{key}.contract.json"] = encode(contract)
@@ -239,7 +289,7 @@ def installed(path):
 
 def check(path):
     files, keys = installed(path)
-    expected = compose(keys, json.loads(files["profile.json"])["id"])
+    expected = compose(keys, json.loads(files["profile.json"])["id"], content_of(files))
     require(expected.keys() == files.keys(), "Incompatible gameplay file inventory")
     for rel, content in expected.items():
         require(files[rel] == content, f"Incompatible gameplay source {rel}")
@@ -284,6 +334,13 @@ def review(existing, candidate):
                             removed_operations=sorted(set(a.get("operations", [])) - set(b.get("operations", []))),
                             added_operations=sorted(set(b.get("operations", [])) - set(a.get("operations", []))))
     diff = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    # New definitions reach a save by themselves when it opens. They are no migration.
+    had, has = content_of(before), content_of(after)
+    content = {}
+    for table in sorted({Path(p).name.split(".")[0] for p in had.keys() | has.keys()}):
+        old_rows, new_rows = (set(c.get(f"rows/{table}.rows.sql", "").splitlines()) for c in (had, has))
+        if old_rows != new_rows or had.get(f"schema/{table}.sql") != has.get(f"schema/{table}.sql"):
+            content[table] = dict(rows_before=len(old_rows - new_rows), rows_after=len(new_rows - old_rows))
     previous, proposed = world_release(before), world_release(after)
     require(proposed == 4, "Unknown target gameplay world schema")
     plan = dict(previous=previous, proposed=proposed, removed_features=sorted(set(old)-set(new)))
@@ -296,13 +353,13 @@ def review(existing, candidate):
         plan.update(mode="project_migration_required")
     else:
         plan.update(mode="same_world_schema")
-    return dict(profile=identity, modules=changes, changed_files=diff,
+    return dict(profile=identity, modules=changes, changed_files=diff, content=content,
                 world=plan, review_save_migration=bool(previous != proposed or set(old) - set(new) or
-                    any(p.startswith("schema/") for p in diff) or set(old).intersection(changes)))
+                    any(p.startswith("schema/") and p not in had and p not in has for p in diff) or set(old).intersection(changes)))
 
 
-def create(path, features, identity):
-    files = compose(features, identity)
+def create(path, features, identity, content=None):
+    files = compose(features, identity, content)
     path = path.resolve()
     require(not path.exists(), f"Choose a fresh destination. Existing profile left intact at {path}")
     with TemporaryDirectory(dir=path.parent) as scratch:
@@ -316,13 +373,14 @@ def create(path, features, identity):
     return count
 
 
-def stage(content, features, identity, *, plans=None):
-    """Publish the selected version through Extended SQL's generated catalog workflow."""
+def stage(content, features, identity, *, plans=None, source_file=None, also=()):
+    """Publish the selected version through Extended SQL's generated catalog workflow. source_file is a file of the
+    Gameplay editor whose definitions go along."""
     from esql_source import manifest
     from esql_studio import stage_catalog
     with TemporaryDirectory() as tmp:
         source = Path(tmp).resolve() / "source"
-        create(source, features, identity)
+        create(source, features, identity, definitions(source_file, features, also) if source_file else None)
         coverage = audit(source, plans) if plans is not None else None
         result = stage_catalog(source, content, manifest(read_tree(source))["revision"])
         if coverage is not None:
@@ -345,9 +403,15 @@ if __name__ == "__main__":
     parser.add_argument("features", nargs="*")
     parser.add_argument("--id", default="gameplay")
     parser.add_argument("--plans", type=Path, help="Audit host plans before staging a generated catalog")
+    parser.add_argument("--content", type=Path, help="A database of the Gameplay editor. Its definitions go into the catalog")
+    parser.add_argument("--table", action="append", default=[], help="A table of your own in that database, for a reader of the project")
     a = parser.parse_args()
     if a.plans and a.operation != "stage":
         parser.error("--plans is only valid for stage")
+    if a.content and a.operation not in ("stage", "create"):
+        parser.error("--content is only valid for stage and create")
+    if a.table and not a.content:
+        parser.error("--table needs --content")
     if a.operation == "audit":
         if len(a.features) != 1:
             parser.error("audit requires a checked profile and one JSON plan document")
@@ -359,8 +423,8 @@ if __name__ == "__main__":
         try:
             plans = parse(a.plans.read_bytes()) if a.plans else None
             require(not a.plans or isinstance(plans, dict), "Expected a plan document")
-            print(encode(stage(a.destination, a.features, a.id, plans=plans)), end="")
-        except (OSError, ValueError) as error:
+            print(encode(stage(a.destination, a.features, a.id, plans=plans, source_file=a.content, also=a.table)), end="")
+        except (OSError, ValueError, sqlite3.Error) as error:
             parser.error(str(error))
     elif a.operation == "review":
         if len(a.features) != 1:
@@ -370,6 +434,10 @@ if __name__ == "__main__":
         a.destination.mkdir(exist_ok=True)
         for key, value in manifests().items():
             (a.destination / (key+".json")).write_text(encode(value), encoding="utf-8", newline="\n")
+    elif a.operation == "check":
+        print(check(a.destination), "runtime features verified")
     else:
-        print(check(a.destination) if a.operation == "check" else create(a.destination, a.features, a.id),
-              "runtime features verified")
+        try:
+            print(create(a.destination, a.features, a.id, definitions(a.content, a.features, a.table) if a.content else None), "runtime features verified")
+        except (OSError, ValueError, sqlite3.Error) as error:
+            parser.error(str(error))

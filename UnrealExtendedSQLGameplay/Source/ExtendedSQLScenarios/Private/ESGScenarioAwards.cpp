@@ -126,7 +126,7 @@ static bool Entitle(FContext& C, const FRow& A)
 	const FString Deliver = Str(A, TEXT("deliver"), Offers ? TEXT("claim") : TEXT("now"));
 	const int64 Clock = ClockOf(C, *Run);
 	if (!Id(Occurrence) || !Id(Slot) || !OptionalIds(A, {TEXT("once"), TEXT("phase"), TEXT("team"), TEXT("fallback")}) || !IdList(A, TEXT("recipients")) || !IdList(A, TEXT("contributors")) || !OptionalIntegers(A, {TEXT("cause")}, 0) ||
-		(A.HasField(TEXT("ttl")) && !Positive(A, TEXT("ttl"))) || (Among != TEXT("standing") && Among != TEXT("present") && Among != TEXT("all") && Among != TEXT("extracted")) || (Deliver != TEXT("now") && Deliver != TEXT("claim")) ||
+		(A.HasField(TEXT("ttl")) && !Positive(A, TEXT("ttl"))) || (Among != TEXT("standing") && Among != TEXT("present") && Among != TEXT("all") && Among != TEXT("extracted") && Among != TEXT("home")) || (Deliver != TEXT("now") && Deliver != TEXT("claim")) ||
 		(A.HasField(TEXT("offers")) && (!Offers || Offers->Values.IsEmpty() || Offers->Values.Num() > 32 || A.HasField(TEXT("actions")) || Deliver == TEXT("now"))) ||
 		(A.HasField(TEXT("fallback")) && (!Offers || !Offers->HasField(Str(A, TEXT("fallback"))))) || Clock > LastTick - Int(A, TEXT("ttl"))) return C.Fail(TEXT("invalid_award"));
 	const auto Fits = [&](const FRow& From, const FString& Field, const FString& Path)
@@ -140,9 +140,12 @@ static bool Entitle(FContext& C, const FRow& A)
 	const int64 Cause = Int(A, TEXT("cause"), -1);
 	const FString Phase = Str(A, TEXT("phase")), Team = Str(A, TEXT("team"));
 	TArray<TPair<int64, FString>> Members;
+	const bool bCarried = Str(*Run.Plan, TEXT("fallen")) == TEXT("home");
 	for (const FString& Key : PartsOf(*C.Root, Part::Members, Run.Key))
 	{
 		const FHeld P = PartOf(*C.Root, Part::Members, Run.Key, Key);
+		// Home is whoever has gone there already, and whoever would be there if the run succeeded now.
+		if (Among == TEXT("home") && !A.HasField(TEXT("recipients")) && Str(*P, TEXT("state")) != TEXT("extracted") && !(!Bool(*P, TEXT("final")) && (bCarried || Str(*P, TEXT("state")) == TEXT("standing")))) continue;
 		const bool bNamed = Arr(A, TEXT("recipients")).ContainsByPredicate([&Key](const FValue& V) { return V->AsString() == Key; });
 		// Whoever left the lobby was never part of the run.
 		if (Spectates(*P) || GaveUp(*P) || (!Team.IsEmpty() && Str(*P, TEXT("team")) != Team)) { if (bNamed) return C.Fail(TEXT("ineligible_member")); continue; }
@@ -270,7 +273,7 @@ TSharedRef<FRow> AwardView(const FRow& W)
 
 void RegisterAwards()
 {
-	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_entitle"), &Entitle, TEXT("host run:id occurrence:id slot:id? epoch:int? authority:text? recipients:ids? among:standing|present|all|extracted? team:id? contributors:ids? cause:int? phase:id? once:id? share:each|split|draw? amount:count? winners:count? actions:steps? offers:object? fallback:id? ttl:count? deliver:now|claim? > recipients:ids due:int"));
+	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_entitle"), &Entitle, TEXT("host run:id occurrence:id slot:id? epoch:int? authority:text? recipients:ids? among:standing|present|all|extracted|home? team:id? contributors:ids? cause:int? phase:id? once:id? share:each|split|draw? amount:count? winners:count? actions:steps? offers:object? fallback:id? ttl:count? deliver:now|claim? > recipients:ids due:int"));
 	FESGContext::Register(TEXT("scenarios"), TEXT("scenario_collect"), &CollectAward, TEXT("run:id occurrence:id slot:id? choice:id? player:id? discard:bool? epoch:int? authority:text? > run:id occurrence:id slot:id state:id choice:id? amount:int?"));
 }
 }

@@ -58,6 +58,26 @@ bool FEffects::Admit(const FJsonObject& M)
 		const auto* Condition = Obj(*Needs,TEXT("to_start"));
 		if (!Condition || Match(*Condition,M) != 1) return C.Fail(TEXT("not_now"));
 	}
+	if (const auto* Needs = Obj(ProgramOf(M),TEXT("needs")); Needs && Needs->HasField(TEXT("asks")))
+	{
+		// What only another feature knows is asked once, when the effect begins.
+		auto Asks = Needs->TryGetField(TEXT("asks"));
+		const FString Owner = Str(M,TEXT("owner")), From = Str(M,TEXT("origin"),Owner);
+		if (!ESG::FillNames(C,Asks,[&](const FString& Called, TSharedPtr<FJsonValue>& Out)
+		{
+			if (Called == TEXT("effect.owner")) Out = MakeShared<FJsonValueString>(Owner);
+			else if (Called == TEXT("effect.origin")) Out = MakeShared<FJsonValueString>(From);
+			return true;
+		})) return false;
+		FJsonObject Question;
+		Question.SetField(TEXT("when"),Asks);
+		const auto Answer = C.Output;
+		TGuardValue<bool> Author(C.bResolvedIntent,false);
+		if (!C.Run(TEXT("rule_evaluate"),Question)) return false;
+		const FString Holds = Str(*C.Output,TEXT("answer"));
+		C.Output = Answer;
+		if (Holds != TEXT("true")) return C.Fail(TEXT("not_now"));
+	}
 	for (const FString& Handle : Ordered(Str(M,TEXT("owner"))))
 	{
 		const auto Active = Hold(Handle);
@@ -89,10 +109,12 @@ static bool Removable(const FEffects& E, const FJsonObject& M) { return !Bool(M,
 static TArray<FString> Choose(FEffects& E, const FString& Owner, const FJsonObject& Filter, const FString& OwnGroup, const FString& OwnSource)
 {
 	auto Question = MakeShared<FJsonObject>(Filter);
-	for (const TCHAR* Field : {TEXT("count"),TEXT("stacks"),TEXT("own"),TEXT("whole"),TEXT("why")}) Question->RemoveField(Field);
+	for (const TCHAR* Field : {TEXT("count"),TEXT("stacks"),TEXT("own"),TEXT("whole"),TEXT("why"),TEXT("protected")}) Question->RemoveField(Field);
 	const bool bAny = Question->Values.IsEmpty();
 	const int64 Groups = Int(Filter,TEXT("count"),MAX_int32), Stacks = Int(Filter,TEXT("stacks"),MAX_int32);
-	auto Allowed = [&](const FJsonObject& M) { return Removable(E,M) && (!Bool(Filter,TEXT("own")) || Str(M,TEXT("source")) == OwnSource); };
+	// What is protected keeps out of the way of cures. A host can mean it all the same.
+	const bool bAll = Bool(Filter,TEXT("protected"));
+	auto Allowed = [&](const FJsonObject& M) { return (Removable(E,M) || (bAll && !Bool(M,TEXT("equipment_grant")))) && (!Bool(Filter,TEXT("own")) || Str(M,TEXT("source")) == OwnSource); };
 	TSet<FString> Seen;
 	TArray<FString> Chosen;
 	for (const FString& Handle : E.Ordered(Owner))
@@ -730,7 +752,8 @@ static bool Change(FESGContext& C, const FJsonObject& A)
 		if (bRemove)
 		{
 			auto Filter = MakeShared<FJsonObject>(*Query);
-			for (const TCHAR* K : {TEXT("count"),TEXT("stacks"),TEXT("whole")}) if (A.HasField(K)) Filter->SetField(K,A.TryGetField(K));
+			if (Bool(A,TEXT("protected")) && IsRestricted(C)) return C.Fail(TEXT("access_denied"));
+			for (const TCHAR* K : {TEXT("count"),TEXT("stacks"),TEXT("whole"),TEXT("protected")}) if (A.HasField(K)) Filter->SetField(K,A.TryGetField(K));
 			Chosen = Choose(E,Asked,*Filter,FString(),FString());
 		}
 		else for (const FString& Handle : E.Ordered(Asked)) if (Query->Values.IsEmpty() || E.Match(*Query,*E.Hold(Handle)) == 1) Chosen.Add(Handle);
@@ -1194,11 +1217,12 @@ bool TryUse(FESGContext& C, const FJsonObject& Input, FJsonObject* Explanation)
 	const auto* Stored = E.Find(TEXT("actions"),Name);
 	if (C.bResolvedIntent && (!Stored || C.Issuer != Owner || !Input.HasField(TEXT("generation")))) return C.Fail(TEXT("access_denied"));
 	if (Input.HasField(TEXT("version")) && (!Stored || Int(Input,TEXT("version")) != Int(*Stored,TEXT("version")))) return C.Fail(TEXT("stale_action"));
-	if (Stored && !Input.HasField(TEXT("version"))) return C.Fail(TEXT("stale_action"));
+	// A player agrees to the price of the version that was shown. The host means the present one.
+	if (Stored && !Input.HasField(TEXT("version")) && C.bResolvedIntent) return C.Fail(TEXT("stale_action"));
 	auto Work = Stored ? Clone(*Stored) : Clone(Input);
 	if (Stored)
 	{
-		for (const TCHAR* K : {TEXT("costs"),TEXT("effects"),TEXT("cooldown_ms"),TEXT("inputs"),TEXT("block_label"),TEXT("must_be_given"),TEXT("rest_label"),TEXT("rest_effect"),TEXT("cancellable"),TEXT("only_when"),TEXT("occurrence"),TEXT("tags")})
+		for (const TCHAR* K : {TEXT("costs"),TEXT("effects"),TEXT("cooldown_ms"),TEXT("inputs"),TEXT("block_label"),TEXT("must_be_given"),TEXT("rest_label"),TEXT("rest_effect"),TEXT("cancellable"),TEXT("only_when"),TEXT("asks"),TEXT("occurrence"),TEXT("tags")})
 			if (Input.HasField(K)) return C.Fail(TEXT("invalid_action"));
 		for (const TCHAR* K : {TEXT("owner"),TEXT("generation"),TEXT("owner_revision"),TEXT("seed")}) if (Input.HasField(K)) Work->SetField(K,Input.TryGetField(K));
 	}
@@ -1249,6 +1273,26 @@ bool TryUse(FESGContext& C, const FJsonObject& Input, FJsonObject* Explanation)
 		const int32 Test = E.Match(*When,A);
 		if (Test != 1) return C.Fail(Test < 0 ? TEXT("unknown") : TEXT("not_now"));
 	}
+	const FString Aim = Str(Input,TEXT("target"));
+	if (Input.HasField(TEXT("target")) && !Id(Aim)) return C.Fail(TEXT("invalid_action"));
+	if (auto Asks = A.TryGetField(TEXT("asks")))
+	{
+		// Whatever the other features know. The author asks here and not the player.
+		if (!ESG::FillNames(C,Asks,[&](const FString& Called, TSharedPtr<FJsonValue>& Out)
+		{
+			if (Called == TEXT("use.owner")) Out = MakeShared<FJsonValueString>(Owner);
+			else if (Called == TEXT("use.target") && !Aim.IsEmpty()) Out = MakeShared<FJsonValueString>(Aim);
+			else if (Called == TEXT("use.target")) return C.Fail(TEXT("missing_target"));
+			return true;
+		})) return false;
+		FJsonObject Question;
+		Question.SetField(TEXT("when"),Asks);
+		TGuardValue<bool> Author(C.bResolvedIntent,false);
+		if (!C.Run(TEXT("rule_evaluate"),Question)) return false;
+		const FString Holds = Str(*C.Output,TEXT("answer"));
+		C.Output = MakeShared<FJsonObject>();
+		if (Holds != TEXT("true")) return C.Fail(Holds == TEXT("unknown") ? TEXT("unknown") : TEXT("not_now"));
+	}
 	if (A.HasField(TEXT("costs")) && !PayAction(C,A,Explanation)) return false;
 	const int64 Delay = Int(A,TEXT("cooldown_ms"));
 	if (Delay > LastMillisecond-C.Now) return C.Fail(TEXT("clock_overflow"));
@@ -1278,6 +1322,12 @@ bool TryUse(FESGContext& C, const FJsonObject& Input, FJsonObject* Explanation)
 		auto Step = Clone(*V->AsObject());
 		const bool bChosen = Step->HasField(TEXT("required")), bRequired = Bool(*Step,TEXT("required"));
 		Step->RemoveField(TEXT("required"));
+		if (Step->HasField(TEXT("of")))
+		{
+			if (Aim.IsEmpty()) return C.Fail(TEXT("missing_target"));
+			Step->RemoveField(TEXT("of"));
+			Step->SetStringField(TEXT("owner"),Aim);
+		}
 		if (!Step->HasField(TEXT("owner"))) Step->SetStringField(TEXT("owner"),Owner);
 		if (!Step->HasField(TEXT("origin"))) Step->SetStringField(TEXT("origin"),Owner);
 		Step->SetStringField(TEXT("use"),Name);
@@ -1777,8 +1827,8 @@ void RegisterESGEffectPrograms();
 void RegisterESGEffects()
 {
 	RegisterESGEffectPrograms();
-	FESGContext::Register(TEXT("effects"), TEXT("effect_define"), &ESGEffects::Define, TEXT("host effect:id? effect_id:id? title:text? description:text? icon:text? tags:ids? lifetime:instant|timed|endless? seconds:any? duration_ms:any? period:any? period_ms:any? at_once:bool? final_tick:expiry_first|tick_first? clock:id? while_active:array? on_tick:array? gives:ids? labels:ids? stacking:object? needs:object? reacts:object? alters:array? starts:array? calculates:array? shows:array? components:array? display:object? protected:bool? ends_on_death:bool? travels:bool? seen_by:everyone|owner|server? revision:count? version:count? > effect:id revision:count"));
-	FESGContext::Register(TEXT("effects"), TEXT("effect_use_def"), &ESGEffects::DefineUse, TEXT("host use:id version:count title:text? description:text? icon:text? tags:ids? costs:array? rest_effect:id? rest_label:id? cooldown_ms:int? block_label:id? effects:array? must_be_given:bool? cancellable:bool? only_when:object? display:object? seen_by:owner|server?"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_define"), &ESGEffects::Define, TEXT("host effect:id? effect_id:id? remove:bool? title:text? description:text? icon:text? tags:ids? lifetime:instant|timed|endless? seconds:any? duration_ms:any? period:any? period_ms:any? at_once:bool? final_tick:expiry_first|tick_first? clock:id? while_active:array? on_tick:array? gives:ids? labels:ids? stacking:object? needs:object? reacts:object? alters:array? starts:array? calculates:array? shows:array? components:array? display:object? protected:bool? ends_on_death:bool? travels:bool? seen_by:everyone|owner|server? revision:count? version:count? > effect:id revision:count"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_use_def"), &ESGEffects::DefineUse, TEXT("host use:id version:count? was:id? remove:bool? asks:condition? title:text? description:text? icon:text? tags:ids? costs:array? rest_effect:id? rest_label:id? cooldown_ms:int? block_label:id? effects:array? must_be_given:bool? cancellable:bool? only_when:object? display:object? seen_by:owner|server?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_limits"), &ESGEffects::Limits, TEXT("host depth:count? total:count? > depth:count total:count"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_info"), &ESGEffects::Info, TEXT("view effects:ids? uses:ids? > effects:object uses:object partial:bool?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_apply"), &ESGEffects::ApplyEffect, TEXT("owner:id effect:id origin:id? source:id? source_kind:id? grant:id? generation:int? level:number? copies:count? strength:number? inputs:object? seed:int? use:id? others:object? calculated:object? tags:ids? labels:ids? gives:ids? revision:count? version:count? title:text? description:text? icon:text? lifetime:instant|timed|endless? seconds:any? duration_ms:any? period:any? period_ms:any? at_once:bool? final_tick:expiry_first|tick_first? clock:id? while_active:array? on_tick:array? stacking:object? needs:object? reacts:object? alters:array? starts:array? calculates:array? shows:array? components:array? display:object? protected:bool? ends_on_death:bool? travels:bool? seen_by:everyone|owner|server? > handle:id? owner:id? status:id? revision:int? generation:int? stacks:int? selected:bool? blocked:bool? paused:bool? suppressed:bool? next:int? ordinal:int? remaining:int?"));
@@ -1789,7 +1839,7 @@ void RegisterESGEffects()
 	FESGContext::Register(TEXT("effects"), TEXT("effect_preview"), &ESGEffects::Simulate, TEXT("host live plan:object attributes:ids? horizon_ms:int? > value:bool status:id result:object? values:object? limits:object? entries:object? unknown:array? reads:array? duration_ms:int? period_ms:int? chance:number? stack:id? path:array?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_try"), &ESGEffects::Simulate, TEXT("host live plan:object attributes:ids? horizon_ms:int? > value:bool status:id result:object? values:object? limits:object? events:array? entries:object? unknown:array? reads:array? duration_ms:int? period_ms:int? chance:number? stack:id? path:array?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_amend"), &ESGEffects::Change, TEXT("owner:id handle:id revision:int? generation:int? level:number? copies:count? strength:number? inputs:object? remaining:count? add_ms:int? next_in_ms:count? > handle:id owner:id revision:int stacks:int remaining:int next:int"));
-	FESGContext::Register(TEXT("effects"), TEXT("effect_remove"), &ESGEffects::Change, TEXT("owner:id handle:id? revision:int? generation:int? query:object? count:count? stacks:count? whole:bool? why:id? > owner:id? count:int? more:bool?"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_remove"), &ESGEffects::Change, TEXT("owner:id handle:id? revision:int? generation:int? query:object? count:count? stacks:count? whole:bool? protected:bool? why:id? > owner:id? count:int? more:bool?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_stop"), &ESGEffects::Change, TEXT("owner:id handle:id? revision:int? generation:int? query:object? reason:id? ticks_only:bool? > handle:id? owner:id? revision:int? count:int? paused:bool? suppressed:bool? remaining:int? next:int? more:bool?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_keep"), &ESGEffects::Change, TEXT("owner:id handle:id? revision:int? generation:int? query:object? reason:text? resume:keep|restart|tick? > handle:id? owner:id? revision:int? count:int? paused:bool? suppressed:bool? remaining:int? next:int? more:bool?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_schedule"), &ESGEffects::Schedule, TEXT("owner:id handle:id revision:int action:refresh|freeze|suppress|resume due:int reason:id? resume:keep|restart|tick? > order:int handle:id owner:id due:int action:id"));
@@ -1804,10 +1854,10 @@ void RegisterESGEffects()
 	FESGContext::Register(TEXT("effects"), TEXT("effect_retire"), &ESGEffects::Retire, TEXT("host owner:id generation:int > owner:id? count:int? more:bool?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_export"), &ESGEffects::Export, TEXT("host owner:id generation:int? query:object? declared:bool? home:bool? > packet:object count:int left:array"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_arrive"), &ESGEffects::Arrive, TEXT("host owner:id generation:int? packet:object ids:object? query:object? declared:bool? home:bool? > count:int waiting:int refused:object"));
-	FESGContext::Register(TEXT("effects"), TEXT("effect_use"), &ESGEffects::Use, TEXT("owner:id use:id version:count? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? tags:ids? > use:id use_generation:int occurrence:int use_version:int refused:object? handle:id? owner:id? stacks:int? selected:bool? blocked:bool? paused:bool? suppressed:bool? next:int? remaining:int? revision:int? generation:int? ordinal:int? status:id? use_owner:id? use_occurrence:int? use_cancellable:bool? due:int? retry_at:int? capture_failures:int?"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_use"), &ESGEffects::Use, TEXT("owner:id use:id version:count? target:id? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? asks:condition? tags:ids? > use:id use_generation:int occurrence:int use_version:int refused:object? handle:id? owner:id? stacks:int? selected:bool? blocked:bool? paused:bool? suppressed:bool? next:int? remaining:int? revision:int? generation:int? ordinal:int? status:id? use_owner:id? use_occurrence:int? use_cancellable:bool? due:int? retry_at:int? capture_failures:int?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_cancel_use"), &ESGEffects::CancelUse, TEXT("owner:id use:id generation:count version:count occurrence:count > owner:id use:id generation:int version:int occurrence:int count:int"));
-	FESGContext::Register(TEXT("effects"), TEXT("effect_ready"), &ESGEffects::Ready, TEXT("live owner:id use:id version:count? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? tags:ids? > value:bool status:id remaining:int? payer:id? attribute:id? shortfall:int?"));
-	FESGContext::Register(TEXT("effects"), TEXT("effect_hinders"), &ESGEffects::Ready, TEXT("live owner:id use:id version:count? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? tags:ids? > value:bool status:id remaining:int? payer:id? attribute:id? shortfall:int?"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_ready"), &ESGEffects::Ready, TEXT("live owner:id use:id version:count? target:id? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? tags:ids? > value:bool status:id remaining:int? payer:id? attribute:id? shortfall:int?"));
+	FESGContext::Register(TEXT("effects"), TEXT("effect_hinders"), &ESGEffects::Ready, TEXT("live owner:id use:id version:count? target:id? generation:int? owner_revision:int? seed:int? costs:array? effects:array? cooldown_ms:int? block_label:id? must_be_given:bool? rest_label:id? rest_effect:id? cancellable:bool? only_when:object? tags:ids? > value:bool status:id remaining:int? payer:id? attribute:id? shortfall:int?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_actions"), &ESGEffects::View, TEXT("live view uses:ids? > generation:int actions:object running:object"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_find"), &ESGEffects::Look, TEXT("live owner:id? effect:id? handle:id? source:id? label:id? query:object? eligible:bool? after:int? limit:count? > count:int more:bool? effects:object? handle:id? owner:id? revision:int? stacks:int? remaining:int? next:int? present:bool? value:any?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_left"), &ESGEffects::Look, TEXT("live owner:id? effect:id? handle:id? source:id? label:id? query:object? eligible:bool? > count:int value:any? remaining:int? handle:id? owner:id?"));
@@ -1830,13 +1880,13 @@ void RegisterESGEffects()
 	FESGContext::Register(TEXT("effects"), TEXT("effect_recover"), &ESGEffects::Recovery, TEXT("host owner:id recovery:id revision:int version:count? migrated:object? > recovery:id status:id revision:int handle:id? ordinal:int?"));
 	FESGContext::Register(TEXT("effects"), TEXT("effect_discard"), &ESGEffects::Recovery, TEXT("host owner:id recovery:id revision:int reason:id > recovery:id status:id revision:int reason:id"));
 	FESGContext::DeclareEvents(TEXT("effects"),
-		TEXT("effect_applied effect_restored effect_refreshed effect_renewed effect_amended effect_migrated effect_held effect_resumed effect_expired effect_removed effect_retired effect_ended ")
-		TEXT("effect_tick effect_tick_skipped effect_waiting effect_capture_due effect_capture_retry effect_capture_exhausted effect_control_skipped effect_hit_refused effect_unstable effect_refused ")
-		TEXT("effect_child_queued effect_child_blocked effect_child_delivered effect_child_discarded effect_child_retrying effect_child_failed effect_child_exhausted effect_child_limit ")
-		TEXT("effect_cue effect_presence_changed effect_suspended effect_recovery_changed effect_used effect_use_cancelled effects_ended_on_death effect_label_added effect_label_removed"));
+		TEXT("effect_applied=effect effect_restored=effect effect_refreshed=effect effect_renewed=effect effect_amended=effect effect_migrated=effect effect_held=effect effect_resumed=effect effect_expired=effect effect_removed=effect effect_retired=effect effect_ended=effect ")
+		TEXT("effect_tick=effect effect_tick_skipped=effect effect_waiting=effect effect_capture_due=effect effect_capture_retry effect_capture_exhausted=effect effect_control_skipped=effect effect_hit_refused=effect effect_unstable=effect effect_refused=effect ")
+		TEXT("effect_child_queued=effect effect_child_blocked=effect effect_child_delivered=effect effect_child_discarded effect_child_retrying effect_child_failed effect_child_exhausted effect_child_limit=effect ")
+		TEXT("effect_cue=effect effect_presence_changed effect_suspended=effect effect_recovery_changed=effect effect_used=use effect_use_cancelled=use effects_ended_on_death effect_label_added=label effect_label_removed=label"));
 	// Fields of our rows and steps that name content of another kind than they are called. The words of effect_schedule
 	// in "action" need no entry, and "field" in a question names a part of the answer.
-	FESGContext::DeclareNames(TEXT("effects"),TEXT("rest_effect:effect to:effect changes:attribute change:attribute reads:attribute fields:attribute deltas:attribute"));
+	FESGContext::DeclareNames(TEXT("effects"),TEXT("rest_effect:effect to:effect changes:attribute change:attribute reads:attribute fields:attribute deltas:attribute rests:use"));
 	FESGAlarmSource Source;
 	Source.Next = &ESGEffects::NextWake;
 	Source.Plan = &ESGEffects::AdvancePlan;

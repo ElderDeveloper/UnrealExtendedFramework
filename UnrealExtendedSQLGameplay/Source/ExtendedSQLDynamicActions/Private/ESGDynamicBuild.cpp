@@ -93,8 +93,11 @@ namespace ESG::Dynamic
 		if (Revision) Part.SetNumberField(TEXT("revision"), Revision);
 	}
 
-	static bool Gather(FESGContext& C, const FString& Player, FWanted Wanted, const FProposal* Proposal, FGrants& Out)
+	static bool Gather(FESGContext& C, const FRow& Definition, const FString& Player, FWanted Wanted, const FProposal* Proposal, FGrants& Out)
 	{
+		// What the action has from the start belongs to nobody in particular.
+		if (const auto* Own = Obj(Definition, TEXT("grants")))
+			for (const auto& Pair : Own->Values) if (Wanted(Pair.Key)) AddStacks(Out, TEXT("action"), Pair.Key, Int(*Own, Pair.Key), 0, 0);
 		if (Proposal)
 			if (Proposal->Grants)
 				for (const auto& Pair : Proposal->Grants->Values)
@@ -215,7 +218,7 @@ namespace ESG::Dynamic
 	static bool CompileFor(FESGContext& C, const FRow& Definition, bool bStrict, const FProposal* Proposal, FCompiled& Out)
 	{
 		FGrants Grants;
-		if (!Gather(C, C.Issuer, [&](const FString& Modifier) { return Uses(C, Definition, Modifier); }, Proposal, Grants)) return false;
+		if (!Gather(C, Definition, C.Issuer, [&](const FString& Modifier) { return Uses(C, Definition, Modifier); }, Proposal, Grants)) return false;
 		FProblems P;
 		P.bStrict = bStrict;
 		return Compile(C, Definition, Grants, Out, P) || Refuse(C, P);
@@ -280,7 +283,7 @@ namespace ESG::Dynamic
 			return true;
 		}
 		FGrants Grants;
-		if (!Gather(C, C.Issuer, [&](const FString& Modifier) { return Uses(C, *Definition, Modifier); }, nullptr, Grants)) return false;
+		if (!Gather(C, *Definition, C.Issuer, [&](const FString& Modifier) { return Uses(C, *Definition, Modifier); }, nullptr, Grants)) return false;
 		const FString Key = C.Issuer + TEXT("|") + Str(A, TEXT("action")), Print = Fingerprint(C, *Definition, Grants);
 		const auto* Cached = FindRow(C, TEXT("cached"), Key);
 		if (Cached && IsCurrent(C, *Cached, Out.Definition, Print))
@@ -386,6 +389,16 @@ namespace ESG::Dynamic
 	{
 		FCompiled Plain;
 		if (!Compile(C, Definition, {}, Plain, P)) return false;
+		if (const auto* Own = Obj(Definition, TEXT("grants")))
+		{
+			// Nobody ever sees it without these, so they have to fit together.
+			FGrants First;
+			for (const FString& Name : SortedKeys(*Own))
+				if (Uses(C, Definition, Name)) AddStacks(First, TEXT("action"), Name, Int(*Own, Name), 0, 0);
+				else P.Add(TEXT("unknown_modifier"), TEXT("grants.") + Name);
+			FCompiled Begun;
+			if (!P.List.IsEmpty() || !Compile(C, Definition, First, Begun, P)) return false;
+		}
 		if (const auto* Modifiers = Obj(Definition, TEXT("modifiers"))) for (const FString& Name : SortedKeys(*Modifiers)) CheckAlone(C, Definition, Name, P);
 		return P.List.IsEmpty();
 	}
@@ -581,7 +594,7 @@ namespace ESG::Dynamic
 		const auto* Definition = FindDefinition(C, A, Revision);
 		if (!Definition || !Revision) return C.Fail(TEXT("missing_definition"));
 		FGrants Grants;
-		if (!Gather(C, C.Issuer, [&](const FString& Modifier) { return Uses(C, *Definition, Modifier); }, nullptr, Grants)) return false;
+		if (!Gather(C, *Definition, C.Issuer, [&](const FString& Modifier) { return Uses(C, *Definition, Modifier); }, nullptr, Grants)) return false;
 		const auto* Cached = FindRow(C, TEXT("cached"), C.Issuer + TEXT("|") + Str(A, TEXT("action")));
 		C.Output->SetBoolField(TEXT("value"), Cached && IsCurrent(C, *Cached, Revision, Fingerprint(C, *Definition, Grants)));
 		C.Output->SetNumberField(TEXT("compiles"), Cached ? Int(*Cached, TEXT("compiles")) : 0);
@@ -723,7 +736,7 @@ namespace ESG::Dynamic
 		const auto Definition = DefinitionFor(C, Query, Revision, bStrict);
 		if (!Definition) return false;
 		FGrants Grants;
-		if (!Gather(C, C.Issuer, [&](const FString& Name) { return Uses(C, *Definition, Name); }, nullptr, Grants)) return false;
+		if (!Gather(C, *Definition, C.Issuer, [&](const FString& Name) { return Uses(C, *Definition, Name); }, nullptr, Grants)) return false;
 		FCompiled Before, After;
 		FProblems P;
 		if (!Compile(C, *Definition, Grants, Before, P)) return Refuse(C, P);
@@ -802,7 +815,7 @@ namespace ESG::Dynamic
 		Order.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 		if (Order.Num() > 64) return C.Fail(TEXT("too_many_modifiers"));
 		FGrants Grants;
-		if (!Gather(C, C.Issuer, [&](const FString& Modifier) { return Names.Contains(Modifier); }, nullptr, Grants)) return false;
+		if (!Gather(C, *Definition, C.Issuer, [&](const FString& Modifier) { return Names.Contains(Modifier); }, nullptr, Grants)) return false;
 		FProblems P;
 		P.bStrict = bStrict;
 		FCompiled Now;

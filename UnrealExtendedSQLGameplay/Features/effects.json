@@ -1,6 +1,10 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "effect_def",
+    "effect_use_def"
+  ],
   "declarations": {
     "effect_actions": {
       "answer": [
@@ -1098,6 +1102,11 @@
           "type": "id"
         },
         {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        },
+        {
           "name": "title",
           "optional": true,
           "type": "text"
@@ -1713,6 +1722,11 @@
           "name": "version",
           "optional": true,
           "type": "count"
+        },
+        {
+          "name": "target",
+          "optional": true,
+          "type": "id"
         },
         {
           "name": "generation",
@@ -2809,6 +2823,11 @@
           "type": "count"
         },
         {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "generation",
           "optional": true,
           "type": "int"
@@ -3039,6 +3058,11 @@
         },
         {
           "name": "whole",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "protected",
           "optional": true,
           "type": "bool"
         },
@@ -3900,6 +3924,11 @@
           "type": "count"
         },
         {
+          "name": "target",
+          "optional": true,
+          "type": "id"
+        },
+        {
           "name": "generation",
           "optional": true,
           "type": "int"
@@ -3960,6 +3989,11 @@
           "type": "object"
         },
         {
+          "name": "asks",
+          "optional": true,
+          "type": "condition"
+        },
+        {
           "name": "tags",
           "optional": true,
           "type": "ids"
@@ -3978,8 +4012,23 @@
         },
         {
           "name": "version",
-          "optional": false,
+          "optional": true,
           "type": "count"
+        },
+        {
+          "name": "was",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "remove",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "asks",
+          "optional": true,
+          "type": "condition"
         },
         {
           "name": "title",
@@ -4102,6 +4151,138 @@
     "rules",
     "attributes"
   ],
+  "event_fields": {
+    "effect_amended": {
+      "subject": "effect"
+    },
+    "effect_applied": {
+      "subject": "effect"
+    },
+    "effect_capture_due": {
+      "subject": "effect"
+    },
+    "effect_capture_exhausted": {
+      "subject": "effect"
+    },
+    "effect_child_blocked": {
+      "subject": "effect"
+    },
+    "effect_child_delivered": {
+      "subject": "effect"
+    },
+    "effect_child_limit": {
+      "subject": "effect"
+    },
+    "effect_child_queued": {
+      "subject": "effect"
+    },
+    "effect_control_skipped": {
+      "subject": "effect"
+    },
+    "effect_cue": {
+      "subject": "effect"
+    },
+    "effect_ended": {
+      "subject": "effect"
+    },
+    "effect_expired": {
+      "subject": "effect"
+    },
+    "effect_held": {
+      "subject": "effect"
+    },
+    "effect_hit_refused": {
+      "subject": "effect"
+    },
+    "effect_label_added": {
+      "subject": "label"
+    },
+    "effect_label_removed": {
+      "subject": "label"
+    },
+    "effect_migrated": {
+      "subject": "effect"
+    },
+    "effect_recovery_changed": {
+      "subject": "effect"
+    },
+    "effect_refreshed": {
+      "subject": "effect"
+    },
+    "effect_refused": {
+      "subject": "effect"
+    },
+    "effect_removed": {
+      "subject": "effect"
+    },
+    "effect_renewed": {
+      "subject": "effect"
+    },
+    "effect_restored": {
+      "subject": "effect"
+    },
+    "effect_resumed": {
+      "subject": "effect"
+    },
+    "effect_retired": {
+      "subject": "effect"
+    },
+    "effect_suspended": {
+      "subject": "effect"
+    },
+    "effect_tick": {
+      "subject": "effect"
+    },
+    "effect_tick_skipped": {
+      "subject": "effect"
+    },
+    "effect_unstable": {
+      "subject": "effect"
+    },
+    "effect_use_cancelled": {
+      "subject": "use"
+    },
+    "effect_used": {
+      "subject": "use"
+    },
+    "effect_waiting": {
+      "subject": "effect"
+    }
+  },
+  "event_subjects": {
+    "effect_amended": "effect",
+    "effect_applied": "effect",
+    "effect_capture_due": "effect",
+    "effect_capture_exhausted": "effect",
+    "effect_child_blocked": "effect",
+    "effect_child_delivered": "effect",
+    "effect_child_limit": "effect",
+    "effect_child_queued": "effect",
+    "effect_control_skipped": "effect",
+    "effect_cue": "effect",
+    "effect_ended": "effect",
+    "effect_expired": "effect",
+    "effect_held": "effect",
+    "effect_hit_refused": "effect",
+    "effect_label_added": "label",
+    "effect_label_removed": "label",
+    "effect_migrated": "effect",
+    "effect_recovery_changed": "effect",
+    "effect_refreshed": "effect",
+    "effect_refused": "effect",
+    "effect_removed": "effect",
+    "effect_renewed": "effect",
+    "effect_restored": "effect",
+    "effect_resumed": "effect",
+    "effect_retired": "effect",
+    "effect_suspended": "effect",
+    "effect_tick": "effect",
+    "effect_tick_skipped": "effect",
+    "effect_unstable": "effect",
+    "effect_use_cancelled": "use",
+    "effect_used": "use",
+    "effect_waiting": "effect"
+  },
   "events": [
     "effect_amended",
     "effect_applied",

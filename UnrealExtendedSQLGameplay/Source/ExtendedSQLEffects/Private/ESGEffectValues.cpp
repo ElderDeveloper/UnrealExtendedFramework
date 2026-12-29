@@ -370,8 +370,9 @@ bool FEffects::Amount(const FJsonObject& E, const FJsonObject& M, double& Value,
 	{
 		const auto Name = Str(E,TEXT("given"));
 		const auto* Inputs = Obj(M,TEXT("inputs"));
-		if (!Inputs || !Inputs->HasTypedField<EJson::Number>(Name)) return Missing(*this,ELack::Waits,Name);
-		X = Num(*Inputs,Name);
+		const bool bGiven = Inputs && Inputs->HasTypedField<EJson::Number>(Name);
+		if (!bGiven && !E.HasTypedField<EJson::Number>(TEXT("default"))) return Missing(*this,ELack::Waits,Name);
+		X = bGiven ? Num(*Inputs,Name) : Num(E,TEXT("default"));
 	}
 	else if (E.HasField(TEXT("curve")))
 	{

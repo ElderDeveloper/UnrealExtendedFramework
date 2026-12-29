@@ -341,7 +341,7 @@ static bool Holds(const FContext& C, const FObject& O, const FRow& T)
 	if (!RoleStands(*O, *V, T) || !Authorized(C, O, T) || Bool(*O, TEXT("retiring")) || Bool(*O, TEXT("unbound")) || !Supported(*C.Root, *O)) return false;
 	if (T.HasField(TEXT("stamp")) && Str(T, TEXT("stamp")) != StampOf(*V)) return false;
 	if (Pressed && T.HasField(TEXT("tap_stamp")) && Str(T, TEXT("tap_stamp")) != StampOf(*Pressed)) return false;
-	return Status == TEXT("waiting") || ((Bool(T, TEXT("reopened")) || Int(*O, TEXT("binding")) == Int(T, TEXT("binding"))) && SameTerms(O, *V, T));
+	return Status == TEXT("waiting") || (Stocked(O, *V) && (Bool(T, TEXT("reopened")) || Int(*O, TEXT("binding")) == Int(T, TEXT("binding"))) && SameTerms(O, *V, T));
 }
 
 /** Operations in a list of steps, with those inside a choice or another list. Nobody knows how often a loop runs. */
@@ -483,6 +483,7 @@ static bool Occupy(FContext& C, const FString& Key, const TSharedRef<FRow>& T, c
 	const FHeld Rule = VerbOf(Now, Str(*T, TEXT("verb")));
 	if (!Rule || Int(*Now, TEXT("generation")) != Int(*T, TEXT("generation"))) return C.Fail(TEXT("object_replaced"));
 	if (Rule->HasField(TEXT("states")) ? !Listed(*Rule, TEXT("states"), Str(*Now, TEXT("state"))) : Str(*Rule, TEXT("state")) != Str(*Now, TEXT("state"))) return C.Fail(TEXT("verb_unavailable"));
+	if (!Stocked(Now, *Rule)) return C.Fail(TEXT("verb_unavailable"));
 	PinTerms(*T, C, Now, *Rule);
 	if (!Arr(V, TEXT("refund")).IsEmpty())
 	{
@@ -726,8 +727,12 @@ static bool Finish(FContext& C, const FString& Key, const FRow& A)
 	// A preview rolls dice of its own. Nobody finds out how this use will end and leaves before it.
 	if (bWon && V->HasField(TEXT("chance"))) bWon = (T->HasField(TEXT("draw")) && !C.bPreview ? Num(*T, TEXT("draw"), 1) : C.Random(TEXT("use|") + Key)) < Num(*V, TEXT("chance"));
 	CountUse(C, Limits);
-	const FString Before = Str(*O, TEXT("state")), Next = bWon ? Str(*V, TEXT("next"), Before) : Before;
-	bool bChanged = Next != Before;
+	const FRow* Stock = bWon ? Obj(*V, TEXT("stock")) : nullptr;
+	const int64 Take = Stock ? Int(*Stock, TEXT("take"), 1) : 0, Left = Stock ? int64(ValueOf(O, Str(*Stock, TEXT("value")))->AsNumber()) - Take : 0;
+	const FString Before = Str(*O, TEXT("state"));
+	// Whoever takes the last one leaves the object in another state than those before.
+	const FString Next = !bWon ? Before : Stock && Left < Take && Stock->HasField(TEXT("empty")) ? Str(*Stock, TEXT("empty")) : Str(*V, TEXT("next"), Before);
+	bool bChanged = Next != Before || Stock;
 	{
 		FRow& Row = Edit(C, Name);
 		if (bWon && bRestock) Row.SetNumberField(TEXT("cycle"), Int(Row, TEXT("cycle")) + 1);
@@ -738,6 +743,7 @@ static bool Finish(FContext& C, const FString& Key, const FRow& A)
 				bChanged |= !Old || !Same(*Old, *Pair.Value);
 				Ensure(Row, TEXT("values")).SetField(Pair.Key, Pair.Value);
 			}
+		if (Stock) Ensure(Row, TEXT("values")).SetNumberField(Str(*Stock, TEXT("value")), Left);
 		Row.SetStringField(TEXT("state"), Next);
 		if (!bParallel) Row.SetNumberField(TEXT("revision"), Int(Row, TEXT("revision")) + 1);
 		T->SetStringField(TEXT("result"), Next);

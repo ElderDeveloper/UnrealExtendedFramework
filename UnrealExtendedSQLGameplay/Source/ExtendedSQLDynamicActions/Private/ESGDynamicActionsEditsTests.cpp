@@ -39,9 +39,11 @@ bool FESGDynamicActionsSevenOperationsTest::RunTest(const FString&)
 	TestEqual(TEXT("Formula folded once per swing"), Int(*Parse(DB.Send(TEXT("fish"), TEXT(R"({"do":"rule_read","key":"eel"})")).Output), TEXT("value")), int64(10));
 	TestEqual(TEXT("Child twice"), Int(*Parse(DB.Send(TEXT("logs"), TEXT(R"({"do":"rule_read","key":"logs"})")).Output), TEXT("value")), int64(2));
 	TestEqual(TEXT("Earlier rule body modified"), Int(*Parse(DB.Send(TEXT("gem"), TEXT(R"({"do":"rule_read","key":"gems"})")).Output), TEXT("value")), int64(3));
-	DB.Send(TEXT("overlap"), TEXT(R"({"do":"dynamic_preview","action":"cast","definition":{
+	// A step and the one around it can both get a wrapper. The inner one comes first.
+	const auto Nested = Parse(DB.Send(TEXT("overlap"), TEXT(R"({"do":"dynamic_preview","action":"cast","definition":{
 		"root":{"type":"sequence","id":"root","children":[{"type":"action","id":"log","params":{"do":"rule_read","key":"logs"}}]},
-		"modifiers":{"fish":{"ops":[{"op":"wrap","target":{},"node":{"type":"sequence","id":"wrap","children":["$wrapped"]}}]}}}})"), 0, TEXT("invalid_edit"));
+		"modifiers":{"fish":{"ops":[{"op":"wrap","target":{},"node":{"type":"sequence","id":"wrap","children":["$wrapped"]}}]}}}})")).Output);
+	TestEqual(TEXT("Both steps are wrapped"), Int(Ensure(Ensure(*Nested, TEXT("provenance")), TEXT("fish")), TEXT("matches")), int64(2));
 	DB.Send(TEXT("collision"), TEXT(R"({"do":"dynamic_preview","action":"cast","definition":{
 		"root":{"type":"action","id":"log","params":{"do":"rule_read","key":"logs"}},
 		"modifiers":{"fish":{"ops":[{"op":"wrap","target":{},"node":{"type":"sequence","id":"wrap","children":["$wrapped","$wrapped"]}}]}}}})"), 0, TEXT("invalid_edit"));

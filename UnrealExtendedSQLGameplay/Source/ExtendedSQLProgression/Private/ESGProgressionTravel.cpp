@@ -20,7 +20,7 @@ namespace ESG::Progression
 		Data->SetNumberField(TEXT("next"), Int(T.Row(), TEXT("next"), 1));
 		// Payments that name no currency were made in this one. Money of somebody else says whose it is.
 		Data->SetStringField(TEXT("currency"), T.Currency());
-		const FString Payer = T.Payer() == T.Owner() ? FString() : T.Payer();
+		const FString Payer = T.Usual() == T.Owner() ? FString() : T.Usual();
 		if (auto Prior = T.Row().TryGetField(TEXT("paid_before"))) Data->SetField(TEXT("paid_before"), Prior);
 		EachHeld(T, [&](const FString& Node, const FRow& Row)
 		{
@@ -122,9 +122,9 @@ namespace ESG::Progression
 		void Stamp(const FRow& From, FRow& To, bool bAlways) const
 		{
 			// A traveller names everybody who has paid for it except itself. A bare sum of an old save was paid as usual here.
-			const FString Currency = Str(From, TEXT("currency"), Usual.IsEmpty() ? T.Currency() : Usual), Payer = Str(From, TEXT("payer"), Edition ? T.Owner() : T.Payer());
+			const FString Currency = Str(From, TEXT("currency"), Usual.IsEmpty() ? T.Currency() : Usual), Payer = Str(From, TEXT("payer"), Edition ? T.Owner() : T.Usual());
 			if (bAlways || Currency != T.Currency()) To.SetStringField(TEXT("currency"), Currency);
-			if (bAlways || Payer != T.Payer()) To.SetStringField(TEXT("payer"), Payer);
+			if (bAlways || Payer != T.Usual()) To.SetStringField(TEXT("payer"), Payer);
 			if (!Trades(Currency, Payer)) To.SetBoolField(TEXT("foreign"), true);
 		}
 
@@ -280,7 +280,10 @@ namespace ESG::Progression
 			const auto* Open = Obj(Row, TEXT("pending"));
 			const TSharedPtr<FJsonObject> Had = Open ? Clone(*Open).ToSharedPtr() : nullptr;
 			if (bReplace) for (const TCHAR* Field : {TEXT("pending"),TEXT("settled")}) Row.RemoveField(Field);
-			UniteClaims(T, Row, Old, Def, Had.Get());
+			// Marks of an older edition stand at the thresholds of that time.
+			const auto Told = Clone(Old);
+			if (Edition) FollowLevels(T, *Told, *LevelsSince(T, Metric, Edition));
+			UniteClaims(T, Row, *Told, Def, Had.Get());
 			if (!Edition && Obj(Row, TEXT("pending")) && CountClaims(&Row) < Obj(Row, TEXT("pending"))->Values.Num()) return Refuse(TEXT("meters.") + Metric, TEXT("no_claim"));
 			// Without a word about them, thresholds below the record count as paid. Nobody replays a chain of rewards.
 			// Between editions there is a word, and a threshold that is new here has been earned.
@@ -326,12 +329,12 @@ namespace ESG::Progression
 		auto Giving = GivingPlaces(T, Before);
 		TMap<FString,TSharedPtr<FJsonObject>> Claims;
 		// What the holder has ever paid with here, and who has paid. Both are known, whatever the tree says now.
-		TSet<FString> Money{T.Currency()}, Payers{T.Owner(), T.Payer()};
+		TSet<FString> Money{T.Currency()}, Payers{T.Owner(), T.Usual()};
 		EachHeld(T, [&](const FString&, const FRow& Row)
 		{
-			for (const auto& V : Arr(Row, TEXT("bought"))) { Money.Add(Str(*V->AsObject(), TEXT("currency"), T.Currency())); Payers.Add(Str(*V->AsObject(), TEXT("payer"), T.Payer())); }
+			for (const auto& V : Arr(Row, TEXT("bought"))) { Money.Add(Str(*V->AsObject(), TEXT("currency"), T.Currency())); Payers.Add(Str(*V->AsObject(), TEXT("payer"), T.Usual())); }
 		});
-		for (const FString& Key : Keys(C, TEXT("jobs"), T.Under({}))) { Money.Add(Str(*Find(C, TEXT("jobs"), Key), TEXT("currency"), T.Currency())); Payers.Add(Str(*Find(C, TEXT("jobs"), Key), TEXT("payer"), T.Payer())); }
+		for (const FString& Key : Keys(C, TEXT("jobs"), T.Under({}))) { Money.Add(Str(*Find(C, TEXT("jobs"), Key), TEXT("currency"), T.Currency())); Payers.Add(Str(*Find(C, TEXT("jobs"), Key), TEXT("payer"), T.Usual())); }
 		for (const FString& Key : Keys(C, TEXT("refunds"), T.Under({}))) for (const auto& Sum : OwedTo(*Find(C, TEXT("refunds"), Key)).Sums) { Money.Add(Sum.Currency); Payers.Add(Sum.Payer); }
 		FTrack Former(C);
 		Former.Key = T.Key;
@@ -488,6 +491,7 @@ namespace ESG::Progression
 			Delay(T, FMath::Max<int64>(0, C.Now - Int(T.Row(), TEXT("left_at"), C.Now)));
 			for (const TCHAR* Field : {TEXT("away"),TEXT("left_at"),TEXT("wake")}) T.Change().RemoveField(Field);
 			if (const int64 Due = NextOf(T); Due >= 0) WakeBy(T, Due);
+			Rouse(T);
 		}
 		C.Output = MakeShared<FRow>();
 		C.Output->SetBoolField(TEXT("away"), bAway);
@@ -524,6 +528,23 @@ namespace ESG::Progression
 		if (!HostOnly(C)) return false;
 		if (!Id(From) || !Id(To) || From == To) return C.Fail(TEXT("invalid_rename"));
 		Modernize(C, From);
+		if (Bool(A, TEXT("tree")))
+		{
+			// The tree itself has another name, with all its editions. Whatever track grows on it goes on.
+			if (!Find(C, TEXT("trees"), From)) return C.Fail(TEXT("unknown_tree"));
+			if (Find(C, TEXT("trees"), To)) { C.Where = TEXT("trees.") + To; return C.Fail(TEXT("name_taken")); }
+			for (const TCHAR* Family : {TEXT("trees"),TEXT("versions"),TEXT("nodes")})
+				if (const auto* All = Rows(C, Family))
+					for (const FString& Key : SortedKeys(*All))
+						if (Key == From || Key.StartsWith(From + TEXT("/"), ESearchCase::CaseSensitive))
+						{
+							const auto Row = Clone(*Find(C, Family, Key));
+							Drop(C, Family, Key);
+							Put(C, Family, To + Key.Mid(From.Len()), Row);
+						}
+			for (const FString& Key : SortedKeys(Rows(C, TEXT("tracks")) ? *Rows(C, TEXT("tracks")) : FRow()))
+				if (Str(*Find(C, TEXT("tracks"), Key), TEXT("tree")) == From) Edit(C, TEXT("tracks"), Key).SetStringField(TEXT("tree"), To);
+		}
 		TMap<FString,FString> Moves;
 		if (const auto* Tracks = Rows(C, TEXT("tracks")))
 			for (const auto& Pair : Tracks->Values)
@@ -572,12 +593,18 @@ namespace ESG::Progression
 						FValue Value = Part == TEXT("past") ? nullptr : Find(C, Family, Key)->TryGetField(Part);
 						if (Value && Value->Type != EJson::String && FollowTrack(Value, From, To)) Edit(C, Family, Key).SetField(Part, ESG::Clone(Value));
 					}
-		FRow Rename;
-		Rename.SetStringField(TEXT("kind"), TEXT("track"));
-		Rename.SetStringField(TEXT("from"), From);
-		Rename.SetStringField(TEXT("to"), To);
-		if (!C.Run(TEXT("rule_rename"), Rename)) return false;
-		const int64 Followed = Int(*C.Output, TEXT("count"));
+		int64 Followed = 0;
+		TArray<const TCHAR*> Kinds = {TEXT("track")};
+		if (Bool(A, TEXT("tree"))) Kinds.Add(TEXT("tree"));
+		for (const TCHAR* Kind : Kinds)
+		{
+			FRow Rename;
+			Rename.SetStringField(TEXT("kind"), Kind);
+			Rename.SetStringField(TEXT("from"), From);
+			Rename.SetStringField(TEXT("to"), To);
+			if (!C.Run(TEXT("rule_rename"), Rename)) return false;
+			Followed += Int(*C.Output, TEXT("count"));
+		}
 		C.Output = MakeShared<FRow>();
 		C.Output->SetNumberField(TEXT("count"), Moves.Num());
 		C.Output->SetNumberField(TEXT("followed"), Followed);
@@ -746,9 +773,9 @@ void RegisterESGProgressionTravel()
 {
 	using namespace ESG::Progression;
 	FESGContext::Register(TEXT("progression"), TEXT("progression_export"), &Export, TEXT("host ask track:id of:id? > track:id tree:text catalog_version:int generation:int revision:int data:object"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_import"), &RunImport, TEXT("track:id of:id? revision:int data:object transfer:id replace:bool? quiet:bool? over_cap:refuse|refund? tree:text? catalog_version:int? generation:int? > changed:bool revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_import"), &RunImport, TEXT("track:id of:id? revision:int? data:object transfer:id replace:bool? quiet:bool? over_cap:refuse|refund? tree:text? catalog_version:int? generation:int? > changed:bool revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_travel"), &SetAway, TEXT("host track:id of:id? away:bool > away:bool"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_rename"), &RenameTracks, TEXT("host track:id to:id > count:int followed:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_rename"), &RenameTracks, TEXT("host track:id to:id tree:bool? > count:int followed:int"));
 	FESGPortable Tracks;
 	Tracks.Kinds.Add(TEXT("track"), 1);
 	Tracks.Pack = &Pack;

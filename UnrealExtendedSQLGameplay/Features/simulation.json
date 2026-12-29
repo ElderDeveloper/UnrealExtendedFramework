@@ -1,6 +1,12 @@
 {
   "authority": "server",
   "catalog_version": 4,
+  "content_tables": [
+    "simulation_activity",
+    "simulation_profile",
+    "simulation_routine",
+    "simulation_scene"
+  ],
   "declarations": {
     "simulation_advance": {
       "answer": [
@@ -81,6 +87,11 @@
         },
         {
           "name": "skill",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "wage",
           "optional": true,
           "type": "int"
         },
@@ -649,7 +660,8 @@
             "job",
             "slot",
             "scene",
-            "happening"
+            "happening",
+            "line"
           ],
           "name": "kind",
           "optional": false,
@@ -677,6 +689,11 @@
         },
         {
           "name": "retired",
+          "optional": true,
+          "type": "bool"
+        },
+        {
+          "name": "remove",
           "optional": true,
           "type": "bool"
         }
@@ -717,7 +734,8 @@
             "job",
             "slot",
             "scene",
-            "happening"
+            "happening",
+            "line"
           ],
           "name": "kind",
           "optional": false,
@@ -849,6 +867,11 @@
         },
         {
           "name": "logical_at",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "arrives",
           "optional": true,
           "type": "int"
         },
@@ -1674,6 +1697,16 @@
           "type": "bool"
         },
         {
+          "name": "next",
+          "optional": true,
+          "type": "int"
+        },
+        {
+          "name": "every",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "credited",
           "optional": true,
           "type": "int"
@@ -1715,6 +1748,16 @@
           "name": "operation",
           "optional": true,
           "type": "id"
+        },
+        {
+          "name": "use",
+          "optional": true,
+          "type": "id"
+        },
+        {
+          "name": "use_version",
+          "optional": true,
+          "type": "count"
         },
         {
           "name": "unit",
@@ -1974,6 +2017,11 @@
           "type": "int"
         },
         {
+          "name": "wage",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "hired",
           "optional": true,
           "type": "bool"
@@ -2018,7 +2066,8 @@
             "shift",
             "slot",
             "scene",
-            "happening"
+            "happening",
+            "line"
           ],
           "name": "kind",
           "optional": false,
@@ -2402,8 +2451,18 @@
         },
         {
           "name": "duration",
-          "optional": false,
+          "optional": true,
           "type": "count"
+        },
+        {
+          "name": "minutes",
+          "optional": true,
+          "type": "number"
+        },
+        {
+          "name": "pace",
+          "optional": true,
+          "type": "number"
         },
         {
           "name": "generation",
@@ -3124,6 +3183,11 @@
           "type": "int"
         },
         {
+          "name": "arrives",
+          "optional": true,
+          "type": "int"
+        },
+        {
           "name": "position",
           "optional": true,
           "type": "object"
@@ -3183,6 +3247,22 @@
   "depends_on": [
     "rules"
   ],
+  "event_fields": {
+    "production_changed": {
+      "subject": "resource"
+    },
+    "scene_resolved": {
+      "subject": "scene"
+    },
+    "simulation_scene_cue": {
+      "subject": "scene"
+    }
+  },
+  "event_subjects": {
+    "production_changed": "resource",
+    "scene_resolved": "scene",
+    "simulation_scene_cue": "scene"
+  },
   "events": [
     "activity_changed",
     "interval_settled",

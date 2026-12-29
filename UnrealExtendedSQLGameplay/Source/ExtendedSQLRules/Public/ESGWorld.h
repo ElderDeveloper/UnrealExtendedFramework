@@ -2,6 +2,7 @@
 #pragma once
 #include "ESGAllocation.h"
 #include "ESGPlan.h"
+#include "Misc/SecureHash.h"
 
 namespace ESG::World
 {
@@ -9,6 +10,11 @@ namespace ESG::World
 	using FContext = FESGContext;
 	using FValue = TSharedPtr<FJsonValue>;
 
+	/** A name that is put together from others can be too long for an ID. Then it ends with a digest of the whole. */
+	inline FString Named(const FString& Text)
+	{
+		return Text.Len() <= 64 ? Text : Text.Left(47) + TEXT("_") + FMD5::HashBytes(reinterpret_cast<const uint8*>(*Text),Text.Len()*sizeof(TCHAR)).Left(16);
+	}
 	inline TArray<FString> SortedKeys(const FRow& Rows)
 	{
 		TArray<FString> Names;

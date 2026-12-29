@@ -2,8 +2,8 @@
 #pragma once
 #include "ESGSimulationState.h"
 
-// Stored, versioned descriptions of profiles, activities, routines, shifts, jobs, slot types, scenes and
-// happenings. Their fields carry the names of the operation that uses them, so an operation can name one
+// Stored, versioned descriptions of profiles, activities, routines, shifts, jobs, slot types, scenes,
+// happenings and lines. Their fields carry the names of the operation that uses them, so an operation can name one
 // and override single fields. A record keeps the version that it began with.
 namespace ESG::Simulation
 {
@@ -23,6 +23,8 @@ namespace ESG::Simulation
 	FString BadShift(const FRow& Shift);
 	FString BadRoutine(const TArray<FValue>& Steps, const TArray<FValue>& Ids);
 	FString BadOrder(const FRow& Row);
+	/** The minutes of the day for one step of a way, or none. */
+	bool IsPace(const FRow& Plan);
 	/** A profile describes whole needs, an activity only how fast each of them changes. */
 	FString BadNeeds(const FRow& Row, bool bRates);
 	FString BadOffer(const FRow& Job, int64 Now);

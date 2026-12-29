@@ -267,13 +267,15 @@ static bool ClaimLot(FContext& C, const FRow& A)
 	if (!L || !P || Str(*L, TEXT("state")) != (bReturn ? TEXT("return_due") : TEXT("claimable")) || (Str(*P, TEXT("player")) != C.Issuer && (!bReturn || C.bResolvedIntent)) ||
 		(A.HasField(TEXT("asset")) && Str(A, TEXT("asset")) != Str(*L, TEXT("asset"))) || (A.HasField(TEXT("count")) && Int(A, TEXT("count")) != Int(*L, TEXT("count")))) return C.Fail(TEXT("claim_unavailable"));
 	if (!CheckList(C, A, TEXT("actions"))) return false;
+	// The definition may say how goods reach a bag.
+	const TArray<FValue> Work = Arr(A.HasField(TEXT("actions")) || bReturn ? A : *Run.Plan, A.HasField(TEXT("actions")) || bReturn ? TEXT("actions") : TEXT("hand_over"));
 	FRow& Row = EditPart(C, Part::Lots, Run.Key, Key);
 	Row.SetStringField(TEXT("state"), bReturn ? TEXT("returned") : TEXT("delivered"));
 	Row.SetNumberField(TEXT("closed_at"), C.Now);
 	auto Event = MakeShared<FRow>();
 	for (const TCHAR* Field : {TEXT("run"), TEXT("lot"), TEXT("asset"), TEXT("count"), TEXT("origin"), TEXT("original"), TEXT("state")}) Event->SetField(Field, Row.TryGetField(Field));
 	Event->SetStringField(TEXT("player"), Str(*P, TEXT("player")));
-	if (!Perform(C, Run.Key, Arr(A, TEXT("actions")), {{TEXT("lot"), Text(Key)}, {TEXT("asset"), L->TryGetField(TEXT("asset"))}, {TEXT("count"), L->TryGetField(TEXT("count"))}, {TEXT("player"), P->TryGetField(TEXT("player"))}})) return false;
+	if (!Perform(C, Run.Key, Work, {{TEXT("lot"), Text(Key)}, {TEXT("asset"), L->TryGetField(TEXT("asset"))}, {TEXT("count"), L->TryGetField(TEXT("count"))}, {TEXT("player"), P->TryGetField(TEXT("player"))}})) return false;
 	C.Output = Clone(*Event);
 	C.EmitOwned(TEXT("cargo_claimed"), Event);
 	return C.Error.IsEmpty();
@@ -392,7 +394,12 @@ void CloseMembers(FContext& C, const FString& Run, bool bSuccess)
 	for (const FString& Key : PartsOf(*C.Root, Part::Members, Run))
 	{
 		const FHeld P = PartOf(*C.Root, Part::Members, Run, Key);
-		if (!Bool(*P, TEXT("final"))) Resolve(C, Run, Key, Spectates(*P) ? TEXT("spectated") : bSuccess && Str(*P, TEXT("state")) == TEXT("standing") ? TEXT("extracted") : TEXT("forfeited"));
+		if (Bool(*P, TEXT("final"))) continue;
+		const TArray<FString> Carried = bSuccess ? TArray<FString>() : LotsOf(C, Run, Key);
+		// Whoever is down but not out is carried home by the others, when the author wants it so.
+		const bool bHome = bSuccess && (Str(*P, TEXT("state")) == TEXT("standing") || Str(*FindRun(*C.Root, Run).Plan, TEXT("fallen")) == TEXT("home"));
+		Resolve(C, Run, Key, Spectates(*P) ? TEXT("spectated") : bHome ? TEXT("extracted") : TEXT("forfeited"));
+		Spare(C, Run, Carried);
 	}
 	for (const FString& Key : PartsOf(*C.Root, Part::Forks, Run))
 		if (Str(*PartOf(*C.Root, Part::Forks, Run, Key), TEXT("state")) == TEXT("open")) EditPart(C, Part::Forks, Run, Key).SetStringField(TEXT("state"), TEXT("cancelled"));

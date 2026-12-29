@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGAlarm.h"
+#include "ESGContent.h"
 #include "ESGStorage.h"
 #include "ESQLSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -28,6 +29,21 @@ namespace ESG
 	{
 		check(IsInGameThread());
 		AlarmSources().Remove(Feature);
+	}
+
+	/** For a test that plays without an alarm: the feature that would be next at this time, and its plan. Those that wait for
+	 * others come last. */
+	FString NextAlarm(const FJsonObject& Root, int64 Now, const TSet<FString>& Waiting, FString& Plan)
+	{
+		TArray<FString> Features;
+		AlarmSources().GenerateKeyArray(Features);
+		Features.Sort();
+		FString Next;
+		int64 First = MAX_int64;
+		for (const FString& Feature : Features)
+			if (const int64 Due = AlarmSources()[Feature].Next(Root,Now); Due >= 0 && Due <= Now && !Waiting.Contains(Feature) && Due < First) { Next = Feature; First = Due; }
+		if (!Next.IsEmpty()) Plan = AlarmSources()[Next].Plan(AlarmSources()[Next].Limit);
+		return Next;
 	}
 }
 
@@ -60,8 +76,6 @@ TSharedPtr<FESGAlarm> FESGAlarm::Start(TSharedRef<FESQLSession> Session, const F
 	Alarm->Scope = Scope;
 	Alarm->Issuer = Issuer;
 	Alarm->Catalog = Catalog;
-	// Other definitions have to be adopted, also in the middle of a session.
-	Alarm->SessionId = SessionOf(*Session) + (Catalog.IsEmpty() ? FString() : FString::Printf(TEXT("_%08x"),GetTypeHash(Catalog)));
 	for (const auto& Pair : ESG::AlarmSources())
 	{
 		FLine Line;
@@ -72,12 +86,37 @@ TSharedPtr<FESGAlarm> FESGAlarm::Start(TSharedRef<FESQLSession> Session, const F
 	Alarm->Watch = Session->WatchRow(TEXT("rule_scope"),FESQLKey({FESQLValue::Text(Scope)}),
 		[Weak=Alarm.ToWeakPtr()](int64, TConstArrayView<FESQLDelta>) { if (auto Self = Weak.Pin()) Self->bDirty = true; });
 	if (!Alarm->Watch) return {};
+	// What the editor has written comes first. It answers at once when the profile has no catalog.
+	ESG::Content::Load(Session,[Weak=Alarm.ToWeakPtr()](const FString& Problem)
+	{
+		const auto Self = Weak.Pin();
+		if (!Self || !Self->Watch) return;
+		if (!Problem.IsEmpty())
+		{
+			// The world opens with the definitions that it has.
+			FESGResult Failure;
+			Failure.Reason = Problem;
+			Self->OnWake.Broadcast(TEXT("content"),Failure);
+		}
+		Self->bRead = true;
+		Self->Name();
+	});
 	Alarm->Pulse = Session->OnUpdated().AddSP(Alarm,&FESGAlarm::Update);
 	Alarm->Update();
 	return Alarm;
 }
 
 FESGAlarm::~FESGAlarm() { Stop(); }
+
+/** Other definitions have to be adopted, also in the middle of a session. So their names belong to the one of the opening. */
+void FESGAlarm::Name()
+{
+	const auto Session = Database.Pin();
+	if (!Session) return;
+	const auto Content = ESG::Content::Of(*Session);
+	if (Content && !Content->Name.IsEmpty()) Catalog = Catalog.IsEmpty() ? Content->Name : (Catalog + TEXT("+") + Content->Name).Right(128);
+	SessionId = SessionOf(*Session) + (Catalog.IsEmpty() ? FString() : FString::Printf(TEXT("_%08x"),GetTypeHash(Catalog)));
+}
 
 void FESGAlarm::Stop()
 {
@@ -102,7 +141,7 @@ int64 FESGAlarm::NextDue() const
 void FESGAlarm::Update()
 {
 	const auto Session = Database.Pin();
-	if (!Session || !Session->IsOpen() || bBusy) return;
+	if (!Session || !Session->IsOpen() || bBusy || !bRead) return;
 	const double Clock = FPlatformTime::Seconds();
 	if (!bOpened)
 	{

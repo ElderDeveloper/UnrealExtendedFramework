@@ -97,17 +97,17 @@ List the roles of a dialogue in `roles`. A misspelled name is then refused when 
 | `type` | What it does | Fields |
 | --- | --- | --- |
 | `start` | An entry. Several are tried by `priority`, the first whose `role` is present and whose `when` and `guard` hold is taken. `needs` lists names that must be bound. A start that a call or a page of the same graph names begins that scene and is not tried | `next`, `inputs`, `role`, `priority`, `when`, `guard`, `needs` |
-| `line` | Says something and waits for an answer or for Continue. Without a text the menu opens at once | `text` or `variants` with `picks`, `after`, `fallback`, `words`, `speaker`, `by_role`, `shows`, `options` or `next`, `decides`, `terms`, `timeout`, `late`, `late_when`, `late_guard`, `interrupts`, `empty`, `waits_for`, `shows_votes`, `cap`, `cooldown`, `per` |
+| `line` | Says something and waits for an answer or for Continue. Without a text the menu opens at once | `text` or `variants` with `picks`, `after`, `fallback`, `words`, `speaker`, `by_role`, `shows`, `options` or `next`, `decides`, `terms`, `timeout`, `late`, `late_when`, `late_guard`, `interrupts`, `empty`, `waits_for`, `shows_votes`, `cap`, `cooldown`, `per`, `optional` |
 | `option` | One button of a menu | `button`, `next`, `only`, `when`, `guard`, `cap`, `per`, `locked`, `says`, `words`, `shows`, `price`, `declined`, `all_when`, `split` |
 | `check` | Chooses a way: `when` or `guard` with `yes` and `no`, or `tests` in order of `priority` with `no` as the rest | `when`, `guard`, `yes`, `no`, `tests`, `ask`, `answers` |
 | `roll` | Throws a die, d20 by default. Die plus `bonus` against `threshold` | `die`, `bonus`, `threshold`, `yes`, `no`, `save_as`, `reveal` |
-| `step` | Runs actions, or hands over to a service | `actions`, `next`, `when`, `guard`, `refused`, `rights`, and the fields of a [service](#hand-over-to-a-service) |
+| `step` | Runs actions, or hands over to a service | `actions`, `next`, `when`, `guard`, `try`, `refused`, `rights`, and the fields of a [service](#hand-over-to-a-service) |
 | `call` | Plays another scene and comes back | `entry`, `dialogue`, `args`, `returns`, `speakers`, `limit`, `refused`, `next` |
-| `end` | Closes the talk, returns from a call or turns to another page | `outcome`, `complete`, `credit`, `cap`, `per`, `values`, `next`, `dialogue`, `entry`, `args` |
+| `end` | Closes the talk, returns from a call or turns to another page | `outcome`, `complete`, `credit`, `cap`, `per`, `values`, `next`, `dialogue`, `entry`, `args`, `leaves` |
 
 `actor` changes whom a line, check, roll or step is about. `memory` gives a node a name that is remembered beyond the talk, and `travels` lets a character [take this memory along](#memory). A field whose name begins with an underline is a note of the author, for example `_note` or the position on a canvas. Routes in `tests` and `interrupts` may carry an `id` for your tools.
 
-A menu is made of options only. Any other way leads to any node but an option. A way that needs nobody to act must not lead in a circle and may pass 64 nodes at most, called scenes included.
+A menu is made of options only. Any other way leads to any node but an option. Only `late` and an interrupt may name an option without a price: it is then taken for the leader, like one that was pressed. A way that needs nobody to act must not lead in a circle and may pass 64 nodes at most, called scenes included.
 
 ## Conditions and values
 
@@ -122,7 +122,9 @@ Ask one question and list its answers. If the answers are complete, no fallback 
  "tests":[{"priority":1,"is":0,"to":"angry"},{"priority":2,"is":1,"to":"calm"}]}
 ```
 
-The author asks these questions, not the player. A question without an answer never opens a way: a check or step refuses the move with `unknown`, an option stays closed, an interrupt does not fire. Luck belongs into a `roll`. A `chance` inside a condition is refused.
+The author asks these questions, not the player. A question without an answer never opens a way: a check or step refuses the move with `unknown`, an option stays closed, an interrupt does not fire.
+
+A `chance` in a condition, `{"chance":0.3}`, falls once when the talk comes to its node and stays for everybody until the talk goes on. So an answer that luck has opened does not flicker. Use a `roll` for a die that counts against something or that players see.
 
 `reveal` names what the members may see of a roll: `die`, `bonus`, `threshold`, `total`, `passed`. Without it they see nothing. The event `dialogue_rolled` tells the host everything. With `seed` in the start request a talk rolls the same dice every time. Without it every die is drawn on its own from a secret of the world. Nobody can work out the next one, however many are revealed. An answer that is refused behind a die does not throw it again, neither on another try nor by another member, and a start that is refused draws the same under any other name.
 
@@ -132,7 +134,7 @@ What one member may answer is that member's offer: the open buttons, the locked 
 
 - An offer changes only for the members whom a change concerns. A vote of somebody else, an arrival, a departure or an unrelated change in the world leaves the other offers and ballots alone.
 - A ballot stays as long as its own button, its price and the words of the question are the same.
-- `locked` names a text for a button that is closed now: the player sees it with this reason and cannot press it. The `words` of the option belong to both texts. Without `locked` a closed option is not shown. An option with `only` never tells anybody else that it exists.
+- `locked` names a text for a button that is closed now: the player sees it with this reason and cannot press it. The `words` of the option belong to both texts. Without `locked` a closed option is not shown, and neither is one whose `cap` is used up if it has a condition of which the text speaks. An option with `only` never tells anybody else that it exists.
 - All `words` of a line with a menu belong to the offer. If only some of them matter, list them: `"terms":["fare"]`. The others may go out of date without a new offer. With `terms` a line without a menu has an offer too, so nobody continues to other terms than those on the screen.
 - `cap` limits how often a button can be taken: in this talk, with `memory` by this player, or by the holder in `per`. Behind a price it is the payer who takes it.
 - `all_when` is a condition that every member must fulfil, because the way is one for the whole group. With `"split":true` one is enough, and those who cannot follow leave the talk with the outcome `split`. A payer has to be able to follow.
@@ -159,7 +161,7 @@ The host published the graph, so its actions run with the rights of the host, wh
 
 The actions belong to the chooser: `rule_change` without an owner gives to the one who decided. Name another with `"actor":"@leader"` or an owner. Conditions of checks, rolls, variants and interrupts are about the leader.
 
-A step with `when` or `guard` takes `refused` if they do not hold. An action that is refused, such as a grant into a full bag, refuses the whole answer, and the talk stays where it was. Test it first to offer another way:
+A step with `when` or `guard` takes `refused` if they do not hold. An action that is refused, such as a grant into a full bag, refuses the whole answer, and the talk stays where it was. With `"try":true` the talk takes the way `refused` instead, and nothing of the actions was done. A mistake in them is no answer and refuses as before. Or test it first:
 
 ```json
 {"type":"step","when":{"ask":"rule_read","key":"tickets","at_most":0},"refused":"has_one",
@@ -231,6 +233,7 @@ A `call` plays the scene at `entry` and comes back to `next`. The scene has valu
 ```
 
 - With `dialogue` the call plays a published dialogue. `entry` is optional then, and `speakers` says who stands behind the names of that dialogue: `{"seller":"pilot"}`. Speakers that its own definition binds come along and leave with the scene.
+- A called dialogue has been finished when it comes back from an `end` with `complete`. With `"leaves":true` an end does not come back: it closes the whole talk, also from within a scene.
 - An `end` with `next` or `dialogue` is a page. The next scene replaces this one, and a caller above gets its return from the last page.
 - A scene may call itself only with a `limit` and a way for `refused`. Eight calls can be open.
 
@@ -240,7 +243,7 @@ A `call` plays the scene at `entry` and comes back to `next`. The scene has valu
 
 A text understands `{coins}|plural(one=coin,other=coins)`, `{place}|ordinal(one=st,two=nd,few=rd,other=th)` and `{who}|gender(him,her,it)` like the texts of the engine, with a backtick before a character that is meant literally. The word for a gender is `masculine`, `feminine` or `neuter`.
 
-- `words` are read once, when the line appears, for each listener. Every number and every text up to 1,024 characters can be one, also a name with spaces. A word without such an answer is left out. It never stops a talk.
+- `words` are read once, when the line appears, for each listener. Every number and every text up to 1,024 characters can be one, also a name with spaces. A word without such an answer is left out. It never stops a talk. A person, such as `"player":"@leader"`, is written with the ID, or with the name that the game has given once: `{"do":"rule_word","owner":"ada","key":"display_name","value":"Ada"}`.
 - `by_role` gives a member with that role other words: `{"payer":{"text":"your_turn","words":{"gold":{"key":"gold"}}}}`. Nobody else sees them.
 - `shows` is a small object for presentation, such as portrait, voice, camera or lip movement. It is frozen with the line and comes back unchanged. Names in it are filled in, also at an option.
 - `says` on an option is what the player says when it is chosen. All members get it as `said` together with the next line, with those `words` of the option that its own text names. If your game keeps the texts itself, all of them come along, so leave private ones out there.
@@ -255,7 +258,7 @@ A text understands `{coins}|plural(one=coin,other=coins)`, `{place}|ordinal(one=
 | `random` | Any that fits, by `weight` |
 | `best` | Of the groups with equal conditions the one that asks most, or has the highest `rank`. Inside the group like `shuffle` |
 
-`"after":"stop"` ends a round for good. Then, and when nothing fits, the line uses `fallback`, or repeats its last text without one. If every variant has a condition, a `fallback` is required. With `per` the round goes on in the next talk of the same player or speaker. A graph that is not published needs a `memory` name for that.
+`"after":"stop"` ends a round for good. Then, and when nothing fits, the line uses `fallback`, or repeats its last text without one. If every variant has a condition, a `fallback` is required, or `"optional":true`: then the talk goes past the line when nobody has to say anything, and a menu opens without a text. With `per` the round goes on in the next talk of the same player or speaker. A graph that is not published needs a `memory` name for that.
 
 ## Loose lines
 
@@ -290,7 +293,7 @@ Four things are counted: a node with `memory` that was visited, a line that was 
 {"type":"option","button":"gift","next":"thanks","memory":"gift","cap":1,"per":"relationship"}
 ```
 
-Ask it anywhere with `dialogue_times`: `{"ask":"dialogue_times","key":"gift","event":"answered","per":"relationship","speaker":"npc_7","at_least":1}`, or `dialogue` and `node` in place of a key. `event` is `delivered` by default. `dialogue_visited` asks whether a talk came past a node. In a graph both can leave out what is their own: `{"ask":"dialogue_visited","node":"secret"}` means this talk and this dialogue, and so does `dialogue_times` with a `node` alone or with `per` as `session`.
+Ask it anywhere with `dialogue_times`: `{"ask":"dialogue_times","key":"gift","event":"answered","per":"relationship","speaker":"npc_7","at_least":1}`, or `dialogue` and `node` in place of a key. `event` is `delivered` by default. With `dialogue` alone and the event `completed` it counts how often the player has finished that talk, whoever led it. `player` names somebody else, for the host and for conditions of an author. `dialogue_visited` asks whether a talk came past a node. In a graph both can leave out what is their own: `{"ask":"dialogue_visited","node":"secret"}` means this talk and this dialogue, and so does `dialogue_times` with a `node` alone or with `per` as `session`.
 
 Memory stays in its world. With `"travels":true` on a node of a published dialogue a character takes it along, if it belongs to the `listener` or the `relationship`. [Declared travel](Transfer.md#declare-what-travels) packs it at the departure, gives it to the visited world as far as that world has the same dialogue, and merges it at home. A gift for one time is then given once in both worlds together.
 

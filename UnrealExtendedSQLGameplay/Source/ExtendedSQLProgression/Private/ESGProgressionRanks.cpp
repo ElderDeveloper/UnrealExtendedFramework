@@ -7,9 +7,30 @@ namespace ESG::Progression
 {
 	// ---- Payment, reports and what a rank does
 
+	/** The money of a tree is a fact, or an item when the tree says so. An earlier payment only knows the name of its money:
+	 * something that is an item here and no declared fact. */
+	static bool IsItem(const FTrack& T, const FString& Currency)
+	{
+		if (Currency == T.Currency()) return Str(T.Terms(), TEXT("paid_with")) == TEXT("item");
+		const auto* Items = Obj(*T.C.Root, TEXT("items"));
+		const auto* Catalog = Items ? Obj(*Items, TEXT("catalog")) : nullptr;
+		const auto* Rules = Obj(*T.C.Root, TEXT("rules"));
+		const auto* Facts = Rules ? Obj(*Rules, TEXT("fact_types")) : nullptr;
+		return Catalog && Catalog->HasField(Currency) && !(Facts && Facts->HasField(Currency));
+	}
 	bool Balance(const FTrack& T, const FString& Currency, int64& Out, const FString& Payer)
 	{
 		FRow Read;
+		if (IsItem(T, Currency))
+		{
+			Read.SetStringField(TEXT("owner"), Payer.IsEmpty() ? T.Payer() : Payer);
+			Read.SetStringField(TEXT("item"), Currency);
+			TGuardValue<TSharedRef<FJsonObject>> Kept(T.C.Output, T.C.Output);
+			FAuthor Counter(T.C, T.C.Issuer);
+			if (!T.C.Run(TEXT("item_count"), Read)) return false;
+			Out = Int(*T.C.Output, TEXT("available")) + Int(*T.C.Output, TEXT("locked"));
+			return true;
+		}
 		Read.SetStringField(TEXT("owner"), Payer.IsEmpty() ? T.Payer() : Payer);
 		Read.SetStringField(TEXT("key"), Currency);
 		TGuardValue<TSharedRef<FJsonObject>> Saved(T.C.Output, T.C.Output);
@@ -36,9 +57,10 @@ namespace ESG::Progression
 	{
 		if (!Restricted(T.C)) return true;
 		FRow Read;
+		const bool bItem = IsItem(T, Currency);
 		Read.SetStringField(TEXT("owner"), T.Payer());
-		Read.SetStringField(TEXT("key"), Currency);
-		return Glance(T.C, TEXT("rule_read"), Read);
+		Read.SetStringField(bItem ? TEXT("item") : TEXT("key"), Currency);
+		return Glance(T.C, bItem ? TEXT("item_count") : TEXT("rule_read"), Read);
 	}
 	/** Messages to a payment service. Their numbers go on when a track is closed and opened again, so that a late answer
 	 * cannot mean another order. */
@@ -84,6 +106,13 @@ namespace ESG::Progression
 		}
 		FRow Change;
 		Change.SetStringField(TEXT("owner"), Who);
+		if (IsItem(T, Currency))
+		{
+			Change.SetStringField(TEXT("item"), Currency);
+			Change.SetNumberField(TEXT("count"), FMath::Abs(Delta));
+			FAuthor Counter(T.C, T.C.Issuer);
+			return T.C.Run(Delta < 0 ? TEXT("item_take") : TEXT("item_give"), Change);
+		}
 		Change.SetStringField(TEXT("key"), Currency);
 		Change.SetNumberField(TEXT("amount"), Delta);
 		// The definition says what is paid and by whom, not the guest who agrees to it.
@@ -110,7 +139,7 @@ namespace ESG::Progression
 	}
 	void FPurse::AddPayment(const FTrack& T, const FRow& Record)
 	{
-		const FString Payer = Str(Record, TEXT("payer"), T.Payer());
+		const FString Payer = Str(Record, TEXT("payer"), T.Usual());
 		Add(Str(Record, TEXT("currency"), T.Currency()), Payer, Int(Record, TEXT("paid")));
 		if (const auto* Also = Obj(Record, TEXT("also"))) for (const auto& Pair : Also->Values) Add(Pair.Key, Payer, Int(*Also, Pair.Key));
 	}
@@ -178,7 +207,7 @@ namespace ESG::Progression
 	}
 	void StampPayments(const FTrack& T, bool bCurrency, bool bPayer)
 	{
-		const FString Currency = T.Currency(), Payer = T.Payer();
+		const FString Currency = T.Currency(), Payer = T.Usual();
 		TArray<FString> Nodes;
 		EachHeld(T, [&](const FString& Node, const FRow& Row) { if (Arr(Row, TEXT("bought")).Num()) Nodes.Add(Node); });
 		for (const FString& Node : Nodes)
@@ -217,7 +246,7 @@ namespace ESG::Progression
 	static bool FillCase(FESGContext& C, const FTrack& T, FValue& V, const FString& Node, int64 Rank, const FString& Member)
 	{
 		V = CountRanks(V, Rank);
-		const FString Owner = T.Owner(), Name = T.Name();
+		const FString Owner = T.Owner(), Name = T.Name(), Actor = T.Actor();
 		return FillNames(C, V, [&](const FString& Key, FValue& Out)
 		{
 			// Names of other features pass. They may stand in a plan that these steps keep for later.
@@ -225,7 +254,8 @@ namespace ESG::Progression
 			if (!Key.StartsWith(TEXT("track."), ESearchCase::CaseSensitive)) return true;
 			What = Key.Mid(6);
 			if (What == TEXT("rank") || What == TEXT("at")) { Out = MakeShared<FJsonValueNumber>(Rank); return true; }
-			const FString Text = What == TEXT("node") ? Node : What == TEXT("owner") ? Owner : What == TEXT("name") ? Name : What == TEXT("recipient") ? Member : FString();
+			const FString Text = What == TEXT("node") ? Node : What == TEXT("owner") ? Owner : What == TEXT("name") ? Name : What == TEXT("actor") ? Actor :
+				What == TEXT("recipient") ? Member.IsEmpty() ? Owner : Member : FString();
 			if (Text.IsEmpty()) { C.Where = TEXT("@") + Key; return C.Fail(TEXT("unknown_name")); }
 			Out = MakeShared<FJsonValueString>(Text);
 			return true;
@@ -255,8 +285,7 @@ namespace ESG::Progression
 		Row.SetField(List, Filled);
 		return Steps(T.C, Row, List);
 	}
-	/** Does the condition of a node hold for this rank? What cannot be answered does not hold. */
-	static bool Agrees(const FTrack& T, FValue When, const FString& Node, int32 Rank)
+	bool Agrees(const FTrack& T, FValue When, const FString& Node, int32 Rank)
 	{
 		auto& C = T.C;
 		// A view of its own, so nothing that the question reads or refuses reaches the plan or its answer.
@@ -299,16 +328,45 @@ namespace ESG::Progression
 		}
 	}
 
-	/** The generation of the holder among the attributes, or 0 while it has none. A character that comes back is a new one.
+	/** The generation of somebody among the attributes, or 0 while there is none. A character that comes back is a new one.
 	 * One that waits for its definitions is there, but has nothing that could be raised. */
-	static int64 BodyOf(const FTrack& T, bool* bWaits = nullptr)
+	static int64 BodyOf(const FTrack& T, const FString& Who, bool* bWaits = nullptr)
 	{
 		const auto* State = Obj(*T.C.Root, TEXT("attributes"));
 		const auto* Owners = State ? Obj(*State, TEXT("owners")) : nullptr;
-		const auto* Owner = Owners ? Obj(*Owners, T.Owner()) : nullptr;
+		const auto* Owner = Owners ? Obj(*Owners, Who) : nullptr;
 		const bool bEmpty = Owner && Owner->HasField(TEXT("quarantine"));
-		if (bWaits) *bWaits = bEmpty;
+		if (bWaits) *bWaits |= bEmpty;
 		return Owner && !bEmpty ? Int(*Owner, TEXT("generation")) : 0;
+	}
+	/** Who has what the ranks give: the holder, or everybody who is in the group now. */
+	static TArray<FString> Receivers(const FTrack& T) { return T.ForEach() ? T.Members() : TArray<FString>{T.Owner()}; }
+	/** Who has got it, with the body that got it. */
+	static TMap<FString,int64> Given(const FTrack& T)
+	{
+		TMap<FString,int64> All;
+		if (const auto* Bodies = Obj(T.Row(), TEXT("given"))) for (const auto& Pair : Bodies->Values) All.Add(Pair.Key, Int(*Bodies, Pair.Key));
+		else if (T.Row().HasField(TEXT("given"))) All.Add(T.Owner(), Int(T.Row(), TEXT("given")));
+		return All;
+	}
+	/** Has somebody come, gone or got a new body since the ranks were given? */
+	static bool IsBehind(const FTrack& T, bool* bWaits = nullptr)
+	{
+		if (!T.Row().HasField(TEXT("given"))) return false;
+		const auto Names = Receivers(T);
+		const auto Had = Given(T);
+		for (const auto& Pair : Had) if (!Names.Contains(Pair.Key)) return true;
+		bool bBehind = false;
+		for (const FString& Name : Names) if (const int64 Body = BodyOf(T, Name, bWaits)) bBehind |= Body != Had.FindRef(Name);
+		return bBehind;
+	}
+	/** The number that changes whenever somebody joins or leaves. */
+	static int64 RosterOf(const FESGContext& C, const FString& Group)
+	{
+		const auto* Rules = Obj(*C.Root, TEXT("rules"));
+		const auto* Rosters = Rules ? Obj(*Rules, TEXT("rosters")) : nullptr;
+		const auto* Roster = Rosters ? Obj(*Rosters, Group) : nullptr;
+		return Roster ? Int(*Roster, TEXT("version")) : 0;
 	}
 	TSet<FString> GivingPlaces(const FTrack& T, const FBuild& Build)
 	{
@@ -342,8 +400,8 @@ namespace ESG::Progression
 		}
 		return Sums;
 	}
-	/** Contributions of the ranks to the attributes of the holder. One source carries all nodes of a bucket. */
-	static bool Give(const FTrack& T, const FString& Place, const FBuild& Build, const TSet<FString>& Lost)
+	/** Contributions of the ranks to the attributes of somebody. One source carries all nodes of a bucket. */
+	static bool Give(const FTrack& T, const FString& Who, const FString& Place, const FBuild& Build, const TSet<FString>& Lost)
 	{
 		FList Parts;
 		TMap<FString,FString> Givers;
@@ -375,7 +433,7 @@ namespace ESG::Progression
 			}
 		}
 		FRow A;
-		A.SetStringField(TEXT("owner"), T.Owner());
+		A.SetStringField(TEXT("owner"), Who);
 		// The source is this place of this track, whatever the names are.
 		A.SetStringField(TEXT("source"), Str(T.Row(), TEXT("mark")) + TEXT("_") + Place);
 		A.SetArrayField(TEXT("parts"), Parts.Num() > 256 ? Summed(Parts, Givers) : Parts);
@@ -391,28 +449,57 @@ namespace ESG::Progression
 		}
 		return T.C.Error.IsEmpty();
 	}
-	static bool GiveAll(const FTrack& T, const FBuild& Build, const TSet<FString>& Lost, TSet<FString> Places)
+	void FollowGroup(const FTrack& T)
 	{
-		bool bWaits = false;
-		const int64 Body = BodyOf(T, &bWaits);
-		if (bWaits)
+		const FString Group = T.Group();
+		auto& State = T.C.State(TEXT("progression"));
+		if (!State.HasField(TEXT("bodies"))) State.SetNumberField(TEXT("bodies"), 0);
+		// The groups that matter here, as they were when all was given.
+		if (const auto* Known_ = Obj(State, TEXT("rosters")); !Group.IsEmpty() && !(Known_ && Known_->HasField(Group))) Ensure(State, TEXT("rosters")).SetNumberField(Group, RosterOf(T.C, Group));
+	}
+	/** Take back what these places gave to somebody. That always works, as long as there is a body. */
+	static bool TakeBack(const FTrack& T, const FString& Who, const TSet<FString>& Places)
+	{
+		if (!T.Row().HasField(TEXT("mark"))) return true;
+		TArray<FString> Sorted = Places.Array();
+		Sorted.Sort();
+		for (const FString& Place : Sorted)
 		{
-			// Take back what is not given any more, that always works. The rest comes when the body has its numbers again, and
-			// that brings no new body to notice.
-			T.C.State(TEXT("progression")).SetNumberField(TEXT("bodies"), 0);
-			for (const FString& Place : Places)
-			{
-				FRow A;
-				A.SetStringField(TEXT("owner"), T.Owner());
-				A.SetStringField(TEXT("source"), Str(T.Row(), TEXT("mark")) + TEXT("_") + Place);
-				A.SetArrayField(TEXT("parts"), {});
-				if (T.Row().HasField(TEXT("mark")) && !T.C.Run(TEXT("attribute_modify"), A)) return false;
-			}
+			FRow A;
+			A.SetStringField(TEXT("owner"), Who);
+			A.SetStringField(TEXT("source"), Str(T.Row(), TEXT("mark")) + TEXT("_") + Place);
+			A.SetArrayField(TEXT("parts"), {});
+			if (!T.C.Run(TEXT("attribute_modify"), A)) return false;
 		}
-		if (Int(T.Row(), TEXT("given"), -1) != Body)
+		return true;
+	}
+	static bool GiveAll(const FTrack& T, const FBuild& Build, const TSet<FString>& Lost, const TSet<FString>& Places)
+	{
+		const auto Names = Receivers(T);
+		const auto Had = Given(T);
+		const auto All = Places.Union(GivingPlaces(T, Build));
+		TMap<FString,int64> Bodies;
+		for (const FString& Name : Names)
 		{
-			Places.Append(GivingPlaces(T, Build));
-			T.Change().SetNumberField(TEXT("given"), Body);
+			bool bWaits = false;
+			Bodies.Add(Name, BodyOf(T, Name, &bWaits));
+			if (!bWaits) continue;
+			// Only what is not given any more is taken back now. The rest comes when the body has its numbers again, and that
+			// brings no new body to notice.
+			T.C.State(TEXT("progression")).SetNumberField(TEXT("bodies"), 0);
+			if (!TakeBack(T, Name, Places)) return false;
+		}
+		// Whoever has left the group has nothing from it any more.
+		for (const auto& Pair : Had) if (!Names.Contains(Pair.Key) && BodyOf(T, Pair.Key) == Pair.Value && Pair.Value && !TakeBack(T, Pair.Key, All)) return false;
+		const bool bShared = T.ForEach();
+		if (!T.Row().HasField(TEXT("given")) || !Bodies.OrderIndependentCompareEqual(Had) || bShared != T.Row().HasTypedField<EJson::Object>(TEXT("given")))
+		{
+			auto& Row = T.Change();
+			auto Now = MakeShared<FRow>();
+			for (const auto& Pair : Bodies) Now->SetNumberField(Pair.Key, Pair.Value);
+			if (bShared) Row.SetObjectField(TEXT("given"), Now);
+			else Row.SetNumberField(TEXT("given"), Bodies.FindRef(T.Owner()));
+			if (bShared) FollowGroup(T);
 			auto& State = T.C.State(TEXT("progression"));
 			if (!State.HasField(TEXT("bodies"))) State.SetNumberField(TEXT("bodies"), 0);
 			if (!T.Row().HasField(TEXT("mark")))
@@ -423,38 +510,52 @@ namespace ESG::Progression
 				T.Change().SetStringField(TEXT("mark"), T.Name().Left(40) + TEXT("_") + LexToString(Mark));
 			}
 		}
-		// Without a body the ranks keep what they would give. FollowBodies brings it when there is one.
-		if (!Body) return true;
-		TArray<FString> Sorted = Places.Array();
-		Sorted.Sort();
-		for (const FString& Place : Sorted) if (!Give(T, Place, Build, Lost)) return false;
+		for (const auto& Pair : Bodies)
+		{
+			// Without a body the ranks keep what they would give. FollowBodies brings it when there is one.
+			if (!Pair.Value) continue;
+			TArray<FString> Sorted = (Had.FindRef(Pair.Key) == Pair.Value ? Places : All).Array();
+			Sorted.Sort();
+			for (const FString& Place : Sorted) if (!Give(T, Pair.Key, Place, Build, Lost)) return false;
+		}
 		return true;
 	}
-	/** After a plan that changed attributes: a holder with a new body gets what the ranks give. */
+	/** After a plan that changed attributes or a group: whoever has a new body or has joined gets what the ranks give, and
+	 * whoever has left gives it back. */
 	bool FollowBodies(FESGContext& C)
 	{
 		const auto* State = Obj(*C.Root, TEXT("progression"));
 		const auto* Attributes = Obj(*C.Root, TEXT("attributes"));
 		const int64 Serial = Attributes ? Int(*Attributes, TEXT("serial")) : 0;
+		if (!State || !State->HasField(TEXT("bodies"))) return true;
+		TMap<FString,int64> Moved;
+		if (const auto* Rosters = Obj(*State, TEXT("rosters")))
+			for (const auto& Pair : Rosters->Values) if (const int64 Now = RosterOf(C, Pair.Key); Now != Int(*Rosters, Pair.Key)) Moved.Add(Pair.Key, Now);
 		// Most plans hit somebody and add nobody.
-		if (!State || !State->HasField(TEXT("bodies")) || Int(*State, TEXT("bodies")) == Serial) return true;
+		if (Moved.IsEmpty() && Int(*State, TEXT("bodies")) == Serial) return true;
 		bool bAll = true;
 		if (const auto* Tracks = Rows(C, TEXT("tracks")))
 			for (const FString& Key : SortedKeys(*Tracks))
 			{
 				FTrack T(C);
 				bool bWaits = false;
-				const int64 Body = T.Load(Key) && T.Row().HasField(TEXT("given")) ? BodyOf(T, &bWaits) : 0;
+				if (!T.Load(Key)) continue;
+				const bool bBehind = IsBehind(T, &bWaits), bMoved = T.ForEach() && Moved.Contains(T.Group());
 				bAll &= !bWaits;
-				if (!Body || Body == Int(T.Row(), TEXT("given"))) continue;
+				if (!bBehind && !bMoved) continue;
 				FString Refusal;
 				bAll &= C.Attempt([&]
 				{
 					const auto Build = Read(T);
-					return GiveAll(T, Build, Suspends(T) ? Strandings(T, Build) : TSet<FString>(), {});
+					if (bBehind && !GiveAll(T, Build, Suspends(T) ? Strandings(T, Build) : TSet<FString>(), {})) return false;
+					// What was reached while nobody was there belongs to whoever has come.
+					return !bMoved || (CatchUp(T) && SeedCollections(T));
 				}, Refusal);
 			}
-		if (bAll) C.State(TEXT("progression")).SetNumberField(TEXT("bodies"), Serial);
+		if (!bAll) return C.Error.IsEmpty();
+		auto& Row = C.State(TEXT("progression"));
+		Row.SetNumberField(TEXT("bodies"), Serial);
+		for (const auto& Pair : Moved) Ensure(Row, TEXT("rosters")).SetNumberField(Pair.Key, Pair.Value);
 		return C.Error.IsEmpty();
 	}
 
@@ -556,7 +657,7 @@ namespace ESG::Progression
 			for (int32 Rank = Change.Owned; Rank > Change.OwnedNow; --Rank) if (!Run(TEXT("on_lose"), Rank)) return false;
 			for (int32 Rank = Change.Owned + 1; Rank <= Change.OwnedNow; ++Rank) if (!Run(TEXT("on_gain"), Rank)) return false;
 		}
-		return (Places.IsEmpty() || GiveAll(T, Now, Lost, Places)) && C.Error.IsEmpty();
+		return ((Places.IsEmpty() && !IsBehind(T)) || GiveAll(T, Now, Lost, Places)) && C.Error.IsEmpty();
 	}
 
 	bool Farewell(const FTrack& T, const TArray<FGone>& Gone)
@@ -703,6 +804,23 @@ namespace ESG::Progression
 		return C.Fail(TEXT("search_budget"));
 	}
 
+	/** What a purchase gives beside the rank: once for the holder, or once for each member. */
+	static bool Reward(const FTrack& T, const FString& Node, int32 Rank)
+	{
+		static const FRow Plain;
+		const auto Names = Roster(T, Plain);
+		// Somebody who plays alone has bought it alone.
+		if (Names && Names->Values.IsEmpty()) Names->SetBoolField(T.Actor(), true);
+		for (const FString& Name : Names ? SortedKeys(*Names) : TArray<FString>{FString()})
+		{
+			// The steps before this one may have changed a price of the tree. Look the node up again.
+			const auto* Def = T.Node(Node);
+			if (!Def) return T.C.Fail(TEXT("unknown_rank"));
+			if (!Perform(T, *Def, TEXT("on_buy"), Node, Rank, Name)) return false;
+		}
+		return true;
+	}
+
 	/** Take the money, write the purchases, and let every step have its effect before the next one. */
 	static bool Apply(const FTrack& T, const FPlan& Plan, const FAnswer::FRoute& Route, bool bPay, const FRow* Order = nullptr)
 	{
@@ -724,9 +842,9 @@ namespace ESG::Progression
 			Record->SetNumberField(TEXT("paid"), Route.Costs[I].V[0]);
 			for (int32 K = 1; K < Plan.Currencies.Num(); ++K) if (Route.Costs[I].V[K]) Ensure(*Record, TEXT("also")).SetNumberField(Plan.Currencies[K], Route.Costs[I].V[K]);
 			Record->SetStringField(TEXT("receipt"), C.Request);
-			// An order was paid as the track was then.
-			for (const TCHAR* Field : {TEXT("currency"),TEXT("payer")})
-				if (const FString Then = Order ? Str(*Order, Field) : FString(); !Then.IsEmpty() && Then != (Field[0] == 'c' ? T.Currency() : T.Payer())) Record->SetStringField(Field, Then);
+			// What is not the usual payment says so itself. An order was paid as the track was then.
+			if (const FString Money = Order ? Str(*Order, TEXT("currency")) : FString(); !Money.IsEmpty() && Money != T.Currency()) Record->SetStringField(TEXT("currency"), Money);
+			if (const FString Payer = Order ? Str(*Order, TEXT("payer")) : T.Payer(); !Payer.IsEmpty() && Payer != T.Usual()) Record->SetStringField(TEXT("payer"), Payer);
 			auto& Place = Hold(T, Node);
 			auto List = Arr(Place, TEXT("bought"));
 			List.Add(MakeShared<FJsonValueObject>(Record));
@@ -742,8 +860,7 @@ namespace ESG::Progression
 			E.SetNumberField(TEXT("step"), I + 1);
 			E.SetNumberField(TEXT("purchase"), Number);
 			Notify(T, TEXT("rank_changed"), Node, 1, &E);
-			const auto* Def = T.Node(Node);
-			if (!Def || !Perform(T, *Def, TEXT("on_buy"), Node, Rank)) { C.FailedStep = I + 1; return Def ? false : C.Fail(TEXT("unknown_rank")); }
+			if (!Reward(T, Node, Rank)) { C.FailedStep = I + 1; return false; }
 		}
 		return Settle(T, Before, TEXT("bought"));
 	}
@@ -1347,7 +1464,8 @@ namespace ESG::Progression
 		auto& C = T.C;
 		const auto& Row = T.Row();
 		if (!bAway && Bool(Row, TEXT("away"))) return C.Fail(TEXT("track_away"));
-		if (bRevision && Int(A, TEXT("revision"), -1) != Int(Row, TEXT("revision"))) return C.Fail(TEXT("quote_stale"));
+		// Steps of an author act on the track as it is. A guest always says what the decision was made on.
+		if (bRevision && (A.HasField(TEXT("revision")) || Restricted(C)) && Int(A, TEXT("revision"), -1) != Int(Row, TEXT("revision"))) return C.Fail(TEXT("quote_stale"));
 		// An authored step of a purchase cannot buy on the same track again.
 		if (Bool(Row, TEXT("writing"))) return C.Fail(TEXT("track_busy"));
 		T.Change().SetBoolField(TEXT("writing"), true);
@@ -1391,17 +1509,29 @@ namespace ESG::Progression
 		return true;
 	}
 	template<ERank Op>
+	static bool ActOn(FTrack& T, const FRow& Asked);
+	template<ERank Op>
 	static bool Act(FESGContext& C, const FRow& Asked)
 	{
 		constexpr bool bRead = Op <= ERank::PreviewGrant;
 		constexpr ERight Right = Op == ERank::Rank ? ERight::See : bRead ? ERight::Act : Op <= ERank::Refund ? ERight::Spend : ERight::Produce;
-		FTrack T(C);
 		if constexpr (Op == ERank::Order)
 		{
 			bool bFound = false;
 			if (!SettleOrphan(C, Asked, bFound) || bFound) return C.Error.IsEmpty();
 		}
-		if (!Locate(C, Asked, T, Right)) return false;
+		if constexpr (bRead) return Ask(C, Asked, Right, [&](FTrack& T) { return ActOn<Op>(T, Asked); });
+		else
+		{
+			FTrack T(C);
+			return LocateOrOpen(C, Asked, T, Right) && ActOn<Op>(T, Asked);
+		}
+	}
+	template<ERank Op>
+	static bool ActOn(FTrack& T, const FRow& Asked)
+	{
+		constexpr bool bRead = Op <= ERank::PreviewGrant;
+		FESGContext& C = T.C;
 		FRow Room;
 		const auto& A = WithNewNames(T, Asked, Room);
 		const bool bGiven = Op == ERank::Revoke && Id(Str(A, TEXT("source"))) && GrantOf(T, Str(A, TEXT("source")));
@@ -1438,17 +1568,17 @@ void RegisterESGProgressionRanks()
 	// A host may send a whole answer back as its next step: a quote as the purchase, a preview as the grant or reset, a
 	// rank as the refund. So these operations accept every field of that answer, such as "affordable", and do not read
 	// those that only describe the moment of the question. Tools/test_answers.py holds the pairs.
-	FESGContext::Register(TEXT("progression"), TEXT("progression_rank"), &Act<ERank::Rank>, TEXT("live track:id node:id of:id? basis:owned|purchased|effective? source:id? > rank:int purchased:int owned:int effective:int temporary:int refresh_at:int? source_status:id? pending_refund:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_rank"), &Act<ERank::Rank>, TEXT("live track:id node:id of:id? host:bool? basis:owned|purchased|effective? source:id? > rank:int purchased:int owned:int effective:int temporary:int refresh_at:int? source_status:id? pending_refund:int? revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_quote"), &Act<ERank::Quote>, TEXT("ask track:id of:id? node:id? rank:count? path:array? budget:count? affordable_only:bool? record:bool? simulate:bool? > path:array costs:array total:int balance_after:int? affordable:bool? expires:int start:id? totals:object? alternatives:array? benefits:array? blocked:text? blocked_step:int? quote:id? revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_buy"), &Act<ERank::Buy>, TEXT("track:id of:id? revision:int? path:array? total:int? totals:object? costs:array? expires:int? quote:id? affordable:bool? balance_after:int? start:id? alternatives:array? benefits:array? blocked:text? blocked_step:int? catalog_version:int? generation:int? > path:array costs:array total:int totals:object? balance_after:int? affordable:bool? expires:int order:int? delivery:id? revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_order"), &Act<ERank::Order>, TEXT("host track:id of:id? order:count delivery:id? state:reserved|captured|refused payer:id? currency:id? path:array? costs:array? total:int? totals:object? balance_after:int? affordable:bool? expires:int? revision:int? catalog_version:int? generation:int? > outcome:id revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_migrate"), &Act<ERank::Migrate>, TEXT("track:id of:id? revision:int tree:id? catalog_version:count? renames:object? nodes:object? removed:object? entries:object? over_cap:refuse|refund? stranded:refuse|refund|keep? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > catalog_version:int revision:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_reprice"), &Act<ERank::Reprice>, TEXT("host track:id of:id? revision:int node:id price:int? increase:int? rank_step:int? > revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_grant"), &Act<ERank::Grant>, TEXT("track:id of:id? revision:int node:id source:id count:count? until:int? at_cap:refuse|convert|convert_all|wait|substitute? refund_policy:pay|reserve|defer|record_zero? reserve:bool? instead:steps? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? price_before:int? price_after:int? catalog_version:int? generation:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_migrate"), &Act<ERank::Migrate>, TEXT("track:id of:id? revision:int? tree:id? catalog_version:count? renames:object? nodes:object? removed:object? entries:object? over_cap:refuse|refund? stranded:refuse|refund|keep? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > catalog_version:int revision:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_reprice"), &Act<ERank::Reprice>, TEXT("host track:id of:id? revision:int? node:id price:int? increase:int? rank_step:int? > revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_grant"), &Act<ERank::Grant>, TEXT("track:id of:id? revision:int? node:id source:id count:count? until:int? at_cap:refuse|convert|convert_all|wait|substitute? refund_policy:pay|reserve|defer|record_zero? reserve:bool? instead:steps? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? price_before:int? price_after:int? catalog_version:int? generation:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_preview_grant"), &Act<ERank::PreviewGrant>, TEXT("ask track:id of:id? node:id source:id count:count? until:int? at_cap:refuse|convert|convert_all|wait|substitute? refund_policy:pay|reserve|defer|record_zero? reserve:bool? instead:steps? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? price_before:int? price_after:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_retry_grant"), &Act<ERank::RetryGrant>, TEXT("track:id of:id? revision:int source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_revoke"), &Act<ERank::Revoke>, TEXT("track:id of:id? revision:int source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_refund"), &Act<ERank::Refund>, TEXT("track:id of:id? revision:int source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_retry_grant"), &Act<ERank::RetryGrant>, TEXT("track:id of:id? revision:int? source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > outcome:id refund:int purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_revoke"), &Act<ERank::Revoke>, TEXT("track:id of:id? revision:int? source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_refund"), &Act<ERank::Refund>, TEXT("track:id of:id? revision:int? source:id rank:int? purchased:int? owned:int? effective:int? temporary:int? refresh_at:int? source_status:id? pending_refund:int? catalog_version:int? generation:int? outcome:id? refund:int? purchases:array? owned_before:int? owned_after:int? effective_before:int? effective_after:int? after_expiry:int? > revision:int catalog_version:int generation:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_preview_reset"), &Act<ERank::PreviewReset>, TEXT("ask track:id of:id? remove:array cascade:bool? stranded:refuse|cascade|keep? > net:int removed:array fee:int refund:int nets:object? stranded_ranks:array? balance_after:int? affordable:bool fits:bool blocked:text? revision:int catalog_version:int generation:int"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_reset"), &Act<ERank::Reset>, TEXT("track:id of:id? revision:int remove:array cascade:bool? stranded:refuse|cascade|keep? net:int nets:object? removed:array? fee:int? refund:int? stranded_ranks:array? balance_after:int? affordable:bool? fits:bool? blocked:text? catalog_version:int? generation:int? > net:int removed:array fee:int refund:int nets:object? stranded_ranks:array? revision:int catalog_version:int generation:int"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_reset"), &Act<ERank::Reset>, TEXT("track:id of:id? revision:int? remove:array cascade:bool? stranded:refuse|cascade|keep? net:int nets:object? removed:array? fee:int? refund:int? stranded_ranks:array? balance_after:int? affordable:bool? fits:bool? blocked:text? catalog_version:int? generation:int? > net:int removed:array fee:int refund:int nets:object? stranded_ranks:array? revision:int catalog_version:int generation:int"));
 }

@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGWorld.h"
+#include "ESGDay.h"
 #include "ESGEconomy.h"
 #include "ESGTriggers.h"
 #include "ESGValidation.h"
@@ -86,6 +87,27 @@ static bool Fill(FContext& C, const FString& Line, int64 Released)
 	return true;
 }
 
+/** Work that comes at an hour of the day keeps the day of its next turn. The clock says when that is. */
+static void Follow(FRow& J, int64 Days)
+{
+	J.SetNumberField(TEXT("day"), Int(J, TEXT("day")) + Days);
+}
+static void SetHour(const FContext& C, FRow& J)
+{
+	const Day::FClock Days = Day::Read(*C.Root);
+	J.SetNumberField(TEXT("due"), Days.When(Int(J, TEXT("day")), Num(*Obj(J, TEXT("plan")), TEXT("hour"))));
+	J.SetNumberField(TEXT("interval"), Days.Length);
+}
+/** The host has moved the days or changed their length. */
+void MoveDays(FContext& C)
+{
+	const FRow* State = Obj(*C.Root, TEXT("rules"));
+	const FRow* Active = State ? Obj(*State, TEXT("jobs")) : nullptr;
+	if (!Active) return;
+	for (const FString& Key : SortedKeys(*Active))
+		if (const FRow& Known = *Obj(Jobs(C), Key); Known.HasField(TEXT("day")) && !Known.HasField(TEXT("planned"))) SetHour(C, Ensure(Jobs(C), Key));
+}
+
 static bool Schedule(FContext& C, const FRow& A)
 {
 	const FString Key = Str(A, TEXT("job"));
@@ -93,15 +115,22 @@ static bool Schedule(FContext& C, const FRow& A)
 	const FString Line = Str(A, TEXT("line"), Clock);
 	const int64 Now = Time(C, Clock);
 	const int64 Generation = Positive(A, TEXT("generation"), 1);
-	const int64 Duration = A.HasField(TEXT("due")) ? Int(A, TEXT("due"), -1) - Now : Int(A, TEXT("duration"), -1);
+	// "hour" stands for every day at this hour.
+	const bool bDaily = A.HasField(TEXT("hour"));
+	const Day::FClock Days = Day::Read(*C.Root);
+	const int64 First = bDaily ? Day::NextDay(Days, Num(A, TEXT("hour")), C.Now) : 0;
+	const int64 Duration = bDaily ? Days.When(First, Num(A, TEXT("hour"))) - Now : A.HasField(TEXT("due")) ? Int(A, TEXT("due"), -1) - Now : Int(A, TEXT("duration"), -1);
 	const int64 Units = Positive(A, TEXT("units"), 1, 1000000);
-	const int64 Interval = Positive(A, TEXT("interval"), 0, LastTick);
+	const int64 Interval = bDaily ? Days.Length : Positive(A, TEXT("interval"), 0, LastTick);
 	const FString Missed = Str(A, TEXT("missed"), TEXT("replay")), Anchor = Str(A, TEXT("anchor"), TEXT("cadence"));
 	if (!OptionalIds(A, {TEXT("line"), TEXT("clock"), TEXT("missed"), TEXT("anchor")}) || !OptionalFields(A, EJson::Boolean, {TEXT("claim")}) ||
 		!OptionalFields(A, EJson::Array, {TEXT("reserve"), TEXT("if_cancelled")}) || !OptionalIntegers(A, {TEXT("priority")}, MIN_int32, MAX_int32) ||
 		!OptionalIntegers(A, {TEXT("retry_after")}, 1) || !OptionalIntegers(A, {TEXT("retries")}, 0, 32) ||
 		(Missed != TEXT("replay") && Missed != TEXT("latest") && Missed != TEXT("skip")) ||
-		(Anchor != TEXT("cadence") && Anchor != TEXT("completion")) || (Anchor == TEXT("completion") && Missed != TEXT("replay")))
+		(Anchor != TEXT("cadence") && Anchor != TEXT("completion")) || (Anchor == TEXT("completion") && Missed != TEXT("replay")) ||
+		!OptionalIntegers(A, {TEXT("catch_up")}, 0, MAX_int32) || (A.HasField(TEXT("catch_up")) && (A.HasField(TEXT("missed")) || Anchor == TEXT("completion"))) ||
+		(bDaily && (!A.HasTypedField<EJson::Number>(TEXT("hour")) || Num(A, TEXT("hour"), -1) < 0 || Num(A, TEXT("hour")) >= 24 || Clock != TEXT("world") ||
+			A.HasField(TEXT("due")) || A.HasField(TEXT("duration")) || A.HasField(TEXT("interval")) || Anchor == TEXT("completion"))))
 		return C.Fail(TEXT("invalid_job"));
 	FRow& Epochs = Ensure(Rules(C), TEXT("job_generations"));
 	const FRow* Ended = Obj(Epochs, Key);
@@ -147,6 +176,7 @@ static bool Schedule(FContext& C, const FRow& A)
 	J.SetNumberField(TEXT("generation"), Generation);
 	J.SetNumberField(TEXT("units"), Units);
 	J.SetNumberField(TEXT("interval"), Interval);
+	if (bDaily) J.SetNumberField(TEXT("day"), First);
 	if (C.Chain > 0 && !Duration) J.SetNumberField(Chained, C.Chain);
 	if (!Fill(C, Line, Now) || !Steps(C, A, TEXT("reserve"))) return false;
 	C.Output = JobView(*Obj(Jobs(C), Key));
@@ -224,22 +254,29 @@ static bool Complete(FContext& C, const FString& Key, int64 At, int64 Through, b
 	TGuardValue<int64> Round(C.Chain, At == Int(Known, TEXT("admitted")) ? Int(Known, Chained) : 0);
 	// After a long sleep several occurrences are due at once. Only one of them is late, the others were missed.
 	const FString Missed = Str(Plan, TEXT("missed"), TEXT("replay"));
-	if (const int64 Interval = Int(Known, TEXT("interval")); Missed != TEXT("replay") && !Collect && Interval > 0 && Through - Planned >= Interval)
+	// So many of them are made up for: all, the latest one, none, or a number.
+	const int64 Kept = Plan.HasField(TEXT("catch_up")) ? Int(Plan, TEXT("catch_up")) : Missed == TEXT("replay") ? LastTick : int64(Missed == TEXT("latest"));
+	const int64 Interval = Int(Known, TEXT("interval"));
+	// The host may have moved the days on. Then all the missed hours fall on one moment, and only the days tell how many.
+	const bool bDaily = Known.HasField(TEXT("day"));
+	const int64 Late = Interval <= 0 ? 0 : bDaily ? Day::NextDay(Day::Read(*C.Root), Num(Plan, TEXT("hour")), Through) - 1 - Int(Known, TEXT("day")) : (Through - Planned) / Interval;
+	if (Kept < LastTick && !Collect && Late > 0)
 	{
-		const int64 Left = Int(Known, TEXT("units")) - Done, Due = (Through - Planned) / Interval + 1;
-		if (const int64 Passed = FMath::Min(Left, Due) - int64(Missed == TEXT("latest")); Passed > 0)
+		const int64 Left = Int(Known, TEXT("units")) - Done, Due = Late + 1;
+		if (const int64 Passed = FMath::Min(Left, Due) - Kept; Passed > 0)
 		{
 			FRow& J = Ensure(Jobs(C), Key);
 			FRow Skip;
 			Skip.SetStringField(TEXT("job"), Key);
 			Skip.SetNumberField(TEXT("generation"), Generation);
 			Skip.SetNumberField(TEXT("from"), Planned);
-			Skip.SetNumberField(TEXT("to"), Planned + (Passed - 1) * Interval);
+			Skip.SetNumberField(TEXT("to"), FMath::Min(Through, Planned + (Passed - 1) * Interval));
 			Skip.SetNumberField(TEXT("count"), Passed);
 			C.Emit(TEXT("job_skipped"), Skip);
 			J.SetNumberField(TEXT("completed"), Done + Passed);
 			J.SetNumberField(TEXT("skipped"), Int(J, TEXT("skipped")) + Passed);
 			J.SetNumberField(TEXT("due"), Planned + Passed * Interval);
+			if (J.HasField(TEXT("day"))) { Follow(J, Passed); SetHour(C, J); }
 			// The tries belonged to an occurrence that is over.
 			for (const TCHAR* Field : {TEXT("planned"), TEXT("retries"), TEXT("reason")}) J.RemoveField(Field);
 			if (Passed < Left) return C.Error.IsEmpty();
@@ -250,7 +287,26 @@ static bool Complete(FContext& C, const FString& Key, int64 At, int64 Through, b
 	// A condition or a step that is broken holds back its own job, never the clock.
 	auto PutAside = [&](const FString& Reason)
 	{
-		return Collect || IsNotNow(Reason, bAlone) ? C.Fail(Reason) : Hold(C, Key, Reason, At);
+		if (Collect || IsNotNow(Reason, bAlone)) return C.Fail(Reason);
+		const int64 Tries = Positive(Plan, TEXT("retry_after"), 0, LastTick) ? Positive(Plan, TEXT("retries"), 0, 32) : 0;
+		if (Str(Plan, TEXT("if_refused")) != TEXT("skip") || !Interval || Int(Known, TEXT("retries")) < Tries) return Hold(C, Key, Reason, At);
+		// This time was not possible. The next one comes as planned.
+		FRow& J = Ensure(Jobs(C), Key);
+		FRow Skip;
+		Skip.SetStringField(TEXT("job"), Key);
+		Skip.SetNumberField(TEXT("generation"), Generation);
+		Skip.SetNumberField(TEXT("from"), Planned);
+		Skip.SetNumberField(TEXT("to"), Planned);
+		Skip.SetNumberField(TEXT("count"), 1);
+		Skip.SetStringField(TEXT("reason"), Reason);
+		C.Emit(TEXT("job_skipped"), Skip);
+		J.SetNumberField(TEXT("completed"), Done + 1);
+		J.SetNumberField(TEXT("skipped"), Int(J, TEXT("skipped")) + 1);
+		J.SetNumberField(TEXT("due"), FMath::Min(LastTick, Planned + Interval));
+		if (J.HasField(TEXT("day"))) { Follow(J, 1); SetHour(C, J); }
+		for (const TCHAR* Field : {TEXT("planned"), TEXT("retries"), TEXT("reason")}) J.RemoveField(Field);
+		if (Done + 1 >= Int(J, TEXT("units"))) Finish(C, Key);
+		return C.Error.IsEmpty() && Fill(C, Line, At);
 	};
 	FString Refusal;
 	if (Plan.HasField(TEXT("ready_when")))
@@ -286,9 +342,10 @@ static bool Complete(FContext& C, const FString& Key, int64 At, int64 Through, b
 		}
 		else if (Completed < Total)
 		{
-			const int64 Interval = Int(J, TEXT("interval"));
+			const int64 Every = Int(J, TEXT("interval"));
 			const int64 From = Str(Plan, TEXT("anchor")) == TEXT("completion") ? FMath::Max(At, Through) : Planned;
-			J.SetNumberField(TEXT("due"), FMath::Min(LastTick, From + Interval));
+			J.SetNumberField(TEXT("due"), FMath::Min(LastTick, From + Every));
+			if (J.HasField(TEXT("day"))) { Follow(J, 1); SetHour(C, J); }
 		}
 		if (Completed >= Total) Finish(C, Key);
 		return C.Error.IsEmpty() && Fill(C, Line, At);
@@ -503,6 +560,12 @@ static bool Control(FContext& C, const FRow& A)
 				if (J.HasField(TEXT("planned"))) J.SetNumberField(TEXT("planned"), Int(J, TEXT("planned")) + Due - Before);
 				J.SetStringField(TEXT("status"), TEXT("running"));
 				J.RemoveField(TEXT("remaining"));
+				if (J.HasField(TEXT("day")))
+				{
+					// The hour has not waited. The next one counts.
+					J.SetNumberField(TEXT("day"), Day::NextDay(Day::Read(*C.Root), Num(*Obj(J, TEXT("plan")), TEXT("hour")), C.Now));
+					SetHour(C, J);
+				}
 			}
 		}
 		if (!Fill(C, Line, Now)) return false;
@@ -604,13 +667,13 @@ static bool Handle(FContext& C, const FRow& A)
 }
 void RegisterESGScheduler()
 {
-	FESGContext::Register(TEXT("rules"), TEXT("rule_schedule"), &ESG::Scheduler::Handle, TEXT("job:id actions:steps duration:int? due:int? clock:id? line:id? lanes:count? capacity:count? line_generation:count? generation:count? units:count? interval:count? priority:int? claim:bool? ready_when:condition? retry_after:count? retries:int? reserve:steps? if_cancelled:steps? missed:replay|latest|skip? anchor:cadence|completion? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int?"));
-	FESGContext::Register(TEXT("rules"), TEXT("rule_later"), &ESG::Scheduler::Handle, TEXT("job:id actions:steps duration:int? due:int? clock:id? line:id? lanes:count? capacity:count? line_generation:count? generation:count? units:count? interval:count? priority:int? claim:bool? ready_when:condition? retry_after:count? retries:int? reserve:steps? if_cancelled:steps? missed:replay|latest|skip? anchor:cadence|completion? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_schedule"), &ESG::Scheduler::Handle, TEXT("job:id actions:steps duration:int? due:int? clock:id? line:id? lanes:count? capacity:count? line_generation:count? generation:count? units:count? interval:count? priority:int? claim:bool? ready_when:condition? retry_after:count? retries:int? reserve:steps? if_cancelled:steps? missed:replay|latest|skip? if_refused:hold|skip? catch_up:int? hour:number? anchor:cadence|completion? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int? day:int?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_later"), &ESG::Scheduler::Handle, TEXT("job:id actions:steps duration:int? due:int? clock:id? line:id? lanes:count? capacity:count? line_generation:count? generation:count? units:count? interval:count? priority:int? claim:bool? ready_when:condition? retry_after:count? retries:int? reserve:steps? if_cancelled:steps? missed:replay|latest|skip? if_refused:hold|skip? catch_up:int? hour:number? anchor:cadence|completion? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int? day:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_wake"), &ESG::Scheduler::Handle, TEXT("clock:id? limit:count? > count:int more:bool reason:id?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_cancel"), &ESG::Scheduler::Handle, TEXT("job:id generation:count? completed:int? line_generation:count? forfeit:bool? > status:id?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_pause"), &ESG::Scheduler::Handle, TEXT("line:id line_generation:count? > clock:id lanes:int capacity:int generation:int paused:bool? used_at:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_resume"), &ESG::Scheduler::Handle, TEXT("line:id line_generation:count? > clock:id lanes:int capacity:int generation:int paused:bool? used_at:int?"));
-	FESGContext::Register(TEXT("rules"), TEXT("rule_hurry"), &ESG::Scheduler::Handle, TEXT("job:id amount:count price:steps? generation:count? completed:int? line_generation:count? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int?"));
+	FESGContext::Register(TEXT("rules"), TEXT("rule_hurry"), &ESG::Scheduler::Handle, TEXT("job:id amount:count price:steps? generation:count? completed:int? line_generation:count? > job:id line:id clock:id status:id generation:int units:int interval:int admitted:int duration:int priority:int sequence:int issuer:id due:int? completed:int? remaining:int? reason:id? retries:int? skipped:int? day:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_collect"), &ESG::Scheduler::Handle, TEXT("job:id generation:count? completed:int? line_generation:count? > status:id?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_calendar"), &ESG::Scheduler::Handle, TEXT("clock:id to:int? sample:int? from:int? revision:int? period:int? cap:count? limit:count? > clock:id cursor:int revision:int more:bool count:int day:int? period:int? trusted:bool? sample:int? cap:int? waived:int? target:int? requested:int?"));
 	FESGContext::Register(TEXT("rules"), TEXT("rule_line_close"), &ESG::Scheduler::CloseLine, TEXT("host line:id line_generation:count?"));

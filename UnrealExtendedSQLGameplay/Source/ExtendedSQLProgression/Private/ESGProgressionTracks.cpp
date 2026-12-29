@@ -188,6 +188,44 @@ namespace ESG::Progression
 		}
 		return All;
 	}
+	TSharedRef<FJsonObject> LevelsSince(const FTrack& T, const FString& Metric, int64 Since)
+	{
+		auto All = MakeShared<FRow>();
+		for (int64 V = Since + 1; V <= T.Version; ++V)
+		{
+			const auto* Metrics = StepOf(T.Terms(), V, TEXT("levels"));
+			const auto* Moves = Metrics ? Obj(*Metrics, Metric) : nullptr;
+			if (!Moves) continue;
+			for (const FString& First : SortedKeys(*All)) if (const int64 At = Int(*All, First)) All->SetNumberField(First, Int(*Moves, LexToString(At), At));
+			for (const auto& Pair : Moves->Values) if (!All->HasField(Pair.Key)) All->SetField(Pair.Key, Pair.Value);
+		}
+		return All;
+	}
+	void FollowLevels(const FTrack& T, FRow& Meter, const FRow& Moves)
+	{
+		if (Moves.Values.IsEmpty()) return;
+		if (const auto* Settled = Obj(Meter, TEXT("settled")))
+		{
+			auto Marks = MakeShared<FRow>();
+			for (const auto& Pair : Settled->Values)
+				if (const FString To = Moves.HasField(Pair.Key) ? LexToString(Int(Moves, Pair.Key)) : Pair.Key; To != TEXT("0")) Marks->SetField(To, Pair.Value);
+			Meter.SetObjectField(TEXT("settled"), Marks);
+		}
+		if (const auto* Pending = Obj(Meter, TEXT("pending")))
+		{
+			auto Claims = MakeShared<FRow>();
+			for (const auto& Pair : Pending->Values)
+			{
+				auto Claim = Clone(*Pair.Value->AsObject());
+				const int64 To = Int(Moves, Pair.Key);
+				if (To) Claim->SetNumberField(TEXT("at"), To);
+				// What was reached is owed, also after the milestone has left. It stands with the claims of earlier lives then, so
+				// that another one can take its threshold.
+				Claims->SetObjectField(To ? LexToString(To) : Moves.HasField(Pair.Key) ? FString::Printf(TEXT("%sg%lld"), *Pair.Key, Int(T.Row(), TEXT("generation"))) : Pair.Key, Claim);
+			}
+			Meter.SetObjectField(TEXT("pending"), Claims);
+		}
+	}
 	const FRow& WithNewNames(const FTrack& T, const FRow& A, FRow& Room)
 	{
 		if (!T.Terms().HasField(TEXT("past"))) return A;
@@ -237,6 +275,26 @@ namespace ESG::Progression
 	{
 		return Row().HasField(Field) ? Int(Row(), Field, Default) : Int(Terms(), Field, Default);
 	}
+	/** The group whose members act for a track: the one that it names, or that its tree names. The party of a tree is the group with
+	 * this name. */
+	static FString GroupOf(const FESGContext& C, const FRow& Track)
+	{
+		const FString Own = Str(Track, TEXT("group"));
+		const auto* Terms = Own.IsEmpty() ? Find(C, TEXT("versions"), EditionOf(Str(Track, TEXT("tree")), Int(Track, TEXT("version"), 1))) : nullptr;
+		return Terms ? Str(*Terms, TEXT("group"), Str(*Terms, TEXT("holder")) == TEXT("party") ? TEXT("party") : TEXT("")) : Own;
+	}
+	FString FTrack::Group() const { return GroupOf(C, Row()); }
+	TArray<FString> FTrack::Members() const
+	{
+		const FString Name = Group();
+		const auto* Rules = Name.IsEmpty() ? nullptr : Obj(*C.Root, TEXT("rules"));
+		const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
+		const auto* Found = Groups ? Obj(*Groups, Name) : nullptr;
+		return Found ? SortedKeys(*Found) : TArray<FString>();
+	}
+	bool FTrack::ForEach() const { return Str(Terms(), TEXT("to")) == TEXT("each"); }
+	FString FTrack::Actor() const { return ForEach() || Members().Contains(By) ? By : Owner(); }
+	FString FTrack::Payer() const { return !Row().HasField(TEXT("payer")) && Str(Terms(), TEXT("paid_by")) == TEXT("buyer") ? Actor() : Usual(); }
 	FString FTrack::Currency() const { return Str(Row(), TEXT("currency"), Str(Terms(), TEXT("currency"), TEXT("gold"))); }
 	const FRow* FTrack::Part(const TCHAR* Family, const FString& Name) const
 	{
@@ -430,7 +488,7 @@ namespace ESG::Progression
 		if (C.Issuer == Owner || C.Issuer == Str(Track, TEXT("player"))) return true;
 		// The holder may be a party, a guild or a crew. Then its members act for it. The track says which group that is,
 		// because players can give a group the name of somebody else.
-		const FString Group = Str(Track, TEXT("group"));
+		const FString Group = GroupOf(C, Track);
 		const auto* Rules = Obj(*C.Root, TEXT("rules"));
 		const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
 		const auto* Members = Groups && !Group.IsEmpty() ? Obj(*Groups, Group) : nullptr;
@@ -446,18 +504,90 @@ namespace ESG::Progression
 		}
 		return Right == ERight::See && Str(Track, TEXT("visible")) == TEXT("all");
 	}
-	bool Locate(FESGContext& C, const FRow& A, FTrack& T, ERight Right)
+	/** Who holds the track of a tree: the one who is named, or the world, the party or the group of that player when the
+	 * tree says so. Of several groups the first one by name counts. */
+	static FString HolderOf(const FESGContext& C, const FString& Tree, const FString& Who)
 	{
-		const FString Name = Str(A, TEXT("track")), Of = Str(A, TEXT("of"));
+		const auto* Head = Find(C, TEXT("trees"), Tree);
+		const auto* Terms = Head ? Find(C, TEXT("versions"), EditionOf(Tree, Int(*Head, TEXT("version")))) : nullptr;
+		const FString Holder = Terms ? Str(*Terms, TEXT("holder")) : FString();
+		if (Holder == TEXT("world") || Holder == TEXT("party")) return Holder;
+		const auto* Rules = Holder == TEXT("group") ? Obj(*C.Root, TEXT("rules")) : nullptr;
+		const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
+		if (!Groups || Groups->HasField(Who)) return Who;
+		for (const FString& Group : SortedKeys(*Groups)) if (Obj(*Groups, Group)->HasField(Who)) return Group;
+		return Who;
+	}
+	/** An empty track with the name of the tree. */
+	static bool OpenByName(FESGContext& C, const FString& Name, const FString& Holder, FTrack& T)
+	{
+		const auto* Head = Find(C, TEXT("trees"), Name);
+		if (!Head || !Id(Holder)) return false;
+		const int64 Version = Int(*Head, TEXT("version"));
+		const FString Key = KeyOf(Name, Holder);
+		auto& Row = Edit(C, TEXT("tracks"), Key);
+		Row.SetStringField(TEXT("track"), Name);
+		Row.SetStringField(TEXT("owner"), Holder);
+		Row.SetStringField(TEXT("tree"), Name);
+		Row.SetNumberField(TEXT("version"), Version);
+		const auto* Rules = Obj(*C.Root, TEXT("rules"));
+		const auto* Groups = Rules ? Obj(*Rules, TEXT("groups")) : nullptr;
+		if (Groups && Obj(*Groups, Holder)) Row.SetStringField(TEXT("group"), Holder);
+		return T.Load(Key) && SeedCollections(T);
+	}
+
+	/** The track that is there. Without one, Open is the holder for whom it can be opened. */
+	static bool Held(FESGContext& C, const FRow& A, FTrack& T, ERight Right, FString& Open)
+	{
+		const FString Name = Str(A, TEXT("track")), Named = Str(A, TEXT("of"));
 		if (!Id(Name) || !OptionalIds(A, {TEXT("of")})) return C.Fail(TEXT("track_unavailable"));
 		Modernize(C, Name);
+		const FString Holder = HolderOf(C, Name, Named.IsEmpty() ? C.Issuer : Named);
+		const FString Of = !Named.IsEmpty() || Holder != C.Issuer ? Holder : FString();
 		for (const FString& Key : {KeyOf(Name, Of.IsEmpty() ? C.Issuer : Of), Name})
 		{
 			if (!T.Load(Key) || (!Of.IsEmpty() && T.Owner() != Of)) continue;
-			// Work that the host does for a named holder needs no member of it.
-			if (Allowed(C, T.Row(), Right) || (Right == ERight::Produce && !Of.IsEmpty() && !Restricted(C))) return true;
+			// Work that the host does for a named holder needs no member of it, and neither does a question for its own rules.
+			// What a tree gives to all of them belongs to everybody who asks.
+			if (Allowed(C, T.Row(), Right) || (Holder != C.Issuer && Named.IsEmpty() && (Right == ERight::See || !Restricted(C))) ||
+				((Right == ERight::Produce || Bool(A, TEXT("host"))) && !Of.IsEmpty() && !Restricted(C))) return true;
+			return C.Fail(TEXT("track_unavailable"));
 		}
+		if ((!Restricted(C) || Named.IsEmpty() || Named == C.Issuer) && Id(Holder) && Find(C, TEXT("trees"), Name)) Open = Holder;
 		return C.Fail(TEXT("track_unavailable"));
+	}
+	bool Locate(FESGContext& C, const FRow& A, FTrack& T, ERight Right)
+	{
+		FString Open;
+		return Held(C, A, T, Right, Open);
+	}
+	bool LocateOrOpen(FESGContext& C, const FRow& A, FTrack& T, ERight Right)
+	{
+		FString Open;
+		if (Held(C, A, T, Right, Open)) return true;
+		if (Open.IsEmpty()) return false;
+		C.Error.Reset();
+		return OpenByName(C, Str(A, TEXT("track")), Open, T) || C.Fail(TEXT("track_unavailable"));
+	}
+	bool Ask(FESGContext& C, const FRow& A, ERight Right, TFunctionRef<bool(FTrack& T)> Answer)
+	{
+		FTrack T(C);
+		FString Open, Reason, Where, Undone;
+		if (Held(C, A, T, Right, Open)) return Answer(T);
+		if (Open.IsEmpty()) return false;
+		C.Error.Reset();
+		auto Output = C.Output;
+		C.Attempt([&]
+		{
+			if (OpenByName(C, Str(A, TEXT("track")), Open, T)) Answer(T);
+			Reason = C.Error;
+			Where = C.Where;
+			Output = C.Output;
+			return C.Fail(TEXT("only_asked"));
+		}, Undone);
+		C.Output = Output;
+		C.Where = Where;
+		return Reason.IsEmpty() || C.Fail(Reason);
 	}
 
 	// ---- Ranks
@@ -775,7 +905,8 @@ namespace ESG::Progression
 		{
 			const auto* Level = AsRow(V->AsArray()[I]);
 			if (!Level || Positive(*Level, TEXT("at"), 0, LastExact) <= Previous || !OptionalFields(*Level, EJson::Array, {TEXT("actions")}) ||
-				(bActions && Arr(*Level, TEXT("actions")).IsEmpty()) || !ValidShare(*Level)) return false;
+				(bActions && Arr(*Level, TEXT("actions")).IsEmpty()) || !ValidShare(*Level) || !OptionalIds(*Level, {TEXT("id")})) return false;
+			for (int32 K = 0; K < I; ++K) if (Level->HasField(TEXT("id")) && Str(*AsRow(V->AsArray()[K]), TEXT("id")) == Str(*Level, TEXT("id"))) return false;
 			if (!ValidSteps(C, *Level, TEXT("actions"), Path + FString::Printf(TEXT("[%d]"), I))) return false;
 			Previous = Int(*Level, TEXT("at"));
 		}
@@ -792,8 +923,13 @@ namespace ESG::Progression
 			return C.Fail(TEXT("definition_conflict"));
 		};
 		if (!OptionalIntegers(A, {TEXT("reset_fee")}, 0, 1000000) || !OptionalIntegers(A, {TEXT("wallet_cap")}, 0)) return C.Fail(TEXT("invalid_fee"));
-		if (!OptionalIds(A, {TEXT("currency"),TEXT("when_stranded"),TEXT("prices"),TEXT("price_policy")}) || !OptionalFields(A, EJson::Boolean, {TEXT("travels")})) return C.Fail(TEXT("invalid_track"));
+		if (!OptionalIds(A, {TEXT("currency"),TEXT("when_stranded"),TEXT("prices"),TEXT("price_policy"),TEXT("group")}) || !OptionalFields(A, EJson::Boolean, {TEXT("travels")})) return C.Fail(TEXT("invalid_track"));
+		const FString By = Str(A, TEXT("paid_by"), TEXT("holder")), Over = Str(A, TEXT("over_cap"), TEXT("refuse")), Loose = Str(A, TEXT("stranded"), TEXT("refuse"));
+		if (!ValidShare(A) || (By != TEXT("holder") && By != TEXT("buyer")) || (Over != TEXT("refuse") && Over != TEXT("refund")) ||
+			(Loose != TEXT("refuse") && Loose != TEXT("refund") && Loose != TEXT("keep"))) return C.Fail(TEXT("invalid_track"));
 		const FString Stranded = Str(A, TEXT("when_stranded"), TEXT("refuse")), Prices = Str(A, TEXT("prices"), TEXT("track"));
+		const FString Paid = Str(A, TEXT("paid_with"), TEXT("fact")), Holder = Str(A, TEXT("holder"), TEXT("character"));
+		if ((Paid != TEXT("fact") && Paid != TEXT("item")) || (Holder != TEXT("character") && Holder != TEXT("group") && Holder != TEXT("party") && Holder != TEXT("world"))) return C.Fail(TEXT("invalid_track"));
 		if ((Stranded != TEXT("refuse") && Stranded != TEXT("suspend")) || (Prices != TEXT("track") && Prices != TEXT("holder")) ||
 			(A.HasField(TEXT("price_policy")) && !FindPricePolicy(Str(A, TEXT("price_policy")), int32(Int(A, TEXT("price_policy_version"), 1))))) return C.Fail(TEXT("invalid_track"));
 		if (const auto* Weights = Obj(A, TEXT("weights")))
@@ -801,7 +937,8 @@ namespace ESG::Progression
 			for (const auto& Pair : Weights->Values) if (!Id(Pair.Key) || !Positive(*Weights, Pair.Key, 0, 1000000)) return C.Fail(TEXT("invalid_price"));
 		}
 		else if (A.HasField(TEXT("weights"))) return C.Fail(TEXT("invalid_price"));
-		Copy(A, Terms, {TEXT("currency"),TEXT("when_stranded"),TEXT("prices"),TEXT("price_policy"),TEXT("price_policy_version"),TEXT("weights"),TEXT("wallet_cap"),TEXT("reset_fee"),TEXT("travels")});
+		Copy(A, Terms, {TEXT("paid_with"),TEXT("holder"),TEXT("currency"),TEXT("when_stranded"),TEXT("prices"),TEXT("price_policy"),TEXT("price_policy_version"),TEXT("weights"),TEXT("wallet_cap"),TEXT("reset_fee"),TEXT("travels"),
+			TEXT("group"),TEXT("to"),TEXT("paid_by"),TEXT("over_cap"),TEXT("stranded")});
 		if (!Terms.HasField(TEXT("currency"))) Terms.SetStringField(TEXT("currency"), TEXT("gold"));
 		const auto* Metrics = Obj(A, TEXT("metrics"));
 		if (!Metrics && A.HasField(TEXT("metrics"))) return C.Fail(TEXT("invalid_metric"));
@@ -815,9 +952,9 @@ namespace ESG::Progression
 				auto Def = Pair.Value->Type == EJson::Object ? Clone(*Pair.Value->AsObject()) : MakeShared<FRow>();
 				if (Pair.Value->Type == EJson::Array) Def->SetField(TEXT("levels"), Pair.Value);
 				const FString Basis = Str(*Def, TEXT("basis"), TEXT("peak")), Overflow = Str(*Def, TEXT("overflow"), TEXT("refuse"));
-				if (!Known(*Def, {TEXT("levels"),TEXT("basis"),TEXT("start"),TEXT("cap"),TEXT("overflow"),TEXT("repeat"),TEXT("spendable")}) || !OptionalIntegers(*Def, {TEXT("start"),TEXT("cap")}, 0) ||
+				if (!Known(*Def, {TEXT("levels"),TEXT("basis"),TEXT("start"),TEXT("cap"),TEXT("overflow"),TEXT("repeat"),TEXT("spendable"),TEXT("auto")}) || !OptionalIntegers(*Def, {TEXT("start"),TEXT("cap")}, 0) ||
 					(Basis != TEXT("peak") && Basis != TEXT("current") && Basis != TEXT("total")) || (Overflow != TEXT("refuse") && Overflow != TEXT("clamp")) ||
-					!OptionalFields(*Def, EJson::Boolean, {TEXT("spendable")}) || !OptionalFields(*Def, EJson::Object, {TEXT("repeat")})) return C.Fail(TEXT("invalid_metric"));
+					!OptionalFields(*Def, EJson::Boolean, {TEXT("spendable"),TEXT("auto")}) || !OptionalFields(*Def, EJson::Object, {TEXT("repeat")})) return C.Fail(TEXT("invalid_metric"));
 				if (Def->HasField(TEXT("levels")) && !ValidLevels(C, Def->TryGetField(TEXT("levels")), false, Path)) return C.Fail(TEXT("invalid_curve"));
 				if (const auto* Repeat = Obj(*Def, TEXT("repeat")))
 					if (!Known(*Repeat, {TEXT("every"),TEXT("times"),TEXT("actions"),TEXT("to")}) || !Positive(*Repeat, TEXT("every"), 0, LastExact) || (Repeat->HasField(TEXT("times")) && !Positive(*Repeat, TEXT("times"))) ||
@@ -836,12 +973,19 @@ namespace ESG::Progression
 				const FString Path = TEXT("collections.") + Pair.Key;
 				const auto* Def = AsRow(Pair.Value);
 				const FString Unit = Def ? Str(*Def, TEXT("unit"), TEXT("entries")) : FString();
-				if (!Def || !Id(Pair.Key) || !Known(*Def, {TEXT("unit"),TEXT("seed"),TEXT("entries"),TEXT("thresholds"),TEXT("sets")}) || !IdList(*Def, TEXT("seed")) || !IdList(*Def, TEXT("entries")) ||
-					!OptionalIds(*Def, {TEXT("unit")}) || (Unit != TEXT("entries") && Unit != TEXT("sightings") && Unit != TEXT("variants")) || !OptionalFields(*Def, EJson::Object, {TEXT("sets")})) return C.Fail(TEXT("invalid_collection"));
+				if (!Def || !Id(Pair.Key) || !Known(*Def, {TEXT("unit"),TEXT("seed"),TEXT("entries"),TEXT("thresholds"),TEXT("sets"),TEXT("auto"),TEXT("when")}) || !IdList(*Def, TEXT("seed")) || !IdList(*Def, TEXT("entries")) ||
+					!OptionalIds(*Def, {TEXT("unit")}) || (Unit != TEXT("entries") && Unit != TEXT("sightings") && Unit != TEXT("variants")) || !OptionalFields(*Def, EJson::Object, {TEXT("sets"),TEXT("when")}) || !OptionalFields(*Def, EJson::Boolean, {TEXT("auto")})) return C.Fail(TEXT("invalid_collection"));
 				if (Def->HasField(TEXT("thresholds")) && !ValidLevels(C, Def->TryGetField(TEXT("thresholds")), true, Path)) return C.Fail(TEXT("invalid_collection_award"));
 				const auto& Members = Arr(*Def, TEXT("entries"));
 				auto Listed = [&](const FValue& V) { return Members.IsEmpty() || Members.ContainsByPredicate([&](const FValue& M) { return M->AsString() == V->AsString(); }); };
 				for (const auto& V : Arr(*Def, TEXT("seed"))) if (!Listed(V)) return C.Fail(TEXT("invalid_collection"));
+				if (const auto* Conditions = Obj(*Def, TEXT("when")))
+					for (const auto& When : Conditions->Values)
+					{
+						const FString Part = Path + TEXT(".when.") + When.Key;
+						if (!Id(When.Key) || !Listed(MakeShared<FJsonValueString>(When.Key)) || !Asks(When.Value)) { C.Where = Part; return C.Fail(TEXT("invalid_condition")); }
+						if (const FString Wrong = CheckCondition(C, When.Value, C.Where, Part, true); !Wrong.IsEmpty()) return C.Fail(Wrong);
+					}
 				if (const auto* Sets = Obj(*Def, TEXT("sets")))
 					for (const auto& Set : Sets->Values)
 					{
@@ -961,6 +1105,15 @@ namespace ESG::Progression
 				bSame = Str(Checked, TEXT("currency")) == Str(Held_.Terms(), TEXT("currency"), TEXT("gold")) || (!A.HasField(TEXT("currency")) && Int(A, TEXT("parts"), 1) > 1);
 			if (!bSame) { C.Where = Pair.Key; return C.Fail(TEXT("definition_conflict")); }
 		}
+		// What a whole tree does not say any more has changed as well.
+		if (Int(A, TEXT("parts"), 1) == 1)
+		{
+			for (const auto& Pair : Held_.Terms().Values)
+				if (!Checked.HasField(Pair.Key) && Pair.Key != TEXT("parts") && Pair.Key != TEXT("status") && Pair.Key != TEXT("past") && Pair.Key != TEXT("other_collections")) { C.Where = Pair.Key; return C.Fail(TEXT("definition_conflict")); }
+			FString Gone;
+			Held_.EachNode([&](const FString& Name, const FRow&) { if (!Obj(A, TEXT("nodes"))->HasField(Name)) Gone = Name; });
+			if (!Gone.IsEmpty()) { C.Where = TEXT("nodes.") + Gone; return C.Fail(TEXT("definition_conflict")); }
+		}
 		for (const auto& Pair : Obj(A, TEXT("nodes"))->Values)
 		{
 			const auto* Old = Held_.Node(Pair.Key);
@@ -1002,7 +1155,16 @@ namespace ESG::Progression
 		auto Step = MakeShared<FRow>();
 		auto Refuse = [&](const FString& Node, const TCHAR* Reason) -> TSharedPtr<FJsonObject> { C.Where = TEXT("nodes.") + Node; C.Fail(Reason); return nullptr; };
 		auto Names = Obj(Given, TEXT("renames")) ? Clone(*Obj(Given, TEXT("renames"))) : MakeShared<FRow>();
-		const auto* Removed = Obj(Given, TEXT("removed"));
+		auto Leaves = Obj(Given, TEXT("removed")) ? Clone(*Obj(Given, TEXT("removed"))).ToSharedPtr() : nullptr;
+		// One word for every node that is not there any more.
+		if (const FString Rest = Leaves ? Str(*Leaves, TEXT("*")) : FString(); !Rest.IsEmpty())
+		{
+			Leaves->RemoveField(TEXT("*"));
+			TSet<FString> Former;
+			for (const auto& Pair : New) for (const auto& V : Arr(*Pair.Value, TEXT("was"))) Former.Add(V->AsString());
+			for (const auto& Pair : Old) if (!New.Contains(Pair.Key) && !Names->HasField(Pair.Key) && !Former.Contains(Pair.Key) && !Leaves->HasField(Pair.Key)) Leaves->SetStringField(Pair.Key, Rest);
+		}
+		const FRow* Removed = Leaves.Get();
 		for (const auto& Pair : New)
 			for (const auto& V : Arr(*Pair.Value, TEXT("was"))) if (!Names->HasField(V->AsString())) Names->SetStringField(V->AsString(), Pair.Key);
 		for (const FString& Name : SortedKeys(*Names))
@@ -1035,6 +1197,27 @@ namespace ESG::Progression
 			Taken.Add(To);
 		}
 		return Step;
+	}
+
+	/** Where the milestones of an edition have gone. One is the same as before when it has the same id. */
+	static void MoveLevels(const FRow& Before, const FRow& After, FRow& Step)
+	{
+		const auto* Old = Obj(Before, TEXT("metrics"));
+		const auto* New = Obj(After, TEXT("metrics"));
+		if (!Old || !New) return;
+		for (const auto& Pair : Old->Values)
+		{
+			const auto* Def = Obj(*New, Pair.Key);
+			if (!Def) continue;
+			for (const auto& V : Arr(*Pair.Value->AsObject(), TEXT("levels")))
+			{
+				const auto& Level = *V->AsObject();
+				if (!Level.HasField(TEXT("id"))) continue;
+				const auto* Now = Arr(*Def, TEXT("levels")).FindByPredicate([&](const FValue& N) { return Str(*N->AsObject(), TEXT("id")) == Str(Level, TEXT("id")); });
+				const int64 From = Int(Level, TEXT("at")), To = Now ? Int(*(*Now)->AsObject(), TEXT("at")) : 0;
+				if (From != To) Ensure(Ensure(Step, TEXT("levels")), Pair.Key).SetNumberField(LexToString(From), To);
+			}
+		}
 	}
 
 	static bool Follow(FESGContext& C, const TCHAR* Kind, const FString& From, const FString& To)
@@ -1091,6 +1274,22 @@ namespace ESG::Progression
 		if (!HostOnly(C)) return false;
 		Modernize(C, {});
 		const FString Name = Str(A, TEXT("tree"));
+		if (Bool(A, TEXT("remove")))
+		{
+			const auto* Known_ = Find(C, TEXT("trees"), Name);
+			if (!Known_) return C.Fail(TEXT("unknown_tree"));
+			const int64 Last = Int(*Known_, TEXT("version"));
+			if (const auto* Tracks = Rows(C, TEXT("tracks")))
+				for (const FString& Key : SortedKeys(*Tracks))
+					if (Str(*Find(C, TEXT("tracks"), Key), TEXT("tree")) == Name) { C.Where = TEXT("progression/tracks/") + Key; return C.Fail(TEXT("tree_in_use")); }
+			for (int64 I = 1; I <= Last; ++I) if (Find(C, TEXT("versions"), EditionOf(Name, I))) DropVersion(C, Name, I);
+			Drop(C, TEXT("trees"), Name);
+			C.Output->SetStringField(TEXT("tree"), Name);
+			C.Output->SetNumberField(TEXT("version"), Last);
+			C.Output->SetBoolField(TEXT("published"), false);
+			C.Output->SetBoolField(TEXT("changed"), true);
+			return true;
+		}
 		const auto* Nodes = Obj(A, TEXT("nodes"));
 		const int64 Version = Int(A, TEXT("version"));
 		const int64 Part = Positive(A, TEXT("part"), 1, 256), Count = Positive(A, TEXT("parts"), Part ? Part : 1, 256);
@@ -1138,7 +1337,9 @@ namespace ESG::Progression
 			const auto Before = AllNodes(C, EditionOf(Name, Current)), After = AllNodes(C, Edition);
 			const auto Step = NameStep(C, Before, After, *Given, true);
 			if (!Step) return false;
-			AddPast(C, Edition, Find(C, TEXT("versions"), EditionOf(Name, Current)), Version, Step.ToSharedRef());
+			const auto* Former = Find(C, TEXT("versions"), EditionOf(Name, Current));
+			if (Former) MoveLevels(*Former, *Find(C, TEXT("versions"), Edition), *Step);
+			AddPast(C, Edition, Former, Version, Step.ToSharedRef());
 			if (Current && !FollowNames(C, Name, Before, After, *Step)) return false;
 		}
 		Edit(C, TEXT("trees"), Name).SetNumberField(TEXT("version"), Version);
@@ -1231,7 +1432,7 @@ namespace ESG::Progression
 			const auto* Head = Find(C, TEXT("trees"), Shared);
 			if (!Head) return C.Fail(TEXT("unknown_tree"));
 			Version = Int(*Head, TEXT("version"));
-			for (const TCHAR* Field : {TEXT("metrics"),TEXT("collections"),TEXT("prices"),TEXT("weights"),TEXT("price_policy"),TEXT("when_stranded"),TEXT("travels")}) if (A.HasField(Field)) return C.Fail(TEXT("invalid_track"));
+			for (const TCHAR* Field : {TEXT("metrics"),TEXT("collections"),TEXT("prices"),TEXT("weights"),TEXT("price_policy"),TEXT("when_stranded"),TEXT("travels"),TEXT("to"),TEXT("paid_by")}) if (A.HasField(Field)) return C.Fail(TEXT("invalid_track"));
 		}
 		if (!OptionalIntegers(A, {TEXT("reset_fee")}, 0, 1000000) || !OptionalIntegers(A, {TEXT("wallet_cap")}, 0)) return C.Fail(TEXT("invalid_fee"));
 		auto& Row = Edit(C, TEXT("tracks"), Key);
@@ -1273,7 +1474,7 @@ namespace ESG::Progression
 		if (Bool(T.Row(), TEXT("writing"))) return C.Fail(TEXT("track_busy"));
 		const bool bClears = Arr(A, TEXT("clear")).ContainsByPredicate([](const FValue& V) { return V->AsString() == TEXT("payer"); });
 		// Who has paid until now gets it back.
-		if (bClears ? T.Payer() != T.Owner() : Str(A, TEXT("payer"), T.Payer()) != T.Payer()) StampPayments(T, false, true);
+		if (bClears ? T.Usual() != T.Owner() : Str(A, TEXT("payer"), T.Usual()) != T.Usual()) StampPayments(T, false, true);
 		auto& Row = T.Change();
 		for (const auto& V : Arr(A, TEXT("clear")))
 		{
@@ -1410,7 +1611,7 @@ namespace ESG::Progression
 				if (const auto* Job = Find(C, TEXT("jobs"), Key); Job && Str(*Job, TEXT("node")) == Name)
 				{
 					// The research cannot end any more, so its price goes back.
-					(Bool(*Job, TEXT("foreign")) ? Abroad : Repaid).Add(Str(*Job, TEXT("currency"), T.Currency()), Str(*Job, TEXT("payer"), T.Payer()), Int(*Job, TEXT("cost")));
+					(Bool(*Job, TEXT("foreign")) ? Abroad : Repaid).Add(Str(*Job, TEXT("currency"), T.Currency()), Str(*Job, TEXT("payer"), T.Usual()), Int(*Job, TEXT("cost")));
 					Drop(C, TEXT("jobs"), Key);
 				}
 		}
@@ -1432,6 +1633,13 @@ namespace ESG::Progression
 		if (const auto* Entries = Obj(Policy, TEXT("entries")))
 			for (const auto& Collection : Entries->Values)
 				if (const auto* Map = AsRow(Collection.Value)) RenameEntries(T, Collection.Key, *Map);
+		if (Into == T.Tree)
+			for (const FString& Place : Keys(C, TEXT("meters"), T.Under({})))
+			{
+				int32 Slash = INDEX_NONE;
+				Place.FindLastChar(TEXT('/'), Slash);
+				if (const auto Moves = LevelsSince(Next, Place.Mid(Slash + 1), T.Version); Moves->Values.Num()) FollowLevels(T, Edit(C, TEXT("meters"), Place), *Moves);
+			}
 		T.Change().SetNumberField(TEXT("version"), Version);
 		T.Change().SetStringField(TEXT("tree"), Into);
 		T.Version = Version;
@@ -1527,6 +1735,8 @@ namespace ESG::Progression
 			Next.Tree = T.Tree;
 			Next.Version = Newest;
 			if (!T.Row().HasField(TEXT("currency")) && Str(Next.Terms(), TEXT("currency"), TEXT("gold")) != T.Currency()) StampPayments(T, true, false);
+			// The edition says what becomes of ranks that it has no room for, and a request can say otherwise.
+			for (const TCHAR* Field : {TEXT("over_cap"),TEXT("stranded")}) if (!A.HasField(Field)) Copy(Next.Terms(), *Policy, {Field});
 			T.EachNode([&](const FString& Node, const FRow&)
 			{
 				FString Left;
@@ -1560,6 +1770,7 @@ namespace ESG::Progression
 		Copy(A, *Given, {TEXT("renames"),TEXT("removed"),TEXT("entries")});
 		const auto Step = NameStep(C, AllNodes(C, EditionOf(T.Tree, Old)), AllNodes(C, Edition), *Given, false);
 		if (!Step) return false;
+		MoveLevels(T.Terms(), *Find(C, TEXT("versions"), Edition), *Step);
 		AddPast(C, Edition, &T.Terms(), Version, Step.ToSharedRef());
 		auto Policy = Clone(A);
 		for (const auto& Pair : Step->Values) Policy->SetField(Pair.Key, Pair.Value);
@@ -1697,9 +1908,9 @@ namespace ESG::Progression
 void RegisterESGProgressionTracks()
 {
 	using namespace ESG::Progression;
-	FESGContext::Register(TEXT("progression"), TEXT("progression_tree"), &InstallTree, TEXT("host tree:id version:count nodes:object part:count? parts:count? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? travels:bool? renames:object? removed:object? entries:object? > tree:id version:int published:bool changed:bool"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_check"), &CheckTree, TEXT("host ask nodes:object node:id? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > value:bool reason:text? node:text? where:text? unreachable:array? path:array? total:int? blocked:text?"));
-	FESGContext::Register(TEXT("progression"), TEXT("progression_open"), &OpenTrack, TEXT("host track:id nodes:object? tree:id? of:id? player:id? payer:id? group:id? spenders:ids? visible:holder|all? payment:wallet|external? currency:id? wallet_cap:int? reset_fee:int? paid_before:object? season:object? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > track:id revision:int catalog_version:int unreachable:array?"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_tree"), &InstallTree, TEXT("host tree:id version:count? nodes:object? remove:bool? part:count? parts:count? holder:character|group|party|world? group:id? to:holder|each? paid_by:holder|buyer? over_cap:refuse|refund? stranded:refuse|refund|keep? paid_with:fact|item? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? travels:bool? renames:object? removed:object? entries:object? > tree:id version:int published:bool changed:bool"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_check"), &CheckTree, TEXT("host ask nodes:object node:id? holder:character|group|party|world? group:id? to:holder|each? paid_by:holder|buyer? paid_with:fact|item? currency:id? wallet_cap:int? reset_fee:int? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > value:bool reason:text? node:text? where:text? unreachable:array? path:array? total:int? blocked:text?"));
+	FESGContext::Register(TEXT("progression"), TEXT("progression_open"), &OpenTrack, TEXT("host track:id nodes:object? tree:id? of:id? player:id? payer:id? group:id? to:holder|each? paid_by:holder|buyer? spenders:ids? visible:holder|all? payment:wallet|external? currency:id? wallet_cap:int? reset_fee:int? paid_before:object? season:object? metrics:object? collections:object? prices:track|holder? weights:object? price_policy:id? price_policy_version:count? when_stranded:refuse|suspend? > track:id revision:int catalog_version:int unreachable:array?"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_assign"), &AssignTrack, TEXT("host track:id of:id? player:id? payer:id? group:id? spenders:ids? visible:holder|all? wallet_cap:int? reset_fee:int? clear:ids? > revision:int"));
 	FESGContext::Register(TEXT("progression"), TEXT("progression_close"), &CloseTrack, TEXT("host track:id of:id? forfeit:bool? quiet:bool? > closed:bool"));
 }

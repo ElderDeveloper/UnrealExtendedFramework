@@ -50,11 +50,14 @@ A fact defaults to zero unless it is [declared](#declare-facts-and-words) otherw
 * What a guest may not see, a plan that the host wrote for the guest may still change, for example to pay the shop.
 * `travels` lets a [character take the fact along](Transfer.md#declare-what-travels).
 * `versioned` counts every effective change. `rule_read` then returns `version`, and a write with `version` is refused as `stale_fact` if somebody was faster.
+* `holder` says whose the fact is: every `player` has one (default), every `group`, or the `world` alone. Whoever is named stands for the group with this member, the first one by name. So a step about a player changes the stores of the crew, and somebody without a group is refused with `no_group`.
+* `"clamp":true` in a change stops at `min` or `max` where it would be refused otherwise.
+* `rule_fact_define` with `"remove":true` ends the declaration. What somebody holds under this name stays, as a fact without one.
 * `"clear":true` returns to the default. `rule_word` reads and writes texts of up to 1,024 characters. Without a declaration only the holder reads a word.
 
 ## Groups
 
-`rule_group` with `joined` adds or removes a member, `rule_members` answers 1 or 0 for one member. `rule_group_define` declares `capacity`, `roles` and `visible` (`members`, `all` or `host`). Groups of one `kind` with `"exclusive":true` admit each member once. The answer carries the `roster` version. Pass it back to act on exactly that roster. `rule_group_close` ends a group, and its name can serve again.
+`rule_group` with `joined` adds or removes a member, `rule_members` answers 1 or 0 for one member. `rule_group_define` declares `capacity`, `roles` and `visible` (`members`, `all` or `host`). Groups of one `kind` with `"exclusive":true` admit each member once. The answer carries the `roster` version. Pass it back to act on exactly that roster. `rule_group_close` ends a group, and its name can serve again. The players who play together belong into a group called `party`, because [content of the editor](Content.md#who-is-meant) means them by this name.
 
 ## Ask more than one thing
 
@@ -67,6 +70,7 @@ A fact defaults to zero unless it is [declared](#declare-facts-and-words) otherw
 
 Use `members` instead of `group` for a fixed list, and `"every":true` with `"empty"` for all members, where `empty` is the answer for nobody. A condition has up to 128 parts and 16 levels, and the one inside `each` has as many for every member.
 
+* **A new name.** `"@new"` as a value of a step becomes a name that nothing in this scope has had before, such as `new_7`: for a roll, a run of a quest or an occurrence in steps that run many times.
 * **Names filled in later.** `bind` replaces every `"@name"` in a plan before anything runs. A name without a value refuses the plan, also in a branch that would not be taken. `"@issuer"` always stands for whoever runs the step, also without `bind`: the player who uses an [authored action](Extensions.md), the holder of a trigger, whoever has planned a job or written an offer. A name with a dot, such as `"@event.shop"`, belongs to the feature that runs the steps later and passes. So does an unknown name inside content that another feature keeps, such as `"@leader"` in the nodes of a dialogue.
 
 ```json
@@ -117,15 +121,21 @@ Use `rule_count` for a filter over retained events. It returns `history_unavaila
 ]}
 ```
 
-This returns 4. The producer is the calling feature. Use `rules` for a host plan. An event registration is immutable within its scope. A host or owning provider supplies the trusted occurrence ID and zero-based ordinal. Supply `cause` to identify the originating event. Its default is the occurrence ID. A guest cannot register a type or issue evidence. The payload must contain exactly the declared fields, with up to 32 fields and 4,096 UTF-8 bytes. Allowed field types are `id`, `integer`, `boolean` and `text`.
+This returns 4. The producer is the calling feature. Use `rules` for a host plan. A later `version` of a registration replaces it and its totals go on, the same or an earlier one is refused, and `"remove":true` with the `type` takes the registration and its totals away. A host or owning provider supplies the trusted occurrence ID and zero-based ordinal. Supply `cause` to identify the originating event. Its default is the occurrence ID. A guest cannot register a type or issue evidence. The payload must contain exactly the declared fields, with up to 32 fields and 4,096 UTF-8 bytes. Allowed field types are `id`, `integer`, `boolean` and `text`.
 
 * The actor receives credit once. With `credit:"roster"`, supply up to 32 additional IDs, including any overlapping party members. Reordering the same membership preserves the occurrence identity. With `credit:"actor"`, omit the roster.
-* Each accepted occurrence appends one `rule_noted` event with the type, subject, earning roster, amount and typed payload. Ordinary `rule_emit` messages never add to these totals, and they cannot use the name of an event that a feature reports itself. The producer, occurrence and ordinal survive log trimming. A duplicate under a fresh request emits nothing. A changed payload, roster or actor under the same occurrence fails the plan.
+* Each accepted occurrence appends one `rule_noted` event with the type, subject, earning roster, amount and typed payload. An ordinary `rule_emit` of a registered type counts for whoever reports it, also by subject, and for the world, which `rule_times` answers with the sum of its amounts in `value` and with `times`. An amount that is missing is one. Up to 256 subjects of a type are told apart for each person, and one row keeps all of them. `rule_emit` cannot use the name of an event that a feature reports itself. Such an event counts in the same way once `{"do":"rule_register_event","type":"item_gained","counted":true}` asks for it, for [whoever it is about](#what-an-event-is-about). The producer, occurrence and ordinal survive log trimming. A duplicate under a fresh request emits nothing. A changed payload, roster or actor under the same occurrence fails the plan.
 * Choose `measure` explicitly. `events` counts occurrences, `quantity` sums positive units and `signed` sums positive or negative deltas. Use `select:"all"`, `select:"none"` for occurrences with no subject or `select:"one"` with a subject ID. All three selectors remain distinct. The default holder is the authenticated issuer. Resolved intents and viewer predicates cannot inspect a different holder.
 * Use `through` to require the exact upper sequence or omit it for the current end, including earlier steps of this plan. A late registration starts at its registration sequence. For that case, pass the matching `from_seq` explicitly. Requests for lifetime coverage starting at zero fail when earlier evidence is unavailable. Reconstruct a chronological decision with a pinned event reader.
 * The receipt, occurrence, event and totals commit or roll back together. The database keeps one indexed receipt per business occurrence under the reserved issuer `~evidence`. A provisional pass gathers keys. A fresh consistent read joins just these receipts into the plan. Old occurrences stay out of ordinary scope snapshots, including after log trimming. Budget persistent storage for the retained receipts. The in-memory evaluator keeps its own occurrence map within the supplied state.
 
 The [SQL tests](../Source/ExtendedSQLRules/Private/ESGEvidenceTests.cpp) exercise overlapping rosters, ordered questions, invalid fields, failed payments, reopening, duplicate delivery and more than 512 subsequent events.
+
+### What an event is about
+
+The features report with fields of their own: `item_gained` has an `item` and a `count`, `effect_ended` an `effect`, and `loot_paid` a `table`. Patterns read them as `subject` and `amount` all the same, so a quest step says `{"event":"item_gained","subject":"rope","counts":"amounts","target":3}` and a trigger `"@event.amount"`. An event that has a `subject` keeps it: that of `dialogue_ended` is the outcome, and the conversation stands in `dialogue`. [Features](../Features/) lists the fields under `event_fields`.
+
+Two people can matter in one event. The `actor` has caused it, and a feature names the `owner` to whom it has happened: whoever has gained the item, on whom the effect has ended, whose quest is done. With `person` a [quest step](Quests.md#counting), the beginning of a quest and a [trigger](Triggers.md) mean the owner, also when somebody else or nobody has caused it. When the owner is a group it is an event of every member. An event of your own belongs to its actor.
 
 ## Guests
 
@@ -219,6 +229,6 @@ A scope keeps an event until every reader has passed it: triggers, quests and th
 
 ## Settings and quotes
 
-Only a setting's writer can change it or read a private value. An unknown key and a private setting belonging to someone else give the same read refusal. Set `public` to true to expose the value to other authenticated readers in that scope. Limits are fixed at creation. Changing visibility or the effective price does not rewrite an accepted job or a prior quote. To require another price, revise the quote and collect consent again.
+Only a setting's writer can change it or read a private value. An unknown key and a private setting belonging to someone else give the same read refusal. Set `public` to true to expose the value to other authenticated readers in that scope. A `shared` setting has no writer of its own, so every plan of the host may change it. `places` gives single places a value of their own, `{"north_depot":7}`, which `rule_setting_read` answers with `place`. What was set for everybody by hand comes first. `"remove":true` ends a setting. Limits are fixed at creation. Changing visibility or the effective price does not rewrite an accepted job or a prior quote. To require another price, revise the quote and collect consent again.
 
 The quote writer owns the reservation. Settlement and release use that writer as their default actor even when another party casts the final vote or a scheduler expires the hold. Always name the owner explicitly when moving a different account's balance.

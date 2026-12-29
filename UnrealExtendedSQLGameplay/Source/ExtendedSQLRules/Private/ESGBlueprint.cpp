@@ -4,6 +4,7 @@
 #include "ESQLSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
+#include "Misc/Paths.h"
 
 bool UESGBlueprint::IsGameplayFeatureLoaded(const FString& Feature)
 {
@@ -77,7 +78,7 @@ bool UESGBlueprint::UpgradeGameplayWorld(UObject* WorldContextObject, const FStr
 	return Result.IsSuccess();
 }
 
-bool UESGBlueprint::OpenGameplaySandbox(UObject* WorldContextObject, const FString& Profile)
+bool UESGBlueprint::OpenGameplaySandbox(UObject* WorldContextObject, const FString& Profile, const FString& Content)
 {
 	UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
 	if (!World || World->GetNetMode() == NM_Client || !World->GetGameInstance()) return false;
@@ -87,6 +88,7 @@ bool UESGBlueprint::OpenGameplaySandbox(UObject* WorldContextObject, const FStri
 	P.InitialSchema = ESG::Schema();
 	ESG::SetSessionLimits(P.Limits);
 	P.Tracked = {TEXT("rule_scope")};
+	if (!Content.IsEmpty()) P.CatalogPath = FPaths::ConvertRelativePathToFull(FPaths::IsRelative(Content) ? FPaths::ProjectDir() / Content : Content);
 	TSharedPtr<FESQLSession> Db;
 	return Owner && Owner->OpenSession(P,Db).IsSuccess() && Db->ConfigureCaches(128);
 }

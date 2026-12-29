@@ -150,7 +150,7 @@ bool Count(FESGContext& C, const FJsonObject& A)
 			Sooner(First);
 			if (E.Inner.IsEmpty() && S.Free(Row,true)) Sooner(Ready);
 			if (bHeld) Reserved += E.Count;
-			if (!bFree || !E.Inner.IsEmpty()) return;
+			if (!bFree || S.Carries(E)) return;
 			(E.bLocked ? Locked : Available) += S.Usable(Row);
 		});
 	C.Output->SetNumberField(TEXT("count"),Total);
@@ -229,8 +229,49 @@ static bool RoomIn(FStore& S, const FJsonObject& A, const FString& Name, int64& 
 	return true;
 }
 
+/** Units that a container takes, found by giving them on trial. Large items and places with a name need that. */
+static int64 TriedRoom(FESGContext& C, const FJsonObject& A, const FString& Place)
+{
+	auto Fits = [&](int64 Units)
+	{
+		auto One = Clone(A);
+		for (const auto* K : {TEXT("or_to"),TEXT("owner"),TEXT("roles")}) One->RemoveField(K);
+		One->SetStringField(TEXT("to"),Place);
+		One->SetNumberField(TEXT("count"),Units);
+		FString Refusal;
+		return C.Attempt([&] { return FStore(C).Give(*One,C.Now) && C.Fail(TEXT("tried")); },Refusal) || Refusal == TEXT("tried");
+	};
+	int64 Low = 0, High = 1;
+	while (High <= 64 && Fits(High)) { Low = High; High *= 2; }
+	while (High - Low > 1) { const int64 Middle = (Low + High) / 2; (Fits(Middle) ? Low : High) = Middle; }
+	return Low;
+}
+
+/** What somebody could be given. A grant goes into one container as a whole, so the best one counts. */
+static bool RoomOf(FESGContext& C, const FJsonObject& A)
+{
+	const FString Who = Str(A,TEXT("owner"),C.Issuer);
+	if (ForPlayer(C) && Who != C.Issuer) return C.Fail(TEXT("access_denied"));
+	int64 Most = 0;
+	for (const auto& Place : FStore(C).PlacesOf(Who,A))
+	{
+		FString Refusal;
+		int64 Units = 0;
+		if (!C.Attempt([&] { FStore S(C); return RoomIn(S,A,Place,Units); },Refusal))
+		{
+			if (Refusal != TEXT("needs_plan")) return C.Fail(Refusal);
+			Units = TriedRoom(C,A,Place);
+		}
+		if (Units > Most) { Most = Units; C.Output->SetStringField(TEXT("container"),Place); }
+	}
+	C.Output->SetNumberField(TEXT("count"),Most);
+	C.Output->SetBoolField(TEXT("upper_bound"),true);
+	return true;
+}
+
 bool Room(FESGContext& C, const FJsonObject& A)
 {
+	if (!A.HasField(TEXT("to"))) return RoomOf(C,A);
 	TArray<FString> Places{Str(A,TEXT("to"))};
 	for (const auto& V : Arr(A,TEXT("or_to"))) if (V->Type == EJson::String) Places.AddUnique(V->AsString());
 	if (Places.Num() == 1)

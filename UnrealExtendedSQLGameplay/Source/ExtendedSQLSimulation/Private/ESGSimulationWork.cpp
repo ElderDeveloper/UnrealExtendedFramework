@@ -245,7 +245,7 @@ bool AdoptDefinitions(FContext& C, const FString& Agent)
 	if (Spec)
 	{
 		Next.SetNumberField(TEXT("version"), Newest);
-		if (Had < Newest) Refresh(Next, *Was, *Fresh, {TEXT("role"), TEXT("skill"), TEXT("home"), TEXT("hired"), TEXT("order")});
+		if (Had < Newest) Refresh(Next, *Was, *Fresh, {TEXT("role"), TEXT("skill"), TEXT("wage"), TEXT("home"), TEXT("hired"), TEXT("order")});
 	}
 	if (!Remap.Change(Next)) return C.Fail(TEXT("missing_step"));
 	// Work that has begun goes on under its new name.
@@ -460,7 +460,7 @@ static FString Unfit(FContext& C, Providers::FQuestions& Questions, const FStrin
 		const bool bFailed = !Other || Str(*Other, TEXT("state")) == TEXT("cancelled") || Str(*Other, TEXT("state")) == TEXT("expired");
 		if (!bDone && !(bFailed && Str(J, TEXT("on_blocked")) == TEXT("ignore"))) return TEXT("dependency");
 	}
-	if (PostTaken(*C.Root, PlaceOf(*C.Root, Str(J, TEXT("duty")), Str(J, TEXT("post"))), Agent, Tick)) return TEXT("post_taken");
+	if (PostTaken(*C.Root, PlaceOf(*C.Root, Str(J, TEXT("duty")), Str(J, TEXT("post")), Agent, Tick), Agent, Tick)) return TEXT("post_taken");
 	return {};
 }
 
@@ -569,7 +569,7 @@ FString BeginJob(FContext& C, const FString& Agent, const FString& Offered, int6
 	J.SetNumberField(TEXT("start"), Tick);
 	J.SetNumberField(TEXT("due"), End);
 	J.SetNumberField(TEXT("revision"), Int(J, TEXT("revision")) + 1);
-	const FString Duty = Str(J, TEXT("duty")), Post = PlaceOf(*C.Root, Duty, Str(J, TEXT("post")));
+	const FString Duty = Str(J, TEXT("duty")), Post = PlaceOf(*C.Root, Duty, Str(J, TEXT("post")), Agent, Tick);
 	J.SetNumberField(TEXT("generation"), Int(*Find(*C.Root, TEXT("agents"), Agent), TEXT("generation")));
 	TakePost(C, Agent, Post, End);
 	FRow& W = Edit(C, TEXT("agents"), Agent);

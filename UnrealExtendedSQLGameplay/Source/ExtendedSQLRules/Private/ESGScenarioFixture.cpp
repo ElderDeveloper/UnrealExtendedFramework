@@ -2,6 +2,7 @@
 #include "ESGScenarioFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "ESGContentFixture.h"
 #include "ESGSQLFixture.h"
 #include "ESGStorage.h"
 #include "ESGWorldFacts.h"
@@ -14,6 +15,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 
+namespace ESG { FString NextAlarm(const FJsonObject& Root, int64 Now, const TSet<FString>& Waiting, FString& Plan); }
 namespace ESG::Tests
 {
 	using FValue = TSharedPtr<FJsonValue>;
@@ -91,8 +93,24 @@ namespace ESG::Tests
 		// The same draws in every way of playing it and in every run.
 		TGuardValue<uint32> Seed(Storage::TestSeed(), uint32(Int(Doc, TEXT("seed"), 7)));
 		TSharedRef<FJsonObject> Live = MakeShared<FJsonObject>(), Cold = MakeShared<FJsonObject>();
+		Tests::FContentFile Content(Test);
 		Tests::FSQLFixture Sql(Test);
+		const FString File = Str(Doc, TEXT("content"));
+		if (!File.IsEmpty() && (bNoSql || !Content.Take(ContentAt(File)))) { Problem(TEXT("no such content")); return; }
+		if (!File.IsEmpty()) Sql.Profile.CatalogPath = Content.Path;
 		if (!bNoSql && !Sql.Open()) { Problem(TEXT("database did not open")); return; }
+		// The definitions of the file reach the world as in a game. The plays in memory go on from there.
+		auto Install = [&](FJsonObject& Row)
+		{
+			FString Stalled;
+			auto Report = MakeShared<FJsonObject>();
+			if (!OpenScope(Sql, Scope, *Report, Stalled) || !Stalled.IsEmpty()) Problem(TEXT("the world did not open: ") + Stalled);
+			Live = RowsOf(Sql, Scope);
+			Cold = Clone(*Live);
+			Row.SetObjectField(TEXT("report"), Report);
+			return Report;
+		};
+		if (!File.IsEmpty()) Install(*MakeShared<FJsonObject>());
 		TSharedRef<FJsonObject> World = Obj(Doc, TEXT("world")) ? Clone(*Obj(Doc, TEXT("world"))) : MakeShared<FJsonObject>();
 		auto Bind = [&]()
 		{
@@ -105,11 +123,101 @@ namespace ESG::Tests
 						const auto* Values = Obj(*Obj(*World, Name), TEXT("values"));
 						for (const FString& Key : {Issuer + TEXT("/") + Target, Target, Issuer})
 							if (Values && Values->HasTypedField<EJson::Number>(Key)) { S.Known = true; S.Value = Num(*Values, Key); break; }
+						// Who or what the level finds there, by the same names.
+						const auto* Lists = Obj(*Obj(*World, Name), TEXT("found"));
+						for (const FString& Key : {Issuer + TEXT("/") + Target, Target, Issuer})
+						{
+							if (!Lists || !Lists->HasTypedField<EJson::Array>(Key)) continue;
+							S.Known = true;
+							for (const auto& V : Arr(*Lists, *Key)) S.Found.Add({V->AsString(), 1});
+							S.Value = S.Found.Num();
+							break;
+						}
 						return S;
 					});
 		};
 		Bind();
+		// The named events happened, or with an empty list nothing did.
+		auto Expect = [&](const FJsonObject& In, const TArray<FValue>& Events, int32 I)
+		{
+			TArray<FString> Happened;
+			for (const auto& E : Events) Happened.Add(Str(*E->AsObject(), TEXT("event")));
+			const auto& Wanted = Arr(In, TEXT("events"));
+			const bool bAll = !Wanted.ContainsByPredicate([&](const FValue& V) { return !Happened.Contains(V->AsString()); });
+			if (!bAll || (Wanted.IsEmpty() && Happened.Num())) Problem(FString::Printf(TEXT("step %d has the events [%s]"), I, *FString::Join(Happened, TEXT(" "))));
+		};
+		// One plan in every way of playing it. All of them must agree.
+		auto Run = [&](const FString& Name, const FESGRequest& R, const FJsonObject& Plan, bool bNoPeek, FJsonObject& Row)
+		{
+			const FString Before = Json(*Live);
+			const FAnswer A = From(Evaluate(R, Plan, Live));
+			if (!A.bAccepted && !Before.Equals(Json(*Live), ESearchCase::CaseSensitive)) Problem(FString::Printf(TEXT("step %s refused but changed the state"), *Name));
+			Cold = Parse(Json(*Cold));
+			const FAnswer B = From(Evaluate(R, Plan, Cold));
+			Row.SetBoolField(TEXT("ok"), A.bAccepted);
+			if (!A.bAccepted) { Row.SetStringField(TEXT("reason"), A.Reason); Row.SetNumberField(TEXT("step"), A.Step); }
+			else
+			{
+				Row.SetObjectField(TEXT("out"), Parse(A.Output));
+				TArray<FValue> Names;
+				TArray<FString> Each; A.Events.ParseIntoArrayLines(Each);
+				for (const auto& E : Each) Names.Add(MakeShared<FJsonValueObject>(Parse(E)));
+				if (Names.Num()) Row.SetArrayField(TEXT("events"), Names);
+			}
+			if (!A.Same(B)) Problem(FString::Printf(TEXT("step %s differs after a save round trip\n  live %s\n  cold %s"), *Name, *A.Text(), *B.Text()));
+			FAnswer Final = A;
+			if (!bNoSql)
+			{
+				FAnswer Trial;
+				const bool bPeek = !R.bPreview && !bNoPeek;
+				if (bPeek)
+				{
+					FESGRequest P = R; P.bPreview = true; P.Request = R.Request + TEXT("_peek");
+					Trial = From(Sql.Run(P));
+				}
+				const FAnswer D = From(Sql.Run(R));
+				Final = D;
+				if (bPeek && !Trial.Same(D, false) && !D.bReplay) Problem(FString::Printf(TEXT("step %s preview differs from commit\n  preview %s\n  commit  %s"), *Name, *Trial.Text(), *D.Text()));
+				if (!D.bReplay && !bWorld && !A.Same(D)) Problem(FString::Printf(TEXT("step %s differs in the database\n  memory %s\n  sql    %s"), *Name, *A.Text(), *D.Text()));
+				if (bWorld || D.bReplay) { Row.SetBoolField(TEXT("ok"), D.bAccepted); Row.SetStringField(TEXT("reason"), D.Reason); Row.SetObjectField(TEXT("out"), Parse(D.Output)); Row.SetBoolField(TEXT("replay"), D.bReplay); }
+				if (!R.bPreview && D.bTerminal)
+				{
+					const FAnswer Again = From(Sql.Run(R));
+					if (!Again.bReplay || !Again.Same(D, false) || !Again.Events.IsEmpty()) Problem(FString::Printf(TEXT("step %s replay differs\n  first %s\n  again %s"), *Name, *D.Text(), *Again.Text()));
+				}
+				if (!Bool(Doc, TEXT("no_reopen")))
+				{
+					if (!Sql.Reopen()) { Problem(TEXT("reopen failed")); return Final; }
+					Bind();
+				}
+			}
+			return Final;
+		};
 		int64 LastAt = 0;
+		// "@answer.quote" is what the step before has answered. A screen would send it back in the same way.
+		TSharedPtr<FJsonObject> Said = MakeShared<FJsonObject>();
+		TFunction<FValue(const FValue&)> Filled = [&](const FValue& V) -> FValue
+		{
+			if (V->Type == EJson::Object)
+			{
+				auto Out = MakeShared<FJsonObject>();
+				for (const auto& P : V->AsObject()->Values) Out->SetField(P.Key, Filled(P.Value));
+				return MakeShared<FJsonValueObject>(Out);
+			}
+			if (V->Type == EJson::Array)
+			{
+				TArray<FValue> Out;
+				for (const auto& E : V->AsArray()) Out.Add(Filled(E));
+				return MakeShared<FJsonValueArray>(Out);
+			}
+			FString Field = V->Type == EJson::String ? V->AsString() : FString();
+			if (!Field.RemoveFromStart(TEXT("@answer."), ESearchCase::CaseSensitive)) return V;
+			TArray<FString> Way;
+			Field.ParseIntoArray(Way, TEXT("."));
+			FValue Value = MakeShared<FJsonValueObject>(Said);
+			for (const FString& Part : Way) Value = Value && Value->Type == EJson::Object ? Value->AsObject()->TryGetField(Part) : nullptr;
+			return Value ? Value : V;
+		};
 		for (int32 I = 0; I < Steps.Num(); ++I)
 		{
 			const auto& In = *Steps[I]->AsObject();
@@ -125,11 +233,53 @@ namespace ESG::Tests
 				for (const auto& P : Change->Values) World->SetField(P.Key, P.Value);
 				continue;
 			}
+			if (In.HasTypedField<EJson::Array>(TEXT("content")))
+			{
+				// A designer changes the file, and the host starts the world again.
+				TArray<FString> Statements;
+				for (const auto& V : Arr(In, TEXT("content"))) Statements.Add(V->AsString());
+				Sql.Db->Close();
+				if (File.IsEmpty() || !Content.Edit(Statements) || !Sql.Reopen()) { Problem(FString::Printf(TEXT("step %d could not change the content"), I)); return; }
+				Bind();
+				const auto Report = Install(*Row);
+				FString Why;
+				if (In.HasField(TEXT("out")) && !Subset(In.TryGetField(TEXT("out")), MakeShared<FJsonValueObject>(Report), TEXT("out"), Why)) Problem(FString::Printf(TEXT("step %d %s in %s"), I, *Why, *Json(*Report)));
+				continue;
+			}
 			if (In.HasField(TEXT("dump")))
 			{
 				auto Copy = Clone(*Live);
 				if (In.HasTypedField<EJson::String>(TEXT("dump"))) Row->SetField(TEXT("state"), Copy->TryGetField(Str(In, TEXT("dump"))));
 				else Row->SetObjectField(TEXT("state"), Copy);
+				continue;
+			}
+			if (Bool(In, TEXT("wake")))
+			{
+				// Everything that happens by itself until now, in the order of the alarm.
+				TArray<FValue> Happened;
+				TSet<FString> Waiting;
+				for (int32 Round = 1;; ++Round)
+				{
+					FString Due;
+					// With facts of a level only the database knows what has happened.
+					const FString Feature = NextAlarm(*(bWorld ? RowsOf(Sql, Scope) : Live), LastAt, Waiting, Due);
+					if (Feature.IsEmpty()) break;
+					if (Round > 512) { Problem(FString::Printf(TEXT("step %d: %s never comes to an end"), I, *Feature)); break; }
+					FESGRequest R;
+					R.Scope = Scope;
+					R.Issuer = TEXT("alarm");
+					R.Request = FString::Printf(TEXT("s%d_%d"), I, Round);
+					R.Now = LastAt;
+					R.Input = Due;
+					auto One = MakeShared<FJsonObject>();
+					const FAnswer A = Run(FString::Printf(TEXT("%d %s"), I, *Feature), R, *Parse(Due), false, *One);
+					Happened.Append(Arr(*One, TEXT("events")));
+					if (A.bAccepted) { Waiting.Reset(); continue; }
+					if (A.Reason != TEXT("alarm_first")) { Problem(FString::Printf(TEXT("step %d: %s cannot settle its work: %s"), I, *Feature, *A.Text())); break; }
+					Waiting.Add(Feature);
+				}
+				Row->SetArrayField(TEXT("events"), Happened);
+				if (In.HasField(TEXT("events"))) Expect(In, Happened, I);
 				continue;
 			}
 			TSharedPtr<FJsonObject> Plan;
@@ -156,6 +306,7 @@ namespace ESG::Tests
 				continue;
 			}
 			if (!Plan) { Problem(FString::Printf(TEXT("step %d has no plan"), I)); continue; }
+			Plan = Filled(MakeShared<FJsonValueObject>(Plan))->AsObject();
 			FESGRequest R;
 			R.Scope = Scope;
 			R.Issuer = Str(In, TEXT("as"), TEXT("alice"));
@@ -165,48 +316,9 @@ namespace ESG::Tests
 			R.ExpectedRevision = Int(In, TEXT("revision"), -1);
 			R.Input = Json(*Plan);
 			if (Bool(In, TEXT("guest"))) R.Resolve = [Plan](const FJsonObject&, const FJsonObject&) { return TSharedPtr<FJsonObject>(Clone(*Plan)); };
-			const FString Before = Json(*Live);
-			const FAnswer A = From(Evaluate(R, *Plan, Live));
-			if (!A.bAccepted && !Before.Equals(Json(*Live), ESearchCase::CaseSensitive)) Problem(FString::Printf(TEXT("step %d refused but changed the state"), I));
-			Cold = Parse(Json(*Cold));
-			const FAnswer B = From(Evaluate(R, *Plan, Cold));
-			Row->SetBoolField(TEXT("ok"), A.bAccepted);
-			if (!A.bAccepted) { Row->SetStringField(TEXT("reason"), A.Reason); Row->SetNumberField(TEXT("step"), A.Step); }
-			else
-			{
-				Row->SetObjectField(TEXT("out"), Parse(A.Output));
-				TArray<FValue> Names;
-				TArray<FString> Each; A.Events.ParseIntoArrayLines(Each);
-				for (const auto& E : Each) Names.Add(MakeShared<FJsonValueObject>(Parse(E)));
-				if (Names.Num()) Row->SetArrayField(TEXT("events"), Names);
-			}
-			if (!A.Same(B)) Problem(FString::Printf(TEXT("step %d differs after a save round trip\n  live %s\n  cold %s"), I, *A.Text(), *B.Text()));
-			FAnswer Final = A;
-			if (!bNoSql)
-			{
-				FAnswer Trial;
-				const bool bPeek = !R.bPreview && !Bool(In, TEXT("no_peek"));
-				if (bPeek)
-				{
-					FESGRequest P = R; P.bPreview = true; P.Request = R.Request + TEXT("_peek");
-					Trial = From(Sql.Run(P));
-				}
-				const FAnswer D = From(Sql.Run(R));
-				Final = D;
-				if (bPeek && !Trial.Same(D, false) && !D.bReplay) Problem(FString::Printf(TEXT("step %d preview differs from commit\n  preview %s\n  commit  %s"), I, *Trial.Text(), *D.Text()));
-				if (!D.bReplay && !bWorld && !A.Same(D)) Problem(FString::Printf(TEXT("step %d differs in the database\n  memory %s\n  sql    %s"), I, *A.Text(), *D.Text()));
-				if (bWorld || D.bReplay) { Row->SetBoolField(TEXT("ok"), D.bAccepted); Row->SetStringField(TEXT("reason"), D.Reason); Row->SetObjectField(TEXT("out"), Parse(D.Output)); Row->SetBoolField(TEXT("replay"), D.bReplay); }
-				if (!R.bPreview && D.bTerminal)
-				{
-					const FAnswer Again = From(Sql.Run(R));
-					if (!Again.bReplay || !Again.Same(D, false) || !Again.Events.IsEmpty()) Problem(FString::Printf(TEXT("step %d replay differs\n  first %s\n  again %s"), I, *D.Text(), *Again.Text()));
-				}
-				if (!Bool(Doc, TEXT("no_reopen")))
-				{
-					if (!Sql.Reopen()) { Problem(TEXT("reopen failed")); return; }
-					Bind();
-				}
-			}
+			FAnswer Final = Run(LexToString(I), R, *Plan, Bool(In, TEXT("no_peek")), *Row);
+			if (!bNoSql && !Sql.Db->IsOpen()) return;
+			if (Final.bAccepted) Said = Parse(Final.Output);
 			if (In.HasField(TEXT("expect")))
 			{
 				FString Want = Str(In, TEXT("expect"));
@@ -216,13 +328,11 @@ namespace ESG::Tests
 			}
 			if (In.HasField(TEXT("events")))
 			{
-				// The named events happened, or with an empty list nothing did.
-				TArray<FString> Each, Happened;
+				TArray<FString> Each;
+				TArray<FValue> Happened;
 				Final.Events.ParseIntoArrayLines(Each);
-				for (const FString& E : Each) Happened.Add(Str(*Parse(E), TEXT("event")));
-				const auto& Wanted = Arr(In, TEXT("events"));
-				const bool bAll = !Wanted.ContainsByPredicate([&](const FValue& V) { return !Happened.Contains(V->AsString()); });
-				if (!bAll || (Wanted.IsEmpty() && Happened.Num())) Problem(FString::Printf(TEXT("step %d has the events [%s]"), I, *FString::Join(Happened, TEXT(" "))));
+				for (const FString& E : Each) Happened.Add(MakeShared<FJsonValueObject>(Parse(E)));
+				Expect(In, Happened, I);
 			}
 			if (In.HasField(TEXT("out")))
 			{
@@ -281,6 +391,9 @@ bool FESGPlayedScenarios::RunTest(const FString& File)
 	}
 	ESG::Tests::FScenarioPlayer Player(*this);
 	Player.Play(*Scenario);
+	// Every answer, one line for each step, for whoever writes a case.
+	if (FString Folder; FParse::Value(FCommandLine::Get(), TEXT("ESGScenarioLog="), Folder))
+		FFileHelper::SaveStringToFile(FString::Join(Player.Lines, TEXT("\n")), *(Folder / FPaths::GetBaseFilename(File) + TEXT(".txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	for (const FString& Problem : Player.Problems) AddError(Problem);
 	return Player.Problems.IsEmpty();
 }
