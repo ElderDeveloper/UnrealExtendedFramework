@@ -34,6 +34,7 @@ struct FEFGlossaryTerm
 	UPROPERTY(EditAnywhere, Category = "Term", meta = (MultiLine = true))
 	FString Notes;
 
+	/** Optional namespace scopes. Quest includes Quest.HUD. Empty means all namespaces. */
 	UPROPERTY(EditAnywhere, Category = "Term")
 	TArray<FName> FeatureTags;
 };
@@ -49,6 +50,10 @@ class UNREALEXTENDEDFRAMEWORKEDITOR_API UEFLocalizationGlossary : public UDataAs
 	GENERATED_BODY()
 
 public:
+	/** Optional localization target. Empty applies to all project targets. */
+	UPROPERTY(EditAnywhere, Category = "Glossary")
+	FString TargetName;
+
 	UPROPERTY(EditAnywhere, Category = "Glossary")
 	TArray<FEFGlossaryTerm> Terms;
 };

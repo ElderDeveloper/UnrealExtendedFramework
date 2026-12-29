@@ -5,10 +5,8 @@
 #if WITH_EDITOR
 
 #include "Framework/Docking/TabManager.h"
-#include "Glossary/EEGlossaryValidation.h"
 #include "Styling/AppStyle.h"
 #include "UI/SEELocalizationWorkbenchPanel.h"
-#include "Validation/EELocalizationValidator.h"
 #include "Widgets/Docking/SDockTab.h"
 
 #define LOCTEXT_NAMESPACE "EELocalizationWorkbenchFeature"
@@ -22,9 +20,6 @@ void FEELocalizationWorkbenchFeature::Register(const TSharedRef<FWorkspaceItem>&
 		.SetTooltipText(LOCTEXT("TabTooltip", "Discover, edit, review, and validate localized text on top of the standard Unreal localization pipeline."))
 		.SetGroup(InGroup)
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "LocalizationDashboard.MenuIcon"));
-
-	// LW-5: the glossary rule joins the built-in validation rules.
-	FEELocValidator::Get().RegisterRule(MakeShared<FEEGlossaryValidationRule>());
 
 	bRegistered = true;
 }
@@ -40,11 +35,11 @@ void FEELocalizationWorkbenchFeature::Unregister()
 
 TSharedRef<SDockTab> FEELocalizationWorkbenchFeature::SpawnTab(const FSpawnTabArgs& Args)
 {
+	const TSharedRef<SEELocalizationWorkbenchPanel> Panel = SNew(SEELocalizationWorkbenchPanel);
 	return SNew(SDockTab)
 		.TabRole(NomadTab)
-		[
-			SNew(SEELocalizationWorkbenchPanel)
-		];
+		.OnCanCloseTab_Lambda([Panel]() { return Panel->CanClose(); })
+		[Panel];
 }
 
 #undef LOCTEXT_NAMESPACE

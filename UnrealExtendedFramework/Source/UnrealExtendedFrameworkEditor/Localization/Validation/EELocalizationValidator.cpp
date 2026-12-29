@@ -4,141 +4,63 @@
 
 #if WITH_EDITOR
 
+#include "EELocFormat.h"
+#include "EELocLayout.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Localization/Glossary/EEGlossaryValidation.h"
 #include "Localization/Model/EELocalizationSession.h"
+#include "Misc/Crc.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 
 namespace
 {
-	/** Collects "{Name}" format arguments and printf-style "%x" tokens. */
-	void ExtractPlaceholders(const FString& Text, TArray<FString>& OutPlaceholders)
+	void ValidateCell(const TArray<TSharedRef<IEELocValidationRule>>& Rules, const TSharedPtr<FEELocEntry>& Entry,
+		const EELocFormat::FPattern& Source, const FString& Culture, const FString& Text, TArray<FEELocIssue>& Issues)
 	{
-		// {Named} tokens (FText::Format).
-		int32 Index = 0;
-		while (true)
+		if (!Text.IsEmpty())
 		{
-			const int32 Open = Text.Find(TEXT("{"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Index);
-			if (Open == INDEX_NONE)
+			if (Text.TrimStartAndEnd().IsEmpty())
 			{
-				break;
+				Issues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Error, TEXT("Translation contains only whitespace.")});
 			}
-			const int32 Close = Text.Find(TEXT("}"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1);
-			if (Close == INDEX_NONE)
-			{
-				break;
-			}
-			// "{{" escapes a literal brace in FText::Format.
-			if (Close > Open + 1 && !Text.Mid(Open + 1, 1).Equals(TEXT("{")))
-			{
-				OutPlaceholders.Add(Text.Mid(Open, Close - Open + 1));
-			}
-			Index = Close + 1;
-		}
 
-		// printf-style tokens.
-		for (int32 i = 0; i < Text.Len() - 1; ++i)
-		{
-			if (Text[i] == TEXT('%'))
+			const EELocFormat::FProblem Error = Source.Compare(EELocFormat::FPattern(Text));
+			if (!Error.Message.IsEmpty())
 			{
-				const TCHAR Next = Text[i + 1];
-				if (FChar::IsAlpha(Next))
-				{
-					OutPlaceholders.Add(FString::Printf(TEXT("%%%c"), Next));
-					++i;
-				}
+				FEELocIssue& Issue = Issues.Add_GetRef({Entry, Culture, Error.bRichText ? TEXT("RichTextTags") : TEXT("Placeholders"),
+					EEELocIssueSeverity::Error, Error.Message});
+				Issue.Start = Error.Start;
+				Issue.Length = Error.Length;
+				Issue.bSourceText = Error.bSource;
 			}
 		}
 
-		OutPlaceholders.Sort();
+		for (const TSharedRef<IEELocValidationRule>& Rule : Rules)
+		{
+			Rule->ValidateTranslation(Entry, Culture, Entry->SourceText, Text, Issues);
+		}
 	}
 
-	class FEEPlaceholderRule final : public IEELocValidationRule
+	void StampIssues(TArray<FEELocIssue>& Issues, int32 First, const FString* Candidate = nullptr)
 	{
-	public:
-		virtual FName GetRuleId() const override { return TEXT("Placeholders"); }
-
-		virtual void ValidateTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
-			const FString& SourceText, const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const override
+		for (int32 Index = First; Index < Issues.Num(); ++Index)
 		{
-			if (TranslationText.IsEmpty())
+			FEELocIssue& Issue = Issues[Index];
+			if (!Issue.Entry.IsValid()) { continue; }
+			Issue.EntryIdentity = Issue.Entry->GetIdentity();
+			Issue.SourceRevision = FCrc::StrCrc32(*Issue.Entry->SourceText);
+			if (Candidate)
 			{
-				return;
+				Issue.TranslationRevision = FCrc::StrCrc32(**Candidate);
 			}
-
-			TArray<FString> SourcePlaceholders, TranslationPlaceholders;
-			ExtractPlaceholders(SourceText, SourcePlaceholders);
-			ExtractPlaceholders(TranslationText, TranslationPlaceholders);
-
-			if (SourcePlaceholders != TranslationPlaceholders)
+			else if (const FEELocTranslation* Translation = Issue.Entry->Translations.Find(Issue.Culture))
 			{
-				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Error,
-					FString::Printf(TEXT("Placeholder mismatch: source has [%s], translation has [%s]."),
-						*FString::Join(SourcePlaceholders, TEXT(" ")),
-						*FString::Join(TranslationPlaceholders, TEXT(" ")))});
+				Issue.TranslationRevision = FCrc::StrCrc32(*Translation->Text);
 			}
 		}
-	};
-
-	class FEERichTextTagRule final : public IEELocValidationRule
-	{
-	public:
-		virtual FName GetRuleId() const override { return TEXT("RichTextTags"); }
-
-		static void CountTags(const FString& Text, int32& OutOpen, int32& OutClose)
-		{
-			OutOpen = 0;
-			OutClose = 0;
-			for (int32 i = 0; i < Text.Len(); ++i)
-			{
-				if (Text[i] != TEXT('<'))
-				{
-					continue;
-				}
-				const int32 End = Text.Find(TEXT(">"), ESearchCase::CaseSensitive, ESearchDir::FromStart, i + 1);
-				if (End == INDEX_NONE)
-				{
-					break;
-				}
-				const FString Tag = Text.Mid(i + 1, End - i - 1);
-				if (Tag == TEXT("/"))
-				{
-					++OutClose;
-				}
-				else if (!Tag.IsEmpty() && !Tag.EndsWith(TEXT("/")))
-				{
-					// "<style>" or "<img id=\"x\">" opens; "<br/>"-style self-closing tags count neither.
-					++OutOpen;
-				}
-				i = End;
-			}
-		}
-
-		virtual void ValidateTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
-			const FString& SourceText, const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const override
-		{
-			if (TranslationText.IsEmpty())
-			{
-				return;
-			}
-
-			int32 SourceOpen, SourceClose, TranslationOpen, TranslationClose;
-			CountTags(SourceText, SourceOpen, SourceClose);
-			CountTags(TranslationText, TranslationOpen, TranslationClose);
-
-			if (TranslationOpen != TranslationClose)
-			{
-				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Error,
-					FString::Printf(TEXT("Unbalanced rich-text tags (%d open, %d close)."), TranslationOpen, TranslationClose)});
-			}
-			else if (SourceOpen != TranslationOpen)
-			{
-				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Warning,
-					FString::Printf(TEXT("Rich-text tag count differs from source (%d vs %d)."), TranslationOpen, SourceOpen)});
-			}
-		}
-	};
+	}
 
 	class FEEWhitespaceRule final : public IEELocValidationRule
 	{
@@ -182,8 +104,17 @@ namespace
 		virtual void ValidateTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
 			const FString& SourceText, const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const override
 		{
-			if (SourceText.IsEmpty() || TranslationText.IsEmpty() || !IsInGameThread()
-				|| !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer())
+			if (!Entry || TranslationText.IsEmpty() || FEELocValidator::Get().GetUIValidationHook()) { return; }
+			const EELocLayout::FResult Result = EELocLayout::Measure(*Entry, Culture, TranslationText);
+			if (Result.State != EELocLayout::EState::NoProfile)
+			{
+				if (Result.State != EELocLayout::EState::Fits)
+				{
+					OutIssues.Add({Entry, Culture, TEXT("UILayout"), EEELocIssueSeverity::Warning, Result.Message});
+				}
+				return;
+			}
+			if (SourceText.IsEmpty() || !IsInGameThread() || !FSlateApplication::IsInitialized() || !FSlateApplication::Get().GetRenderer())
 			{
 				return;
 			}
@@ -195,7 +126,7 @@ namespace
 			if (SourceWidth > 1.0f && TranslationWidth > SourceWidth * 1.6f && TranslationWidth - SourceWidth > 40.0f)
 			{
 				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Warning,
-					FString::Printf(TEXT("Unsafe expansion: renders at %.0fpx vs source %.0fpx (%.0f%%). Check layouts that fit the source text."),
+					FString::Printf(TEXT("No layout profile. Reference font width %.0fpx vs source %.0fpx (%.0f%%). Check the widget."),
 						TranslationWidth, SourceWidth, TranslationWidth / SourceWidth * 100.0f)});
 			}
 		}
@@ -246,13 +177,13 @@ namespace
 					OutIssues.Add({Entry, FString(), GetRuleId(), EEELocIssueSeverity::Error, TEXT("Empty key.")});
 				}
 
-				const FString Identity = Entry->Namespace + TEXT(",") + Entry->Key;
+				const FString Identity = Entry->GetIdentity();
 				if (const TSharedPtr<FEELocEntry>* Existing = SeenIdentities.Find(Identity))
 				{
-					if ((*Existing)->SourceText != Entry->SourceText)
+					if (!(*Existing)->SourceText.Equals(Entry->SourceText, ESearchCase::CaseSensitive))
 					{
 						OutIssues.Add({Entry, FString(), GetRuleId(), EEELocIssueSeverity::Error,
-							TEXT("Identity conflict: same namespace/key with different source text.")});
+							TEXT("Identity conflict: same namespace, key and metadata with different source text.")});
 					}
 				}
 				else
@@ -268,8 +199,7 @@ FEELocValidator::FEELocValidator()
 {
 	Rules.Add(MakeShared<FEEStateRule>());
 	Rules.Add(MakeShared<FEEIdentityRule>());
-	Rules.Add(MakeShared<FEEPlaceholderRule>());
-	Rules.Add(MakeShared<FEERichTextTagRule>());
+	Rules.Add(MakeShared<FEEGlossaryValidationRule>());
 	Rules.Add(MakeShared<FEEWhitespaceRule>());
 	Rules.Add(MakeShared<FEETextExpansionRule>());
 }
@@ -290,8 +220,40 @@ void FEELocValidator::UnregisterRule(const TSharedRef<IEELocValidationRule>& Rul
 	Rules.Remove(Rule);
 }
 
+TArray<FString> FEELocValidator::ProtectedTokens(const FString& SourceText)
+{
+	const EELocFormat::FPattern Pattern(SourceText);
+	TArray<FString> Tokens;
+	for (const EELocFormat::FSpan& Span : Pattern.Spans)
+	{
+		if (Span.bExpose)
+		{
+			Tokens.Add(SourceText.Mid(Span.Start, Span.Length));
+		}
+	}
+	return Tokens;
+}
+
+bool FEELocValidator::ValidateCandidate(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
+	const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const
+{
+	OutIssues.Reset();
+	if (!Entry.IsValid() || Culture.IsEmpty() || TranslationText.IsEmpty())
+	{
+		OutIssues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Error,
+			TEXT("A translation, entry and target culture are required.")});
+	}
+	else
+	{
+		ValidateCell(Rules, Entry, EELocFormat::FPattern(Entry->SourceText), Culture, TranslationText, OutIssues);
+	}
+	StampIssues(OutIssues, 0, &TranslationText);
+	return !OutIssues.ContainsByPredicate([](const FEELocIssue& Issue) { return Issue.Severity == EEELocIssueSeverity::Error; });
+}
+
 void FEELocValidator::ValidateAll(const FEELocalizationSession& Session, TArray<FEELocIssue>& OutIssues) const
 {
+	const int32 FirstIssue = OutIssues.Num();
 	for (const TSharedRef<IEELocValidationRule>& Rule : Rules)
 	{
 		Rule->ValidateSession(Session, OutIssues);
@@ -299,19 +261,17 @@ void FEELocValidator::ValidateAll(const FEELocalizationSession& Session, TArray<
 
 	for (const TSharedPtr<FEELocEntry>& Entry : Session.GetEntries())
 	{
+		const EELocFormat::FPattern Source(Entry->SourceText);
 		for (const TPair<FString, FEELocTranslation>& Pair : Entry->Translations)
 		{
-			for (const TSharedRef<IEELocValidationRule>& Rule : Rules)
-			{
-				Rule->ValidateTranslation(Entry, Pair.Key, Entry->SourceText, Pair.Value.Text, OutIssues);
-			}
-
+			ValidateCell(Rules, Entry, Source, Pair.Key, Pair.Value.Text, OutIssues);
 			if (UIHook.IsValid())
 			{
 				UIHook->ValidateEntry(Entry, Pair.Key, OutIssues);
 			}
 		}
 	}
+	StampIssues(OutIssues, FirstIssue);
 }
 
 #endif // WITH_EDITOR

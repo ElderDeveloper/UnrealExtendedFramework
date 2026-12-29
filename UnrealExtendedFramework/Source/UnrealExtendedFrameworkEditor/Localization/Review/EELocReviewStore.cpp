@@ -5,6 +5,10 @@
 #if WITH_EDITOR
 
 #include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "HAL/FileManager.h"
+#include "Localization/Model/EELocalizationSession.h"
+#include "Localization/Model/EELocFileTransaction.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -35,131 +39,385 @@ EEELocReviewState FEELocReviewStore::ReviewStateFromString(const FString& Text)
 	return EEELocReviewState::None;
 }
 
-FString FEELocReviewStore::GetFilePath() const
+namespace EELocReview
 {
-	return FPaths::ProjectContentDir() / TEXT("Localization") / TargetName / (TargetName + TEXT(".review.json"));
-}
-
-bool FEELocReviewStore::Load(const FString& InTargetName)
-{
-	TargetName = InTargetName;
-	Records.Reset();
-
-	FString Json;
-	if (!FFileHelper::LoadFileToString(Json, *GetFilePath()))
+	bool ReadRecord(const TSharedPtr<FJsonObject>& Object, FEELocReviewRecord& Record)
 	{
-		// No sidecar yet is a valid state.
-		return true;
-	}
-
-	TSharedPtr<FJsonObject> Root;
-	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
-	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
-	{
-		return false;
-	}
-
-	const TSharedPtr<FJsonObject>* Entries;
-	if (!Root->TryGetObjectField(TEXT("entries"), Entries))
-	{
-		return true;
-	}
-
-	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Entries)->Values)
-	{
-		const TSharedPtr<FJsonObject> RecordObject = Pair.Value->AsObject();
-		if (!RecordObject.IsValid())
+		FString State;
+		if (!Object || !Object->TryGetStringField(TEXT("state"), State)) return false;
+		Record.State = FEELocReviewStore::ReviewStateFromString(State);
+		if (!State.Equals(FEELocReviewStore::ReviewStateToString(Record.State), ESearchCase::CaseSensitive)) return false;
+		auto OptionalString = [&Object](const TCHAR* Name, FString& Value)
 		{
-			continue;
-		}
-
-		FEELocReviewRecord Record;
-		Record.State = ReviewStateFromString(RecordObject->GetStringField(TEXT("state")));
-		RecordObject->TryGetStringField(TEXT("reviewer"), Record.Reviewer);
-		RecordObject->TryGetStringField(TEXT("sourceAtReview"), Record.SourceTextAtReview);
-
-		const TArray<TSharedPtr<FJsonValue>>* Comments;
-		if (RecordObject->TryGetArrayField(TEXT("comments"), Comments))
+			return !Object->HasField(Name) || (Object->HasTypedField<EJson::String>(Name) && Object->TryGetStringField(Name, Value));
+		};
+		if (!OptionalString(TEXT("reviewer"), Record.Reviewer) ||
+			!OptionalString(TEXT("sourceAtReview"), Record.SourceTextAtReview) ||
+			!OptionalString(TEXT("translationAtReview"), Record.TranslationTextAtReview)) return false;
+		if (Object->HasField(TEXT("reviewedBeforeLock")) &&
+			!Object->TryGetBoolField(TEXT("reviewedBeforeLock"), Record.bReviewedBeforeLock)) return false;
+		if (Object->HasField(TEXT("comments")))
 		{
-			for (const TSharedPtr<FJsonValue>& Comment : *Comments)
+			const TArray<TSharedPtr<FJsonValue>>* Comments = nullptr;
+			if (!Object->TryGetArrayField(TEXT("comments"), Comments)) return false;
+			for (const auto& Comment : *Comments)
 			{
+				if (!Comment || Comment->Type != EJson::String) return false;
 				Record.Comments.Add(Comment->AsString());
 			}
 		}
-
-		Records.Add(Pair.Key, MoveTemp(Record));
+		return true;
 	}
 
+	TSharedRef<FJsonObject> WriteRecord(const FEELocReviewRecord& Record)
+	{
+		const auto Object = MakeShared<FJsonObject>();
+		Object->SetStringField(TEXT("state"), FEELocReviewStore::ReviewStateToString(Record.State));
+		Object->SetStringField(TEXT("reviewer"), Record.Reviewer);
+		Object->SetStringField(TEXT("sourceAtReview"), Record.SourceTextAtReview);
+		Object->SetStringField(TEXT("translationAtReview"), Record.TranslationTextAtReview);
+		if (Record.bReviewedBeforeLock) Object->SetBoolField(TEXT("reviewedBeforeLock"), true);
+		TArray<TSharedPtr<FJsonValue>> Comments;
+		for (const FString& Comment : Record.Comments) Comments.Add(MakeShared<FJsonValueString>(Comment));
+		Object->SetArrayField(TEXT("comments"), Comments);
+		return Object;
+	}
+}
+
+bool FEELocReviewRecord::IsCurrent(const FEELocEntry& Entry, const FString& Culture) const
+{
+	const auto* Translation = Entry.Translations.Find(Culture);
+	return Translation && !Translation->Text.IsEmpty() && Translation->State != EEELocEntryState::Stale &&
+		Entry.SourceText.Equals(SourceTextAtReview, ESearchCase::CaseSensitive) &&
+		Translation->Text.Equals(TranslationTextAtReview, ESearchCase::CaseSensitive);
+}
+
+bool FEELocReviewRecord::IsApproved(const FEELocEntry& Entry, const FString& Culture) const
+{
+	return (State == EEELocReviewState::HumanReviewed || (State == EEELocReviewState::Locked && bReviewedBeforeLock)) &&
+		IsCurrent(Entry, Culture);
+}
+
+bool FEELocReviewRecord::operator==(const FEELocReviewRecord& Other) const
+{
+	if (State != Other.State || bReviewedBeforeLock != Other.bReviewedBeforeLock ||
+		!Reviewer.Equals(Other.Reviewer, ESearchCase::CaseSensitive) ||
+		!SourceTextAtReview.Equals(Other.SourceTextAtReview, ESearchCase::CaseSensitive) ||
+		!TranslationTextAtReview.Equals(Other.TranslationTextAtReview, ESearchCase::CaseSensitive) ||
+		Comments.Num() != Other.Comments.Num()) return false;
+	for (int32 Index = 0; Index < Comments.Num(); ++Index)
+		if (!Comments[Index].Equals(Other.Comments[Index], ESearchCase::CaseSensitive)) return false;
 	return true;
 }
 
-bool FEELocReviewStore::Save(FString& OutError) const
+FString FEELocReviewStore::Cell(const FEELocEntry& Entry, const FString& Culture)
 {
-	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	const TSharedRef<FJsonObject> Entries = MakeShared<FJsonObject>();
+	return Entry.GetIdentity() + TEXT("@") + Culture;
+}
 
-	for (const TPair<FString, FEELocReviewRecord>& Pair : Records)
+bool FEELocReviewStore::Accepts(const FEELocEntry& Entry, const FString& Culture) const
+{
+	return Generation.IsValid() && Generation == Entry.Generation && Members.Contains(&Entry) && Entry.Translations.Contains(Culture);
+}
+
+bool FEELocReviewStore::Load(const FEELocalizationSession& Session, FString& OutError)
+{
+	if (!Session.IsOpen())
 	{
-		if (Pair.Value.State == EEELocReviewState::None && Pair.Value.Comments.Num() == 0)
-		{
-			continue;
-		}
-
-		const TSharedRef<FJsonObject> RecordObject = MakeShared<FJsonObject>();
-		RecordObject->SetStringField(TEXT("state"), ReviewStateToString(Pair.Value.State));
-		if (!Pair.Value.Reviewer.IsEmpty())
-		{
-			RecordObject->SetStringField(TEXT("reviewer"), Pair.Value.Reviewer);
-		}
-		if (!Pair.Value.SourceTextAtReview.IsEmpty())
-		{
-			RecordObject->SetStringField(TEXT("sourceAtReview"), Pair.Value.SourceTextAtReview);
-		}
-		if (Pair.Value.Comments.Num() > 0)
-		{
-			TArray<TSharedPtr<FJsonValue>> Comments;
-			for (const FString& Comment : Pair.Value.Comments)
-			{
-				Comments.Add(MakeShared<FJsonValueString>(Comment));
-			}
-			RecordObject->SetArrayField(TEXT("comments"), Comments);
-		}
-
-		Entries->SetObjectField(Pair.Key, RecordObject);
-	}
-
-	Root->SetObjectField(TEXT("entries"), Entries);
-
-	FString Json;
-	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
-	FJsonSerializer::Serialize(Root, Writer);
-
-	if (!FFileHelper::SaveStringToFile(Json, *GetFilePath()))
-	{
-		OutError = FString::Printf(TEXT("Failed to write %s"), *GetFilePath());
+		OutError = TEXT("Open a localization target before loading reviews.");
 		return false;
 	}
+	FEELocReviewStore Candidate;
+	Candidate.FilePath = Session.Directory / (Session.TargetName + TEXT(".review.json"));
+	Candidate.Generation = Session.Generation;
+	Candidate.Members = Session.Members;
+	Candidate.TargetId = Session.TargetId;
+	if (!EELocPersistence::Snapshot(Candidate.FilePath, Candidate.Revision, OutError)) return false;
+	if (IFileManager::Get().FileExists(*Candidate.FilePath) && !Candidate.Read(Session, Candidate.FilePath, OutError)) return false;
+
+	// Install locks only after the whole sidecar has been parsed. Swapping sessions keeps these rows intact.
+	*this = MoveTemp(Candidate);
+	for (const auto& Entry : Session.GetEntries())
+	{
+		Entry->LockedCultures.Reset();
+		Entry->bReviewLoaded = true;
+		if (Records.IsEmpty() && Ambiguous.IsEmpty()) continue;
+		for (const FString& Culture : Session.GetForeignCultures())
+		{
+			const FString Id = Cell(*Entry, Culture);
+			const auto* Row = Records.Find(Id);
+			if (Ambiguous.Contains(Id) || (Row && Row->Record.State == EEELocReviewState::Locked))
+				Entry->LockedCultures.Add(Culture);
+		}
+	}
 	return true;
 }
 
-FEELocReviewRecord FEELocReviewStore::GetRecord(const FString& Namespace, const FString& Key, const FString& Culture) const
+bool FEELocReviewStore::Read(const FEELocalizationSession& Session, const FString& Path, FString& OutError)
 {
-	const FEELocReviewRecord* Record = Records.Find(MakeEntryKey(Namespace, Key, Culture));
-	return Record ? *Record : FEELocReviewRecord();
+	using namespace EELocReview;
+	auto Invalid = [&]()
+	{
+		OutError = TEXT("Invalid or incompatible localization review file. Original preserved at ") + Path;
+		return false;
+	};
+	FString Json;
+	TSharedPtr<FJsonObject> Root;
+	if (!FFileHelper::LoadFileToString(Json, *Path) ||
+		!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root) return Invalid();
+
+	double Schema = 1; // Original sidecars omitted the schema field.
+	if (Root->HasField(TEXT("schemaVersion")) && (!Root->HasTypedField<EJson::Number>(TEXT("schemaVersion")) ||
+		!Root->TryGetNumberField(TEXT("schemaVersion"), Schema) || (Schema != 1 && Schema != 2))) return Invalid();
+	if (Schema == 2)
+	{
+		FString Target;
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (!Root->TryGetStringField(TEXT("targetId"), Target) || !Target.Equals(TargetId, ESearchCase::CaseSensitive) ||
+			!Root->TryGetArrayField(TEXT("entries"), Rows)) return Invalid();
+
+		for (const auto& Value : *Rows)
+		{
+			if (!Value || Value->Type != EJson::Object) return Invalid();
+			const auto Object = Value->AsObject();
+			FRow Row;
+			if (!ReadRecord(Object, Row.Record) || !Object->TryGetStringField(TEXT("namespace"), Row.Namespace) ||
+				!Object->TryGetStringField(TEXT("key"), Row.Key) || !Object->TryGetStringField(TEXT("metadata"), Row.Metadata) ||
+				!Object->TryGetStringField(TEXT("culture"), Row.Culture) || Row.Culture.IsEmpty()) return Invalid();
+			const FString Id = FEELocEntry::MakeIdentity(TargetId, Row.Namespace, Row.Key, Row.Metadata) + TEXT("@") + Row.Culture;
+			if (Records.Contains(Id)) return Invalid();
+			Records.Add(Id, MoveTemp(Row));
+		}
+	}
+	else
+	{
+		bNeedsMigration = true;
+	}
+
+	// Never split a v1 key at punctuation. Recreate it from each candidate and require a unique match.
+	const TCHAR* LegacyName = bNeedsMigration ? TEXT("entries") : TEXT("unresolved");
+	if (bNeedsMigration || Root->HasField(LegacyName))
+	{
+		const TSharedPtr<FJsonObject>* Legacy = nullptr;
+		if (!Root->TryGetObjectField(LegacyName, Legacy)) return Invalid();
+		for (const auto& Pair : (*Legacy)->Values)
+		{
+			FEELocReviewRecord Record;
+			if (!Pair.Value || Pair.Value->Type != EJson::Object || !ReadRecord(Pair.Value->AsObject(), Record)) return Invalid();
+			Unresolved.Add(Pair.Key, MoveTemp(Record));
+		}
+	}
+	if (!Unresolved.IsEmpty())
+	{
+		TMap<FString, TMap<FString, FRow>> Matches;
+		for (const auto& Entry : Session.GetEntries())
+		{
+			for (const FString& Culture : Session.GetForeignCultures())
+			{
+				const FString Legacy = Entry->Namespace + TEXT(",") + Entry->Key + TEXT("@") + Culture;
+				if (const auto* Record = Unresolved.Find(Legacy))
+					Matches.FindOrAdd(Legacy).Add(Cell(*Entry, Culture),
+						FRow{Entry->Namespace, Entry->Key, Entry->GetMetadataIdentity(), Culture, *Record});
+			}
+		}
+		int32 Conflicts = 0;
+		for (auto& Match : Matches)
+		{
+			const auto First = Match.Value.CreateConstIterator();
+			if (Match.Value.Num() == 1 && !Records.Contains(First.Key()))
+			{
+				Records.Add(First.Key(), First.Value());
+				Unresolved.Remove(Match.Key);
+				bNeedsMigration = true;
+			}
+			else
+			{
+				++Conflicts;
+				for (const auto& Row : Match.Value) Ambiguous.Add(Row.Key);
+			}
+		}
+		if (Unresolved.Num() > 0)
+		{
+			MigrationNotice = FString::Printf(TEXT("Review migration retained %d ambiguous and %d unmatched records in 'unresolved'. Ambiguous cells are read-only."),
+				Conflicts, Unresolved.Num() - Conflicts);
+		}
+	}
+	return true;
 }
 
-void FEELocReviewStore::SetState(const FString& Namespace, const FString& Key, const FString& Culture,
-	const EEELocReviewState State, const FString& Reviewer, const FString& SourceTextAtReview)
+bool FEELocReviewStore::Write(const FEELocalizationSession& Session, const FString& Path, FString& OutError) const
 {
-	FEELocReviewRecord& Record = Records.FindOrAdd(MakeEntryKey(Namespace, Key, Culture));
+	const auto Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("schemaVersion"), 2);
+	Root->SetStringField(TEXT("targetId"), TargetId);
+	TArray<FString> Keys;
+	Records.GetKeys(Keys);
+	Keys.Sort();
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (const FString& Key : Keys)
+	{
+		const FRow& Row = Records.FindChecked(Key);
+		auto Object = EELocReview::WriteRecord(Row.Record);
+		Object->SetStringField(TEXT("namespace"), Row.Namespace);
+		Object->SetStringField(TEXT("key"), Row.Key);
+		Object->SetStringField(TEXT("metadata"), Row.Metadata);
+		Object->SetStringField(TEXT("culture"), Row.Culture);
+		Rows.Add(MakeShared<FJsonValueObject>(Object));
+	}
+	Root->SetArrayField(TEXT("entries"), Rows);
+	if (!Unresolved.IsEmpty())
+	{
+		auto Legacy = MakeShared<FJsonObject>();
+		Keys.Reset();
+		Unresolved.GetKeys(Keys);
+		Keys.Sort();
+		for (const FString& Key : Keys) Legacy->SetObjectField(Key, EELocReview::WriteRecord(Unresolved.FindChecked(Key)));
+		Root->SetObjectField(TEXT("unresolved"), Legacy);
+	}
+
+	FString Json;
+	if (!FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Json)) ||
+		!FFileHelper::SaveStringToFile(Json, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OutError = TEXT("Cannot stage review data at ") + Path;
+		return false;
+	}
+	FEELocReviewStore Verify;
+	Verify.TargetId = TargetId;
+	if (!Verify.Read(Session, Path, OutError)) return false;
+	if (Verify.Records.Num() != Records.Num() || !Verify.Unresolved.OrderIndependentCompareEqual(Unresolved))
+	{
+		OutError = TEXT("Review file changed during verification.");
+		return false;
+	}
+	for (const auto& Row : Records)
+	{
+		const auto* Loaded = Verify.Records.Find(Row.Key);
+		if (!Loaded || !(Loaded->Record == Row.Value.Record))
+		{
+			OutError = TEXT("A review record did not round-trip correctly.");
+			return false;
+		}
+	}
+	return true;
+}
+
+void FEELocReviewStore::MarkSaved()
+{
+	bNeedsMigration = false;
+	Originals.Reset();
+	BeforeAutomaticDraft.Reset();
+	DirtyKeys.Reset();
+}
+
+bool FEELocReviewStore::IsDirty(const FEELocEntry& Entry, const FString& Culture) const
+{
+	return !DirtyKeys.IsEmpty() && Accepts(Entry, Culture) && DirtyKeys.Contains(Cell(Entry, Culture));
+}
+
+FEELocReviewRecord FEELocReviewStore::GetRecord(const FEELocEntry& Entry, const FString& Culture) const
+{
+	if (Accepts(Entry, Culture))
+		if (const FRow* Row = Records.Find(Cell(Entry, Culture))) return Row->Record;
+	return {};
+}
+
+FEELocReviewRecord FEELocReviewStore::GetSavedRecord(const FEELocEntry& Entry, const FString& Culture) const
+{
+	if (Accepts(Entry, Culture))
+		if (const auto* Original = Originals.Find(Cell(Entry, Culture))) return *Original;
+	return GetRecord(Entry, Culture);
+}
+
+bool FEELocReviewStore::IsLocked(const FEELocEntry& Entry, const FString& Culture) const
+{
+	return Accepts(Entry, Culture) && Entry.LockedCultures.Contains(Culture);
+}
+
+void FEELocReviewStore::Update(const FEELocEntry& Entry, const FString& Culture, FEELocReviewRecord Record)
+{
+	const FString Id = Cell(Entry, Culture);
+	if (!Originals.Contains(Id)) Originals.Add(Id, GetRecord(Entry, Culture));
+	if (Originals.FindChecked(Id) == Record)
+	{
+		Originals.Remove(Id);
+		DirtyKeys.Remove(Id);
+	}
+	else DirtyKeys.Add(Id);
+
+	if (Record.State == EEELocReviewState::Locked) Entry.LockedCultures.Add(Culture);
+	else Entry.LockedCultures.Remove(Culture);
+
+	if (Record == FEELocReviewRecord()) Records.Remove(Id);
+	else Records.Add(Id, FRow{Entry.Namespace, Entry.Key, Entry.GetMetadataIdentity(), Culture, MoveTemp(Record)});
+}
+
+bool FEELocReviewStore::SetState(const FEELocEntry& Entry, const FString& Culture, EEELocReviewState State,
+	const FString& Reviewer, const FString& SourceTextAtReview)
+{
+	if (!Accepts(Entry, Culture) || IsLocked(Entry, Culture) ||
+		!SourceTextAtReview.Equals(Entry.SourceText, ESearchCase::CaseSensitive)) return false;
+	const FEELocTranslation& Translation = Entry.Translations.FindChecked(Culture);
+	if (State == EEELocReviewState::HumanReviewed &&
+		(Translation.Text.TrimStartAndEnd().IsEmpty() || Translation.State == EEELocEntryState::Stale)) return false;
+
+	FEELocReviewRecord Record = GetRecord(Entry, Culture);
+	const FString Id = Cell(Entry, Culture);
+	// Editing demotes an approval. Undoing the edit restores that decision, retaining any new notes.
+	if (Reviewer.IsEmpty() && (State == EEELocReviewState::Draft || State == EEELocReviewState::MachineDraft ||
+		State == EEELocReviewState::None))
+	{
+		if (!Translation.bDirty)
+		{
+			FEELocReviewRecord Previous;
+			if (BeforeAutomaticDraft.RemoveAndCopyValue(Id, Previous))
+			{
+				Previous.Comments = MoveTemp(Record.Comments);
+				Update(Entry, Culture, MoveTemp(Previous));
+				return true;
+			}
+		}
+		else if (!BeforeAutomaticDraft.Contains(Id)) BeforeAutomaticDraft.Add(Id, Record);
+	}
+	else BeforeAutomaticDraft.Remove(Id);
+	Record.bReviewedBeforeLock = State == EEELocReviewState::Locked && Record.State == EEELocReviewState::HumanReviewed &&
+		Record.IsCurrent(Entry, Culture);
+	if (!Record.bReviewedBeforeLock)
+	{
+		Record.Reviewer = State == EEELocReviewState::None ? FString() : Reviewer;
+		Record.SourceTextAtReview = State == EEELocReviewState::None ? FString() : Entry.SourceText;
+		Record.TranslationTextAtReview = State == EEELocReviewState::None ? FString() : Translation.Text;
+	}
 	Record.State = State;
-	Record.Reviewer = Reviewer;
-	Record.SourceTextAtReview = SourceTextAtReview;
+	Update(Entry, Culture, MoveTemp(Record));
+	return true;
 }
 
-void FEELocReviewStore::AddComment(const FString& Namespace, const FString& Key, const FString& Culture, const FString& Comment)
+bool FEELocReviewStore::Unlock(const FEELocEntry& Entry, const FString& Culture)
 {
-	Records.FindOrAdd(MakeEntryKey(Namespace, Key, Culture)).Comments.Add(Comment);
+	if (!Accepts(Entry, Culture) || Ambiguous.Contains(Cell(Entry, Culture))) return false;
+	FEELocReviewRecord Record = GetRecord(Entry, Culture);
+	if (Record.State != EEELocReviewState::Locked) return false;
+	if (Record.bReviewedBeforeLock && Record.IsCurrent(Entry, Culture)) Record.State = EEELocReviewState::HumanReviewed;
+	else
+	{
+		Record.State = Entry.Translations.FindChecked(Culture).Text.IsEmpty() ? EEELocReviewState::None : EEELocReviewState::Draft;
+		Record.Reviewer.Reset();
+		Record.SourceTextAtReview.Reset();
+		Record.TranslationTextAtReview.Reset();
+	}
+	Record.bReviewedBeforeLock = false;
+	Update(Entry, Culture, MoveTemp(Record));
+	return true;
+}
+
+bool FEELocReviewStore::AddComment(const FEELocEntry& Entry, const FString& Culture, const FString& Comment)
+{
+	if (!Accepts(Entry, Culture) || IsLocked(Entry, Culture) || Comment.TrimStartAndEnd().IsEmpty()) return false;
+	FEELocReviewRecord Record = GetRecord(Entry, Culture);
+	Record.Comments.Add(Comment);
+	Update(Entry, Culture, MoveTemp(Record));
+	return true;
 }
 
 #endif // WITH_EDITOR

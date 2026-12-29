@@ -4,12 +4,78 @@
 
 #if WITH_EDITOR
 
+#include "EELocFileTransaction.h"
+#include "Localization/Review/EELocReviewStore.h"
+#include "HAL/FileManager.h"
+#include "Internationalization/InternationalizationMetadata.h"
 #include "Internationalization/InternationalizationManifest.h"
 #include "Internationalization/InternationalizationArchive.h"
 #include "LocalizationSettings.h"
 #include "LocalizationTargetTypes.h"
 #include "LocTextHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "Misc/SecureHash.h"
+
+namespace EELocIdentity
+{
+	// Length-prefix each component so punctuation in an Unreal namespace/key never acts as a separator.
+	FString Part(const FString& Text)
+	{
+		return FString::FromInt(Text.Len()) + TEXT(":") + Text;
+	}
+
+	FString Object(const TSharedPtr<FLocMetadataObject>& Metadata);
+	FString Value(const TSharedPtr<FLocMetadataValue>& Item)
+	{
+		if (!Item) return TEXT("null");
+		switch (Item->GetType())
+		{
+		case ELocMetadataType::Boolean: return Item->AsBool() ? TEXT("true") : TEXT("false");
+		case ELocMetadataType::String: return TEXT("s") + Part(Item->AsString());
+		case ELocMetadataType::Object: return Object(Item->AsObject());
+		case ELocMetadataType::Array:
+		{
+			FString Result = TEXT("[");
+			for (const auto& Child : Item->AsArray()) Result += Part(Value(Child));
+			return Result + TEXT("]");
+		}
+		default: return TEXT("null");
+		}
+	}
+
+	FString Object(const TSharedPtr<FLocMetadataObject>& Metadata)
+	{
+		if (!Metadata) return FString();
+		TArray<FString> Keys;
+		Metadata->Values.GetKeys(Keys);
+		Keys.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
+		FString Result = TEXT("{");
+		for (const FString& Key : Keys) Result += Part(Key) + Part(Value(Metadata->Values.FindChecked(Key)));
+		return Result + TEXT("}");
+	}
+}
+
+FString FEELocEntry::GetMetadataIdentity() const
+{
+	return EELocIdentity::Object(KeyMetadata);
+}
+
+FString FEELocEntry::MakeIdentity(const FString& Target, const FString& InNamespace,
+	const FString& InKey, const FString& Metadata)
+{
+	// FString map lookup normally folds case. Hex keeps case-sensitive Unreal keys distinct.
+	using EELocIdentity::Part;
+	const FString Identity = Part(Target) + Part(InNamespace) + Part(InKey) + Part(Metadata);
+	const FTCHARToUTF8 Bytes(*Identity);
+	return BytesToHex(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length());
+}
+
+FString FEELocEntry::GetIdentity() const
+{
+	if (!CachedIdentity.IsEmpty()) return CachedIdentity;
+	return MakeIdentity(TargetId.IsEmpty() ? TargetName : TargetId, Namespace, Key, GetMetadataIdentity());
+}
 
 void FEELocalizationSession::GetAvailableTargets(TArray<FString>& OutTargetNames)
 {
@@ -27,8 +93,11 @@ void FEELocalizationSession::GetAvailableTargets(TArray<FString>& OutTargetNames
 
 bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError)
 {
-	Close();
+	return OpenFromDirectory(InTargetName, FPaths::ProjectContentDir() / TEXT("Localization") / InTargetName, OutError);
+}
 
+bool FEELocalizationSession::OpenFromDirectory(const FString& InTargetName, const FString& TargetDirectory, FString& OutError)
+{
 	// Resolve the target's cultures from the Localization Dashboard configuration.
 	const ULocalizationTargetSet* GameTargetSet = ULocalizationSettings::GetGameTargetSet();
 	const ULocalizationTarget* FoundTarget = nullptr;
@@ -57,35 +126,59 @@ bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError
 		return false;
 	}
 
-	NativeCulture = Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName;
-	ForeignCultures.Reset();
-	for (int32 i = 0; i < Settings.SupportedCulturesStatistics.Num(); ++i)
+	FEELocalizationSession Candidate;
+	Candidate.TargetName = InTargetName;
+	Candidate.TargetId = Settings.Guid.IsValid() ? Settings.Guid.ToString() : InTargetName;
+	Candidate.Directory = FPaths::ConvertRelativePathToFull(TargetDirectory);
+	FPaths::NormalizeDirectoryName(Candidate.Directory);
+	Candidate.NativeCulture = Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName;
+	for (int32 Index = 0; Index < Settings.SupportedCulturesStatistics.Num(); ++Index)
 	{
-		if (i != Settings.NativeCultureIndex)
-		{
-			ForeignCultures.Add(Settings.SupportedCulturesStatistics[i].CultureName);
-		}
+		if (Index != Settings.NativeCultureIndex)
+			Candidate.ForeignCultures.AddUnique(Settings.SupportedCulturesStatistics[Index].CultureName);
+	}
+	if (!Candidate.LoadFiles(OutError)) return false;
+	*this = MoveTemp(Candidate);
+	return true;
+}
+
+FString FEELocalizationSession::ArchivePath(const FString& Culture) const
+{
+	return Directory / Culture / (TargetName + TEXT(".archive"));
+}
+
+bool FEELocalizationSession::LoadFiles(FString& OutError)
+{
+	auto IsName = [](const FString& Name)
+	{
+		return !Name.IsEmpty() && Name != TEXT(".") && Name != TEXT("..") &&
+			!Name.Contains(TEXT("/")) && !Name.Contains(TEXT("\\")) && !Name.Contains(TEXT(":"));
+	};
+	if (!IsName(TargetName) || !IsName(NativeCulture) ||
+		ForeignCultures.ContainsByPredicate([&](const FString& Name)
+			{ return !IsName(Name) || Name.Equals(NativeCulture, ESearchCase::IgnoreCase); }))
+	{
+		OutError = TEXT("Invalid localization target or language identifier.");
+		return false;
+	}
+	if (!EELocPersistence::Recover(Directory, OutError)) return false;
+	FileRevisions.Add(Directory / (TargetName + TEXT(".manifest")));
+	FileRevisions.Add(ArchivePath(NativeCulture));
+	for (const FString& Culture : ForeignCultures) FileRevisions.Add(ArchivePath(Culture));
+	for (auto& File : FileRevisions)
+	{
+		if (!EELocPersistence::Snapshot(File.Key, File.Value, OutError)) return false;
 	}
 
-	const FString TargetPath = FPaths::ProjectContentDir() / TEXT("Localization") / InTargetName;
-	LocTextHelper = MakeShared<FLocTextHelper>(
-		TargetPath,
-		InTargetName + TEXT(".manifest"),
-		InTargetName + TEXT(".archive"),
-		NativeCulture,
-		ForeignCultures,
-		nullptr);
-
+	LocTextHelper = MakeShared<FLocTextHelper>(Directory, TargetName + TEXT(".manifest"),
+		TargetName + TEXT(".archive"), NativeCulture, ForeignCultures, nullptr, ELocTextPlatformSplitMode::None);
 	FText LoadError;
 	if (!LocTextHelper->LoadAll(ELocTextHelperLoadFlags::Load, &LoadError))
 	{
-		OutError = FString::Printf(TEXT("Failed to load '%s': %s"), *InTargetName, *LoadError.ToString());
-		LocTextHelper.Reset();
+		OutError = FString::Printf(TEXT("Failed to load '%s': %s"), *TargetName, *LoadError.ToString());
 		return false;
 	}
-
-	TargetName = InTargetName;
-
+	Generation = FGuid::NewGuid();
 	// Flatten manifest entries (one per context/key) with per-culture translation states.
 	TArray<FString> AllCultures = ForeignCultures;
 
@@ -94,11 +187,15 @@ bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError
 		for (const FManifestContext& Context : ManifestEntry->Contexts)
 		{
 			TSharedPtr<FEELocEntry> Entry = MakeShared<FEELocEntry>();
+			Entry->TargetName = TargetName;
+			Entry->TargetId = TargetId;
+			Entry->Generation = Generation;
 			Entry->Namespace = ManifestEntry->Namespace.GetString();
 			Entry->Key = Context.Key.GetString();
 			Entry->SourceText = ManifestEntry->Source.Text;
 			Entry->SourceLocation = Context.SourceLocation;
 			Entry->KeyMetadata = Context.KeyMetadataObj;
+			Entry->CachedIdentity = Entry->GetIdentity();
 
 			if (Entry->SourceLocation.StartsWith(TEXT("/")))
 			{
@@ -118,23 +215,37 @@ bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError
 				RefreshEntryState(*Entry, Culture);
 			}
 
+			Members.Add(Entry.Get());
 			Entries.Add(MoveTemp(Entry));
 		}
 		return true;
 	}, /*bCheckDependencies*/ true);
 
-	bDirty = false;
 	return true;
 }
 
 void FEELocalizationSession::Close()
 {
-	LocTextHelper.Reset();
-	Entries.Reset();
-	TargetName.Reset();
-	NativeCulture.Reset();
-	ForeignCultures.Reset();
-	bDirty = false;
+	*this = FEELocalizationSession();
+}
+
+bool FEELocalizationSession::Contains(const TSharedPtr<FEELocEntry>& Entry) const
+{
+	return Entry && Entry->Generation == Generation && Members.Contains(Entry.Get());
+}
+
+bool FEELocalizationSession::IsDirty(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture) const
+{
+	const auto* Original = Originals.Find(Entry.Get());
+	return Original && Original->Contains(Culture);
+}
+
+FEELocTranslation FEELocalizationSession::GetSavedTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture) const
+{
+	if (!Contains(Entry)) return {};
+	if (const auto* ByCulture = Originals.Find(Entry.Get()))
+		if (const FEELocTranslation* Saved = ByCulture->Find(Culture)) return *Saved;
+	return Entry->Translations.FindRef(Culture);
 }
 
 void FEELocalizationSession::RefreshEntryState(FEELocEntry& Entry, const FString& Culture)
@@ -151,12 +262,12 @@ void FEELocalizationSession::RefreshEntryState(FEELocEntry& Entry, const FString
 	else
 	{
 		Translation.Text = ArchiveEntry->Translation.Text;
-		if (ArchiveEntry->Source.Text != Entry.SourceText)
+		if (!ArchiveEntry->Source.Text.Equals(Entry.SourceText, ESearchCase::CaseSensitive))
 		{
 			Translation.State = EEELocEntryState::Stale;
 			Translation.StaleSourceText = ArchiveEntry->Source.Text;
 		}
-		else if (Translation.Text == Entry.SourceText)
+		else if (Translation.Text.Equals(Entry.SourceText, ESearchCase::CaseSensitive))
 		{
 			Translation.State = EEELocEntryState::Identical;
 		}
@@ -187,58 +298,173 @@ int32 FEELocalizationSession::CountState(const FString& Culture, const EEELocEnt
 
 bool FEELocalizationSession::SetTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, const FString& NewText, FString& OutError)
 {
-	if (!IsOpen() || !Entry.IsValid())
+	if (!Contains(Entry) || !Entry->bReviewLoaded || Culture.Equals(NativeCulture, ESearchCase::IgnoreCase) ||
+		!ForeignCultures.ContainsByPredicate([&Culture](const FString& Configured)
+			{ return Configured.Equals(Culture, ESearchCase::CaseSensitive); }) || !Entry->Translations.Contains(Culture))
 	{
-		OutError = TEXT("No open session.");
+		OutError = TEXT("The entry or language does not belong to the active target.");
+		return false;
+	}
+	if (Entry->LockedCultures.Contains(Culture))
+	{
+		OutError = TEXT("This translation is locked. Unlock it explicitly before editing.");
 		return false;
 	}
 
-	if (Culture == NativeCulture)
+	FEELocTranslation& Translation = Entry->Translations.FindChecked(Culture);
+	if (Translation.Text.Equals(NewText, ESearchCase::CaseSensitive) && Translation.State != EEELocEntryState::Stale)
+		return true;
+
+	auto& ByCulture = Originals.FindOrAdd(Entry.Get());
+	if (!ByCulture.Contains(Culture)) ByCulture.Add(Culture, Translation);
+	const FEELocTranslation& Original = ByCulture.FindChecked(Culture);
+	if (Original.Text.Equals(NewText, ESearchCase::CaseSensitive) &&
+		!Translation.Text.Equals(NewText, ESearchCase::CaseSensitive))
 	{
-		OutError = TEXT("Native source text is edited at its source (asset/code), not in archives.");
-		return false;
+		Translation = Original;
+		ByCulture.Remove(Culture);
+		if (ByCulture.IsEmpty()) Originals.Remove(Entry.Get());
+		return true;
 	}
-
-	const FLocKey NamespaceKey(Entry->Namespace);
-	const FLocKey KeyKey(Entry->Key);
-	const FLocItem Source(Entry->SourceText);
-	const FLocItem Translation(NewText);
-
-	// Update refreshes an existing archive entry (also un-staling it by rewriting its source);
-	// Add covers entries that never had a translation.
-	if (!LocTextHelper->UpdateTranslation(Culture, NamespaceKey, KeyKey, Entry->KeyMetadata, Source, Translation))
-	{
-		if (!LocTextHelper->AddTranslation(Culture, NamespaceKey, KeyKey, Entry->KeyMetadata, Source, Translation, /*bOptional*/ false))
-		{
-			OutError = FString::Printf(TEXT("Failed to write translation for %s,%s (%s)."),
-				*Entry->Namespace, *Entry->Key, *Culture);
-			return false;
-		}
-	}
-
-	RefreshEntryState(*Entry, Culture);
-	bDirty = true;
+	Translation.bDirty = true;
+	Translation.Text = NewText;
+	Translation.StaleSourceText.Reset();
+	Translation.State = NewText.IsEmpty() ? EEELocEntryState::Missing :
+		(NewText.Equals(Entry->SourceText, ESearchCase::CaseSensitive) ? EEELocEntryState::Identical : EEELocEntryState::Translated);
 	return true;
 }
 
-bool FEELocalizationSession::Save(FString& OutError)
+bool FEELocalizationSession::RevertCell(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, FEELocReviewStore& Reviews)
 {
-	if (!IsOpen())
+	if (!Contains(Entry) || !Reviews.Accepts(*Entry, Culture) || Reviews.IsLocked(*Entry, Culture)) return false;
+	const bool bReviewChanged = Reviews.IsDirty(*Entry, Culture);
+	if (!bReviewChanged && !IsDirty(Entry, Culture)) return false;
+	if (auto* Values = Originals.Find(Entry.Get()))
 	{
-		OutError = TEXT("No open session.");
+		if (const auto* Saved = Values->Find(Culture))
+		{
+			Entry->Translations.FindChecked(Culture) = *Saved;
+			Values->Remove(Culture);
+			if (Values->IsEmpty()) Originals.Remove(Entry.Get());
+		}
+	}
+	Reviews.BeforeAutomaticDraft.Remove(Reviews.Cell(*Entry, Culture));
+	if (bReviewChanged) Reviews.Update(*Entry, Culture, Reviews.GetSavedRecord(*Entry, Culture));
+	return true;
+}
+
+bool FEELocalizationSession::SaveChanges(FEELocReviewStore& Reviews, FString& OutError)
+{
+	if (!IsOpen() || Reviews.Generation != Generation)
+	{
+		OutError = TEXT("The review file does not belong to the active session.");
 		return false;
 	}
+	if (!HasUnsavedChanges() && !Reviews.HasUnsavedChanges()) return true;
 
-	// Archives only: the manifest belongs to the gather step, and rewriting it here would
-	// create noisy diffs for edits that only touched translations.
-	FText SaveError;
-	if (!LocTextHelper->SaveAllArchives(&SaveError))
+	const FString Work = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Localization/Stage") / FGuid::NewGuid().ToString());
+	if (!IFileManager::Get().MakeDirectory(*Work, true))
 	{
-		OutError = SaveError.ToString();
+		OutError = TEXT("Cannot create a staging directory at ") + Work;
 		return false;
 	}
+	ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Work, false, true); };
 
-	bDirty = false;
+	TMap<FString, FString> Staged, NextRevisions;
+	TMap<FString, FString> Expected = FileRevisions;
+	Expected.Add(Reviews.FilePath, Reviews.Revision);
+
+	// Apply only pending cells to a fresh helper. A failed write cannot consume the user's edits.
+	if (HasUnsavedChanges())
+	{
+		FLocTextHelper Writer(Directory, TargetName + TEXT(".manifest"), TargetName + TEXT(".archive"),
+			NativeCulture, ForeignCultures, nullptr, ELocTextPlatformSplitMode::None);
+		FText Error;
+		if (!Writer.LoadAll(ELocTextHelperLoadFlags::Load, &Error))
+		{
+			OutError = Error.ToString();
+			return false;
+		}
+		TSet<FString> ChangedCultures;
+		for (const auto& Row : Originals)
+		{
+			const FEELocEntry& Entry = *Row.Key;
+			for (const auto& Cell : Row.Value)
+			{
+				const FLocKey Namespace(Entry.Namespace), Key(Entry.Key);
+				const FLocItem Source(Entry.SourceText), Translation(Entry.Translations.FindChecked(Cell.Key).Text);
+				if (!Writer.UpdateTranslation(Cell.Key, Namespace, Key, Entry.KeyMetadata, Source, Translation) &&
+					!Writer.AddTranslation(Cell.Key, Namespace, Key, Entry.KeyMetadata, Source, Translation, false))
+				{
+					OutError = FString::Printf(TEXT("Cannot stage %s, %s (%s)."), *Entry.Namespace, *Entry.Key, *Cell.Key);
+					return false;
+				}
+				ChangedCultures.Add(Cell.Key);
+			}
+		}
+
+		FLocTextHelper Verify(Directory, TargetName + TEXT(".manifest"), TargetName + TEXT(".archive"),
+			NativeCulture, ForeignCultures, nullptr, ELocTextPlatformSplitMode::None);
+		if (!Verify.LoadManifest(ELocTextHelperLoadFlags::Load, &Error))
+		{
+			OutError = Error.ToString();
+			return false;
+		}
+		for (const FString& Culture : ChangedCultures)
+		{
+			const FString Copy = Work / (Culture + TEXT(".archive"));
+			if (!Writer.SaveArchive(Culture, Copy, &Error) || !Verify.LoadArchive(Culture, Copy, ELocTextHelperLoadFlags::Load, &Error))
+			{
+				OutError = Error.ToString();
+				return false;
+			}
+			Staged.Add(ArchivePath(Culture), Copy);
+		}
+		for (const auto& Row : Originals)
+		{
+			const FEELocEntry& Entry = *Row.Key;
+			for (const auto& Cell : Row.Value)
+			{
+				const auto Loaded = Verify.FindTranslation(Cell.Key, FLocKey(Entry.Namespace), FLocKey(Entry.Key), Entry.KeyMetadata);
+				if (!Loaded || !Loaded->Translation.Text.Equals(Entry.Translations.FindChecked(Cell.Key).Text, ESearchCase::CaseSensitive)
+					|| !Loaded->Source.Text.Equals(Entry.SourceText, ESearchCase::CaseSensitive))
+				{
+					OutError = TEXT("Archive verification failed for ") + Entry.Key;
+					return false;
+				}
+			}
+		}
+	}
+	if (Reviews.HasUnsavedChanges())
+	{
+		const FString Copy = Work / TEXT("review.json");
+		if (!Reviews.Write(*this, Copy, OutError)) return false;
+		Staged.Add(Reviews.FilePath, Copy);
+	}
+	for (const auto& File : Staged)
+	{
+		if (!EELocPersistence::Snapshot(File.Value, NextRevisions.Add(File.Key), OutError)) return false;
+	}
+#if WITH_DEV_AUTOMATION_TESTS
+	if (SimulatedFailureIndex != INDEX_NONE)
+	{
+		return EELocPersistence::CommitWithFailure(Directory, Staged, Expected, SimulatedFailureIndex, OutError);
+	}
+#endif
+	if (!EELocPersistence::Commit(Directory, Staged, Expected, OutError)) return false;
+
+	for (const auto& Next : NextRevisions)
+	{
+		if (Next.Key == Reviews.FilePath) Reviews.Revision = Next.Value;
+		else FileRevisions.Add(Next.Key, Next.Value);
+	}
+	Reviews.MarkSaved();
+	for (auto& Entry : Entries)
+	{
+		if (const auto* Changes = Originals.Find(Entry.Get()))
+			for (const auto& Cell : *Changes) Entry->Translations.FindChecked(Cell.Key).bDirty = false;
+	}
+	Originals.Reset();
 	return true;
 }
 

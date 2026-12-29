@@ -1,107 +1,103 @@
 // Copyright Moon Punch Games. All Rights Reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
 
 #if WITH_EDITOR
-
 #include "Localization/Model/EELocalizationSession.h"
 #include "Localization/Pipeline/EELocSetup.h"
 #include "Localization/Pseudo/EELocPseudo.h"
 #include "Localization/Review/EELocReviewStore.h"
 #include "Localization/Validation/EELocalizationValidator.h"
 #include "Widgets/SCompoundWidget.h"
+#include "Widgets/Views/SListView.h"
 
-class ITableRow;
-class SHorizontalBox;
-class STableViewBase;
 class SVerticalBox;
-template <typename ItemType> class SListView;
+class SSearchBox;
+class SMultiLineEditableTextBox;
+class SEditableTextBox;
+class IEELocTranslationProvider;
+struct FEELocDraftJob;
 
-/**
- * Extended Localization Workbench main panel.
- *
- * LW-1: opens a localization target through the session model.
- * LW-2: source browser (text + state filters) and translation grid — namespace/key, native
- * source, editable selected-culture translation, optional comparison culture, and state —
- * over a virtualized list so large targets stay responsive. Edits stage in the session;
- * Save writes archives through engine serialization.
- */
+/** The panel owns one active session. Rows and panes are views; all mutations use the same editor commands. */
 class SEELocalizationWorkbenchPanel : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SEELocalizationWorkbenchPanel) {}
 	SLATE_END_ARGS()
-
 	void Construct(const FArguments& InArgs);
-
-	// Grid row callbacks
-	FEELocalizationSession& GetSession() const { return *Session; }
-	FEELocReviewStore& GetReviewStore() const { return *ReviewStore; }
-	const FString& GetSelectedCulture() const { return SelectedCulture; }
-	const FString& GetCompareCulture() const { return CompareCulture; }
-	EEELocPseudoType GetPseudoType() const { return PseudoType; }
-	void CommitTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& NewText);
+	bool CanClose();
+	virtual FReply OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& Key) override;
 
 private:
-	TSharedRef<SWidget> MakeToolbar();
-	TSharedRef<SWidget> MakeTargetCombo();
-	TSharedRef<SWidget> MakeCultureCombo(bool bCompare);
-	TSharedRef<SWidget> MakeStateFilterCombo();
-	TSharedRef<ITableRow> MakeEntryRow(TSharedPtr<FEELocEntry> Entry, const TSharedRef<STableViewBase>& OwnerTable);
+	using FEntry = TSharedPtr<FEELocEntry>;
+	using FIssue = TSharedPtr<FEELocIssue>;
+	enum class EView : uint8 { All, Bookmarks, Issues, Changed, Namespace };
+	enum class EDetail : uint8 { Context, Glossary, Notes, History };
 
-	void OpenTarget(const FString& TargetName);
-	void RefreshCultureOptions();
-	void RefreshFilteredEntries();
-	FText GetStatusText() const;
+	TSharedRef<SWidget> MakeToolbar();
+	TSharedRef<SWidget> MakeWorkspace();
+	TSharedRef<SWidget> MakeGrid();
+	TSharedRef<SWidget> MakeInspector();
+	TSharedRef<SWidget> MakeStatus();
+	TSharedRef<SWidget> MakeIssues();
+	TSharedRef<SWidget> MakePipelineMenu();
+	TSharedPtr<SWidget> MakeGridContextMenu();
+	TSharedRef<SWidget> MakeReviewMenu();
+	TSharedRef<SWidget> MakeFilters();
+	TSharedRef<SWidget> MakeCultureMenu(bool bCompare);
+	TSharedRef<SWidget> MakePreviewMenu();
+	TSharedRef<ITableRow> MakeEntryRow(FEntry Entry, const TSharedRef<STableViewBase>& Owner);
+	TSharedRef<ITableRow> MakeIssueRow(FIssue Issue, const TSharedRef<STableViewBase>& Owner);
+	void RebuildNavigation();
+	void RebuildDetails();
+	void RefreshFilteredEntries(bool bPreserve = true);
+	void ResetFilters();
+	void SelectCulture(const FString& Culture);
+	void HandleSelectionChanged(FEntry Entry, ESelectInfo::Type Info);
+	void Navigate(int32 Step, bool bPendingOnly = false);
+	void BookmarkSelection();
+	bool Matches(const FEntry& Entry) const;
+	void SaveUIState() const;
+	void OpenTarget(const FString& Target);
+	bool SaveChanges();
+	bool ResolvePendingChanges();
+	bool IsDirty() const;
+	bool Changed(const FEntry& Entry, const FString& Culture) const;
+	bool CanEdit(const FEntry& Entry, const FString& Culture) const;
+	bool Stage(const FEntry& Entry, const FString& Culture, const FString& Text, EEELocReviewState State = EEELocReviewState::Draft);
+	bool FlushEditor();
+	void LoadEditor();
+	void CheckEditor();
+	void Review(EEELocReviewState State);
+	void ApproveAndAdvance();
+	void ToggleLock();
+	void AddNote();
+	void Batch(bool bClear);
+	void RevertSelection();
+	void RunValidation();
+	void InvalidateIssues();
+	void RevealIssue(FIssue Issue);
+	void FixWhitespace(const TArray<FIssue>& Selection);
+	void RunPipeline(FName Operation);
+	void RunMachineDrafts(TSharedPtr<IEELocTranslationProvider> Provider, bool bAllVisible);
+	void ShowSuggestions();
+	void SendNextBatch();
+	void CancelDrafts();
+	TSharedPtr<FEELocDraftJob> DraftJob;
+	uint64 EditRevision = 0;
+	void Report(const FString& Message, bool bError = false);
+	bool Confirm(const FText& Title, const FString& Detail, const FText& Action);
+	void RefreshSetupState();
+	TSharedRef<SWidget> MakeSetupPanel();
 
 	TSharedPtr<FEELocalizationSession> Session;
-
-	// Options
+	TSharedPtr<FEELocReviewStore> ReviewStore;
 	TArray<TSharedPtr<FString>> TargetOptions;
-	TArray<TSharedPtr<FString>> CultureOptions;
-	TArray<TSharedPtr<FString>> StateFilterOptions;
+	FString SelectedTarget, SelectedCulture, CompareCulture;
+	FString LastError, StatusNote;
+	bool bBusy = false;
 
-	// Filters
-	FString SelectedTarget;
-	FString SelectedCulture;
-	FString CompareCulture;
-	FString FilterText;
-	FString StateFilter = TEXT("All");
-	FString SourceTypeFilter = TEXT("All");
-	TArray<TSharedPtr<FString>> SourceTypeOptions;
-
-	// Batch operations (B-4)
-	TSharedPtr<SWidget> MakeGridContextMenu();
-	void ApplyToSelection(const TFunctionRef<void(const TSharedPtr<FEELocEntry>&)>& Operation);
-
-	// Grid
-	TArray<TSharedPtr<FEELocEntry>> FilteredEntries;
-	TSharedPtr<SListView<TSharedPtr<FEELocEntry>>> EntryList;
-	TSharedPtr<class SHeaderRow> HeaderRow;
-	void UpdateCompareColumnVisibility();
-
-	// Overview header (B-2)
-	struct FEECultureStats
-	{
-		int32 Missing = 0;
-		int32 Stale = 0;
-		int32 Identical = 0;
-		int32 Translated = 0;
-		int32 Total() const { return Missing + Stale + Identical + Translated; }
-	};
-	void RebuildCultureStats();
-	void RebuildOverview();
-	TMap<FString, FEECultureStats> CultureStats;
-	TSharedPtr<SHorizontalBox> OverviewBox;
-
-	// Per-project memory (B-2)
-	void SaveUIState() const;
-
-	// Onboarding wizard (B-1)
-	TSharedRef<SWidget> MakeSetupPanel();
-	void RefreshSetupState();
 	EELocSetup::EEESetupState SetupState = EELocSetup::EEESetupState::Ready;
 	FString SetupTargetName = TEXT("Game");
 	FString SetupNativeCulture = TEXT("en");
@@ -109,43 +105,36 @@ private:
 	bool bSetupGatherSource = true;
 	bool bSetupGatherContent = true;
 
-	// Pipeline orchestration (LW-7)
-	TSharedRef<SWidget> MakePipelineMenu();
-	void RunGatherWithChangeSet();
-
-	// Machine drafts (LW-8)
-	void RunMachineDrafts();
-
-	// Pseudo-localization (LW-6): preview layer, never written to archives.
-	TSharedRef<SWidget> MakePseudoCombo();
-	TArray<TSharedPtr<EEELocPseudoType>> PseudoOptions;
+	EView View = EView::All;
+	EDetail Detail = EDetail::Context;
 	EEELocPseudoType PseudoType = EEELocPseudoType::None;
-
-	// Review state (LW-5)
-	TSharedRef<SWidget> MakeReviewSection();
-	TSharedPtr<FEELocReviewStore> ReviewStore;
-	TArray<TSharedPtr<FString>> ReviewStateOptions;
-
-	// Validation (LW-4) + one-click fixes (B-3)
-	TSharedRef<ITableRow> MakeIssueRow(TSharedPtr<FEELocIssue> Issue, const TSharedRef<STableViewBase>& OwnerTable);
-	void RunValidation();
-	/** Applies the safe automated remedy for an issue. bAlternate picks the secondary action (e.g. Clear instead of Keep). */
-	bool ApplyIssueFix(const FEELocIssue& Issue, bool bAlternate);
-	void FixAllShownIssues();
-	TArray<TSharedPtr<FEELocIssue>> Issues;
-	TSharedPtr<SListView<TSharedPtr<FEELocIssue>>> IssueList;
-	FText IssuesHeading;
+	FString NamespaceFilter, FilterText, SourceFilter;
+	TOptional<EEELocEntryState> StateFilter;
+	TOptional<EEELocReviewState> ReviewFilter;
+	TSet<FString> Bookmarks;
+	TSharedPtr<SSearchBox> SearchBox;
+	TSharedPtr<SVerticalBox> NavBox, DetailBox, TokenBox;
+	TSharedPtr<SMultiLineEditableTextBox> Editor;
+	TSharedPtr<SEditableTextBox> CommentBox;
+	FEntry SelectedEntry;
+	TSharedPtr<struct FStreamableHandle> ContextAsset;
+	TMap<FString,TArray<FString>> History;
+	FString NoteDraft;
+	FString EditorText, InlineMessage;
+	bool bLoading = false;
+	bool bEditorValid = false;
+	bool bHasWarnings = false;
+	bool bCompact = false;
+	bool bAscending = true;
+	int32 SortColumn = INDEX_NONE;
+	TArray<FEntry> FilteredEntries;
+	TSharedPtr<SListView<FEntry>> EntryList;
+	TArray<FIssue> Issues;
+	TSet<const FEELocEntry*> ProblemEntries;
+	TSharedPtr<SListView<FIssue>> IssueList;
 	bool bShowIssues = false;
-
-	// Context inspector (LW-3)
-	TSharedRef<SWidget> MakeContextInspector();
-	void HandleSelectionChanged(TSharedPtr<FEELocEntry> Entry, ESelectInfo::Type SelectInfo);
-	TSharedPtr<FEELocEntry> SelectedEntry;
-	TSharedPtr<SVerticalBox> ContextFieldsBox;
-
-	FString LastError;
-	/** Non-error status note (gather summaries, export paths). */
-	FString StatusNote;
+	bool bValidated = false;
+	int32 ErrorCount = 0;
+	int32 ChangedCount = 0;
 };
-
-#endif // WITH_EDITOR
+#endif

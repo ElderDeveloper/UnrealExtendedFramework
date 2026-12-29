@@ -24,6 +24,14 @@ struct FEELocIssue
 	FName RuleId;
 	EEELocIssueSeverity Severity = EEELocIssueSeverity::Warning;
 	FString Message;
+
+	/** Snapshot for discarding stale results after editing or reloading. Ranges are in TCHARs. */
+	FString EntryIdentity = FString();
+	uint32 SourceRevision = 0;
+	uint32 TranslationRevision = 0;
+	int32 Start = INDEX_NONE;
+	int32 Length = 0;
+	bool bSourceText = false;
 };
 
 /** A validation rule; runs per entry/culture or session-wide. */
@@ -68,6 +76,13 @@ public:
 
 	/** Runs every rule over the whole session. */
 	void ValidateAll(const FEELocalizationSession& Session, TArray<FEELocIssue>& OutIssues) const;
+
+	/** Tokens in source order, including duplicates. Plural branch names are language-dependent. */
+	static TArray<FString> ProtectedTokens(const FString& SourceText);
+
+	/** Validates a proposed translation without staging it. Resets OutIssues. Warnings do not block approval. */
+	bool ValidateCandidate(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
+		const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const;
 
 private:
 	FEELocValidator();

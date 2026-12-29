@@ -1,5 +1,7 @@
 # Localization Workbench
 
+[Güncel Slate editörü, kurulum ve test rehberi](README.md) · [Widget yerleşim profilleri](LayoutProfiles.md)
+
 **Unreal Extended Framework • Ürün ve uygulama planı**<br>
 Kod tabanı `20c61db` · Tasarım önerisi 1.0
 

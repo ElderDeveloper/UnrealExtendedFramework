@@ -7,6 +7,7 @@
 #if WITH_EDITOR
 
 struct FEELocEntry;
+struct FStreamableHandle;
 
 /** One labelled context fact about a localized entry. */
 struct FEELocContextField
@@ -19,6 +20,9 @@ struct FEELocContextField
 struct FEELocContext
 {
 	TArray<FEELocContextField> Fields;
+	/** Optional inspector inputs. Empty for culture-independent context requests. */
+	FString Culture;
+	FString TranslationText;
 
 	void Add(const FString& Label, const FString& Value)
 	{
@@ -60,6 +64,12 @@ public:
 
 	void Register(const TSharedRef<IEELocalizationContextProvider>& Provider);
 	void Unregister(const TSharedRef<IEELocalizationContextProvider>& Provider);
+
+	/**
+	 * Load only the selected entry's owner. Hold the returned handle while displaying this entry.
+	 * A null handle means nothing was scheduled. OnReady is only called for asynchronous loads.
+	 */
+	TSharedPtr<FStreamableHandle> RequestAsset(const FEELocEntry& Entry, FSimpleDelegate OnReady) const;
 
 	/** Aggregates context from every provider that can describe the entry. */
 	void BuildContext(const FEELocEntry& Entry, FEELocContext& OutContext) const;

@@ -14,7 +14,7 @@ struct FEELocTranslationRequest
 	FString SourceText;
 	FString NativeCulture;
 	FString TargetCulture;
-	/** Aggregated context-provider fields, human-readable. */
+	/** Optional sanitized context. The Workbench leaves this blank by default. */
 	FString ContextText;
 	/** Glossary constraints applying to this entry (approved terms, do-not-translate). */
 	TArray<FString> GlossaryNotes;
@@ -50,6 +50,19 @@ public:
 	 */
 	virtual bool Translate(const TArray<FEELocTranslationRequest>& Requests,
 		TMap<FString, FString>& OutDrafts, FString& OutError) = 0;
+
+	/** Optional non-blocking adapter. Own a copy of the requests if retaining them.
+	 * Complete exactly once on the game thread. The return value cancels outstanding work.
+	 * Existing synchronous implementations run one bounded group per game-thread turn. */
+	using FCompletion = TFunction<void(bool, TMap<FString, FString>)>;
+	virtual TFunction<void()> BeginTranslate(const TArray<FEELocTranslationRequest>& Requests, FCompletion Complete)
+	{
+		TMap<FString, FString> Drafts;
+		FString Error;
+		const bool bSuccess = Translate(Requests, Drafts, Error);
+		Complete(bSuccess, MoveTemp(Drafts));
+		return {};
+	}
 
 	/** Optional human-readable cost/request estimate shown before running. */
 	virtual FText GetCostEstimate(int32 RequestCount) const { return FText::GetEmpty(); }

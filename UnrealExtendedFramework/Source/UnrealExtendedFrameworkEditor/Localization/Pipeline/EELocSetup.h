@@ -35,7 +35,7 @@ namespace EELocSetup
 
 	UNREALEXTENDEDFRAMEWORKEDITOR_API ULocalizationTarget* CreateGameTarget(const FString& TargetName, FString& OutError);
 
-	/** Sets native (index 0) + foreign cultures on the target and persists. */
+	/** Merges native + foreign cultures without losing existing entries on the target and persists. */
 	UNREALEXTENDEDFRAMEWORKEDITOR_API bool ConfigureCultures(const FString& TargetName,
 		const FString& NativeCulture, const TArray<FString>& ForeignCultures, FString& OutError);
 

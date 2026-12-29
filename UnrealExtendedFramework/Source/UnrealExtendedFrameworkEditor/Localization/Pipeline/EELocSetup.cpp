@@ -4,6 +4,7 @@
 
 #if WITH_EDITOR
 
+#include "Internationalization/Internationalization.h"
 #include "LocalizationSettings.h"
 #include "LocalizationTargetTypes.h"
 #include "Misc/Paths.h"
@@ -50,7 +51,9 @@ EELocSetup::EEESetupState EELocSetup::DetectState(const FString& TargetName)
 	}
 
 	const FLocalizationTargetSettings& Settings = Target->Settings;
-	if (!Settings.SupportedCulturesStatistics.IsValidIndex(Settings.NativeCultureIndex))
+	if (!Settings.SupportedCulturesStatistics.IsValidIndex(Settings.NativeCultureIndex) ||
+		Settings.SupportedCulturesStatistics.Num() < 2 ||
+		Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName.IsEmpty())
 	{
 		return EEESetupState::NoCultures;
 	}
@@ -76,6 +79,13 @@ ULocalizationTarget* EELocSetup::CreateGameTarget(const FString& TargetName, FSt
 	if (TargetName.TrimStartAndEnd().IsEmpty())
 	{
 		OutError = TEXT("Target name cannot be empty.");
+		return nullptr;
+	}
+
+	if (TargetName != TargetName.TrimStartAndEnd() || !FPaths::ValidatePath(TargetName) ||
+		TargetName.Contains(TEXT("/")) || TargetName.Contains(TEXT("\\")) || TargetName.Contains(TEXT("..")) || TargetName == TEXT("."))
+	{
+		OutError = TEXT("Choose a valid localization target name without directory components.");
 		return nullptr;
 	}
 
@@ -111,25 +121,48 @@ bool EELocSetup::ConfigureCultures(const FString& TargetName,
 	}
 
 	const FString Native = NativeCulture.TrimStartAndEnd();
-	if (Native.IsEmpty())
+	auto& Settings = Target->Settings;
+	if (Native.IsEmpty() || !FInternationalization::Get().GetCulture(Native).IsValid())
 	{
-		OutError = TEXT("Native culture cannot be empty.");
+		OutError = TEXT("Choose a supported native culture.");
 		return false;
 	}
 
-	TArray<FCultureStatistics> Cultures;
-	Cultures.Add(FCultureStatistics(Native));
+	auto Cultures = Settings.SupportedCulturesStatistics;
+	Cultures.RemoveAll([](const FCultureStatistics& Entry) { return Entry.CultureName.IsEmpty(); });
+	auto Ensure = [&Cultures](const FString& Code)
+	{
+		const int32 Index = Cultures.IndexOfByPredicate([&Code](const FCultureStatistics& Value)
+		{
+			return Value.CultureName.Equals(Code, ESearchCase::IgnoreCase);
+		});
+		return Index != INDEX_NONE ? Index : Cultures.Add(FCultureStatistics(Code));
+	};
+	const int32 NativeIndex = Ensure(Native);
+	if (Settings.SupportedCulturesStatistics.IsValidIndex(Settings.NativeCultureIndex) && !Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName.IsEmpty() &&
+		!Settings.SupportedCulturesStatistics[Settings.NativeCultureIndex].CultureName.Equals(Native, ESearchCase::IgnoreCase))
+	{
+		OutError = TEXT("Change the native language through the Localization Dashboard first.");
+		return false;
+	}
 	for (const FString& Culture : ForeignCultures)
 	{
-		const FString Trimmed = Culture.TrimStartAndEnd();
-		if (!Trimmed.IsEmpty() && Trimmed != Native)
+		const FString Code = Culture.TrimStartAndEnd();
+		if (Code.IsEmpty()) continue;
+		if (!FInternationalization::Get().GetCulture(Code).IsValid())
 		{
-			Cultures.Add(FCultureStatistics(Trimmed));
+			OutError = TEXT("Unsupported culture: ") + Code;
+			return false;
 		}
+		Ensure(Code);
 	}
-
-	Target->Settings.SupportedCulturesStatistics = MoveTemp(Cultures);
-	Target->Settings.NativeCultureIndex = 0;
+	if (Cultures.Num() < 2)
+	{
+		OutError = TEXT("Add at least one foreign culture.");
+		return false;
+	}
+	Settings.SupportedCulturesStatistics = MoveTemp(Cultures);
+	Settings.NativeCultureIndex = NativeIndex;
 
 	PersistTargetSettings();
 	return true;

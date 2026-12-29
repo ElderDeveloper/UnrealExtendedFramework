@@ -4,6 +4,8 @@
 
 #if WITH_EDITOR
 
+#include "Localization/Validation/EELocFormat.h"
+
 #define LOCTEXT_NAMESPACE "EELocPseudo"
 
 namespace
@@ -33,48 +35,30 @@ namespace
 		}
 	}
 
-	/** Splits text into protected tokens ({..}, %x, <..>) and plain segments. */
-	void TransformPlainSegments(const FString& Source, FString& OutResult, const TFunctionRef<FString(const FString&)>& TransformSegment)
+	/** Do not send malformed syntax through a transform that could obscure the original error. */
+	void TransformPlainSegments(const FString& Source, FString& OutResult, TFunctionRef<FString(const FString&)> TransformSegment)
 	{
-		FString Segment;
-		auto FlushSegment = [&]()
+		const EELocFormat::FPattern Pattern(Source);
+		if (!Pattern.Error.Message.IsEmpty())
 		{
-			if (!Segment.IsEmpty())
-			{
-				OutResult += TransformSegment(Segment);
-				Segment.Reset();
-			}
-		};
-
-		for (int32 i = 0; i < Source.Len(); ++i)
-		{
-			const TCHAR Char = Source[i];
-
-			if (Char == TEXT('{') || Char == TEXT('<'))
-			{
-				const TCHAR CloseChar = Char == TEXT('{') ? TEXT('}') : TEXT('>');
-				const int32 Close = Source.Find(FString::Chr(CloseChar), ESearchCase::CaseSensitive, ESearchDir::FromStart, i + 1);
-				if (Close != INDEX_NONE)
-				{
-					FlushSegment();
-					OutResult += Source.Mid(i, Close - i + 1);
-					i = Close;
-					continue;
-				}
-			}
-
-			if (Char == TEXT('%') && i + 1 < Source.Len() && FChar::IsAlpha(Source[i + 1]))
-			{
-				FlushSegment();
-				OutResult += Source.Mid(i, 2);
-				++i;
-				continue;
-			}
-
-			Segment.AppendChar(Char);
+			OutResult = Source;
+			return;
 		}
 
-		FlushSegment();
+		int32 Cursor = 0;
+		for (const EELocFormat::FSpan& Span : Pattern.Spans)
+		{
+			if (Span.Start > Cursor)
+			{
+				OutResult += TransformSegment(Source.Mid(Cursor, Span.Start - Cursor));
+			}
+			OutResult += Source.Mid(Span.Start, Span.Length);
+			Cursor = Span.Start + Span.Length;
+		}
+		if (Cursor < Source.Len())
+		{
+			OutResult += TransformSegment(Source.Mid(Cursor));
+		}
 	}
 
 	FString Expand(const FString& Text, const float Ratio)
@@ -158,7 +142,7 @@ FString EELocPseudo::Transform(const FString& Source, const EEELocPseudoType Typ
 	case EEELocPseudoType::RTLStress:
 	{
 		// RLO ... PDF: forces right-to-left presentation of the whole run.
-		Result = FString::Printf(TEXT("‮%s‬"), *Source);
+		Result = FString::Printf(TEXT("\u202e%s\u202c"), *Source);
 		break;
 	}
 

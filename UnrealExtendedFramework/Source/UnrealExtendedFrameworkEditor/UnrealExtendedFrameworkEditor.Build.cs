@@ -54,6 +54,7 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"AssetRegistry",
 				"Localization",
 				"LocalizationCommandletExecution",
+				"DesktopPlatform",
 				"LocalizationService",
 				"InternationalizationSettings",
 				"SourceControl",

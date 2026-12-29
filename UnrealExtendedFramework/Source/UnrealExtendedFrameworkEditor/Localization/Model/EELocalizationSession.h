@@ -8,17 +8,13 @@
 
 class FLocTextHelper;
 class FLocMetadataObject;
+class FEELocReviewStore;
 
-/** Textual translation state derived from manifest/archive comparison (LW-1). */
 enum class EEELocEntryState : uint8
 {
-	/** No translation in the culture's archive. */
 	Missing,
-	/** Translation exists but its recorded source no longer matches the manifest source. */
 	Stale,
-	/** Translation exists and is identical to the source text (suspicious for foreign cultures). */
 	Identical,
-	/** Translation exists and is current. */
 	Translated
 };
 
@@ -26,67 +22,86 @@ struct FEELocTranslation
 {
 	FString Text;
 	EEELocEntryState State = EEELocEntryState::Missing;
-	/** When Stale: the source text this translation was made against. */
 	FString StaleSourceText;
+	bool bDirty = false;
 };
 
-/** One namespace/key with its source text and per-culture translations. */
-struct FEELocEntry
+/** The durable identity outlives this row. Session generation and membership only authorize live edits. */
+struct UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocEntry
 {
+	FString TargetName;
+	FString TargetId;
 	FString Namespace;
 	FString Key;
 	FString SourceText;
 	FString SourceLocation;
-	/** Coarse origin bucket derived from the source location: "C++", "Asset", or "Other". */
 	FString SourceType;
 	TSharedPtr<FLocMetadataObject> KeyMetadata;
-	/** Culture code -> translation. */
 	TMap<FString, FEELocTranslation> Translations;
+
+	FString GetIdentity() const;
+	FString GetMetadataIdentity() const;
+	static FString MakeIdentity(const FString& Target, const FString& Namespace, const FString& Key, const FString& Metadata);
+
+private:
+	friend class FEELocalizationSession;
+	friend class FEELocReviewStore;
+	FGuid Generation;
+	FString CachedIdentity;
+	mutable bool bReviewLoaded = false;
+	mutable TSet<FString> LockedCultures;
 };
 
-/**
- * LW-1 localization session: opens one Unreal localization target's manifest and archives
- * through the engine's own FLocTextHelper (so writes round-trip through the same serialization
- * the pipeline uses), derives Missing/Stale/Identical/Translated states, and stages edits in
- * memory until Save().
- *
- * The session never replaces the manifest/archive/LocRes model — it is a view over it.
- */
+/** The helper holds the last persisted archive. Pending changes live in rows until a verified save. */
 class UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocalizationSession
 {
 public:
-	/** Names of game localization targets configured in the Localization Dashboard. */
 	static void GetAvailableTargets(TArray<FString>& OutTargetNames);
-
-	/** Opens a target by name; loads manifest + all culture archives. */
 	bool Open(const FString& TargetName, FString& OutError);
+	bool OpenFromDirectory(const FString& TargetName, const FString& TargetDirectory, FString& OutError);
 	void Close();
 
 	bool IsOpen() const { return LocTextHelper.IsValid(); }
 	const FString& GetTargetName() const { return TargetName; }
+	const FString& GetTargetDirectory() const { return Directory; }
+	const FString& GetTargetId() const { return TargetId; }
 	const FString& GetNativeCulture() const { return NativeCulture; }
 	const TArray<FString>& GetForeignCultures() const { return ForeignCultures; }
 	const TArray<TSharedPtr<FEELocEntry>>& GetEntries() const { return Entries; }
-	bool HasUnsavedChanges() const { return bDirty; }
-
-	/** Per-culture counts for the given state. */
+	const TMap<FString, FString>& GetFileRevisions() const { return FileRevisions; }
+	bool HasUnsavedChanges() const { return Originals.Num() != 0; }
+	bool IsDirty(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture) const;
+	FEELocTranslation GetSavedTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture) const;
+	bool Contains(const TSharedPtr<FEELocEntry>& Entry) const;
 	int32 CountState(const FString& Culture, EEELocEntryState State) const;
 
-	/** Stages a translation edit (updates archive in memory and the entry's state). */
 	bool SetTranslation(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, const FString& NewText, FString& OutError);
-
-	/** Writes manifest + archives back to disk through the engine serialization. */
-	bool Save(FString& OutError);
+	/** Restore the complete pre-edit cell, including its original review and stale source. */
+	bool RevertCell(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, FEELocReviewStore& Reviews);
+	bool SaveChanges(FEELocReviewStore& Reviews, FString& OutError);
 
 private:
+	friend class FEELocReviewStore;
+	friend struct FEELocPersistenceFixture;
+	friend class FEELocQualityParityTest;
+#if WITH_DEV_AUTOMATION_TESTS
+	int32 SimulatedFailureIndex = INDEX_NONE;
+#endif
+	bool LoadFiles(FString& OutError);
 	void RefreshEntryState(FEELocEntry& Entry, const FString& Culture);
+	FString ArchivePath(const FString& Culture) const;
 
 	TSharedPtr<FLocTextHelper> LocTextHelper;
 	TArray<TSharedPtr<FEELocEntry>> Entries;
+	TSet<const FEELocEntry*> Members;
+	TMap<const FEELocEntry*, TMap<FString, FEELocTranslation>> Originals;
+	TMap<FString, FString> FileRevisions;
+	FGuid Generation;
+	FString Directory;
 	FString TargetName;
+	FString TargetId;
 	FString NativeCulture;
 	TArray<FString> ForeignCultures;
-	bool bDirty = false;
 };
 
 #endif // WITH_EDITOR

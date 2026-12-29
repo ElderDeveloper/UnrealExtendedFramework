@@ -11,6 +11,7 @@
 #include "LocalizationCommandletTasks.h"
 #include "LocalizationSettings.h"
 #include "LocalizationTargetTypes.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -19,6 +20,11 @@ namespace
 	FString CsvEscape(const FString& Value)
 	{
 		FString Escaped = Value;
+		const FString Start = Value.TrimStart();
+		if (!Start.IsEmpty() && FString(TEXT("=+-@")).Contains(Start.Left(1)))
+		{
+			Escaped = TEXT("'") + Escaped;
+		}
 		Escaped.ReplaceInline(TEXT("\""), TEXT("\"\""));
 		Escaped.ReplaceInline(TEXT("\r\n"), TEXT("\n"));
 		return FString::Printf(TEXT("\"%s\""), *Escaped);
@@ -72,7 +78,7 @@ void EELocPipeline::RefreshLiveResources()
 bool EELocPipeline::ExportContextPackage(const FEELocalizationSession& Session,
 	const FEELocReviewStore& ReviewStore, const FString& Culture, FString& OutFilePath, FString& OutError)
 {
-	if (!Session.IsOpen() || Culture.IsEmpty())
+	if (!Session.IsOpen() || !Session.GetForeignCultures().Contains(Culture))
 	{
 		OutError = TEXT("Open a target and select a culture first.");
 		return false;
@@ -98,10 +104,12 @@ bool EELocPipeline::ExportContextPackage(const FEELocalizationSession& Session,
 			}
 		}
 
-		const FEELocReviewRecord Review = ReviewStore.GetRecord(Entry->Namespace, Entry->Key, Culture);
+		const FEELocReviewRecord Review = ReviewStore.GetRecord(*Entry, Culture);
 
 		// Aggregate provider context into one readable column.
 		FEELocContext Context;
+		Context.Culture = Culture;
+		Context.TranslationText = TranslationText;
 		FEELocContextProviderRegistry::Get().BuildContext(*Entry, Context);
 		FString ContextText;
 		for (const FEELocContextField& Field : Context.Fields)
@@ -123,6 +131,7 @@ bool EELocPipeline::ExportContextPackage(const FEELocalizationSession& Session,
 	OutFilePath = FPaths::ProjectSavedDir() / TEXT("Localization/ContextPackages") /
 		FString::Printf(TEXT("%s_%s.csv"), *Session.GetTargetName(), *Culture);
 
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutFilePath), true);
 	if (!FFileHelper::SaveStringToFile(Csv, *OutFilePath, FFileHelper::EEncodingOptions::ForceUTF8))
 	{
 		OutError = FString::Printf(TEXT("Failed to write %s"), *OutFilePath);
