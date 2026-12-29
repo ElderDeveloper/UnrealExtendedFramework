@@ -5,6 +5,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Localization/Pipeline/EELocRelease.h"
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
+#include "Widgets/Input/SSearchBox.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Views/STableRow.h"
@@ -19,15 +21,29 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeIssues()
 		+ SVerticalBox::Slot().AutoHeight().Padding(10,2)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Caption(LOCTEXT("Validation","VALIDATION   ·   ALL CULTURES"))]
-			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("Normalize","Review whitespace fixes"),[this](){FixWhitespace(Issues);})]
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			[
+				SNew(SCheckBox)
+				.IsChecked_Lambda([this](){return bCurrentCultureOnly ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;})
+				.OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+				{
+					bCurrentCultureOnly = State==ECheckBoxState::Checked;
+					RebuildIssueList();
+				})
+				[SNew(STextBlock).Text_Lambda([this]()
+				{
+					return FText::Format(LOCTEXT("CultureOnly", "Only {0}   ·   {1} / {2}"), FText::FromString(SelectedCulture),
+						VisibleIssues.Num(), Issues.Num());
+				})]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("Normalize","Review whitespace fixes"),[this](){FixWhitespace(VisibleIssues);})]
 			+ SHorizontalBox::Slot().AutoWidth()[Action(LOCTEXT("Hide","Close"),[this](){bShowIssues=false;})]
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SBox).HeightOverride(128)
 			[
-				SAssignNew(IssueList,SListView<FIssue>).ListItemsSource(&Issues)
+				SAssignNew(IssueList,SListView<FIssue>).ListItemsSource(&VisibleIssues)
 				.OnGenerateRow(this,&SEELocalizationWorkbenchPanel::MakeIssueRow)
 				.OnSelectionChanged_Lambda([this](FIssue Item,ESelectInfo::Type){if(Item)RevealIssue(Item);})
 			]
@@ -37,7 +53,7 @@ TSharedRef<SWidget> SEELocalizationWorkbenchPanel::MakeIssues()
 TSharedRef<ITableRow> SEELocalizationWorkbenchPanel::MakeIssueRow(FIssue Issue,const TSharedRef<STableViewBase>& Owner)
 {
 	const auto Label=FString::Printf(TEXT("%s   %s   %s.%s   ·   %s   ·   %s"),
-		Issue->Severity==EEELocIssueSeverity::Error?TEXT("Error"):TEXT("Warning"),*Issue->Culture,
+		*(Issue->Severity == EEELocIssueSeverity::Error ? NSLOCTEXT("EELocFeedback", "Error", "Error") : NSLOCTEXT("EELocFeedback", "Warning", "Warning")).ToString(),*Issue->Culture,
 		Issue->Entry? *Issue->Entry->Namespace:TEXT(""), Issue->Entry?*Issue->Entry->Key:TEXT(""),
 		*Issue->RuleId.ToString(),*Issue->Message);
 	return SNew(STableRow<FIssue>,Owner).Padding(FMargin(12,3))
@@ -49,13 +65,40 @@ TSharedRef<ITableRow> SEELocalizationWorkbenchPanel::MakeIssueRow(FIssue Issue,c
 void SEELocalizationWorkbenchPanel::InvalidateIssues()
 {
 	++EditRevision;
+	PreviousView.Reset();
+	ShowGrid();
 	if (View == EView::Issues)
 		View = EView::All;
-	ErrorCount = 0;
 	bValidated = false;
 	bShowIssues = false;
-	ProblemEntries.Reset();
+	bCurrentCultureOnly = false;
+	ChangedIssueCells.Reset();
 	Issues.Reset();
+	RebuildIssueList();
+}
+
+void SEELocalizationWorkbenchPanel::RebuildIssueList()
+{
+	VisibleIssues.Reset();
+	ProblemEntries.Reset();
+	ErrorEntries.Reset();
+	ErrorCount = VisibleErrorCount = 0;
+	for (const FIssue& Item : Issues)
+	{
+		const bool bError = Item->Severity == EEELocIssueSeverity::Error;
+		const bool bInCulture = EELocView::IsCultureVisible(*Item, SelectedCulture);
+		ErrorCount += bError;
+		if (bInCulture && Item->Entry)
+		{
+			ProblemEntries.Add(Item->Entry.Get());
+			if (bError) ErrorEntries.Add(Item->Entry.Get());
+		}
+		if (bInCulture || !bCurrentCultureOnly)
+		{
+			VisibleIssues.Add(Item);
+			VisibleErrorCount += bError;
+		}
+	}
 	if (IssueList)
 	{
 		IssueList->ClearSelection();
@@ -63,47 +106,123 @@ void SEELocalizationWorkbenchPanel::InvalidateIssues()
 	}
 }
 
+void SEELocalizationWorkbenchPanel::RefreshCellIssues(const FEntry& Entry, const FString& Culture)
+{
+	++EditRevision;
+	if (bValidated && Session->Contains(Entry))
+		ChangedIssueCells.FindOrAdd(Culture).Add(Entry);
+}
+
+// Coalesce batches so approving or reverting N cells needs one pass over the previous report.
+// Session-level checks always run again for F7, Release check and Compile.
+void SEELocalizationWorkbenchPanel::ApplyPendingIssues()
+{
+	if (ChangedIssueCells.IsEmpty())
+		return;
+	Issues.RemoveAll([this](const FIssue& Item)
+	{
+		const auto* Rows = ChangedIssueCells.Find(Item->Culture);
+		return Rows && Rows->Contains(Item->Entry);
+	});
+	for (const auto& Pair : ChangedIssueCells)
+	{
+		for (const auto& Entry : Pair.Value)
+		{
+			if (!Session->Contains(Entry))
+				continue;
+			TArray<FEELocIssue> Findings;
+			FEELocValidator::Get().ValidateStoredCell(Entry, Pair.Key, Findings);
+			const bool bApproved = ReviewStore->GetRecord(*Entry, Pair.Key).IsApproved(*Entry, Pair.Key);
+			for (auto& Finding : Findings)
+			{
+				if (bApproved && Finding.Severity == EEELocIssueSeverity::Warning && Finding.RuleId == TEXT("TranslationState") &&
+				    Entry->Translations.FindChecked(Pair.Key).State == EEELocEntryState::Identical)
+					continue;
+				Issues.Add(MakeShared<FEELocIssue>(MoveTemp(Finding)));
+			}
+		}
+	}
+	ChangedIssueCells.Reset();
+	RebuildIssueList();
+}
+
 void SEELocalizationWorkbenchPanel::RunValidation()
 {
 	if (!Session->IsOpen() || !FlushEditor())
 		return;
-	auto Result = EELocPipeline::ValidateRelease(*Session, *ReviewStore);
-	ProblemEntries.Reset();
+	PresentValidation(EELocPipeline::ValidateRelease(*Session, *ReviewStore));
+}
+
+void SEELocalizationWorkbenchPanel::PresentValidation(EELocPipeline::FReleaseReport&& Result)
+{
+	ChangedIssueCells.Reset();
 	Issues.Reset();
-	ErrorCount = Result.Errors;
 	for (auto& Issue : Result.Issues)
-	{
-		if (Issue.Entry)
-			ProblemEntries.Add(Issue.Entry.Get());
 		Issues.Add(MakeShared<FEELocIssue>(MoveTemp(Issue)));
-	}
 	bShowIssues = !Issues.IsEmpty();
 	bValidated = true;
-	IssueList->ClearSelection();
-	IssueList->RequestListRefresh();
+	RebuildIssueList();
 	Report(Result.Summary);
 	RefreshFilteredEntries();
 }
 
 void SEELocalizationWorkbenchPanel::RevealIssue(FIssue Issue)
 {
-	if (!FlushEditor() || !Issues.Contains(Issue) || !EELocPipeline::IsFresh(*Issue, *Session))
+	if (!Issues.Contains(Issue) || !FlushEditor())
 		return;
+	ApplyPendingIssues();
+	if (!EELocPipeline::IsFresh(*Issue, *Session))
+		return;
+	if (!PreviousView.IsSet())
+		PreviousView = FPreviousView{View, SelectedEntry, SelectedCulture, CompareCulture, NamespaceFilter,
+			FilterText, SourceFilter, StateFilter, ReviewFilter, SortColumn, bAscending};
 	ResetFilters();
-	if (!Issue->Culture.IsEmpty())
+	if (!Issue->Culture.IsEmpty() && SelectedCulture != Issue->Culture)
+	{
+		CancelDrafts();
 		SelectedCulture = Issue->Culture;
+		RebuildIssueList();
+	}
 	if (CompareCulture == SelectedCulture)
 		CompareCulture.Reset();
 	SelectedEntry = Issue->Entry;
+	ShowInspector();
 	SaveUIState();
 	RefreshFilteredEntries();
 	FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
+}
+
+void SEELocalizationWorkbenchPanel::RestoreView()
+{
+	if (!PreviousView.IsSet() || !FlushEditor())
+		return;
+	TGuardValue<bool> Guard(bLoading, true);
+	const FPreviousView& Before = PreviousView.GetValue();
+	if (SelectedCulture != Before.Culture) CancelDrafts();
+	View = Before.View;
+	SelectedEntry = Before.Entry;
+	SelectedCulture = Before.Culture;
+	CompareCulture = Before.Comparison;
+	NamespaceFilter = Before.Namespace;
+	FilterText = Before.Query;
+	SourceFilter = Before.Origin;
+	StateFilter = Before.State;
+	ReviewFilter = Before.Review;
+	SortColumn = Before.SortColumn;
+	bAscending = Before.bAscending;
+	PreviousView.Reset();
+	SearchBox->SetText(FText::FromString(FilterText));
+	RebuildIssueList();
+	SaveUIState();
+	ShowGrid();
+	RefreshFilteredEntries();
 }
 
 void SEELocalizationWorkbenchPanel::FixWhitespace(const TArray<FIssue>& Selection)
 {
 	if (!FlushEditor())
 		return;
+	ApplyPendingIssues();
 	TArray<FIssue> Pending;
 	FString Diff;
 	for (const auto& Issue : Selection)
@@ -117,13 +236,14 @@ void SEELocalizationWorkbenchPanel::FixWhitespace(const TArray<FIssue>& Selectio
 		const auto Value = EELocPipeline::NormalizeWhitespace(Issue->Entry->SourceText, Cell.Text);
 		if (Value.IsEmpty() || Value.Equals(Cell.Text, ESearchCase::CaseSensitive))
 			continue;
+		if (Pending.ContainsByPredicate([&Issue](const FIssue& Row) {return Row->Entry == Issue->Entry && Row->Culture == Issue->Culture;})) continue;
 		Pending.Add(Issue);
 		Diff += FString::Printf(TEXT("%s · %s.%s\n[%s] → [%s]\n\n"), *Issue->Culture, *Issue->Entry->Namespace, *Issue->Entry->Key, *Cell.Text,
 		                        *Value);
 	}
 	if (Pending.IsEmpty())
 	{
-		Report(TEXT("No editable whitespace changes."));
+		Report(LOCTEXT("NoticeNoeditablewhitespace", "No editable whitespace changes.").ToString());
 		return;
 	}
 	if (!Confirm(LOCTEXT("Whitespace", "Normalize outer whitespace"), Diff, LOCTEXT("Stage", "Stage corrections")))

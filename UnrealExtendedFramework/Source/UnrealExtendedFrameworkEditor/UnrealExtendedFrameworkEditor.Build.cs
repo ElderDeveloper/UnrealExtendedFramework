@@ -57,6 +57,7 @@ public class UnrealExtendedFrameworkEditor : ModuleRules
 				"LocalizationCommandletExecution",
 				"DesktopPlatform",
 				"LocalizationService",
+				"UMG",
 				"InternationalizationSettings",
 				"SourceControl",
 

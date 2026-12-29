@@ -35,6 +35,9 @@ struct UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocEntry
 	FString Key;
 	FString SourceText;
 	FString SourceLocation;
+	/** All distinct gather contexts for this exact manifest source, key and metadata. */
+	TArray<FString> SourceLocations;
+	void AddSourceLocation(const FString& Location);
 	FString SourceType;
 	TSharedPtr<FLocMetadataObject> KeyMetadata;
 	TMap<FString, FEELocTranslation> Translations;
@@ -46,6 +49,7 @@ struct UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocEntry
 private:
 	friend class FEELocalizationSession;
 	friend class FEELocReviewStore;
+	friend class FEELocSearchBenchmark;
 	FGuid Generation;
 	FString CachedIdentity;
 	mutable bool bReviewLoaded = false;
@@ -57,8 +61,8 @@ class UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocalizationSession
 {
 public:
 	static void GetAvailableTargets(TArray<FString>& OutTargetNames);
-	bool Open(const FString& TargetName, FString& OutError);
-	bool OpenFromDirectory(const FString& TargetName, const FString& TargetDirectory, FString& OutError);
+	bool Open(const FString& TargetName, FString& OutError, bool bAllowRecovery = true);
+	bool OpenFromDirectory(const FString& TargetName, const FString& TargetDirectory, FString& OutError, bool bAllowRecovery = true);
 	void Close();
 
 	bool IsOpen() const { return LocTextHelper.IsValid(); }
@@ -82,12 +86,14 @@ public:
 
 private:
 	friend class FEELocReviewStore;
+	friend class FEELocSearchBenchmark;
 	friend struct FEELocPersistenceFixture;
+	friend struct FEELocDraftSnapshot;
 	friend class FEELocQualityParityTest;
 #if WITH_DEV_AUTOMATION_TESTS
 	int32 SimulatedFailureIndex = INDEX_NONE;
 #endif
-	bool LoadFiles(FString& OutError);
+	bool LoadFiles(FString& OutError, bool bAllowRecovery = true);
 	void RefreshEntryState(FEELocEntry& Entry, const FString& Culture);
 	FString ArchivePath(const FString& Culture) const;
 

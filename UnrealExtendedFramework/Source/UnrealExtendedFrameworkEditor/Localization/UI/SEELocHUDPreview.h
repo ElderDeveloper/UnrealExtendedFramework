@@ -7,6 +7,7 @@
 #if WITH_EDITOR
 
 #include "Localization/Pseudo/EELocPseudo.h"
+#include "Localization/Validation/EELocLayout.h"
 #include "Widgets/SCompoundWidget.h"
 
 class FSlateStyleSet;
@@ -27,6 +28,7 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	void SelectEntry(const FEELocEntry* Entry, const FString& Language, const FString& SourceLanguage);
 
 private:
 	enum class EMode : uint8 { Workbench, Translation, Source, Pseudo };
@@ -35,6 +37,13 @@ private:
 	TSharedRef<SWidget> MakeScene(bool bExpanded);
 	TSharedRef<SWidget> MakeControls();
 	TSharedRef<SWidget> MakeModeMenu();
+	TSharedRef<SWidget> MakeProfileMenu();
+	FText ProfileLabel() const;
+	const FEFLocalizationLayoutProfile* Profile() const;
+	void SelectProfile(int32 Index);
+	float GetScale() const;
+	FSlateFontInfo GetFont() const;
+	void PreviewWidget();
 	FReply Expand();
 	FText GetModeLabel() const;
 	FText GetSample() const;
@@ -44,6 +53,9 @@ private:
 	TAttribute<FString> SourceText, TranslationText, Culture, Heading;
 	TAttribute<EEELocPseudoType> PseudoType;
 	TSharedPtr<FSlateStyleSet> SceneStyle;
+	TArray<EELocLayout::FUsage> Usages;
+	int32 UsageIndex = INDEX_NONE;
+	FString NativeCulture;
 	EMode Mode = EMode::Workbench;
 	EDirection Direction = EDirection::Automatic;
 	EEELocPseudoType LocalPseudo = EEELocPseudoType::None;

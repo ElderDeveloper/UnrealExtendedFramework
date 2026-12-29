@@ -20,6 +20,19 @@ enum class EEELocReviewState : uint8
 	NeedsNativeRewrite
 };
 
+/** Append-only on saved edits. The live approval fields remain authoritative. */
+struct FEELocReviewEvent
+{
+	FString Utc, Action, Actor, State, Source, Text, Provider;
+	bool operator==(const FEELocReviewEvent& Other) const
+	{
+		return Utc.Equals(Other.Utc, ESearchCase::CaseSensitive) && State.Equals(Other.State, ESearchCase::CaseSensitive) &&
+			Action.Equals(Other.Action, ESearchCase::CaseSensitive) && Actor.Equals(Other.Actor, ESearchCase::CaseSensitive) &&
+			Source.Equals(Other.Source, ESearchCase::CaseSensitive) && Text.Equals(Other.Text, ESearchCase::CaseSensitive) &&
+			Provider.Equals(Other.Provider, ESearchCase::CaseSensitive);
+	}
+};
+
 struct UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocReviewRecord
 {
 	EEELocReviewState State = EEELocReviewState::None;
@@ -27,6 +40,7 @@ struct UNREALEXTENDEDFRAMEWORKEDITOR_API FEELocReviewRecord
 	FString SourceTextAtReview;
 	FString TranslationTextAtReview;
 	TArray<FString> Comments;
+	TArray<FEELocReviewEvent> History;
 
 	bool IsCurrent(const FEELocEntry& Entry, const FString& Culture) const;
 	bool IsApproved(const FEELocEntry& Entry, const FString& Culture) const;
@@ -51,15 +65,26 @@ public:
 	const FString& GetFilePath() const { return FilePath; }
 
 	FEELocReviewRecord GetSavedRecord(const FEELocEntry& Entry, const FString& Culture) const;
+	/** Use only until the next store mutation. Avoid copying history during search and coverage checks. */
+	const FEELocReviewRecord& Peek(const FEELocEntry& Entry, const FString& Culture) const;
 	FEELocReviewRecord GetRecord(const FEELocEntry& Entry, const FString& Culture) const;
 	bool IsLocked(const FEELocEntry& Entry, const FString& Culture) const;
 	bool SetState(const FEELocEntry& Entry, const FString& Culture, EEELocReviewState State,
-		const FString& Reviewer, const FString& SourceTextAtReview);
+		const FString& Reviewer, const FString& SourceTextAtReview, const FString& Provider = FString(),
+		const FString* PreviousText = nullptr);
+	bool IsAmbiguous(const FEELocEntry& Entry, const FString& Culture) const;
+	bool HasPendingMapping(const FEELocEntry& Entry, const FString& Culture) const
+	{
+		return !Assignments.IsEmpty() && Accepts(Entry, Culture) && Assignments.Contains(Cell(Entry, Culture));
+	}
+	bool ResolveLegacy(const FEELocalizationSession& Session, const FEELocEntry& Chosen, const FString& Culture);
+	const TMap<FString, FEELocReviewRecord>& GetUnresolved() const { return Unresolved; }
 	bool Unlock(const FEELocEntry& Entry, const FString& Culture);
 	bool AddComment(const FEELocEntry& Entry, const FString& Culture, const FString& Comment);
 
 private:
 	friend class FEELocalizationSession;
+	friend struct FEELocDraftSnapshot;
 	struct FRow
 	{
 		FString Namespace, Key, Metadata, Culture;
@@ -82,9 +107,10 @@ private:
 	TMap<FString, FRow> Records;
 	TMap<FString, FEELocReviewRecord> Originals;
 	TMap<FString, FEELocReviewRecord> BeforeAutomaticDraft;
-	TSet<FString> DirtyKeys;
+	TMap<FString, TPair<const FEELocEntry*, FString>> DirtyKeys;
 	TMap<FString, FEELocReviewRecord> Unresolved;
 	TSet<FString> Ambiguous;
+	TMap<FString, TPair<const FEELocEntry*, FString>> Assignments;
 	bool bNeedsMigration = false;
 };
 

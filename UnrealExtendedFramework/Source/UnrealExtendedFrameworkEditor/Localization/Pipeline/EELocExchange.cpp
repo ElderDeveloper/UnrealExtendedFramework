@@ -21,7 +21,40 @@ EELocPipeline::EMerge EELocPipeline::MergeDecision(const FString* Base, const FS
 	return Base && Base->Equals(Local, ESearchCase::CaseSensitive) ? EMerge::Draft : EMerge::Conflict;
 }
 
-bool EELocPipeline::WriteBaseline(const FEELocalizationSession& Session, FString& OutPath, FString& Error)
+bool EELocPipeline::CheckPOLanguage(const FString& Contents, const FString& Culture, bool& bHasLanguage)
+{
+	bHasLanguage = false;
+	TArray<FString> Lines;
+	Contents.Left(16384).ParseIntoArrayLines(Lines, false);
+	bool bInHeader = false;
+	for (FString& Line : Lines)
+	{
+		Line.TrimStartAndEndInline();
+		if (Line.StartsWith(TEXT("#")))
+			continue;
+		if (!bInHeader)
+		{
+			if (Line.IsEmpty())
+				continue;
+			if (!Line.Equals(TEXT("msgid \"\""), ESearchCase::CaseSensitive))
+				break;
+			bInHeader = true;
+			continue;
+		}
+		if (Line.IsEmpty() || Line.StartsWith(TEXT("msgid ")))
+			break;
+		if (!Line.RemoveFromStart(TEXT("\"Language:"), ESearchCase::IgnoreCase))
+			continue;
+		if (bHasLanguage || !Line.RemoveFromEnd(TEXT("\\n\"")))
+			return false;
+		bHasLanguage = true;
+		if (!Line.TrimStartAndEnd().Replace(TEXT("_"), TEXT("-")).Equals(Culture.Replace(TEXT("_"), TEXT("-")), ESearchCase::IgnoreCase))
+			return false;
+	}
+	return true;
+}
+
+bool EELocPipeline::WriteBaseline(const FEELocalizationSession& Session, FString& OutPath, FString& Error, const FString& DeliveryDirectory)
 {
 	auto Root = MakeShared<FJsonObject>();
 	Root->SetStringField(TEXT("target"), Session.GetTargetId());
@@ -42,11 +75,13 @@ bool EELocPipeline::WriteBaseline(const FEELocalizationSession& Session, FString
 	}
 	Root->SetObjectField(TEXT("entries"), Entries);
 	FString Data;
-	const FString Directory = FPaths::ProjectSavedDir() / TEXT("Localization/Exports");
+	const FString Directory = DeliveryDirectory.IsEmpty() ? FPaths::ProjectSavedDir() / TEXT("Localization/Exports") : DeliveryDirectory;
 	OutPath = Directory / (Session.GetTargetName() + TEXT("-") + FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT("-") +
 	                       FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8) + TEXT(".json"));
+	FString Check;
 	if (!FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Data)) || !IFileManager::Get().MakeDirectory(*Directory, true) ||
-	    !FFileHelper::SaveStringToFile(Data, *OutPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	    !FFileHelper::SaveStringToFile(Data, *OutPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
+	    !FFileHelper::LoadFileToString(Check, *OutPath) || !Check.Equals(Data, ESearchCase::CaseSensitive))
 	{
 		Error = TEXT("PO export completed, but its comparison snapshot could not be saved.");
 		return false;
@@ -86,7 +121,8 @@ bool EELocPipeline::PreviewPO(const FEELocalizationSession& Session, const FEELo
 	const FString Dir =
 	    FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Localization") / FGuid::NewGuid().ToString(EGuidFormats::Digits));
 	auto& Files = IFileManager::Get();
-	if (Dir.Contains(TEXT("\n")) || Dir.Contains(TEXT("\r")) || Dir.Contains(TEXT(";")) || !Files.MakeDirectory(*Dir, true))
+	if (Dir.Contains(TEXT("\n")) || Dir.Contains(TEXT("\r")) || Dir.Contains(TEXT(";")) || Files.DirectoryExists(*Dir) ||
+	    !Files.MakeDirectory(*Dir, true))
 	{
 		OutReport = TEXT("Cannot prepare a safe PO working directory.");
 		return false;
@@ -132,40 +168,43 @@ bool EELocPipeline::PreviewPO(const FEELocalizationSession& Session, const FEELo
 		OutReport = TEXT("Cannot read the incoming PO file.");
 		return false;
 	}
-	const FString Prefix = TEXT("\"Language:");
-	const int32 Header = Contents.Find(Prefix, ESearchCase::IgnoreCase);
-	const bool bHasLanguage = Header != INDEX_NONE && Header < 16384;
-	if (bHasLanguage)
+	bool bHasLanguage = false;
+	if (!CheckPOLanguage(Contents, Culture, bHasLanguage))
 	{
-		const int32 Start = Header + Prefix.Len();
-		const int32 End = Contents.Find(TEXT("\\n"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Start);
-		const FString Code = End > Start ? Contents.Mid(Start, End - Start).TrimStartAndEnd().Replace(TEXT("_"), TEXT("-")) : FString();
-		if (!Code.Equals(Culture.Replace(TEXT("_"), TEXT("-")), ESearchCase::IgnoreCase))
-		{
-			OutReport = TEXT("PO language does not match the active culture. Select the matching language first.");
-			return false;
-		}
+		OutReport = TEXT("PO language does not match the active culture. Select the matching language first.");
+		return false;
 	}
 	Contents.Empty();
 	if (!RunIsolatedCommandlet(Config, OutReport))
 		return false;
 	FEELocalizationSession Incoming;
-	if (!Incoming.OpenFromDirectory(Target, Dir, OutReport))
+	if (!Incoming.OpenFromDirectory(Target, Dir, OutReport, false))
 		return false;
+	if (Incoming.GetTargetId() != Session.GetTargetId() || Incoming.GetNativeCulture() != Session.GetNativeCulture() ||
+	    Incoming.GetForeignCultures() != Session.GetForeignCultures())
+	{
+		OutReport = TEXT("Target settings changed while importing. Reload the target.");
+		return false;
+	}
 	TMap<FString, FString> Values;
+	TSet<FString> StaleIncoming;
 	for (const auto& Entry : Incoming.GetEntries())
 	{
 		const auto Identity = Entry->GetIdentity();
-		if (Values.Contains(Identity))
+		if (Values.Contains(Identity) || !Entry->Translations.Contains(Culture))
 		{
-			OutReport = TEXT("Duplicate incoming identity.");
+			OutReport = TEXT("Duplicate incoming identity or missing language.");
 			return false;
 		}
-		Values.Add(Identity, Entry->Translations.FindRef(Culture).Text);
+		const auto& Cell = Entry->Translations.FindChecked(Culture);
+		Values.Add(Identity, Cell.Text);
+		if (Cell.State == EEELocEntryState::Stale)
+			StaleIncoming.Add(Identity);
 	}
 	FString Details;
-	if (!bHasLanguage) Details = TEXT("No PO language header. Check that this delivery is for ") + Culture + TEXT(".\n\n");
-	int32 Excluded = 0;
+	if (!bHasLanguage)
+		Details = TEXT("No PO language header. Check that this delivery is for ") + Culture + TEXT(".\n\n");
+	int32 Added = 0, Replaced = 0, Excluded = 0, Conflicts = 0;
 	for (const auto& Entry : Session.GetEntries())
 	{
 		const FString Identity = Entry->GetIdentity();
@@ -181,31 +220,52 @@ bool EELocPipeline::PreviewPO(const FEELocalizationSession& Session, const FEELo
 		const bool bKnown = (*Entries)->TryGetObjectField(Identity, Record) && Record && Record->IsValid() &&
 		                    (*Record)->TryGetStringField(TEXT("source"), Source) &&
 		                    Source.Equals(Entry->SourceText, ESearchCase::CaseSensitive) && (*Record)->TryGetStringField(Culture, Base);
-		const auto Decision =
-		    MergeDecision(bKnown ? &Base : nullptr, Local.Text, *Text,
-			              Reviews.IsLocked(*Entry, Culture) || Local.State == EEELocEntryState::Stale || Session.IsDirty(Entry, Culture));
+		const bool bLocked = Reviews.IsLocked(*Entry, Culture);
+		const bool bDirty = Session.IsDirty(Entry, Culture) || Reviews.IsDirty(*Entry, Culture);
+		const bool bStale = Local.State == EEELocEntryState::Stale || StaleIncoming.Contains(Identity);
+		const EMerge Decision = MergeDecision(bKnown ? &Base : nullptr, Local.Text, *Text, bLocked || bDirty || bStale);
 		if (Decision == EMerge::Unchanged)
 			continue;
-		const auto Key = Entry->Namespace + TEXT(".") + Entry->Key;
+		auto& Proposed = OutProposals.AddDefaulted_GetRef();
+		Proposed.Entry = Entry;
+		Proposed.Before = Local.Text;
+		Proposed.After = *Text;
+		Proposed.Base = Base;
+		Proposed.Decision = Decision;
+		Proposed.bSelectByDefault = bHasLanguage && Decision == EMerge::Draft;
 		TArray<FEELocIssue> Errors;
-		if (Decision == EMerge::Draft && FEELocValidator::Get().ValidateCandidate(Entry, Culture, *Text, Errors))
+		if (bLocked)
+			Proposed.Reason = NSLOCTEXT("EELocFeedback", "Locked", "Locked translation").ToString();
+		else if (bDirty)
+			Proposed.Reason = NSLOCTEXT("EELocFeedback", "Busy", "Local unsaved changes").ToString();
+		else if (bStale)
+			Proposed.Reason = NSLOCTEXT("EELocFeedback", "Stale", "Stale translation").ToString();
+		else if (!bKnown)
+			Proposed.Reason = NSLOCTEXT("EELocFeedback", "NoBase", "Missing export baseline or changed source. Check the original export.").ToString();
+		else if (Text->TrimStartAndEnd().IsEmpty())
+			Proposed.Reason = NSLOCTEXT("EELocFeedback", "Empty", "Empty replacement").ToString();
+		else if (!FEELocValidator::Get().ValidateCandidate(Entry, Culture, *Text, Errors))
 		{
-			OutProposals.Add({Entry, Local.Text, *Text});
-			Details += Key + TEXT("\n−  ") + Local.Text + TEXT("\n+  ") + *Text + TEXT("\n\n");
+			const auto* Finding = Errors.FindByPredicate([](const FEELocIssue& I) { return I.Severity == EEELocIssueSeverity::Error; });
+			Proposed.Reason = Finding ? Finding->Message : TEXT("Invalid format");
 		}
-		else
+		if (!Proposed.Reason.IsEmpty())
 		{
+			Proposed.Decision = EMerge::Protected;
 			++Excluded;
-			if (Decision == EMerge::Conflict)
-			{
-				Details += TEXT("Conflict · ") + Key + TEXT("\nExport: ") + (bKnown ? Base : FString(TEXT("unknown/source changed"))) +
-				           TEXT("\nLocal: ") + Local.Text + TEXT("\nIncoming: ") + *Text + TEXT("\n\n");
-			}
-			else
-				Details += TEXT("Skipped · ") + Key + TEXT(" · protected, empty or invalid\n");
 		}
+		else if (Decision == EMerge::Conflict)
+		{
+			Proposed.Reason = TEXT("Both translations changed. Choose local, incoming or a manual merge.");
+			++Conflicts;
+		}
+		else if (Local.Text.IsEmpty())
+			++Added;
+		else
+			++Replaced;
 	}
-	OutReport = FString::Printf(TEXT("%s · %d draft changes · %d excluded\n\n"), *Culture, OutProposals.Num(), Excluded) + Details;
+	OutReport = Details + FString::Printf(TEXT("%s · %d new · %d replacements · %d skipped · %d conflicts"), *Culture, Added, Replaced, Excluded,
+	                                      Conflicts);
 	return true;
 }
 #endif

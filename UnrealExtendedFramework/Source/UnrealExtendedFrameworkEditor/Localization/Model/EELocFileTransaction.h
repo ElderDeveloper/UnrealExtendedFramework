@@ -12,7 +12,8 @@ namespace EELocPersistence
 	bool Snapshot(const FString& Path, FString& OutRevision, FString& OutError);
 
 	/** Call before loading a target. Never overwrite an unexpected third-party revision. */
-	bool Recover(const FString& TargetDirectory, FString& OutError);
+	FString RecoveryDirectory(const FString& TargetDirectory);
+	bool Recover(const FString& TargetDirectory, FString& OutError, bool bAllowRecovery = true);
 
 	/** StagedFiles maps destination to verified working copy. ExpectedRevisions may include read-only dependencies. */
 	bool Commit(const FString& TargetDirectory, const TMap<FString, FString>& StagedFiles,

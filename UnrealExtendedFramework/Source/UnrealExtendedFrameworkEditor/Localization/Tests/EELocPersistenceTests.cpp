@@ -9,12 +9,16 @@
 #include "Internationalization/InternationalizationMetadata.h"
 #include "LocTextHelper.h"
 #include "Localization/Model/EELocFileTransaction.h"
+#include "Localization/Model/EELocDraftSnapshot.h"
 #include "Localization/Model/EELocalizationSession.h"
 #include "Localization/Review/EELocReviewStore.h"
 #include "Localization/Pipeline/EELocValidateCommandlet.h"
 #include "Localization/Pipeline/EELocRelease.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Localization/UI/SEELocalizationWorkbenchPanel.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
 
 /** Real engine archives under Saved. No localization dashboard or source control changes. */
 struct FEELocPersistenceFixture
@@ -232,6 +236,17 @@ bool FEELocAmbiguousMigrationTest::RunTest(const FString& Parameters)
 	if (!F.Session.SaveChanges(F.Reviews, F.Error) || !F.Reopen(2)) { AddError(F.Error); return false; }
 	TestFalse(TEXT("No recurring migration"), F.Reviews.HasUnsavedChanges());
 	TestTrue(TEXT("Unresolved conflict retained"), F.Reviews.GetMigrationNotice().Contains(TEXT("1 ambiguous")));
+	const auto Chosen = F.Session.GetEntries()[0];
+	const auto Id = Chosen->GetIdentity();
+	TestTrue(TEXT("Explicit choice"), F.Reviews.ResolveLegacy(F.Session, *Chosen, TEXT("tr")));
+	TestFalse(TEXT("Cannot assign twice"), F.Reviews.ResolveLegacy(F.Session, *Chosen, TEXT("tr")));
+	FEELocDraftSnapshot Mapping;
+	TestTrue(TEXT("Pending assignment backed up"), FEELocDraftSnapshot::Capture(F.Session, F.Reviews, Mapping) &&
+		Mapping.Cells.Num() == 1 && Mapping.Cells[0].bMapping && Mapping.Cells[0].Identity == Id);
+	if (!F.Session.SaveChanges(F.Reviews, F.Error) || !F.Reopen(2)) { AddError(F.Error); return false; }
+	TestTrue(TEXT("No remaining ambiguous records"), F.Reviews.GetUnresolved().IsEmpty());
+	for (const auto& Entry : F.Session.GetEntries())
+		TestEqual(TEXT("Only chosen record receives lock"), F.Reviews.IsLocked(*Entry, TEXT("tr")), Entry->GetIdentity() == Id);
 	return true;
 }
 
@@ -259,6 +274,125 @@ bool FEELocCIReportTest::RunTest(const FString& Parameters)
 	Report = EELocPipeline::FReleaseReport();
 	Report.bReady = true;
 	TestEqual(TEXT("Ready"), EELocPipeline::EncodeValidation(&Report, TEXT("Game"), Json), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEELocRecoveryTest, "ExtendedFramework.Localization.Persistence.DraftBeforeCommit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEELocRecoveryTest::RunTest(const FString& Parameters)
+{
+	FEELocPersistenceFixture F;
+	if (!F.Create()) { AddError(F.Error); return false; }
+	const auto Entry = F.Session.GetEntries()[0];
+	const auto DraftPath = F.Folder / TEXT("recovery/draft.json");
+	const FString Culture = TEXT("tr");
+	const FString Buffer = TEXT("  Tırman {Key} 🌙\n");
+	const auto Original = F.Session.GetFileRevisions();
+	TestTrue(TEXT("Other language review only"), F.Reviews.AddComment(*Entry, TEXT("de"), TEXT("Voiceover")));
+	FEELocDraftSnapshot Source;
+	if (!FEELocDraftSnapshot::Capture(F.Session, F.Reviews, Source, Entry, Culture, Buffer, TEXT("Needs context")) ||
+		!Source.Save(DraftPath)) { AddError(TEXT("Draft capture failed")); return false; }
+	TestFalse(TEXT("Does not flush uncommitted text"), F.Session.HasUnsavedChanges());
+	TestFalse(TEXT("No sidecar created by draft capture"), IFileManager::Get().FileExists(*F.ReviewsPath));
+	for (const auto& File : Original) TestEqual(TEXT("Archive unchanged"), F.Revision(File.Key), File.Value);
+	FEELocDraftSnapshot Restored;
+	TestFalse(TEXT("Different target rejected"), Restored.Load(DraftPath, TEXT("Other")));
+	if (!Restored.Load(DraftPath, F.Session.GetTargetId())) { AddError(TEXT("Load failed")); return false; }
+	TestEqual(TEXT("Both cultures"), Restored.Cells.Num(), 2);
+	const auto* Cell = Restored.Cells.FindByPredicate([](const auto& C){ return C.Culture == TEXT("tr"); });
+	if (!Cell) return false;
+	TestEqual(TEXT("Last character and whitespace"), Cell->Text, Buffer);
+	TestTrue(TEXT("Note buffer"), Cell->Comments.Num() == 1 && Cell->Comments[0].Contains(TEXT("Needs context")));
+	TestFalse(TEXT("Unmodified base"), Cell->Conflicts(Entry->Translations.FindChecked(Culture)));
+	FEELocTranslation External = Entry->Translations.FindChecked(Culture);
+	External.Text.ToUpperInline();
+	TestTrue(TEXT("Case-only external change conflicts"), Cell->Conflicts(External));
+	External.Text = Cell->Text;
+	TestFalse(TEXT("Same result"), Cell->Conflicts(External));
+	External.State = EEELocEntryState::Stale;
+	TestTrue(TEXT("Stale requires opt-in"), Cell->Conflicts(External));
+	auto StateOnly = *Cell;
+	StateOnly.bEditText = false;
+	StateOnly.bEditState = true;
+	TestTrue(TEXT("State-only changes cannot silently follow changed text"), StateOnly.Conflicts(External));
+	FFileHelper::SaveStringToFile(TEXT("{}"), *DraftPath);
+	TestFalse(TEXT("Invalid backup rejected"), Restored.Load(DraftPath, F.Session.GetTargetId()));
+	TestEqual(TEXT("Failed load preserves state"), Restored.Cells.Num(), 2);
+	if (!F.Reopen()) return false;
+	TestFalse(TEXT("Foreign selection rejected"), FEELocDraftSnapshot::Capture(F.Session, F.Reviews, Source, Entry, Culture, Buffer));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEELocReviewHistoryTest, "ExtendedFramework.Localization.Persistence.HistoryAndProvider",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEELocReviewHistoryTest::RunTest(const FString& Parameters)
+{
+	FEELocPersistenceFixture F;
+	if (!F.Create()) { AddError(F.Error); return false; }
+	const FString Culture = TEXT("tr");
+	auto Row = F.Session.GetEntries()[0];
+	const FString Prior = Row->Translations.FindChecked(Culture).Text;
+	const FString Text = TEXT("Devam et");
+	if (!F.Session.SetTranslation(Row, Culture, Text, F.Error) ||
+		!F.Reviews.SetState(*Row, Culture, EEELocReviewState::MachineDraft, FString(), Row->SourceText, TEXT("LocalExample"), &Prior) ||
+		!F.Reviews.SetState(*Row, Culture, EEELocReviewState::HumanReviewed, TEXT("QA"), Row->SourceText) ||
+		!F.Reviews.SetState(*Row, Culture, EEELocReviewState::Locked, TEXT("QA"), Row->SourceText) ||
+		!F.Reviews.Unlock(*Row, Culture) || !F.Session.SaveChanges(F.Reviews, F.Error) || !F.Reopen())
+	{
+		AddError(TEXT("Review history setup failed. ") + F.Error);
+		return false;
+	}
+	Row = F.Session.GetEntries()[0];
+	const auto Record = F.Reviews.GetRecord(*Row, Culture);
+	if (!TestEqual(TEXT("Baseline, draft, approval, lock and unlock"), Record.History.Num(), 5)) return false;
+	TestEqual(TEXT("Original text"), Record.History[0].Text, Prior);
+	TestEqual(TEXT("Provider name"), Record.History[1].Provider, FString(TEXT("LocalExample")));
+	TestEqual(TEXT("Unlock retained"), Record.History.Last().Action, FString(TEXT("Unlock")));
+	TestTrue(TEXT("Valid approval retained"), Record.IsApproved(*Row, Culture));
+	F.Session.SetTranslation(Row, Culture, TEXT("Geri"), F.Error);
+	F.Reviews.SetState(*Row, Culture, EEELocReviewState::Draft, FString(), Row->SourceText);
+	TestFalse(TEXT("New draft unapproved"), F.Reviews.GetRecord(*Row, Culture).IsApproved(*Row, Culture));
+	TestTrue(TEXT("Revert"), F.Session.RevertCell(Row, Culture, F.Reviews));
+	TestTrue(TEXT("Original history retained"), Record == F.Reviews.GetRecord(*Row, Culture));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEELocBufferedEditorTest, "ExtendedFramework.Localization.Workbench.BufferAndLiveChecks",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEELocBufferedEditorTest::RunTest(const FString& Parameters)
+{
+	if (!FSlateApplication::IsInitialized()) { AddWarning(TEXT("Requires Slate.")); return true; }
+	FEELocPersistenceFixture F;
+	if (!F.Create()) { AddError(F.Error); return false; }
+	const auto Panel = SNew(SEELocalizationWorkbenchPanel).Isolated(true);
+	Panel->Session = MakeShared<FEELocalizationSession>(MoveTemp(F.Session));
+	Panel->ReviewStore = MakeShared<FEELocReviewStore>(MoveTemp(F.Reviews));
+	Panel->SelectedTarget = F.Name;
+	Panel->SelectedCulture = TEXT("tr");
+	Panel->RefreshFilteredEntries(false);
+	const auto Row = Panel->SelectedEntry;
+	if (!Row) return false;
+	const FString Last = TEXT("Şimdi devam et!");
+	Panel->UpdateBuffer(Last);
+	Panel->NoteDraft = TEXT("Test note");
+	TestTrue(TEXT("Buffer and note are pending before Enter"), Panel->IsDirty());
+	TestFalse(TEXT("Archive remains clean while typing"), Panel->Session->HasUnsavedChanges());
+	TestTrue(TEXT("Buffer visible"), Panel->Editor->GetText().ToString().Equals(Last, ESearchCase::CaseSensitive));
+	Panel->RunValidation();
+	TestEqual(TEXT("Validation flushes last character"), Row->Translations.FindChecked(TEXT("tr")).Text, Last);
+	TestEqual(TEXT("Note persisted in session"), Panel->ReviewStore->GetRecord(*Row,TEXT("tr")).Comments.Num(), 1);
+	const auto Other = Panel->Issues.FindByPredicate([](const auto& Issue) { return Issue->Culture == TEXT("de"); });
+	if (!Other) { AddError(TEXT("Missing translation in second language not detected")); return false; }
+	const auto Prior = *Other;
+	Panel->UpdateBuffer(TEXT("Devam edelim"));
+	Panel->FlushEditor();
+	Panel->ApplyPendingIssues();
+	TestTrue(TEXT("Unrelated findings retained"), Panel->Issues.Contains(Prior));
+	TestTrue(TEXT("Still unsaved"), Panel->IsDirty());
+	TestFalse(TEXT("No review file written"), IFileManager::Get().FileExists(*F.ReviewsPath));
 	return true;
 }
 

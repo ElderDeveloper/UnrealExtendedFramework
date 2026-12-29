@@ -148,6 +148,53 @@ void FEEGlossaryIndex::AppendNotes(const FString& SourceText, const FString& Cul
 	});
 }
 
+void FEEGlossaryIndex::AppendTerms(const FEELocEntry& Entry, const FString& Culture, bool bAllTerms,
+	TArray<FEEGlossaryItem>& OutTerms) const
+{
+	if (!Target.IsEmpty() && !Target.Equals(Entry.TargetName, ESearchCase::CaseSensitive)) return;
+	const auto Collect = [&](const FEFGlossaryTerm& Term, int32)
+	{
+		FEEGlossaryItem& Item = OutTerms.AddDefaulted_GetRef();
+		Item.Source = Term.Term;
+		if (Term.bDoNotTranslate) Item.Preferred = Term.Term;
+		else if (const auto* Preferred = EELocGlossary::Approved(Term, Culture)) Item.Preferred = *Preferred;
+		TArray<FString> Parts;
+		if (Term.bDoNotTranslate)
+			Parts.Add(NSLOCTEXT("EELocGlossary", "Keep", "Keep verbatim").ToString());
+		if (!Term.Definition.IsEmpty()) Parts.Add(Term.Definition);
+		if (!Term.Notes.IsEmpty()) Parts.Add(Term.Notes);
+		if (!Term.ForbiddenAlternatives.IsEmpty())
+			Parts.Add(FText::Format(NSLOCTEXT("EELocGlossary", "Avoid", "Avoid {0}"),
+				FText::FromString(FString::Join(Term.ForbiddenAlternatives, TEXT(", ")))).ToString());
+		Item.Description = FString::Join(Parts, TEXT("  ·  "));
+		TArray<FString> Scopes;
+		for (FName Tag : Term.FeatureTags) Scopes.Add(Tag.ToString());
+		Item.Scope = FString::Join(Scopes, TEXT(", "));
+	};
+	if (!bAllTerms)
+	{
+		ForEachMatch(Entry.SourceText, Entry.Namespace, Entry.TargetName, Collect);
+		return;
+	}
+	for (const auto& Pair : ByInitial)
+		for (const auto& Term : Pair.Value)
+			Collect(Term, INDEX_NONE);
+}
+
+TArray<FEEGlossaryItem> FEEGlossaryValidationRule::GetTerms(const FEELocEntry& Entry, const FString& Culture, bool bAllTerms)
+{
+	TArray<FEEGlossaryItem> Items;
+	if (!IsInGameThread()) return Items;
+	for (const auto& Pair : EELocGlossary::FGlossaries::Get())
+		Pair.Value.AppendTerms(Entry, Culture, bAllTerms, Items);
+	Items.Sort([](const FEEGlossaryItem& A, const FEEGlossaryItem& B)
+	{
+		const int32 Order = A.Source.Compare(B.Source);
+		return Order ? Order < 0 : A.Preferred < B.Preferred;
+	});
+	return Items;
+}
+
 void FEEGlossaryIndex::Validate(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, const FString& SourceText,
 	const FString& TranslationText, TArray<FEELocIssue>& OutIssues) const
 {

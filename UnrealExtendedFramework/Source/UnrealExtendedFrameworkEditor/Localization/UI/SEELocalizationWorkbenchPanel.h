@@ -4,6 +4,8 @@
 #include "CoreMinimal.h"
 
 #if WITH_EDITOR
+#include "EELocViewModel.h"
+#include "Localization/Model/EELocWorkbenchController.h"
 #include "Localization/Model/EELocalizationSession.h"
 #include "Localization/Pipeline/EELocSetup.h"
 #include "Localization/Pseudo/EELocPseudo.h"
@@ -18,23 +20,54 @@ class SMultiLineEditableTextBox;
 class SEditableTextBox;
 class IEELocTranslationProvider;
 struct FEELocDraftJob;
+namespace EELocPipeline { struct FReleaseReport; }
 
 /** The panel owns one active session. Rows and panes are views; all mutations use the same editor commands. */
-class SEELocalizationWorkbenchPanel : public SCompoundWidget
+class SEELocalizationWorkbenchPanel : public SCompoundWidget, private FEELocWorkbenchController
 {
 public:
-	SLATE_BEGIN_ARGS(SEELocalizationWorkbenchPanel) {}
+	SLATE_BEGIN_ARGS(SEELocalizationWorkbenchPanel) : _Isolated(false) {}
+		/** Construct views without reading project targets, saved UI preferences or backups. */
+		SLATE_ARGUMENT(bool, Isolated)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
 	bool CanClose();
+	void OnClosed();
 	virtual FReply OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& Key) override;
 
 private:
-	using FEntry = TSharedPtr<FEELocEntry>;
+	friend class FEELocSearchBenchmark;
+	friend class FEELocBufferedEditorTest;
 	using FIssue = TSharedPtr<FEELocIssue>;
-	enum class EView : uint8 { All, Bookmarks, Issues, Changed, Namespace };
+	enum class EView : uint8 { All, Bookmarks, Issues, Changed, InReview, Namespace };
 	enum class EDetail : uint8 { Context, Glossary, Notes, History };
 
+	enum class EPane : uint8 { Grid, Editor, Filters };
+	struct FPreviousView
+	{
+		EView View;
+		FEntry Entry;
+		FString Culture, Comparison, Namespace, Query, Origin;
+		TOptional<EEELocEntryState> State;
+		TOptional<EEELocReviewState> Review;
+		int32 SortColumn;
+		bool bAscending;
+	};
+	TOptional<FPreviousView> PreviousView;
+	EPane Pane = EPane::Grid;
+	float Widths[3] = {0.15f, 0.54f, 0.31f};
+	bool bShowKeys = true;
+	bool IsNarrow() const;
+	bool IsSinglePane() const;
+	void ShowShortcuts();
+	void ShowGrid();
+	void ShowInspector();
+	void ShowGlossary();
+	void RestoreView();
+	void InsertAtCursor(const FString& Value);
+	void UndoText(bool bRedo);
+	void PaintFindings(const TArray<FEELocIssue>& Findings);
+	bool HasBufferedChange(const FEntry& Entry) const;
 	TSharedRef<SWidget> MakeToolbar();
 	TSharedRef<SWidget> MakeWorkspace();
 	TSharedRef<SWidget> MakeGrid();
@@ -61,11 +94,22 @@ private:
 	void SaveUIState() const;
 	void OpenTarget(const FString& Target);
 	bool SaveChanges();
+	void InitCommands();
+	void StartRecovery();
+	bool TickRecovery(float Delta);
+	void ClearAutosave();
+	void ExportDraft();
+	void ShowRecovery();
+	void ResolveReviews();
+	bool RecoverSnapshot(const struct FEELocDraftSnapshot& Snapshot, bool bRebase);
+	bool SaveFailure(const FString& Error);
+	FString AutosavePath;
+	uint64 SavedDraftRevision = 0;
+	bool bOfferRecovery = false;
+	bool bClosing = false;
+	bool bRecoveryDialog = false;
 	bool ResolvePendingChanges();
-	bool IsDirty() const;
-	bool Changed(const FEntry& Entry, const FString& Culture) const;
-	bool CanEdit(const FEntry& Entry, const FString& Culture) const;
-	bool Stage(const FEntry& Entry, const FString& Culture, const FString& Text, EEELocReviewState State = EEELocReviewState::Draft);
+	bool Stage(const FEntry& Entry, const FString& Culture, const FString& Text, EEELocReviewState State = EEELocReviewState::Draft, const FString& Provider = FString());
 	bool FlushEditor();
 	void LoadEditor();
 	void CheckEditor();
@@ -80,21 +124,18 @@ private:
 	void RevealIssue(FIssue Issue);
 	void FixWhitespace(const TArray<FIssue>& Selection);
 	void RunPipeline(FName Operation);
+	TSharedPtr<class FEELocProjectMemory> ProjectMemory;
 	void RunMachineDrafts(TSharedPtr<IEELocTranslationProvider> Provider, bool bAllVisible);
 	void ShowSuggestions();
 	void SendNextBatch();
 	void CancelDrafts();
 	TSharedPtr<FEELocDraftJob> DraftJob;
-	uint64 EditRevision = 0;
 	void Report(const FString& Message, bool bError = false);
 	bool Confirm(const FText& Title, const FString& Detail, const FText& Action);
 	void RefreshSetupState();
 	TSharedRef<SWidget> MakeSetupPanel();
 
-	TSharedPtr<FEELocalizationSession> Session;
-	TSharedPtr<FEELocReviewStore> ReviewStore;
 	TArray<TSharedPtr<FString>> TargetOptions;
-	FString SelectedTarget, SelectedCulture, CompareCulture;
 	FString LastError, StatusNote;
 	bool bBusy = false;
 
@@ -116,11 +157,9 @@ private:
 	TSharedPtr<SVerticalBox> NavBox, DetailBox, TokenBox;
 	TSharedPtr<SMultiLineEditableTextBox> Editor;
 	TSharedPtr<SEditableTextBox> CommentBox;
-	FEntry SelectedEntry;
 	TSharedPtr<struct FStreamableHandle> ContextAsset;
-	TMap<FString,TArray<FString>> History;
-	FString NoteDraft;
-	FString EditorText, InlineMessage;
+	TSharedPtr<class SEELocHUDPreview> HUDPreview;
+	FString InlineMessage;
 	bool bLoading = false;
 	bool bEditorValid = false;
 	bool bHasWarnings = false;
@@ -129,12 +168,32 @@ private:
 	int32 SortColumn = INDEX_NONE;
 	TArray<FEntry> FilteredEntries;
 	TSharedPtr<SListView<FEntry>> EntryList;
+	void RefreshCellIssues(const FEntry& Entry, const FString& Culture);
+	void PresentValidation(EELocPipeline::FReleaseReport&& Result);
+	void RebuildIssueList();
+	void ApplyPendingIssues();
+	TMap<FString,TSet<FEntry>> ChangedIssueCells;
+	TSharedPtr<SVerticalBox> FindingsBox;
+	EELocView::FTextHistory TextHistory;
+	void UpdateBuffer(FString Value, bool bFromEditor = false, bool bRestoringText = false);
+	bool bPendingRefresh = false;
+	EActiveTimerReturnType RefreshDraftFindings(double Time, float DeltaTime);
+	int32 PreferredLength = 0;
+	bool bCurrentCultureOnly = false;
+	TArray<FIssue> VisibleIssues;
 	TArray<FIssue> Issues;
-	TSet<const FEELocEntry*> ProblemEntries;
+	TSet<const FEELocEntry*> ProblemEntries, ErrorEntries;
+	int32 VisibleErrorCount = 0;
+	int32 LiveErrors = 0, LiveWarnings = 0;
 	TSharedPtr<SListView<FIssue>> IssueList;
 	bool bShowIssues = false;
 	bool bValidated = false;
 	int32 ErrorCount = 0;
 	int32 ChangedCount = 0;
+	// Independent of search text. Recompute on model mutations, not every keystroke.
+	uint64 NavigationRevision = MAX_uint64;
+	FString NavigationCulture;
+	TMap<FString, int32> NamespaceTotals, CurrentTotals;
+	int32 MarkedTotal = 0, PendingTotal = 0;
 };
 #endif

@@ -11,6 +11,8 @@ struct FReleaseReport
 {
 	int32 Errors = 0;
 	int32 Pending = 0;
+	int32 Unsaved = 0;
+	FString ByCulture;
 	bool bDirty = false;
 	bool bReady = false;
 	FString Summary;

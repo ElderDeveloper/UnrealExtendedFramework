@@ -8,10 +8,13 @@
 #include "EELocFormat.h"
 #include "EELocalizationValidator.h"
 #include "EFLocalizationLayoutProfiles.h"
+#include "Containers/StringConv.h"
+#include "Fonts/FontCache.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Internationalization/Culture.h"
 #include "Internationalization/Internationalization.h"
 #include "Localization/Model/EELocalizationSession.h"
+#include "Rendering/SlateRenderer.h"
 #include "UObject/SoftObjectPtr.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -91,6 +94,23 @@ namespace EELocLayout
 		return true;
 	}
 
+	bool BuildSample(const FEFLocalizationLayoutProfile& Profile, const FString& Culture, const FString& Text,
+		int32 Count, FString& OutSample, FString& OutReason)
+	{
+		OutSample.Reset();
+		OutReason.Reset();
+		const EELocFormat::FPattern Pattern(Text);
+		const FCulturePtr Rules = FInternationalization::Get().GetCulture(Culture);
+		if (!Rules || Text.IsEmpty() || !Pattern.Error.Message.IsEmpty())
+		{
+			OutReason = !Rules ? TEXT("Culture unavailable.") : TEXT("Missing or invalid text.");
+			return false;
+		}
+		if (Render(Pattern, 0, Profile, Rules, Text, Count, OutSample, OutReason)) return true;
+		OutSample.Reset();
+		return false;
+	}
+
 	bool BuildSamples(const FEFLocalizationLayoutProfile& Profile, const FString& Culture, const FString& Text,
 		TArray<FString>& OutSamples, FString& OutReason)
 	{
@@ -146,6 +166,96 @@ namespace EELocLayout
 		}
 	};
 
+	static TArray<FUsage> CollectUsages(const FEELocEntry& Entry, const FString& Culture, bool& bUnavailable)
+	{
+		TArray<FUsage> Result;
+		if (!IsInGameThread()) return Result;
+		using FProfiles = EELocValidation::TAssetIndex<UEFLocalizationLayoutProfiles, FProfileIndex>;
+		for (const auto& Pair : FProfiles::Get())
+		{
+			const FProfileIndex& Index = Pair.Value;
+			if (!Index.Target.IsEmpty() && !Index.Target.Equals(Entry.TargetName, ESearchCase::CaseSensitive)) continue;
+			const TArray<int32>* Matches = Index.ByKey.Find(Entry.Key);
+			if (!Matches) continue;
+			UEFLocalizationLayoutProfiles* Asset = Index.Asset.LoadSynchronous();
+			if (!Asset)
+			{
+				bUnavailable = true;
+				continue;
+			}
+			for (int32 Position : *Matches)
+			{
+				if (!Asset->Profiles.IsValidIndex(Position)) continue;
+				const FEFLocalizationLayoutProfile& Profile = Asset->Profiles[Position];
+				if (!Profile.Namespace.Equals(Entry.Namespace, ESearchCase::CaseSensitive)
+					|| !Profile.Key.Equals(Entry.Key, ESearchCase::CaseSensitive)
+					|| (!Profile.Culture.IsEmpty() && Profile.Culture != Culture)) continue;
+				FUsage& Match = Result.AddDefaulted_GetRef();
+				Match.Asset.Reset(Asset);
+				Match.Index = Position;
+			}
+		}
+		return Result;
+	}
+
+	TArray<FUsage> FindUsages(const FEELocEntry& Entry, const FString& Culture)
+	{
+		bool bUnavailable = false;
+		auto Matches = CollectUsages(Entry, Culture, bUnavailable);
+		Matches.StableSort([](const FUsage& A, const FUsage& B)
+		{
+			if (A.Asset.Get() == B.Asset.Get()) return A.Index < B.Index;
+			return A.Asset->GetPathName() < B.Asset->GetPathName();
+		});
+		return Matches;
+	}
+
+	int32 PreferredLength(const FEELocEntry& Entry, const FString& Culture)
+	{
+		int32 Limit = 0;
+		for (const FUsage& Usage : FindUsages(Entry, Culture))
+		{
+			const int32 Value = Usage.Get()->PreferredLength;
+			if (Value > 0 && (!Limit || Value < Limit)) Limit = Value;
+		}
+		return Limit;
+	}
+
+	FString ProviderContext(const FEELocEntry& Entry, const FString& Culture)
+	{
+		FString Hint;
+		for (const FUsage& Usage : FindUsages(Entry, Culture))
+		{
+			const FString Value = Usage.Get()->ApprovedProviderContext.TrimStartAndEnd();
+			if (Value.IsEmpty()) continue;
+			if (Value.Len() > 256 || (!Hint.IsEmpty() && !Hint.Equals(Value, ESearchCase::CaseSensitive))) return FString();
+			Hint = Value;
+		}
+		// Never truncate or concatenate ambiguous instructions sent to an external provider.
+		return Hint;
+	}
+
+	uint32 MissingGlyph(const FSlateFontInfo& Font, const FString& Text)
+	{
+		const TSharedRef<FSlateFontCache> Cache = FSlateApplication::Get().GetRenderer()->GetFontCache();
+		const auto Utf32 = StringCast<UTF32CHAR>(*Text, Text.Len());
+		TSet<uint32> Checked;
+		for (int32 Index = 0; Index < Utf32.Length(); ++Index)
+		{
+			const uint32 Code = Utf32.Get()[Index];
+			// Line breaks, bidi controls, joiners and variation selectors do not have standalone glyphs.
+			if (Code <= 0x20 || Code == 0x061C || Code == 0xFEFF || (Code >= 0x200B && Code <= 0x200F)
+				|| (Code >= 0x2028 && Code <= 0x202E) || (Code >= 0x2060 && Code <= 0x206F)
+				|| (Code >= 0xFE00 && Code <= 0xFE0F) || (Code >= 0xE0100 && Code <= 0xE01EF)
+				|| Checked.Contains(Code)) continue;
+			Checked.Add(Code);
+			float Scale = 1.f;
+			const FFontData& Face = Cache->GetFontDataForCodepoint(Font, Code, Scale);
+			if (!Cache->CanLoadCodepoint(Face, Code, Font.FontFallback)) return Code;
+		}
+		return 0;
+	}
+
 	static FResult MeasureProfile(const FEFLocalizationLayoutProfile& Profile, const FString& Culture, const FString& Text)
 	{
 		const FString Usage = Profile.WidgetPath.IsEmpty() ? Profile.Key : Profile.WidgetPath;
@@ -185,6 +295,10 @@ namespace EELocLayout
 		}
 		for (const FString& Sample : Samples)
 		{
+			if (const uint32 Code = MissingGlyph(Profile.Font, Sample))
+			{
+				return {EState::NotMeasured, Unavailable + FString::Printf(TEXT("Missing glyph U+%04X."), Code)};
+			}
 			const FVector2D Size = DesiredPixels(Sample, Profile.bWrap);
 			if (Size.Y <= 0.0 || Size.ContainsNaN())
 			{
@@ -208,28 +322,14 @@ namespace EELocLayout
 		}
 
 		FResult Result{EState::NoProfile, TEXT("Not measured. No matching layout profile.")};
-		using FProfiles = EELocValidation::TAssetIndex<UEFLocalizationLayoutProfiles, FProfileIndex>;
-		for (const auto& Pair : FProfiles::Get())
+		bool bUnavailable = false;
+		for (const FUsage& Match : CollectUsages(Entry, Culture, bUnavailable))
 		{
-			const FProfileIndex& Index = Pair.Value;
-			if (!Index.Target.IsEmpty() && !Index.Target.Equals(Entry.TargetName, ESearchCase::CaseSensitive)) { continue; }
-			const TArray<int32>* Matches = Index.ByKey.Find(Entry.Key);
-			if (!Matches) { continue; }
-			const UEFLocalizationLayoutProfiles* Asset = Index.Asset.LoadSynchronous();
-			if (!Asset) { return {EState::NotMeasured, TEXT("Not measured. Could not load the layout profile asset.")}; }
-			for (int32 Position : *Matches)
-			{
-				if (!Asset->Profiles.IsValidIndex(Position)) { continue; }
-				const FEFLocalizationLayoutProfile& Profile = Asset->Profiles[Position];
-				if (!Profile.Namespace.Equals(Entry.Namespace, ESearchCase::CaseSensitive)
-					|| !Profile.Key.Equals(Entry.Key, ESearchCase::CaseSensitive)
-					|| (!Profile.Culture.IsEmpty() && Profile.Culture != Culture)) { continue; }
-
-				FResult Usage = MeasureProfile(Profile, Culture, Text);
-				if (Usage.State == EState::Overflow) { return Usage; }
-				if (Result.State != EState::NotMeasured) { Result = MoveTemp(Usage); }
-			}
+			FResult Usage = MeasureProfile(*Match.Get(), Culture, Text);
+			if (Usage.State == EState::Overflow) return Usage;
+			if (Result.State != EState::NotMeasured) Result = MoveTemp(Usage);
 		}
+		if (bUnavailable) return {EState::NotMeasured, TEXT("Not measured. Could not load the layout profile asset.")};
 		return Result;
 	}
 }

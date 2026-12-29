@@ -56,6 +56,24 @@ namespace EELocIdentity
 	}
 }
 
+void FEELocEntry::AddSourceLocation(const FString& Location)
+{
+	if (Location.IsEmpty())
+	{
+		if (SourceType.IsEmpty()) SourceType = TEXT("Other");
+		return;
+	}
+	if (!SourceLocations.ContainsByPredicate([&Location](const FString& Existing)
+		{ return Existing.Equals(Location, ESearchCase::CaseSensitive); }))
+		SourceLocations.Add(Location);
+	if (!SourceLocation.IsEmpty()) return;
+	SourceLocation = Location;
+	if (Location.Contains(TEXT(" - line ")) || Location.Contains(TEXT(".cpp")) || Location.Contains(TEXT(".h(")) || Location.EndsWith(TEXT(".h")))
+		SourceType = TEXT("C++");
+	else
+		SourceType = Location.StartsWith(TEXT("/")) ? TEXT("Asset") : TEXT("Other");
+}
+
 FString FEELocEntry::GetMetadataIdentity() const
 {
 	return EELocIdentity::Object(KeyMetadata);
@@ -91,12 +109,12 @@ void FEELocalizationSession::GetAvailableTargets(TArray<FString>& OutTargetNames
 	}
 }
 
-bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError)
+bool FEELocalizationSession::Open(const FString& InTargetName, FString& OutError, bool bAllowRecovery)
 {
-	return OpenFromDirectory(InTargetName, FPaths::ProjectContentDir() / TEXT("Localization") / InTargetName, OutError);
+	return OpenFromDirectory(InTargetName, FPaths::ProjectContentDir() / TEXT("Localization") / InTargetName, OutError, bAllowRecovery);
 }
 
-bool FEELocalizationSession::OpenFromDirectory(const FString& InTargetName, const FString& TargetDirectory, FString& OutError)
+bool FEELocalizationSession::OpenFromDirectory(const FString& InTargetName, const FString& TargetDirectory, FString& OutError, bool bAllowRecovery)
 {
 	// Resolve the target's cultures from the Localization Dashboard configuration.
 	const ULocalizationTargetSet* GameTargetSet = ULocalizationSettings::GetGameTargetSet();
@@ -137,7 +155,7 @@ bool FEELocalizationSession::OpenFromDirectory(const FString& InTargetName, cons
 		if (Index != Settings.NativeCultureIndex)
 			Candidate.ForeignCultures.AddUnique(Settings.SupportedCulturesStatistics[Index].CultureName);
 	}
-	if (!Candidate.LoadFiles(OutError)) return false;
+	if (!Candidate.LoadFiles(OutError, bAllowRecovery)) return false;
 	*this = MoveTemp(Candidate);
 	return true;
 }
@@ -147,7 +165,7 @@ FString FEELocalizationSession::ArchivePath(const FString& Culture) const
 	return Directory / Culture / (TargetName + TEXT(".archive"));
 }
 
-bool FEELocalizationSession::LoadFiles(FString& OutError)
+bool FEELocalizationSession::LoadFiles(FString& OutError, bool bAllowRecovery)
 {
 	auto IsName = [](const FString& Name)
 	{
@@ -161,7 +179,7 @@ bool FEELocalizationSession::LoadFiles(FString& OutError)
 		OutError = TEXT("Invalid localization target or language identifier.");
 		return false;
 	}
-	if (!EELocPersistence::Recover(Directory, OutError)) return false;
+	if (!EELocPersistence::Recover(Directory, OutError, bAllowRecovery)) return false;
 	FileRevisions.Add(Directory / (TargetName + TEXT(".manifest")));
 	FileRevisions.Add(ArchivePath(NativeCulture));
 	for (const FString& Culture : ForeignCultures) FileRevisions.Add(ArchivePath(Culture));
@@ -179,11 +197,13 @@ bool FEELocalizationSession::LoadFiles(FString& OutError)
 		return false;
 	}
 	Generation = FGuid::NewGuid();
-	// Flatten manifest entries (one per context/key) with per-culture translation states.
+	// Contexts with the same archive identity share one editable cell. Keep their individual
+	// usage locations, but never conflate different source texts or key metadata.
 	TArray<FString> AllCultures = ForeignCultures;
 
 	LocTextHelper->EnumerateSourceTexts([this, &AllCultures](TSharedRef<FManifestEntry> ManifestEntry) -> bool
 	{
+		TMap<FString, TSharedPtr<FEELocEntry>> ByIdentity;
 		for (const FManifestContext& Context : ManifestEntry->Contexts)
 		{
 			TSharedPtr<FEELocEntry> Entry = MakeShared<FEELocEntry>();
@@ -193,22 +213,15 @@ bool FEELocalizationSession::LoadFiles(FString& OutError)
 			Entry->Namespace = ManifestEntry->Namespace.GetString();
 			Entry->Key = Context.Key.GetString();
 			Entry->SourceText = ManifestEntry->Source.Text;
-			Entry->SourceLocation = Context.SourceLocation;
 			Entry->KeyMetadata = Context.KeyMetadataObj;
 			Entry->CachedIdentity = Entry->GetIdentity();
-
-			if (Entry->SourceLocation.StartsWith(TEXT("/")))
+			if (const auto* Previous = ByIdentity.Find(Entry->CachedIdentity))
 			{
-				Entry->SourceType = TEXT("Asset");
+				(*Previous)->AddSourceLocation(Context.SourceLocation);
+				continue;
 			}
-			else if (Entry->SourceLocation.Contains(TEXT(".cpp")) || Entry->SourceLocation.Contains(TEXT(".h")) || Entry->SourceLocation.Contains(TEXT(" - line ")))
-			{
-				Entry->SourceType = TEXT("C++");
-			}
-			else
-			{
-				Entry->SourceType = TEXT("Other");
-			}
+			ByIdentity.Add(Entry->CachedIdentity, Entry);
+			Entry->AddSourceLocation(Context.SourceLocation);
 
 			for (const FString& Culture : AllCultures)
 			{

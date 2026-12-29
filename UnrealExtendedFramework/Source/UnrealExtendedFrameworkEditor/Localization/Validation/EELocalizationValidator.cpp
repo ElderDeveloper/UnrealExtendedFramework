@@ -23,7 +23,7 @@ namespace
 		{
 			if (Text.TrimStartAndEnd().IsEmpty())
 			{
-				Issues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Error, TEXT("Translation contains only whitespace.")});
+				Issues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Error, NSLOCTEXT("EELocFeedback", "Spaces", "Translation contains only whitespace.").ToString()});
 			}
 
 			const EELocFormat::FProblem Error = Source.Compare(EELocFormat::FPattern(Text));
@@ -81,7 +81,7 @@ namespace
 			if (HasLeading(TranslationText) != HasLeading(SourceText) || HasTrailing(TranslationText) != HasTrailing(SourceText))
 			{
 				OutIssues.Add({Entry, Culture, GetRuleId(), EEELocIssueSeverity::Warning,
-					TEXT("Leading/trailing whitespace differs from source.")});
+					NSLOCTEXT("EELocFeedback", "Padding", "Leading/trailing whitespace differs from source.").ToString()});
 			}
 
 			int32 SourceBreaks = 0, TranslationBreaks = 0;
@@ -143,21 +143,27 @@ namespace
 			{
 				for (const TPair<FString, FEELocTranslation>& Pair : Entry->Translations)
 				{
-					switch (Pair.Value.State)
-					{
-					case EEELocEntryState::Missing:
-						OutIssues.Add({Entry, Pair.Key, GetRuleId(), EEELocIssueSeverity::Warning, TEXT("Missing translation.")});
-						break;
-					case EEELocEntryState::Stale:
-						OutIssues.Add({Entry, Pair.Key, GetRuleId(), EEELocIssueSeverity::Warning, TEXT("Stale: source changed since this was translated.")});
-						break;
-					case EEELocEntryState::Identical:
-						OutIssues.Add({Entry, Pair.Key, GetRuleId(), EEELocIssueSeverity::Warning, TEXT("Translation is identical to the source text.")});
-						break;
-					default:
-						break;
-					}
+					ValidateState(Entry, Pair.Key, Pair.Value, OutIssues);
 				}
+			}
+		}
+
+		static void ValidateState(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture,
+			const FEELocTranslation& Cell, TArray<FEELocIssue>& OutIssues)
+		{
+			switch (Cell.State)
+			{
+			case EEELocEntryState::Missing:
+				OutIssues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Warning, NSLOCTEXT("EELocFeedback", "Missing", "Missing translation.").ToString()});
+				break;
+			case EEELocEntryState::Stale:
+				OutIssues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Warning, NSLOCTEXT("EELocFeedback", "Old", "Stale: source changed since this was translated.").ToString()});
+				break;
+			case EEELocEntryState::Identical:
+				OutIssues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Warning, NSLOCTEXT("EELocFeedback", "Identical", "Translation is identical to the source text.").ToString()});
+				break;
+			default:
+				break;
 			}
 		}
 	};
@@ -174,7 +180,7 @@ namespace
 			{
 				if (Entry->Key.TrimStartAndEnd().IsEmpty())
 				{
-					OutIssues.Add({Entry, FString(), GetRuleId(), EEELocIssueSeverity::Error, TEXT("Empty key.")});
+					OutIssues.Add({Entry, FString(), GetRuleId(), EEELocIssueSeverity::Error, NSLOCTEXT("EELocFeedback", "NoKey", "Empty key.").ToString()});
 				}
 
 				const FString Identity = Entry->GetIdentity();
@@ -183,7 +189,7 @@ namespace
 					if (!(*Existing)->SourceText.Equals(Entry->SourceText, ESearchCase::CaseSensitive))
 					{
 						OutIssues.Add({Entry, FString(), GetRuleId(), EEELocIssueSeverity::Error,
-							TEXT("Identity conflict: same namespace, key and metadata with different source text.")});
+							NSLOCTEXT("EELocFeedback", "Conflict", "Identity conflict: same namespace, key and metadata with different source text.").ToString()});
 					}
 				}
 				else
@@ -241,7 +247,7 @@ bool FEELocValidator::ValidateCandidate(const TSharedPtr<FEELocEntry>& Entry, co
 	if (!Entry.IsValid() || Culture.IsEmpty() || TranslationText.IsEmpty())
 	{
 		OutIssues.Add({Entry, Culture, TEXT("TranslationState"), EEELocIssueSeverity::Error,
-			TEXT("A translation, entry and target culture are required.")});
+			NSLOCTEXT("EELocFeedback", "Required", "A translation, entry and target culture are required.").ToString()});
 	}
 	else
 	{
@@ -249,6 +255,17 @@ bool FEELocValidator::ValidateCandidate(const TSharedPtr<FEELocEntry>& Entry, co
 	}
 	StampIssues(OutIssues, 0, &TranslationText);
 	return !OutIssues.ContainsByPredicate([](const FEELocIssue& Issue) { return Issue.Severity == EEELocIssueSeverity::Error; });
+}
+
+void FEELocValidator::ValidateStoredCell(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, TArray<FEELocIssue>& OutIssues) const
+{
+	OutIssues.Reset();
+	const auto* Cell = Entry ? Entry->Translations.Find(Culture) : nullptr;
+	if (!Cell) return;
+	FEEStateRule::ValidateState(Entry, Culture, *Cell, OutIssues);
+	ValidateCell(Rules, Entry, EELocFormat::FPattern(Entry->SourceText), Culture, Cell->Text, OutIssues);
+	if (UIHook.IsValid()) UIHook->ValidateEntry(Entry, Culture, OutIssues);
+	StampIssues(OutIssues, 0);
 }
 
 void FEELocValidator::ValidateAll(const FEELocalizationSession& Session, TArray<FEELocIssue>& OutIssues) const

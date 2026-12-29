@@ -77,6 +77,9 @@ public:
 	/** Runs every rule over the whole session. */
 	void ValidateAll(const FEELocalizationSession& Session, TArray<FEELocIssue>& OutIssues) const;
 
+	/** Refresh the stored state and translation findings for one changed cell after full validation. */
+	void ValidateStoredCell(const TSharedPtr<FEELocEntry>& Entry, const FString& Culture, TArray<FEELocIssue>& OutIssues) const;
+
 	/** Tokens in source order, including duplicates. Plural branch names are language-dependent. */
 	static TArray<FString> ProtectedTokens(const FString& SourceText);
 

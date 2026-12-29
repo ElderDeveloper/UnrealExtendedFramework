@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/SoftObjectPath.h"
 
 #if WITH_EDITOR
 
@@ -16,10 +17,21 @@ struct FEELocContextField
 	FString Value;
 };
 
+struct FEELocSubtitleCue
+{
+	FString Row;
+	FString Speaker;
+	FString Text;
+	FSoftObjectPath Voice;
+	int32 Offset = 0;
+};
+
 /** Aggregated context for an entry, built by all matching providers. */
 struct FEELocContext
 {
 	TArray<FEELocContextField> Fields;
+	TArray<FEELocSubtitleCue> SubtitleCues;
+	bool bConfiguredOrder = false;
 	/** Optional inspector inputs. Empty for culture-independent context requests. */
 	FString Culture;
 	FString TranslationText;
