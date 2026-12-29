@@ -1,7 +1,8 @@
 """The Unreal window of the gameplay editor is made from the HTML page. These tests say when it has to be made again."""
-import sqlite3
+import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import unittest
 
@@ -50,7 +51,10 @@ class Page(unittest.TestCase):
             for statement in slatepage.database_schema(self.html):
                 db.execute(statement)
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            self.assertTrue({"item_def", "attribute_def", "quest_def", "editor_desk"} <= tables)
+            required = {table for path in (PLUGIN / "Features").glob("*.json")
+                        for table in json.loads(path.read_text(encoding="utf-8")).get("content_tables", [])}
+            self.assertTrue({"item_def", "attribute_def", "quest_def"} <= required)
+            self.assertFalse((required | {"editor_desk"}) - tables)
             for table in tables:
                 self.assertIsNone(db.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone(), table)
             self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())

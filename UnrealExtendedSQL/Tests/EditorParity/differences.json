@@ -30,7 +30,7 @@
  {"text": "Steps (Up to|\\d+ of) \\d+", "reason": "SQLite in the browser does not count its steps."},
  {"text": "Local (Draft in this browser|This browser|\\S+) Source \\S+", "reason": "A browser keeps the draft itself and knows a folder only by its name."},
  {"text": "(UNREAL ENGINE|UE) 5\\.6 / \\S+( PREVIEW)?", "reason": "The window names the open Unreal project."},
- {"text": "(Published files|Draft) · \\S+|Draft saved in this browser|Published files(?= \\S+ / | Details)", "reason": "The status names the place of the files. A browser has no path."},
+ {"text": "(Published files|Draft) · \\S+|Draft saved in this browser|Published files(?= [\\w -]+ / | Details)", "reason": "The status names the place of the files. A browser has no path."},
  {"text": "into \\S+ (?=The draft and its undo history)|Publishes into \\S+", "reason": "The page knows only the name of the folder."},
  {"text": "The browser writes into the folder\\. Check the files out in your source control first\\.|The editor is not connected to source control\\. All files can be written\\.", "reason": "Only the Unreal Editor can ask the source control."}
 ]

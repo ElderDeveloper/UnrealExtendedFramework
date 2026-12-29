@@ -235,14 +235,15 @@ class GameplaySource(unittest.TestCase):
         tests = [dict(fullTestPath=key, state="Success", entries=[]) for key in cases]
         report = dict(tests=tests, succeeded=len(cases), failed=0, succeededWithWarnings=0, notRun=0, inProcess=0)
         self.assertEqual(verify(report, require_fixtures=True)["gameplay_executed"], len(cases))
-        removed = tests.pop()
+        removed = next(t for t in tests if t["fullTestPath"] == "UnrealExtendedSQLGameplay.Quests.OldWorlds")
+        tests.remove(removed)
         with self.assertRaisesRegex(ValueError, "missing from report"):
             verify(report)
         tests.append(removed)
         removed["entries"] = [{"event": {"message": "Requires Items."}}]
         with self.assertRaisesRegex(ValueError, "Skipped optional module"):
             verify(report)
-        removed["entries"] = [{"event": {"message": "Private project fixture unavailable. Supply -ESGAttributeDefs=<file>."}}]
+        removed["entries"] = [{"event": {"message": "Skipped. Name a file with -ESGQuestOldWorlds."}}]
         removed["entries"] *= 2
         self.assertEqual(verify(report)["external_skipped"], [removed["fullTestPath"]])
         self.assertEqual(verify(report)["gameplay_executed"], len(cases) - 1)

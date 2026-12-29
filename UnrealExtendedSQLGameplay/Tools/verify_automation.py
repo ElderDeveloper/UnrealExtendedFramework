@@ -50,8 +50,9 @@ def verify(report, *, require_fixtures=False, scenarios=None):
             for entry in test["entries"]:
                 message = entry["event"]["message"].lower()
                 require("requires " not in message, f"Skipped optional module case {key}")
-                if message.startswith("skipped ") or "supply -esg" in message or "fixture unavailable" in message:
-                    require("supply -esg" in message, f"Skipped case {key}")
+                if message.startswith("skipped"):
+                    require(key == "UnrealExtendedSQLGameplay.Quests.OldWorlds" and "-esgquestoldworlds" in message,
+                            f"Skipped case {key}")
                     skipped.add(key)
     require(cases <= passed, f"Tests missing from report {sorted(cases - passed)}")
     require(report.get("succeeded") == len(passed) and all(report.get(k) == 0 for k in
@@ -107,7 +108,7 @@ def quest_sweep(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("index", type=Path)
-    parser.add_argument("--require-fixtures", action="store_true", help="Fail if any project comparison was skipped")
+    parser.add_argument("--require-fixtures", action="store_true", help="Require the optional saved quest worlds comparison")
     parser.add_argument("--require-quest-sweep", action="store_true",
                         help="Require all 3,000 optionally persisted quest runs and their receipt checks")
     parser.add_argument("--frame-report", action="store_true", help="Include all measured 100-hit frames and overruns")
