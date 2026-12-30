@@ -17,11 +17,73 @@
 namespace EGPlacementPreviewPrivate
 {
 	const FName PreviewTag(TEXT("EGPlacementPreview"));
+
+	void AddOptional(TArray<FEFAssetItem>& Out, const FSoftObjectPath& Path, UClass* Type)
+	{
+		if (!Path.IsNull())
+		{
+			FEFAssetItem& Item = Out.AddDefaulted_GetRef();
+			Item.Path = Path;
+			Item.ExpectedClass = Type;
+			Item.bRequired = false;
+		}
+	}
+
+	bool HasGeometry(const FEGPlacementVisual& Visual)
+	{
+		return Visual.Meshes.ContainsByPredicate([](const FEGPlacementVisualMesh& Mesh)
+		{
+			return IsValid(EFAssets::TryResolve(Mesh.StaticMesh)) || IsValid(EFAssets::TryResolve(Mesh.SkeletalMesh));
+		});
+	}
+
+	template<typename T>
+	T* Read(const TSoftObjectPtr<T>& Ref, bool bLoadedOnly)
+	{
+		return bLoadedOnly ? EFAssets::TryResolve(Ref) : EFAssets::Resolve(Ref, TEXT("UEGPlacementPreview_Mesh"));
+	}
 }
 
 void UEGPlacementPreviewRenderer::GatherPreload(const FEGPlacementSelection& Selection, TArray<FSoftObjectPath>& OutPaths) const
 {
 	Selection.Visual.GetSoftPaths(OutPaths);
+}
+
+void UEGPlacementPreviewRenderer::GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const
+{
+	using namespace EGPlacementPreviewPrivate;
+	for (const FEGPlacementVisualMesh& Mesh : Selection.Visual.Meshes)
+	{
+		// Static and skeletal meshes can substitute for each other. Check geometry after the group completes.
+		AddOptional(Out, Mesh.StaticMesh.ToSoftObjectPath(), UStaticMesh::StaticClass());
+		AddOptional(Out, Mesh.SkeletalMesh.ToSoftObjectPath(), USkeletalMesh::StaticClass());
+		for (const auto& Material : Mesh.Materials)
+		{
+			AddOptional(Out, Material.ToSoftObjectPath(), UMaterialInterface::StaticClass());
+		}
+	}
+
+	// Keep paths supplied by existing custom renderers without duplicating the built-in typed rows.
+	TSet<FSoftObjectPath> Known;
+	for (const FEFAssetItem& Item : Out)
+	{
+		Known.Add(Item.Path);
+	}
+	TArray<FSoftObjectPath> Paths;
+	GatherPreload(Selection, Paths);
+	for (const FSoftObjectPath& Path : Paths)
+	{
+		if (!Known.Contains(Path))
+		{
+			AddOptional(Out, Path, UObject::StaticClass());
+		}
+	}
+}
+
+void UEGPlacementPreviewRenderer::BeginWithPolicy(AActor* Owner, const FEGPlacementSelection& Selection, bool bLoadedOnly)
+{
+	TGuardValue<bool> Guard(bUseLoadedAssetsOnly, bLoadedOnly);
+	Begin(Owner, Selection);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -41,13 +103,25 @@ void UEGPlacementPreview_Mesh::GatherPreload(const FEGPlacementSelection& Select
 	}
 }
 
+void UEGPlacementPreview_Mesh::GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const
+{
+	const auto& Ghost = Look.GhostMaterial.IsNull() ? UEGPlacementSettings::Get()->DefaultGhostMaterial : Look.GhostMaterial;
+	EGPlacementPreviewPrivate::AddOptional(Out, Ghost.ToSoftObjectPath(), UMaterialInterface::StaticClass());
+	Super::GatherTrackedAssets(Selection, Out);
+}
+
+bool UEGPlacementPreview_Mesh::CanBeginTracked(const FEGPlacementSelection& Selection) const
+{
+	return EGPlacementPreviewPrivate::HasGeometry(Selection.Visual);
+}
+
 UMaterialInterface* UEGPlacementPreview_Mesh::ResolveGhostMaterial() const
 {
 	if (!Look.GhostMaterial.IsNull())
 	{
-		return EFAssets::Resolve(Look.GhostMaterial, TEXT("UEGPlacementPreview_Mesh"));
+		return EGPlacementPreviewPrivate::Read(Look.GhostMaterial, bUseLoadedAssetsOnly);
 	}
-	return EFAssets::Resolve(UEGPlacementSettings::Get()->DefaultGhostMaterial, TEXT("UEGPlacementPreview_Mesh"));
+	return EGPlacementPreviewPrivate::Read(UEGPlacementSettings::Get()->DefaultGhostMaterial, bUseLoadedAssetsOnly);
 }
 
 void UEGPlacementPreview_Mesh::Begin_Implementation(AActor* Owner, const FEGPlacementSelection& Selection)
@@ -72,13 +146,13 @@ void UEGPlacementPreview_Mesh::BeginVisual(AActor* Owner, const FEGPlacementVisu
 	for (const FEGPlacementVisualMesh& Mesh : Visual.Meshes)
 	{
 		UMeshComponent* Component = nullptr;
-		if (UStaticMesh* Static = EFAssets::Resolve(Mesh.StaticMesh, TEXT("UEGPlacementPreview_Mesh")))
+		if (UStaticMesh* Static = EGPlacementPreviewPrivate::Read(Mesh.StaticMesh, bUseLoadedAssetsOnly))
 		{
 			UStaticMeshComponent* StaticComponent = NewObject<UStaticMeshComponent>(Owner, NAME_None, RF_Transient);
 			StaticComponent->SetStaticMesh(Static);
 			Component = StaticComponent;
 		}
-		else if (USkeletalMesh* Skeletal = EFAssets::Resolve(Mesh.SkeletalMesh, TEXT("UEGPlacementPreview_Mesh")))
+		else if (USkeletalMesh* Skeletal = EGPlacementPreviewPrivate::Read(Mesh.SkeletalMesh, bUseLoadedAssetsOnly))
 		{
 			USkeletalMeshComponent* SkeletalComponent = NewObject<USkeletalMeshComponent>(Owner, NAME_None, RF_Transient);
 			SkeletalComponent->SetSkeletalMeshAsset(Skeletal);
@@ -112,7 +186,7 @@ void UEGPlacementPreview_Mesh::BeginVisual(AActor* Owner, const FEGPlacementVisu
 				Component->SetMaterial(Slot, SharedGhost);
 				continue;
 			}
-			UMaterialInterface* Base = Mesh.Materials.IsValidIndex(Slot) ? EFAssets::Resolve(Mesh.Materials[Slot], TEXT("UEGPlacementPreview_Mesh")) : nullptr;
+			UMaterialInterface* Base = Mesh.Materials.IsValidIndex(Slot) ? EGPlacementPreviewPrivate::Read(Mesh.Materials[Slot], bUseLoadedAssetsOnly) : nullptr;
 			if (!Base)
 			{
 				Base = Component->GetMaterial(Slot);
@@ -209,6 +283,25 @@ void UEGPlacementPreview_ActorClass::GatherPreload(const FEGPlacementSelection& 
 	}
 }
 
+void UEGPlacementPreview_ActorClass::GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const
+{
+	if (Selection.Visual.IsEmpty())
+	{
+		FEFAssetItem& Item = Out.AddDefaulted_GetRef();
+		Item.Path = Selection.ActorClass.ToSoftObjectPath();
+		Item.ExpectedClass = AActor::StaticClass();
+		Item.bClassReference = true;
+	}
+	Super::GatherTrackedAssets(Selection, Out);
+}
+
+bool UEGPlacementPreview_ActorClass::CanBeginTracked(const FEGPlacementSelection& Selection) const
+{
+	return Selection.Visual.IsEmpty()
+		? EGPlacementPreviewPrivate::HasGeometry(EGPlacementVisuals::BuildFromClass(EFAssets::TryResolve(Selection.ActorClass)))
+		: Super::CanBeginTracked(Selection);
+}
+
 void UEGPlacementPreview_ActorClass::Begin_Implementation(AActor* Owner, const FEGPlacementSelection& Selection)
 {
 	if (!Selection.Visual.IsEmpty())
@@ -216,6 +309,7 @@ void UEGPlacementPreview_ActorClass::Begin_Implementation(AActor* Owner, const F
 		BeginVisual(Owner, Selection.Visual);
 		return;
 	}
-	UClass* Class = EFAssets::Resolve(Selection.ActorClass, TEXT("UEGPlacementPreview_ActorClass"));
+	UClass* Class = bUseLoadedAssetsOnly ? EFAssets::TryResolve(Selection.ActorClass)
+		: EFAssets::Resolve(Selection.ActorClass, TEXT("UEGPlacementPreview_ActorClass"));
 	BeginVisual(Owner, EGPlacementVisuals::BuildFromClass(Class));
 }

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "Components/ActorComponent.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Aim/EGPlacementAimProvider.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionTypes.h"
@@ -10,6 +11,7 @@
 #include "EGPlacementSessionComponent.generated.h"
 
 struct FStreamableHandle;
+class UEFAssetLoadSubsystem;
 class UEGPlacementCommitHandler;
 class UEGPlacementPreviewRenderer;
 
@@ -19,6 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlacementSessionConfirmRefused, c
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlacementSessionDispatched, const FEGPlacementCommitRequest&, Request);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEGPlacementSessionOutcome, const FEGPlacementOutcome&, Outcome, FGameplayTag, ModeTag);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlacementSessionEnded, bool, bCancelled);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlacementPreviewLoadFailed, const FEFResult&, Failure);
 
 /**
  * UEGPlacementSessionComponent
@@ -26,7 +29,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEGPlacementSessionEnded, bool, bCan
  * fresh valid result to the commit handler. Lives on a pawn, a controller or any actor; each
  * instance is independent, so two local players never share preview or input state.
  *
- * States: Idle -> Preparing (loads the visual and soft data; skipped when loaded) -> Previewing
+ * States: Idle -> Preparing (loads the visual and soft data) -> Previewing
  * -> AwaitingOutcome (after a dispatch) -> Previewing again or Idle, as AfterCommit says.
  *
  * Input arrives as semantic calls that answer Handled or NotHandled. Confirm on an invalid or
@@ -50,6 +53,14 @@ public:
 
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Placement")
 	TObjectPtr<UEGPlacementPreviewRenderer> PreviewRenderer;
+
+	/** Use a world-scoped Foundation request. Even resident groups complete on a later game thread turn. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placement|Assets")
+	bool bTrackPreviewAssets = false;
+
+	/** Timeout for tracked loading. Zero disables the deadline. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placement|Assets", meta = (EditCondition = "bTrackPreviewAssets", ClampMin = "0"))
+	float PreviewTimeoutSeconds = 15.f;
 
 	/** Empty: Confirm refuses with NotConfigured. */
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Placement")
@@ -77,7 +88,7 @@ public:
 	// Lifecycle
 	// -----------------------------------------------------------------
 
-	/** Starts previewing Selection, cancelling any current session. False when no mode is configured. */
+	/** Accepts a selection for preview. A tracked load can fail later through OnPreviewLoadFailed. */
 	UFUNCTION(BlueprintCallable, Category = "Extended|Placement")
 	bool BeginSession(const FEGPlacementSelection& InSelection);
 
@@ -171,6 +182,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Extended|Placement")
 	FEGPlacementSessionStateChanged OnStateChanged;
 
+	/** Tracked preview could not start. The failed session is cancelled after this signal. */
+	UPROPERTY(BlueprintAssignable, Category = "Extended|Placement")
+	FEGPlacementPreviewLoadFailed OnPreviewLoadFailed;
+
 	/** The shown result changed status, mode, anchor or support. */
 	UPROPERTY(BlueprintAssignable, Category = "Extended|Placement")
 	FEGPlacementSessionEvaluationChanged OnEvaluationChanged;
@@ -208,7 +223,9 @@ private:
 	};
 
 	void SetState(EEGPlacementSessionState NewState);
-	void StartPreviewing();
+	bool RequestPreviewAssets();
+	void FailPreview(const FEFResult& Failure);
+	void StartPreviewing(bool bLoadedOnly = false);
 	void UpdatePreview(bool bForceFresh);
 	bool EvaluateMode(int32 ModeIndex, const FEGPlacementView& View, bool bForceFresh, FEGPlacementEvaluation& OutEvaluation, FEGPlacementIntent& OutIntent);
 	FCacheEntry MakeCacheKey(const FEGPlacementIntent& Intent, const UEGPlacementProfile* Profile) const;
@@ -241,6 +258,11 @@ private:
 
 	/** Bumps on every begin and end, so load callbacks and outcomes for an older selection are dropped. */
 	uint32 Generation = 0;
+	bool bFinishing = false;
+	bool bEndingPlay = false;
+	TWeakObjectPtr<UEFAssetLoadSubsystem> AssetLoader;
+	FEFAssetRequestId PreviewRequest;
+	FEFAssetLease PreviewLease;
 	TSharedPtr<FStreamableHandle> PreloadHandle;
 	TArray<FCacheEntry> Cache;
 };

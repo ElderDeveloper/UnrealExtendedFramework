@@ -72,7 +72,7 @@ Session->Rotate(1.f);
 Session->SetFreePosition(bHeld);
 ```
 
-The session loads the visual first (`Preparing`, skipped when loaded), previews every frame after the camera moves, reuses a solve while the quantized intent, the profile and every revision it depended on are unchanged (rule results still expire after `RuleResultMaxAge`), and on `Confirm` evaluates once more and hands the fresh result to the commit handler. `AfterCommit` picks between previewing again and ending; the project decides whether there is another item.
+The session loads the visual first (`Preparing`), previews every frame after the camera moves, reuses a solve while the quantized intent, the profile and every revision it depended on are unchanged (rule results still expire after `RuleResultMaxAge`), and on `Confirm` evaluates once more and hands the fresh result to the commit handler. `AfterCommit` picks between previewing again and ending. The project decides whether there is another item.
 
 ## Commit handlers and networking
 
@@ -89,6 +89,16 @@ Add `UEGPlacementRegionComponent` (include or exclude, tags, box extent) and `UE
 ## Preview
 
 `UEGPlacementPreview_Mesh` draws an `FEGPlacementVisual` as transient mesh components on the session's owner: no collision, navigation, replication, shadows or tick. The ghost material defaults to `/UnrealExtendedGameplay/Placement/M_PlacementGhost` (Project Settings > Extended Placement), which reads the `Color` vector parameter; add `/UnrealExtendedGameplay/Placement` to **Directories To Always Cook**. `UEGPlacementPreview_ActorClass` builds the visual from an actor class without spawning it, Blueprint construction scripts and inherited overrides included.
+
+### Tracked preview loading
+
+Set `Session->bTrackPreviewAssets = true` before `BeginSession` to use Foundation's world-scoped `Placement.Preview` request. The default remains off and resident selections still start immediately on the legacy path. With tracking enabled, even a resident selection stays in `Preparing` until a later game-thread turn. `PreviewTimeoutSeconds` defaults to 15. Zero disables it.
+
+- `Selection.Preload` paths are required. The actor-class renderer also requires an actor class when no visual is supplied. Both built-in renderers need at least one resident static or skeletal mesh. Missing materials fall back to the mesh's own slots without a synchronous load.
+- Bind `OnPreviewLoadFailed` for Foundation errors or `MissingPreviewGeometry`. A failed session ends as cancelled. Starting another selection cancels outstanding work. Closing or replacing a preview destroys the components before releasing its lease.
+- Custom renderers may override `GatherTrackedAssets` and `CanBeginTracked`. Their existing `GatherPreload` paths remain optional. Use `EFAssets::TryResolve` in custom preview code to keep it free of synchronous loads.
+
+Run `UnrealExtendedGameplay.Placement.TrackedPreview` in the editor for 100 A→B→close cycles, lease counts and fallback checks. Verify the default ghost material in a cooked build as a separate packaging check.
 
 ## Debugging
 
