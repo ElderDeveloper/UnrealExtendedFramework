@@ -17,6 +17,7 @@
 #include "EnhancedInput/Public/UserSettings/EnhancedInputUserSettings.h"
 #include "PlayerMappableKeySettings.h"
 #include "Internationalization/StringTableRegistry.h"
+#include "Systems/Input/EFInputPreferencesSubsystem.h"
 #include "EFInputSettings.generated.h"
 
 
@@ -181,17 +182,7 @@ public:
 		Max = 5.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		if (APlayerController* PC = EFInputSettingsHelper::GetFirstLocalPlayerController(this))
-		{
-			if (PC && PC->PlayerInput)
-			{
-				PC->PlayerInput->SetMouseSensitivity(Value);
-				UE_LOG(LogTemp, Log, TEXT("Applied Mouse Sensitivity: %.2f"), Value);
-			}
-		}
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Mouse Sensitivity X Setting
@@ -213,12 +204,7 @@ public:
 		Max = 5.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// Per-axis sensitivity is typically handled by a custom look input modifier 
-		// on the Enhanced Input action. Store the value for the game to query.
-		UE_LOG(LogTemp, Log, TEXT("Applied Mouse Sensitivity X: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Mouse Sensitivity Y Setting
@@ -240,12 +226,7 @@ public:
 		Max = 5.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// Per-axis sensitivity is typically handled by a custom look input modifier 
-		// on the Enhanced Input action. Store the value for the game to query.
-		UE_LOG(LogTemp, Log, TEXT("Applied Mouse Sensitivity Y: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Reverse Mouse Y Setting — Enhanced Input approach: negate the Y-axis via input modifier
@@ -264,17 +245,7 @@ public:
 		Value = false;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// With Enhanced Input, Y-axis inversion is best handled by toggling a Negate modifier
-		// on the Look action's Y component. The game's input configuration should query this
-		// setting value and apply the negate modifier accordingly.
-		// 
-		// This can be done by:
-		//   1. Having a custom UInputModifier subclass that reads this setting
-		//   2. Or querying this value in your PlayerController and applying the sign
-		UE_LOG(LogTemp, Log, TEXT("Applied Reverse Mouse Y: %s"), Value ? TEXT("Enabled") : TEXT("Disabled"));
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Mouse Smoothing Setting
@@ -293,12 +264,7 @@ public:
 		Value = true;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// Mouse smoothing with Enhanced Input is typically handled by a Smooth modifier
-		// on the relevant input action. The game should query this setting to toggle that modifier.
-		UE_LOG(LogTemp, Log, TEXT("Applied Mouse Smoothing: %s"), Value ? TEXT("Enabled") : TEXT("Disabled"));
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Mouse Acceleration Setting
@@ -317,11 +283,7 @@ public:
 		Value = false;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// Typically handled by OS or by a custom Enhanced Input modifier
-		UE_LOG(LogTemp, Log, TEXT("Applied Mouse Acceleration: %s"), Value ? TEXT("Enabled") : TEXT("Disabled"));
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 
@@ -344,13 +306,7 @@ public:
 		Max = 3.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// With Enhanced Input, controller sensitivity is best applied through a Scalar modifier
-		// on the gamepad look input action. The game's input configuration should query this
-		// setting value and scale the modifier accordingly.
-		UE_LOG(LogTemp, Log, TEXT("Applied Controller Sensitivity: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Controller Deadzone Setting
@@ -372,12 +328,7 @@ public:
 		Max = 0.5f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// With Enhanced Input, deadzone is configured via UInputModifierDeadZone on the action.
-		// The game should query this value and apply it to the deadzone modifier.
-		UE_LOG(LogTemp, Log, TEXT("Applied Controller Deadzone: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 
@@ -397,15 +348,7 @@ public:
 		Value = true;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		if (APlayerController* PC = EFInputSettingsHelper::GetFirstLocalPlayerController(this))
-		{
-			// Enable/disable force feedback
-			PC->SetDisableHaptics(!Value);
-			UE_LOG(LogTemp, Log, TEXT("Applied Controller Vibration: %s"), Value ? TEXT("Enabled") : TEXT("Disabled"));
-		}
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 // Controller Vibration Strength Setting
@@ -427,11 +370,7 @@ public:
 		Max = 1.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// Force feedback intensity scaling
-		UE_LOG(LogTemp, Log, TEXT("Applied Controller Vibration Strength: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
 };
 
 
@@ -454,10 +393,89 @@ public:
 		Max = 3.0f;
 	}
 	
-	virtual void Apply_Implementation() override
-	{
-		// With Enhanced Input, mouse wheel sensitivity is handled via a Scalar modifier
-		// on the scroll/zoom input action. The game should query this value and apply it.
-		UE_LOG(LogTemp, Log, TEXT("Applied Mouse Wheel Sensitivity: %.2f"), Value);
-	}
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+// Additional rows are optional. The corresponding tags are registered natively.
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Controller Sensitivity X")
+class UNREALEXTENDEDFRAMEWORK_API UEFControllerSensitivityXSetting : public UEFModularSettingsFloat
+{
+	GENERATED_BODY()
+public:
+	UEFControllerSensitivityXSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Controller Sensitivity Y")
+class UNREALEXTENDEDFRAMEWORK_API UEFControllerSensitivityYSetting : public UEFModularSettingsFloat
+{
+	GENERATED_BODY()
+public:
+	UEFControllerSensitivityYSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Controller Outer Deadzone")
+class UNREALEXTENDEDFRAMEWORK_API UEFControllerOuterDeadzoneSetting : public UEFModularSettingsFloat
+{
+	GENERATED_BODY()
+public:
+	UEFControllerOuterDeadzoneSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Controller Exponent")
+class UNREALEXTENDEDFRAMEWORK_API UEFControllerExponentSetting : public UEFModularSettingsFloat
+{
+	GENERATED_BODY()
+public:
+	UEFControllerExponentSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Invert Controller X")
+class UNREALEXTENDEDFRAMEWORK_API UEFInvertControllerXSetting : public UEFModularSettingsBool
+{
+	GENERATED_BODY()
+public:
+	UEFInvertControllerXSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Invert Controller Y")
+class UNREALEXTENDEDFRAMEWORK_API UEFInvertControllerYSetting : public UEFModularSettingsBool
+{
+	GENERATED_BODY()
+public:
+	UEFInvertControllerYSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Radial Deadzone")
+class UNREALEXTENDEDFRAMEWORK_API UEFRadialDeadzoneSetting : public UEFModularSettingsBool
+{
+	GENERATED_BODY()
+public:
+	UEFRadialDeadzoneSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Toggle Instead Of Hold")
+class UNREALEXTENDEDFRAMEWORK_API UEFToggleInsteadOfHoldSetting : public UEFModularSettingsBool
+{
+	GENERATED_BODY()
+public:
+	UEFToggleInsteadOfHoldSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+};
+
+UCLASS(Blueprintable, EditInlineNew, DisplayName = "Extended Controller Curve")
+class UNREALEXTENDEDFRAMEWORK_API UEFControllerCurveSetting : public UEFModularSettingsMultiSelect
+{
+	GENERATED_BODY()
+public:
+	UEFControllerCurveSetting();
+	virtual void Apply_Implementation() override { UEFInputPreferencesSubsystem::ApplySetting(*this); }
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Controls") TObjectPtr<UCurveFloat> CustomCurve;
 };
