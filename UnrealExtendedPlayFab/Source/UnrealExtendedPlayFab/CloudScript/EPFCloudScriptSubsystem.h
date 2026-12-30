@@ -66,6 +66,7 @@ public:
 	FOnEPFCloudScriptExecuted OnCloudScriptExecuted;
 
 private:
+	void ResetAccountCache() override { LastResult = FEPFCloudScriptResult(); }
 
 	FEPFCloudScriptResult LastResult;
 };

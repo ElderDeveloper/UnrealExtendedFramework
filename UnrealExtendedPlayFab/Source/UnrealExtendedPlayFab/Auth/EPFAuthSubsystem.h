@@ -146,6 +146,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "PlayFab|Auth")
 	FOnEPFLogoutComplete OnLogoutComplete;
 
+	/** Native listeners can finish telemetry while it still belongs to the departing session. */
+	FSimpleMulticastDelegate OnLoggingOut;
+
 	UPROPERTY(BlueprintAssignable, Category = "PlayFab|Auth")
 	FOnEPFDisplayNameUpdated OnDisplayNameUpdated;
 
@@ -204,17 +207,23 @@ public:
 
 private:
 
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEPFSessionOwnershipTest;
+#endif
+
 	/** Extended.Status reporter for this game instance's PlayFab session. */
 	int32 EFStatusHandle = 0;
 
 	FString CachedDisplayName;
-	FString CachedEntityId;
-	FString CachedEntityType;
-	FString CachedEntityToken;
 	bool bNewlyCreated = false;
 
-	/** Shared login response handler */
-	void HandleLoginResponse(const FEPFResult& Result, TSharedPtr<FJsonObject> JsonResponse);
+	void ResetSession();
+	uint64 BeginLogin();
+	void SendLogin(const FString& Path, const TSharedRef<FJsonObject>& Body, FEPFLoginCredentials Credentials);
+	void HandleLoginResponse(const FEPFResult& Result, TSharedPtr<FJsonObject> JsonResponse,
+		FEPFLoginCredentials Credentials, uint64 Attempt);
+	bool bLoginInFlight = false;
+	bool bLoggingOut = false;
 
 	// ── Session Refresh ─────────────────────────────────────────────────────
 
@@ -239,7 +248,7 @@ private:
 	/** Ask the provider for a credential and sign in with whatever comes back. */
 	void RequestCredentialsAndLogin(const TCHAR* Reason);
 
-	void HandleProvidedCredentials(bool bSuccess, const FEPFLoginCredentials& Credentials);
+	void HandleProvidedCredentials(bool bSuccess, const FEPFLoginCredentials& Credentials, uint64 Attempt);
 
 	void LoginWithCredentials(const FEPFLoginCredentials& Credentials);
 
@@ -255,6 +264,7 @@ private:
 	// ── Re-authentication ───────────────────────────────────────────────────
 
 	bool bReauthInFlight = false;
+	uint64 ReauthAttempt = 0;
 	FTimerHandle ReauthTimeoutTimer;
 
 	/**

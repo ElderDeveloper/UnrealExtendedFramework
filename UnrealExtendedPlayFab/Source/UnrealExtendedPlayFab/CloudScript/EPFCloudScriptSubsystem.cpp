@@ -35,6 +35,11 @@ void UEPFCloudScriptSubsystem::ExecuteFunction(const FString& FunctionName, cons
 		EEPFAuthMode::SessionTicket,
 		FOnPlayFabResponseDetailed::CreateLambda([this, FunctionName](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
+			if (Result.ErrorCode == TEXT("Cancelled"))
+			{
+				OnCloudScriptExecuted.Broadcast(Result, TEXT(""));
+				return;
+			}
 			LastResult = FEPFCloudScriptResult();
 			LastResult.FunctionName = FunctionName;
 
@@ -173,6 +178,10 @@ void UEPFCloudScriptSubsystem::ExecuteAzureFunctionCallback(const FString& Funct
 					? FEPFResult::Failure(LastResult.ErrorMessage)
 					: FEPFResult::Success();
 				OnComplete.ExecuteIfBound(Broadcast, LastResult.ResultJson);
+			}
+			else if (Result.ErrorCode == TEXT("Cancelled"))
+			{
+				OnComplete.ExecuteIfBound(Result, TEXT(""));
 			}
 			else
 			{

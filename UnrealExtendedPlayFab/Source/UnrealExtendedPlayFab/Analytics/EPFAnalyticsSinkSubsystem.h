@@ -22,7 +22,7 @@ class UEFAnalyticsSubsystem;
  *   sit beside them. event_source is "extended", which tells these apart from the plugin's own
  *   Auto Analytics ("auto") and LogEvent ("manual") events.
  * - Up to UEPFAnalyticsSubsystem::MaxEventsPerWrite events per request. A batch that fails with a
- *   retryable error (connection, 429, 5xx, after the request layer's own retries) is sent again
+ *   retryable error (connection, 429, 5xx) is sent again
  *   after a growing delay; other failures drop the batch. At most MaxEventsHeld events wait for a
  *   retry; the oldest go first. Nothing is written to disk.
  *
@@ -78,10 +78,12 @@ private:
 	/** Sends Outbox in batches while the player is logged in and no retry delay is running. */
 	void SendWaiting(bool bIgnoreRetryDelay);
 
-	void HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch);
+	void HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchGeneration);
 
 	/** Drops the oldest events beyond MaxEventsHeld. */
 	void TrimOutbox();
+	void CheckOutboxOwner();
+	uint64 OutboxGeneration = 0;
 
 	void ScheduleRetry();
 	void CancelRetry();

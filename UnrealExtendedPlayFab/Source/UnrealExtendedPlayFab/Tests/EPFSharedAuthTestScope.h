@@ -6,18 +6,13 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Auth/EPFAuthSubsystem.h"
+#include "Testing/EFTestHelpers.h"
 #include "Shared/EPFSettings.h"
 #include "Shared/EPFSubsystem.h"
 #include "Shared/EPFTypes.h"
 
-/**
- * Gives a test a configured PlayFab title and a signed-in session without a real login, and puts
- * back the project's settings and the previous session when restored or destroyed.
- *
- * The session lives in UEPFSubsystem's protected statics, so this is a friend of that class. Restore
- * only after the test game instance has shut down: its auth subsystem clears the session then.
- * Shared by the plugin's test files; tests only.
- */
+/** Configures a test title and installs synthetic sessions only on the supplied game instances. */
 struct FEPFSharedAuthTestScope
 {
 	FEPFSharedAuthTestScope()
@@ -30,8 +25,7 @@ struct FEPFSharedAuthTestScope
 		bSavedSendAnalyticsEvents = Settings->bSendAnalyticsEvents;
 		bSavedEnablePlatformProvider = Settings->bEnablePlatformProvider;
 		SavedPlatformCallTimeoutSeconds = Settings->PlatformCallTimeoutSeconds;
-
-		SavedAuthContext = UEPFSubsystem::SharedAuthContext;
+		bSavedReauth = Settings->bReauthenticateOnSessionRejected;
 	}
 
 	~FEPFSharedAuthTestScope()
@@ -60,7 +54,7 @@ struct FEPFSharedAuthTestScope
 	 * What a successful login would leave behind. Session-ticket calls need only the ticket; entity
 	 * calls (statistics, leaderboards, telemetry) also need InEntityToken.
 	 */
-	void SignIn(const FString& InSessionTicket, const FString& InPlayFabId, const FString& InEntityToken = FString(),
+	void SignIn(const EFTest::FScopedGameInstance& Game, const FString& InSessionTicket, const FString& InPlayFabId, const FString& InEntityToken = FString(),
 		const FString& InEntityId = FString(), const FString& InEntityType = TEXT("title_player_account"))
 	{
 		FEPFAuthContext Context;
@@ -69,13 +63,12 @@ struct FEPFSharedAuthTestScope
 		Context.EntityToken = InEntityToken;
 		Context.EntityId = InEntityId;
 		Context.EntityType = InEntityToken.IsEmpty() ? FString() : InEntityType;
-		UEPFSubsystem::SharedAuthContext = Context;
+		Game.GetSubsystem<UEPFAuthSubsystem>()->SetSharedAuthContext(Context);
 	}
 
-	/** No session at all, whatever an earlier test or a real login left behind. */
-	void SignOut()
+	void SignOut(const EFTest::FScopedGameInstance& Game)
 	{
-		UEPFSubsystem::SharedAuthContext.Reset();
+		Game.GetSubsystem<UEPFAuthSubsystem>()->Logout();
 	}
 
 	void Restore()
@@ -94,8 +87,7 @@ struct FEPFSharedAuthTestScope
 		Settings->bSendAnalyticsEvents = bSavedSendAnalyticsEvents;
 		Settings->bEnablePlatformProvider = bSavedEnablePlatformProvider;
 		Settings->PlatformCallTimeoutSeconds = SavedPlatformCallTimeoutSeconds;
-
-		UEPFSubsystem::SharedAuthContext = SavedAuthContext;
+		Settings->bReauthenticateOnSessionRejected = bSavedReauth;
 	}
 
 private:
@@ -106,7 +98,7 @@ private:
 	bool bSavedSendAnalyticsEvents = true;
 	bool bSavedEnablePlatformProvider = true;
 	float SavedPlatformCallTimeoutSeconds = 30.0f;
-	FEPFAuthContext SavedAuthContext;
+	bool bSavedReauth = true;
 	bool bRestored = false;
 };
 

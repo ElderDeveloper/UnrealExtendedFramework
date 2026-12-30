@@ -57,16 +57,17 @@ void UEPFMessagesSubsystem::FetchMessages()
 				ParseMessages(RawData);
 
 				// Check for new messages
-				int32 CurrentUnread = GetUnreadCount();
-				if (CurrentUnread > PreviousUnreadCount)
+				const int32 CurrentUnread = GetUnreadCount();
+				const bool bNewMessages = CurrentUnread > PreviousUnreadCount;
+				PreviousUnreadCount = CurrentUnread;
+				if (bNewMessages)
 				{
 					OnNewMessagesAvailable.Broadcast(CurrentUnread);
 				}
-				PreviousUnreadCount = CurrentUnread;
 
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFMessages — Fetched %d messages (%d unread)"), CachedMessages.Num(), CurrentUnread);
 			}
-			OnMessagesReceived.Broadcast(Result, CachedMessages);
+			OnMessagesReceived.Broadcast(Result, AccountPayload(Result, CachedMessages));
 		})
 	);
 }

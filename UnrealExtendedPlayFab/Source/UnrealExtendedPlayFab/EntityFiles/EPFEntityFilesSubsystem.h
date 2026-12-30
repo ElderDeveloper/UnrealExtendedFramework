@@ -73,6 +73,7 @@ public:
 	FOnEPFEntityObjectsUpdated OnObjectsUpdated;
 
 private:
+	void ResetAccountCache() override { CachedObjects.Reset(); }
 
 	TArray<FEPFEntityObject> CachedObjects;
 };

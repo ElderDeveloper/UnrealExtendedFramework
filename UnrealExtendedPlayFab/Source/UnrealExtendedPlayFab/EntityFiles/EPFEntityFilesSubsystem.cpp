@@ -23,7 +23,7 @@ void UEPFEntityFilesSubsystem::GetObjects(const FString& EntityId, const FString
 	SendPlayFabRequestDetailed(TEXT("/Object/GetObjects"), Body, EEPFAuthMode::EntityToken,
 		FOnPlayFabResponseDetailed::CreateLambda([this](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
-			CachedObjects.Empty();
+			if (Result.ErrorCode != TEXT("Cancelled")) CachedObjects.Empty();
 			if (Result.bSuccess && Response.IsValid())
 			{
 				const TSharedPtr<FJsonObject>* ObjectsObj = nullptr;
@@ -59,7 +59,7 @@ void UEPFEntityFilesSubsystem::GetObjects(const FString& EntityId, const FString
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFEntityFiles — %d objects received"), CachedObjects.Num());
 			}
-			OnObjectsReceived.Broadcast(Result, CachedObjects);
+			OnObjectsReceived.Broadcast(Result, AccountPayload(Result, CachedObjects));
 		}));
 }
 

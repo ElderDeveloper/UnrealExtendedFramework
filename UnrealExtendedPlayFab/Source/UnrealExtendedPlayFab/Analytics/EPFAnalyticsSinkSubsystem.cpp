@@ -54,6 +54,7 @@ void FEPFAnalyticsSink::SendEvents(const TArray<FEFAnalyticsEvent>& Events)
 		return;
 	}
 
+	CheckOutboxOwner();
 	Outbox.Reserve(Outbox.Num() + Events.Num());
 	for (const FEFAnalyticsEvent& Event : Events)
 	{
@@ -125,8 +126,21 @@ void FEPFAnalyticsSink::Shutdown()
 	PlayFabAnalytics.Reset();
 }
 
+void FEPFAnalyticsSink::CheckOutboxOwner()
+{
+	const UEPFAnalyticsSubsystem* Analytics = PlayFabAnalytics.Get();
+	const uint64 Current = Analytics ? Analytics->GetSessionGeneration() : 0;
+	if (Current != OutboxGeneration)
+	{
+		DroppedCount += Outbox.Num();
+		DiscardPending();
+		OutboxGeneration = Current;
+	}
+}
+
 void FEPFAnalyticsSink::SendWaiting(bool bIgnoreRetryDelay)
 {
+	CheckOutboxOwner();
 	UEPFAnalyticsSubsystem* Analytics = PlayFabAnalytics.Get();
 	if (Outbox.Num() == 0 || !Analytics || !IsReady())
 	{
@@ -147,25 +161,37 @@ void FEPFAnalyticsSink::SendWaiting(bool bIgnoreRetryDelay)
 	// EFCallContext) and a node waiting for its own event never finishes on a batch's result.
 	EFCallContext::FScope SinkWrites(EFCallContext::New());
 
+	const uint64 BatchGeneration = OutboxGeneration;
 	const int32 MaxPerWrite = UEPFAnalyticsSubsystem::MaxEventsPerWrite;
 	const TWeakPtr<FEPFAnalyticsSink> WeakSink(AsShared());
 	for (int32 First = 0; First < ToSend.Num(); First += MaxPerWrite)
 	{
+		if (Analytics->GetSessionGeneration() != BatchGeneration)
+		{
+			DroppedCount += ToSend.Num() - First;
+			break;
+		}
 		const TArray<FEPFTelemetryEventData> Batch(ToSend.GetData() + First, FMath::Min(MaxPerWrite, ToSend.Num() - First));
 		++BatchesInFlight;
-		Analytics->WriteEvents(Batch, SinkEventSource, [WeakSink, Batch](const FEFResult& Result)
+		Analytics->WriteEvents(Batch, SinkEventSource, [WeakSink, Batch, BatchGeneration](const FEFResult& Result)
 		{
 			if (const TSharedPtr<FEPFAnalyticsSink> PinnedSink = WeakSink.Pin())
 			{
-				PinnedSink->HandleBatchResult(Result, Batch);
+				PinnedSink->HandleBatchResult(Result, Batch, BatchGeneration);
 			}
 		});
 	}
 }
 
-void FEPFAnalyticsSink::HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch)
+void FEPFAnalyticsSink::HandleBatchResult(const FEFResult& Result, const TArray<FEPFTelemetryEventData>& Batch, uint64 BatchGeneration)
 {
 	BatchesInFlight = FMath::Max(BatchesInFlight - 1, 0);
+	CheckOutboxOwner();
+	if (BatchGeneration != OutboxGeneration)
+	{
+		DroppedCount += Batch.Num();
+		return;
+	}
 
 	if (Result.IsSuccess())
 	{

@@ -149,12 +149,8 @@ void UEPFLeaderboardSubsystem::ParseLeaderboardResponse(const FEPFResult& Result
 				}
 			}
 		}
-		OnLeaderboardReceived.Broadcast(Result, CachedEntries);
 	}
-	else
-	{
-		OnLeaderboardReceived.Broadcast(Result, CachedEntries);
-	}
+	OnLeaderboardReceived.Broadcast(Result, AccountPayload(Result, CachedEntries));
 }
 
 TArray<FEPFLeaderboardEntry> UEPFLeaderboardSubsystem::GetCachedEntries() const

@@ -168,7 +168,7 @@ void UEPFGroupsSubsystem::ListMembership()
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFGroupsSubsystem — Found %d group memberships"), CachedMemberships.Num());
 			}
-			OnGroupsListed.Broadcast(Result, CachedMemberships);
+			OnGroupsListed.Broadcast(Result, AccountPayload(Result, CachedMemberships));
 		})
 	);
 }

@@ -10,6 +10,7 @@
 
 #include "Async/EFCallContext.h"
 #include "Engine/GameInstance.h"
+#include "HAL/PlatformTime.h"
 #include "Platform/EFPlatformSubsystem.h"
 
 namespace
@@ -308,7 +309,11 @@ void UEPFPlatformProvider::HandleStatsUpdated(const FEPFResult& Result)
 	{
 		// Work the caller starts from its callback must not carry this finished call's context.
 		EFCallContext::FScope NoContext(0);
-		StatWrites.Complete(PendingId, ToPlatformResult(Result, GetProviderName()));
+		// A new platform call would allocate a different transaction ID. The
+		// title must reconcile an ambiguous write before deciding to resubmit it.
+		FEFResult WriteResult = ToPlatformResult(Result, GetProviderName());
+		WriteResult.bRetryable = false;
+		StatWrites.Complete(PendingId, WriteResult);
 	}
 }
 
@@ -354,6 +359,12 @@ void UEPFPlatformProvider::HandleLoginComplete(const FEPFResult& Result, const F
 
 // ── Call tracking ────────────────────────────────────────────────────────────
 
+bool UEPFPlatformProvider::IsCallPending(int64 Context) const
+{
+	const FCall* Tracked = Calls.Find(Context);
+	return Tracked && FPlatformTime::Seconds() < Tracked->Deadline;
+}
+
 void UEPFPlatformProvider::StartCall(EEPFPlatformCallKind Kind, int64 PendingId, TFunctionRef<void()> Call)
 {
 	const int64 CallContext = EFCallContext::New();
@@ -361,6 +372,8 @@ void UEPFPlatformProvider::StartCall(EEPFPlatformCallKind Kind, int64 PendingId,
 	FCall& Tracked = Calls.Add(CallContext);
 	Tracked.Kind = Kind;
 	Tracked.PendingId = PendingId;
+	const float TimeoutSeconds = GetCallTimeoutSeconds();
+	Tracked.Deadline = FPlatformTime::Seconds() + TimeoutSeconds;
 
 	TWeakObjectPtr<UEPFPlatformProvider> WeakThis(this);
 	Tracked.Timeout = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, CallContext](float) -> bool
@@ -370,7 +383,7 @@ void UEPFPlatformProvider::StartCall(EEPFPlatformCallKind Kind, int64 PendingId,
 			This->TimeOutCall(CallContext);
 		}
 		return false;
-	}), GetCallTimeoutSeconds());
+	}), TimeoutSeconds);
 
 	// UEPFSubsystem captures the active context when it sends the request and makes it active again
 	// while the subsystem broadcasts the answer; that is how the handlers find this call. A request
@@ -408,10 +421,11 @@ void UEPFPlatformProvider::TimeOutCall(int64 CallContext)
 	const float TimeoutSeconds = GetCallTimeoutSeconds();
 	EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFPlatformProvider — PlayFab did not answer a platform call within %.0fs; answering TimedOut."), TimeoutSeconds);
 
-	const FEFResult TimedOutResult = FEFResult::TimedOut(GetProviderName(), TimeoutSeconds);
+	FEFResult TimedOutResult = FEFResult::TimedOut(GetProviderName(), TimeoutSeconds);
 	switch (Tracked.Kind)
 	{
 	case EEPFPlatformCallKind::StatWrite:
+		TimedOutResult.bRetryable = false;
 		StatWrites.Complete(Tracked.PendingId, TimedOutResult);
 		break;
 	case EEPFPlatformCallKind::StatQuery:

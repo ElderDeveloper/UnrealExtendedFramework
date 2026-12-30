@@ -70,10 +70,10 @@ void UEPFStatsSubsystem::UpdateStats(const TMap<FString, int32>& StatsToUpdate, 
 		StatsArray.Add(MakeShared<FJsonValueObject>(StatObj));
 	}
 	Body->SetArrayField(TEXT("Statistics"), StatsArray);
-	if (!TransactionId.IsEmpty())
-	{
-		Body->SetStringField(TEXT("TransactionId"), TransactionId);
-	}
+	// Allocate once per logical update; an explicit auth-rejection replay uses
+	// this exact serialized body. Preserve caller-provided IDs across calls.
+	Body->SetStringField(TEXT("TransactionId"), TransactionId.IsEmpty()
+		? FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower) : TransactionId);
 
 	SendPlayFabRequestDetailed(
 		TEXT("/Statistic/UpdateStatistics"),
@@ -203,7 +203,7 @@ void UEPFStatsSubsystem::ParseStatisticsResponse(const FEPFResult& Result, TShar
 		}
 	}
 
-	OnStatsReceived.Broadcast(Result, CachedStats);
+	OnStatsReceived.Broadcast(Result, AccountPayload(Result, CachedStats));
 }
 
 int32 UEPFStatsSubsystem::ParsePrimaryScore(const TArray<FString>& Scores)

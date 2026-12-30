@@ -86,7 +86,7 @@ void UEPFFriendsSubsystem::GetFriendsList(bool bIncludeSteamFriends, bool bInclu
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFFriends — Found %d friends"), CachedFriends.Num());
 			}
-			OnFriendsReceived.Broadcast(Result, CachedFriends);
+			OnFriendsReceived.Broadcast(Result, AccountPayload(Result, CachedFriends));
 		})
 	);
 }

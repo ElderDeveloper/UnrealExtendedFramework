@@ -86,11 +86,13 @@ void UEMetaPlayFabExample::Authenticate(const FString& ExpectedTicket, EMetaFace
     if (bLink) Request.Headers.Add(TEXT("X-Authorization"), ExpectedTicket);
     Pending = MoveTemp(Done);
     TWeakObjectPtr<UEMetaPlayFabExample> Weak(this);
-    Active = FEFHttpOperation::Start(Request, [Weak, ExpectedTicket, bLink](const FEFHttpResponse& Response)
+    const uint64 Generation = GetSessionGeneration();
+    Active = FEFHttpOperation::Start(Request, [Weak, ExpectedTicket, bLink, Generation](const FEFHttpResponse& Response)
     {
         UEMetaPlayFabExample* Self = Weak.Get();
         if (!Self || Self->bClosing) return;
-        if (!ExpectedTicket.Equals(Self->GetSessionTicket(), ESearchCase::CaseSensitive)
+        if (Generation != Self->GetSessionGeneration()
+            || !ExpectedTicket.Equals(Self->GetSessionTicket(), ESearchCase::CaseSensitive)
             || bLink != Self->IsAuthenticated())
         {
             Self->Finish(FEFResult::Cancelled(TEXT("MetaIdentity")));

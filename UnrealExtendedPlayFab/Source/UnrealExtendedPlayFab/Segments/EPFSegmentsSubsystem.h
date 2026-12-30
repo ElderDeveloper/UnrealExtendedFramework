@@ -91,6 +91,11 @@ public:
 	FOnEPFPlayerTagModified OnPlayerTagModified;
 
 private:
+	void ResetAccountCache() override
+	{
+		CachedSegments.Reset();
+		CachedTags.Reset();
+	}
 
 	TArray<FEPFPlayerSegment> CachedSegments;
 	TArray<FString> CachedTags;

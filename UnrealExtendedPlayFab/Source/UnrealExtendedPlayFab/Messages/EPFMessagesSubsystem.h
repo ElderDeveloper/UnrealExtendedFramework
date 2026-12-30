@@ -107,6 +107,12 @@ public:
 	FOnEPFNewMessagesAvailable OnNewMessagesAvailable;
 
 private:
+	void ResetAccountCache() override
+	{
+		StopPolling();
+		PreviousUnreadCount = 0;
+		CachedMessages.Reset();
+	}
 
 	TArray<FEPFPlayerMessage> CachedMessages;
 	int32 PreviousUnreadCount = 0;

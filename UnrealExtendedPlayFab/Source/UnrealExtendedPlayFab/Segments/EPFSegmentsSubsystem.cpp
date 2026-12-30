@@ -49,7 +49,7 @@ void UEPFSegmentsSubsystem::GetPlayerSegments()
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFSegments — Found %d segments"), CachedSegments.Num());
 			}
-			OnSegmentsReceived.Broadcast(Result, CachedSegments);
+			OnSegmentsReceived.Broadcast(Result, AccountPayload(Result, CachedSegments));
 		})
 	);
 }
@@ -89,7 +89,7 @@ void UEPFSegmentsSubsystem::GetPlayerTags(const FString& Namespace)
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFSegments — Found %d tags"), CachedTags.Num());
 			}
-			OnPlayerTagsReceived.Broadcast(Result, CachedTags);
+			OnPlayerTagsReceived.Broadcast(Result, AccountPayload(Result, CachedTags));
 		})
 	);
 }

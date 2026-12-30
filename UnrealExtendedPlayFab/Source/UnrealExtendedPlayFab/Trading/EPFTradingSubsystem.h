@@ -123,6 +123,7 @@ public:
 	FOnEPFTradeInfoReceived OnTradeInfoReceived;
 
 private:
+	void ResetAccountCache() override { CachedTrades.Reset(); }
 
 	TArray<FEPFTradeInfo> CachedTrades;
 

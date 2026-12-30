@@ -191,6 +191,7 @@ public:
 	FOnEPFAccountInfoReceived OnAccountInfoReceived;
 
 private:
+	void ResetAccountCache() override { CachedProfile = FEPFPlayerProfile(); }
 
 	FEPFPlayerProfile CachedProfile;
 };

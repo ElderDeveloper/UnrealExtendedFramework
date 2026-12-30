@@ -127,6 +127,7 @@ public:
 	FOnEPFCharacterLeaderboardReceived OnCharacterLeaderboardReceived;
 
 private:
+	void ResetAccountCache() override { CachedCharacters.Reset(); }
 
 	TArray<FEPFCharacter> CachedCharacters;
 

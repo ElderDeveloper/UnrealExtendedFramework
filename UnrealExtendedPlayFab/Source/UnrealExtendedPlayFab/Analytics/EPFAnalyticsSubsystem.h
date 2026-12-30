@@ -136,11 +136,17 @@ private:
 	/** UTC time the subsystem was initialized — used for session_end duration */
 	FDateTime SessionStartTime;
 
-	/** Events captured while offline, persisted to disk */
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEPFAccountCacheTest;
+#endif
+	void ResetAccountCache() override;
+	bool bBeforeFirstLogin = true;
+
+	/** Only events with a known owner may be persisted. */
 	TArray<FEPFQueuedEvent> OfflineQueue;
 
 	// ── Lifecycle Hook Handles ────────────────────────────────────────────────
-	// Note: Login/Logout use DYNAMIC delegates — no FDelegateHandle; unbound via RemoveDynamic
+	// Login uses a Blueprint delegate. Logout runs while the departing token still exists.
 
 	FDelegateHandle PreLoadMapHandle;
 	FDelegateHandle PostLoadMapHandle;
@@ -175,30 +181,27 @@ private:
 
 	/**
 	 * If an entity token is available, send the auto-tracked event immediately via telemetry.
-	 * Otherwise, push it into the offline queue (respecting OfflineQueueLimit)
-	 * and save the queue to disk.
+	 * Buffer startup events in memory until first login. With a known player,
+	 * persist events to that player's queue while there is no entity token.
 	 */
 	void DispatchOrQueue(const FString& EventName, const TMap<FString, FString>& Body);
 
-	/** Persist the current offline queue to Saved/EPF/AnalyticsQueue.json */
+	/** Persist the current offline queue under the title and PlayFab ID. */
 	void SaveQueueToDisk() const;
 
-	/** Load the persisted offline queue from disk during Initialize() */
+	/** Load only after the owning account is known. */
 	void LoadQueueFromDisk();
 
 	/** Returns the absolute path to the offline queue file */
-	static FString GetQueueFilePath();
+	FString GetQueueFilePath() const;
 
 	// ── Auto-Tracking Callbacks ───────────────────────────────────────────────
-	// Login/Logout MUST be UFUNCTION because OnLoginComplete/OnLogoutComplete
-	// are DECLARE_DYNAMIC_MULTICAST_DELEGATE (Blueprint-assignable) and require
-	// AddDynamic/RemoveDynamic, which need reflected function names.
+	// The dynamic login delegate requires a reflected function.
 
 	UFUNCTION()
 	void OnPlayFabLoginCompleted(const FEPFResult& Result, const FString& PlayFabId);
 
-	UFUNCTION()
-	void OnPlayFabLogoutCompleted();
+	void OnPlayFabLoggingOut();
 
 	void OnPreLoadMap(const FString& MapName);
 	void OnPostLoadMap(UWorld* World);

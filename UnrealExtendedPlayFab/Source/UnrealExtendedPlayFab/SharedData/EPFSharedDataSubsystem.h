@@ -74,6 +74,7 @@ public:
 	FOnEPFSharedMembersChanged OnMembersChanged;
 
 private:
+	void ResetAccountCache() override { CachedGroupData.Reset(); }
 
 	TMap<FString, TMap<FString, FString>> CachedGroupData;
 };

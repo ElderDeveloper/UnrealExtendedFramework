@@ -197,7 +197,7 @@ void UEPFTradingSubsystem::GetPlayerTrades()
 
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFTrading — %d active trades"), CachedTrades.Num());
 			}
-			OnTradesReceived.Broadcast(Result, CachedTrades);
+			OnTradesReceived.Broadcast(Result, AccountPayload(Result, CachedTrades));
 		}));
 }
 

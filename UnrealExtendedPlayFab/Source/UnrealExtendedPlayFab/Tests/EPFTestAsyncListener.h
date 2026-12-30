@@ -33,6 +33,21 @@ public:
 		LastErrorMessage = ErrorMessage;
 	}
 
+	UFUNCTION()
+	void HandleStats(const FEPFResult& Result, const TArray<FEPFStatistic>& Stats)
+	{
+		if (Result.ErrorCode == TEXT("Cancelled")) CancelledStats = Stats.Num();
+	}
+
+	UFUNCTION()
+	void HandleBoard(const FEPFResult& Result, const TArray<FEPFLeaderboardEntry>& Entries)
+	{
+		if (Result.ErrorCode == TEXT("Cancelled")) CancelledEntries = Entries.Num();
+	}
+
+	int32 CancelledStats = INDEX_NONE;
+	int32 CancelledEntries = INDEX_NONE;
+
 	bool HasFinished() const
 	{
 		return SuccessCount + FailureCount > 0;

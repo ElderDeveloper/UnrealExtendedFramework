@@ -89,6 +89,11 @@ public:
 	FOnEPFOtherPlayerDataReceived OnOtherPlayerDataReceived;
 
 private:
+	void ResetAccountCache() override
+	{
+		CachedData.Reset();
+		OtherPlayerDataCache.Reset();
+	}
 
 	TMap<FString, FString> CachedData;
 

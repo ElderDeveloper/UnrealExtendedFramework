@@ -139,7 +139,7 @@ void UEPFPlayerDataSubsystem::GetUserDataForPlayer(const FString& PlayFabId, con
 					}
 				}
 			}
-			OtherPlayerDataCache.Add(PlayFabId, MoveTemp(Data));
+			if (Result.ErrorCode != TEXT("Cancelled")) OtherPlayerDataCache.Add(PlayFabId, MoveTemp(Data));
 			OnOtherPlayerDataReceived.Broadcast(Result, PlayFabId);
 		})
 	);

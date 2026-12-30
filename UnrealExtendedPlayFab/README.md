@@ -4,6 +4,21 @@ PlayFab client integration: one game instance subsystem per PlayFab area (auth, 
 leaderboards, inventory, analytics, ...) with matching async Blueprint nodes. Settings live under
 **Project Settings → Extended Framework → Extended PlayFab** (`UEPFSettings`).
 
+## Session lifetime
+
+Each game instance owns a PlayFab session. Logging out in one PIE instance leaves the other
+instances signed in. Logout clears reusable login credentials and stops automatic refresh.
+A pending provider reply, registration or login cannot restore that session. The registered
+credential provider remains available for an explicit sign-in.
+
+Authenticated requests keep their original account through the rate limiter, HTTP callbacks
+and retries. A different player or entity, or logout followed by a new login, cancels stale
+requests with `Cancelled` when they next run. A fresh token for the same player and entity
+can resume a rejected request. Account changes clear player caches, stop message and
+matchmaking polling, and discard the PlayFab analytics sink's old retry batches. Cancelled
+requests return empty arrays even when another player has already populated the cache. Already submitted HTTP requests can still take
+effect on the original account.
+
 ## Platform layer
 
 `UEPFPlatformProvider` registers PlayFab as the `PlayFab` provider of the foundation's platform layer
@@ -31,6 +46,27 @@ reaches PlayFab when the Extended Platform settings route those features to it.
   values), not entity files.
 - Turn the provider off with **Enable Platform Provider**.
 
+### Writes and retries
+
+Each statistics update gets a transaction ID, including a score submitted through the platform
+layer. To supply your own stable ID, pass it to the PlayFab Stats subsystem's
+`UpdateStat` or `UpdateStats` method. Reserve each ID for one logical update. A replay after explicit authentication rejection
+uses the same ID and payload.
+
+The HTTP layer automatically retries known reads after connection failures, rate limits or server
+errors. For writes it returns the failure to the caller. A timeout may mean the server already
+applied an increment. Check the authoritative statistic before submitting another change.
+A new platform call generates a new transaction ID. Expired platform calls cannot send a queued
+write or replay it later.
+
+## Auto Analytics
+
+The PlayFab plugin keeps startup events in memory until the first login of that game instance.
+Once it knows the player, it stores pending offline events in a separate file per title and
+PlayFab ID under `Saved/EPF/Analytics/`. Existing `Saved/EPF/AnalyticsQueue.json` files have
+no account binding and are left untouched. A logout event is sent on a best-effort basis with
+the departing token. Events collected between logout and the next sign-in are discarded.
+
 ## Analytics sink
 
 With **Send Analytics Events** on (the default) and a Title ID set, `UEPFAnalyticsSinkSubsystem` adds
@@ -49,3 +85,14 @@ forwarded message channels, session events) go to PlayFab as telemetry through
   at most 1000 events held; other failures drop the batch. Nothing is written to disk.
 - To turn it off for one project without changing PlayFab settings, list `PlayFab` in the analytics
   settings' `DisabledSinks`.
+
+## Offline checks in Unreal Editor
+
+Enable Foundation and PlayFab, then run the following with the HTTP mock in a Development Editor.
+
+```text
+Automation RunTests UnrealExtendedPlayFab.Session+UnrealExtendedPlayFab.Platform+UnrealExtendedPlayFab.AnalyticsSink+UnrealExtendedPlayFab.Async
+```
+
+The session group covers two game instances, queued and late responses, provider replies after
+logout, automatic refresh cancellation and a statistics replay with a rotated entity token.

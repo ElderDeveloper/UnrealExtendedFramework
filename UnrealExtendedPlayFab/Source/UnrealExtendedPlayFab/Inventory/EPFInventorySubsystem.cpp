@@ -285,14 +285,14 @@ void UEPFInventorySubsystem::FetchInventoryPage(const FString& ContinuationToken
 
 				CachedInventory = MoveTemp(*StagedInventory);
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFInventorySubsystem — Fetched %d inventory items"), CachedInventory.Num());
-				OnInventoryReceived.Broadcast(Result, CachedInventory);
+				OnInventoryReceived.Broadcast(Result, AccountPayload(Result, CachedInventory));
 			}
 			else
 			{
 				// The previous cache stays: a half-fetched or failed refresh says nothing new about
 				// what the player owns.
 				EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFInventorySubsystem — Failed to fetch inventory; keeping the %d cached item(s)"), CachedInventory.Num());
-				OnInventoryReceived.Broadcast(Result, CachedInventory);
+				OnInventoryReceived.Broadcast(Result, AccountPayload(Result, CachedInventory));
 			}
 		})
 	);
@@ -371,12 +371,12 @@ void UEPFInventorySubsystem::FetchCatalogPage(const FString& StoreId, const FStr
 				}
 
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFInventorySubsystem — Fetched %d catalog definitions"), CachedCatalog.Num());
-				OnCatalogReceived.Broadcast(Result, CachedCatalog);
+				OnCatalogReceived.Broadcast(Result, AccountPayload(Result, CachedCatalog));
 			}
 			else
 			{
 				EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFInventorySubsystem — Failed to fetch catalog"));
-				OnCatalogReceived.Broadcast(Result, CachedCatalog);
+				OnCatalogReceived.Broadcast(Result, AccountPayload(Result, CachedCatalog));
 			}
 		})
 	);

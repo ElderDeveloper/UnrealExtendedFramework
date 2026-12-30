@@ -143,6 +143,7 @@ public:
 	FOnEPFGroupMembershipChanged OnMembershipChanged;
 
 private:
+	void ResetAccountCache() override { CachedMemberships.Reset(); }
 
 	TArray<FEPFGroupInfo> CachedMemberships;
 

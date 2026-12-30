@@ -130,12 +130,12 @@ void UEPFAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		if (This->IsReauthenticating())
 		{
 			Status.State = EEFServiceState::Degraded;
-			Status.Summary = TEXT("Session rejected; re-authenticating.");
+			Status.Summary = TEXT("Re-authenticating.");
 		}
 		else if (This->IsLoggedIn())
 		{
 			Status.State = EEFServiceState::Ready;
-			Status.Summary = FString::Printf(TEXT("Logged in (PlayFabId %s)"), *This->GetPlayFabId());
+			Status.Summary = TEXT("Logged in.");
 		}
 		else
 		{
@@ -146,7 +146,26 @@ void UEPFAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		const FEPFError LastError = This->GetLastError();
 		if (LastError.bHasError)
 		{
-			Status.Details.Add(TEXT("Last error"), FString::Printf(TEXT("%s: %s"), *LastError.ErrorCode, *LastError.ErrorMessage));
+			// Both the error name and the message can be supplied by the server.
+			static const TCHAR* const PublicCodes[] = {
+				TEXT("Cancelled"), TEXT("NotConfigured"), TEXT("SecretKeyForbidden"), TEXT("MissingAuthentication"),
+				TEXT("ConnectionFailure"), TEXT("InvalidJson"), TEXT("NotAuthenticated"), TEXT("NotAuthorized"),
+				TEXT("InvalidSessionTicket"), TEXT("AuthTokenDoesNotExist"), TEXT("ExpiredAuthToken"),
+				TEXT("InvalidEntityToken"), TEXT("EntityTokenExpired"), TEXT("InvalidParams"),
+				TEXT("InvalidUsernameOrPassword"), TEXT("AccountNotFound"), TEXT("AccountBanned")
+			};
+			FString PublicCode = LastError.HttpStatusCode > 0
+				? FString::Printf(TEXT("HTTP %d"), LastError.HttpStatusCode)
+				: FString(TEXT("Unknown"));
+			for (const TCHAR* Code : PublicCodes)
+			{
+				if (LastError.ErrorCode.Equals(Code, ESearchCase::IgnoreCase))
+				{
+					PublicCode = Code;
+					break;
+				}
+			}
+			Status.Details.Add(TEXT("Last error"), PublicCode);
 		}
 		return Status;
 	});
@@ -161,9 +180,10 @@ void UEPFAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		// while subsystems initialize later inside UGameInstance::Init.
 		if (UGameInstance* GI = GetGameInstance())
 		{
-			GI->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+			const uint64 StartupAttempt = PlayFabSession->LoginAttempt;
+			GI->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, StartupAttempt]()
 			{
-				TryAutoLogin();
+				if (StartupAttempt == PlayFabSession->LoginAttempt) TryAutoLogin();
 			}));
 		}
 	}
@@ -194,13 +214,14 @@ void UEPFAuthSubsystem::RequestCredentialsAndLogin(const TCHAR* Reason)
 		return;
 	}
 
-	if (bCredentialRequestInFlight)
+	if (bCredentialRequestInFlight || bLoginInFlight)
 	{
 		EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFAuthSubsystem — %s ignored: a credential request is already in flight."), Reason);
 		return;
 	}
 
 	// Armed before Execute, because a provider is free to reply synchronously.
+	const uint64 Attempt = ++PlayFabSession->LoginAttempt;
 	bCredentialRequestInFlight = true;
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -210,12 +231,12 @@ void UEPFAuthSubsystem::RequestCredentialsAndLogin(const TCHAR* Reason)
 	}
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Requesting credentials for %s..."), Reason);
-	CredentialProvider.Execute(FEPFCredentialsReady::CreateUObject(this, &UEPFAuthSubsystem::HandleProvidedCredentials));
+	CredentialProvider.Execute(FEPFCredentialsReady::CreateUObject(this, &UEPFAuthSubsystem::HandleProvidedCredentials, Attempt));
 }
 
-void UEPFAuthSubsystem::HandleProvidedCredentials(bool bSuccess, const FEPFLoginCredentials& Credentials)
+void UEPFAuthSubsystem::HandleProvidedCredentials(bool bSuccess, const FEPFLoginCredentials& Credentials, uint64 Attempt)
 {
-	if (!bCredentialRequestInFlight)
+	if (!bCredentialRequestInFlight || Attempt != PlayFabSession->LoginAttempt)
 	{
 		// A late reply from a request that already timed out; signing in on it would race
 		// whatever the timeout's failure broadcast prompted the game to do.
@@ -233,6 +254,11 @@ void UEPFAuthSubsystem::HandleProvidedCredentials(bool bSuccess, const FEPFLogin
 	}
 
 	LoginWithCredentials(Credentials);
+	// An asynchronous credential reply continues the same refresh with a new HTTP attempt.
+	if (bReauthInFlight && ReauthAttempt == Attempt)
+	{
+		ReauthAttempt = PlayFabSession->LoginAttempt;
+	}
 }
 
 void UEPFAuthSubsystem::LoginWithCredentials(const FEPFLoginCredentials& Credentials)
@@ -306,7 +332,7 @@ void UEPFAuthSubsystem::NotifySessionRejected()
 		return;
 	}
 
-	if (!CanReauthenticate())
+	if (!IsAuthenticated() || !CanReauthenticate())
 	{
 		EF_LOG(ExtendedPlayFab, Warning,
 			TEXT("EPFAuthSubsystem — Session rejected but no way to re-authenticate (no credential provider, no reusable stored credential)."));
@@ -329,10 +355,21 @@ void UEPFAuthSubsystem::NotifySessionRejected()
 
 	// Same routing as the periodic refresh: provider first, stored credential as fallback.
 	RefreshSession();
+	// The provider may have replied synchronously and already started the login.
+	if (bReauthInFlight) ReauthAttempt = PlayFabSession->LoginAttempt;
 }
 
 void UEPFAuthSubsystem::OnReauthTimeout()
 {
+	if (!bReauthInFlight) return;
+	// A manual login or registration may have superseded the refresh. Its own
+	// response still matters even when the old request's waiters have timed out.
+	if (ReauthAttempt == PlayFabSession->LoginAttempt)
+	{
+		++PlayFabSession->LoginAttempt;
+		bLoginInFlight = false;
+		FinishCredentialRequest();
+	}
 	EF_LOG(ExtendedPlayFab, Warning,
 		TEXT("EPFAuthSubsystem — Re-authentication did not settle within %.0f seconds."), ReauthTimeoutSeconds);
 	CompleteReauth(false);
@@ -362,30 +399,26 @@ void UEPFAuthSubsystem::Deinitialize()
 	FEFServiceStatusRegistry::Unregister(EFStatusHandle);
 	EFStatusHandle = 0;
 
-	// Stop session refresh timer
-	if (UGameInstance* GI = GetGameInstance())
-	{
-		if (UWorld* World = GI->GetWorld())
-		{
-			World->GetTimerManager().ClearTimer(SessionRefreshTimer);
-		}
-	}
-
-	FinishCredentialRequest();
-	CompleteReauth(false);
+	ResetSession();
 	OnReauthFinished.Clear();
 	CredentialProvider.Unbind();
-
-	ClearSharedAuthContext();
-	CachedDisplayName.Empty();
-	CachedEntityId.Empty();
-	CachedEntityType.Empty();
-	CachedEntityToken.Empty();
-	bNewlyCreated = false;
-	LastLoginMethod = LM_None;
-	SavedCredential1.Empty();
-	SavedCredential2.Empty();
 	Super::Deinitialize();
+}
+
+uint64 UEPFAuthSubsystem::BeginLogin()
+{
+	// Starting an explicit login supersedes pending provider replies and older HTTP attempts.
+	FinishCredentialRequest();
+	bLoginInFlight = true;
+	return ++PlayFabSession->LoginAttempt;
+}
+
+void UEPFAuthSubsystem::SendLogin(const FString& Path, const TSharedRef<FJsonObject>& Body, FEPFLoginCredentials Credentials)
+{
+	const uint64 Attempt = BeginLogin();
+	SendPlayFabRequestDetailed(Path, Body, EEPFAuthMode::None,
+		FOnPlayFabResponseDetailed::CreateUObject(this, &UEPFAuthSubsystem::HandleLoginResponse, MoveTemp(Credentials), Attempt),
+		Attempt);
 }
 
 void UEPFAuthSubsystem::LoginWithSteam(const FString& SteamTicket)
@@ -404,16 +437,7 @@ void UEPFAuthSubsystem::LoginWithSteam(const FString& SteamTicket)
 	Body->SetBoolField(TEXT("CreateAccount"), Settings->bCreateAccountOnFirstLogin);
 	Body->SetStringField(TEXT("TitleId"), Settings->TitleId);
 
-	LastLoginMethod = LM_Steam;
-	SavedCredential1 = SteamTicket;
-	SavedCredential2.Empty();
-
-	SendPlayFabRequestDetailed(
-		TEXT("/Client/LoginWithSteam"),
-		Body,
-		EEPFAuthMode::None,
-		FOnPlayFabResponseDetailed::CreateUObject(this, &UEPFAuthSubsystem::HandleLoginResponse)
-	);
+	SendLogin(TEXT("/Client/LoginWithSteam"), Body, { LM_Steam, SteamTicket, FString() });
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::LoginWithSteam — Logging in..."));
 }
@@ -434,16 +458,7 @@ void UEPFAuthSubsystem::LoginWithCustomId(const FString& CustomId)
 	Body->SetBoolField(TEXT("CreateAccount"), Settings->bCreateAccountOnFirstLogin);
 	Body->SetStringField(TEXT("TitleId"), Settings->TitleId);
 
-	LastLoginMethod = LM_CustomId;
-	SavedCredential1 = CustomId;
-	SavedCredential2.Empty();
-
-	SendPlayFabRequestDetailed(
-		TEXT("/Client/LoginWithCustomID"),
-		Body,
-		EEPFAuthMode::None,
-		FOnPlayFabResponseDetailed::CreateUObject(this, &UEPFAuthSubsystem::HandleLoginResponse)
-	);
+	SendLogin(TEXT("/Client/LoginWithCustomID"), Body, { LM_CustomId, CustomId, FString() });
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::LoginWithCustomId — Logging in as '%s'..."), *CustomId);
 }
@@ -469,9 +484,6 @@ void UEPFAuthSubsystem::LoginWithDeviceId()
 	}
 
 	LoginWithCustomId(PersistedLoginId);
-	LastLoginMethod = LM_DeviceId;
-	SavedCredential1 = PersistedLoginId;
-	SavedCredential2.Empty();
 
 	EF_LOG(
 		ExtendedPlayFab,
@@ -518,16 +530,7 @@ void UEPFAuthSubsystem::LoginWithEmail(const FString& Email, const FString& Pass
 	Body->SetStringField(TEXT("Password"), Password);
 	Body->SetStringField(TEXT("TitleId"), Settings->TitleId);
 
-	LastLoginMethod = LM_Email;
-	SavedCredential1 = Email;
-	SavedCredential2 = Password;
-
-	SendPlayFabRequestDetailed(
-		TEXT("/Client/LoginWithEmailAddress"),
-		Body,
-		EEPFAuthMode::None,
-		FOnPlayFabResponseDetailed::CreateUObject(this, &UEPFAuthSubsystem::HandleLoginResponse)
-	);
+	SendLogin(TEXT("/Client/LoginWithEmailAddress"), Body, { LM_Email, Email, Password });
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::LoginWithEmail — Logging in with email..."));
 }
@@ -548,16 +551,7 @@ void UEPFAuthSubsystem::LoginWithPlayFab(const FString& Username, const FString&
 	Body->SetStringField(TEXT("Password"), Password);
 	Body->SetStringField(TEXT("TitleId"), Settings->TitleId);
 
-	LastLoginMethod = LM_PlayFab;
-	SavedCredential1 = Username;
-	SavedCredential2 = Password;
-
-	SendPlayFabRequestDetailed(
-		TEXT("/Client/LoginWithPlayFab"),
-		Body,
-		EEPFAuthMode::None,
-		FOnPlayFabResponseDetailed::CreateUObject(this, &UEPFAuthSubsystem::HandleLoginResponse)
-	);
+	SendLogin(TEXT("/Client/LoginWithPlayFab"), Body, { LM_PlayFab, Username, Password });
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::LoginWithPlayFab — Logging in as '%s'..."), *Username);
 }
@@ -580,15 +574,29 @@ void UEPFAuthSubsystem::RegisterUser(const FString& Username, const FString& Ema
 	Body->SetBoolField(TEXT("RequireBothUsernameAndEmail"), true);
 	Body->SetStringField(TEXT("TitleId"), Settings->TitleId);
 
+	const uint64 Attempt = BeginLogin();
 	SendPlayFabRequestDetailed(
 		TEXT("/Client/RegisterPlayFabUser"),
 		Body,
 		EEPFAuthMode::None,
-		FOnPlayFabResponseDetailed::CreateLambda([this](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
+		FOnPlayFabResponseDetailed::CreateLambda([this, Attempt](const FEPFResult& Result, TSharedPtr<FJsonObject> Response)
 		{
+			if (Attempt != PlayFabSession->LoginAttempt)
+			{
+				OnRegistrationComplete.Broadcast(Result, TEXT(""));
+				return;
+			}
+			bLoginInFlight = false;
 			FString PlayFabId;
 			if (Result.bSuccess && Response.IsValid())
 			{
+				// The previous user's silent refresh must not undo a successful registration.
+				GetGameInstance()->GetTimerManager().ClearTimer(SessionRefreshTimer);
+				LastLoginMethod = LM_None;
+				SavedCredential1.Empty();
+				SavedCredential2.Empty();
+				CachedDisplayName.Empty();
+				bNewlyCreated = true;
 				PlayFabId = Response->GetStringField(TEXT("PlayFabId"));
 
 				FEPFAuthContext AuthContext;
@@ -599,15 +607,12 @@ void UEPFAuthSubsystem::RegisterUser(const FString& Username, const FString& Ema
 				const TSharedPtr<FJsonObject>* EntityTokenObj = nullptr;
 				if (Response->TryGetObjectField(TEXT("EntityToken"), EntityTokenObj) && EntityTokenObj)
 				{
-					CachedEntityToken = (*EntityTokenObj)->GetStringField(TEXT("EntityToken"));
-					AuthContext.EntityToken = CachedEntityToken;
+					AuthContext.EntityToken = (*EntityTokenObj)->GetStringField(TEXT("EntityToken"));
 					const TSharedPtr<FJsonObject>* EntityObj = nullptr;
 					if ((*EntityTokenObj)->TryGetObjectField(TEXT("Entity"), EntityObj) && EntityObj)
 					{
-						CachedEntityId = (*EntityObj)->GetStringField(TEXT("Id"));
-						CachedEntityType = (*EntityObj)->GetStringField(TEXT("Type"));
-						AuthContext.EntityId = CachedEntityId;
-						AuthContext.EntityType = CachedEntityType;
+						AuthContext.EntityId = (*EntityObj)->GetStringField(TEXT("Id"));
+						AuthContext.EntityType = (*EntityObj)->GetStringField(TEXT("Type"));
 					}
 				}
 
@@ -615,8 +620,9 @@ void UEPFAuthSubsystem::RegisterUser(const FString& Username, const FString& Ema
 
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Registration successful. PlayFabId: %s"), *PlayFabId);
 			}
+			CompleteReauth(false);
 			OnRegistrationComplete.Broadcast(Result, PlayFabId);
-		})
+		}), Attempt
 	);
 
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::RegisterUser — Registering '%s'..."), *Username);
@@ -686,15 +692,31 @@ void UEPFAuthSubsystem::UpdateDisplayName(const FString& DisplayName)
 	);
 }
 
+void UEPFAuthSubsystem::ResetSession()
+{
+	// Invalidate the attempt and account before waking waiters. Even a later sign-in
+	// to the same player must not revive a request issued before logout.
+	ClearSharedAuthContext();
+	bLoginInFlight = false;
+	FinishCredentialRequest();
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		GI->GetTimerManager().ClearTimer(SessionRefreshTimer);
+	}
+	LastLoginMethod = LM_None;
+	SavedCredential1.Empty();
+	SavedCredential2.Empty();
+	CachedDisplayName.Empty();
+	bNewlyCreated = false;
+	CompleteReauth(false);
+}
+
 void UEPFAuthSubsystem::Logout()
 {
-	ClearSharedAuthContext();
-	CachedDisplayName.Empty();
-	CachedEntityId.Empty();
-	CachedEntityType.Empty();
-	CachedEntityToken.Empty();
-	bNewlyCreated = false;
-
+	if (bLoggingOut) return;
+	TGuardValue<bool> Guard(bLoggingOut, true);
+	if (IsLoggedIn()) OnLoggingOut.Broadcast();
+	ResetSession();
 	EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem::Logout — Session cleared"));
 	OnLogoutComplete.Broadcast();
 }
@@ -729,10 +751,23 @@ FString UEPFAuthSubsystem::GetEntityToken() const
 	return UEPFSubsystem::GetEntityToken();
 }
 
-void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr<FJsonObject> JsonResponse)
+void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr<FJsonObject> JsonResponse,
+	FEPFLoginCredentials Credentials, uint64 Attempt)
 {
+	if (Attempt != PlayFabSession->LoginAttempt)
+	{
+		// CancelIfStale supplied the cancellation for this call context. Do not
+		// complete another attempt's re-auth waiters or touch its credentials.
+		OnLoginComplete.Broadcast(Result, TEXT(""));
+		return;
+	}
+	bLoginInFlight = false;
 	if (Result.bSuccess && JsonResponse.IsValid())
 	{
+		LastLoginMethod = Credentials.Method;
+		SavedCredential1 = MoveTemp(Credentials.Credential1);
+		SavedCredential2 = MoveTemp(Credentials.Credential2);
+		CachedDisplayName.Empty();
 		FEPFAuthContext AuthContext;
 		AuthContext.SessionTicket = JsonResponse->GetStringField(TEXT("SessionTicket"));
 		AuthContext.PlayFabId = JsonResponse->GetStringField(TEXT("PlayFabId"));
@@ -760,17 +795,14 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 		const TSharedPtr<FJsonObject>* EntityTokenObj = nullptr;
 		if (JsonResponse->TryGetObjectField(TEXT("EntityToken"), EntityTokenObj) && EntityTokenObj)
 		{
-			CachedEntityToken = (*EntityTokenObj)->GetStringField(TEXT("EntityToken"));
-			AuthContext.EntityToken = CachedEntityToken;
+			AuthContext.EntityToken = (*EntityTokenObj)->GetStringField(TEXT("EntityToken"));
 			const TSharedPtr<FJsonObject>* EntityObj = nullptr;
 			if ((*EntityTokenObj)->TryGetObjectField(TEXT("Entity"), EntityObj) && EntityObj)
 			{
-				CachedEntityId = (*EntityObj)->GetStringField(TEXT("Id"));
-				CachedEntityType = (*EntityObj)->GetStringField(TEXT("Type"));
-				AuthContext.EntityId = CachedEntityId;
-				AuthContext.EntityType = CachedEntityType;
+				AuthContext.EntityId = (*EntityObj)->GetStringField(TEXT("Id"));
+				AuthContext.EntityType = (*EntityObj)->GetStringField(TEXT("Type"));
 			}
-			EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Entity: %s (%s)"), *CachedEntityId, *CachedEntityType);
+			EF_LOG(ExtendedPlayFab, Log, TEXT("EPFAuthSubsystem — Entity: %s (%s)"), *AuthContext.EntityId, *AuthContext.EntityType);
 		}
 
 		SetSharedAuthContext(AuthContext);
@@ -781,7 +813,11 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 		// Before OnLoginComplete: a request replayed by a waiter must go out against the token
 		// this response just installed, not race whatever a login listener starts doing.
 		CompleteReauth(true);
-
+		if (Attempt != PlayFabSession->LoginAttempt)
+		{
+			OnLoginComplete.Broadcast(FEPFResult::Failure(TEXT("PlayFab login superseded"), TEXT("Cancelled")), TEXT(""));
+			return;
+		}
 		OnLoginComplete.Broadcast(FEPFResult::Success(), AuthContext.PlayFabId);
 	}
 	else
@@ -789,13 +825,13 @@ void UEPFAuthSubsystem::HandleLoginResponse(const FEPFResult& Result, TSharedPtr
 		const FString ErrorMessage = !Result.ErrorMessage.IsEmpty()
 			? Result.ErrorMessage
 			: (JsonResponse.IsValid() ? JsonResponse->GetStringField(TEXT("errorMessage")) : TEXT("Unknown error"));
-		const FString LoginIdentifierLabel = GetLoginIdentifierLabel(LastLoginMethod);
-		const FString LoginIdentifierValue = GetLoginIdentifierValueForLog(LastLoginMethod, SavedCredential1);
+		const FString LoginIdentifierLabel = GetLoginIdentifierLabel(Credentials.Method);
+		const FString LoginIdentifierValue = GetLoginIdentifierValueForLog(Credentials.Method, Credentials.Credential1);
 		EF_LOG(
 			ExtendedPlayFab,
 			Warning,
 			TEXT("EPFAuthSubsystem — Login failed [%s] %s=%s: %s"),
-			GetLoginMethodName(LastLoginMethod),
+			GetLoginMethodName(Credentials.Method),
 			*LoginIdentifierLabel,
 			*LoginIdentifierValue,
 			*ErrorMessage
@@ -817,10 +853,7 @@ void UEPFAuthSubsystem::SetAutoSessionRefresh(bool bEnabled)
 	{
 		if (UGameInstance* GI = GetGameInstance())
 		{
-			if (UWorld* World = GI->GetWorld())
-			{
-				World->GetTimerManager().ClearTimer(SessionRefreshTimer);
-			}
+			GI->GetTimerManager().ClearTimer(SessionRefreshTimer);
 		}
 	}
 	else if (IsAuthenticated() && !SessionRefreshTimer.IsValid())
@@ -835,12 +868,10 @@ void UEPFAuthSubsystem::StartSessionRefreshTimer()
 
 	UGameInstance* GI = GetGameInstance();
 	if (!GI) return;
-	UWorld* World = GI->GetWorld();
-	if (!World) return;
 
 	// PlayFab session tickets expire after 24 hours.
 	// Refresh every 30 minutes to stay well within the window.
-	World->GetTimerManager().SetTimer(
+	GI->GetTimerManager().SetTimer(
 		SessionRefreshTimer,
 		this,
 		&UEPFAuthSubsystem::RefreshSession,
@@ -853,20 +884,21 @@ void UEPFAuthSubsystem::StartSessionRefreshTimer()
 
 void UEPFAuthSubsystem::RefreshSession()
 {
+	if (!IsAuthenticated() || bLoginInFlight || bCredentialRequestInFlight) return;
+
 	// Prefer a freshly minted credential. This is the difference between a refresh that works
 	// and one that only looks like it does: a Steam auth ticket is spent by the login it was
 	// minted for, so replaying SavedCredential1 re-authenticates with something PlayFab rejects.
-	// Stored credentials stay the fallback — they are durable secrets for e-mail / custom id,
-	// and a game that registers no provider keeps exactly its old behaviour.
+	// Without a provider, only reusable credentials can refresh the session.
 	if (CredentialProvider.IsBound())
 	{
 		RequestCredentialsAndLogin(TEXT("session refresh"));
 		return;
 	}
 
-	if (LastLoginMethod == LM_None)
+	if (!CanReauthenticate())
 	{
-		EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFAuthSubsystem::RefreshSession — No stored login method, cannot refresh"));
+		EF_LOG(ExtendedPlayFab, Warning, TEXT("EPFAuthSubsystem::RefreshSession — No reusable credentials, cannot refresh"));
 		return;
 	}
 
@@ -883,9 +915,6 @@ void UEPFAuthSubsystem::RefreshSession()
 
 	switch (LastLoginMethod)
 	{
-	case LM_Steam:
-		LoginWithSteam(SavedCredential1);
-		break;
 	case LM_CustomId:
 	case LM_DeviceId:
 		LoginWithCustomId(SavedCredential1);

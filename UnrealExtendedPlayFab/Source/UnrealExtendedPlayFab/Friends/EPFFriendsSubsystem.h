@@ -111,6 +111,7 @@ public:
 	FOnEPFFriendModified OnFriendTagsUpdated;
 
 private:
+	void ResetAccountCache() override { CachedFriends.Reset(); }
 
 	TArray<FEPFFriend> CachedFriends;
 };

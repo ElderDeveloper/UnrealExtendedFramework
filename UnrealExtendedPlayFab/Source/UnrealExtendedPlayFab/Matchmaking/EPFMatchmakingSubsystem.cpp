@@ -130,7 +130,6 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 					}
 
 					StopPolling();
-					OnMatchFound.Broadcast(MatchResult);
 				}
 				else if (StatusStr == TEXT("Canceled"))
 				{
@@ -148,6 +147,10 @@ void UEPFMatchmakingSubsystem::GetTicketStatus(const FString& QueueName, const F
 				}
 
 				LastResult = MatchResult;
+				if (MatchResult.Status == EEPFMatchmakingStatus::Matched)
+				{
+					OnMatchFound.Broadcast(MatchResult);
+				}
 			}
 			OnTicketStatusReceived.Broadcast(Result, Result.bSuccess ? LastResult : FEPFMatchmakingResult());
 		})

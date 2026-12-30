@@ -220,7 +220,7 @@ bool FEPFPlatformProviderFeaturesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("stats are served"), Provider->SupportsFeature(EEFPlatformFeature::Stats));
 	TestTrue(TEXT("leaderboards are served"), Provider->SupportsFeature(EEFPlatformFeature::Leaderboards));
 
-	PlayFab.SignOut();
+	PlayFab.SignOut(Game);
 	TestFalse(TEXT("nothing is available before a login"), Provider->IsAnyFeatureAvailable());
 	const FEFPlatformUser SignedOutUser = Provider->GetLocalUser();
 	TestFalse(TEXT("no user before a login"), SignedOutUser.bSignedIn);
@@ -242,7 +242,7 @@ bool FEPFPlatformProviderFeaturesTest::RunTest(const FString& Parameters)
 	Provider->WriteCloudFile(TEXT("save.sav"), TArray<uint8>(), [&Cloud](const FEFResult& Result) { Cloud = Result; });
 	TestEqual(TEXT("WriteCloudFile answers NotAvailable"), Cloud.Code, FString(EFResultCodes::NotAvailable));
 
-	PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
+	PlayFab.SignIn(Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
 	TestTrue(TEXT("stats are available once logged in with an entity"), Provider->IsFeatureAvailable(EEFPlatformFeature::Stats));
 	TestTrue(TEXT("leaderboards are available once logged in with an entity"), Provider->IsFeatureAvailable(EEFPlatformFeature::Leaderboards));
 	TestFalse(TEXT("achievements stay unavailable"), Provider->IsFeatureAvailable(EEFPlatformFeature::Achievements));
@@ -251,7 +251,7 @@ bool FEPFPlatformProviderFeaturesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the logged-in user is reported"), SignedInUser.bSignedIn);
 	TestEqual(TEXT("the user id is the PlayFabId"), SignedInUser.UserId, FString(TEXT("TESTPLAYER")));
 
-	PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"));
+	PlayFab.SignIn(Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"));
 	TestFalse(TEXT("a session without an entity token cannot use Progression statistics"), Provider->IsFeatureAvailable(EEFPlatformFeature::Stats));
 
 	return true;
@@ -289,7 +289,7 @@ bool FEPFPlatformProviderRoundTripTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	State->PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
+	State->PlayFab.SignIn(*State->Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
 
 	FEFHttpMockTransport& HttpMock = State->Mock->Get();
 	HttpMock.AddResponse(EEFHttpVerb::Post, TEXT("/Statistic/UpdateStatistics"), 200,
@@ -418,7 +418,7 @@ bool FEPFPlatformProviderCancelTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	State->PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
+	State->PlayFab.SignIn(*State->Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
 	State->Mock->Get().AddResponse(EEFHttpVerb::Post, TEXT("/Statistic/GetStatistics"), 200,
 		TEXT("{\"code\":200,\"status\":\"OK\",\"data\":{\"Statistics\":{}}}"));
 

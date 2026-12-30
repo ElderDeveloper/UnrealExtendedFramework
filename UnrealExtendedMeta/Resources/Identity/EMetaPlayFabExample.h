@@ -7,7 +7,7 @@
 
 class FEFHttpOperation;
 
-/** Optional consumer example. PlayFab's shared session is process-wide. Use one player per process. */
+/** Optional consumer example. Each game instance shares one PlayFab session among its subsystems. */
 UCLASS()
 class UEMetaPlayFabExample final : public UEPFSubsystem
 {

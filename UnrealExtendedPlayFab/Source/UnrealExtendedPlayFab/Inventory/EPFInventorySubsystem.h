@@ -155,6 +155,7 @@ public:
 	FOnEPFItemConsumed OnItemConsumed;
 
 private:
+	void ResetAccountCache() override { CachedInventory.Reset(); }
 
 	TArray<FEPFInventoryItem> CachedInventory;
 	TArray<FEPFCatalogItem> CachedCatalog;

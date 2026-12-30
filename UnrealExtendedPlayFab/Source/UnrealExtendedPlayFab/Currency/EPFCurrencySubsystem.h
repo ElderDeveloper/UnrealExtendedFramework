@@ -72,6 +72,7 @@ public:
 	FOnEPFCurrencyModified OnCurrencyModified;
 
 private:
+	void ResetAccountCache() override { CachedBalances.Reset(); }
 
 	TMap<FString, int32> CachedBalances;
 

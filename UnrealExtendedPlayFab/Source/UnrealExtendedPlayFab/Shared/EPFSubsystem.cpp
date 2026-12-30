@@ -5,6 +5,7 @@
 #include "EPFSettings.h"
 #include "UnrealExtendedPlayFab.h"
 #include "Auth/EPFAuthSubsystem.h"
+#include "Platform/EPFPlatformProvider.h"
 
 #include "Async/EFCallContext.h"
 #include "Containers/Ticker.h"
@@ -15,18 +16,29 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
-FEPFAuthContext UEPFSubsystem::SharedAuthContext;
-
 void UEPFSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	if (!IsA<UEPFAuthSubsystem>())
+	{
+		if (UEPFAuthSubsystem* Auth = Collection.InitializeDependency<UEPFAuthSubsystem>())
+		{
+			PlayFabSession = Auth->PlayFabSession;
+		}
+	}
 	bDeinitialized = false;
+	PlayFabSession->AccountChanged.AddWeakLambda(this, [this]()
+	{
+		LastError = FEPFError::None();
+		ResetAccountCache();
+	});
 	RequestsThisSecond = 0;
 }
 
 void UEPFSubsystem::Deinitialize()
 {
 	bDeinitialized = true;
+	PlayFabSession->AccountChanged.RemoveAll(this);
 	PendingRequestQueue.Empty();
 
 	FTSTicker::RemoveTicker(RateLimitResetHandle);
@@ -37,32 +49,32 @@ void UEPFSubsystem::Deinitialize()
 
 bool UEPFSubsystem::IsAuthenticated() const
 {
-	return SharedAuthContext.HasSessionTicket() || SharedAuthContext.HasEntityToken();
+	return PlayFabSession->Context.HasSessionTicket() || PlayFabSession->Context.HasEntityToken();
 }
 
 FString UEPFSubsystem::GetPlayFabId() const
 {
-	return SharedAuthContext.PlayFabId;
+	return PlayFabSession->Context.PlayFabId;
 }
 
 FString UEPFSubsystem::GetSessionTicket() const
 {
-	return SharedAuthContext.SessionTicket;
+	return PlayFabSession->Context.SessionTicket;
 }
 
 FString UEPFSubsystem::GetEntityToken() const
 {
-	return SharedAuthContext.EntityToken;
+	return PlayFabSession->Context.EntityToken;
 }
 
 FString UEPFSubsystem::GetEntityId() const
 {
-	return SharedAuthContext.EntityId;
+	return PlayFabSession->Context.EntityId;
 }
 
 FString UEPFSubsystem::GetEntityType() const
 {
-	return SharedAuthContext.EntityType;
+	return PlayFabSession->Context.EntityType;
 }
 
 FEPFError UEPFSubsystem::GetLastError() const
@@ -88,12 +100,25 @@ void UEPFSubsystem::LogNotConfigured(const FString& FunctionName) const
 
 void UEPFSubsystem::SetSharedAuthContext(const FEPFAuthContext& InAuthContext)
 {
-	SharedAuthContext = InAuthContext;
+	const FEPFAuthContext& Current = PlayFabSession->Context;
+	const bool bAccountChanged = Current.PlayFabId.IsEmpty()
+		|| !Current.PlayFabId.Equals(InAuthContext.PlayFabId, ESearchCase::CaseSensitive)
+		|| !Current.EntityId.Equals(InAuthContext.EntityId, ESearchCase::CaseSensitive)
+		|| !Current.EntityType.Equals(InAuthContext.EntityType, ESearchCase::CaseSensitive);
+	PlayFabSession->Context = InAuthContext;
+	if (bAccountChanged)
+	{
+		++PlayFabSession->Generation;
+		PlayFabSession->AccountChanged.Broadcast();
+	}
 }
 
 void UEPFSubsystem::ClearSharedAuthContext()
 {
-	SharedAuthContext.Reset();
+	++PlayFabSession->Generation;
+	++PlayFabSession->LoginAttempt;
+	PlayFabSession->Context.Reset();
+	PlayFabSession->AccountChanged.Broadcast();
 }
 
 void UEPFSubsystem::SendPlayFabRequest(
@@ -120,7 +145,8 @@ void UEPFSubsystem::SendPlayFabRequestDetailed(
 	const FString& ApiPath,
 	const TSharedRef<FJsonObject>& RequestBody,
 	EEPFAuthMode AuthMode,
-	const FOnPlayFabResponseDetailed& InOnComplete)
+	const FOnPlayFabResponseDetailed& InOnComplete,
+	uint64 LoginAttempt)
 {
 	// Carry the caller's call context (EFCallContext) through queueing, retries and re-auth replays
 	// to the completion, so the broadcast it makes is tagged as that caller's. This is what lets two
@@ -157,9 +183,9 @@ void UEPFSubsystem::SendPlayFabRequestDetailed(
 		return;
 	}
 
-	const bool bMissingSession = AuthMode == EEPFAuthMode::SessionTicket && SharedAuthContext.SessionTicket.IsEmpty();
-	const bool bMissingEntity = AuthMode == EEPFAuthMode::EntityToken && SharedAuthContext.EntityToken.IsEmpty();
-	const bool bMissingSecret = AuthMode == EEPFAuthMode::SecretKey && SharedAuthContext.DeveloperSecretKey.IsEmpty() && (!Settings || Settings->DeveloperSecretKey.IsEmpty());
+	const bool bMissingSession = AuthMode == EEPFAuthMode::SessionTicket && PlayFabSession->Context.SessionTicket.IsEmpty();
+	const bool bMissingEntity = AuthMode == EEPFAuthMode::EntityToken && PlayFabSession->Context.EntityToken.IsEmpty();
+	const bool bMissingSecret = AuthMode == EEPFAuthMode::SecretKey && PlayFabSession->Context.DeveloperSecretKey.IsEmpty() && (!Settings || Settings->DeveloperSecretKey.IsEmpty());
 	if (bMissingSession || bMissingEntity || bMissingSecret)
 	{
 		const TCHAR* MissingAuthLabel = bMissingEntity ? TEXT("entity token") : (bMissingSecret ? TEXT("developer secret key") : TEXT("session ticket"));
@@ -174,32 +200,73 @@ void UEPFSubsystem::SendPlayFabRequestDetailed(
 		return;
 	}
 
-	FString RequestBodyString;
-	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&RequestBodyString);
+	FPendingRequest Request;
+	Request.ApiPath = ApiPath;
+	Request.AuthMode = AuthMode;
+	Request.OnComplete = OnComplete;
+	Request.LoginAttempt = LoginAttempt;
+	if (AuthMode == EEPFAuthMode::SessionTicket || AuthMode == EEPFAuthMode::EntityToken)
+	{
+		Request.Generation = PlayFabSession->Generation;
+		if (CallContext != 0 && GetGameInstance())
+		{
+			UEPFPlatformProvider* Platform = GetGameInstance()->GetSubsystem<UEPFPlatformProvider>();
+			if (Platform && Platform->OwnsCall(CallContext))
+			{
+				Request.Platform = Platform;
+				Request.PlatformCall = CallContext;
+			}
+		}
+	}
+
+	// A transport failure can mean the operation succeeded and only its reply was lost.
+	// Only retry known reads. A stat transaction ID is useful for correlation,
+	// but this client does not assume a server retention window for Sum updates.
+	Request.bCanRetryTransport = ApiPath.StartsWith(TEXT("/Client/Get")) ||
+		ApiPath.StartsWith(TEXT("/Leaderboard/Get")) || ApiPath.StartsWith(TEXT("/Group/Get")) ||
+		ApiPath.StartsWith(TEXT("/Group/List")) || ApiPath == TEXT("/Catalog/SearchItems") ||
+		ApiPath == TEXT("/Inventory/GetInventoryItems") || ApiPath == TEXT("/Match/GetMatchmakingTicket") ||
+		ApiPath == TEXT("/Object/GetObjects") || ApiPath == TEXT("/Statistic/GetStatistics");
+
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Request.RequestBodyString);
 	FJsonSerializer::Serialize(RequestBody, Writer);
 
 	if (RequestsThisSecond >= MaxRequestsPerSecond)
 	{
 		EF_LOG(ExtendedPlayFab, Verbose, TEXT("EPFSubsystem - Rate limited, queueing request: %s"), *ApiPath);
-		FPendingRequest Pending;
-		Pending.ApiPath = ApiPath;
-		Pending.RequestBodyString = RequestBodyString;
-		Pending.AuthMode = AuthMode;
-		Pending.OnComplete = OnComplete;
-		PendingRequestQueue.Add(MoveTemp(Pending));
+		PendingRequestQueue.Add(MoveTemp(Request));
 		return;
 	}
 
-	ExecuteRequest(ApiPath, RequestBodyString, AuthMode, OnComplete, 0);
+	ExecuteRequest(Request);
 }
 
-void UEPFSubsystem::ExecuteRequest(
-	const FString& ApiPath,
-	const FString& RequestBodyString,
-	EEPFAuthMode AuthMode,
-	const FOnPlayFabResponseDetailed& OnComplete,
-	int32 RetryAttempt)
+bool UEPFSubsystem::CancelIfStale(const FPendingRequest& Request)
 {
+	if (bDeinitialized) return true;
+	if (Request.PlatformCall && (!Request.Platform.IsValid() || !Request.Platform->IsCallPending(Request.PlatformCall)))
+	{
+		// The platform owns the answer, including a timeout waiting for its next tick.
+		return true;
+	}
+	if ((Request.Generation == 0 || Request.Generation == PlayFabSession->Generation) &&
+		(Request.LoginAttempt == 0 || Request.LoginAttempt == PlayFabSession->LoginAttempt))
+	{
+		return false;
+	}
+
+	// Preserve the original call context so a stale Blueprint action also settles exactly once.
+	DeliverFailure(FEPFError::Failure(TEXT("PlayFab session or login changed"), TEXT("Cancelled")), nullptr, Request.OnComplete);
+	return true;
+}
+
+void UEPFSubsystem::ExecuteRequest(const FPendingRequest& Request, int32 RetryAttempt)
+{
+	if (CancelIfStale(Request)) return;
+
+	const FString& ApiPath = Request.ApiPath;
+	const FString& RequestBodyString = Request.RequestBodyString;
+	const EEPFAuthMode AuthMode = Request.AuthMode;
 	const UEPFSettings* Settings = GetSettings();
 	const FString Url = Settings->GetApiBaseUrl() + ApiPath;
 
@@ -224,13 +291,13 @@ void UEPFSubsystem::ExecuteRequest(
 	switch (AuthMode)
 	{
 	case EEPFAuthMode::SessionTicket:
-		HttpRequest.Headers.Add(TEXT("X-Authorization"), SharedAuthContext.SessionTicket);
+		HttpRequest.Headers.Add(TEXT("X-Authorization"), PlayFabSession->Context.SessionTicket);
 		break;
 	case EEPFAuthMode::EntityToken:
-		HttpRequest.Headers.Add(TEXT("X-EntityToken"), SharedAuthContext.EntityToken);
+		HttpRequest.Headers.Add(TEXT("X-EntityToken"), PlayFabSession->Context.EntityToken);
 		break;
 	case EEPFAuthMode::SecretKey:
-		HttpRequest.Headers.Add(TEXT("X-SecretKey"), !SharedAuthContext.DeveloperSecretKey.IsEmpty() ? SharedAuthContext.DeveloperSecretKey : Settings->DeveloperSecretKey);
+		HttpRequest.Headers.Add(TEXT("X-SecretKey"), !PlayFabSession->Context.DeveloperSecretKey.IsEmpty() ? PlayFabSession->Context.DeveloperSecretKey : Settings->DeveloperSecretKey);
 		break;
 	case EEPFAuthMode::None:
 	default:
@@ -262,22 +329,16 @@ void UEPFSubsystem::ExecuteRequest(
 	// Weak-gated: a response can arrive after PIE shutdown destroyed this subsystem.
 	TWeakObjectPtr<UEPFSubsystem> WeakThis(this);
 	FEFHttpOperation::Start(HttpRequest,
-		[WeakThis, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt](const FEFHttpResponse& Response)
+		[WeakThis, Request, RetryAttempt](const FEFHttpResponse& Response)
 		{
 			if (UEPFSubsystem* This = WeakThis.Get())
 			{
-				This->HandleHttpResponse(Response, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt);
+				This->HandleHttpResponse(Response, Request, RetryAttempt);
 			}
 		});
 }
 
-void UEPFSubsystem::HandleHttpResponse(
-	const FEFHttpResponse& Response,
-	const FString& ApiPath,
-	const FString& RequestBodyString,
-	EEPFAuthMode AuthMode,
-	const FOnPlayFabResponseDetailed& OnComplete,
-	int32 RetryAttempt)
+void UEPFSubsystem::HandleHttpResponse(const FEFHttpResponse& Response, const FPendingRequest& Request, int32 RetryAttempt)
 {
 	check(IsInGameThread());
 	if (bDeinitialized)
@@ -293,7 +354,7 @@ void UEPFSubsystem::HandleHttpResponse(
 	{
 		TWeakObjectPtr<UEPFSubsystem> WeakThis(this);
 		FTSTicker::GetCoreTicker().AddTicker(TEXT("PlayFab.DeferredHttpResponse"), 0.0f,
-			[WeakThis, Response, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt](float)
+			[WeakThis, Response, Request, RetryAttempt](float)
 			{
 				UEPFSubsystem* Subsystem = WeakThis.Get();
 				if (!Subsystem || Subsystem->bDeinitialized)
@@ -304,30 +365,34 @@ void UEPFSubsystem::HandleHttpResponse(
 				{
 					return true;
 				}
-				Subsystem->HandleHttpResponse(Response, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt);
+				Subsystem->HandleHttpResponse(Response, Request, RetryAttempt);
 				return false;
 			});
 		return;
 	}
 
+	if (CancelIfStale(Request)) return;
+
+	const FString& ApiPath = Request.ApiPath;
+	const FOnPlayFabResponseDetailed& OnComplete = Request.OnComplete;
 	const UEPFSettings* Settings = GetSettings();
 	FEPFError Error = FEPFError::None();
 
 	const bool bConnectedSuccessfully = Response.Result == EEFHttpResult::Success || Response.Result == EEFHttpResult::HttpError;
 	if (!bConnectedSuccessfully)
 	{
-		if (RetryAttempt < MaxRetries)
+		if (Request.bCanRetryTransport && RetryAttempt < MaxRetries)
 		{
 			const float Delay = BaseRetryDelaySec * FMath::Pow(2.0f, static_cast<float>(RetryAttempt));
 			EF_LOG(ExtendedPlayFab, Warning, TEXT("PlayFab Connection Failed - Retrying %s in %.1fs (attempt %d/%d)"), *ApiPath, Delay, RetryAttempt + 1, MaxRetries);
 
-			ScheduleRetry(ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt, Delay);
+			ScheduleRetry(Request, RetryAttempt, Delay);
 			return;
 		}
 
 		Error = FEPFError::Failure(TEXT("Unable to contact PlayFab"), TEXT("ConnectionFailure"), 503);
 		LastError = Error;
-		EF_LOG(ExtendedPlayFab, Error, TEXT("PlayFab Request Failed - No response for %s after %d attempts"), *ApiPath, MaxRetries);
+		EF_LOG(ExtendedPlayFab, Error, TEXT("PlayFab Request Failed - No response for %s after %d attempts"), *ApiPath, RetryAttempt + 1);
 		if (OnComplete.IsBound())
 		{
 			OnComplete.Execute(FEPFResult::Failure(Error), nullptr);
@@ -343,13 +408,13 @@ void UEPFSubsystem::HandleHttpResponse(
 	EF_LOG(ExtendedPlayFab, Verbose, TEXT("PlayFab Response <- %s [%d]\n%s"),
 		*ApiPath, ResponseCode, *EPFLogFormatting::FormatBodyForLog(ResponseBody, Settings->LoggedBodyMaxChars));
 
-	if ((ResponseCode >= 500 || ResponseCode == 429) && RetryAttempt < MaxRetries)
+	if ((ResponseCode >= 500 || ResponseCode == 429) && Request.bCanRetryTransport && RetryAttempt < MaxRetries)
 	{
 		const float Delay = BaseRetryDelaySec * FMath::Pow(2.0f, static_cast<float>(RetryAttempt));
 		const TCHAR* Reason = ResponseCode == 429 ? TEXT("Rate Limited") : TEXT("Server Error");
 		EF_LOG(ExtendedPlayFab, Warning, TEXT("PlayFab %s [%d] - Retrying %s in %.1fs (attempt %d/%d)"), Reason, ResponseCode, *ApiPath, Delay, RetryAttempt + 1, MaxRetries);
 
-		ScheduleRetry(ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt, Delay);
+		ScheduleRetry(Request, RetryAttempt, Delay);
 		return;
 	}
 
@@ -418,7 +483,8 @@ void UEPFSubsystem::HandleHttpResponse(
 
 	EF_LOG(ExtendedPlayFab, Warning, TEXT("PlayFab Error [%s] %s - %s"), *ApiPath, *Error.ErrorCode, *Error.ErrorMessage);
 
-	if (TryReauthenticateAndReplay(ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt, PlayFabCode, ErrorCode, Error, JsonResponse))
+	if (ResponseCode < 500 && ResponseCode != 429 &&
+		TryReauthenticateAndReplay(Request, RetryAttempt, PlayFabCode, ErrorCode, Error, JsonResponse))
 	{
 		return;
 	}
@@ -466,10 +532,7 @@ bool UEPFSubsystem::IsSessionRejection(int32 PlayFabCode, const FString& ErrorCo
 }
 
 bool UEPFSubsystem::TryReauthenticateAndReplay(
-	const FString& ApiPath,
-	const FString& RequestBodyString,
-	EEPFAuthMode AuthMode,
-	const FOnPlayFabResponseDetailed& OnComplete,
+	const FPendingRequest& Request,
 	int32 RetryAttempt,
 	int32 PlayFabCode,
 	const FString& ErrorCode,
@@ -478,7 +541,8 @@ bool UEPFSubsystem::TryReauthenticateAndReplay(
 {
 	// Only a call that carried a token can have had a stale one. Login itself uses AuthMode::None,
 	// so the request that would fix the session can never trigger this and recurse.
-	if (AuthMode != EEPFAuthMode::SessionTicket && AuthMode != EEPFAuthMode::EntityToken)
+	const FString& ApiPath = Request.ApiPath;
+	if (Request.AuthMode != EEPFAuthMode::SessionTicket && Request.AuthMode != EEPFAuthMode::EntityToken)
 	{
 		return false;
 	}
@@ -515,15 +579,12 @@ bool UEPFSubsystem::TryReauthenticateAndReplay(
 	// own broadcast, which UE multicast delegates support.
 	TSharedRef<FDelegateHandle> WaiterHandle = MakeShared<FDelegateHandle>();
 	*WaiterHandle = Auth->OnReauthFinished.AddWeakLambda(this,
-		[this, WaiterHandle, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt, Error, JsonResponse](bool bReauthSucceeded)
+		[this, WaiterHandle, Request, RetryAttempt, Error, JsonResponse](bool bReauthSucceeded)
 		{
 			// Removing this waiter destroys the lambda that is running, captures and all, so
 			// everything the rest of the call needs is copied out first.
 			UEPFSubsystem* const Self = this;
-			const FString LocalApiPath = ApiPath;
-			const FString LocalRequestBody = RequestBodyString;
-			const EEPFAuthMode LocalAuthMode = AuthMode;
-			const FOnPlayFabResponseDetailed LocalOnComplete = OnComplete;
+			const FPendingRequest LocalRequest = Request;
 			const int32 LocalRetryAttempt = RetryAttempt;
 			const FEPFError LocalError = Error;
 			const TSharedPtr<FJsonObject> LocalJsonResponse = JsonResponse;
@@ -537,17 +598,18 @@ bool UEPFSubsystem::TryReauthenticateAndReplay(
 				}
 			}
 
+			if (Self->CancelIfStale(LocalRequest)) return;
 			if (!bReauthSucceeded)
 			{
 				// Hand back the original rejection, not a re-auth error: the caller asked about
 				// its own request, and that is still the failure it needs to see.
-				Self->DeliverFailure(LocalError, LocalJsonResponse, LocalOnComplete);
+				Self->DeliverFailure(LocalError, LocalJsonResponse, LocalRequest.OnComplete);
 				return;
 			}
 
-			// ExecuteRequest reads the token out of SharedAuthContext as it builds the headers,
+			// ExecuteRequest reads the token from the current session as it builds the headers,
 			// so the replay picks up the one the re-login just installed.
-			Self->ExecuteRequest(LocalApiPath, LocalRequestBody, LocalAuthMode, LocalOnComplete, LocalRetryAttempt + 1);
+			Self->ExecuteRequest(LocalRequest, LocalRetryAttempt + 1);
 		});
 
 	Auth->NotifySessionRejected();
@@ -561,19 +623,18 @@ void UEPFSubsystem::ResetRateLimitCounter()
 	ProcessRequestQueue();
 }
 
-void UEPFSubsystem::ScheduleRetry(const FString& ApiPath, const FString& RequestBodyString, EEPFAuthMode AuthMode,
-	const FOnPlayFabResponseDetailed& OnComplete, int32 RetryAttempt, float Delay)
+void UEPFSubsystem::ScheduleRetry(const FPendingRequest& Request, int32 RetryAttempt, float Delay)
 {
 	// The core ticker, not a world timer: a world timer does not run while the game is paused, and is
 	// lost with its world on map travel (or never set without one), which dropped the request unanswered.
 	TWeakObjectPtr<UEPFSubsystem> WeakThis(this);
 	FTSTicker::GetCoreTicker().AddTicker(TEXT("PlayFab.Retry"), Delay,
-		[WeakThis, ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt](float)
+		[WeakThis, Request, RetryAttempt](float)
 		{
 			UEPFSubsystem* This = WeakThis.Get();
 			if (This && !This->bDeinitialized)
 			{
-				This->ExecuteRequest(ApiPath, RequestBodyString, AuthMode, OnComplete, RetryAttempt + 1);
+				This->ExecuteRequest(Request, RetryAttempt + 1);
 			}
 			return false;
 		});
@@ -587,6 +648,6 @@ void UEPFSubsystem::ProcessRequestQueue()
 		PendingRequestQueue.RemoveAt(0);
 
 		EF_LOG(ExtendedPlayFab, Verbose, TEXT("EPFSubsystem - Processing queued request: %s"), *Pending.ApiPath);
-		ExecuteRequest(Pending.ApiPath, Pending.RequestBodyString, Pending.AuthMode, Pending.OnComplete, 0);
+		ExecuteRequest(Pending);
 	}
 }

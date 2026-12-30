@@ -48,7 +48,7 @@ bool FEPFAsyncConcurrentNodesTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	State->PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"));
+	State->PlayFab.SignIn(*State->Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"));
 
 	// Both nodes call the same endpoint, so the mock tells them apart by order: the first request
 	// (GroupA's) gets data, the second (GroupB's) is rejected by PlayFab. The recorded bodies below

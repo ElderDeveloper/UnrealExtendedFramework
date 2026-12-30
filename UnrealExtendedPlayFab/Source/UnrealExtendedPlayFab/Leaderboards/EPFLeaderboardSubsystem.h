@@ -55,6 +55,7 @@ public:
 	FOnEPFLeaderboardReceived OnLeaderboardReceived;
 
 private:
+	void ResetAccountCache() override { CachedEntries.Reset(); }
 
 	TArray<FEPFLeaderboardEntry> CachedEntries;
 

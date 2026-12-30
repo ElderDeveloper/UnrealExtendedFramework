@@ -73,9 +73,32 @@ namespace
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-FString UEPFAnalyticsSubsystem::GetQueueFilePath()
+FString UEPFAnalyticsSubsystem::GetQueueFilePath() const
 {
-	return FPaths::ProjectSavedDir() / TEXT("EPF") / TEXT("AnalyticsQueue.json");
+	// Use path-safe, case-preserving components even on case-insensitive filesystems.
+	const FString PlayerId = GetPlayFabId();
+	if (PlayerId.IsEmpty() || !IsConfigured()) return {};
+	const FTCHARToUTF8 Title(*GetSettings()->TitleId);
+	const FTCHARToUTF8 Player(*PlayerId);
+	return FPaths::ProjectSavedDir() / TEXT("EPF") / TEXT("Analytics") /
+		BytesToHex(reinterpret_cast<const uint8*>(Title.Get()), Title.Length()) /
+		(BytesToHex(reinterpret_cast<const uint8*>(Player.Get()), Player.Length()) + TEXT(".json"));
+}
+
+void UEPFAnalyticsSubsystem::ResetAccountCache()
+{
+	// Anonymous startup events belong only to the first login in this game
+	// instance. A signed-out interval after logout must not feed the next user.
+	TArray<FEPFQueuedEvent> Startup;
+	if (bBeforeFirstLogin) Startup = MoveTemp(OfflineQueue);
+	bBeforeFirstLogin = false;
+	OfflineQueue.Reset();
+	if (GetPlayFabId().IsEmpty()) return;
+
+	LoadQueueFromDisk();
+	OfflineQueue.Append(MoveTemp(Startup));
+	const int32 Excess = OfflineQueue.Num() - FMath::Max(1, GetSettings()->OfflineQueueLimit);
+	if (Excess > 0) OfflineQueue.RemoveAt(0, Excess);
 }
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
@@ -90,8 +113,7 @@ void UEPFAnalyticsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	const UEPFSettings* Settings = GetSettings();
 	bAutoAnalyticsEnabled = Settings && Settings->bAutoAnalyticsEnabled;
 
-	// Always load any previously persisted offline events from disk.
-	LoadQueueFromDisk();
+	if (!GetPlayFabId().IsEmpty()) ResetAccountCache();
 
 	if (bAutoAnalyticsEnabled)
 	{
@@ -165,12 +187,10 @@ void UEPFAnalyticsSubsystem::RegisterAutoTrackingHooks()
 	const FEPFAutoAnalyticsConfig& Cfg = Settings ? Settings->AutoAnalyticsConfig : FEPFAutoAnalyticsConfig();
 
 	// ── PlayFab auth (login / logout) ─────────────────────────────────────────
-	// OnLoginComplete / OnLogoutComplete are DYNAMIC multicast delegates (BlueprintAssignable).
-	// They require AddDynamic (not AddUObject) and the callback must be UFUNCTION.
 	if (UEPFAuthSubsystem* Auth = GetGameInstance()->GetSubsystem<UEPFAuthSubsystem>())
 	{
 		Auth->OnLoginComplete.AddUniqueDynamic(this,  &UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted);
-		Auth->OnLogoutComplete.AddUniqueDynamic(this, &UEPFAnalyticsSubsystem::OnPlayFabLogoutCompleted);
+		Auth->OnLoggingOut.AddUObject(this, &UEPFAnalyticsSubsystem::OnPlayFabLoggingOut);
 	}
 
 	// ── Level transitions ─────────────────────────────────────────────────────
@@ -310,7 +330,7 @@ void UEPFAnalyticsSubsystem::UnregisterAutoTrackingHooks()
 	if (UEPFAuthSubsystem* Auth = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEPFAuthSubsystem>() : nullptr)
 	{
 		Auth->OnLoginComplete.RemoveDynamic(this,  &UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted);
-		Auth->OnLogoutComplete.RemoveDynamic(this, &UEPFAnalyticsSubsystem::OnPlayFabLogoutCompleted);
+		Auth->OnLoggingOut.RemoveAll(this);
 	}
 
 	// Level transitions
@@ -356,7 +376,7 @@ void UEPFAnalyticsSubsystem::UnregisterAutoTrackingHooks()
 
 void UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted(const FEPFResult& Result, const FString& PlayFabId)
 {
-	if (!Result.bSuccess) return;
+	if (!Result.bSuccess || !PlayFabId.Equals(GetPlayFabId(), ESearchCase::CaseSensitive)) return;
 
 	const UEPFSettings* Settings = GetSettings();
 	if (!Settings) return;
@@ -380,12 +400,13 @@ void UEPFAnalyticsSubsystem::OnPlayFabLoginCompleted(const FEPFResult& Result, c
 	FlushOfflineQueue();
 }
 
-void UEPFAnalyticsSubsystem::OnPlayFabLogoutCompleted()
+void UEPFAnalyticsSubsystem::OnPlayFabLoggingOut()
 {
 	const UEPFSettings* Settings = GetSettings();
-	if (Settings && Settings->AutoAnalyticsConfig.bTrackLogout)
+	if (Settings && Settings->AutoAnalyticsConfig.bTrackLogout && !GetEntityToken().IsEmpty())
 	{
-		DispatchOrQueue(TEXT("player_logout"), {});
+		// Best effort under the departing token. Never transfer logout to the next player.
+		WriteTelemetryEvent(TEXT("player_logout"), {}, TelemetrySourceAuto, TelemetryScopePlayer);
 	}
 }
 
@@ -439,9 +460,9 @@ void UEPFAnalyticsSubsystem::DispatchOrQueue(const FString& EventName, const TMa
 		return;
 	}
 
-	// Not online — push to the persistent offline queue.
+	if (!bBeforeFirstLogin && GetPlayFabId().IsEmpty()) return;
 	const UEPFSettings* Settings = GetSettings();
-	const int32 QueueLimit = Settings ? Settings->OfflineQueueLimit : 100;
+	const int32 QueueLimit = Settings ? FMath::Max(Settings->OfflineQueueLimit, 1) : 100;
 
 	// Drop the oldest entry if we're at capacity.
 	if (OfflineQueue.Num() >= QueueLimit)
@@ -530,8 +551,14 @@ void UEPFAnalyticsSubsystem::FlushOfflineQueue()
 	OfflineQueue.Reset();
 	SaveQueueToDisk(); // write empty file immediately
 
+	const uint64 OwnerGeneration = GetSessionGeneration();
 	for (const FEPFQueuedEvent& Queued : Snapshot)
 	{
+		if (OwnerGeneration != GetSessionGeneration())
+		{
+			OnOfflineQueueFlushed.Broadcast(FEPFResult::Failure(TEXT("PlayFab session changed"), TEXT("Cancelled")));
+			return;
+		}
 		WriteTelemetryEvent(Queued.EventName, Queued.Body, TelemetrySourceAuto, TelemetryScopePlayer, FString(), Queued.Timestamp);
 	}
 
@@ -558,6 +585,8 @@ int32 UEPFAnalyticsSubsystem::GetOfflineQueueCount() const
 
 void UEPFAnalyticsSubsystem::SaveQueueToDisk() const
 {
+	const FString FilePath = GetQueueFilePath();
+	if (FilePath.IsEmpty()) return;
 	TArray<TSharedPtr<FJsonValue>> EventArray;
 
 	for (const FEPFQueuedEvent& Queued : OfflineQueue)
@@ -583,7 +612,6 @@ void UEPFAnalyticsSubsystem::SaveQueueToDisk() const
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
 	if (FJsonSerializer::Serialize(Root, Writer))
 	{
-		const FString FilePath = GetQueueFilePath();
 		IFileManager::Get().MakeDirectory(*FPaths::GetPath(FilePath), true);
 		if (!FFileHelper::SaveStringToFile(JsonString, *FilePath))
 		{
@@ -597,7 +625,7 @@ void UEPFAnalyticsSubsystem::LoadQueueFromDisk()
 {
 	const FString FilePath = GetQueueFilePath();
 
-	if (!FPaths::FileExists(FilePath))
+	if (FilePath.IsEmpty() || !FPaths::FileExists(FilePath))
 	{
 		return; // Nothing to load yet.
 	}

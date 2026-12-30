@@ -72,6 +72,10 @@ public:
 	virtual void SubmitScore(const FString& LeaderboardId, int64 Score, FOnResult OnDone) override;
 	virtual void QueryLeaderboard(const FString& LeaderboardId, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone) override;
 
+	/** Ownership lasts until the timeout tick, but the dispatch deadline can expire first. */
+	bool OwnsCall(int64 Context) const { return Calls.Contains(Context); }
+	bool IsCallPending(int64 Context) const;
+
 	/** Calls waiting for PlayFab's answer. */
 	int32 GetPendingCallCount() const { return Calls.Num(); }
 
@@ -105,12 +109,14 @@ public:
 	static FEFResult ToPlatformResult(const FEPFResult& Result, FName ProviderName);
 
 private:
+	friend class FEPFSessionOwnershipTest;
 	/** A call in flight, keyed in Calls by the call context it was started in. */
 	struct FCall
 	{
 		EEPFPlatformCallKind Kind = EEPFPlatformCallKind::StatWrite;
 		/** Its id in StatWrites, StatQueries or LeaderboardQueries, by Kind. */
 		int64 PendingId = 0;
+		double Deadline = 0.;
 		FTSTicker::FDelegateHandle Timeout;
 	};
 

@@ -130,7 +130,7 @@ bool FEPFAnalyticsSinkRegistrationTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestEqual(TEXT("the sink is named PlayFab"), Sink->GetSinkName(), FName(TEXT("PlayFab")));
-	PlayFab.SignOut();
+	PlayFab.SignOut(Game);
 	TestFalse(TEXT("the sink is not ready before a login"), Sink->IsReady());
 
 	const UEFAnalyticsSubsystem* Analytics = Game.GetSubsystem<UEFAnalyticsSubsystem>();
@@ -144,7 +144,7 @@ bool FEPFAnalyticsSinkRegistrationTest::RunTest(const FString& Parameters)
 		}));
 	}
 
-	PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
+	PlayFab.SignIn(Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
 	TestTrue(TEXT("the sink is ready once logged in with an entity"), Sink->IsReady());
 
 	return true;
@@ -181,10 +181,10 @@ bool FEPFAnalyticsSinkDeliveryTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	State->Sink = MakeShared<FEPFAnalyticsSink>(PlayFabAnalytics);
-	State->PlayFab.SignOut();
+	State->PlayFab.SignOut(*State->Game);
 	TestFalse(TEXT("the sink waits for a login"), State->Sink->IsReady());
 
-	State->PlayFab.SignIn(TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
+	State->PlayFab.SignIn(*State->Game, TEXT("test-session-ticket"), TEXT("TESTPLAYER"), TEXT("test-entity-token"), TEXT("ENTITY-LOCAL"));
 	TestTrue(TEXT("the sink is ready once logged in"), State->Sink->IsReady());
 
 	// The first batch is accepted, the second rejected for good.

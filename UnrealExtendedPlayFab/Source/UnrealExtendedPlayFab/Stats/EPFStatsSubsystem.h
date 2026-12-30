@@ -73,6 +73,7 @@ public:
 	FOnEPFStatsUpdated OnStatsUpdated;
 
 private:
+	void ResetAccountCache() override { CachedStats.Reset(); }
 
 	TArray<FEPFStatistic> CachedStats;
 

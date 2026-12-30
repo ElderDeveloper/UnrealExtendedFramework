@@ -138,6 +138,11 @@ public:
 	FOnEPFMatchFound OnMatchFound;
 
 private:
+	void ResetAccountCache() override
+	{
+		StopPolling();
+		LastResult = FEPFMatchmakingResult();
+	}
 
 	FEPFMatchmakingResult LastResult;
 	FTimerHandle PollTimerHandle;

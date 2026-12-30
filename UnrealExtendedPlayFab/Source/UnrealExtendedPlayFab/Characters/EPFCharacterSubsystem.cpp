@@ -38,7 +38,7 @@ void UEPFCharacterSubsystem::GetAllCharacters()
 				}
 				EF_LOG(ExtendedPlayFab, Log, TEXT("EPFCharacter — %d characters"), CachedCharacters.Num());
 			}
-			OnCharactersReceived.Broadcast(Result, CachedCharacters);
+			OnCharactersReceived.Broadcast(Result, AccountPayload(Result, CachedCharacters));
 		}));
 }
 
