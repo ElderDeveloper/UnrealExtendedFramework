@@ -31,6 +31,7 @@
 class AController;
 class APawn;
 class UEnhancedInputLocalPlayerSubsystem;
+class ULocalPlayer;
 class UInputMappingContext;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEFOnActiveInputMappingChanged, UInputMappingContext*, NewMappingContext, UInputMappingContext*, PreviousMappingContext);
@@ -109,6 +110,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="ExtendedInput")
 	bool IsInputMappingHandleActive(const FEFInputMappingHandle& Handle) const;
 
+	/** A registered override may be waiting for possession or outranked by another context. */
+	UFUNCTION(BlueprintPure, Category="ExtendedInput")
+	bool IsInputMappingOverrideApplied(const FEFInputMappingHandle& Handle) const;
+
 	UPROPERTY(BlueprintAssignable, Category="ExtendedInput")
 	FEFOnActiveInputMappingChanged OnActiveInputMappingChanged;
 
@@ -143,6 +148,9 @@ protected:
 	int32 ActiveInputMappingIndex = INDEX_NONE;
 
 private:
+	friend class FEFModalInputTest;
+	int32 FindWinnerForPlayer(const ULocalPlayer* LocalPlayer) const;
+
 	UFUNCTION()
 	void HandleOwnerControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
 

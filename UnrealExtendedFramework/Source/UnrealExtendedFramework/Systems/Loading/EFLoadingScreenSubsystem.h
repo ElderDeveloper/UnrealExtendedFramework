@@ -160,7 +160,11 @@ public:
 
 	/** Optional game-owned presentation. The bool selects the blocking MoviePlayer surface. */
 	using FWidgetFactory = TFunction<TSharedPtr<SWidget>(UTexture2D*, const FText&, bool)>;
-	void SetWidgetFactory(FWidgetFactory Factory) { WidgetFactory=MoveTemp(Factory); }
+	void SetWidgetFactory(FWidgetFactory Factory)
+	{
+		if (Factory) WidgetFactory = MakeShared<FWidgetFactory>(MoveTemp(Factory));
+		else WidgetFactory.Reset();
+	}
 
 	/**
 	 * True when the given world has finished initializing actors and streaming (level streaming and
@@ -186,6 +190,7 @@ private:
 	void CompleteWaiters(const FEFLoadingTransition& Snapshot, bool bPreparationOnly);
 	bool PollPreparation(double Now);
 	void StopPresentation();
+	bool CanPresent() const;
 	bool IsFastPresentation() const { return ActiveProfile && ActiveProfile->bFastPresentation; }
 	bool IsCurrent(int64 Id) const { return Id > 0 && ActiveTransition.TransitionId == Id; }
 	static bool MatchesMap(const FString& Expected, const FString& Actual);
@@ -201,6 +206,7 @@ private:
 	bool bExplicitTransition = false;
 	bool bOpenWhenPrepared = false;
 	bool bOpenDispatched = false;
+	int64 HandlingPostLoadId = 0;
 	FString DetachedOpenTarget;
 	double PreparedAtSeconds = 0.0;
 	double MapStartedAtSeconds = -1.0;
@@ -224,7 +230,9 @@ private:
 	void PrepareLoadingSession();
 	TSharedRef<SWidget> CreateLoadingScreenWidget(bool bForMoviePlayer=false);
 	TWeakPtr<SEFLoadingScreenWidget> DefaultViewportWidget;
-	FWidgetFactory WidgetFactory;
+	/** Keep a factory alive if it replaces itself while constructing a widget. */
+	TSharedPtr<FWidgetFactory> WidgetFactory;
+	bool bCallingWidgetFactory = false;
 	UTexture2D* ResolveLoadingScreenTexture() const;
 	FText ResolveLoadingTip() const;
 	/** Loads one material per UEFLoadingScreenSettings::MaterialLayers row into ActiveLayerMaterials, null where a row has none. */
@@ -238,7 +246,7 @@ private:
 	/** Hands MoviePlayer the widget for the next blocking load. False when MoviePlayer is unavailable. */
 	bool SetupMoviePlayerLoadingScreen();
 	void StopMoviePlayerLoadingScreen();
-	void HideViewportLoadingScreen();
+	void RemoveViewportLoadingScreen(const TSharedPtr<SWidget>& Widget);
 	void HandlePreLoadMap(const FWorldContext& WorldContext, const FString& MapName);
 	void HandlePostLoadMap(UWorld* LoadedWorld);
 	void HandleScopedTravelFailure(UWorld* FailedWorld);

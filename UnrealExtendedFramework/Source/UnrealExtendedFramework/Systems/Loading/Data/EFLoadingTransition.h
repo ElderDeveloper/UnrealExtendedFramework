@@ -128,6 +128,10 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFLoadingTransition
 	UPROPERTY(BlueprintReadOnly, Category = "Loading|Timing")
 	double StartedAtSeconds = 0.0;
 
+	/** Monotonic start of the latest hold or world timeout budget. Cleared while the map loads. */
+	UPROPERTY(BlueprintReadOnly, Category = "Loading|Timing")
+	double ReadinessStartedAtSeconds = 0.0;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Loading|Timing")
 	double FinishedAtSeconds = 0.0;
 

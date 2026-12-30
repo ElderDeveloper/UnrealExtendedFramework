@@ -19,6 +19,7 @@
 #include "Systems/Input/EFInputMappingComponent.h"
 #include "Systems/Loading/EFLoadingScreenSubsystem.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/SCompoundWidget.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -109,7 +110,11 @@ void UEFPlayerPresentationSubsystem::ConfigureTransitionUI(bool bOfferRetry, FEF
 	DuckMix = MusicDuckMix;
 	ModalMapping = ModalInput;
 	bRetryEnabled = bOfferRetry;
-	if (!bOfferRetry) PendingRetry = 0;
+	if (!bOfferRetry)
+	{
+		PendingRetry = 0;
+		DismissObsoleteRetry();
+	}
 	BindLoading();
 	UpdateAudio();
 }
@@ -129,9 +134,9 @@ void UEFPlayerPresentationSubsystem::EndCinematicAudio()
 void UEFPlayerPresentationSubsystem::UpdateAudio()
 {
 	ULocalPlayer* Player = GetLocalPlayer();
-	UGameInstance* Game = Player->GetGameInstance();
-	const bool bWanted = !bClosing && DuckMix && Game && Game->GetFirstGamePlayer() == Player
-		&& (bCinematic || LoadingId != 0);
+	const bool bRequested = !bClosing && DuckMix && (bCinematic || LoadingId != 0);
+	UGameInstance* Game = bRequested ? Player->GetGameInstance() : nullptr;
+	const bool bWanted = Game && Game->GetFirstGamePlayer() == Player && Player->GetWorld();
 	if (bWanted == bMixPushed) return;
 	if (bWanted) UGameplayStatics::PushSoundMixModifier(Player, DuckMix);
 	else UGameplayStatics::PopSoundMixModifier(Player, DuckMix);
@@ -153,6 +158,10 @@ void UEFPlayerPresentationSubsystem::TransitionFinished(const FEFLoadingTransiti
 	if (bClosing || Transition.TransitionId <= LastFinishedId || Transition.TransitionId < LoadingId) return;
 	LastFinishedId = Transition.TransitionId;
 	LoadingId = 0;
+	// Invalid requests can finish before emitting Preparing. Retire any older retry in that case too.
+	PendingRetry = 0;
+	DismissObsoleteRetry();
+	if (bClosing || LastFinishedId != Transition.TransitionId || LoadingId) return;
 	UpdateAudio();
 	if (bRetryEnabled && !Transition.Result.IsSuccess() && !Transition.Result.IsCancelled())
 	{
@@ -174,7 +183,7 @@ int64 UEFPlayerPresentationSubsystem::GetTopPlayerModal() const
 
 int64 UEFPlayerPresentationSubsystem::PushPlayerModal(UUserWidget* Widget)
 {
-	if (bClosing || !IsValid(Widget) || Widget->GetOwningLocalPlayer() != GetLocalPlayer()
+	if (bClosing || bMutating || IsLoading() || !IsValid(Widget) || Widget->GetOwningLocalPlayer() != GetLocalPlayer()
 		|| Widget->IsInViewport() || Widget->GetParent()) return 0;
 	BindLoading();
 	const TSharedRef<SWidget> Content = Widget->TakeWidget();
@@ -200,6 +209,11 @@ int64 UEFPlayerPresentationSubsystem::PushLayer(const TSharedRef<SWidget>& Conte
 	Entry.Layer = SNew(EFPlayerPresentation::SModal, this, Entry.Id, Entry.UserIndex)[Content];
 	const int64 Id = Entry.Id;
 	bool bFocused = false;
+	ON_SCOPE_EXIT
+	{
+		if (bCloseRequested) CloseWindows();
+		else DismissObsoleteRetry();
+	};
 	{
 		TGuardValue<bool> Guard(bMutating, true);
 		if (ModalMapping.IsValid())
@@ -210,6 +224,15 @@ int64 UEFPlayerPresentationSubsystem::PushLayer(const TSharedRef<SWidget>& Conte
 			if (!Input && PC->GetPawn()) Input = PC->GetPawn()->FindComponentByClass<UEFInputMappingComponent>();
 			if (!Input || !Input->ApplyInputMappingOverride(this, {ModalMapping}, Entry.Mapping)) return 0;
 			Entry.Input = Input;
+			// Apply registers a ticket even if a higher priority context wins or the player is gone.
+			// A mapping-change listener can also synchronously start travel or destroy the component.
+			if (!Entry.Input.IsValid() || !Input->IsInputMappingOverrideApplied(Entry.Mapping)
+				|| bClosing || bCloseRequested || IsLoading() || !Entry.Viewport.IsValid()
+				|| (RetryId && (!bRetryEnabled || RetryId != PendingRetry)))
+			{
+				if (Entry.Input.IsValid()) Input->ReleaseInputMappingOverride(Entry.Mapping);
+				return 0;
+			}
 		}
 		if (!Windows.IsEmpty()) Windows.Last().Layer->SetVisibility(EVisibility::Collapsed);
 		Windows.Add(Entry);
@@ -227,7 +250,7 @@ int64 UEFPlayerPresentationSubsystem::PushLayer(const TSharedRef<SWidget>& Conte
 		CloseWindows();
 		return 0;
 	}
-	if (!bFocused)
+	if (!bFocused || (RetryId && (!bRetryEnabled || RetryId != PendingRetry)))
 	{
 		PopPlayerModal(Id);
 		return 0;
@@ -241,6 +264,7 @@ bool UEFPlayerPresentationSubsystem::PopPlayerModal(int64 WindowId)
 	ON_SCOPE_EXIT
 	{
 		if (bCloseRequested) CloseWindows();
+		else DismissObsoleteRetry();
 	};
 	TGuardValue<bool> Guard(bMutating, true);
 	FWindow Entry = Windows.Pop();
@@ -255,10 +279,17 @@ bool UEFPlayerPresentationSubsystem::PopPlayerModal(int64 WindowId)
 		if (!Prior || !App.SetUserFocus(Entry.UserIndex, Prior, EFocusCause::SetDirectly))
 		{
 			if (!Windows.IsEmpty()) App.SetUserFocus(Entry.UserIndex, Windows.Last().Layer, EFocusCause::SetDirectly);
-			else if (Viewport) App.SetUserFocus(Entry.UserIndex, Viewport->GetGameViewportWidget(), EFocusCause::SetDirectly);
+			else if (Entry.Viewport.IsValid()) App.SetUserFocus(Entry.UserIndex, Entry.Viewport->GetGameViewportWidget(), EFocusCause::SetDirectly);
 		}
 	}
 	return true;
+}
+
+void UEFPlayerPresentationSubsystem::DismissObsoleteRetry()
+{
+	if (bMutating || Windows.IsEmpty()) return;
+	const int64 Retry = Windows.Last().RetryId;
+	if (Retry && (!bRetryEnabled || Retry != LastFinishedId)) PopPlayerModal(GetTopPlayerModal());
 }
 
 void UEFPlayerPresentationSubsystem::CloseWindows()
@@ -276,7 +307,7 @@ bool UEFPlayerPresentationSubsystem::HandlePresentationCommand(FName Command)
 	const int64 Retry = Windows.Last().RetryId;
 	if (Command == EFUISemantics::Back) return PopPlayerModal(GetTopPlayerModal());
 	if (Command != EFUISemantics::Accept || Retry <= 0 || !PopPlayerModal(GetTopPlayerModal())) return false;
-	if (!bClosing && Retry == LastFinishedId && !IsLoading()) OnRetryRequested.Broadcast(Retry);
+	if (!bClosing && bRetryEnabled && Retry == LastFinishedId && !IsLoading()) OnRetryRequested.Broadcast(Retry);
 	return true;
 }
 
@@ -309,13 +340,20 @@ bool UEFPlayerPresentationSubsystem::Deliver(float)
 {
 	if (bClosing) return false;
 	BindLoading();
-	if (IsLoading() || !Windows.IsEmpty()) return true;
+	if (!OnPlayerNotice.IsBound()) Pending.Reset();
+	if (!PendingRetry && Pending.IsEmpty())
+	{
+		DeliveryTicker.Reset();
+		return false;
+	}
+	if (IsLoading()) return true;
 	if (PendingRetry > 0 && FPlatformTime::Seconds() >= RetryDeadline)
 	{
 		const int64 Failed = PendingRetry;
 		PendingRetry = 0;
 		OnRetryUnavailable.Broadcast(Failed);
 	}
+	else if (!Windows.IsEmpty()) return true;
 	else if (PendingRetry > 0)
 	{
 		const int64 Failed = PendingRetry;

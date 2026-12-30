@@ -4,8 +4,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/Texture2D.h"
+#include "InputMappingContext.h"
 #include "Materials/Material.h"
+#include "Systems/Input/EFInputMappingComponent.h"
 #include "Systems/Loading/Data/EFTransitionValidation.h"
 #include "Systems/UI/EFPlayerPresentationSubsystem.h"
 
@@ -35,9 +39,52 @@ bool FEFPresentationQueueTest::RunTest(const FString& Parameters)
 	UI->TransitionFinished(Old);
 	TestTrue(TEXT("Old completion cannot lift a newer gate"), UI->IsLoading() && UI->PendingRetry == 0);
 	TestFalse(TEXT("An old window handle has no effect"), UI->PopPlayerModal(99));
+	UI->bRetryEnabled = true;
+	FEFLoadingTransition Failed;
+	Failed.TransitionId = 12;
+	Failed.Result = FEFResult::TimedOut(TEXT("Loading"), 1.f);
+	UI->TransitionFinished(Failed);
+	TestEqual(TEXT("A timed out transition queues one retry"), UI->PendingRetry, int64(12));
+	const double Deadline = UI->RetryDeadline;
+	UI->TransitionFinished(Failed);
+	TestTrue(TEXT("A duplicate cannot reset the deadline"), Deadline == UI->RetryDeadline);
+	FEFLoadingTransition Superseded;
+	Superseded.TransitionId = 13;
+	Superseded.Result = FEFResult::Cancelled(TEXT("Loading"));
+	UI->TransitionFinished(Superseded);
+	TestEqual(TEXT("Completion without a preparing phase retires the previous retry"), UI->PendingRetry, int64(0));
+	UI->TransitionFinished(Failed);
+	TestEqual(TEXT("Late failure cannot re-arm the retry"), UI->PendingRetry, int64(0));
 	FTSTicker::GetCoreTicker().RemoveTicker(UI->DeliveryTicker);
 	UI->DeliveryTicker.Reset();
 	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFModalInputTest, "UnrealExtendedFramework.LoadingScreen.ModalInput",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFModalInputTest::RunTest(const FString& Parameters)
+{
+	// No player is attached. Registration alone must never admit a player modal.
+	auto* Input = NewObject<UEFInputMappingComponent>();
+	auto* Context = NewObject<UInputMappingContext>();
+	FEFInputMappingHandle Existing, Temporary;
+	TestTrue(TEXT("First owner registers"), Input->ApplyInputMappingOverride(Input, {FEFInputMappingSpec::Make(Context, 50)}, Existing));
+	TestTrue(TEXT("Modal can register as well"), Input->ApplyInputMappingOverride(Input, {FEFInputMappingSpec::Make(Context, 5)}, Temporary));
+	TestTrue(TEXT("Ticket exists"), Input->IsInputMappingHandleActive(Temporary));
+	TestFalse(TEXT("Registration has no active player input"), Input->IsInputMappingOverrideApplied(Temporary));
+	TestTrue(TEXT("Roll back only the new ticket"), Input->ReleaseInputMappingOverride(Temporary));
+	TestTrue(TEXT("Existing owner remains registered"), Input->IsInputMappingHandleActive(Existing));
+	TestFalse(TEXT("A released handle cannot be applied"), Input->IsInputMappingOverrideApplied(Temporary));
+	auto* FirstPlayer = NewObject<ULocalPlayer>(GEngine);
+	auto* SecondPlayer = NewObject<ULocalPlayer>(GEngine);
+	auto* Presenter = NewObject<UEFPlayerPresentationSubsystem>(FirstPlayer);
+	TestTrue(TEXT("High priority modal registered"), Input->ApplyInputMappingOverride(Presenter, {FEFInputMappingSpec::Make(Context, 100)}, Temporary));
+	TestEqual(TEXT("Modal wins for its player"), Input->FindWinnerForPlayer(FirstPlayer), 1);
+	TestEqual(TEXT("Changing the pawn's local player excludes the previous modal"), Input->FindWinnerForPlayer(SecondPlayer), 0);
+	TestTrue(TEXT("The window still owns and can release its ticket"), Input->ReleaseInputMappingOverride(Temporary));
+	TestEqual(TEXT("Original context wins again"), Input->FindWinnerForPlayer(FirstPlayer), 0);
+	return Input->ReleaseInputMappingOverride(Existing);
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFTransitionProfileTest, "UnrealExtendedFramework.LoadingScreen.ProfileValidation",
@@ -45,6 +92,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFTransitionProfileTest, "UnrealExtendedFramew
 
 bool FEFTransitionProfileTest::RunTest(const FString& Parameters)
 {
+	auto* Settings = GetMutableDefault<UEFLoadingScreenSettings>();
+	TGuardValue<TArray<TSoftObjectPtr<UTexture2D>>> Images(Settings->BackgroundImages, TArray<TSoftObjectPtr<UTexture2D>>());
+	TGuardValue<TSoftObjectPtr<UTexture2D>> Image(Settings->BackgroundImage, TSoftObjectPtr<UTexture2D>());
+	TGuardValue<TSoftObjectPtr<UFont>> Font(Settings->LoadingTipFont, TSoftObjectPtr<UFont>());
 	auto* Profile = NewObject<UEFLoadingTransitionProfile>();
 	auto* Material = NewObject<UMaterial>();
 	Material->MaterialDomain = MD_Surface;

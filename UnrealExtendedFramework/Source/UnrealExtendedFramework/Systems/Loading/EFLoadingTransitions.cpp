@@ -229,7 +229,7 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 				RequiredPaths.Add(Path);
 			}
 		}
-		if (!IsRunningDedicatedServer())
+		if (CanPresent())
 		{
 			TArray<FSoftObjectPath> Visuals;
 			auto AddVisual = [&](const FSoftObjectPath& Path)
@@ -256,7 +256,9 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 					}
 				}
 			}
-			VisualHandle = EFAssets::Preload(MoveTemp(Visuals));
+			TSharedPtr<FStreamableHandle> Visual = EFAssets::Preload(MoveTemp(Visuals));
+			if (!IsCurrent(Id)) return;
+			VisualHandle = MoveTemp(Visual);
 		}
 	}
 
@@ -278,11 +280,11 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 	{
 		RequiredAssetsLoaded(Id);
 	}
-	else if (!ActiveTransition.bAssetsPrepared && IsFastPresentation() && !IsRunningDedicatedServer()
+	else if (!ActiveTransition.bAssetsPrepared && IsFastPresentation() && CanPresent()
 		&& GetGameInstance()->GetGameViewportClient())
 	{
 		PrepareLoadingSession();
-		ShowViewportLoadingScreen();
+		if (IsCurrent(Id)) ShowViewportLoadingScreen();
 		if (IsCurrent(Id))
 		{
 			SetPhase(EEFLoadingPhase::Preparing);
@@ -308,10 +310,10 @@ void UEFLoadingScreenSubsystem::RequiredAssetsLoaded(int64 Id)
 		}
 	}
 	ActiveTransition.bAssetsPrepared = true;
-	if (!IsRunningDedicatedServer() && GetGameInstance()->GetGameViewportClient() && !bLoadingScreenRequested)
+	if (CanPresent() && GetGameInstance()->GetGameViewportClient() && !bLoadingScreenRequested)
 	{
 		PrepareLoadingSession();
-		ShowViewportLoadingScreen();
+		if (IsCurrent(Id)) ShowViewportLoadingScreen();
 	}
 	if (IsCurrent(Id) && WaitPhase == EWaitPhase::Preparation)
 	{
@@ -350,7 +352,8 @@ bool UEFLoadingScreenSubsystem::PollPreparation(double Now)
 			bAwaitingPostLoadMap = true;
 			bOtherInstanceFailedDuringTravel = false;
 			SetPhase(EEFLoadingPhase::LoadingMap);
-			if (IsCurrent(Id))
+			// A phase listener may have performed the hand-off, even while the same id remains active.
+			if (IsCurrent(Id) && bAwaitingPostLoadMap && MapStartedAtSeconds < 0.0)
 			{
 				bOpenDispatched = true;
 				UGameplayStatics::OpenLevel(GetWorld(), FName(*ActiveTransition.TargetMap));
@@ -372,7 +375,7 @@ bool UEFLoadingScreenSubsystem::PollPreparation(double Now)
 bool UEFLoadingScreenSubsystem::CompleteLoadingTravel(int64 TransitionId)
 {
 	UWorld* World = GetWorld();
-	if (!IsCurrent(TransitionId) || !World || !ActiveTransition.bAssetsPrepared
+	if (!IsCurrent(TransitionId) || HandlingPostLoadId == TransitionId || !World || !ActiveTransition.bAssetsPrepared
 		|| (WaitPhase != EWaitPhase::Preparation && !bAwaitingPostLoadMap)
 		|| (!ActiveTransition.TargetMap.IsEmpty() && !MatchesMap(ActiveTransition.TargetMap, World->GetOutermost()->GetName())))
 	{
@@ -419,7 +422,8 @@ void UEFLoadingScreenSubsystem::SetPhase(EEFLoadingPhase Phase)
 	}
 	const FEFLoadingTransition Snapshot = ActiveTransition;
 	OnLoadingPhaseChangedNative.Broadcast(Snapshot);
-	if (IsCurrent(Snapshot.TransitionId) && ActiveTransition.Phase == Phase)
+	if (IsCurrent(Snapshot.TransitionId) && ActiveTransition.Phase == Phase
+		&& ActiveTransition.bScreenVisible == Snapshot.bScreenVisible)
 	{
 		OnLoadingPhaseChanged.Broadcast(Snapshot);
 	}
@@ -463,11 +467,11 @@ void UEFLoadingScreenSubsystem::FinishTransition(const FEFResult& Result, bool b
 			}
 		}
 	}
-	StopPresentation();
 	ActiveProfile = nullptr;
 	RequiredPaths.Reset();
 	RequiredHandle.Reset();
 	VisualHandle.Reset();
+	StopPresentation();
 
 	if (!Done.TransitionId)
 	{

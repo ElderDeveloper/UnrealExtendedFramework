@@ -98,6 +98,40 @@ bool FEFLoadingTransitionTest::RunTest(const FString& Parameters)
 	});
 	TestEqual(TEXT("late subscriber receives cached result"), Completions, 2);
 
+	const int64 Handoff = Screen->BeginLoadingTransition(FName(*Map));
+	bool bNestedAccepted = false;
+	int32 HandoffNotifications = 0;
+	const FDelegateHandle Arriving = Screen->OnLoadingPhaseChangedNative.AddLambda([&](const FEFLoadingTransition& Event)
+	{
+		if (Event.TransitionId == Handoff && Event.Phase == EEFLoadingPhase::WaitingForWorld)
+		{
+			++HandoffNotifications;
+			bNestedAccepted = Screen->CompleteLoadingTravel(Handoff);
+		}
+	});
+	TestTrue(TEXT("manual arrival accepted"), Screen->CompleteLoadingTravel(Handoff));
+	Screen->OnLoadingPhaseChangedNative.Remove(Arriving);
+	TestTrue(TEXT("arrival listener cannot repeat the hand-off"), !bNestedAccepted && HandoffNotifications == 1
+		&& Screen->IsCurrent(Handoff) && Screen->ActiveTransition.Phase == EEFLoadingPhase::Settling);
+	Screen->CancelLoadingTransition(Handoff);
+
+	const int64 Building = Screen->BeginLoadingTransition(TEXT("L_Building"));
+	Screen->ActiveLoadingTip = FText::FromString(TEXT("Original"));
+	int64 FromFactory = 0;
+	bool bTipPreserved = false;
+	Screen->SetWidgetFactory([&](UTexture2D*, const FText& Tip, bool) -> TSharedPtr<SWidget>
+	{
+		Screen->SetWidgetFactory({});
+		FromFactory = Screen->BeginLoadingTransition(TEXT("L_Replacement"));
+		bTipPreserved = Tip.ToString() == TEXT("Original");
+		return nullptr;
+	});
+	Screen->CreateLoadingScreenWidget();
+	TestTrue(TEXT("a factory can detach and supersede itself without writing into the next screen"),
+		FromFactory > Building && Screen->IsCurrent(FromFactory) && bTipPreserved
+		&& Screen->ActiveTransition.WidgetCreationSeconds == 0.0 && !Screen->DefaultViewportWidget.IsValid());
+	Screen->CancelLoadingTransition(FromFactory);
+
 	const int32 Preserved = Screen->RequestLoadingScreenHold(TEXT("External"));
 	Screen->HideLoadingScreen();
 	const int64 Old = Screen->BeginLoadingTransition(TEXT("L_Menu"));
