@@ -1,0 +1,319 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "Assets/EFAssetLoadSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Assets/EFAsyncLoadAssetGroup.h"
+#include "EFTestAsyncAction.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Misc/AutomationTest.h"
+#include "Testing/EFTestHelpers.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
+
+// Manual clock and transport. Complete in any order, including after a logical cancellation.
+// Only unknown paths enter this transport. Resident objects and type checks use the real engine.
+struct FEFAssetLoadTestAccess
+{
+	TArray<TFunction<void(bool)>> Replies;
+	TArray<TArray<FSoftObjectPath>> Starts;
+	double Now = 100.0;
+	bool bAccept = true;
+	EFTest::FScopedGameInstance Game;
+	UEFAssetLoadSubsystem* Loader = nullptr;
+
+	FEFAssetLoadTestAccess()
+	{
+		if (!Game.GetWorld()) return;
+		Game.GetWorld()->SetGameInstance(Game.Get());
+		Loader = Game.GetSubsystem<UEFAssetLoadSubsystem>();
+		if (!Loader) return;
+		Loader->TestClock = [this]() { return Now; };
+		Loader->TestStart = [this](const TArray<FSoftObjectPath>& Paths, TFunction<void(bool)> Reply)
+		{
+			Starts.Add(Paths);
+			if (!bAccept) return false;
+			Replies.Add(MoveTemp(Reply));
+			return true;
+		};
+	}
+
+	void Tick() const { Loader->PumpForTests(); }
+	void CloseWorld() const { Loader->OnWorldCleanup(Game.GetWorld(), false, true); }
+
+	static FEFAssetItem ResidentClass()
+	{
+		FEFAssetItem Item;
+		Item.Path = FSoftObjectPath(AActor::StaticClass()->GetPathName());
+		Item.bClassReference = true;
+		Item.ExpectedClass = AActor::StaticClass();
+		return Item;
+	}
+
+	static FEFAssetItem PendingObject()
+	{
+		FEFAssetItem Item;
+		Item.Path = FSoftObjectPath(GetTransientPackage()->GetPathName() + TEXT(".EFAssetTest_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+		Item.ExpectedClass = UObject::StaticClass();
+		return Item;
+	}
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetBatchTest, "ExtendedFoundation.Assets.Batch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetBatchTest::RunTest(const FString&)
+{
+	TArray<FEFAssetBatchResult> Results;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	auto Collect = [&Results](const FEFAssetBatchResult& Result) { Results.Add(Result); };
+	TestFalse(TEXT("Invalid owner cannot start work"), Loader->RequestAssets(nullptr, {}, {}, Collect).IsValid());
+	const auto Empty = Loader->RequestAssets(F.Game.Get(), {}, {}, Collect);
+	TestTrue(TEXT("Empty group gets a ticket before completion"), Empty.IsValid() && Results.IsEmpty());
+	F.Tick();
+	if (!TestEqual(TEXT("One empty result"), Results.Num(), 1)) return false;
+	TestTrue(TEXT("Empty success carries no retention"), Results[0].Result.IsSuccess() && !Results[0].Lease.IsValid() &&
+		Results[0].RequestId.Id == Empty.Id && Results[0].Items.IsEmpty());
+
+	const FEFAssetItem Actor = F.ResidentClass();
+	FEFAssetItem WrongBase = Actor;
+	WrongBase.ExpectedClass = UTexture2D::StaticClass();
+	WrongBase.bRequired = false;
+	FEFAssetItem Unset;
+	Unset.bRequired = false;
+	Loader->RequestAssets(F.Game.Get(), { Actor, WrongBase, Unset, Actor }, {}, Collect);
+	TestEqual(TEXT("Resident results are also deferred"), Results.Num(), 1);
+	F.Tick();
+	if (!TestTrue(TEXT("One outcome per input, duplicates included"), Results.Num() == 2 && Results[1].Items.Num() == 4)) return false;
+	const auto& Batch = Results[1];
+	TestTrue(TEXT("Optional type error does not block"), Batch.Result.IsSuccess() && Batch.OptionalFailures == 1);
+	TestTrue(TEXT("Class, incompatible type, optional null, class"), Batch.Items[0].Object.Get() == AActor::StaticClass() &&
+		Batch.Items[1].Result.HasCode(TEXT("TypeMismatch")) && Batch.Items[2].bUnset &&
+		Batch.Items[3].Object.Get() == Batch.Items[0].Object.Get());
+	TestTrue(TEXT("Resident-only path never went to disk"), F.Starts.IsEmpty());
+	TestTrue(TEXT("One group keeps a single unique path"), Loader->GetAssetSnapshot().HeldPaths == 1 && Loader->GetAssetSnapshot().ActiveLeases == 1);
+	const auto Copy = Batch.Lease;
+	TestTrue(TEXT("Release once"), Loader->ReleaseLease(Batch.Lease));
+	TestFalse(TEXT("Copying a key does not duplicate ownership"), Loader->ReleaseLease(Copy));
+
+	WrongBase.bRequired = true;
+	Unset.bRequired = true;
+	Loader->RequestAssets(F.Game.Get(), { Actor, WrongBase, Unset }, {}, Collect);
+	F.Tick();
+	if (!TestTrue(TEXT("Required errors returned"), Results.Num() == 3 && Results[2].Items.Num() == 3)) return false;
+	TestTrue(TEXT("First required error wins in input order"), Results[2].Result.HasCode(TEXT("TypeMismatch")) &&
+		Results[2].Items[2].Result.HasCode(EFResultCodes::InvalidArgument));
+	TestTrue(TEXT("Partial failure grants no lease"), !Results[2].Lease.IsValid() && Loader->GetAssetSnapshot().HeldPaths == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetLifetimeTest, "ExtendedFoundation.Assets.Lifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetLifetimeTest::RunTest(const FString&)
+{
+	TArray<FEFAssetBatchResult> A, B;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	const auto Item = F.PendingObject();
+	const auto First = Loader->RequestAssets(F.Game.Get(), { Item, Item }, {}, [&A](const auto& Result) { A.Add(Result); });
+	const auto Second = Loader->RequestAssets(F.Game.Get(), { Item }, {}, [&B](const auto& Result) { B.Add(Result); });
+	if (!TestTrue(TEXT("Distinct transport per caller"), F.Replies.Num() == 2 && F.Starts.Num() == 2)) return false;
+	TestTrue(TEXT("Duplicates collapsed before loading"), F.Starts[0].Num() == 1 && F.Starts[0][0] == Item.Path);
+	TestTrue(TEXT("Cancel once"), Loader->CancelRequest(First));
+	TestFalse(TEXT("Cannot cancel twice"), Loader->CancelRequest(First));
+	TestTrue(TEXT("Delivery deferred, including cancellation"), A.IsEmpty() && B.IsEmpty());
+
+	const TWeakObjectPtr<UObject> Asset(NewObject<UObject>(GetTransientPackage(), FName(*Item.Path.GetAssetName()), RF_Transient));
+	if (!TestTrue(TEXT("Simulated load resolved"), Asset.IsValid() && Item.Path.ResolveObject() == Asset.Get())) return false;
+	F.Replies[1](false);
+	F.Replies[0](false);
+	F.Tick();
+	if (!TestTrue(TEXT("One callback each"), A.Num() == 1 && B.Num() == 1)) return false;
+	TestTrue(TEXT("Cancellation did not disturb the second caller"), A[0].Result.IsCancelled() && !A[0].Lease.IsValid() &&
+		B[0].Result.IsSuccess() && B[0].Lease.IsValid() && B[0].RequestId.Id == Second.Id);
+	TestFalse(TEXT("Cancel after completion has no effect"), Loader->CancelRequest(Second));
+	CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+	TestTrue(TEXT("Live lease owns object through GC"), Asset.IsValid());
+	TestTrue(TEXT("Remaining caller can release"), Loader->ReleaseLease(B[0].Lease));
+	F.Tick();
+	TestTrue(TEXT("No outstanding work or retention"), Loader->GetAssetSnapshot().PendingRequests == 0 &&
+		Loader->GetAssetSnapshot().ActiveLeases == 0 && Loader->GetAssetSnapshot().HeldPaths == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetDeadlinesTest, "ExtendedFoundation.Assets.Deadlines",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetDeadlinesTest::RunTest(const FString&)
+{
+	TArray<FEFAssetBatchResult> Results;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	auto Collect = [&Results](const FEFAssetBatchResult& Result) { Results.Add(Result); };
+	const auto Pending = F.PendingObject();
+	FEFAssetRequestOptions Options;
+	Options.TimeoutSeconds = 1.f;
+	Loader->RequestAssets(F.Game.Get(), { Pending }, Options, Collect);
+	if (!TestEqual(TEXT("First transport"), F.Replies.Num(), 1)) return false;
+	F.Now += 2.0;
+	F.Replies[0](false);
+	F.Tick();
+	TestTrue(TEXT("Deadline wins over late transport"), Results.Num() == 1 && Results[0].Result.IsTimedOut());
+	TestEqual(TEXT("One timeout"), Loader->GetAssetSnapshot().Timeouts, 1);
+
+	Options.TimeoutSeconds = 0.f;
+	Loader->RequestAssets(F.Game.Get(), { Pending }, Options, Collect);
+	if (!TestEqual(TEXT("Second transport"), F.Replies.Num(), 2)) return false;
+	F.Now += 100.0;
+	F.Tick();
+	TestEqual(TEXT("Zero disables timeout"), Results.Num(), 1);
+	F.Replies[1](false);
+	F.Tick();
+	TestTrue(TEXT("Transport ended without an object"), Results.Num() == 2 && Results[1].Result.HasCode(TEXT("NotFound")));
+
+	Loader->RequestAssets(F.Game.Get(), { Pending }, Options, Collect);
+	if (!TestEqual(TEXT("Third transport"), F.Replies.Num(), 3)) return false;
+	F.Replies[2](true);
+	F.Tick();
+	TestTrue(TEXT("Backend cancellation delivered"), Results.Num() == 3 && Results[2].Result.IsCancelled());
+
+	F.bAccept = false;
+	Loader->RequestAssets(F.Game.Get(), { Pending }, Options, Collect);
+	F.Tick();
+	TestTrue(TEXT("No handle cannot hang"), Results.Num() == 4 && Results[3].Result.HasCode(EFResultCodes::NotAvailable));
+
+	const auto Queued = Loader->RequestAssets(F.Game.Get(), { F.ResidentClass() }, Options, Collect);
+	TestTrue(TEXT("Cancel a queued resident success before delivery"), Loader->CancelRequest(Queued));
+	F.Tick();
+	TestTrue(TEXT("No lease for cancelled success"), Results.Num() == 5 && Results[4].Result.IsCancelled() &&
+		Loader->GetAssetSnapshot().ActiveLeases == 0 && Loader->GetAssetSnapshot().PendingRequests == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetScopeTest, "ExtendedFoundation.Assets.Scope",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetScopeTest::RunTest(const FString&)
+{
+	FEFAssetLease Local, Persistent, Foreign;
+	int32 Deliveries = 0;
+	int32 Abandoned = 0;
+	FEFAssetLoadTestAccess F, Other;
+	if (!TestTrue(TEXT("Both game instances initialized"), F.Loader && Other.Loader)) return false;
+	const auto Actor = F.ResidentClass();
+	FEFAssetRequestOptions Travel;
+	Travel.Scope = EEFAssetLoadScope::GameInstance;
+	const auto First = F.Loader->RequestAssets(F.Game.Get(), { Actor }, {}, [&Local](const auto& Batch) { Local = Batch.Lease; });
+	F.Loader->RequestAssets(F.Game.Get(), { Actor }, Travel, [&Persistent](const auto& Batch) { Persistent = Batch.Lease; });
+	const auto Second = Other.Loader->RequestAssets(Other.Game.Get(), { Actor }, {}, [&Foreign](const auto& Batch) { Foreign = Batch.Lease; });
+	TestTrue(TEXT("IDs isolated between instances"), First.IsValid() && Second.IsValid() && First.Session != Second.Session);
+	TestFalse(TEXT("Foreign cancellation refused"), Other.Loader->CancelRequest(First));
+	F.Tick();
+	Other.Tick();
+	TestTrue(TEXT("Separate lifetime for each group"), Local.IsValid() && Persistent.IsValid() && Foreign.IsValid() &&
+		F.Loader->GetAssetSnapshot().ActiveLeases == 2 && F.Loader->GetAssetSnapshot().HeldPaths == 1);
+	TestFalse(TEXT("Foreign release refused"), F.Loader->ReleaseLease(Foreign));
+
+	const auto Pending = F.PendingObject();
+	auto Reply = [&Deliveries](const FEFAssetBatchResult&) { ++Deliveries; };
+	auto Abandon = [&Abandoned]() { ++Abandoned; };
+	F.Loader->RequestAssets(F.Game.Get(), { Pending }, {}, Reply, Abandon);
+	F.CloseWorld();
+	F.Tick();
+	TestTrue(TEXT("World teardown abandons only its pending work"), Deliveries == 0 && Abandoned == 1 &&
+		F.Loader->GetAssetSnapshot().PendingRequests == 0);
+	TestFalse(TEXT("World lease expired"), F.Loader->ReleaseLease(Local));
+	TestTrue(TEXT("Game instance lease survives"), F.Loader->ReleaseLease(Persistent));
+	TestTrue(TEXT("Other game survives"), Other.Loader->ReleaseLease(Foreign));
+
+	AActor* Owner = Other.Game.GetWorld()->SpawnActor<AActor>();
+	if (!TestNotNull(TEXT("Transient owner"), Owner)) return false;
+	Other.Loader->RequestAssets(Owner, { Actor }, Travel, Reply);
+	Other.Tick();
+	if (!TestTrue(TEXT("Owner holds a lease"), Deliveries == 1 && Other.Loader->GetAssetSnapshot().ActiveLeases == 1)) return false;
+	Other.Loader->RequestAssets(Owner, { Pending }, Travel, Reply, Abandon);
+	Owner->Destroy();
+	Owner->MarkAsGarbage();
+	Other.Tick();
+	TestTrue(TEXT("Loss of owner ends both work and retention"), Deliveries == 1 && Abandoned == 2 &&
+		Other.Loader->GetAssetSnapshot().ActiveLeases == 0 && Other.Loader->GetAssetSnapshot().PendingRequests == 0);
+	for (auto& Late : Other.Replies) Late(false);
+	Other.Tick();
+	TestTrue(TEXT("Lost owner receives no late reply"), Deliveries == 1 && Abandoned == 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetReentryTest, "ExtendedFoundation.Assets.Reentry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetReentryTest::RunTest(const FString&)
+{
+	FEFAssetRequestId Nested;
+	int32 Deliveries = 0;
+	FEFAssetLoadTestAccess F;
+	auto* Loader = F.Loader;
+	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
+	const auto First = Loader->RequestAssets(F.Game.Get(), { F.ResidentClass() }, {}, [&](const FEFAssetBatchResult& Batch)
+	{
+		++Deliveries;
+		TestFalse(TEXT("Remove completed work before callback"), Loader->CancelRequest(Batch.RequestId));
+		TestTrue(TEXT("Safe to release in callback"), Loader->ReleaseLease(Batch.Lease));
+		Nested = Loader->RequestAssets(F.Game.Get(), {}, {}, [&Deliveries](const auto&) { ++Deliveries; });
+	});
+	F.Tick();
+	TestTrue(TEXT("Reentrant work waits for another turn"), Nested.IsValid() && Nested != First && Deliveries == 1);
+	TestFalse(TEXT("Old ID cannot stop new work"), Loader->CancelRequest(First));
+	F.Tick();
+	TestTrue(TEXT("Both callbacks invoked exactly once"), Deliveries == 2 && Loader->GetAssetSnapshot().PendingRequests == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetNodeTest, "ExtendedFoundation.Assets.Blueprint",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetNodeTest::RunTest(const FString&)
+{
+	FEFAssetLoadTestAccess F;
+	if (!TestNotNull(TEXT("Asset load subsystem"), F.Loader)) return false;
+	auto* Success = NewObject<UEFTestAsyncAction>();
+	auto* Failure = NewObject<UEFTestAsyncAction>();
+	const auto Node = [&]()
+	{
+		auto* Action = UEFAsyncLoadAssetGroup::LoadAssetGroup(F.Game.Get(), { F.ResidentClass() }, {});
+		Action->OnSuccess.AddDynamic(Success, &UEFTestAsyncAction::ReceiveAssetGroup);
+		Action->OnFailure.AddDynamic(Failure, &UEFTestAsyncAction::ReceiveAssetGroup);
+		Action->Activate();
+		return Action;
+	};
+
+	auto* Completed = Node();
+	TestTrue(TEXT("No inline success"), Completed->IsActive() && Success->AssetReplies == 0);
+	F.Tick();
+	if (!TestTrue(TEXT("One successful pin"), Success->AssetReplies == 1 && Success->LastBatch.Items.Num() == 1 &&
+		Completed->IsFinished() && Success->LastBatch.Result.IsSuccess())) return false;
+	TestTrue(TEXT("Blueprint accessor"), UEFAssetResultLibrary::GetLoadedAsset(Success->LastBatch.Items[0]) == AActor::StaticClass());
+	F.Loader->ReleaseLease(Success->LastBatch.Lease);
+
+	auto* Cancelled = Node();
+	Cancelled->Cancel();
+	Cancelled->Cancel();
+	F.Tick();
+	TestTrue(TEXT("Cancellation emits one failure"), Failure->AssetReplies == 1 && Failure->LastBatch.Result.IsCancelled());
+	auto* Destroyed = Node();
+	Destroyed->MarkAsGarbage();
+	Destroyed->ConditionalBeginDestroy();
+	F.Tick();
+	TestTrue(TEXT("Destroy suppresses both pins and releases all work"), Failure->AssetReplies == 1 && Success->AssetReplies == 1 &&
+		F.Loader->GetAssetSnapshot().PendingRequests == 0 && F.Loader->GetAssetSnapshot().ActiveLeases == 0);
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
