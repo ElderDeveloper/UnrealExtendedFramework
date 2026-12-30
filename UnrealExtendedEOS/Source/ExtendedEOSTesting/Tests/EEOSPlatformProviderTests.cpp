@@ -5,10 +5,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Algo/Reverse.h"
+#include "Engine/EngineBaseTypes.h"
 #include "Engine/GameInstance.h"
 #include "HAL/PlatformTime.h"
 #include "Leaderboards/EEOSLeaderboardSubsystem.h"
+#include "Platform/EEOSPlatformLobbies.h"
 #include "Platform/EEOSPlatformProvider.h"
+#include "Platform/EFLobbyTypes.h"
 #include "Platform/EFPlatformProvider.h"
 #include "Platform/EFPlatformTypes.h"
 #include "Result/EFResult.h"
@@ -98,6 +101,8 @@ bool FEEOSPlatformProviderWithoutEOSTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("stats are supported"), Provider->SupportsFeature(EEFPlatformFeature::Stats));
 	TestTrue(TEXT("cloud storage is supported"), Provider->SupportsFeature(EEFPlatformFeature::CloudStorage));
 	TestTrue(TEXT("presence is supported"), Provider->SupportsFeature(EEFPlatformFeature::Presence));
+	TestTrue(TEXT("lobbies are supported"), Provider->SupportsFeature(EEFPlatformFeature::Lobbies));
+	TestEqual(TEXT("an EOS lobby holds up to 64 players"), Provider->GetMaxLobbyMembers(), 64);
 	TestTrue(TEXT("achievements are supported while enabled in the settings"), Provider->SupportsFeature(EEFPlatformFeature::Achievements) == Settings->bEnableAchievements);
 	TestTrue(TEXT("leaderboards are supported while enabled in the settings"), Provider->SupportsFeature(EEFPlatformFeature::Leaderboards) == Settings->bEnableLeaderboards);
 
@@ -137,6 +142,20 @@ bool FEEOSPlatformProviderWithoutEOSTest::RunTest(const FString& Parameters)
 
 	Provider->SetPresence(TEXT("In the menu"), TMap<FString, FString>(), Record); ++Calls;
 
+	const FString LobbyId(TEXT("0123456789abcdef0123456789abcdef"));
+	const FString UserId(TEXT("0002c6a1d2e34f5a9b8c7d6e5f4a3b2c"));
+	const auto RecordLobby = [&Results](const FEFResult& Result, const FEFLobbyInfo&) { Results.Add(Result); };
+	Provider->CreateLobby(FEFLobbySettings(), RecordLobby); ++Calls;
+	Provider->FindLobbies(FEFLobbySearch(), [&Results](const FEFResult& Result, const TArray<FEFLobbyInfo>&) { Results.Add(Result); }); ++Calls;
+	Provider->QueryLobby(LobbyId, RecordLobby); ++Calls;
+	Provider->JoinLobby(LobbyId, RecordLobby); ++Calls;
+	Provider->UpdateLobby(LobbyId, FEFLobbyUpdate(), Record); ++Calls;
+	Provider->SetLobbyMemberAttributes(LobbyId, TMap<FString, FString>(), Record); ++Calls;
+	Provider->KickLobbyMember(LobbyId, UserId, Record); ++Calls;
+	Provider->PromoteLobbyMember(LobbyId, UserId, Record); ++Calls;
+	Provider->InviteToLobby(LobbyId, UserId, Record); ++Calls;
+	Provider->ShowLobbyInviteUI(LobbyId, Record); ++Calls;
+
 	TestEqual(TEXT("every call answered exactly once"), Results.Num(), Calls);
 	for (const FEFResult& Result : Results)
 	{
@@ -145,8 +164,123 @@ bool FEEOSPlatformProviderWithoutEOSTest::RunTest(const FString& Parameters)
 		TestTrue(*FString::Printf(TEXT("'%s' says EOS is not available or nobody is signed in"), *Result.ToString()),
 			Result.HasCode(EFResultCodes::NotAvailable) || Result.HasCode(EFPlatformResultCodes::NotSignedIn));
 	}
+
+	// Leaving answers too, although there is nothing to leave.
+	int32 LeaveAnswers = 0;
+	Provider->LeaveLobby(LobbyId, [&LeaveAnswers](const FEFResult&) { ++LeaveAnswers; });
+	TestEqual(TEXT("leaving answers once"), LeaveAnswers, 1);
+	FEFLobbyInfo Lobby;
+	TestFalse(TEXT("the user is in no lobby"), Provider->GetLobby(LobbyId, Lobby));
+	TestTrue(TEXT("nobody can travel to a user who is not signed in"), Provider->GetListenServerAddress().IsEmpty());
+	TestEqual(TEXT("an address that is not from EOS stays as it is"), Provider->ResolveListenServerAddress(UserId, TEXT("203.0.113.5:7777")), FString(TEXT("203.0.113.5:7777")));
 	TestEqual(TEXT("no call is left waiting"), Provider->GetPendingCallCount(), 0);
 
+	return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Lobbies
+// ═══════════════════════════════════════════════════════════════════════════
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSPlatformTravelAddressTest,
+	"UnrealExtendedEOS.Platform.Lobbies.TravelAddress",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSPlatformTravelAddressTest::RunTest(const FString& Parameters)
+{
+	const FString Before(TEXT("0002c6a1d2e34f5a9b8c7d6e5f4a3b2c"));
+	const FString Host(TEXT("0002000011112222333344445555aaaa"));
+	const int32 DefaultPort = FURL::UrlConfig.DefaultPort;
+	const int32 OtherPort = DefaultPort + 13;
+	const auto Old = [](const FString& UserId, int32 Port) { return FString::Printf(TEXT("EOS:%s:GameNetDriver:%d"), *UserId, Port % 256); };
+
+	// The engine's form up to 5.6. The session may still name the previous owner.
+	TestEqual(TEXT("the host replaces the previous owner"), UEEOSPlatformLobbies::MakeTravelAddress(Old(Before, DefaultPort), Host, DefaultPort), Old(Host, DefaultPort));
+	TestEqual(TEXT("another port is another channel"), UEEOSPlatformLobbies::MakeTravelAddress(Old(Before, DefaultPort), Host, OtherPort), Old(Host, OtherPort));
+
+	// The form since 5.7
+	const FString Bracketed = TEXT("[EOS:") + Host + TEXT("]");
+	TestEqual(TEXT("brackets stay"), UEEOSPlatformLobbies::MakeTravelAddress(TEXT("[EOS:") + Before + TEXT("]"), Host, DefaultPort), Bracketed);
+	TestEqual(TEXT("another port follows the brackets"), UEEOSPlatformLobbies::MakeTravelAddress(TEXT("[EOS:") + Before + TEXT("]"), Host, OtherPort), FString::Printf(TEXT("%s:%d"), *Bracketed, OtherPort));
+	TestEqual(TEXT("without brackets the engine would take EOS for a protocol"), UEEOSPlatformLobbies::MakeTravelAddress(TEXT("EOS:") + Before, Host, DefaultPort), Bracketed);
+
+	// When the engine does not resolve the lobby, the engine version decides about the form.
+	TestTrue(TEXT("the host is in it in any case"), UEEOSPlatformLobbies::MakeTravelAddress(FString(), Host, DefaultPort).Contains(TEXT("EOS:") + Host));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSPlatformLobbyProblemsTest,
+	"UnrealExtendedEOS.Platform.Lobbies.Problems",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSPlatformLobbyProblemsTest::RunTest(const FString& Parameters)
+{
+	const auto TestProblem = [this](EEOSOperationCode Code, const TCHAR* NativeResult, const TCHAR* SDKResult, const TCHAR* Expected)
+	{
+		FEEOSOperationOutcome Outcome;
+		Outcome.Operation = TEXT("JoinLobby");
+		Outcome.Code = Code;
+		Outcome.NativeResult = NativeResult;
+		Outcome.SDKResult = SDKResult;
+		const FEFResult Problem = UEEOSPlatformLobbies::MakeProblem(Outcome);
+		TestTrue(*FString::Printf(TEXT("'%s', '%s' means %s (%s)"), NativeResult, SDKResult, Expected, *Problem.ToString()), !Problem.IsSuccess() && Problem.HasCode(Expected));
+		TestFalse(TEXT("there is always a message"), Problem.Message.IsEmpty());
+	};
+
+	// What the plugin found out itself
+	TestProblem(EEOSOperationCode::Busy, TEXT(""), TEXT(""), EFPlatformResultCodes::Busy);
+	TestProblem(EEOSOperationCode::LobbyFull, TEXT(""), TEXT(""), EFPlatformResultCodes::LobbyFull);
+	TestProblem(EEOSOperationCode::IdentityUnavailable, TEXT(""), TEXT(""), EFPlatformResultCodes::NotSignedIn);
+	TestProblem(EEOSOperationCode::Canceled, TEXT(""), TEXT(""), EFResultCodes::Cancelled);
+	// What the online subsystem's join says
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT("SessionIsFull"), TEXT(""), EFPlatformResultCodes::LobbyFull);
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT("SessionDoesNotExist"), TEXT(""), EFPlatformResultCodes::NotFound);
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT("UnknownError"), TEXT(""), EFResultCodes::Failed);
+	// What the SDK says
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT(""), TEXT("EOS_Lobby_TooManyPlayers"), EFPlatformResultCodes::LobbyFull);
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT(""), TEXT("EOS_NotFound"), EFPlatformResultCodes::NotFound);
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT(""), TEXT("EOS_Lobby_NotOwner"), EFPlatformResultCodes::NotLobbyOwner);
+	TestProblem(EEOSOperationCode::NativeFailure, TEXT(""), TEXT("EOS_Lobby_NoPermission"), EFPlatformResultCodes::LobbyLocked);
+
+	FEEOSOperationOutcome Fine;
+	Fine.Code = EEOSOperationCode::Succeeded;
+	TestTrue(TEXT("a success is none"), UEEOSPlatformLobbies::MakeProblem(Fine).IsSuccess());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEEOSLobbyChangesTest,
+	"UnrealExtendedEOS.Lobbies.Changes",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter
+)
+
+bool FEEOSLobbyChangesTest::RunTest(const FString& Parameters)
+{
+	FEEOSLobbyChanges Changes;
+	TestTrue(TEXT("nothing to change"), Changes.IsEmpty());
+	Changes.Permission = EEOSLobbyPermission::Public;
+	Changes.Attributes.Add(TEXT("MAP"), TEXT("Harbor"));
+	Changes.Attributes.Add(TEXT("MODE"), TEXT("Duel"));
+
+	FEEOSLobbyChanges Later;
+	Later.MaxMembers = 8;
+	Later.Attributes.Add(TEXT("MAP"), TEXT("Desert"));
+	Later.Attributes.Add(TEXT("MODE"), FString());
+	Later.MemberAttributes.Add(TEXT("READY"), TEXT("yes"));
+	Changes.Append(Later);
+
+	TestTrue(TEXT("what only the earlier ones change stays"), Changes.Permission.IsSet() && Changes.Permission.GetValue() == EEOSLobbyPermission::Public);
+	TestTrue(TEXT("what only the later ones change is added"), Changes.MaxMembers.Get(0) == 8 && Changes.MemberAttributes.FindRef(TEXT("READY")) == TEXT("yes"));
+	TestEqual(TEXT("the later value wins"), Changes.Attributes.FindRef(TEXT("MAP")), FString(TEXT("Desert")));
+	TestTrue(TEXT("a removal stays one"), Changes.Attributes.Contains(TEXT("MODE")) && Changes.Attributes.FindRef(TEXT("MODE")).IsEmpty());
+
+	FEEOSLobbyChanges OnlyRemoval;
+	OnlyRemoval.Attributes.Add(TEXT("MAP"), FString());
+	TestFalse(TEXT("removing something is a change"), OnlyRemoval.IsEmpty());
 	return true;
 }
 

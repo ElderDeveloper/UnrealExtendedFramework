@@ -15,8 +15,11 @@ class UEEOSAchievementSubsystem;
 class UEEOSAuthSubsystem;
 class UEEOSConnectSubsystem;
 class UEEOSLeaderboardSubsystem;
+class UEEOSLobbySubsystem;
+class UEEOSPlatformLobbies;
 class UEEOSPlayerStorageSubsystem;
 class UEEOSPresenceSubsystem;
+class UEEOSSessionSubsystem;
 class UEEOSStatsSubsystem;
 class UEEOSSubsystem;
 class UEEOSUserInfoSubsystem;
@@ -146,7 +149,7 @@ namespace EEOSPlatform
 
 /**
  * The "EOS" provider of the Extended platform layer (UEFPlatformSubsystem): achievements, stats,
- * leaderboards, player cloud storage and presence through this plugin's EOS subsystems.
+ * leaderboards, player cloud storage, presence and lobbies through this plugin's EOS subsystems.
  *
  * - Achievements: UEEOSAchievementSubsystem. EOS has no client API for partial progress, so
  *   SetAchievementProgress below 1 answers NotAvailable; drive progress with the stat thresholds
@@ -159,6 +162,7 @@ namespace EEOSPlatform
  *   scores plus the user's own and ranks them among themselves.
  * - Cloud storage: UEEOSPlayerStorageSubsystem (EOS Player Data Storage).
  * - Presence: UEEOSPresenceSubsystem. Status is the rich text; each property is a presence data key.
+ * - Lobbies: UEEOSLobbySubsystem, through UEEOSPlatformLobbies.
  *
  * Each call answers exactly once. Results are matched to calls through EFCallContext where the
  * subsystem propagates it, otherwise by file name or presence request id. A call that has no
@@ -202,17 +206,37 @@ public:
 	virtual void ListCloudFiles(FOnCloudFiles OnDone) override;
 	virtual void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone) override;
 
+	virtual int32 GetMaxLobbyMembers() const override;
+	virtual void CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone) override;
+	virtual void FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone) override;
+	virtual void QueryLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void JoinLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void LeaveLobby(const FString& LobbyId, FOnResult OnDone) override;
+	virtual void UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone) override;
+	virtual void SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone) override;
+	virtual void KickLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void PromoteLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void InviteToLobby(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone) override;
+	virtual bool GetLobby(const FString& LobbyId, FEFLobbyInfo& OutLobby) const override;
+
+	/** "EOS:<Product User ID>:<port>". Members turn it into what their engine travels to. */
+	virtual FString GetListenServerAddress() const override;
+	virtual FString ResolveListenServerAddress(const FString& HostUserId, const FString& Address) const override;
+
 	/** Success when Feature can be served now, otherwise the NotAvailable / NotSignedIn failure a call would answer. */
 	FEFResult CheckFeature(EEFPlatformFeature Feature) const;
 
 	/** Calls still waiting for an answer. */
-	int32 GetPendingCallCount() const { return Calls.Num(); }
+	int32 GetPendingCallCount() const;
 
 private:
 	friend class FEEOSPlatformReadTimeoutTest;
 	EEOSPlatform::EFeatureState GetFeatureState(EEFPlatformFeature Feature) const;
 	const UEEOSSubsystem* GetFeatureSubsystem(EEFPlatformFeature Feature) const;
 	FString GetLocalProductUserId() const;
+	/** The lobby helper when lobbies can be served now, otherwise null and why not. */
+	UEEOSPlatformLobbies* RequireLobbies(FEFResult& OutProblem) const;
 
 	// Calls
 
@@ -283,6 +307,12 @@ private:
 	TWeakObjectPtr<UEEOSAuthSubsystem> AuthSubsystem;
 	TWeakObjectPtr<UEEOSConnectSubsystem> ConnectSubsystem;
 	TWeakObjectPtr<UEEOSUserInfoSubsystem> UserInfoSubsystem;
+	TWeakObjectPtr<UEEOSLobbySubsystem> LobbySubsystem;
+	TWeakObjectPtr<UEEOSSessionSubsystem> SessionSubsystem;
+
+	/** Carries the lobby calls. */
+	UPROPERTY(Transient)
+	TObjectPtr<UEEOSPlatformLobbies> Lobbies;
 
 	FTSTicker::FDelegateHandle TickerHandle;
 	bool bShuttingDown = false;

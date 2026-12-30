@@ -88,6 +88,8 @@ public:
 	bool JoinSessionResult(const FOnlineSessionSearchResult& Result, const FString& SessionName = TEXT("GameSession"));
 	UFUNCTION(BlueprintPure, Category = "EOS|Sessions")
 	FEEOSSessionInvite GetAcceptedInvite() const;
+	/** The native result of that invite, for UEEOSLobbySubsystem::JoinLobbyResult. Not valid without an invite. */
+	const FOnlineSessionSearchResult& GetAcceptedInviteResult() const { return AcceptedInvite; }
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Sessions")
 	FOnEOSSessionInviteDetailed OnSessionInviteDetailed;
 

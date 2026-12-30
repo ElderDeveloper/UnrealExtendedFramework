@@ -10,6 +10,7 @@
 #include "Engine/EngineBaseTypes.h"
 #include "EEOSLobbyJoinRequest.h"
 #include "EEOSLobbyExitRequest.h"
+#include "EEOSLobbyNative.h"
 #include "Shared/EEOSNativeOperation.h"
 #include "EEOSLobbySubsystem.generated.h"
 
@@ -95,8 +96,10 @@ public:
 	/**
 	 * Join a lobby from an invite or other result that is not in the last search list.
 	 * Same leave-then-join path and completion contract as JoinLobby.
+	 * @param bAuthorized The user may enter a lobby that EOS lists to nobody, as with an invite. Without it, a
+	 *        lobby that EOS does not list any more fails with StaleResult, and the user keeps their current one.
 	 */
-	bool JoinLobbyResult(const FOnlineSessionSearchResult& SearchResult);
+	bool JoinLobbyResult(const FOnlineSessionSearchResult& SearchResult, bool bAuthorized = true);
 
 	/** Leave the current lobby (any member). Completion: OnLobbyDestroyed (exactly once).
 	 *  @return false if rejected (a lobby membership operation is already in flight — no legacy completion
@@ -287,9 +290,84 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Lobbies")
 	FOnEOSLobbyDestroyed OnLobbyDestroyed;
 
+	// ── C++ only ─────────────────────────────────────────────────────────────
+	// What the platform layer's provider needs beyond the calls above, open to games as well.
+	// Except for creating and looking up, these use the SDK without the online subsystem, so
+	// they neither wait for its operations nor block them (EEOSLobbyNative.cpp).
+
+	/** The result, or null when EOS shows this user no lobby with that id (gone, or invite only without an invite). */
+	using FOnLobbyLookup = TFunction<void(const FOnlineSessionSearchResult* Result)>;
+	using FOnLobbyRequest = TFunction<void(const FEEOSOperationOutcome& Outcome)>;
+
+	/** CreateLobby with everything a lobby can start with. Same completion contract. */
+	bool CreateLobbyWithOptions(const FEEOSLobbyOptions& Options);
+
+	/** The native results behind the last OnLobbiesFound, in its order, for JoinLobbyResult. */
+	TArray<FOnlineSessionSearchResult> GetNativeSearchResults() const;
+
+	/** Looks a lobby up by its id, for JoinLobbyResult. Returns false, and does not call OnDone, while another search runs. */
+	bool FindLobbyById(const FString& LobbyId, FOnLobbyLookup OnDone);
+
+	/** Gives up on a FindLobbyById that EOS does not answer. Its OnDone is not called. */
+	void CancelLobbyLookup();
+
+	/** Whether the one search EOS runs at a time is taken, here or by another subsystem. Joining needs it as well. */
+	bool IsSearchBusy() const;
+
+	/** The current lobby as the SDK knows it, with all members. False when the user is in none. */
+	bool ReadLobby(FEEOSLobbyDetails& OutLobby) const;
+
+	/** Applies all Changes in one request. EOS refuses what is for the owner only. OnDone is called once, but not after a shutdown. */
+	void ApplyLobbyChanges(const FEEOSLobbyChanges& Changes, FOnLobbyRequest OnDone);
+
+	/** InviteToLobby that reports what EOS answered. OnDone is called once, but not after a shutdown. */
+	void SendLobbyInvite(const FString& ProductUserId, FOnLobbyRequest OnDone);
+
+	/** Whether creating, joining and leaving would be refused at the moment, because the last such step is not over. */
+	bool IsLobbyChanging() const;
+
+	/** Makes a new lobby or a shutdown pass the current one on to another member. By default that deletes a lobby the user owns, for everybody. */
+	void SetHandOverOnExit(bool bHandOver) { HandOverLobbyId = bHandOver ? CurrentLobbyId : FString(); }
+
+	/** Everything the SDK reports about lobbies. */
+	FOnEEOSLobbyEvent OnLobbyEvent;
+
 private:
 
 	FString CurrentLobbyId;
+	/** SetHandOverOnExit was called for this lobby. */
+	FString HandOverLobbyId;
+	bool DeletesLobbyOnExit() const { return IsLobbyOwner() && (HandOverLobbyId.IsEmpty() || HandOverLobbyId != CurrentLobbyId); }
+
+	// FindLobbyById
+
+	FOnLobbyLookup PendingLookup;
+	uint64 LookupToken = 0;
+	/** When the lookup that holds the search slot started; 0 while there is none. */
+	double LookupStartSeconds = 0.0;
+	void HandleLobbyLookup(int32 LocalUserNum, bool bWasSuccessful, const FOnlineSessionSearchResult& Result, uint64 Token);
+	void ExpireLobbyLookup();
+	void EndLobbyLookup();
+
+	// OnLobbyEvent
+
+	/** The platform the notifications are registered with. */
+	TWeakPtr<IEOSPlatformHandle, ESPMode::ThreadSafe> EventPlatform;
+	/** EOS_NotificationId of each notification, 0 when not registered. */
+	uint64 UpdatedNotification = 0;
+	uint64 MemberUpdatedNotification = 0;
+	uint64 MemberStatusNotification = 0;
+	uint64 InviteNotification = 0;
+	/** Registers with the platform once there is one, and again when it was replaced. */
+	void EnsureLobbyEvents();
+	void RemoveLobbyEvents();
+	void SendLobbyEvent(const FEEOSLobbyEvent& Event) const;
+
+	/** The local user's Product User ID; empty without a Connect login. */
+	FString GetLocalLobbyUserId() const;
+	/** Brings the online subsystem's copy of the lobby up to date with Changes. */
+	void MirrorLobbyChanges(const FEEOSLobbyChanges& Changes);
+	FEEOSOperationOutcome MakeRequestOutcome(FName Operation, EEOSOperationCode Code, const FString& Message, const FString& SDKResult = FString()) const;
 	int64 LastMembershipRequestId = 0;
 	int64 ExitChildRequestId = 0;
 	uint64 LobbyGeneration = 0;
