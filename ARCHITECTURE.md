@@ -58,6 +58,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | Reporting a confirmed action to quests or other consumers | `FEFGameplayAction::Publish`, **Publish Gameplay Action** | `Messages/EFGameplayAction.h`, `Messages/EFMessageLibrary.h` |
 | Recording an analytics event; feeding a back end | `UEFAnalyticsSubsystem::RecordEvent`, `IEFAnalyticsSink` | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` |
 | Achievements, stats, leaderboards, cloud files, presence on any store | `UEFPlatformSubsystem`; a store implements `UEFPlatformProviderSubsystem` | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` |
+| Lobbies, invites and join codes on any store | `UEFLobbySubsystem`; a store implements the provider's lobby calls | `Platform/EFLobbySubsystem.h`, [Lobbies.md](UnrealExtendedFoundation/Docs/Lobbies.md) |
 | Compile-time foundation version check | `EF_REQUIRE_FOUNDATION_VERSION(1, 5, "Plugin")` | `EFFoundationVersion.h` |
 
 ## Naming
@@ -103,6 +104,7 @@ its original notice.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
   Discord requires 1.11, which added companions and writes to several providers to the platform layer.
+  Steam and EOS require 1.12 for the lobby calls their providers implement.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Modular settings
@@ -241,6 +243,8 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   the base class.
 - A service that runs next to the store, such as Discord, returns `IsCompanion` true. It then gets a
   feature's writes in addition to the store and never takes its place.
+- A rule that every store needs, such as join codes, kicked players or matching versions, belongs in
+  `UEFLobbySubsystem`. A provider only carries calls to its store and reports what the store tells it.
 
 ### Meta profiles
 

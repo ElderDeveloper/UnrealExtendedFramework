@@ -20,6 +20,14 @@ Epic Online Services for Unreal: Auth and Connect login, sessions, lobbies, matc
 | `WriteCloudFile` / `ReadCloudFile` / `DeleteCloudFile` | `UEEOSPlayerStorageSubsystem` `WritePlayerData` / `ReadPlayerData` / `DeletePlayerData` |
 | `ListCloudFiles` | `UEEOSPlayerStorageSubsystem::QueryPlayerFiles` |
 | `SetPresence` | `UEEOSPresenceSubsystem::SetPresence(Status, Status)`, then `SetPresenceKey` per property |
+| `CreateLobby` | `UEEOSLobbySubsystem::CreateLobbyWithOptions` |
+| `FindLobbies` / `QueryLobby` | `FindLobbiesFiltered` / what the last search returned, else `FindLobbyById` |
+| `JoinLobby` | `JoinLobbyResult`, after `FindLobbyById` for an id no search or invite brought |
+| `LeaveLobby` | `LeaveLobby`; `DestroyLobby` for the owner of a lobby that closes with them |
+| `UpdateLobby`, `SetLobbyMemberAttributes` | `ApplyLobbyChanges`, one request for all changes that wait |
+| `KickLobbyMember` / `PromoteLobbyMember` | `KickMember` / `PromoteMember` |
+| `InviteToLobby` / `ShowLobbyInviteUI` | `SendLobbyInvite` / `UEEOSUISubsystem::ShowInviteUI` |
+| `GetListenServerAddress` | `EOS:<Product User ID>:<port>`, when `GameNetDriver` is the EOS net driver. Each member turns it into the form their engine version expects |
 | `GetLocalUser` | Product User ID from `UEEOSConnectSubsystem`; display name from `UEEOSAuthSubsystem`, `UEEOSUserInfoSubsystem` or the Device ID name |
 
 A feature is available while the EOS platform is running, the user has a Connect login (a Product User ID, which achievements, stats, leaderboards and storage need) or, for presence, an Epic account login, and its toggle under Features is on. Turning off `bEnableAchievements` or `bEnableLeaderboards` also makes the feature unsupported, so the Local provider may serve it; otherwise writes made before login wait in the platform layer's queue.
@@ -34,6 +42,11 @@ Things EOS does differently:
 - **Friends boards** rank the friends' scores and the user's among themselves (highest first), not by global rank. They use the friends list the EOS online subsystem has already read; EOS fails the friends read when there are none, and the board then holds only the user.
 - **Slow leaderboard reads.** Once a native read has run for 30 seconds, new and waiting platform reads return retryable `Busy`. The original caller still gets its own timeout. EOS shares a completion delegate across reads, so only the native completion or subsystem teardown releases that slot. If no callback arrives, recreate the game instance before retrying.
 - **Cloud files.** EOS reports a missing file as a plain failure, so a failed read or delete lists the files to tell the two apart: a read of a file not in the list answers `NotFound`, a delete of one succeeds. The storage subsystem reports a failed listing as an empty list, so a listing that fails at the same time also reads as "not there". `ListCloudFiles` returns names only (no size or date).
+- **Lobbies.** Games use `UEFLobbySubsystem`, described in the [lobby guide](../UnrealExtendedFoundation/Docs/Lobbies.md). It works on the lobby of `UEEOSLobbySubsystem`, so voice chat and this plugin's own lobby nodes keep working next to it.
+  - **Who sees a lobby.** Friends-only needs an Epic account; without one the lobby is invite only. EOS shows nobody a lobby that is full, closed or needs an invite they do not have, so joining one by id or code answers `NotFound`.
+  - **One at a time.** EOS runs one search and one lobby change at a time. Calls wait for each other instead of failing.
+  - **The end of a lobby.** An owner who leaves or quits hands the lobby over, unless it was created with `bCloseWhenOwnerLeaves`. Turn off **Allow Lobby Owner Transfer** when the game cannot move its server; `PromoteMember` then fails. Turn off **Leave Lobby On Connection Failure** when the lobby should outlive a lost match connection.
+  - **Attributes.** EOS stores keys in upper case, and a few names belong to the engine (`BuildUniqueId`, `NumPublicConnections` and the like); writing one answers `InvalidArgument`.
 - **Presence.** Status is the rich text friends see (at most 255 characters); each property is a presence data key, set one write at a time, with up to 31 keys besides the rich text.
 
-The offline tests are `UnrealExtendedEOS.Platform.*`.
+The offline tests are `UnrealExtendedEOS.Platform.*` and `UnrealExtendedEOS.Lobbies.Changes`.

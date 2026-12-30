@@ -25,6 +25,18 @@ names.
 | `WriteCloudFile` / `ReadCloudFile` | `FileWriteAsync` / `FileReadAsync` (Steam Cloud). |
 | `DeleteCloudFile` / `ListCloudFiles` | `FileDelete` / `GetFileCount`, `GetFileNameAndSize`, `GetFileTimestamp`. |
 | `SetPresence` | `SetRichPresence`: Status → `status`, each property → its own key. |
+| `CreateLobby` | `CreateLobby` with the type that fits the visibility, then `SetLobbyData` per attribute. |
+| `FindLobbies` / `QueryLobby` | `RequestLobbyList` worldwide, with Steam's own filters where they mean the same / `RequestLobbyData`. |
+| `JoinLobby` / `LeaveLobby` | `JoinLobby` / `LeaveLobby`. |
+| `UpdateLobby` | `SetLobbyData`, `DeleteLobbyData`, `SetLobbyType`, `SetLobbyJoinable`, `SetLobbyMemberLimit`. |
+| `SetLobbyMemberAttributes` | `SetLobbyMemberData`. |
+| `KickLobbyMember` | Nothing. The member's own game leaves when it finds itself on the lobby's list of kicked players. |
+| `PromoteLobbyMember` | `SetLobbyOwner`. |
+| `InviteToLobby` / `ShowLobbyInviteUI` | `InviteUserToLobby` / `ActivateGameOverlayInviteDialog`. |
+| `GetListenServerAddress` | `steam.<SteamID64>:<port>`, when `GameNetDriver` is a Steam net driver. |
+
+Games don't make the lobby calls themselves: they use `UEFLobbySubsystem`, described in the
+[lobby guide](../UnrealExtendedFoundation/Docs/Lobbies.md).
 
 Caveats:
 
@@ -54,6 +66,11 @@ Caveats:
 - **Rich presence** takes at most 30 keys (keys up to 64, values up to 256 characters). `status`
   shows in Steam's game info view; for the friends list, pass `steam_display` with a token from your
   rich presence localization file in the properties.
+- **Lobbies.** Steam lists no full, closed or private lobby, so a join code finds a full lobby only once
+  there is room again. Steam cannot remove a member either: remove a kicked player from the game server
+  as well. A game that Steam starts from an invite gets `+connect_lobby <id>`; the lobby is then in
+  `UEFLobbySubsystem::GetAcceptedInvite`. Lobbies something else makes with the same account, such as
+  the online subsystem's sessions, are left alone.
 - **Steamworks SDKs before 1.61** load stats on request: the provider calls `RequestCurrentStats`
   itself and holds achievement and stat calls until the stats arrive.
 
