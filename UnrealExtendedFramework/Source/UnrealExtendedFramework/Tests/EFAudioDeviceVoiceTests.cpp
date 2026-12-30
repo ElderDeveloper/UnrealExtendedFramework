@@ -70,6 +70,18 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	Row->ModularSettingsSubsystem = Settings;
 	Row->Provider = Provider;
 	Row->OnRegistered();
+	FEFModularSettingDeviceRule Hidden;
+	Hidden.HiddenOptions.Add(TEXT("mic-b"));
+	TArray<FString> Warnings;
+	Row->ApplyDeviceRule(&Hidden, Warnings);
+	TestFalse(TEXT("Offline preferences still obey hidden options"), Row->CanTakeValueOnThisDevice(TEXT("mic-b")));
+	Row->SetValueFromString(TEXT("mic-b"));
+	TestEqual(TEXT("Hidden device leaves the provider default selected"), Row->GetValueAsString(), FString(TEXT("Default")));
+	FEFModularSettingDeviceRule Allowed;
+	Allowed.AllowedOptions = {TEXT("Default"), TEXT("mic-b")};
+	Row->ApplyDeviceRule(&Allowed, Warnings);
+	TestTrue(TEXT("Allowlisted device can be restored before login"), Row->CanTakeValueOnThisDevice(TEXT("mic-b")));
+	TestFalse(TEXT("Unlisted ID cannot enter the pending selection"), Row->CanTakeValueOnThisDevice(TEXT("mic-a")));
 	Row->SetValueFromString(TEXT("mic-b"));
 	Row->Apply();
 	TestTrue(TEXT("Offline choice staged"), Devices->GetVoiceRouteStatus(Provider).InputState == EState::WaitingForProvider);
@@ -101,11 +113,17 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	Session.Inputs.Add({TEXT("mic-b"), TEXT("USB")});
 	Session.MaximumInputGain = 2.f;
 	State = Devices->RefreshVoiceRoute(Provider);
+	TestFalse(TEXT("Newly discovered devices still obey the allowlist"), Row->CanTakeValueOnThisDevice(TEXT("mic-a")));
+	TestFalse(TEXT("Player requests obey the allowlist"), Row->RequestChange(TEXT("mic-a")));
 	TestTrue(TEXT("Connected device submitted once"), Adapter.InputRequests.Num() == 1 && Adapter.InputRequests[0] == TEXT("mic-b"));
 	TestTrue(TEXT("Provider gain enabled"), State.GainState == EState::Submitted && Adapter.GainRequests.Num() == 1 &&
 		Adapter.GainRequests[0] == 1.5f);
 	TestTrue(TEXT("Identical friendly names are selectable"), Row->DisplayNames.Num() == 3 &&
 		Row->DisplayNames[1].ToString() != Row->DisplayNames[2].ToString());
+	Row->ApplyDeviceRule(nullptr, Warnings);
+	TestTrue(TEXT("Dropping the allowlist re-enables the endpoint"), Row->CanTakeValueOnThisDevice(TEXT("mic-a")));
+	TestFalse(TEXT("Provider identifiers are case-sensitive"), Row->AreValuesEqual(TEXT("mic-b"), TEXT("MIC-B")));
+	TestFalse(TEXT("A differently cased id is not an offered device"), Row->RequestChange(TEXT("MIC-B")));
 	TestTrue(TEXT("Dispatch is not confirmation"), State.InputState == EState::Submitted);
 	Session.EffectiveInput = FString(TEXT("mic-b"));
 	Session.EffectiveInputGain = 1.5f;
@@ -135,6 +153,14 @@ bool FEFAudioVoiceRouteTest::RunTest(const FString&)
 	TestTrue(TEXT("Output managed by game mixer"), Devices->RefreshVoiceRoute(Provider).OutputState == EState::Unsupported);
 	TestEqual(TEXT("Voice output never changes game output"), Devices->GetChosenDeviceID(EDirection::Output), Output);
 	TestEqual(TEXT("Voice capture never changes meter input"), Devices->GetChosenDeviceID(EDirection::Input), Input);
+	Session.Inputs.Add({TEXT("private-endpoint-id"), FString()});
+	State = Devices->RefreshVoiceRoute(Provider);
+	const auto* Unnamed = State.Inputs.FindByPredicate([](const FEFVoiceRouteOption& Option)
+	{
+		return Option.Id == TEXT("private-endpoint-id");
+	});
+	TestTrue(TEXT("A missing label does not reveal provider identifiers"),
+		Unnamed && !Unnamed->Label.IsEmpty() && Unnamed->Label != Unnamed->Id);
 	TestFalse(TEXT("No automatic microphone loopback"), Devices->IsMicrophoneMonitorActive());
 	return !HasAnyErrors();
 }

@@ -14,7 +14,7 @@ void UEFSettingsWidgetBool::NativeConstruct()
 	if (CheckBox)
 	{
 		CheckBox->SetIsChecked(UEFModularSettingsLibrary::GetModularBool(this, SettingsTag, SettingsSource));
-		CheckBox->OnCheckStateChanged.AddDynamic(this, &UEFSettingsWidgetBool::OnCheckStateChanged);
+		CheckBox->OnCheckStateChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBool::OnCheckStateChanged);
 	}
 }
 

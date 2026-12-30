@@ -18,7 +18,7 @@ void UEFSettingsWidgetFloatSlider::NativeConstruct()
 			Slider->SetMinValue(FloatSetting->DisplayMin);
 			Slider->SetMaxValue(FloatSetting->DisplayMax);
 		}
-		Slider->OnValueChanged.AddDynamic(this, &UEFSettingsWidgetFloatSlider::OnValueChanged);
+		Slider->OnValueChanged.AddUniqueDynamic(this, &UEFSettingsWidgetFloatSlider::OnValueChanged);
 	}
 	
 	UpdateSliderBar();

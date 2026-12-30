@@ -119,7 +119,7 @@ public:
 		FEFAudioDeviceInfo KnownDevice;
 		const UEFAudioDeviceSubsystem* AudioDeviceSubsystem = UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(this);
 		return Super::CanTakeValueOnThisDevice(InValue)
-			|| (AudioDeviceSubsystem && AudioDeviceSubsystem->FindKnownDevice(GetDeviceType(), InValue, KnownDevice));
+			|| (AudioDeviceSubsystem && IsOptionOffered(InValue) && AudioDeviceSubsystem->FindKnownDevice(GetDeviceType(), InValue, KnownDevice));
 	}
 
 	virtual void Apply_Implementation() override

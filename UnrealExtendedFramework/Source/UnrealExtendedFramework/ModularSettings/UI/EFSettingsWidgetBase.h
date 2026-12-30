@@ -37,6 +37,7 @@ public:
 	void SettingsPreConstruct();
 	
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 protected:
 	
@@ -62,4 +63,11 @@ protected:
 	void TryBindToSettingsSources();
 
 	FTimerHandle BindingRetryTimer;
+
+private:
+	void UnbindSettingsSources();
+	TWeakObjectPtr<UEFModularSettingsSubsystem> BoundLocal;
+	TWeakObjectPtr<class UEFWorldSettingsComponent> BoundWorld;
+	TWeakObjectPtr<class UEFPlayerSettingsComponent> BoundPlayer;
+	TWeakObjectPtr<UWorld> BindingWorld;
 };

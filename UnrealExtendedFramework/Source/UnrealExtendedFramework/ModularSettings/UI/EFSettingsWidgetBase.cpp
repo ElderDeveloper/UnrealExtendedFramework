@@ -7,6 +7,10 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "Components/TextBlock.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
 
 void UEFSettingsWidgetBase::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
 {
@@ -32,69 +36,67 @@ void UEFSettingsWidgetBase::NativeConstruct()
 	TryBindToSettingsSources();
 }
 
-void UEFSettingsWidgetBase::TryBindToSettingsSources()
+void UEFSettingsWidgetBase::NativeDestruct()
 {
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	bool bNeedWorld = (SettingsSource == EEFSettingsSource::World || SettingsSource == EEFSettingsSource::Auto);
-	bool bNeedPlayer = (SettingsSource == EEFSettingsSource::Player || SettingsSource == EEFSettingsSource::Auto);
-	
-	bool bFoundWorld = false;
-	bool bFoundPlayer = false;
-
-	// Subsystem (Always available)
-	if (UEFModularSettingsSubsystem* Subsystem = World->GetGameInstance()->GetSubsystem<UEFModularSettingsSubsystem>())
-	{
-		Subsystem->OnSettingsChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
-	}
-
-	// World
-	if (AGameStateBase* GS = World->GetGameState())
-	{
-		if (UEFWorldSettingsComponent* WorldComp = GS->FindComponentByClass<UEFWorldSettingsComponent>())
-		{
-			WorldComp->OnSettingChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
-			bFoundWorld = true;
-		}
-	}
-
-	// Player
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		if (APlayerState* PS = PC->PlayerState)
-		{
-			if (UEFPlayerSettingsComponent* PlayerComp = PS->FindComponentByClass<UEFPlayerSettingsComponent>())
-			{
-				PlayerComp->OnSettingChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
-				bFoundPlayer = true;
-			}
-		}
-	}
-
-	// If we still need something, retry later
-	if ((bNeedWorld && !bFoundWorld) || (bNeedPlayer && !bFoundPlayer))
-	{
-		World->GetTimerManager().SetTimer(BindingRetryTimer, this, &UEFSettingsWidgetBase::TryBindToSettingsSources, 0.5f, false);
-	}
-	
-	// Initial Refresh: Try to find the setting and notify subclasses
-	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
-	{
-		World->GetTimerManager().ClearTimer(BindingRetryTimer);
-		OnTrackedSettingsChanged(Setting);
-	}
-	else if (bNeedWorld || bNeedPlayer)
-	{
-		World->GetTimerManager().SetTimer(BindingRetryTimer, this, &UEFSettingsWidgetBase::TryBindToSettingsSources, 0.5f, false);
-	}
+	UnbindSettingsSources();
+	Super::NativeDestruct();
 }
 
+void UEFSettingsWidgetBase::UnbindSettingsSources()
+{
+	if (auto* World = BindingWorld.Get())
+		World->GetTimerManager().ClearTimer(BindingRetryTimer);
+	if (auto* Subsystem = BoundLocal.Get())
+		Subsystem->OnSettingsChanged.RemoveDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+	if (auto* Component = BoundWorld.Get())
+		Component->OnSettingChanged.RemoveDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+	if (auto* Component = BoundPlayer.Get())
+		Component->OnSettingChanged.RemoveDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+	BoundLocal.Reset();
+	BoundWorld.Reset();
+	BoundPlayer.Reset();
+	BindingWorld.Reset();
+}
+
+void UEFSettingsWidgetBase::TryBindToSettingsSources()
+{
+	UnbindSettingsSources();
+	UWorld* World = GetWorld();
+	if (!World) return;
+	BindingWorld = World;
+	const bool bAuto = SettingsSource == EEFSettingsSource::Auto;
+	if (auto* Game = World->GetGameInstance(); Game && (bAuto || SettingsSource == EEFSettingsSource::Local))
+	{
+		BoundLocal = Game->GetSubsystem<UEFModularSettingsSubsystem>();
+		if (BoundLocal.IsValid())
+			BoundLocal->OnSettingsChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+	}
+	if (auto* State = World->GetGameState(); State && (bAuto || SettingsSource == EEFSettingsSource::World))
+	{
+		BoundWorld = State->FindComponentByClass<UEFWorldSettingsComponent>();
+		if (BoundWorld.IsValid())
+			BoundWorld->OnSettingChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+	}
+	if (auto* Controller = GetOwningPlayer(); Controller && (bAuto || SettingsSource == EEFSettingsSource::Player))
+	{
+		if (APlayerState* Player = Controller->PlayerState)
+		{
+			BoundPlayer = Player->FindComponentByClass<UEFPlayerSettingsComponent>();
+			if (BoundPlayer.IsValid())
+				BoundPlayer->OnSettingChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBase::OnSettingChanged);
+		}
+	}
+
+	if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
+		OnTrackedSettingsChanged(Setting);
+	else if (SettingsSource != EEFSettingsSource::Local)
+		World->GetTimerManager().SetTimer(BindingRetryTimer, this, &UEFSettingsWidgetBase::TryBindToSettingsSources, 0.5f, false);
+}
 
 void UEFSettingsWidgetBase::OnSettingChanged(UEFModularSettingsBase* ChangedSetting)
 {
-	if (ChangedSetting && ChangedSetting->SettingTag == SettingsTag)
-	{
+	// Identical tags are allowed in different scopes. Only the resolved owner can update the control.
+	if (ChangedSetting && ChangedSetting->SettingTag == SettingsTag &&
+		ChangedSetting == UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
 		OnTrackedSettingsChanged(ChangedSetting);
-	}
 }

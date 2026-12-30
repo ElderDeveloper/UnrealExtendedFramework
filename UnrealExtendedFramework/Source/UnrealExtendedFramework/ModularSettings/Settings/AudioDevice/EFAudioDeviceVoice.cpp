@@ -40,7 +40,8 @@ namespace EFVoiceRouting
 			if (Device.Id.IsEmpty() || Device.Id == TEXT("Default") || Contains(Result, Device.Id)) continue;
 			FEFVoiceRouteOption& Option = Result.AddDefaulted_GetRef();
 			Option.Id = Device.Id;
-			Option.Label = Device.Label.IsEmpty() ? Device.Id : Device.Label;
+			// Provider IDs may include account or hardware details. Use a neutral, numbered UI label.
+			Option.Label = Device.Label.IsEmpty() ? NSLOCTEXT("EFVoiceSettings", "UnnamedVoiceDevice", "Unnamed device").ToString() : Device.Label;
 		}
 		Result.Sort([](const FEFVoiceRouteOption& A, const FEFVoiceRouteOption& B)
 		{

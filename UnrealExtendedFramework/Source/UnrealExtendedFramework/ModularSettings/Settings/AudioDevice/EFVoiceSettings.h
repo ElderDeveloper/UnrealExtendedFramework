@@ -23,6 +23,8 @@ public:
 	virtual void RefreshValues_Implementation() override;
 	virtual void SetValueFromString(const FString& NewValue) override;
 	virtual bool CanTakeValueOnThisDevice(const FString& InValue) const override;
+	virtual bool AreValuesEqual(const FString& A, const FString& B) const override { return A.Equals(B, ESearchCase::CaseSensitive); }
+	virtual bool Validate_Implementation(const FString& InValue) const override;
 	virtual void Apply_Implementation() override;
 
 protected:

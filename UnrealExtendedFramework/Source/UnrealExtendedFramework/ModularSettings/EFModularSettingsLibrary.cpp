@@ -3,6 +3,8 @@
 
 #include "EFModularSettingsLibrary.h"
 #include "Engine/GameInstance.h"
+#include "Blueprint/UserWidget.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
@@ -21,9 +23,13 @@ UEFModularSettingsBase* UEFModularSettingsLibrary::GetModularSetting(const UObje
 	auto TryPlayer = [&]() -> UEFModularSettingsBase*
 	{
 		APlayerState* TargetPlayer = SpecificPlayer;
-		if (!TargetPlayer && World->GetFirstPlayerController())
+		if (!TargetPlayer)
 		{
-			TargetPlayer = World->GetFirstPlayerController()->PlayerState;
+			// A split-screen widget may be constructed before its owner's PlayerState arrives.
+			// Never read or write the other local player's settings while it waits.
+			const auto* Widget = Cast<UUserWidget>(WorldContextObject);
+			const auto* Controller = Widget ? Widget->GetOwningPlayer() : World->GetFirstPlayerController();
+			if (Controller) TargetPlayer = Controller->PlayerState;
 		}
 
 		if (TargetPlayer)
@@ -203,7 +209,8 @@ bool UEFModularSettingsLibrary::SetModularSelectedIndex(const UObject* WorldCont
 		return true;
 	}
 
-	return ChangeModularSetting(WorldContextObject, Setting, Setting->Values[Index], bApplyImmediately);
+	const FString Option = Setting->Values[Index];
+	return ChangeModularSetting(WorldContextObject, Setting, Option, bApplyImmediately);
 }
 
 

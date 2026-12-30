@@ -12,5 +12,10 @@ class UEFTestDeviceOptions : public UEFModularSettingsMultiSelect
 
 public:
 	int32 Applies = 0;
+	bool bSwapOnRefresh = false;
+	virtual void RefreshValues_Implementation() override
+	{
+		if (bSwapOnRefresh && Values.Num() == 2) Values.Swap(0, 1);
+	}
 	virtual void Apply_Implementation() override { ++Applies; }
 };

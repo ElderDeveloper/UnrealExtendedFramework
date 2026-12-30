@@ -13,31 +13,35 @@ void UEFSettingsWidgetMultiSelect::NativeConstruct()
 	if (ComboBox)
 	{
 		RefreshOptions();
-		ComboBox->OnSelectionChanged.AddDynamic(this, &UEFSettingsWidgetMultiSelect::OnSelectionChanged);
+		ComboBox->OnSelectionChanged.AddUniqueDynamic(this, &UEFSettingsWidgetMultiSelect::OnSelectionChanged);
 	}
 }
 
 void UEFSettingsWidgetMultiSelect::RefreshOptions()
 {
-	if (!ComboBox) return;
-
-	bIsRefreshingOptions = true;
-
+	if (!ComboBox || bIsRefreshingOptions) return;
+	TGuardValue<bool> Refreshing(bIsRefreshingOptions, true);
+	VisibleValues.Reset();
 	ComboBox->ClearOptions();
-	TArray<FText> Options = UEFModularSettingsLibrary::GetModularOptions(this, SettingsTag, SettingsSource);
-	
-	for (int32 i = 0; i < Options.Num(); ++i)
+	const auto* Setting = Cast<UEFModularSettingsMultiSelect>(
+		UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource));
+	if (!Setting) return;
+
+	int32 VisibleSelection = INDEX_NONE;
+	for (int32 Index : Setting->GetOfferedIndices())
 	{
-		FString OptionStr = Options[i].ToString();
-		if (UEFModularSettingsLibrary::IsModularOptionLocked(this, SettingsTag, i, SettingsSource))
-		{
-			OptionStr += TEXT(" (Locked)");
-		}
-		ComboBox->AddOption(OptionStr);
+		FString Label = Setting->DisplayNames.IsValidIndex(Index)
+			? Setting->DisplayNames[Index].ToString() : Setting->Values[Index];
+		if (Setting->IsIndexLocked(Index))
+			Label = FText::Format(NSLOCTEXT("EFSettings", "LockedOption", "{0} (Locked)"), FText::FromString(Label)).ToString();
+		const FString Base = Label;
+		for (int32 Ordinal = 2; ComboBox->FindOptionIndex(Label) != INDEX_NONE; ++Ordinal)
+			Label = FString::Printf(TEXT("%s (%d)"), *Base, Ordinal);
+		if (Index == Setting->SelectedIndex) VisibleSelection = VisibleValues.Num();
+		VisibleValues.Add(Setting->Values[Index]);
+		ComboBox->AddOption(Label);
 	}
-	
-	ComboBox->SetSelectedIndex(UEFModularSettingsLibrary::GetModularSelectedIndex(this, SettingsTag, SettingsSource));
-	bIsRefreshingOptions = false;
+	if (VisibleSelection != INDEX_NONE) ComboBox->SetSelectedIndex(VisibleSelection);
 }
 
 void UEFSettingsWidgetMultiSelect::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
@@ -59,5 +63,18 @@ void UEFSettingsWidgetMultiSelect::OnSelectionChanged(FString SelectedItem, ESel
 		return;
 	}
 
-	UEFModularSettingsLibrary::SetModularSelectedIndex(this, SettingsTag, ComboBox->FindOptionIndex(SelectedItem), SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	const int32 VisibleIndex = ComboBox->FindOptionIndex(SelectedItem);
+	const auto* Setting = Cast<UEFModularSettingsMultiSelect>(
+		UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource));
+	if (!Setting || !VisibleValues.IsValidIndex(VisibleIndex)) { RefreshOptions(); return; }
+	const int32 Index = Setting->Values.IndexOfByPredicate([&](const FString& Value)
+	{
+		return Value.Equals(VisibleValues[VisibleIndex], ESearchCase::CaseSensitive);
+	});
+	if (!Setting->IsIndexOffered(Index) || Setting->IsIndexLocked(Index) ||
+		!UEFModularSettingsLibrary::SetModularSelectedIndex(this, SettingsTag, Index, SettingsSource, nullptr,
+			ConfirmationType == EEFSettingConfirmationType::Instant))
+	{
+		RefreshOptions();
+	}
 }

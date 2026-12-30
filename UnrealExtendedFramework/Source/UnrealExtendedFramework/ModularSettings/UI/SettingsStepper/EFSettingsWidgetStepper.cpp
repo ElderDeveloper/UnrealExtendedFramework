@@ -11,12 +11,12 @@ void UEFSettingsWidgetStepper::NativeConstruct()
 
 	if (PreviousButton)
 	{
-		PreviousButton->OnClicked.AddDynamic(this, &UEFSettingsWidgetStepper::OnPreviousClicked);
+		PreviousButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetStepper::OnPreviousClicked);
 	}
 
 	if (NextButton)
 	{
-		NextButton->OnClicked.AddDynamic(this, &UEFSettingsWidgetStepper::OnNextClicked);
+		NextButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetStepper::OnNextClicked);
 	}
 
 	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))

@@ -32,6 +32,28 @@ namespace EFAudioInspector
 		return Name.IsEmpty() || Name == Id ? TEXT("Unnamed endpoint") : Name;
 	}
 
+	// Use cached lists only. Looking up an unknown endpoint through the platform can open a device.
+	static FString Selection(const TArray<FEFAudioDeviceInfo>& Devices, const FString& Choice)
+	{
+		if (Choice.IsEmpty() || Choice == TEXT("Default")) return TEXT("System default");
+		const auto* Selected = Devices.FindByPredicate([&](const FEFAudioDeviceInfo& D)
+		{
+			return D.DeviceID.Equals(Choice, ESearchCase::CaseSensitive);
+		});
+		if (!Selected) return TEXT("Disconnected");
+		FString Text = Label(Selected->DeviceName, Selected->DeviceID);
+		int32 Similar = 0, Index = 1;
+		for (const auto& Other : Devices)
+		{
+			if (Other.DeviceID == TEXT("Default") || Other.DeviceName != Selected->DeviceName) continue;
+			++Similar;
+			if (Other.DeviceID.Compare(Choice, ESearchCase::CaseSensitive) < 0) ++Index;
+		}
+		if (Similar > 1) Text += FString::Printf(TEXT(" (%d)"), Index);
+		if (!Selected->bIsConnected) Text += TEXT(" (disconnected)");
+		return Text;
+	}
+
 	static FString Describe(const FEFAudioOutputStatus& Status)
 	{
 		FString Text = StaticEnum<EEFAudioOutputState>()->GetNameStringByValue(int64(Status.State));
@@ -158,7 +180,7 @@ void UEFAudioInspectorHistory::ActiveChanged(EEFAudioDeviceType Type, const FEFA
 void SEFAudioInspector::Construct(const FArguments& InArgs)
 {
 	History.Reset(NewObject<UEFAudioInspectorHistory>());
-	const auto Available = [this] { return World.IsValid() && History->Devices.IsValid(); };
+	const auto Available = [this] { return GetLiveDevices() != nullptr; };
 	const auto Meters = SNew(SVerticalBox);
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -270,15 +292,29 @@ void SEFAudioInspector::SelectWorld(TWeakObjectPtr<UWorld> Next)
 	if (World.IsValid() && World == Next) return;
 	World = Next;
 	UGameInstance* Game = World.IsValid() ? World->GetGameInstance() : nullptr;
+	const bool bSameGame = Game && History->Devices.IsValid() && History->Devices->GetGameInstance() == Game;
 	History->Observe(Game ? Game->GetSubsystem<UEFAudioDeviceSubsystem>() : nullptr);
 	if (World.IsValid())
 	{
-		History->Clear();
+		if (!bSameGame) History->Clear();
 		History->Record(TEXT("Inspecting    ") + EFAudioInspector::WorldTitle(World.Get()).ToString());
 	}
 	NextDetails = 0.0;
 	RefreshDetails();
 	RefreshMeters();
+}
+
+UEFAudioDeviceSubsystem* SEFAudioInspector::GetLiveDevices() const
+{
+	// A map can be replaced between Slate refreshes. A stale button must never target another PIE client.
+	UWorld* Selected = World.Get();
+	auto* Devices = History->Devices.Get();
+	if (!GEngine || !Selected || !Devices || Selected->bIsTearingDown || Selected->GetNetMode() == NM_DedicatedServer)
+		return nullptr;
+	const auto* Context = GEngine->GetWorldContextFromWorld(Selected);
+	const UGameInstance* Game = Selected->GetGameInstance();
+	return Context && Context->WorldType == EWorldType::PIE && Game && Game == Devices->GetGameInstance() &&
+		Game->GetWorld() == Selected ? Devices : nullptr;
 }
 
 UEFAudioMixProfile* SEFAudioInspector::GetProfile() const
@@ -292,6 +328,8 @@ EActiveTimerReturnType SEFAudioInspector::Update(double Time, float DeltaTime)
 	if (Time >= NextDetails)
 	{
 		UWorld* First = nullptr;
+		UWorld* TravelTarget = nullptr;
+		const auto* PreviousGame = History->Devices.IsValid() ? History->Devices->GetGameInstance() : nullptr;
 		bool bInPIE = false;
 		if (GEngine)
 		{
@@ -300,12 +338,13 @@ EActiveTimerReturnType SEFAudioInspector::Update(double Time, float DeltaTime)
 				UWorld* Candidate = Context.World();
 				if (Context.WorldType != EWorldType::PIE || !IsValid(Candidate) || Candidate->bIsTearingDown) continue;
 				if (!First || First->GetNetMode() == NM_DedicatedServer) First = Candidate;
+				if (PreviousGame && Candidate->GetGameInstance() == PreviousGame) TravelTarget = Candidate;
 				bInPIE |= Candidate == World.Get();
 			}
 		}
 		if (!bInPIE && (First || World.IsValid() || World.IsStale() || History->Devices.IsValid()))
 		{
-			SelectWorld(First);
+			SelectWorld(TravelTarget ? TravelTarget : First);
 		}
 		else if (bInPIE && !History->Devices.IsValid() && World->GetGameInstance())
 		{
@@ -328,16 +367,11 @@ void SEFAudioInspector::RefreshDetails()
 	if (Devices)
 	{
 		const auto Output = Devices->GetOutputStatus();
-		const auto Outputs = Devices->GetOutputDevices();
-		const FString Choice = Devices->GetChosenDeviceID(EEFAudioDeviceType::Output);
-		FString Selected = Choice.IsEmpty() || Choice == TEXT("Default") ? TEXT("System default") : TEXT("Disconnected");
-		for (const auto& Device : Outputs)
-		{
-			if (Device.DeviceID == Choice && Choice != TEXT("Default")) Selected = Label(Device.DeviceName, Device.DeviceID);
-		}
+		const FString Selected = Selection(Devices->GetOutputDevices(), Devices->GetChosenDeviceID(EEFAudioDeviceType::Output));
+		const FString Mic = Selection(Devices->GetInputDevices(), Devices->GetChosenDeviceID(EEFAudioDeviceType::Input));
 		Routing = FString::Printf(TEXT("Selected    %s\nActual       %s\n%s"), *Selected, *Describe(Output),
 			History->Probe.IsEmpty() ? TEXT("Format and spatial support have not been queried.") : *History->Probe);
-		Chat = FString::Printf(TEXT("Local input meter    %s      Microphone monitor    %s"),
+		Chat = FString::Printf(TEXT("Meter input    %s\nLocal input meter    %s      Microphone monitor    %s"), *Mic,
 			Devices->IsInputMeterEnabled() ? TEXT("enabled") : TEXT("off"),
 			Devices->IsMicrophoneMonitorActive() ? TEXT("active") : TEXT("off"));
 		const TArray<FName> Providers = Devices->GetVoiceProviders();
@@ -422,7 +456,7 @@ void SEFAudioInspector::RefreshMeters()
 
 FReply SEFAudioInspector::ProbeHardware()
 {
-	if (auto* Devices = History->Devices.Get())
+	if (auto* Devices = GetLiveDevices())
 	{
 		const auto Hardware = Devices->GetOutputCapabilities();
 		History->Probe = Hardware.bFormatKnown
@@ -440,7 +474,7 @@ FReply SEFAudioInspector::ProbeHardware()
 
 FReply SEFAudioInspector::RefreshVoice()
 {
-	if (auto* Devices = History->Devices.Get())
+	if (auto* Devices = GetLiveDevices())
 	{
 		for (FName Name : Devices->GetVoiceProviders()) Devices->RefreshVoiceRoute(Name);
 		RefreshDetails();
@@ -451,7 +485,7 @@ FReply SEFAudioInspector::RefreshVoice()
 FReply SEFAudioInspector::PlayTest()
 {
 	const auto* Profile = GetProfile();
-	if (auto* Devices = History->Devices.Get(); Devices && Profile && Profile->OutputTestClip)
+	if (auto* Devices = GetLiveDevices(); Devices && Profile && Profile->OutputTestClip)
 	{
 		History->Record(Devices->TestOutput(Profile->OutputTestClip.Get()) ? TEXT("Output test started") : TEXT("Output test unavailable"));
 	}
@@ -460,7 +494,7 @@ FReply SEFAudioInspector::PlayTest()
 
 FReply SEFAudioInspector::StopTest()
 {
-	if (auto* Devices = History->Devices.Get()) Devices->StopOutputTest();
+	if (auto* Devices = GetLiveDevices()) Devices->StopOutputTest();
 	return FReply::Handled();
 }
 
@@ -472,3 +506,28 @@ FReply SEFAudioInspector::ClearHistory()
 }
 
 #undef LOCTEXT_NAMESPACE
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAudioInspectorDevicesTest, "UnrealExtendedFramework.AudioMix.InspectorDevices",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAudioInspectorDevicesTest::RunTest(const FString&)
+{
+	TArray<FEFAudioDeviceInfo> Cache;
+	for (const TCHAR* Id : { TEXT("mic-b"), TEXT("mic-a") })
+	{
+		auto& Mic = Cache.AddDefaulted_GetRef();
+		Mic.DeviceID = Id;
+		Mic.DeviceName = TEXT("Headset");
+		Mic.bIsConnected = true;
+	}
+	TestEqual(TEXT("Order follows stable IDs"), EFAudioInspector::Selection(Cache, TEXT("mic-b")), FString(TEXT("Headset (2)")));
+	Cache.Swap(0, 1);
+	TestEqual(TEXT("Reordering preserves labels"), EFAudioInspector::Selection(Cache, TEXT("mic-b")), FString(TEXT("Headset (2)")));
+	TestEqual(TEXT("Missing selection stays distinct from default"), EFAudioInspector::Selection(Cache, TEXT("mic-c")), FString(TEXT("Disconnected")));
+	TestEqual(TEXT("Redact unnamed endpoints"), EFAudioInspector::Label(TEXT("private"), TEXT("private")), FString(TEXT("Unnamed endpoint")));
+	return true;
+}
+#endif

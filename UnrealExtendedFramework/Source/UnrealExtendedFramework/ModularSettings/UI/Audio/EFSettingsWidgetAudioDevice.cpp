@@ -19,9 +19,11 @@ void UEFSettingsWidgetAudioDevice::NativeConstruct()
 		AudioDeviceSubsystem->OnActiveAudioDeviceChanged.AddUniqueDynamic(this, &UEFSettingsWidgetAudioDevice::HandleActiveAudioDeviceChanged);
 	}
 
-	if (UWorld* World = GetWorld())
+	// Settings screens commonly pause their world. Keep the meter and consent checks running.
+	if (!MeterTicker.IsValid() && bMeterWidgetOpen)
 	{
-		World->GetTimerManager().SetTimer(AudioMeterTimerHandle, this, &UEFSettingsWidgetAudioDevice::UpdateAudioMeter, MeterUpdateInterval, true);
+		MeterTicker = FTSTicker::GetCoreTicker().AddTicker(
+			FTickerDelegate::CreateUObject(this, &ThisClass::TickAudioMeter), FMath::Max(.01f, MeterUpdateInterval));
 	}
 
 	UpdateAudioMeter();
@@ -32,10 +34,8 @@ void UEFSettingsWidgetAudioDevice::NativeDestruct()
 	bMeterWidgetOpen = false;
 	SetMicrophoneMonitorEnabled(false, false, false);
 	SetInputMeterEnabled(false, false);
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(AudioMeterTimerHandle);
-	}
+	if (MeterTicker.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(MeterTicker);
+	MeterTicker.Reset();
 
 	if (UEFAudioDeviceSubsystem* AudioDeviceSubsystem = GetAudioDeviceSubsystem())
 	{
@@ -55,7 +55,7 @@ void UEFSettingsWidgetAudioDevice::OnTrackedSettingsChanged_Implementation(UEFMo
 bool UEFSettingsWidgetAudioDevice::SetInputMeterEnabled(bool bEnabled, bool bMicrophonePermissionGranted)
 {
 	auto* Devices = GetAudioDeviceSubsystem();
-	if (bEnabled && bMeterWidgetOpen && DeviceType == EEFAudioDeviceType::Input && Devices &&
+	if (bEnabled && bMeterWidgetOpen && IsVisible() && DeviceType == EEFAudioDeviceType::Input && Devices &&
 		Devices->BeginInputMeter(this, bMicrophonePermissionGranted))
 	{
 		if (MeterOwner.IsValid() && MeterOwner.Get() != Devices) MeterOwner->EndInputMeter(this);
@@ -74,23 +74,53 @@ bool UEFSettingsWidgetAudioDevice::SetInputMeterEnabled(bool bEnabled, bool bMic
 
 bool UEFSettingsWidgetAudioDevice::SetMicrophoneMonitorEnabled(bool bEnabled, bool bMicrophonePermissionGranted, bool bHeadphonesConfirmed)
 {
-	auto* Devices = GetAudioDeviceSubsystem();
-	if (!Devices) return !bEnabled;
-	if (!bEnabled)
-	{
-		Devices->StopMicrophoneMonitor(this);
-		return true;
-	}
+	if (MonitorOwner.IsValid()) MonitorOwner->StopMicrophoneMonitor(this);
+	MonitorOwner.Reset();
+	if (!bEnabled) return true;
 
+	auto* Devices = GetAudioDeviceSubsystem();
+	if (!Devices) return false;
+	if (!bMicrophonePermissionGranted)
+	{
+		Devices->RevokeMicrophonePermission();
+		return false;
+	}
 	// Require Apply first. Auditioning some other active microphone would be misleading.
-	if (!bMeterWidgetOpen || DeviceType != EEFAudioDeviceType::Input ||
-		GetSelectedDeviceID() != Devices->GetChosenDeviceID(EEFAudioDeviceType::Input)) return false;
-	return Devices->StartMicrophoneMonitor(this, bMicrophonePermissionGranted, bHeadphonesConfirmed);
+	if (!bMeterWidgetOpen || !IsVisible() || DeviceType != EEFAudioDeviceType::Input ||
+		GetSelectedDeviceID() != Devices->GetChosenDeviceID(EEFAudioDeviceType::Input) ||
+		!Devices->StartMicrophoneMonitor(this, bMicrophonePermissionGranted, bHeadphonesConfirmed)) return false;
+	MonitorOwner = Devices;
+	return true;
+}
+
+bool UEFSettingsWidgetAudioDevice::TickAudioMeter(float)
+{
+	UpdateAudioMeter();
+	return bMeterWidgetOpen;
 }
 
 void UEFSettingsWidgetAudioDevice::UpdateAudioMeter()
 {
-	if (DeviceType == EEFAudioDeviceType::Input && !MeterOwner.IsValid()) return;
+	if (!bMeterWidgetOpen) return;
+	if (!IsVisible())
+	{
+		if (MonitorOwner.IsValid()) SetMicrophoneMonitorEnabled(false, false, false);
+		if (MeterOwner.IsValid()) SetInputMeterEnabled(false, false);
+		return;
+	}
+	if (DeviceType == EEFAudioDeviceType::Input)
+	{
+		if (MonitorOwner.IsValid() && (!MonitorOwner->IsMicrophoneMonitorActive() ||
+			MonitorOwner.Get() != GetAudioDeviceSubsystem() || GetSelectedDeviceID() != MonitorOwner->GetChosenDeviceID(DeviceType)))
+			SetMicrophoneMonitorEnabled(false, false, false);
+
+		if (!MeterOwner.IsValid()) return;
+		if (!MeterOwner->HasInputMeter(this))
+		{
+			SetInputMeterEnabled(false, false);
+			return;
+		}
+	}
 	UpdateMeterVisuals(QueryRawTargetLevel());
 }
 

@@ -31,7 +31,9 @@ bool FEFAccessibilitySubmixTest::RunTest(const FString&)
 	auto Apply = [&](bool bMono, float Balance, FName Range)
 	{
 		Preset->SetControls(bMono, Balance, Range);
-		DSP.SetControls(Preset->Settings);
+		TestTrue(TEXT("Playback preserves authored preset defaults"), !Preset->Settings.bMono &&
+			Preset->Settings.Balance == 0.f && Preset->Settings.DynamicRange == TEXT("Normal"));
+		DSP.SetControls(Preset->Settings.ForPlayback(bMono, Balance, Range));
 	};
 	Apply(true, 0.f, TEXT("Normal"));
 	float Stereo[20] = { 1.f, 0.f };

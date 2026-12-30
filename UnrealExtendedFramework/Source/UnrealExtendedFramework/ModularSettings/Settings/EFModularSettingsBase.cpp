@@ -131,15 +131,17 @@ bool UEFModularSettingsBase::RequestChange(const FString& NewValue)
   // Refresh -> validate -> set. Validation runs against fresh state, so a lock
   // or option list that went stale since the player last looked cannot reject
   // (or accept) a change it should not.
+  // Callers can pass Values[Index]. Refresh may reorder or replace that very array.
+  const FString Requested = NewValue;
   EnsureFresh();
 
-  if (!Validate(NewValue))
+  if (!Validate(Requested))
   {
-    UE_LOG(LogTemp, Verbose, TEXT("[UEFModularSettingsBase] Rejected change of %s to '%s'"), *SettingTag.ToString(), *NewValue);
+    UE_LOG(LogTemp, Verbose, TEXT("[UEFModularSettingsBase] Rejected change of %s to '%s'"), *SettingTag.ToString(), *Requested);
     return false;
   }
 
-  SetValueFromString(NewValue);
+  SetValueFromString(Requested);
   return true;
 }
 
@@ -323,8 +325,9 @@ void UEFModularSettingsFloat::ApplyDeviceRule(const FEFModularSettingDeviceRule*
 
 bool UEFModularSettingsMultiSelect::IsOptionOffered(const FString& OptionValue) const
 {
-  return !DeviceHiddenOptions.ContainsByPredicate([&OptionValue](const FString& Hidden) { return Hidden.Equals(OptionValue, ESearchCase::IgnoreCase); })
-    && IsOptionSupported(OptionValue);
+  const auto Matches = [&OptionValue](const FString& Entry) { return Entry.Equals(OptionValue, ESearchCase::IgnoreCase); };
+  return (DeviceAllowedOptions.IsEmpty() || DeviceAllowedOptions.ContainsByPredicate(Matches))
+    && !DeviceHiddenOptions.ContainsByPredicate(Matches) && IsOptionSupported(OptionValue);
 }
 
 TArray<int32> UEFModularSettingsMultiSelect::GetOfferedIndices() const
@@ -389,7 +392,7 @@ bool UEFModularSettingsMultiSelect::CanTakeValueOnThisDevice(const FString& InVa
 {
   if (Values.IsEmpty())
   {
-    return true;
+    return IsOptionOffered(InValue);
   }
   const int32 Index = Values.IndexOfByPredicate([&InValue](const FString& Candidate) { return Candidate.Equals(InValue, ESearchCase::IgnoreCase); });
   return Index != INDEX_NONE && IsIndexOffered(Index);
@@ -407,6 +410,7 @@ void UEFModularSettingsMultiSelect::ApplyDeviceRule(const FEFModularSettingDevic
   Super::ApplyDeviceRule(Rule, OutWarnings);
 
   DeviceHiddenOptions.Reset();
+  DeviceAllowedOptions.Reset();
   if (!Rule)
   {
     return;
@@ -422,7 +426,8 @@ void UEFModularSettingsMultiSelect::ApplyDeviceRule(const FEFModularSettingDevic
     }
   };
 
-  if (!Rule->AllowedOptions.IsEmpty())
+  DeviceAllowedOptions = Rule->AllowedOptions;
+  if (!DeviceAllowedOptions.IsEmpty())
   {
     for (const FString& Allowed : Rule->AllowedOptions)
     {
@@ -447,6 +452,7 @@ void UEFModularSettingsMultiSelect::ApplyDeviceRule(const FEFModularSettingDevic
   {
     OutWarnings.Add(FString::Printf(TEXT("%s: the rule hides every option; showing all of them instead"), *SettingTag.ToString()));
     DeviceHiddenOptions.Reset();
+    DeviceAllowedOptions.Reset();
   }
 }
 

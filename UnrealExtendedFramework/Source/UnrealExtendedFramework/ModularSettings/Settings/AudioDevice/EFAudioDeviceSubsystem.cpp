@@ -204,7 +204,8 @@ namespace
 	FString ResolveWindowsEndpointId(IMMDeviceEnumerator* DeviceEnumerator, const FEFAudioDeviceInfo& DeviceInfo, EEFAudioDeviceType DeviceType)
 	{
 		const EDataFlow DataFlow = DeviceType == EEFAudioDeviceType::Input ? eCapture : eRender;
-		if (DeviceInfo.bIsDefaultDevice || DeviceInfo.DeviceID.Equals(DefaultDeviceId, ESearchCase::IgnoreCase))
+		// A concrete endpoint can also be the OS default. Only the synthetic Default row follows OS changes.
+		if (DeviceInfo.Backend == EEFAudioDeviceBackend::PlatformDefault || DeviceInfo.DeviceID.Equals(DefaultDeviceId, ESearchCase::IgnoreCase))
 		{
 			IMMDevice* DefaultEndpoint = nullptr;
 			if (SUCCEEDED(DeviceEnumerator->GetDefaultAudioEndpoint(DataFlow, eConsole, &DefaultEndpoint)) && DefaultEndpoint)
@@ -789,6 +790,14 @@ bool UEFAudioDeviceSubsystem::BeginInputMeter(UObject* Consumer, bool bMicrophon
 	return true;
 }
 
+bool UEFAudioDeviceSubsystem::HasInputMeter(UObject* Consumer) const
+{
+	if (!IsValid(Consumer)) return false;
+	const auto* World = InputMeters.Find(Consumer);
+	return World && World->IsValid() && World->Get() == ResolveWorld() && !World->Get()->bIsTearingDown &&
+		GetAudioDeviceSubsystem(Consumer) == this;
+}
+
 void UEFAudioDeviceSubsystem::EndInputMeter(UObject* Consumer)
 {
 	check(IsInGameThread());
@@ -996,28 +1005,17 @@ UWorld* UEFAudioDeviceSubsystem::ResolveWorld() const
 
 void UEFAudioDeviceSubsystem::RefreshDeviceCache(bool bBroadcastChanges)
 {
+	const ECacheUpdate Update = bBroadcastChanges ? ECacheUpdate::Manual : ECacheUpdate::Initial;
 #if PLATFORM_WINDOWS
-	// Initial/manual refresh remains immediate. An older monitoring result must not replace it.
+	// A manual read supersedes pending polls, but an incomplete COM enumeration is not a disconnect.
 	++WindowsDeviceSnapshotGeneration;
 	WindowsMeterCache.Reset();
+	FWindowsAudioDeviceSnapshot Snapshot = ReadWindowsAudioDevices();
+	if (!Snapshot.bOutputComplete || !Snapshot.bInputComplete) Snapshot.RetainIncompleteFlows(BuildAllDevices());
+	ApplyDeviceSnapshot(Snapshot.Devices, Update);
+#else
+	ApplyDeviceSnapshot({}, Update);
 #endif
-	const TArray<FEFAudioDeviceInfo> PreviousDevices = BuildAllDevices();
-
-	OutputDevices.Empty();
-	InputDevices.Empty();
-
-	EnumeratePlatformDevices();
-	AddPlatformDefaultFallbacks();
-	RememberDeviceNames();
-
-	const TArray<FEFAudioDeviceInfo> CurrentDevices = BuildAllDevices();
-	if (bBroadcastChanges)
-	{
-		if (!AreDeviceListsEquivalent(PreviousDevices, CurrentDevices)) StopMicrophoneMonitor();
-		BroadcastDisconnectedDevices(PreviousDevices, CurrentDevices);
-		OnDeviceCacheChanged.Broadcast();
-		OnAudioDevicesChanged.Broadcast(CurrentDevices);
-	}
 }
 
 void UEFAudioDeviceSubsystem::StartDeviceMonitoring()
@@ -1102,7 +1100,7 @@ void UEFAudioDeviceSubsystem::CheckDeviceConnectivity()
 						Snapshot.RetainIncompleteFlows(Self->BuildAllDevices());
 					}
 					Self->MutedOutputDeviceID = Snapshot.MutedOutputDeviceID;
-					Self->ApplyMonitoredDeviceSnapshot(Snapshot.Devices);
+					Self->ApplyDeviceSnapshot(Snapshot.Devices, ECacheUpdate::Monitor);
 				}
 				if (Self->bReadDevicesAgain)
 				{
@@ -1113,43 +1111,41 @@ void UEFAudioDeviceSubsystem::CheckDeviceConnectivity()
 		});
 	});
 #else
-	ApplyMonitoredDeviceSnapshot({});
+	ApplyDeviceSnapshot({}, ECacheUpdate::Monitor);
 #endif
 }
 
-void UEFAudioDeviceSubsystem::ApplyMonitoredDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices)
+void UEFAudioDeviceSubsystem::ApplyDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices, ECacheUpdate Update)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(EFAudioDevices_ApplyMonitoredSnapshot);
+	if (!bIsInitialized) return;
 	const TArray<FEFAudioDeviceInfo> PreviousDevices = BuildAllDevices();
-	const bool bHadChosenInput = FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input) != nullptr;
-
-	OutputDevices.Empty();
-	InputDevices.Empty();
-#if PLATFORM_WINDOWS
+	const TArray<FEFAudioDeviceInfo> PreviousInputs = MoveTemp(InputDevices);
+	InputDevices.Reset();
+	OutputDevices.Reset();
 	for (const FEFAudioDeviceInfo& DeviceInfo : PlatformDevices) AddOrUpdateDevice(DeviceInfo);
-#else
-	EnumeratePlatformDevices();
-#endif
 	AddPlatformDefaultFallbacks();
 
 	const TArray<FEFAudioDeviceInfo> CurrentDevices = BuildAllDevices();
-	if (!AreDeviceListsEquivalent(PreviousDevices, CurrentDevices))
+	const bool bChanged = !AreDeviceListsEquivalent(PreviousDevices, CurrentDevices);
+	if (bChanged)
 	{
+		// The default sentinel survives a hardware switch. A fallback stream opened by name must
+		// also be closed on rename or when a second input makes that name ambiguous.
 		StopMicrophoneMonitor();
+		if (!AreDeviceListsEquivalent(PreviousInputs, InputDevices)) ResetInputMeter();
 #if PLATFORM_WINDOWS
 		WindowsMeterCache.Reset();
 #endif
 		RememberDeviceNames();
+	}
+	if (Update == ECacheUpdate::Manual || (Update == ECacheUpdate::Monitor && bChanged))
+	{
 		BroadcastDisconnectedDevices(PreviousDevices, CurrentDevices);
 		OnDeviceCacheChanged.Broadcast();
 		OnAudioDevicesChanged.Broadcast(CurrentDevices);
 	}
-
-	if (bHadChosenInput != (FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input) != nullptr))
-	{
-		ResetInputMeter();
-	}
-	VerifyOutput();
+	if (Update == ECacheUpdate::Monitor) VerifyOutput();
 }
 
 void UEFAudioDeviceSubsystem::RememberDeviceNames()
@@ -1503,13 +1499,6 @@ void UEFAudioDeviceSubsystem::StopOutputAnalysis()
 	bIsOutputAnalysisActive = false;
 }
 
-void UEFAudioDeviceSubsystem::EnumeratePlatformDevices()
-{
-#if PLATFORM_WINDOWS
-	EnumerateWindowsCoreAudioDevices();
-#endif
-}
-
 void UEFAudioDeviceSubsystem::AddPlatformDefaultFallbacks()
 {
 	if (!FindDevice(DefaultDeviceId, EEFAudioDeviceType::Output))
@@ -1808,14 +1797,6 @@ void UEFAudioDeviceSubsystem::SetLastError(const FString& ErrorMessage)
 	LastError = ErrorMessage;
 	UE_LOG(LogExtendedFramework, Warning, TEXT("EFAudioDeviceSubsystem: %s"), *LastError);
 }
-
-#if PLATFORM_WINDOWS
-void UEFAudioDeviceSubsystem::EnumerateWindowsCoreAudioDevices()
-{
-	const FWindowsAudioDeviceSnapshot Snapshot = ReadWindowsAudioDevices();
-	for (const FEFAudioDeviceInfo& DeviceInfo : Snapshot.Devices) AddOrUpdateDevice(DeviceInfo);
-}
-#endif
 
 #if PLATFORM_WINDOWS && WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAudioPartialSnapshotTest, "UnrealExtendedFramework.AudioDevices.PartialSnapshot",

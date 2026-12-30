@@ -27,6 +27,9 @@ protected:
 
 	bool bIsRefreshingOptions = false;
 
+	// Stable option values for the displayed rows, independent of hidden and reordered entries.
+	TArray<FString> VisibleValues;
+
 	UFUNCTION()
 	void OnSelectionChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 };

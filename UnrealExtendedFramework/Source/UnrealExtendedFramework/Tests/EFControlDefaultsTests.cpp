@@ -33,6 +33,23 @@ bool FEFControlDefaultsTest::RunTest(const FString&)
 	Devices->RevertToSavedValue();
 	TestTrue(TEXT("Rollback restores the device ID once after list reorder"),
 		Devices->SelectedIndex == 2 && Devices->Applies == 1 && !Devices->IsDirty());
+	auto* Refreshed = NewObject<UEFTestDeviceOptions>();
+	Refreshed->Values = { TEXT("USB"), TEXT("HDMI") };
+	Refreshed->SelectedIndex = 1;
+	Refreshed->bSwapOnRefresh = Refreshed->bRefreshBeforeApply = true;
+	TestTrue(TEXT("Change survives a reorder inside EnsureFresh"), Refreshed->RequestChange(Refreshed->Values[1]));
+	TestEqual(TEXT("Resolve the original ID after refresh"), Refreshed->GetValueAsString(), FString(TEXT("HDMI")));
+
+	FEFModularSettingDeviceRule Rule;
+	Rule.AllowedOptions = { TEXT("USB") };
+	TArray<FString> Warnings;
+	Devices->ApplyDeviceRule(&Rule, Warnings);
+	Devices->Values.Add(TEXT("New headset"));
+	const auto Offered = Devices->GetOfferedIndices();
+	TestTrue(TEXT("Hidden options leave the original index intact"), Offered.Num() == 1 && Offered[0] == 2);
+	TestFalse(TEXT("Hot-plug does not bypass the allowlist"), Devices->RequestChange(TEXT("New headset")));
+	Devices->ApplyDeviceRule(nullptr, Warnings);
+	TestTrue(TEXT("Reset rules release new options"), Devices->RequestChange(TEXT("New headset")));
 	return true;
 }
 #endif

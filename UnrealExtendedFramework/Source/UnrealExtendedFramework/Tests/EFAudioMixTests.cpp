@@ -30,6 +30,32 @@ bool FEFAudioProfileTest::RunTest(const FString&)
 	auto* Owner = NewObject<UEFModularSettingsSubsystem>(NewObject<UGameInstance>());
 	auto* Master = NewObject<UEFModularAudioSettingMasterVolume>(Owner);
 	Owner->RegisterSetting(Master);
+	Profile->FindInstallIssues(Owner->Settings, Issues);
+	TestTrue(TEXT("An authored master row is compatible"), Issues.IsEmpty());
+
+	// A label/category cannot make two owners of the same persisted tag safe.
+	auto* Conflict = NewObject<UEFModularSettingsBool>(Owner);
+	Conflict->ConfigCategory = TEXT("UI");
+	Conflict->SettingTag = Profile->Channels[1].SettingTag;
+	Owner->RegisterSetting(Conflict);
+	Profile->FindInstallIssues(Owner->Settings, Issues);
+	TestEqual(TEXT("Unrelated category cannot reuse the channel tag"), Issues.Num(), 1);
+	TestTrue(TEXT("Preflight does not mutate the owner"), !Owner->InstalledAudioProfile && Owner->Settings.Num() == 2);
+	Owner->Settings.Remove(Conflict->SettingTag);
+	Conflict->SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.Mono"));
+	Owner->RegisterSetting(Conflict);
+	Issues.Reset();
+	Profile->FindInstallIssues(Owner->Settings, Issues);
+	TestEqual(TEXT("Reserved control cannot be shadowed"), Issues.Num(), 1);
+	Owner->Settings.Remove(Conflict->SettingTag);
+
+	const FGameplayTag PreviousTag = Profile->Channels[1].SettingTag;
+	Profile->Channels[1].SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.MicrophoneGain"));
+	Issues.Reset();
+	Profile->FindInstallIssues(Owner->Settings, Issues);
+	TestEqual(TEXT("Voice gain is never a playback channel, even without a provider"), Issues.Num(), 1);
+	Profile->Channels[1].SettingTag = PreviousTag;
+	Issues.Reset();
 	if (!TestTrue(TEXT("Install"), Profile->Install(*Owner))) return false;
 	TestTrue(TEXT("Existing volume row retained"), Owner->Settings.FindRef(Master->SettingTag).Get() == Master);
 	TestEqual(TEXT("No duplicate row"), Owner->Settings.Num(), 13);

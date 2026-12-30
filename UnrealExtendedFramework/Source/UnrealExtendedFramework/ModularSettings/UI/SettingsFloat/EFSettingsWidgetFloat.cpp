@@ -21,7 +21,7 @@ void UEFSettingsWidgetFloat::NativeConstruct()
 			SpinBox->SetValue(FloatSetting->Value);
 		}
 		
-		SpinBox->OnValueChanged.AddDynamic(this, &UEFSettingsWidgetFloat::OnValueChanged);
+		SpinBox->OnValueChanged.AddUniqueDynamic(this, &UEFSettingsWidgetFloat::OnValueChanged);
 	}
 }
 

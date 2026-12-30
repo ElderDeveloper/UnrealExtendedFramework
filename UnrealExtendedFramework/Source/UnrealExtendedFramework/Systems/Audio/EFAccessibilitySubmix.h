@@ -6,7 +6,9 @@
 #include "Sound/SoundEffectSubmix.h"
 #include "EFAccessibilitySubmix.generated.h"
 
+#if !UE_BUILD_SHIPPING
 struct FEFStereoMeter;
+#endif
 
 USTRUCT(BlueprintType)
 struct UNREALEXTENDEDFRAMEWORK_API FEFAccessibilitySubmixSettings
@@ -23,6 +25,9 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFAccessibilitySubmixSettings
 	/** Night, Normal or Wide. Unknown names select Normal. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Accessibility")
 	FName DynamicRange = TEXT("Normal");
+
+	/** Use a render snapshot so a PIE session cannot edit the authored preset. */
+	FEFAccessibilitySubmixSettings ForPlayback(bool bFold, float Pan, FName Range) const;
 
 #if !UE_BUILD_SHIPPING
 	// Copied with the preset's settings. The renderer never dereferences a UObject.

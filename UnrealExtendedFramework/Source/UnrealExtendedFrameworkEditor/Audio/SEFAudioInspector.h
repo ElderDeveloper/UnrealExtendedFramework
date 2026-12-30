@@ -49,6 +49,7 @@ private:
 	TSharedRef<SWidget> WorldMenu();
 	void SelectWorld(TWeakObjectPtr<UWorld> Next);
 	UEFAudioMixProfile* GetProfile() const;
+	UEFAudioDeviceSubsystem* GetLiveDevices() const;
 	EActiveTimerReturnType Update(double Time, float DeltaTime);
 	void RefreshDetails();
 	void RefreshMeters();

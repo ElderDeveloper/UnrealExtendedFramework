@@ -32,7 +32,46 @@ bool FEFAudioMeterDemandTest::RunTest(const FString&)
 	TestTrue(TEXT("One remaining consumer"), Devices->InputMeters.Num() == 1 && Devices->InputLevelCaptureRetryAttempts == 3);
 	TestFalse(TEXT("Permission loss removes the consumer"), Devices->BeginInputMeter(Game.Get(), false));
 	TestTrue(TEXT("Last consumer retires retries"), Devices->InputMeters.IsEmpty() && !Devices->InputLevelCaptureRetryAttempts);
+	Devices->BeginInputMeter(World, true);
+	TestTrue(TEXT("A different consumer cannot re-enable revoked widget consent"),
+		Devices->HasInputMeter(World) && !Devices->HasInputMeter(Game.Get()));
+	Devices->EndInputMeter(World);
 	Devices->BeginInputMeter(Game.Get(), true);
+
+	// A default selection is a persistent sentinel. A change in the physical input must invalidate
+	// the stream even when both devices stay connected and the sentinel itself never disappears.
+	using EUpdate = UEFAudioDeviceSubsystem::ECacheUpdate;
+	FEFAudioDeviceInfo First;
+	First.DeviceType = EEFAudioDeviceType::Input;
+	First.Backend = EEFAudioDeviceBackend::WindowsCoreAudio;
+	First.DeviceID = TEXT("first-mic");
+	First.DeviceName = TEXT("First");
+	First.bIsInputDevice = First.bIsConnected = First.bIsDefaultDevice = true;
+	FEFAudioDeviceInfo Second = First;
+	Second.DeviceID = TEXT("second-mic");
+	Second.DeviceName = TEXT("Second");
+	Second.bIsDefaultDevice = false;
+	Devices->ActiveInputDeviceID = TEXT("Default");
+	Devices->ApplyDeviceSnapshot({First, Second}, EUpdate::Initial);
+	Devices->InputLevelCaptureRetryAttempts = 3;
+	Devices->ApplyDeviceSnapshot({Second, First}, EUpdate::Manual);
+	TestEqual(TEXT("Reorder alone preserves backoff"), Devices->InputLevelCaptureRetryAttempts, 3);
+	bool bResetBeforePublish = false;
+	const auto Subscription = Devices->OnDeviceCacheChanged.AddLambda([&]()
+	{
+		bResetBeforePublish = Devices->InputLevelCaptureRetryAttempts == 0;
+	});
+	First.bIsDefaultDevice = false;
+	Second.bIsDefaultDevice = true;
+	Devices->ApplyDeviceSnapshot({First, Second}, EUpdate::Manual);
+	Devices->OnDeviceCacheChanged.Remove(Subscription);
+	TestTrue(TEXT("New default invalidates the old capture before consumers run"), bResetBeforePublish);
+	TestTrue(TEXT("Switch keeps explicit visual consent"), Devices->HasInputMeter(Game.Get()));
+	Devices->ActiveInputDeviceID = First.DeviceID;
+	Devices->InputLevelCaptureRetryAttempts = 3;
+	Devices->ApplyDeviceSnapshot({Second}, EUpdate::Manual);
+	TestTrue(TEXT("Unplug clears old capture but preserves chosen endpoint"),
+		!Devices->InputLevelCaptureRetryAttempts && Devices->GetChosenDeviceID(EEFAudioDeviceType::Input) == First.DeviceID);
 	Devices->OnMeterWorldCleanup(World, false, true);
 	TestTrue(TEXT("Surviving owner cannot carry consent into a new world"), Devices->InputMeters.IsEmpty());
 	return true;
@@ -73,6 +112,13 @@ bool FEFAudioDeviceOptionsTest::RunTest(const FString&)
 	TestTrue(TEXT("Selectable real output"), Devices->IsOutputDeviceSelectionSupported());
 	TestTrue(TEXT("Identical devices have independent labels"), Option->DisplayNames[1].ToString() != Option->DisplayNames[2].ToString());
 	const FString Choice = Option->Values[2];
+	FEFModularSettingDeviceRule Hidden;
+	Hidden.HiddenOptions.Add(Choice);
+	TArray<FString> Warnings;
+	Option->ApplyDeviceRule(&Hidden, Warnings);
+	TestFalse(TEXT("A known endpoint cannot bypass a hidden option"), Option->CanTakeValueOnThisDevice(Choice));
+	Option->ApplyDeviceRule(nullptr, Warnings);
+	TestTrue(TEXT("Removing the rule allows the endpoint"), Option->CanTakeValueOnThisDevice(Choice));
 	Option->SetValueFromString(Choice);
 	Devices->OutputDevices.RemoveAll([&Choice](const FEFAudioDeviceInfo& Device){ return Device.DeviceID == Choice; });
 	Devices->OnDeviceCacheChanged.Broadcast();

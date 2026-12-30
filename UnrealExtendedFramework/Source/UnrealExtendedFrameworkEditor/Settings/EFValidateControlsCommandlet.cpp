@@ -4,9 +4,11 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Curves/CurveFloat.h"
+#include "EnhancedActionKeyMapping.h"
 #include "EnhancedInputDeveloperSettings.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Misc/PackageName.h"
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/Settings/Examples/EFInputSettings.h"
 #include "ModularSettings/Settings/InputBinding/EFInputTriggerBindingChord.h"
@@ -17,6 +19,26 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogEFValidateControls, Log, All);
 
+namespace EFValidateControls
+{
+	static bool IsControlRow(const UEFModularSettingsBase& Row)
+	{
+		if (Row.ConfigCategory == TEXT("Controls") || Row.ConfigCategory == TEXT("Audio") ||
+			Row.IsA<UEFModularSettingsInput>() || Row.IsA<UEFControllerCurveSetting>() ||
+			UEFAudioMixProfile::IsVolumeRow(&Row)) return true;
+		// Projects can rename presentation categories without changing a setting's identity.
+		return Row.SettingTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Controls"), false)) ||
+			Row.SettingTag.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio"), false));
+	}
+
+	static bool IsScanRoot(const FString& Root)
+	{
+		// Long package names include a leaf. Append a dummy leaf so "/Game" itself is valid.
+		return Root.Len() > 1 && Root.StartsWith(TEXT("/")) && !Root.Contains(TEXT("//")) && !Root.Contains(TEXT(".")) &&
+			FPackageName::IsValidLongPackageName(Root / TEXT("EFScan"), true);
+	}
+}
+
 UEFValidateControlsCommandlet::UEFValidateControlsCommandlet(const FObjectInitializer& Initializer)
 	: Super(Initializer)
 {
@@ -26,6 +48,14 @@ UEFValidateControlsCommandlet::UEFValidateControlsCommandlet(const FObjectInitia
 
 int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 {
+	FString Root = TEXT("/Game");
+	FParse::Value(*Params, TEXT("Root="), Root);
+	Root.RemoveFromEnd(TEXT("/"));
+	if (!EFValidateControls::IsScanRoot(Root))
+	{
+		UE_LOG(LogEFValidateControls, Error, TEXT("Expected a mounted content path for Root. Received '%s'."), *Root);
+		return 2;
+	}
 	int32 Errors = 0;
 	auto Error = [&Errors](const UObject* Object, const FString& Problem)
 	{
@@ -42,9 +72,10 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 	TSet<const UInputMappingContext*> Contexts;
 	TSet<const UEFAudioMixProfile*> Profiles;
 	if (Profile) Profiles.Add(Profile);
+	TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>> LocalRows;
 	auto InspectContainers = [&](const TArray<TSoftObjectPtr<UEFModularSettingsContainer>>& Containers, bool bLocal)
 	{
-		TSet<FGameplayTag> Tags;
+		TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>> Registered;
 		for (const auto& Ref : Containers)
 		{
 			const auto* Container = Ref.LoadSynchronous();
@@ -57,17 +88,18 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 			{
 				if (!Row) { Error(Container, TEXT("Null setting")); continue; }
 				const auto Tag = Row->SettingTag;
-				if (Row->ConfigCategory != TEXT("Audio") && Row->ConfigCategory != TEXT("Controls") &&
-					!Row->IsA<UEFModularSettingsInput>()) continue;
-				++Rows;
-				if (!Tag.IsValid() || Tags.Contains(Tag)) Error(Row.Get(), TEXT("Invalid or repeated tag ") + Tag.ToString());
-				Tags.Add(Tag);
-				if (bLocal && Profile)
+				const bool bControl = EFValidateControls::IsControlRow(*Row);
+				if (Tag.IsValid())
 				{
-					for (const auto& Channel : Profile->Channels)
-						if (Tag == Channel.SettingTag && !UEFAudioMixProfile::IsVolumeRow(Row.Get()))
-							Error(Row.Get(), TEXT("Tag collides with an audio channel."));
+					const auto* Previous = Registered.Find(Tag);
+					if (Previous && (bControl || EFValidateControls::IsControlRow(**Previous)))
+						Error(Row.Get(), TEXT("Repeated controls or audio tag ") + Tag.ToString());
+					// Runtime registration uses the last row for a tag, regardless of its category.
+					Registered.Add(Tag, Row);
 				}
+				if (!bControl) continue;
+				++Rows;
+				if (!Tag.IsValid()) Error(Row.Get(), TEXT("Missing controls or audio tag."));
 				if (const auto* Float = Cast<UEFModularSettingsFloat>(Row.Get()))
 				{
 					if (!FMath::IsWithinInclusive(Float->DefaultValue, Float->Min, Float->Max))
@@ -75,6 +107,9 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 				}
 				if (const auto* Curve = Cast<UEFControllerCurveSetting>(Row.Get()))
 				{
+					if (!Curve->Values.Contains(Curve->DefaultValue) ||
+						(Curve->DefaultValue != TEXT("Linear") && Curve->DefaultValue != TEXT("Exponential") && Curve->DefaultValue != TEXT("Custom")))
+						Error(Curve, TEXT("The default response curve must be an offered curve type."));
 					if (Curve->DefaultValue == TEXT("Custom") && !Curve->CustomCurve)
 						Error(Curve, TEXT("A Custom default requires an assigned float curve."));
 				}
@@ -91,19 +126,17 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 							if (Mapping.Action == Key->InputAction && Mapping.IsPlayerMappable() &&
 								(Key->BindingTarget.MappingName.IsNone() || Key->BindingTarget.MappingName == Mapping.GetMappingName()))
 								Names.Add(Mapping.GetMappingName());
-						if (Names.Num() != 1) Error(Key, TEXT("Cannot identify one player-mappable row for this action."));
+						if (Names.Num() != 1 || Names.Contains(NAME_None)) Error(Key, TEXT("Cannot identify one player-mappable row for this action."));
 					}
 				}
 			}
 		}
+		if (bLocal) LocalRows = MoveTemp(Registered);
 	};
 	InspectContainers(Project->LocalSettingsContainers, true);
 	InspectContainers(Project->PlayerSettingsContainers, false);
 	InspectContainers(Project->WorldSettingsContainers, false);
 
-	FString Root = TEXT("/Game");
-	FParse::Value(*Params, TEXT("Root="), Root);
-	if (!Root.StartsWith(TEXT("/"))) { Error(Project, TEXT("Root must be a mounted content path.")); return 2; }
 	auto& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 	Registry.SearchAllAssets(true);
 	FARFilter Filter;
@@ -132,7 +165,8 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 	for (const auto* Candidate : Profiles)
 	{
 		TArray<FString> Issues;
-		Candidate->FindIssues(Issues);
+		if (Candidate == Profile) Candidate->FindInstallIssues(LocalRows, Issues);
+		else Candidate->FindIssues(Issues);
 		for (const auto& Issue : Issues) Error(Candidate, Issue);
 	}
 
@@ -148,7 +182,10 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 				{
 					if (!Stage || !Stage->template IsA<UEFInputModifierBase>()) continue;
 					++Modifiers;
-					if (Stages.Contains(Stage->GetClass())) Error(Context, TEXT("Repeated modifier on ") + Mapping.Action->GetName());
+					// Stages can intentionally compose, e.g. before and after a swizzle.
+					if (Stages.Contains(Stage->GetClass()))
+						UE_LOG(LogEFValidateControls, Warning, TEXT("%s repeats %s on %s. Check the modifier order."),
+							*Context->GetPathName(), *Stage->GetClass()->GetName(), *Mapping.Action->GetName());
 					Stages.Add(Stage->GetClass());
 					if (Mapping.Action->ValueType == EInputActionValueType::Boolean)
 						Error(Context, TEXT("An axis modifier has no effect on ") + Mapping.Action->GetName());
@@ -156,10 +193,15 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 			};
 			InspectStages(Mapping.Modifiers);
 			InspectStages(Mapping.Action->Modifiers);
+			for (const auto& Trigger : Mapping.Action->Triggers)
+				if (Trigger && Trigger->IsA<UEFInputTriggerBindingChord>())
+					Error(Context, TEXT("Place Extended Binding Chord on the mapping for ") + Mapping.Action->GetName());
+			int32 ChordCount = 0;
 			for (const auto& Trigger : Mapping.Triggers)
 			{
 				const auto* Gate = Cast<UEFInputTriggerBindingChord>(Trigger.Get());
 				if (!Gate) continue;
+				if (++ChordCount > 1) Error(Context, TEXT("Multiple binding chord gates on ") + Mapping.Action->GetName());
 				bNeedsUserSettings = true;
 				if (!Mapping.IsPlayerMappable() || Gate->Target.MappingName.IsNone() ||
 					Gate->Target.MappingName != Mapping.GetMappingName() || !Gate->Target.ProfileId.IsEmpty() ||
@@ -176,3 +218,27 @@ int32 UEFValidateControlsCommandlet::Main(const FString& Params)
 		Rows, Contexts.Num(), Modifiers, Profiles.Num(), Errors);
 	return Errors == 0 ? 0 : 1;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFControlsEditorValidationTest, "UnrealExtendedFramework.Input.EditorValidation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFControlsEditorValidationTest::RunTest(const FString&)
+{
+	using namespace EFValidateControls;
+	TestTrue(TEXT("Project content root"), IsScanRoot(TEXT("/Game")));
+	TestTrue(TEXT("Nested scan path"), IsScanRoot(TEXT("/Game/Settings")));
+	TestFalse(TEXT("Relative root"), IsScanRoot(TEXT("Game/Settings")));
+	TestFalse(TEXT("Parent traversal"), IsScanRoot(TEXT("/Game/../Elsewhere")));
+	TestFalse(TEXT("Unmounted root"), IsScanRoot(TEXT("/EFMissingMountForTest")));
+	auto* Row = NewObject<UEFModularSettingsFloat>();
+	Row->ConfigCategory = TEXT("CustomTab");
+	Row->SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.MuteWhenUnfocused"));
+	TestTrue(TEXT("Tag checked even after category rename"), IsControlRow(*Row));
+	Row->SettingTag = FGameplayTag();
+	TestFalse(TEXT("Unrelated settings ignored"), IsControlRow(*Row));
+	return true;
+}
+#endif

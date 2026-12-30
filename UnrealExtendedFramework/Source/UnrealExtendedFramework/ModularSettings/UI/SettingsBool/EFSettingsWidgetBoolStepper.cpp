@@ -13,12 +13,12 @@ void UEFSettingsWidgetBoolStepper::NativeConstruct()
 
 	if (PreviousButton)
 	{
-		PreviousButton->OnClicked.AddDynamic(this, &UEFSettingsWidgetBoolStepper::OnButtonClicked);
+		PreviousButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetBoolStepper::OnButtonClicked);
 	}
 
 	if (NextButton)
 	{
-		NextButton->OnClicked.AddDynamic(this, &UEFSettingsWidgetBoolStepper::OnButtonClicked);
+		NextButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetBoolStepper::OnButtonClicked);
 	}
 
 	UpdateText(UEFModularSettingsLibrary::GetModularBool(this, SettingsTag, SettingsSource));

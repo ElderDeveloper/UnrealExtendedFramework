@@ -49,7 +49,7 @@ UEFAudioMixProfile::UEFAudioMixProfile()
 
 void UEFAudioMixProfile::FindIssues(TArray<FString>& Issues) const
 {
-	if (!Mix || Mix->Duration >= 0.f) Issues.Add(TEXT("Select an indefinite Sound Mix (Duration < 0)."));
+	if (!Mix || !FMath::IsFinite(Mix->Duration) || Mix->Duration >= 0.f) Issues.Add(TEXT("Select an indefinite Sound Mix (Duration < 0)."));
 	if (!FMath::IsWithinInclusive(FadeSeconds, 0.f, 10.f)) Issues.Add(TEXT("Fade must be in [0, 10] seconds."));
 	if (!Channels.Num()) Issues.Add(TEXT("At least one volume channel is required."));
 	TSet<FGameplayTag> Seen;
@@ -59,7 +59,10 @@ void UEFAudioMixProfile::FindIssues(TArray<FString>& Issues) const
 	{
 		const auto Tag = Channel.SettingTag;
 		if (!Tag.IsValid() || Tag == Root || !Tag.MatchesTag(Root) || Seen.Contains(Tag) ||
-			Tag == EFMixTags::Mute || Tag == EFMixTags::Mono || Tag == EFMixTags::Balance || Tag == EFMixTags::Range)
+			Tag == EFMixTags::Mute || Tag == EFMixTags::Mono || Tag == EFMixTags::Balance || Tag == EFMixTags::Range ||
+			Tag.GetTagName() == TEXT("Settings.Audio.InputDevice") || Tag.GetTagName() == TEXT("Settings.Audio.OutputDevice") ||
+			Tag.GetTagName() == TEXT("Settings.Audio.VoiceInputDevice") || Tag.GetTagName() == TEXT("Settings.Audio.VoiceOutputDevice") ||
+			Tag.GetTagName() == TEXT("Settings.Audio.MicrophoneGain"))
 			Issues.Add(FString::Printf(TEXT("Invalid, repeated or reserved audio tag %s"), *Tag.ToString()));
 		Seen.Add(Tag);
 		if (!Channel.SoundClass || Classes.Contains(Channel.SoundClass.Get()))
@@ -77,18 +80,24 @@ bool UEFAudioMixProfile::IsVolumeRow(const UEFModularSettingsBase* Row)
 		Row->IsA<UEFModularAudioSettingSFXVolume>() || Row->IsA<UEFModularAudioSettingAmbientVolume>());
 }
 
-bool UEFAudioMixProfile::Install(UEFModularSettingsSubsystem& Owner)
+void UEFAudioMixProfile::FindInstallIssues(
+	const TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>>& ExistingRows, TArray<FString>& Issues) const
 {
-	TArray<FString> Issues;
 	FindIssues(Issues);
 	for (const auto& Channel : Channels)
 	{
-		const auto* Existing = Owner.Settings.Find(Channel.SettingTag);
+		const auto* Existing = ExistingRows.Find(Channel.SettingTag);
 		if (Existing && !IsVolumeRow(Existing->Get()))
 			Issues.Add(FString::Printf(TEXT("Another setting owns %s"), *Channel.SettingTag.ToString()));
 	}
 	for (const FGameplayTag Tag : TArray<FGameplayTag>{EFMixTags::Mute, EFMixTags::Mono, EFMixTags::Balance, EFMixTags::Range})
-		if (Owner.Settings.Contains(Tag)) Issues.Add(FString::Printf(TEXT("Reserved setting %s"), *Tag.ToString()));
+		if (ExistingRows.Contains(Tag)) Issues.Add(FString::Printf(TEXT("Reserved setting %s"), *Tag.ToString()));
+}
+
+bool UEFAudioMixProfile::Install(UEFModularSettingsSubsystem& Owner)
+{
+	TArray<FString> Issues;
+	FindInstallIssues(Owner.Settings, Issues);
 	if (!Issues.IsEmpty())
 	{
 		for (const auto& Issue : Issues) UE_LOG(LogTemp, Error, TEXT("Audio profile %s: %s"), *GetName(), *Issue);
@@ -145,6 +154,25 @@ bool UEFAudioMixSubsystem::DoesSupportWorldType(EWorldType::Type WorldType) cons
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
+namespace EFLegacyMix
+{
+	static void Apply(UWorld* World, USoundMix* Mix, USoundClass* Class, float Gain)
+	{
+		if (World && Mix && Class && World->GetNetMode() != NM_DedicatedServer && World->AllowAudioPlayback())
+			UGameplayStatics::SetSoundMixClassOverride(World, Mix, Class, Gain, 1.f, 0.f);
+	}
+
+	template<class T>
+	static bool Restore(UWorld& World, const UEFModularSettingsBase& Row)
+	{
+		const auto* Volume = Cast<T>(&Row);
+		if (!Volume) return false;
+		const float Gain = Row.IsDirty() ? FCString::Atof(*Row.GetSavedValueAsString()) : Volume->Value;
+		Apply(&World, Volume->GlobalSoundMix.Get(), Volume->SoundClass.Get(), Gain);
+		return true;
+	}
+}
+
 void UEFAudioMixSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
@@ -153,10 +181,29 @@ void UEFAudioMixSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	auto* Settings = Game->GetSubsystem<UEFModularSettingsSubsystem>();
 	if (!Settings) return;
 	Profile = Settings->InstalledAudioProfile;
-	if (!Profile) return;
-	for (const auto& Channel : Profile->Channels) Gains.Add(Channel.SettingTag, Channel.DefaultVolume);
+	if (Profile)
+		for (const auto& Channel : Profile->Channels) Gains.Add(Channel.SettingTag, Channel.DefaultVolume);
+
+	// The game instance may have applied saved values before any playable world existed.
+	// Restore standalone volume rows too, including channels omitted from a partial profile.
 	for (const auto& Pair : Settings->Settings)
-		if (Pair.Value && (Gains.Contains(Pair.Key) || Pair.Value->ConfigCategory == TEXT("Audio"))) Update(*Pair.Value, Pair.Value->IsDirty());
+	{
+		if (!Pair.Value) continue;
+		const auto& Row = *Pair.Value;
+		if (Profile && (Gains.Contains(Pair.Key) || Pair.Key == EFMixTags::Mute ||
+			Pair.Key == EFMixTags::Mono || Pair.Key == EFMixTags::Balance || Pair.Key == EFMixTags::Range))
+		{
+			Update(Row, Row.IsDirty());
+			continue;
+		}
+		if (!UEFAudioMixProfile::IsVolumeRow(&Row)) continue;
+		if (EFLegacyMix::Restore<UEFModularAudioSettingMasterVolume>(InWorld, Row)) continue;
+		if (EFLegacyMix::Restore<UEFModularAudioSettingMusicVolume>(InWorld, Row)) continue;
+		if (EFLegacyMix::Restore<UEFModularAudioSettingSFXVolume>(InWorld, Row)) continue;
+		if (EFLegacyMix::Restore<UEFModularAudioSettingVoiceVolume>(InWorld, Row)) continue;
+		EFLegacyMix::Restore<UEFModularAudioSettingAmbientVolume>(InWorld, Row);
+	}
+	if (!Profile) return;
 	if (FSlateApplication::IsInitialized())
 	{
 		bFocused = FSlateApplication::Get().IsActive();
@@ -176,8 +223,7 @@ void UEFAudioMixSubsystem::ApplyVolume(const UEFModularSettingsFloat& Row, USoun
 		ApplyRow(Row);
 		return;
 	}
-	if (FallbackMix && FallbackClass && Row.GetWorld())
-		UGameplayStatics::SetSoundMixClassOverride(Row.GetWorld(), FallbackMix, FallbackClass, Row.Value, 1.f, 0.f);
+	EFLegacyMix::Apply(Row.GetWorld(), FallbackMix, FallbackClass, Row.Value);
 }
 
 void UEFAudioMixSubsystem::ApplyRow(const UEFModularSettingsBase& Row)
@@ -227,7 +273,7 @@ int32 UEFAudioMixSubsystem::AcquireDuck(FName Source, USoundMix* DuckMix)
 {
 	if (!DuckMix || Source.IsNone() || !GetWorld() || !GetWorld()->AllowAudioPlayback() ||
 		GetWorld()->GetNetMode() == NM_DedicatedServer || (Profile && Profile->Mix == DuckMix) ||
-		DuckMix->Duration >= 0.f || NextDuck == MAX_int32) return 0;
+		!FMath::IsFinite(DuckMix->Duration) || DuckMix->Duration >= 0.f || NextDuck == MAX_int32) return 0;
 	bool bAlreadyActive = false;
 	for (const auto& Pair : Ducks) bAlreadyActive |= Pair.Value.Mix == DuckMix;
 	if (!bAlreadyActive) UGameplayStatics::PushSoundMixModifier(GetWorld(), DuckMix);

@@ -336,6 +336,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Audio|Devices|Meter")
 	bool IsInputMeterEnabled() const { return !InputMeters.IsEmpty(); }
 
+	/** A widget that lost consent must not resume its meter when a different consumer opts in. */
+	bool HasInputMeter(UObject* Consumer) const;
+
 	/** Call on OS permission revocation. Stops local capture and discards meter and sidetone consent. */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
 	void RevokeMicrophonePermission();
@@ -377,7 +380,8 @@ private:
 	/** Reads the devices again. A call made while a reading is under way is answered by one more after it. */
 	void CheckDeviceConnectivity();
 	void RememberDeviceNames();
-	void ApplyMonitoredDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices);
+	enum class ECacheUpdate : uint8 { Initial, Manual, Monitor };
+	void ApplyDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices, ECacheUpdate Update);
 
 	void PruneInputMeters(UWorld* Closing = nullptr);
 	void OnMeterWorldCleanup(UWorld* World, bool, bool);
@@ -388,7 +392,6 @@ private:
 	void StopInputLevelCapture();
 	void EnsureOutputAnalysisStarted();
 	void StopOutputAnalysis();
-	void EnumeratePlatformDevices();
 	void AddPlatformDefaultFallbacks();
 
 	EEFAudioDeviceSelectionResult SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
@@ -412,7 +415,6 @@ private:
 	void SetLastError(const FString& ErrorMessage);
 
 #if PLATFORM_WINDOWS
-	void EnumerateWindowsCoreAudioDevices();
 	void HandleOutputChecked(const FEFAudioOutputRoute& Route, const FEFMixerOutput& Mixer, bool bAskedToMove);
 #endif
 

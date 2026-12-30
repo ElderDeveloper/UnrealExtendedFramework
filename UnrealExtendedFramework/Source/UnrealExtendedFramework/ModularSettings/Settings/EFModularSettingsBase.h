@@ -682,6 +682,10 @@ protected:
 	UPROPERTY(Transient)
 	TArray<FString> DeviceHiddenOptions;
 
+	/** Keep the rule for entries that are first enumerated after registration. */
+	UPROPERTY(Transient)
+	TArray<FString> DeviceAllowedOptions;
+
 	UFUNCTION()
 	void OnRep_LockedOptions() { OnOptionLockChanged(); }
 

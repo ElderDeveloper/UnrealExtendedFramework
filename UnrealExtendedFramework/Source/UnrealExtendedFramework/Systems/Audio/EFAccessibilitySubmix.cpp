@@ -213,13 +213,20 @@ void UEFAccessibilitySubmixPreset::PostInitProperties()
 #endif
 }
 
+FEFAccessibilitySubmixSettings FEFAccessibilitySubmixSettings::ForPlayback(bool bFold, float Pan, FName Range) const
+{
+	FEFAccessibilitySubmixSettings Result = *this;
+	Result.bMono = bFold;
+	Result.Balance = EFAccessibility::SafeBalance(Pan);
+	Result.DynamicRange = Range == EFAccessibility::Night || Range == EFAccessibility::Wide
+		? Range : FName(TEXT("Normal"));
+	return Result;
+}
+
 void UEFAccessibilitySubmixPreset::SetControls(bool bMono, float Balance, FName DynamicRange)
 {
-	Settings.bMono = bMono;
-	Settings.Balance = EFAccessibility::SafeBalance(Balance);
-	Settings.DynamicRange = DynamicRange == EFAccessibility::Night || DynamicRange == EFAccessibility::Wide
-		? DynamicRange : FName(TEXT("Normal"));
-	UpdateSettings(Settings);
+	auto Playback = Settings.ForPlayback(bMono, Balance, DynamicRange);
+	UpdateSettings(Playback);
 }
 
 bool UEFAccessibilitySubmixPreset::GetStereoMeter(float& PeakLeft, float& PeakRight, float& RMSLeft, float& RMSRight) const

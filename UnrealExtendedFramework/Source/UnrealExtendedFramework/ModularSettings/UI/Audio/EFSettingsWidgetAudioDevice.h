@@ -61,7 +61,9 @@ protected:
 	float QueryRawTargetLevel() const;
 	void UpdateMeterVisuals(float RawTargetLevel);
 
-	FTimerHandle AudioMeterTimerHandle;
+	bool TickAudioMeter(float DeltaTime);
+	FTSTicker::FDelegateHandle MeterTicker;
+	TWeakObjectPtr<UEFAudioDeviceSubsystem> MonitorOwner;
 	TWeakObjectPtr<UEFAudioDeviceSubsystem> MeterOwner;
 	bool bMeterWidgetOpen = false;
 	float DisplayedAudioLevel = 0.0f;

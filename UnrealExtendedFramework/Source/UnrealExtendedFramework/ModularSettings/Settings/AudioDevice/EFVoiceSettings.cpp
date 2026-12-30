@@ -103,7 +103,15 @@ void UEFVoiceDeviceSetting::Rebuild(const FEFVoiceRouteStatus& Status, const FSt
 bool UEFVoiceDeviceSetting::CanTakeValueOnThisDevice(const FString& InValue) const
 {
 	if (InValue.IsEmpty() || InValue.Len() > 1024 || InValue.Contains(TEXT("\r")) || InValue.Contains(TEXT("\n"))) return false;
-	return !Values.Contains(InValue) || Super::CanTakeValueOnThisDevice(InValue);
+	// A disconnected ID may be absent from the offered list, but still obeys the project's restrictions.
+	return IsOptionOffered(InValue);
+}
+
+bool UEFVoiceDeviceSetting::Validate_Implementation(const FString& InValue) const
+{
+	// Loading preserves an offline device. A new UI request must identify one actual, unlocked option.
+	return CanTakeValueOnThisDevice(InValue) && !IsOptionLocked(InValue) &&
+		Values.ContainsByPredicate([&InValue](const FString& Id) { return Id.Equals(InValue, ESearchCase::CaseSensitive); });
 }
 
 void UEFVoiceDeviceSetting::SetValueFromString(const FString& NewValue)

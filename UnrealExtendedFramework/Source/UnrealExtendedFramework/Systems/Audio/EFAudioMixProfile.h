@@ -42,6 +42,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mix") TObjectPtr<USoundBase> OutputTestClip;
 
 	void FindIssues(TArray<FString>& Issues) const;
+	/** Shared by runtime registration and the pre-cook commandlet, regardless of UI category. */
+	void FindInstallIssues(const TMap<FGameplayTag, TObjectPtr<UEFModularSettingsBase>>& ExistingRows,
+		TArray<FString>& Issues) const;
 	bool Install(UEFModularSettingsSubsystem& Owner);
 	static bool IsVolumeRow(const UEFModularSettingsBase* Row);
 	static float EffectiveVolume(float Gain, bool bMuteWhenUnfocused, bool bFocused);
