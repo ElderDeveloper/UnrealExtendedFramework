@@ -183,6 +183,9 @@ namespace ESaveValues
 
 	bool IsInstancedStruct(const UScriptStruct* Struct);
 
+	/** A class or struct that comes with the engine. */
+	bool IsOfUnreal(const UStruct* Struct);
+
 	/** A class of Unreal itself, or a Blueprint of one: dynamic materials, animation, widgets. */
 	bool IsClassOfUnreal(const UClass* Class);
 }

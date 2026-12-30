@@ -183,21 +183,22 @@ bool ESaveValues::IsInstancedStruct(const UScriptStruct* Struct)
 	return Struct == FInstancedStruct::StaticStruct();
 }
 
-bool ESaveValues::IsClassOfUnreal(const UClass* Class)
+bool ESaveValues::IsOfUnreal(const UStruct* Struct)
 {
 	static const FName Packages[] = { FName(TEXT("/Script/CoreUObject")), FName(TEXT("/Script/Engine")), FName(TEXT("/Script/UMG")) };
+	const FName Package = Struct->GetOutermost()->GetFName();
+	return Package == Packages[0] || Package == Packages[1] || Package == Packages[2];
+}
+
+bool ESaveValues::IsClassOfUnreal(const UClass* Class)
+{
 	const UClass* Native = Class;
 	while (Native && !Native->HasAnyClassFlags(CLASS_Native))
 	{
 		Native = Native->GetSuperClass();
 	}
 	// A Blueprint made straight from Object is the game's own.
-	if (!Native || Native == UObject::StaticClass())
-	{
-		return false;
-	}
-	const FName Package = Native->GetOutermost()->GetFName();
-	return Package == Packages[0] || Package == Packages[1] || Package == Packages[2];
+	return Native && Native != UObject::StaticClass() && IsOfUnreal(Native);
 }
 
 // Layouts
@@ -233,10 +234,7 @@ bool FESaveLayouts::IsTakenWhole(const UScriptStruct* Struct)
 	{
 		return *Known;
 	}
-	static const FName CoreTypes(TEXT("/Script/CoreUObject"));
-	static const FName EngineTypes(TEXT("/Script/Engine"));
-	const FName Package = Struct->GetOutermost()->GetFName();
-	return TakenWhole.Add(Struct, Package == CoreTypes || Package == EngineTypes || !HasMarks(Struct));
+	return TakenWhole.Add(Struct, ESaveValues::IsOfUnreal(Struct) || !HasMarks(Struct));
 }
 
 bool FESaveLayouts::HasMarks(const UStruct* Struct)

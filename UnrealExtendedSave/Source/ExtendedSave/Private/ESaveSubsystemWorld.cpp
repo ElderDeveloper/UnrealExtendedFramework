@@ -41,6 +41,33 @@ namespace ESaveWorldPrivate
 	{
 		return FName(*FString::Printf(TEXT("%s:%s"), *PlayerKey, Role));
 	}
+
+#if !UE_BUILD_SHIPPING
+	/** A marked variable of the class, or null. The ones that classes of Unreal have marked for themselves do not count. */
+	const FProperty* FindMark(const UClass* Class)
+	{
+		for (TFieldIterator<FProperty> It(Class); It; ++It)
+		{
+			if (It->HasAnyPropertyFlags(CPF_SaveGame) && !ESaveValues::IsOfUnreal(It->GetOwnerClass()))
+			{
+				return *It;
+			}
+		}
+		return nullptr;
+	}
+
+	/** The same for the actor and its components. */
+	const FProperty* FindMark(const AActor& Actor)
+	{
+		const FProperty* Mark = FindMark(Actor.GetClass());
+		TInlineComponentArray<UActorComponent*> Components(&Actor);
+		for (int32 Index = 0; Index < Components.Num() && !Mark; ++Index)
+		{
+			Mark = FindMark(Components[Index]->GetClass());
+		}
+		return Mark;
+	}
+#endif
 }
 
 // Names
@@ -421,6 +448,11 @@ void FESaveRestore::Upgrade()
 		{
 			Object->OnUpgrade(SavedVersion);
 		}
+		else if (Object && SavedVersion > Object->DataVersion)
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("%s was saved with version %d, and this build knows version %d: the next save loses what is new in it. Raise Current Schema Version together with the version of an object, and older builds leave the save alone."),
+				*Object->GetClass()->GetName(), SavedVersion, Object->DataVersion);
+		}
 	}
 }
 
@@ -529,7 +561,39 @@ void UESaveSubsystem::CaptureWorldState()
 	}
 
 	CaptureObjects(EESaveTarget::Slot, Capture);
+#if !UE_BUILD_SHIPPING
+	if (const UWorld* World = UESaveSettings::Get()->bReportUnsavedMarks && GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr)
+	{
+		ReportUnsavedMarks(*World);
+	}
+#endif
 }
+
+#if !UE_BUILD_SHIPPING
+void UESaveSubsystem::ReportUnsavedMarks(const UWorld& World)
+{
+	for (const ULevel* Level : World.GetLevels())
+	{
+		if (!Level)
+		{
+			continue;
+		}
+		for (const AActor* Actor : Level->Actors)
+		{
+			if (!IsValid(Actor) || ClassesLookedAt.Contains(Actor->GetClass()) || Actor->FindComponentByClass<UESaveableComponent>() || !GetObjectId(*Actor).IsNone())
+			{
+				continue;
+			}
+			ClassesLookedAt.Add(Actor->GetClass());
+			if (const FProperty* Mark = ESaveWorldPrivate::FindMark(*Actor))
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("%s is not saved, although %s.%s is marked SaveGame: it has no Saveable component."),
+					*Actor->GetClass()->GetName(), *Mark->GetOwnerClass()->GetName(), *Mark->GetName());
+			}
+		}
+	}
+}
+#endif
 
 // Giving it back
 

@@ -125,6 +125,13 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Cloud")
 	FString CloudFilePrefix;
 
+	/**
+	 * Tells in the log, once for each class, which actors have variables marked SaveGame but no Saveable component, and
+	 * are therefore not saved. Turn it off when those marks are for another system. Not in Shipping builds.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Debug")
+	bool bReportUnsavedMarks = true;
+
 	/** Sends Extended.Save.Saving, Saved and Loaded on the message bus. */
 	UPROPERTY(config, EditAnywhere, Category = "Messages")
 	bool bBroadcastMessages = true;

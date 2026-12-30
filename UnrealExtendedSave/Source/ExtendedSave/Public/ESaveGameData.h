@@ -131,6 +131,13 @@ public:
 	bool ReadSavedVariables(FName Id, const UScriptStruct* Struct, void* OutVariables, FName Component) const;
 	bool WriteSavedVariables(FName Id, const UScriptStruct* Struct, const void* Variables, FName Component);
 
+	/**
+	 * Everything in it as text, in the order of the ids: to look into a save, to put it into a bug report, or to compare
+	 * two of them with any tool that compares texts. The console command Extended.Save.Dump writes it to a file.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Debug")
+	FString Describe() const;
+
 	/** The parts of a save object's id. Returns false for any other id. */
 	static bool ReadSaveObjectId(FName Id, EESaveTarget& OutTarget, FSoftClassPath& OutClass);
 

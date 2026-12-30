@@ -35,7 +35,10 @@ class EXTENDEDSAVE_API UESaveObject : public USaveGame, public IESaveable
 	GENERATED_BODY()
 
 public:
-	/** Raise it when what older saves hold needs a repair, and do that in On Upgrade. */
+	/**
+	 * Raise it when what older saves hold needs a repair, and do that in On Upgrade. If older builds of the game must
+	 * leave the new saves alone, such as one on the player's second computer, raise Current Schema Version too.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Save", meta = (ClampMin = "0"))
 	int32 DataVersion = 0;
 

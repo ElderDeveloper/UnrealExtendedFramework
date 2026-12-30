@@ -177,6 +177,14 @@ public:
 	UESaveGameData* GetActiveData() const { return ActiveData; }
 
 	/**
+	 * Reads a slot, or the profile, without loading it: for tools and tests, or to take something over from another
+	 * slot. It comes as it was written, without migrations, and changes to it go nowhere. The game waits for the disk.
+	 * None when there is no save that this version of the game can read.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Debug")
+	UESaveGameData* PeekSlot(const FString& SlotName) const;
+
+	/**
 	 * True for a save made by a newer version of the game. This one cannot load it, does not save over it
 	 * and leaves it as it is in the cloud; only deleting the slot frees it. For a load menu, which can ask
 	 * the player to update the game.
@@ -583,6 +591,10 @@ private:
 	void KeepState(UESaveableComponent& Component, FESaveCapture& Capture);
 	void HandlePreLoadMap(const FWorldContext& Context, const FString& MapName);
 	TArray<UESaveableComponent*> GetLiveComponents() const;
+#if !UE_BUILD_SHIPPING
+	/** Tells the developer about actors with marked variables that nothing saves. */
+	void ReportUnsavedMarks(const UWorld& World);
+#endif
 	/** Whether the component is in a level that a load has left: its state is about another game than the active save. */
 	bool IsLeftBehind(const UESaveableComponent& Component) const;
 
@@ -770,6 +782,10 @@ private:
 	TSet<FName> PlayersToRestore;
 	/** Save ids and actors a problem was logged about, so each is logged once. */
 	TSet<FName> ReportedIds;
+#if !UE_BUILD_SHIPPING
+	/** Classes of actors that ReportUnsavedMarks is done with. Only compared, never used. */
+	TSet<const UClass*> ClassesLookedAt;
+#endif
 	TSet<FName> AutosaveBlockers;
 	TSet<FName> SaveBlockers;
 	TArray<uint8> NextThumbnail;
