@@ -96,6 +96,7 @@ Set `Session->bTrackPreviewAssets = true` before `BeginSession` to use Foundatio
 
 - `Selection.Preload` paths are required. The actor-class renderer also requires an actor class when no visual is supplied. Both built-in renderers need at least one resident static or skeletal mesh. Missing materials fall back to the mesh's own slots without a synchronous load.
 - Bind `OnPreviewLoadFailed` for Foundation errors or `MissingPreviewGeometry`. A failed session ends as cancelled. Starting another selection cancels outstanding work. Closing or replacing a preview destroys the components before releasing its lease.
+- A tracked session ends silently if its original world closes, including on a controller retained by seamless travel. Built-in previews discard their mesh components without invoking Blueprint hooks. Custom renderers should tie their resources to the original world or explicitly close the session before travel.
 - Custom renderers may override `GatherTrackedAssets` and `CanBeginTracked`. Their existing `GatherPreload` paths remain optional. Use `EFAssets::TryResolve` in custom preview code to keep it free of synchronous loads.
 
 Run `UnrealExtendedGameplay.Placement.TrackedPreview` in the editor for 100 A→B→close cycles, lease counts and fallback checks. Verify the default ghost material in a cooked build as a separate packaging check.

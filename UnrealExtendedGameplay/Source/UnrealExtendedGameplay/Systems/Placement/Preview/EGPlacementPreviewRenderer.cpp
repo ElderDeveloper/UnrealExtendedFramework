@@ -256,9 +256,14 @@ void UEGPlacementPreview_Mesh::ApplyStatus(EEGPlacementStatus Status)
 
 void UEGPlacementPreview_Mesh::End_Implementation()
 {
+	DiscardVisual();
+}
+
+void UEGPlacementPreview_Mesh::DiscardVisual()
+{
 	for (UMeshComponent* Component : Components)
 	{
-		if (Component)
+		if (IsValid(Component))
 		{
 			Component->DestroyComponent();
 		}

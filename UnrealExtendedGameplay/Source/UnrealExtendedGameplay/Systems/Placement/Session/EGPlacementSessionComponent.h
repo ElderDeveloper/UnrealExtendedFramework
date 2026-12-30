@@ -207,6 +207,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FEGPlacementTrackedPreviewTest;
 	struct FCacheEntry
 	{
 		bool bSet = false;
@@ -231,7 +232,8 @@ private:
 	FCacheEntry MakeCacheKey(const FEGPlacementIntent& Intent, const UEGPlacementProfile* Profile) const;
 	bool IsCacheEntryCurrent(const FCacheEntry& Entry, const FCacheEntry& Key) const;
 	void HandleOutcome(uint32 ForGeneration, const FEGPlacementOutcome& Outcome, FGameplayTag ModeTag);
-	void FinishSession(bool bCancelled);
+	void OnPreviewWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
+	void FinishSession(bool bCancelled, bool bSilent = false);
 	void Announce(const FGameplayTag& Channel, const FGameplayTag& ModeTag, const FTransform& Pose, const FEGPlacementOutcome* Outcome = nullptr, const TArray<FEGPlacementReason>* Reasons = nullptr) const;
 
 	UPROPERTY(Transient)
@@ -260,6 +262,8 @@ private:
 	uint32 Generation = 0;
 	bool bFinishing = false;
 	bool bEndingPlay = false;
+	TWeakObjectPtr<UWorld> PreviewWorld;
+	FDelegateHandle PreviewCleanupHandle;
 	TWeakObjectPtr<UEFAssetLoadSubsystem> AssetLoader;
 	FEFAssetRequestId PreviewRequest;
 	FEFAssetLease PreviewLease;

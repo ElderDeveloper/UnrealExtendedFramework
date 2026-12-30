@@ -100,6 +100,8 @@ public:
 	virtual void Begin_Implementation(AActor* Owner, const FEGPlacementSelection& Selection) override;
 	virtual void Update_Implementation(const FEGPlacementEvaluation& Evaluation, bool bHasPose) override;
 	virtual void End_Implementation() override;
+	/** Native teardown for a surviving owner. Never dispatches the Blueprint End event. */
+	void DiscardVisual();
 	virtual void GatherPreload(const FEGPlacementSelection& Selection, TArray<FSoftObjectPath>& OutPaths) const override;
 	virtual void GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const override;
 	virtual bool CanBeginTracked(const FEGPlacementSelection& Selection) const override;

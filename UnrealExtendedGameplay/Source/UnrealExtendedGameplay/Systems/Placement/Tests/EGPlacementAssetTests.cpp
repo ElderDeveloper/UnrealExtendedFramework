@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/EFTestHelpers.h"
+#include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Preview/EGPlacementPreviewRenderer.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionComponent.h"
 
@@ -68,6 +69,23 @@ bool FEGPlacementTrackedPreviewTest::RunTest(const FString& Parameters)
 			!TestEqual(TEXT("No outstanding requests"), Closed.PendingRequests, Initial.PendingRequests) ||
 			!TestEqual(TEXT("Released leases"), Closed.ActiveLeases, Initial.ActiveLeases) ||
 			!TestEqual(TEXT("Released paths"), Closed.HeldPaths, Initial.HeldPaths)) return false;
+	}
+
+	// Simulate a surviving controller. Target just this component, never broadcast engine cleanup.
+	const int32 Baseline = FEGPlacementStats::ActiveSessions;
+	for (const bool bAlreadyPreviewing : {false, true})
+	{
+		if (!TestTrue(TEXT("Tracked session before travel"), Session->BeginSession(A))) return false;
+		if (bAlreadyPreviewing) Loader->PumpForTests();
+		TestTrue(TEXT("Original world is observed"), Session->PreviewCleanupHandle.IsValid()
+			&& Session->GetState() == (bAlreadyPreviewing ? EEGPlacementSessionState::Previewing : EEGPlacementSessionState::Preparing));
+		Session->OnPreviewWorldCleanup(World, true, true);
+		Loader->PumpForTests();
+		const FEFAssetSnapshot AfterTravel = Loader->GetAssetSnapshot();
+		TestTrue(TEXT("Survivor returns to idle and discards the old preview"), !Session->PreviewCleanupHandle.IsValid()
+			&& Session->GetState() == EEGPlacementSessionState::Idle && !Session->IsComponentTickEnabled()
+			&& !Owner->FindComponentByClass<UStaticMeshComponent>() && FEGPlacementStats::ActiveSessions == Baseline
+			&& AfterTravel.PendingRequests == Initial.PendingRequests && AfterTravel.ActiveLeases == Initial.ActiveLeases);
 	}
 
 	FEGPlacementSelection Empty;
