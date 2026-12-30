@@ -90,6 +90,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "EOS|Leaderboards")
 	int32 GetEntryCount() const;
 
+	/** A read owns the shared OSS callback until it completes, even if its caller has timed out. */
+	bool HasOverdueRead(double MaxSeconds) const;
+
 	// ── Delegates ────────────────────────────────────────────────────────────
 
 	UPROPERTY(BlueprintAssignable, Category = "EOS|Leaderboards")
@@ -99,6 +102,7 @@ public:
 	FOnEOSScoreUploaded OnScoreUploaded;
 
 private:
+	friend class FEEOSPlatformReadTimeoutTest;
 
 	TArray<FEEOSLeaderboardEntry> CachedEntries;
 
@@ -109,6 +113,7 @@ private:
 	 *  (zero-friends ReadLeaderboardsForFriends, rank > 1000) fire the completion next tick
 	 *  without ever setting the state past NotStarted. */
 	FOnlineLeaderboardReadPtr CachedLeaderboardRead;
+	double ReadStartedSeconds = 0.0;
 
 	/** Handle for our binding on the interface-wide OnLeaderboardReadCompleteDelegates —
 	 *  cleared (only this handle, never RemoveAll) when our read completes. */

@@ -477,6 +477,10 @@ protected:
 	virtual void HandleSteamClientShutdown() override;
 
 private:
+	friend class UESteamPlatformProvider;
+	/** The platform provider owns its timeout. Direct SDK callers have no dispatch guard. */
+	bool UploadLeaderboardScoreInternal(int64 LeaderboardHandle, int32 Score, bool bForceUpdate, TFunction<bool()> CanDispatch);
+
 	friend class FESteamUserStatsCallbacks;
 	TSharedPtr<class FESteamUserStatsCallbacks> Callbacks;
 };

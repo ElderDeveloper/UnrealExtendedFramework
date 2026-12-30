@@ -46,6 +46,9 @@ Caveats:
 - **Leaderboards must exist in Steamworks**; the provider never creates one, and the board's sort
   method decides which score is kept. Friends results carry global ranks. Names of players who are
   not friends can be empty the first time; the provider asks Steam for them for later queries.
+  A queued `SubmitScore` that reaches its deadline before dispatch is skipped. A score already
+  sent to Steam can still take effect after timeout. Direct `UploadLeaderboardScore` calls keep
+  their own FIFO behavior without the platform deadline.
 - **Steam Cloud** lower-cases file names, cannot store an empty file (`InvalidArgument`) and uses the
   quota set for the app in Steamworks.
 - **Rich presence** takes at most 30 keys (keys up to 64, values up to 256 characters). `status`

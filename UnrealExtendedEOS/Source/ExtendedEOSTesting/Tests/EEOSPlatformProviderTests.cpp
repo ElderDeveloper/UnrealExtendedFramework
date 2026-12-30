@@ -6,11 +6,61 @@
 
 #include "Algo/Reverse.h"
 #include "Engine/GameInstance.h"
+#include "HAL/PlatformTime.h"
+#include "Leaderboards/EEOSLeaderboardSubsystem.h"
 #include "Platform/EEOSPlatformProvider.h"
 #include "Platform/EFPlatformProvider.h"
 #include "Platform/EFPlatformTypes.h"
 #include "Result/EFResult.h"
 #include "Shared/EEOSSettings.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEEOSPlatformReadTimeoutTest,
+	"UnrealExtendedEOS.Platform.Provider.OverdueLeaderboardRead",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEEOSPlatformReadTimeoutTest::RunTest(const FString& Parameters)
+{
+	UGameInstance* Game = NewObject<UGameInstance>();
+	UEEOSPlatformProvider* Provider = NewObject<UEEOSPlatformProvider>(Game);
+	UEEOSLeaderboardSubsystem* Boards = NewObject<UEEOSLeaderboardSubsystem>(Game);
+	Provider->LeaderboardSubsystem = Boards;
+	constexpr float Timeout = UEEOSPlatformProvider::CallTimeoutSeconds;
+
+	// Model a native read whose caller has already timed out. No real OSS is needed.
+	Boards->CachedLeaderboardRead = Boards->MakeLeaderboardReadObject(TEXT("A"));
+	Boards->CachedLeaderboardRead->ReadState = EOnlineAsyncTaskState::InProgress;
+	Boards->ReadStartedSeconds = FPlatformTime::Seconds();
+	TestFalse(TEXT("a fresh read is allowed to complete"), Boards->HasOverdueRead(Timeout));
+	Boards->ReadStartedSeconds -= Timeout + 1.0;
+
+	TArray<FEFResult> Results;
+	EEOSPlatform::FCall Waiting;
+	Waiting.Kind = EEOSPlatform::ECallKind::QueryLeaderboard;
+	Waiting.Key = TEXT("B");
+	Waiting.bWaitingToStart = true;
+	Waiting.OnLeaderboard = [&Results](const FEFResult& R, const TArray<FEFLeaderboardEntry>&) { Results.Add(R); };
+	Provider->AddCall(MoveTemp(Waiting));
+	Provider->TickCalls(0.f);
+	TestTrue(TEXT("a waiting board fails fast with retryable Busy"),
+		Results.Num() == 1 && Results[0].HasCode(TEXT("Busy")) && Results[0].bRetryable);
+	TestEqual(TEXT("no provider call keeps retrying"), Provider->GetPendingCallCount(), 0);
+	Boards->HandleLeaderboardReadComplete(false);
+	if (!TestTrue(TEXT("unrelated completions cannot release an in-progress read"), Boards->HasOverdueRead(Timeout)))
+	{
+		return false;
+	}
+	Boards->CachedLeaderboardRead->ReadState = EOnlineAsyncTaskState::Failed;
+	Boards->HandleLeaderboardReadComplete(false);
+	TestFalse(TEXT("the late native completion releases the read"), Boards->CachedLeaderboardRead.IsValid());
+	TestFalse(TEXT("new requests are no longer blocked"), Boards->HasOverdueRead(Timeout));
+	TestEqual(TEXT("the failed call is answered only once"), Results.Num(), 1);
+	// The OSS may deliver a deferred failure (e.g. zero friends) without entering InProgress.
+	Boards->CachedLeaderboardRead = Boards->MakeLeaderboardReadObject(TEXT("Friends"));
+	Boards->CachedLeaderboardRead->ReadState = EOnlineAsyncTaskState::NotStarted;
+	Boards->HandleLeaderboardReadComplete(false);
+	TestFalse(TEXT("deferred failures also release the read"), Boards->CachedLeaderboardRead.IsValid());
+	return true;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // The EOS platform provider without a running EOS platform

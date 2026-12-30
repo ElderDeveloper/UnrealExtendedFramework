@@ -209,6 +209,7 @@ public:
 	int32 GetPendingCallCount() const { return Calls.Num(); }
 
 private:
+	friend class FEEOSPlatformReadTimeoutTest;
 	EEOSPlatform::EFeatureState GetFeatureState(EEFPlatformFeature Feature) const;
 	const UEEOSSubsystem* GetFeatureSubsystem(EEFPlatformFeature Feature) const;
 	FString GetLocalProductUserId() const;

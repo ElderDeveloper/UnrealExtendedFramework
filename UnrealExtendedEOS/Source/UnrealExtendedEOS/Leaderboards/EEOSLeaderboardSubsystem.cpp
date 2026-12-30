@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "EEOSLeaderboardSubsystem.h"
+#include "HAL/PlatformTime.h"
 #include "Shared/EEOSNativeOperation.h"
 #include "OnlineSubsystemUtils.h"
 #include "Interfaces/OnlineLeaderboardInterface.h"
@@ -73,6 +74,11 @@ FOnlineLeaderboardReadRef UEEOSLeaderboardSubsystem::MakeLeaderboardReadObject(c
 	return ReadRef;
 }
 
+bool UEEOSLeaderboardSubsystem::HasOverdueRead(double MaxSeconds) const
+{
+	return CachedLeaderboardRead.IsValid() && FPlatformTime::Seconds() >= ReadStartedSeconds + MaxSeconds;
+}
+
 bool UEEOSLeaderboardSubsystem::RejectIfQueryInFlight(const TCHAR* FunctionName, const FString& LeaderboardId)
 {
 	// In-flight = our read object exists, regardless of ReadState: the engine's deferred-
@@ -90,6 +96,7 @@ bool UEEOSLeaderboardSubsystem::RejectIfQueryInFlight(const TCHAR* FunctionName,
 
 void UEEOSLeaderboardSubsystem::BindLeaderboardReadDelegate(IOnlineLeaderboardsPtr LeaderboardInterface)
 {
+	ReadStartedSeconds = FPlatformTime::Seconds();
 	PendingLeaderboardInterface = LeaderboardInterface; LeaderboardContext = CaptureEOSContext();
 	// Every query variant binds here right before starting its read: remember the caller's call
 	// context so the completion reports under it (see EFCallContext).

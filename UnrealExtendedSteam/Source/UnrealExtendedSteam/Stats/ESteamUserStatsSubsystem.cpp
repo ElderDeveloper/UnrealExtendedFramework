@@ -97,6 +97,7 @@ struct FESteamPendingLeaderboardUpload
 	/** Optional game-defined score details (empty = none). Capped to k_cLeaderboardDetailsMax. */
 	TArray<int32> Details;
 	int64 CallContext = 0;
+	TFunction<bool()> CanDispatch;
 };
 
 /**
@@ -423,6 +424,14 @@ private:
 
 	bool IssueLeaderboardUpload(const FESteamPendingLeaderboardUpload& Request)
 	{
+		// Both immediate requests and FIFO retries pass here. An expired platform call is
+		// already handled by its owner. Consume it without broadcasting a spurious SDK failure
+		// or marking the slot busy, so the drain loop can issue the next live request.
+		if (Request.CanDispatch && !Request.CanDispatch())
+		{
+			return true;
+		}
+
 		UESteamUserStatsSubsystem* Subsystem = Owner.Get();
 		if (!Subsystem || !Subsystem->IsSteamAvailable() || !SteamUserStats())
 		{
@@ -1289,6 +1298,11 @@ bool UESteamUserStatsSubsystem::FindLeaderboard(const FString& LeaderboardName)
 
 bool UESteamUserStatsSubsystem::UploadLeaderboardScore(int64 LeaderboardHandle, int32 Score, bool bForceUpdate)
 {
+	return UploadLeaderboardScoreInternal(LeaderboardHandle, Score, bForceUpdate, nullptr);
+}
+
+bool UESteamUserStatsSubsystem::UploadLeaderboardScoreInternal(int64 LeaderboardHandle, int32 Score, bool bForceUpdate, TFunction<bool()> CanDispatch)
+{
 #if WITH_EXTENDEDSTEAM_SDK
 	if (!IsSteamAvailable() || !SteamUserStats() || !Callbacks)
 	{
@@ -1302,6 +1316,7 @@ bool UESteamUserStatsSubsystem::UploadLeaderboardScore(int64 LeaderboardHandle, 
 	}
 
 	FESteamPendingLeaderboardUpload Request;
+	Request.CanDispatch = MoveTemp(CanDispatch);
 	Request.Handle = static_cast<SteamLeaderboard_t>(LeaderboardHandle);
 	Request.Score = Score;
 	Request.Method = bForceUpdate ? k_ELeaderboardUploadScoreMethodForceUpdate : k_ELeaderboardUploadScoreMethodKeepBest;

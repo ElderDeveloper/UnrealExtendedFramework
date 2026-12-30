@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
 #include "Misc/AutomationTest.h"
 #include "ExtendedSteamSharedModule.h"
 #include "Platform/EFPlatformProvider.h"
@@ -10,6 +11,35 @@
 #include "Testing/EFTestHelpers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESteamPlatformUploadExpiryTest,
+	"UnrealExtendedSteam.Platform.ScoreDispatchDeadline",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESteamPlatformUploadExpiryTest::RunTest(const FString& Parameters)
+{
+	// Keep this independent of both the client and the ticker. The upload FIFO can
+	// drain before the timeout tick, after it or during a reentrant shutdown.
+	UESteamPlatformProvider* Provider = NewObject<UESteamPlatformProvider>(NewObject<UGameInstance>());
+	auto First = Provider->MakeCall(UESteamPlatformProvider::EWait::UploadScore, TEXT("A"));
+	auto Next = Provider->MakeCall(UESteamPlatformProvider::EWait::UploadScore, TEXT("A"));
+	const int64 FirstId = First.Id;
+	const int64 NextId = Next.Id;
+	int32 TimeoutCount = 0;
+	First.OnResult = [&TimeoutCount](const FEFResult& Result) { TimeoutCount += Result.IsTimedOut() ? 1 : 0; };
+	Provider->PendingCalls.Add(MoveTemp(First));
+	Provider->PendingCalls.Add(MoveTemp(Next));
+	TestTrue(TEXT("a pending score can be sent"), Provider->CanDispatchScore(FirstId));
+	Provider->PendingCalls[0].DeadlineSeconds = 0.0;
+	TestFalse(TEXT("an expired score cannot start before the ticker runs"), Provider->CanDispatchScore(FirstId));
+	Provider->TickTimeouts(0.f);
+	TestEqual(TEXT("the provider answers the expired score once"), TimeoutCount, 1);
+	TestFalse(TEXT("the removed call cannot start later"), Provider->CanDispatchScore(FirstId));
+	TestTrue(TEXT("a different score on the same board remains live"), Provider->CanDispatchScore(NextId));
+	Provider->bShuttingDown = true;
+	TestFalse(TEXT("shutdown blocks unsent writes"), Provider->CanDispatchScore(NextId));
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESteamPlatformProviderOfflineTest,
 	"UnrealExtendedSteam.Platform.OfflineProvider",

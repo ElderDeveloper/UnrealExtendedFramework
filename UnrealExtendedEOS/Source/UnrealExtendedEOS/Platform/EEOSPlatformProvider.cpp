@@ -806,7 +806,16 @@ EEOSPlatform::EStart UEEOSPlatformProvider::RunStep(int64 CallId)
 			FailCall(CallId, Gone);
 			return EEOSPlatform::EStart::Failed;
 		}
-		// The subsystem runs one read at a time and refuses others without answering: wait for it.
+		// The OSS completion is shared and has no request id. Replacing the read here
+		// could deliver a late result to a different caller. Keep the original binding
+		// but stop making each successive caller wait another full timeout.
+		if (Leaderboards->HasOverdueRead(CallTimeoutSeconds))
+		{
+			FailCall(CallId, FEFResult::Failure(ProviderName, TEXT("Busy"),
+				TEXT("A previous EOS leaderboard read is overdue. Retry after its native callback completes."), true));
+			return EEOSPlatform::EStart::Failed;
+		}
+		// Ordinary short-lived contention still waits for the current read.
 		bool bStarted = false;
 		switch (Call->Range)
 		{

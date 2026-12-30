@@ -64,6 +64,7 @@ public:
 	int32 GetPendingCallCount() const { return PendingCalls.Num(); }
 
 private:
+	friend class FESteamPlatformUploadExpiryTest;
 	/** Why a feature cannot be served now. */
 	enum class EBlocker : uint8
 	{
@@ -160,6 +161,8 @@ private:
 	void StoreStatsAndWait(const FString& What, FOnResult OnDone);
 	/** Finds the leaderboard (or uses the cached handle), then uploads or downloads. */
 	void ContinueLeaderboardCall(FPendingCall&& Call);
+	/** Recheck the original call immediately before sending a queued score to Steam. */
+	bool CanDispatchScore(int64 Id) const;
 
 	// Events
 

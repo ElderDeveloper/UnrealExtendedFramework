@@ -994,6 +994,13 @@ void UESteamPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEF
 	ContinueLeaderboardCall(MoveTemp(Call));
 }
 
+bool UESteamPlatformProvider::CanDispatchScore(int64 Id) const
+{
+	const int32 Index = FindCall(Id);
+	return !bShuttingDown && Index != INDEX_NONE && PendingCalls[Index].Wait == EWait::UploadScore
+		&& PendingCalls[Index].DeadlineSeconds > FPlatformTime::Seconds();
+}
+
 void UESteamPlatformProvider::ContinueLeaderboardCall(FPendingCall&& Call)
 {
 	UESteamUserStatsSubsystem* Stats = StatsSubsystem.Get();
@@ -1037,7 +1044,12 @@ void UESteamPlatformProvider::ContinueLeaderboardCall(FPendingCall&& Call)
 		{
 			EFCallContext::FScope Scope(Id);
 			// Keep-best: whether a lower score replaces a higher one follows the board's sort order.
-			bStarted = Stats->UploadLeaderboardScore(Handle, Score, /*bForceUpdate*/ false);
+			bStarted = Stats->UploadLeaderboardScoreInternal(Handle, Score, /*bForceUpdate*/ false,
+				[WeakThis = TWeakObjectPtr<UESteamPlatformProvider>(this), Id]()
+				{
+					const UESteamPlatformProvider* Provider = WeakThis.Get();
+					return Provider && Provider->CanDispatchScore(Id);
+				});
 		}
 		if (!bStarted)
 		{
