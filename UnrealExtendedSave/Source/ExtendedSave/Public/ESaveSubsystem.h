@@ -789,6 +789,8 @@ private:
 	bool bStateTaken = false;
 	/** SaveForClosing runs. */
 	bool bClosing = false;
+	/** The game ends, and its level is taken apart. */
+	bool bEnding = false;
 	/** Set while a load restores the world, so destroying actors it does not need is not recorded. */
 	bool bApplying = false;
 	/** A game was started, loaded or saved, so there is something for the autosave timer to save. */

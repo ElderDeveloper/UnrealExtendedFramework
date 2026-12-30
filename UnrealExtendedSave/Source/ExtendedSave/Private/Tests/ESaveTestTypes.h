@@ -98,6 +98,17 @@ public:
 	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
 };
 
+/** Something in a bag, without an actor of its own. */
+UCLASS(NotBlueprintable, HideDropdown)
+class UESaveTestItem : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY()
+	FName Item;
+};
+
 /** What a slot of a small game holds. */
 UCLASS(NotBlueprintable, HideDropdown)
 class UESaveTestProgress : public UESaveObject
@@ -107,6 +118,33 @@ class UESaveTestProgress : public UESaveObject
 public:
 	UPROPERTY()
 	FString Step;
+
+	UPROPERTY()
+	int32 Money = 10;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UESaveTestItem>> Bag;
+
+	int32 AfterLoadCalls = 0;
+
+	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
+};
+
+/** What belongs to the player of that game. */
+UCLASS(NotBlueprintable, HideDropdown)
+class UESaveTestUnlocks : public UESaveObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY()
+	TSet<FName> Unlocks;
+
+	virtual bool OnMerge_Implementation(UObject* Other) override
+	{
+		Unlocks.Append(CastChecked<UESaveTestUnlocks>(Other)->Unlocks);
+		return true;
+	}
 };
 
 /** Upgrades schema 1 to 2: the object's OldScore became Score. */

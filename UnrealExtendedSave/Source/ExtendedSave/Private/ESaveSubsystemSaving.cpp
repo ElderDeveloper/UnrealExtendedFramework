@@ -532,10 +532,11 @@ bool UESaveSubsystem::IsAutosaveLevel(const UWorld* World) const
 
 void UESaveSubsystem::HandleGameEnding(UWorld& World)
 {
-	if (LeftWorld.Get() != &World && World.GetGameInstance() == GetGameInstance())
+	if (!bEnding && World.GetGameInstance() == GetGameInstance())
 	{
 		SaveForClosing();
 		LeftWorld = &World;  // from here on its actors go, one after the other
+		bEnding = true;
 	}
 }
 
@@ -548,7 +549,7 @@ void UESaveSubsystem::SaveForClosing()
 	const TGuardValue<bool> ClosingGuard(bClosing, true);
 	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	// Before a game was started, loaded or saved, this would write a new game over the one that the player has yet to load.
-	const bool bInGame = bGameInProgress && !bGameChanges && LeftWorld.Get() != World && IsAutosaveLevel(World);
+	const bool bInGame = bGameInProgress && !bGameChanges && !bEnding && IsAutosaveLevel(World);
 	const bool bRequested = !bGameChanges && RequestedSave.Ticker.IsValid();
 
 	FinishWaitingSaves(/*bForClosing*/ true);
