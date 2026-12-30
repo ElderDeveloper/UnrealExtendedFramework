@@ -8,6 +8,7 @@
 #include "EDbgSubsystem.h"
 #include "HAL/PlatformTime.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -58,6 +59,26 @@ namespace EDbgScenarioPanel
 			Button(Bar, TEXT("Validate"), ECommand::Validate);
 			Button(Bar, TEXT("Run"), ECommand::Run);
 			Button(Bar, TEXT("Cancel"), ECommand::Cancel);
+			Body->AddSlot().AutoHeight().Padding(0, 4)
+			[
+				SNew(SCheckBox)
+				.IsEnabled_Lambda([Weak = Session]()
+				{
+					const auto Test = Weak.Pin();
+					return Test && Test->IsConfigured() && !Test->IsRunning();
+				})
+				.IsChecked_Lambda([Weak = Session]()
+				{
+					const auto Test = Weak.Pin();
+					return Test && Test->IsGameplayTraceEnabled() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+				})
+				.OnCheckStateChanged_Lambda([Weak = Session](ECheckBoxState State)
+				{
+					if (const auto Test = Weak.Pin()) Test->SetGameplayTraceEnabled(State == ECheckBoxState::Checked);
+				})
+				.ToolTipText(FText::FromString(TEXT("Save gameplay-trace.json alongside each report for this profile. Review actor and asset names before sharing.")))
+				[SNew(STextBlock).Text(FText::FromString(TEXT("Save Gameplay Event Inspector trace locally")))]
+			]
 			Body->AddSlot().AutoHeight().Padding(0, 4)[SNew(STextBlock).AutoWrapText(true).Text(this, &SScenarioEditor::Preview)];
 			Bar = Row();
 			Button(Bar, TEXT("Previous"), ECommand::Back);

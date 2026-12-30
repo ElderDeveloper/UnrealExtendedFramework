@@ -12,7 +12,7 @@ PlayFab implement. Game code calls the contract once; the plugin for each store 
 | Module | What it holds |
 |:--|:--|
 | `ExtendedFoundation` | HTTP, JSON, results, async nodes, settings base, credentials, status, message bus, analytics, platform layer, test helpers |
-| `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules |
+| `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules and [Gameplay Event Inspector](Docs/GameplayEventInspector.md) |
 | `UnrealExtendedFrameworkLog` | `EF_LOG` category log files, the Extended Log settings and viewer feed |
 
 Add `ExtendedFoundation` (and `UnrealExtendedFrameworkLog` if you log with `EF_LOG`) to your module's
@@ -64,7 +64,9 @@ Blueprint: **Broadcast Message** (payload from **Make Instanced Struct**) and th
 Message** async node (read the payload with **Get Instanced Struct Value**).
 
 `Extended.Messages.Log 1` logs every message, and the debug plugin shows the latest ones.
-Messages stay inside the game instance; they are not replicated.
+Messages stay inside the game instance. For confirmed gameplay actions, open
+**Extended Framework → Foundation → [Gameplay Event Inspector](Docs/GameplayEventInspector.md)**
+before PIE to inspect producers, listeners and Quest decisions.
 
 ## Analytics
 
@@ -141,6 +143,7 @@ for the rules.
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |
 | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` | Store-neutral platform calls; base class for providers |
 | `Platform/EFPlatformAsyncActions.h`, `Platform/EFPlatformCatalog.h` | Platform Blueprint nodes; id mapping |
+| `Messages/EFGameplayTrace.h` | Local non-Shipping action observations and trace interchange |
 | `Testing/EFTestHelpers.h` | Test game instance, wait-until latent command, fixtures |
 | `EFFoundationVersion.h` | `EF_REQUIRE_FOUNDATION_VERSION` compile-time check |
 

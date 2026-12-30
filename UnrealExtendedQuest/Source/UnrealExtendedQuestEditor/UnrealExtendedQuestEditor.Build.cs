@@ -42,6 +42,7 @@ public class UnrealExtendedQuestEditor : ModuleRules
 				"Engine",
 				"CoreUObject",
 				"GameplayTags",
+				"ExtendedFoundation", // FEFGameplayAction for the route preview
 				"Projects", // IPluginManager
 				"UnrealEd", // for FAssetEditorManager
 				"RenderCore",

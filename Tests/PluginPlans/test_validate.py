@@ -131,6 +131,13 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(report["steps"][-1]["status"], "skipped")
         self.assertEqual(report["steps"][3]["status"], "failed")
 
+    def test_gameplay_trace_uses_each_standalone_run(self):
+        self.use_trial()
+        report, _ = self.invoke("success", "--playtests", "--capture-inventory", "--gameplay-trace")
+        for step in report["steps"]:
+            self.assertEqual("--gameplay-trace" in step["command"], bool(step.get("game")))
+        self.assertIn("--capture", report["steps"][-1]["command"])
+
     def test_trial_games_with_separate_capture(self):
         self.use_trial()
         report, count = self.invoke("success", "--playtests", "--capture-inventory")
@@ -141,6 +148,7 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(games[0]["exit_code"], 1)
         self.assertIn("mismatch", games[0]["result"])
         self.assertTrue(all("-NullRHI" not in s["command"] for s in games))
+        self.assertTrue(all("--gameplay-trace" not in s["command"] for s in games))
         self.assertEqual([s["name"] for s in games if "--capture" in s["command"]], ["InventoryHarbor-trace"])
 
     def test_door_crash_cannot_impersonate_the_expected_mismatch(self):
@@ -151,7 +159,7 @@ class DriverTest(unittest.TestCase):
 
     def test_suite_floor_matches_declared_automation(self):
         root = Path(__file__).resolve().parents[2]
-        files = [path for plugin in ("Framework", "PerfSentinel", "Debug")
+        files = [path for plugin in ("Foundation", "Framework", "PerfSentinel", "Debug")
                  for path in (root / ("UnrealExtended" + plugin) / "Source").rglob("*.cpp")]
         source = "\n".join(path.read_text(encoding="utf-8-sig") for path in files)
         for name in validate.EXPECTED:

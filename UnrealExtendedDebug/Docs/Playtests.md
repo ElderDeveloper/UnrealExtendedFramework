@@ -76,6 +76,22 @@ The wrapper expects the **actual Saved folder** of the isolated game. With `--de
 
 Exit 0 requires a clean process exit and a matching complete report with all attempts, cleanups, blocks and typed checks passed. Exit 1 denotes a reported mismatch, timeout or rejection. Exit 2 covers missing or stale results, startup failure, cancellation, failed cleanup or an external timeout. Keep CI job limits longer than the intended gameplay budget.
 
+## Inspect gameplay events
+
+An open Gameplay Event Inspector receives the local playtest run ID, attempt and block on each trace row. The context follows the game instance through travel. Attempt and block start at zero before preparation. Each attempt starts at block zero and gameplay blocks are one-based. A row records the current block at observation time. For asynchronous server work, match your own request ID before acknowledging the action.
+
+Trace export is off by default. Use one of these controls before a run.
+
+- In **F10 → Scenarios**, select **Save Gameplay Event Inspector trace locally**. The checkbox applies to subsequent runs of this configured profile. Reconfigure the profile or clear the box to stop saving traces.
+- In C++, set `Project.bCaptureGameplayEvents = true` before calling `Configure`, or call `Session->SetGameplayTraceEnabled(true)` between runs.
+- Add `--gameplay-trace` to the Python invocation above. For a direct game launch, pass `-EDbgGameplayTrace` alongside `-EDbgScenario` and `-EDbgRunId`. Scenario JSON cannot enable export.
+
+Open `Saved/ExtendedDebug/Runs/<RunId>/gameplay-trace.json` in Gameplay Event Inspector. For the depot fault, compare `Playtest.Action` and `Playtest.ActionResult` in attempt 2, block 2. The in-memory demo contributes playtest markers. A project binding that publishes a gameplay action adds real dispatch and listener evidence between those markers. `Playtest.Finish` includes the outcome and the first mismatch when available. Inspect `result.json` for all expected and observed values.
+
+The independent trace buffer keeps the latest 1,024 rows from this game instance. Export drops older rows if escaped JSON would exceed 16 MiB. The `gameplay_trace` object in the report lists the file, retained rows and dropped count. The report publishes last. Failure to write a requested trace is a write error. The Python runner checks the run association, counts and final outcome before accepting a traced run. Gameplay markers cannot evict test assertions. A separate game process has its own local capture.
+
+Use non-sensitive actors, assets, publisher IDs and context names in traced profiles. These identifiers, visible objective text and gameplay details may be visible in the trace. Review the local files before sharing. The runner sends no trace or capture request over the network.
+
 ## Evidence and privacy
 
 The fixed subdirectories under `Saved/ExtendedDebug/` are `Scenarios`, `Recordings` and `Runs/<RunId>`. Never share a writable test root with untrusted users. Only IDs are accepted as game inputs. Foundation checks file access before reads and writes, including the temporary and final output paths. Files publish by moving a complete temporary file in the destination directory.

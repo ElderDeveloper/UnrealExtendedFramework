@@ -14,11 +14,12 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
+    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Json History",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput"
     ),
     "UnrealExtendedDebug": (
-        "Disabled Cheats Watches Input Scenario Runner Recording Inspection VisualComparison"
+        "Disabled Cheats Watches Input Scenario Runner GameplayTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
         "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
@@ -195,9 +196,12 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--require-profiles", action="store_true")
     parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
+    parser.add_argument("--gameplay-trace", action="store_true", help="Save local Gameplay Event Inspector traces for each standalone playtest")
     parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
     parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.gameplay_trace and not args.playtests:
+        parser.error("--gameplay-trace requires --playtests")
     if args.capture_inventory and not args.playtests:
         parser.error("--capture-inventory requires --playtests")
     if args.playtests and not args.trial_dir:
@@ -254,6 +258,8 @@ def main(argv=None):
         if args.playtests:
             report["rendering"] = "NullRHI automation and standalone game viewport"
             for name, command in trial_games(project, engine, host, args.game_timeout, args.capture_inventory):
+                if args.gameplay_trace:
+                    command.append("--gameplay-trace")
                 steps.append(dict(name=name, status="skipped", reason="earlier interruption", command=command,
                                   game=True, expected_exit=int(name == "door-fault")))
         for index, step in enumerate(steps):

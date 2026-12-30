@@ -6,7 +6,10 @@
 
 #if EXTENDED_DEBUG_ENABLED
 
+#include "Messages/EFGameplayTrace.h"
+
 class UWorld;
+class UGameInstance;
 
 struct FEDbgEvent
 {
@@ -46,11 +49,24 @@ struct FEDbgAttemptResult
 /** Active run state is discarded immediately after publication. */
 struct FEDbgRun
 {
+	~FEDbgRun();
+	void UpdateTraceContext() const;
+	void StopTrace();
+	void ObserveGameplay(const UGameInstance* Source, const FEFGameplayTraceEntry& Entry);
+
 	FEDbgScenario Plan;
 	FEDbgActionContext Context;
 	TWeakObjectPtr<UWorld> World;
 	TArray<FEDbgAttemptResult> Attempts;
 	TArray<FEDbgEvent> Events;
+	// Independent from the test timeline. Gameplay must never evict a test assertion.
+	TWeakObjectPtr<UGameInstance> TraceOwner;
+	FDelegateHandle TraceHandle;
+	uint64 StepTraceId = 0;
+	TArray<FEFGameplayTraceEntry> Gameplay;
+	static constexpr int32 GameplayCapacity = 1024;
+	int32 GameplayDropped = 0;
+	bool bTraceRequested = false;
 	int32 Sequence = 0;
 	double Start = 0.0;
 	double Deadline = 0.0;
@@ -73,11 +89,11 @@ struct FEDbgRun
 namespace EDbgRun
 {
 	const TCHAR* OutcomeName(EEDbgOutcome Outcome);
-	enum class EFile { Scenario, Recording, Result };
+	enum class EFile { Scenario, Recording, Result, GameplayTrace };
 	bool Read(EFile File, const FString& Id, FString& Json, FString& Error);
 	bool Publish(EFile File, const FString& Id, const FString& Json, FString& Error);
 	bool CanPublish(EFile File, const FString& Id, FString& Error);
-	bool WriteResult(const FEDbgRun& Run, const FEDbgRunResult& Result);
+	bool WriteResult(const FEDbgRun& Run, FEDbgRunResult& Result);
 }
 
 #endif

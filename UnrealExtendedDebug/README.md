@@ -99,6 +99,12 @@ Add `-EDbgDoorFault` to reproduce a consumed key and closed door on attempt two.
 Reopen Scenarios to see the outcome and timeline. Each run publishes
 `Saved/ExtendedDebug/Runs/<RunId>/result.json`.
 
+For an optional local trace, select **Save Gameplay Event Inspector trace locally**
+in **F10 → Scenarios** before running. Reopen the panel to check row counts and
+load `gameplay-trace.json` from the same run folder in the editor's Gameplay Event
+Inspector. [Trace controls and limits](Docs/Playtests.md#inspect-gameplay-events)
+also apply to the `--gameplay-trace` runner flag.
+
 The [playtest guide](Docs/Playtests.md) covers game bindings, the editor, action recording,
 command-line execution and the CI verifier. The [Turkish development plan](Docs/DevelopmentPlan.md)
 tracks engine and host-project acceptance checks.

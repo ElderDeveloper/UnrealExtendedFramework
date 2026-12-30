@@ -33,7 +33,7 @@
 #include "EGQuestHelper.h"
 #include "EFFoundationVersion.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 5, "UnrealExtendedQuest");
+EF_REQUIRE_FOUNDATION_VERSION(1, 7, "UnrealExtendedQuest");
 
 #define LOCTEXT_NAMESPACE "FEGQuestPluginModule"
 

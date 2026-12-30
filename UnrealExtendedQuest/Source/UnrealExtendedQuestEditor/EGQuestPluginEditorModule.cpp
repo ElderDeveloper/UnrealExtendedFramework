@@ -33,6 +33,8 @@
 #include "Browser/SEGQuestBrowser.h"
 #include "Search/EGQuestSearchManager.h"
 #include "Editor/DetailsPanel/EGQuestAsset_Details.h"
+#include "Editor/DetailsPanel/EGQuestActionRoutes_Details.h"
+#include "UnrealExtendedQuest/EGQuestActionRoutes.h"
 #include "Editor/DetailsPanel/EGQuestGraphNode_Details.h"
 #include "Editor/DetailsPanel/EGQuestNode_Details.h"
 #include "Editor/DetailsPanel/EGQuestTagQuery_Details.h"
@@ -147,12 +149,14 @@ void FEGQuestPluginEditorModule::StartupModule()
 		TArray<FOnGetDetailCustomizationInstance> CustomClassLayouts = {
 			  FOnGetDetailCustomizationInstance::CreateStatic(&FEGQuestAsset_Details::MakeInstance),
 			  FOnGetDetailCustomizationInstance::CreateStatic(&FEGQuestGraphNode_Details::MakeInstance),
-			  FOnGetDetailCustomizationInstance::CreateStatic(&FEGQuestNode_Details::MakeInstance)
+			  FOnGetDetailCustomizationInstance::CreateStatic(&FEGQuestNode_Details::MakeInstance),
+			  FOnGetDetailCustomizationInstance::CreateStatic(&FEGQuestActionRoutes_Details::MakeInstance)
 		};
 		RegisteredCustomClassLayouts = {
 			UEGQuestGraph::StaticClass()->GetFName(),
 			UEGQuestGraphNode::StaticClass()->GetFName(),
-			UEGQuestNode::StaticClass()->GetFName()
+			UEGQuestNode::StaticClass()->GetFName(),
+			UEGQuestActionRoutes::StaticClass()->GetFName()
 		};
 		for (int32 i = 0; i < RegisteredCustomClassLayouts.Num(); i++)
 		{

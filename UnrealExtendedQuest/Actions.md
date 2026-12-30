@@ -5,7 +5,7 @@ The server sends one action per commit, even if the ability has several asset ta
 
 ## Set up the first objective
 
-1. Use Foundation 1.6 or later in the 1.x series for the Quest editor. Enable Quest and the producer you use, Gameplay
+1. Use Foundation 1.7 or later in the 1.x series for the Quest editor. Enable Quest and the producer you use, Gameplay
    or GAS. Neither producer requires Quest.
 2. Register the project tags `Ability.Dash` and `Quest.Event.DashUsed`. Add `Ability.Dash` to
    the ability's asset tags. Use `UEGASAbilitySystemComponent` and commit the ability on the server.
@@ -41,6 +41,18 @@ before initializing those abilities. The bus delivers only to listeners that are
   so the component checks the source world on every message.
 - When `bGameplayEventsWriteFacts` is enabled, private routes increment player facts and shared
   routes increment world facts. Existing direct `NotifyGameplayEvent` calls keep their world scope.
+
+## Diagnose a missing count
+
+Open one routes asset and expand **Gameplay Event Inspector · Route Preview** in Details. Choose
+an action and any combination of source tags. The preview shows the zero-based winning row,
+its event and audience, other matching rows and unreachable rules. It uses a temporary payload.
+It never dispatches an action or reorders the asset.
+
+During PIE open **Extended Framework → Foundation → [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md)**.
+Search for the tag, select a chain and compare the route, owner, run and objective changes.
+An unrelated player's rejection can coexist with progress on the correct host. Use the route
+step's **Open asset** button to inspect the winning rule. Client receipts have their own trace ID.
 
 ## Choose a confirmed outcome
 

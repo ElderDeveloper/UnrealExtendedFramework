@@ -37,6 +37,12 @@ namespace EDbgRun
 		}
 	}
 
+	static EEFTraceOutcome TraceOutcome(EEDbgOutcome Outcome)
+	{
+		if (Outcome == EEDbgOutcome::Passed) return EEFTraceOutcome::Accepted;
+		return Outcome == EEDbgOutcome::Cancelled ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected;
+	}
+
 	static const TCHAR* Role(UWorld* World)
 	{
 		if (!World) return TEXT("unknown");
@@ -51,6 +57,44 @@ namespace EDbgRun
 }
 
 FEDbgPlaytest::FEDbgPlaytest(UEDbgSubsystem* InDebug) : Debug(InDebug) {}
+
+FEDbgRun::~FEDbgRun()
+{
+	StopTrace();
+}
+
+void FEDbgRun::UpdateTraceContext() const
+{
+	if (UGameInstance* Game = TraceOwner.Get())
+	{
+		EFGameplayTrace::SetPlaytest(Game, Context.RunId, Context.Attempt, Context.Step);
+	}
+}
+
+void FEDbgRun::StopTrace()
+{
+	if (TraceHandle.IsValid())
+	{
+		EFGameplayTrace::OnRecord().Remove(TraceHandle);
+		TraceHandle.Reset();
+	}
+	if (UGameInstance* Game = TraceOwner.Get()) EFGameplayTrace::ClearPlaytest(Game);
+	TraceOwner.Reset();
+}
+
+void FEDbgRun::ObserveGameplay(const UGameInstance* Source, const FEFGameplayTraceEntry& Entry)
+{
+	if (!Source || Source != TraceOwner.Get() || Entry.Playtest != Context.RunId) return;
+	if (Gameplay.Num() < GameplayCapacity) Gameplay.Add(Entry);
+	else Gameplay[GameplayDropped++ % GameplayCapacity] = Entry;
+}
+
+bool FEDbgPlaytest::SetGameplayTraceEnabled(bool bEnabled)
+{
+	if (!IsConfigured() || Run || bAdvancing) return false;
+	Bindings.bCaptureGameplayEvents = bEnabled;
+	return true;
+}
 
 bool FEDbgPlaytest::Configure(UObject* InOwner, FEDbgTestBindings In)
 {
@@ -188,7 +232,9 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	TSharedRef<FEDbgRun> Next = MakeShared<FEDbgRun>();
 	if (!EDbgScenario::Parse(EDbgScenario::Serialize(Draft), Policy, Next->Plan, Error)) return false;
 	const FString Id = RunId.IsEmpty() ? TEXT("Run_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) : RunId;
-	if (!EDbgRun::CanPublish(EDbgRun::EFile::Result, Id, Error) || !IsConfigured()) return false;
+	if (!EDbgRun::CanPublish(EDbgRun::EFile::Result, Id, Error)
+		|| (Bindings.bCaptureGameplayEvents && !EDbgRun::CanPublish(EDbgRun::EFile::GameplayTrace, Id, Error))
+		|| !IsConfigured()) return false;
 	Next->World = Debug->GetGameInstance()->GetWorld();
 	Next->Start = FPlatformTime::Seconds();
 	Next->Context.RunId = Id;
@@ -200,9 +246,19 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	Result.RunId = Id;
 	Result.Outcome = EEDbgOutcome::Running;
 	Run = Next;
+	// Stamp existing live inspectors even when disk export is disabled. Do not subscribe by default.
+	Run->TraceOwner = Debug->GetGameInstance();
+	Run->UpdateTraceContext();
+	Run->bTraceRequested = Bindings.bCaptureGameplayEvents;
+	if (Run->bTraceRequested)
+	{
+		Run->TraceHandle = EFGameplayTrace::OnRecord().AddSP(Next, &FEDbgRun::ObserveGameplay);
+	}
 	TravelHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddSP(AsShared(), &FEDbgPlaytest::OnMapLoaded);
 	Debug->CloseMenu();
 	Event(TEXT("start"), Next->Plan.Id);
+	EFGameplayTrace::Record(Run->TraceOwner.Get(), EFGameplayTrace::NewId(), TEXT("Playtest.Start"),
+		EEFTraceOutcome::Info, Run->Plan.Id);
 	if (bShutdown || Run->bCancel)
 	{
 		Finish(EEDbgOutcome::Cancelled);
@@ -219,6 +275,7 @@ void FEDbgPlaytest::CheckCommandLine()
 	FString ScenarioId, Id;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("EDbgScenario="), ScenarioId)) return;
 	const bool bQuit = FParse::Param(FCommandLine::Get(), TEXT("EDbgQuit"));
+	if (FParse::Param(FCommandLine::Get(), TEXT("EDbgGameplayTrace"))) SetGameplayTraceEnabled(true);
 	FString Error;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("EDbgRunId="), Id) || Id.IsEmpty() || !StartFile(ScenarioId, 0, Error, Id))
 	{
@@ -262,6 +319,7 @@ void FEDbgPlaytest::Advance(double Now)
 		Run->bPreparing = true;
 		Run->Context.Attempt = ++Result.Attempts;
 		Run->Context.Step = 0;
+		Run->UpdateTraceContext();
 		Run->Attempts.AddDefaulted();
 		Event(TEXT("prepare"), Policy.Profile);
 		if (!Bindings.Prepare(Run->Context)) FinishAttempt(EEDbgOutcome::SetupError);
@@ -327,6 +385,7 @@ void FEDbgPlaytest::Advance(double Now)
 void FEDbgPlaytest::BeginStep()
 {
 	++Run->Context.Step;
+	Run->UpdateTraceContext();
 	const FEDbgScenarioStep& Step = Run->Step();
 	FEDbgBlockResult& Block = Run->Attempts.Last().Blocks.AddDefaulted_GetRef();
 	Block.Step = Run->Context.Step;
@@ -340,6 +399,8 @@ void FEDbgPlaytest::BeginStep()
 	Run->Deadline = FPlatformTime::Seconds() + Step.TimeoutMs / 1000.0;
 	Run->Ticket = ++NextTicket;
 	Event(TEXT("action"), Step.Action);
+	Run->StepTraceId = EFGameplayTrace::NewId();
+	EFGameplayTrace::Record(Run->TraceOwner.Get(), Run->StepTraceId, TEXT("Playtest.Action"), EEFTraceOutcome::Info, Step.Action);
 	const TWeakPtr<FEDbgPlaytest> Weak = AsShared();
 	// Arm before dispatch, detach after return. Synchronous and nested callbacks cannot advance the next block.
 	Run->Detach = Bindings.Actions.FindChecked(Step.Action)(Run->Context, [Weak, Ticket = Run->Ticket](bool bAccepted)
@@ -386,6 +447,12 @@ void FEDbgPlaytest::FinishStep(EEDbgOutcome Outcome)
 	FEDbgBlockResult& Block = Run->Attempts.Last().Blocks.Last();
 	Block.Outcome = Outcome;
 	Event(EDbgRun::OutcomeName(Outcome), Run->Step().Action);
+	if (EFGameplayTrace::IsEnabled())
+	{
+		EFGameplayTrace::Record(Run->TraceOwner.Get(), Run->StepTraceId ? Run->StepTraceId : EFGameplayTrace::NewId(),
+			TEXT("Playtest.ActionResult"), EDbgRun::TraceOutcome(Outcome),
+			Run->Step().Action + TEXT("  ") + EDbgRun::OutcomeName(Outcome));
+	}
 	if (Outcome == EEDbgOutcome::Mismatch || (Outcome == EEDbgOutcome::Timeout && Run->NextPoll > 0.0))
 	{
 		FString& Mismatch = Run->Attempts.Last().FirstMismatch;
@@ -441,6 +508,12 @@ void FEDbgPlaytest::Finish(EEDbgOutcome Outcome)
 {
 	if (Run->bFinish) return;
 	Run->bFinish = true;
+	if (EFGameplayTrace::IsEnabled())
+	{
+		EFGameplayTrace::Record(Run->TraceOwner.Get(), EFGameplayTrace::NewId(), TEXT("Playtest.Finish"), EDbgRun::TraceOutcome(Outcome),
+			FString(EDbgRun::OutcomeName(Outcome)) + (Result.FirstMismatch.IsEmpty() ? FString() : TEXT("  ") + Result.FirstMismatch));
+	}
+	Run->StopTrace();
 	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(TravelHandle);
 	TravelHandle.Reset();
 	Result.Outcome = Outcome;
@@ -499,12 +572,27 @@ FString FEDbgPlaytest::Describe() const
 {
 	if (Run)
 	{
-		return FString::Printf(TEXT("%s  |  attempt %d/%d  |  block %d/%d"), *Run->Plan.Id, Run->Context.Attempt,
+		FString Status = FString::Printf(TEXT("%s  |  attempt %d/%d  |  block %d/%d"), *Run->Plan.Id, Run->Context.Attempt,
 			Run->Plan.Repeats, Run->Context.Step, Run->Plan.Steps.Num());
+		if (Run->bTraceRequested)
+		{
+			Status += FString::Printf(TEXT("\nGameplay trace  |  %d rows, %d dropped"), Run->Gameplay.Num(), Run->GameplayDropped);
+			if (!Run->Gameplay.IsEmpty())
+			{
+				const auto& Last = Run->Gameplay[(Run->Gameplay.Num() + Run->GameplayDropped - 1) % FEDbgRun::GameplayCapacity];
+				Status += TEXT("  |  ") + Last.Stage + TEXT("  ") + Last.Detail.Left(120);
+			}
+		}
+		return Status;
 	}
-	return FString::Printf(TEXT("%s  %s  |  %d attempts, %d failed, %d dropped events\n%s"),
+	FString Status = FString::Printf(TEXT("%s  %s  |  %d attempts, %d failed, %d dropped events\n%s"),
 		*Result.RunId, EDbgRun::OutcomeName(Result.Outcome), Result.Attempts, Result.FailedAttempts,
 		Result.DroppedEvents, *Result.FirstMismatch);
+	if (Result.bGameplayTraceWritten)
+	{
+		Status += FString::Printf(TEXT("\ngameplay-trace.json  |  %d rows, %d dropped"), Result.GameplayEvents, Result.DroppedGameplayEvents);
+	}
+	return Status;
 }
 
 FString FEDbgPlaytest::Timeline(int32 Lines) const

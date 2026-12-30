@@ -68,6 +68,8 @@ struct FEDbgTestBindings
 	TMap<FString, TFunction<void(const FEDbgInputSample&)>> Inputs;
 	/** Change this ID when the game's input meanings change. */
 	FString MappingId;
+	/** Include a local Gameplay Event Inspector artifact. Use an isolated profile with non-sensitive identifiers. */
+	bool bCaptureGameplayEvents = false;
 };
 
 enum class EEDbgOutcome : uint8 { Idle, Running, Passed, Mismatch, Timeout, Rejected, Cancelled, SetupError, CleanupError, WriteError };
@@ -81,6 +83,9 @@ struct FEDbgRunResult
 	int32 DroppedEvents = 0;
 	FString FirstMismatch;
 	bool bReportWritten = false;
+	bool bGameplayTraceWritten = false;
+	int32 GameplayEvents = 0;
+	int32 DroppedGameplayEvents = 0;
 };
 
 /** One development-only test session per game instance. Public operations are game-thread only. */
@@ -97,6 +102,9 @@ public:
 	bool IsRunning() const { return Run.IsValid(); }
 	FString Describe() const;
 	FString Timeline(int32 Lines = 30) const;
+	/** Changes the current profile only. The scenario file cannot enable an export. */
+	bool SetGameplayTraceEnabled(bool bEnabled);
+	bool IsGameplayTraceEnabled() const { return Bindings.bCaptureGameplayEvents; }
 
 	/** No paths accepted. Scenario IDs resolve under Saved/ExtendedDebug/Scenarios. Never overwrites a run. */
 	bool Load(const FString& Id, FEDbgScenario& Out, FString& Error) const;
@@ -121,6 +129,7 @@ public:
 private:
 	friend class UEDbgSubsystem;
 	friend class FEDbgRunnerTest;
+	friend class FEDbgGameplayTraceTest;
 	friend class FEDbgRecordingTest;
 	void Tick(double Now);
 	void Shutdown();

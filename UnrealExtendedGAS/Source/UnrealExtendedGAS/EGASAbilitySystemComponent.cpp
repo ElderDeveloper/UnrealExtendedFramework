@@ -14,6 +14,7 @@
 #include "InputAction.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Messages/EFGameplayAction.h"
+#include "Messages/EFGameplayTrace.h"
 
 UEGASAbilitySystemComponent::UEGASAbilitySystemComponent(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -515,6 +516,11 @@ void UEGASAbilitySystemComponent::HandleAbilityCommitted(UGameplayAbility* Abili
 {
 	if (!IsValid(Ability) || !IsOwnerActorAuthoritative())
 	{
+#if !UE_BUILD_SHIPPING
+		if (const uint64 Id = EFGameplayTrace::NewId())
+			EFGameplayTrace::Record(this, Id, TEXT("GAS.Commit"), EEFTraceOutcome::Skipped,
+				IsValid(Ability) ? FString::Printf(TEXT("%s NoAuthority"), *GetNameSafe(Ability)) : FString(TEXT("InvalidAbility")), Ability);
+#endif
 		return;
 	}
 
@@ -524,7 +530,7 @@ void UEGASAbilitySystemComponent::HandleAbilityCommitted(UGameplayAbility* Abili
 	Action.Instigator = IsValid(Avatar) ? Avatar : GetOwnerActor();
 	Action.SourceTags = Ability->GetAssetTags();
 	Action.ContextName = Ability->GetClass()->GetFName();
-	Action.Publish();
+	Action.PublishFrom(Ability);
 }
 
 void UEGASAbilitySystemComponent::OnAbilityActivatedCallback(UGameplayAbility* Ability)
@@ -534,7 +540,11 @@ void UEGASAbilitySystemComponent::OnAbilityActivatedCallback(UGameplayAbility* A
 
 void UEGASAbilitySystemComponent::OnAbilityFailedCallback(const UGameplayAbility* Ability, const FGameplayTagContainer& Tags)
 {
-	// Intentionally left for subclass/Blueprint extension
+#if !UE_BUILD_SHIPPING
+	if (const uint64 Id = EFGameplayTrace::NewId())
+		EFGameplayTrace::Record(this, Id, TEXT("GAS.Activation"), EEFTraceOutcome::Rejected,
+			FString::Printf(TEXT("%s Failed [%s]"), *GetNameSafe(Ability), *Tags.ToStringSimple()), Ability);
+#endif
 }
 
 void UEGASAbilitySystemComponent::OnAbilityEndedCallback(UGameplayAbility* Ability)

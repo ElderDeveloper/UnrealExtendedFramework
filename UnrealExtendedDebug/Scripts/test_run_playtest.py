@@ -118,6 +118,40 @@ class PlaytestTests(unittest.TestCase):
                 with self.assertRaises(cli.InvalidReport):
                     cli.verify_capture(base, "Run_Test", "InventoryMenu")
 
+    def test_gameplay_trace_contract(self):
+        with tempfile.TemporaryDirectory() as folder:
+            args = ["--executable", sys.executable, "--saved", folder, "--scenario", "DepotDoor",
+                    "--map", "L_DepotTest", "--depot-example", "--gameplay-trace"]
+
+            def launch(command, timeout, check):
+                self.assertIn("-EDbgGameplayTrace", command)
+                run_id = next(arg.split("=")[1] for arg in command if arg.startswith("-EDbgRunId="))
+                out = Path(folder) / "ExtendedDebug" / "Runs" / run_id
+                out.mkdir(parents=True)
+                info = {"file": "gameplay-trace.json", "rows": 1, "dropped": 2}
+                report = self.report | {"run_id": run_id, "gameplay_trace": info}
+                (out / "result.json").write_text(json.dumps(report), encoding="utf-8")
+                if fault != "missing":
+                    row = {"playtest": run_id, "attempt": 3, "step": 2, "stage": "Playtest.Finish", "detail": "passed"}
+                    trace = {"version": 1, "dropped": 2, "events": [row]}
+                    if fault == "foreign":
+                        row["playtest"] = "Run_Other"
+                    if fault == "step":
+                        row["step"] = 3
+                    if fault == "terminal":
+                        row["detail"] = "mismatch"
+                    if fault == "rows":
+                        trace["events"].clear()
+                    if fault == "dropped":
+                        trace["dropped"] = 1
+                    (out / "gameplay-trace.json").write_text(json.dumps(trace), encoding="utf-8")
+                return subprocess.CompletedProcess(command, 0)
+
+            with patch.object(cli.subprocess, "run", side_effect=launch):
+                for fault in (None, "foreign", "step", "terminal", "rows", "dropped", "missing"):
+                    with self.subTest(fault=fault):
+                        self.assertEqual(cli.main(args), 2 if fault else 0)
+
     def test_inventory_examples(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / "PlanTrial.uproject"
@@ -126,7 +160,7 @@ class PlaytestTests(unittest.TestCase):
                 args = ["--executable", sys.executable, "--saved", folder, "--scenario", name,
                         "--map", "L_Menu", "--inventory-example", "--editor-project", str(project)]
                 if name == "InventoryHarbor":
-                    args.append("--capture")
+                    args.extend(["--capture", "--gameplay-trace"])
 
                 def success(command, timeout, check):
                     self.assertEqual(command[1:4], [str(project.resolve()), "L_Menu", "-game"])
@@ -158,6 +192,13 @@ class PlaytestTests(unittest.TestCase):
                     report["timeline"][0]["field"] = name
                     out = root / "Runs" / run_id
                     out.mkdir(parents=True)
+                    if name == "InventoryHarbor":
+                        self.assertIn("-EDbgGameplayTrace", command)
+                        report["gameplay_trace"] = {"file": "gameplay-trace.json", "rows": 1, "dropped": 0}
+                        event = {"playtest": run_id, "attempt": 1, "step": 1, "stage": "Playtest.Finish", "detail": "passed"}
+                        (out / "gameplay-trace.json").write_text(json.dumps({"version": 1, "dropped": 0, "events": [event]}))
+                    else:
+                        self.assertNotIn("-EDbgGameplayTrace", command)
                     (out / "result.json").write_text(json.dumps(report), encoding="utf-8")
                     return subprocess.CompletedProcess(command, 0)
 
@@ -171,6 +212,7 @@ class PlaytestTests(unittest.TestCase):
 
             def success(command, timeout, check):
                 self.assertEqual(timeout, 3)
+                self.assertNotIn("-EDbgGameplayTrace", command)
                 run_id = next(arg.split("=")[1] for arg in command if arg.startswith("-EDbgRunId="))
                 out = Path(folder) / "ExtendedDebug" / "Runs" / run_id
                 out.mkdir(parents=True)

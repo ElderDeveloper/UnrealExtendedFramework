@@ -367,8 +367,9 @@ private:
 	FEGQuestOperationResult FailActiveObjectiveNow(FGuid QuestInstanceGuid, FGuid ObjectiveGuid);
 	FEGQuestOperationResult AbandonQuestNow(FGuid QuestInstanceGuid);
 	FEGQuestOperationResult FailQuestNow(FGuid QuestInstanceGuid);
+	FEGQuestOperationResult EnqueueGameplayEvent(const FEGQuestGameplayEvent& Event, TOptional<EEGQuestActionAudience> Audience);
 	FEGQuestOperationResult NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event,
-		TOptional<EEGQuestActionAudience> Audience = {});
+		TOptional<EEGQuestActionAudience> Audience, uint64 TraceId = 0);
 	FEGQuestOperationResult PulseActiveTrackersNow();
 	FEGQuestOperationResult RefreshRoleBindingsNow();
 	FEGQuestOperationResult SetTrackedQuestNow(FGuid QuestInstanceGuid);

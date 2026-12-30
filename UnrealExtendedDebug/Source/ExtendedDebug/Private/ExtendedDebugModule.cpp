@@ -11,7 +11,7 @@
 #include "Status/EFServiceStatus.h"
 
 // Fails the build with a readable message if this copy is paired with an older foundation.
-EF_REQUIRE_FOUNDATION_VERSION(1, 2, "UnrealExtendedDebug");
+EF_REQUIRE_FOUNDATION_VERSION(1, 7, "UnrealExtendedDebug");
 
 DEFINE_LOG_CATEGORY(LogExtendedDebug);
 

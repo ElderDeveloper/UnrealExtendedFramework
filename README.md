@@ -61,7 +61,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers, shared editor menu | `1.6.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector | `1.7.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -80,7 +80,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, include Foundation 1.6 or later for the shared menu.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.7 or later in the 1.x series with the current Gameplay, GAS, Quest and Debug plugins.
 
 | Submenu | Tools |
 |:--|:--|
@@ -88,6 +88,7 @@ Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins w
 | Atlassian | Backlot, Jira and Confluence commands, standalone tabs, bug reports and settings |
 | EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
 | Firebase | Firebase Doctor |
+| Foundation | [Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) |
 | Framework | Localization Workbench, Extended Log |
 | PerfSentinel | Capture profiles, trace recording, analysis, reports and settings |
 | Quest | Quest Browser, Quest Data Display, Find in Quests 1–4, Save All Quests, Delete All Quests Text Files |
@@ -148,6 +149,8 @@ The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It ha
 ### 🧩 Extended Foundation
 
 The small shared base every plugin builds on. It uses only engine modules that every install has.
+
+[Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) follows actions from Gameplay and GAS through Quest routing, progress and duplicate checks. Open a Debug playtest trace to inspect a recorded run.
 
 - **HTTP**: `FEFHttpOperation` (all common verbs plus custom ones, headers, query parameters, JSON, form or binary request bodies, text or binary response bodies (each response keeps only the form it needs), tags, timeouts, retries with capped backoff that honors `Retry-After`, no automatic retry of POST/PATCH, cancellation, URLs logged without query strings or credentials), `UEFHttpSubsystem` with a base URL, default headers and cancelling by tag, and the **Http Request** async node.
 - **HTTP mock**: `FEFScopedHttpMock` answers requests from canned rules and records them, so any client built on `FEFHttpOperation` can be tested offline.

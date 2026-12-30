@@ -14,6 +14,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "Messages/EFGameplayAction.h"
+#include "Messages/EFGameplayTrace.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEGInteractionSystem, Log, All);
 
@@ -521,6 +522,16 @@ void UEGInteractionSystemComponent::NotifyInteractionEnded(UEGInteraction* Inter
 	const TWeakObjectPtr<AActor> Target = Interaction->GetTargetActor();
 	const bool bCompleted = bWasActive && !bCancelled && !bLocalOnly && !bPending &&
 		!Interaction->IsServerPending() && HasAuthority() && InteractionId.IsValid();
+#if !UE_BUILD_SHIPPING
+	if ((!bCompleted || !Interactor.IsValid()) && EFGameplayTrace::IsEnabled())
+	{
+		const TCHAR* Reason = bCancelled ? TEXT("Cancelled") : !bWasActive ? TEXT("Inactive") :
+			bLocalOnly ? TEXT("LocalOnly") : (bPending || Interaction->IsServerPending()) ? TEXT("Pending") :
+			!HasAuthority() ? TEXT("NoAuthority") : !InteractionId.IsValid() ? TEXT("InvalidId") : TEXT("InvalidInteractor");
+		EFGameplayTrace::Record(this, EFGameplayTrace::NewId(), TEXT("Interaction.End"), EEFTraceOutcome::Skipped,
+			FString::Printf(TEXT("%s Activation=%d %s"), *InteractionId.ToString(), ActivationId, Reason), Interaction);
+	}
+#endif
 	// A native end listener can immediately reactivate this same object.
 	Interaction->OnEndedNative.Broadcast(bCancelled);
 	if (Interaction->GetActivationId() == ActivationId && PromptProgress.Contains(Interaction->GetSpec().Handle))
@@ -559,12 +570,17 @@ void UEGInteractionSystemComponent::NotifyInteractionEnded(UEGInteraction* Inter
 		Action.Target = Target.Get();
 		Action.SourceTags.AddTag(InteractionId);
 		Action.ContextName = InteractionId.GetTagName();
-		Action.Publish();
+		Action.PublishFrom(Interaction);
 	}
 }
 
 void UEGInteractionSystemComponent::NotifyActivationRejected(UEGInteraction* Interaction)
 {
+#if !UE_BUILD_SHIPPING
+	if (const uint64 Id = EFGameplayTrace::NewId())
+		EFGameplayTrace::Record(this, Id, TEXT("Interaction.Activation"), EEFTraceOutcome::Rejected,
+			IsValid(Interaction) ? Interaction->GetInteractionId().ToString() : FString(TEXT("InvalidInteraction")), Interaction);
+#endif
 	UE_CLOG(bDebugLog, LogEGInteractionSystem, Warning, TEXT("[%s] Server rejected %s"), *GetNameSafe(GetOwner()), Interaction ? *Interaction->GetInteractionId().ToString() : TEXT("?"));
 	OnActivationRejected.Broadcast(Interaction);
 }

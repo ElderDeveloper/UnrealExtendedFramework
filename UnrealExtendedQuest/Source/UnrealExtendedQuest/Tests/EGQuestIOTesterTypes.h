@@ -102,6 +102,8 @@ public:
 	UFUNCTION()
 	void HandleAcceptedEvent(const FEGQuestGameplayEvent& Event);
 
+	/** Optional nested dispatch to exercise action delivery during a post-commit callback. */
+	TFunction<void()> PublishOnce;
 	TObjectPtr<UEGQuestComponent> Component;
 	FGuid RunId;
 	FGuid ObjectiveGuid;

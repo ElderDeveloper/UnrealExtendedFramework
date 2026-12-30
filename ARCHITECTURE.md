@@ -92,8 +92,8 @@ its original notice.
 - Keep editor dependencies in `Editor` or `UncookedOnly` modules. Runtime modules must build
   for packaged games without linking editor tools.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
-  [Foundation 1.5.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
-  provides the [action message contract](UnrealExtendedQuest/Actions.md) required by Gameplay, GAS and Quest.
+  [Foundation 1.7.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
+  supplies the [action contract](UnrealExtendedQuest/Actions.md) and trace API used by Gameplay, GAS, Quest and Debug.
   Animation and SQL runtime modules still support 1.3. Editor modules that contribute menus require 1.6.
 
 ### Level Editor menus
@@ -108,6 +108,16 @@ with the same owner before releasing commands and spawners. The first plugin cre
 Register global tabs with `ETabSpawnerMenuType::Hidden` and use `FEFEditorMenu::AddTab` in the
 submenu to reuse their titles, tooltips and icons. Keep asset-specific actions in their own editors.
 Run `UnrealExtendedFoundation.Editor.Menu` in a live Level Editor to check the menu hierarchy.
+
+### Gameplay Event Inspector
+
+The [inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) lives in the Foundation editor module.
+The runtime publishes local game-thread observations through [EFGameplayTrace](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFGameplayTrace.h)
+only in non-Shipping builds with a listener. Dispatch scopes restore the outer ID after nested delivery.
+Quest carries the ID into its input queue by value and reports each host separately. A client receipt is
+a separate observation identified by quest instance and revision. No new field travels over the network
+or into a save. Debug scopes its opt-in trace to the playtest's game instance. The editor reads the same
+versioned JSON without depending on Debug, Quest, Gameplay or GAS.
 
 ### Loading phases and targets
 

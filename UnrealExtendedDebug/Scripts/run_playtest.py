@@ -147,6 +147,29 @@ def verify_capture(saved, run_id, scenario):
     print("PerfSentinel", metadata[0], flush=True)
 
 
+def verify_trace(report, folder, run_id):
+    info = report.get("gameplay_trace")
+    require(isinstance(info, dict) and info.get("file") == "gameplay-trace.json",
+            "Missing Gameplay Event Inspector artifact")
+    # Read a fixed sibling only. A report cannot point the runner to an arbitrary file.
+    path = folder / "gameplay-trace.json"
+    trace = read_json(path, 16 * 1024 * 1024)
+    events = trace.get("events")
+    require(equivalent(trace.get("version"), 1) and isinstance(events, list) and 0 < len(events) <= 1024
+            and equivalent(info.get("rows"), len(events))
+            and type(info.get("dropped")) is int and info["dropped"] >= 0
+            and equivalent(trace.get("dropped"), info["dropped"]), "Invalid gameplay trace counts or version")
+    for row in events:
+        require(isinstance(row, dict) and row.get("playtest") == run_id
+                and type(row.get("attempt")) is int and 0 <= row["attempt"] <= report["scenario"]["repeats"]
+                and type(row.get("step")) is int and 0 <= row["step"] <= len(report["scenario"]["steps"]),
+                "Wrong gameplay trace context")
+    require(events[-1].get("stage") == "Playtest.Finish"
+            and events[-1].get("detail", "").split(" ", 1)[0] == report["outcome"],
+            "Missing or inconsistent gameplay trace finish")
+    print(path, len(events), "rows,", info["dropped"], "dropped")
+
+
 def launch(args):
     root = args.saved.resolve() / "ExtendedDebug"
     scenario = root / "Scenarios" / (args.scenario + ".json")
@@ -192,6 +215,8 @@ def launch(args):
         command.extend(["-PlanInventoryCapture", "-PerfSentinelRunId=" + run_id, "-PerfSentinelRole=standalone"])
     if args.inject_door_fault:
         command.append("-EDbgDoorFault")
+    if args.gameplay_trace:
+        command.append("-EDbgGameplayTrace")
     print("Starting", run_id, flush=True)
     result = subprocess.run(command, timeout=args.timeout, check=False)
     report_path = folder / "result.json"
@@ -199,6 +224,8 @@ def launch(args):
     status = verify(report, plan, run_id, result.returncode, args.inject_door_fault)
     if args.capture:
         verify_capture(root.parent, run_id, args.scenario)
+    if args.gameplay_trace:
+        verify_trace(report, folder, run_id)
     print(report_path, report["outcome"])
     return status
 
@@ -216,6 +243,8 @@ def main(argv=None):
     example.add_argument("--inventory-example", action="store_true", help="Enable the PlanTrial inventory adapter")
     parser.add_argument("--capture", action="store_true", help="Require a matching PerfSentinel trace for PlanTrial inventory")
     parser.add_argument("--inject-door-fault", action="store_true")
+    parser.add_argument("--gameplay-trace", action="store_true",
+                        help="Save local Gameplay Event Inspector evidence and check run correlation")
     args = parser.parse_args(argv)
     if args.timeout <= 0:
         parser.error("Timeout must be positive")

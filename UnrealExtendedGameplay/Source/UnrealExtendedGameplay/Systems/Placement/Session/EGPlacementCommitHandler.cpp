@@ -8,6 +8,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "Messages/EFGameplayAction.h"
+#include "Messages/EFGameplayTrace.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementTags.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionComponent.h"
@@ -18,12 +19,17 @@ FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementC
 {
 	TSharedRef<bool> bDropped = MakeShared<bool>(false);
 	const int64 CallId = Pending.Add([OnComplete = MoveTemp(OnComplete), bDropped,
-		Requester = Request.Requester, ModeTag = Request.ModeTag](const FEGPlacementOutcome& Outcome)
+		Requester = Request.Requester, ModeTag = Request.ModeTag
+#if !UE_BUILD_SHIPPING
+		, Producer = TWeakObjectPtr<UEGPlacementCommitHandler>(this)
+#endif
+		](const FEGPlacementOutcome& Outcome)
 	{
 		if (*bDropped) return;
 
 		// Pending removes the call first. The completion may immediately start another placement.
-		const bool bApplied = Outcome.Kind == EEGPlacementOutcomeKind::Applied;
+		const EEGPlacementOutcomeKind OutcomeKind = Outcome.Kind;
+		const bool bApplied = OutcomeKind == EEGPlacementOutcomeKind::Applied;
 		const TWeakObjectPtr<AActor> PlacedActor = Outcome.Actor;
 		if (OnComplete)
 		{
@@ -40,8 +46,22 @@ FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementC
 				Action.SourceTags.AddTag(ModeTag);
 				Action.ContextName = ModeTag.GetTagName();
 			}
+#if !UE_BUILD_SHIPPING
+			Action.PublishFrom(Producer.Get());
+#else
 			Action.Publish();
+#endif
 		}
+#if !UE_BUILD_SHIPPING
+		else if (const uint64 Id = EFGameplayTrace::NewId())
+		{
+			const FString Reason = bApplied ? FString(TEXT("NoAuthoritativeRequester")) :
+				StaticEnum<EEGPlacementOutcomeKind>()->GetNameStringByValue(static_cast<int64>(OutcomeKind));
+			EFGameplayTrace::Record(Requester.Get(), Id, TEXT("Placement.Commit"),
+				bApplied || OutcomeKind == EEGPlacementOutcomeKind::Cancelled ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected,
+				ModeTag.ToString() + TEXT(" ") + Reason, Producer.Get());
+		}
+#endif
 	});
 
 	const int64 PreviousDispatching = DispatchingCallId;
@@ -62,6 +82,11 @@ FEGPlacementDispatchResult UEGPlacementCommitHandler::Commit(const FEGPlacementC
 
 	if (Result.Dispatch == EEGPlacementDispatch::Refused)
 	{
+#if !UE_BUILD_SHIPPING
+		if (const uint64 Id = EFGameplayTrace::NewId())
+			EFGameplayTrace::Record(Request.Requester.Get(), Id, TEXT("Placement.Dispatch"), EEFTraceOutcome::Rejected,
+				Request.ModeTag.ToString() + TEXT(" Refused"), this);
+#endif
 		// A refused call never completes.
 		*bDropped = true;
 		Pending.Complete(CallId, FEGPlacementOutcome());

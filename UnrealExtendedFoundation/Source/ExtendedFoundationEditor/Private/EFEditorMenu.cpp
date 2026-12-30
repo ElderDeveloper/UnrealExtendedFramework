@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFEditorMenu.h"
+#include "EFGameplayInspector.h"
 
 #include "Framework/Commands/UIAction.h"
 #include "Framework/Docking/TabManager.h"
@@ -24,6 +25,20 @@ public:
 	};
 
 	TMap<FName, FSubMenu> Plugins;
+
+	virtual void StartupModule() override
+	{
+		if (!GIsEditor || IsRunningCommandlet()) return;
+		EFGameplayInspector::RegisterTab();
+		Plugins.Add(TEXT("Foundation"), FSubMenu{this, LOCTEXT("Foundation", "Foundation"),
+			LOCTEXT("FoundationHint", "Inspect gameplay messages and their consequences."),
+			FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
+			{
+				FEFEditorMenu::AddTab(Menu->AddSection(TEXT("Diagnostics")), EFGameplayInspector::TabId);
+			})});
+		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(
+			this, &FExtendedFoundationEditorModule::RegisterRoot));
+	}
 
 	void RegisterRoot()
 	{
@@ -55,6 +70,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		if (Plugins.Contains(TEXT("Foundation"))) EFGameplayInspector::UnregisterTab();
 		if (!Plugins.IsEmpty())
 		{
 			UnregisterRoot();
