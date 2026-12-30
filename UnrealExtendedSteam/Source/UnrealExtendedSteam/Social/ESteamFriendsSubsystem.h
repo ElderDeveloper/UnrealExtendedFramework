@@ -199,6 +199,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Steam|Overlay")
 	void ActivateGameOverlayInviteDialog(const FString& ConnectString);
 
+	/** Opens the overlay invite dialog for a lobby; accepted invites arrive via OnLobbyJoinRequested on the peer. */
+	UFUNCTION(BlueprintCallable, Category = "Steam|Overlay")
+	void ActivateGameOverlayInviteToLobby(FESteamId LobbyId);
+
 	/** Opens the overlay store page for an app; Flag can also add the app to the cart. AppId 0 opens the store front page. */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Overlay")
 	void ActivateGameOverlayToStore(int32 AppId, EESteamOverlayToStoreFlag Flag);

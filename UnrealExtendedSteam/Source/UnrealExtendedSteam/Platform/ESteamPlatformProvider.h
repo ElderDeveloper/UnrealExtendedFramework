@@ -11,14 +11,17 @@
 #include "User/ESteamUserSubsystem.h"
 #include "ESteamPlatformProvider.generated.h"
 
+class UESteamPlatformLobbies;
+
 /**
  * The "Steam" provider of the Extended platform layer (UEFPlatformSubsystem).
  *
  * Maps the store-neutral calls onto the Extended Steam subsystems of the same game instance:
  * achievements and stats onto UESteamUserStatsSubsystem (SetAchievement / SetStatInt, then
  * StoreStats), leaderboards onto its FindLeaderboard / UploadLeaderboardScore /
- * DownloadLeaderboardEntries, cloud storage onto UESteamRemoteStorageSubsystem and presence onto
- * UESteamFriendsSubsystem rich presence ("status" plus one key per property).
+ * DownloadLeaderboardEntries, cloud storage onto UESteamRemoteStorageSubsystem, presence onto
+ * UESteamFriendsSubsystem rich presence ("status" plus one key per property) and lobbies onto
+ * UESteamMatchmakingSubsystem (UESteamPlatformLobbies).
  *
  * Results the subsystems report on shared delegates are matched to the call that caused them:
  * through EFCallContext for leaderboards and cloud files, by achievement name for progress
@@ -60,8 +63,25 @@ public:
 	virtual void ListCloudFiles(FOnCloudFiles OnDone) override;
 	virtual void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone) override;
 
+	virtual int32 GetMaxLobbyMembers() const override;
+	virtual void CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone) override;
+	virtual void FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone) override;
+	virtual void QueryLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void JoinLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void LeaveLobby(const FString& LobbyId, FOnResult OnDone) override;
+	virtual void UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone) override;
+	virtual void SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone) override;
+	/** Steam cannot remove anyone. The lobby layer's list of kicked players makes the member's own game leave. */
+	virtual void KickLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void PromoteLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void InviteToLobby(const FString& LobbyId, const FString& UserId, FOnResult OnDone) override;
+	virtual void ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone) override;
+	virtual bool GetLobby(const FString& LobbyId, FEFLobbyInfo& OutLobby) const override;
+	/** "steam.<SteamID64>:<port>", which every Steam net driver of the engine and of this plugin connects to. */
+	virtual FString GetListenServerAddress() const override;
+
 	/** Calls waiting for an answer from Steam. */
-	int32 GetPendingCallCount() const { return PendingCalls.Num(); }
+	int32 GetPendingCallCount() const;
 
 private:
 	friend class FESteamPlatformUploadExpiryTest;
@@ -202,6 +222,10 @@ private:
 	TWeakObjectPtr<UESteamRemoteStorageSubsystem> StorageSubsystem;
 	TWeakObjectPtr<UESteamFriendsSubsystem> FriendsSubsystem;
 	TWeakObjectPtr<UESteamUserSubsystem> UserSubsystem;
+
+	/** Serves the lobby calls. Exists from Initialize to Deinitialize. */
+	UPROPERTY(Transient)
+	TObjectPtr<UESteamPlatformLobbies> Lobbies;
 
 	/** In the order the calls were made. */
 	TArray<FPendingCall> PendingCalls;

@@ -5,12 +5,17 @@
 #include "Async/EFCallContext.h"
 #include "CoreGlobals.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "ExtendedSteamSharedModule.h"
 #include "HAL/PlatformTime.h"
+#include "Matchmaking/ESteamMatchmakingSubsystem.h"
+#include "Misc/CommandLine.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Platform/ESteamPlatformLobbies.h"
 #include "Shared/ESteamLog.h"
 #include "Shared/ESteamSDK.h"
+#include "Utils/ESteamUtilsSubsystem.h"
 
 const FName UESteamPlatformProvider::ProviderName(TEXT("Steam"));
 
@@ -96,6 +101,9 @@ void UESteamPlatformProvider::Initialize(FSubsystemCollectionBase& Collection)
 	UserSubsystem = Collection.InitializeDependency<UESteamUserSubsystem>();
 	BindSubsystemEvents();
 
+	Lobbies = NewObject<UESteamPlatformLobbies>(this);
+	Lobbies->Start(*this, Collection.InitializeDependency<UESteamMatchmakingSubsystem>(), FriendsSubsystem.Get(), Collection.InitializeDependency<UESteamUtilsSubsystem>());
+
 	if (FExtendedSteamSharedModule::IsModuleAvailable())
 	{
 		FExtendedSteamSharedModule& Shared = FExtendedSteamSharedModule::Get();
@@ -108,6 +116,19 @@ void UESteamPlatformProvider::Initialize(FSubsystemCollectionBase& Collection)
 
 	// SDKs before 1.61 load the user's stats on request only; start that now so the first call is fast.
 	RequestLocalStats();
+
+	// Steam starts the game this way when the user accepts a lobby invite outside of it. Once per
+	// process: in the editor, and for a second game instance, the command line says nothing.
+	static bool bCommandLineRead = false;
+	if (!bCommandLineRead && !GIsEditor)
+	{
+		bCommandLineRead = true;
+		const FESteamId Invited = UESteamPlatformLobbies::FindLobbyOnCommandLine(FCommandLine::Get());
+		if (Invited.IsValid())
+		{
+			NotifyLobbyInviteAccepted(Invited.ToString(), FString(), FString());
+		}
+	}
 }
 
 void UESteamPlatformProvider::Deinitialize()
@@ -131,6 +152,11 @@ void UESteamPlatformProvider::Deinitialize()
 
 	UnbindSubsystemEvents();
 	AnswerAll(FEFResult::Cancelled(ProviderName));
+	if (Lobbies)
+	{
+		Lobbies->Stop();
+		Lobbies = nullptr;
+	}
 
 	LeaderboardHandles.Reset();
 	bLocalStatsLoaded = false;
@@ -194,6 +220,10 @@ void UESteamPlatformProvider::HandleSteamClientShutdown()
 	bLocalStatsLoaded = false;
 	bLocalStatsRequested = false;
 	AnswerAll(Fail(EFResultCodes::NotAvailable, TEXT("The Steam client shut down before answering."), /*bRetryable*/ true));
+	if (Lobbies)
+	{
+		Lobbies->HandleSteamShutdown();
+	}
 }
 
 // Availability
@@ -224,6 +254,12 @@ UESteamPlatformProvider::EBlocker UESteamPlatformProvider::GetBlocker(EEFPlatfor
 		return StorageSubsystem.IsValid() ? EBlocker::None : EBlocker::NoSubsystem;
 	case EEFPlatformFeature::Presence:
 		if (!FriendsSubsystem.IsValid())
+		{
+			return EBlocker::NoSubsystem;
+		}
+		break;
+	case EEFPlatformFeature::Lobbies:
+		if (!Lobbies)
 		{
 			return EBlocker::NoSubsystem;
 		}
@@ -293,6 +329,8 @@ bool UESteamPlatformProvider::SupportsFeature(EEFPlatformFeature Feature) const
 		return StorageSubsystem.IsValid();
 	case EEFPlatformFeature::Presence:
 		return FriendsSubsystem.IsValid();
+	case EEFPlatformFeature::Lobbies:
+		return Lobbies != nullptr;
 	default:
 		return false;
 	}
@@ -350,6 +388,11 @@ FEFResult UESteamPlatformProvider::Fail(const FString& Code, const FString& Mess
 }
 
 // Pending calls
+
+int32 UESteamPlatformProvider::GetPendingCallCount() const
+{
+	return PendingCalls.Num() + (Lobbies ? Lobbies->GetPendingCallCount() : 0);
+}
 
 UESteamPlatformProvider::FPendingCall UESteamPlatformProvider::MakeCall(EWait Wait, const FString& Key) const
 {
@@ -462,6 +505,10 @@ bool UESteamPlatformProvider::TickTimeouts(float /*DeltaTime*/)
 		}
 		UE_LOG(LogExtendedSteam, Warning, TEXT("Platform provider: %s (%s)"), *Result.Message, *Call.Key);
 		Answer(Call, Result);
+	}
+	if (Lobbies)
+	{
+		Lobbies->TickTimeouts();
 	}
 	return true;
 }
@@ -1397,4 +1444,146 @@ void UESteamPlatformProvider::SetPresence(const FString& Status, const TMap<FStr
 		return;
 	}
 	OnDone(Ok());
+}
+
+// Lobbies
+
+int32 UESteamPlatformProvider::GetMaxLobbyMembers() const
+{
+	return UESteamPlatformLobbies::MaxMembers;
+}
+
+void UESteamPlatformProvider::CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem, FEFLobbyInfo());
+		return;
+	}
+	Lobbies->Create(Settings, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem, TArray<FEFLobbyInfo>());
+		return;
+	}
+	Lobbies->Find(Search, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::QueryLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem, FEFLobbyInfo());
+		return;
+	}
+	Lobbies->Query(LobbyId, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::JoinLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem, FEFLobbyInfo());
+		return;
+	}
+	Lobbies->Join(LobbyId, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::LeaveLobby(const FString& LobbyId, FOnResult OnDone)
+{
+	// Also while the user is logged off: Steam then drops them from the lobby on its own.
+	if (Lobbies)
+	{
+		Lobbies->Leave(LobbyId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(MakeBlockedResult(EBlocker::ShuttingDown, EEFPlatformFeature::Lobbies));
+	}
+}
+
+void UESteamPlatformProvider::UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem);
+		return;
+	}
+	Lobbies->Update(LobbyId, Update, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem);
+		return;
+	}
+	Lobbies->SetMemberAttributes(LobbyId, Attributes, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::KickLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	OnDone(CanServe(EEFPlatformFeature::Lobbies, Problem) ? Ok() : Problem);
+}
+
+void UESteamPlatformProvider::PromoteLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem);
+		return;
+	}
+	Lobbies->Promote(LobbyId, UserId, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::InviteToLobby(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem);
+		return;
+	}
+	Lobbies->Invite(LobbyId, UserId, MoveTemp(OnDone));
+}
+
+void UESteamPlatformProvider::ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (!CanServe(EEFPlatformFeature::Lobbies, Problem))
+	{
+		OnDone(Problem);
+		return;
+	}
+	Lobbies->ShowInviteUI(LobbyId, MoveTemp(OnDone));
+}
+
+bool UESteamPlatformProvider::GetLobby(const FString& LobbyId, FEFLobbyInfo& OutLobby) const
+{
+	return Lobbies && ESteamPlatformPrivate::IsSteamClientUp() && Lobbies->Get(LobbyId, OutLobby);
+}
+
+FString UESteamPlatformProvider::GetListenServerAddress() const
+{
+	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	const FString UserId = GetLocalUser().UserId;
+	if (!World || UserId.IsEmpty() || !EFLobby::IsGameNetDriver(TEXT("Steam")))
+	{
+		return FString();
+	}
+	// Steam's virtual port is the port in the URL. Without it a guest would try the default one.
+	return FString::Printf(TEXT("steam.%s:%d"), *UserId, World->URL.Port);
 }

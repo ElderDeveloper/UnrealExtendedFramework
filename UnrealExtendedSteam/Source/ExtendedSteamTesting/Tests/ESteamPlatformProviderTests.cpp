@@ -6,6 +6,7 @@
 #include "ExtendedSteamSharedModule.h"
 #include "Platform/EFPlatformProvider.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Platform/ESteamPlatformLobbies.h"
 #include "Platform/ESteamPlatformProvider.h"
 #include "Result/EFResult.h"
 #include "Testing/EFTestHelpers.h"
@@ -112,8 +113,22 @@ bool FESteamPlatformProviderOfflineTest::RunTest(const FString& Parameters)
 	Properties.Add(TEXT("estest_key"), TEXT("value"));
 	Provider->SetPresence(TEXT("Testing"), Properties, OnResult);
 
-	// Twelve calls above: three achievement, two stat, two leaderboard, four cloud, one presence.
-	TestEqual(TEXT("Every call answered exactly once"), Results.Num(), 12);
+	const FString LobbyId(TEXT("109775240917826312"));
+	const FString UserId(TEXT("76561198000000000"));
+	const auto OnLobby = [&Results](const FEFResult& Result, const FEFLobbyInfo&) { Results.Add(Result); };
+	Provider->CreateLobby(FEFLobbySettings(), OnLobby);
+	Provider->FindLobbies(FEFLobbySearch(), [&Results](const FEFResult& Result, const TArray<FEFLobbyInfo>&) { Results.Add(Result); });
+	Provider->QueryLobby(LobbyId, OnLobby);
+	Provider->JoinLobby(LobbyId, OnLobby);
+	Provider->UpdateLobby(LobbyId, FEFLobbyUpdate(), OnResult);
+	Provider->SetLobbyMemberAttributes(LobbyId, Properties, OnResult);
+	Provider->KickLobbyMember(LobbyId, UserId, OnResult);
+	Provider->PromoteLobbyMember(LobbyId, UserId, OnResult);
+	Provider->InviteToLobby(LobbyId, UserId, OnResult);
+	Provider->ShowLobbyInviteUI(LobbyId, OnResult);
+
+	// 22 calls above: three achievement, two stat, two leaderboard, four cloud, one presence, ten lobby.
+	TestEqual(TEXT("Every call answered exactly once"), Results.Num(), 22);
 	for (int32 Index = 0; Index < Results.Num(); ++Index)
 	{
 		const FEFResult& Result = Results[Index];
@@ -122,6 +137,48 @@ bool FESteamPlatformProviderOfflineTest::RunTest(const FString& Parameters)
 		TestTrue(*FString::Printf(TEXT("Call %d reports NotAvailable (%s)"), Index, *Result.ToString()), Result.HasCode(EFResultCodes::NotAvailable));
 	}
 	TestEqual(TEXT("No call is left waiting for Steam"), Provider->GetPendingCallCount(), 0);
+
+	// Without Steam the user is in no lobby, so leaving one has nothing left to do.
+	TOptional<FEFResult> Left;
+	Provider->LeaveLobby(LobbyId, [&Left](const FEFResult& Result) { Left = Result; });
+	TestTrue(TEXT("Leaving a lobby succeeds"), Left.IsSet() && Left->IsSuccess());
+	FEFLobbyInfo Lobby;
+	TestFalse(TEXT("The user is in no lobby"), Provider->GetLobby(LobbyId, Lobby));
+	TestTrue(TEXT("A game without Steam has no Steam address"), Provider->GetListenServerAddress().IsEmpty());
+	TestEqual(TEXT("Steam lobbies hold up to 250 players"), Provider->GetMaxLobbyMembers(), 250);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESteamPlatformLobbyRulesTest,
+	"UnrealExtendedSteam.Platform.LobbyRules",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESteamPlatformLobbyRulesTest::RunTest(const FString& Parameters)
+{
+	// The command line of a game that Steam starts because the user accepted an invite.
+	const FString LobbyId(TEXT("109775240917826312"));
+	TestEqual(TEXT("The lobby on the command line is found"),
+		UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("MyGame.exe -windowed +connect_lobby 109775240917826312 -log")).ToString(), LobbyId);
+	TestEqual(TEXT("Also at the end"), UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("+connect_lobby 109775240917826312")).ToString(), LobbyId);
+	TestFalse(TEXT("Other command lines name no lobby"), UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("MyGame.exe -log")).IsValid());
+	TestFalse(TEXT("Neither does an empty one"), UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("")).IsValid());
+	TestFalse(TEXT("A server address is not a lobby"), UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("+connect 127.0.0.1:7777")).IsValid());
+	TestFalse(TEXT("Text is not a lobby id"), UESteamPlatformLobbies::FindLobbyOnCommandLine(TEXT("+connect_lobby soon")).IsValid());
+
+	// Why a join failed, in the platform layer's codes.
+	const auto TestProblem = [this](EESteamLobbyEnterResponse Response, const TCHAR* Code)
+	{
+		const FEFResult Problem = UESteamPlatformLobbies::MakeEnterProblem(Response);
+		TestFalse(*FString::Printf(TEXT("Response %d is a failure"), static_cast<int32>(Response)), Problem.IsSuccess());
+		TestTrue(*FString::Printf(TEXT("Response %d means %s (%s)"), static_cast<int32>(Response), Code, *Problem.ToString()), Problem.HasCode(Code));
+		TestEqual(TEXT("Steam is named as the source"), Problem.Source.ToString(), FString(TEXT("Steam")));
+	};
+	TestProblem(EESteamLobbyEnterResponse::DoesntExist, EFPlatformResultCodes::NotFound);
+	TestProblem(EESteamLobbyEnterResponse::NotAllowed, EFPlatformResultCodes::LobbyLocked);
+	TestProblem(EESteamLobbyEnterResponse::Full, EFPlatformResultCodes::LobbyFull);
+	TestProblem(EESteamLobbyEnterResponse::Banned, EFPlatformResultCodes::LobbyKicked);
+	TestProblem(EESteamLobbyEnterResponse::Limited, EFResultCodes::Failed);
+	TestProblem(EESteamLobbyEnterResponse::Error, EFResultCodes::Failed);
 	return true;
 }
 

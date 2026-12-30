@@ -67,6 +67,36 @@ enum class EESteamChatMemberStateChange : uint8
 	Banned
 };
 
+/** Why a lobby could be entered or not (mirrors EChatRoomEnterResponse). */
+UENUM(BlueprintType)
+enum class EESteamLobbyEnterResponse : uint8
+{
+	/** The user is in. */
+	Success,
+	/** The lobby does not exist (any more). */
+	DoesntExist,
+	/** The lobby is not joinable, or needs an invite. */
+	NotAllowed,
+	/** The lobby is full. */
+	Full,
+	/** Steam gave no reason, or could not be reached. */
+	Error,
+	/** The user is banned from the lobby. */
+	Banned,
+	/** Limited accounts (without a purchase) cannot join. */
+	Limited,
+	/** The lobby belongs to a group that is locked or disabled. */
+	ClanDisabled,
+	/** The user has a Steam community ban. */
+	CommunityBan,
+	/** A member has blocked the user. */
+	MemberBlockedYou,
+	/** The user has blocked a member. */
+	YouBlockedMember,
+	/** Too many joins in a short time. */
+	RateLimitExceeded
+};
+
 /** Fired when a CreateLobby request completed. LobbyId is invalid on failure. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSteamLobbyCreated, bool, bSuccess, FESteamId, LobbyId);
 
@@ -141,6 +171,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Matchmaking")
 	bool JoinLobby(FESteamId LobbyId);
+
+	/** How the JoinLobby request ended that OnLobbyEntered reports. Read it while handling that event. */
+	UFUNCTION(BlueprintPure, Category = "Steam|Matchmaking")
+	EESteamLobbyEnterResponse GetLastLobbyEnterResponse() const { return LastLobbyEnterResponse; }
 
 	/** Leaves a lobby. Takes effect immediately on the client side. */
 	UFUNCTION(BlueprintCallable, Category = "Steam|Matchmaking")
@@ -356,4 +390,6 @@ protected:
 private:
 	friend class FESteamMatchmakingCallbacks;
 	TSharedPtr<class FESteamMatchmakingCallbacks> Callbacks;
+
+	EESteamLobbyEnterResponse LastLobbyEnterResponse = EESteamLobbyEnterResponse::Error;
 };

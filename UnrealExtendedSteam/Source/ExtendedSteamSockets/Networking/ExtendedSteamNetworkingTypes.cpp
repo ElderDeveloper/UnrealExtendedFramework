@@ -57,7 +57,9 @@ void FInternetAddrExtendedSteam::SetRawIp(const TArray<uint8>& RawAddr)
 
 void FInternetAddrExtendedSteam::SetIp(const TCHAR* InAddr, bool& bIsValid)
 {
-	// Accepts "<steamid>" or "<steamid>:<virtualport>". Also tolerates a leading "steam:" scheme.
+	// Accepts "<steamid>" or "<steamid>:<virtualport>". Also tolerates a leading "steam:" scheme and the
+	// engine's own "steam." prefix; the dot in it is what makes FURL take the text for a host, so
+	// "open steam.<steamid>" works and "open <steamid>" does not.
 	bIsValid = false;
 	if (InAddr == nullptr)
 	{
@@ -67,6 +69,7 @@ void FInternetAddrExtendedSteam::SetIp(const TCHAR* InAddr, bool& bIsValid)
 	FString AddressString(InAddr);
 	AddressString.RemoveFromStart(TEXT("steam:"));
 	AddressString.RemoveFromStart(TEXT("steamid:"));
+	AddressString.RemoveFromStart(TEXT("steam."));
 
 	FString SteamIdPart = AddressString;
 	FString PortPart;
