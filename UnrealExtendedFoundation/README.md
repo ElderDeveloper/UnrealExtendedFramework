@@ -11,8 +11,8 @@ PlayFab implement. Game code calls the contract once; the plugin for each store 
 
 | Module | What it holds |
 |:--|:--|
-| `ExtendedFoundation` | HTTP, JSON, results, async nodes, settings base, credentials, status, message bus, analytics, platform layer, test helpers |
-| `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules and [Gameplay Event Inspector](Docs/GameplayEventInspector.md) |
+| `ExtendedFoundation` | HTTP, JSON, results, async nodes, tracked asset loading, settings base, credentials, status, message bus, analytics, platform layer, test helpers |
+| `ExtendedFoundationEditor` | Shared [Extended Framework menu](../ARCHITECTURE.md#level-editor-menus) for editor modules, [Gameplay Event Inspector](Docs/GameplayEventInspector.md) and [Asset Inspector](Docs/AssetManagement.md) |
 | `UnrealExtendedFrameworkLog` | `EF_LOG` category log files, the Extended Log settings and viewer feed |
 
 Add `ExtendedFoundation` (and `UnrealExtendedFrameworkLog` if you log with `EF_LOG`) to your module's
@@ -137,7 +137,8 @@ for the rules.
 | `Settings/EFDeveloperSettings.h` | Base for Project Settings pages; `EFSecret` warnings |
 | `Credentials/EFCredentialStore.h` | Per-user secrets (DPAPI / Keychain) |
 | `Subsystems/EFSubsystems.h` | Subsystem lookup from any world context |
-| `Assets/EFAssetLoading.h` | Preload soft references, resolve loaded assets and report synchronous fallback. [Asset management proposal (Turkish)](Docs/AssetManagementPlan.md) |
+| `Assets/EFAssetLoading.h` | Preload soft references, resolve loaded assets and report synchronous fallback. |
+| `Assets/EFAssetLoadSubsystem.h` | Track groups per game instance, check types, cancel pending work and release leases. [Usage and packaging audit (Turkish)](Docs/AssetManagement.md) · [Design history](Docs/AssetManagementPlan.md) |
 | `Status/EFServiceStatus.h` | Reporting to the `Extended.Status` console command |
 | `Messages/EFMessageSubsystem.h`, `Messages/EFMessageLibrary.h` | Message bus, Broadcast Message, Listen For Message |
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |

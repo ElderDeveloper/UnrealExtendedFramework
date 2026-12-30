@@ -1,4 +1,4 @@
-"""Run the Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
+"""Run Foundation, Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
 import argparse
 import json
 import os
@@ -29,7 +29,7 @@ SUITES = {
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
 MANUAL = [
-    "In a host with Gameplay and SQL, run UnrealExtendedGameplay.Placement.TrackedPreview, UnrealExtendedSQL.Assets and UnrealExtendedSQL.Stress.Assets and UnrealExtendedSQL.Editor.CookPackages",
+    "In a host with Gameplay and SQL, run UnrealExtendedGameplay.Placement.TrackedPreview, UnrealExtendedSQL.Assets, UnrealExtendedSQL.Stress.Assets and UnrealExtendedSQL.Editor.CookPackages",
     "Single and multi-client PIE, seamless and server travel, streaming and World Partition",
     "MoviePlayer, viewport, split-screen focus, audio and real RHI screenshot comparisons",
     "Cook, package and launch Development and Shipping, verify Shipping Debug exclusions",

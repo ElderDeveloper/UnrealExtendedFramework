@@ -1,10 +1,10 @@
 # Unreal Extended Foundation · Asset yönetimi geliştirme planı
 
-**Durum** Tasarım önerisi · **İncelenen sürüm** [main / 6e1f620][base] · **Hedef** UE 5.6 ve 5.8
+**Durum** Foundation 1.8 için tasarım geçmişi · **İncelenen sürüm** [main / 6e1f620][base] · **Hedef** UE 5.6 ve 5.8
 
 > **Öneri** Mevcut `EFAssets` yardımcılarını koruyalım. Yükleme sonucunu, iptali ve kullanım süresini takip etmesi gereken sistemlere Foundation içinde isteğe bağlı bir API ekleyelim. İlk kullanım alanı Gameplay Placement olsun. SQL kendi veri ve önbellek kurallarını yönetmeye devam etsin.
 
-İkinci bölüm mevcut kodu özetler. Dördüncü bölümden itibaren tanımlanan yeni API, Slate ekranı ve test hedefleri henüz uygulanmamıştır. Uygulama sırası 7. bölümde, kabul ölçütleri 8. bölümdedir.
+**Güncel uygulama** P0–P4 kodu, bağımsız pilot ayarları ve isteğe bağlı sınırlar için [Foundation 1.8 kullanım kılavuzuna](AssetManagement.md) bak. Aşağıdaki “bugün” ifadeleri ve kaynak bağlantıları tasarımın hazırlandığı 6e1f620 sürümüne aittir. Kodun eklenmesi motor, paketleme ve performans kabulü anlamına gelmez. Gerçek koşuların ölçüm ve kabul ölçütleri 8. bölümdedir.
 
 ## 1. Hangi sorunu çözüyoruz?
 
@@ -251,11 +251,11 @@ Bellek denetimine açık lease sayısı, benzersiz yol ve yaş ile başla. Boyut
 
 ### P0 için ilk değişiklik paketi
 
-- [ ] [Mevcut başlıkta][api] boş yol filtresini doğru tarif et ve sınıf için disk erişimsiz çözümlemeyi ekle.
-- [ ] Nesne ve sınıf `Resolve` çağrılarında ölçümü sadece senkron yola girince başlat. İlk günlük satırını koru, tekrarları sayaçta tut.
-- [ ] Boş liste, yalnız boş yol, önceden yüklenmiş nesne, eksik varlık ve sınıf çözümlemesi için test yaz. Aynı yolu iki kez yüklemeye zorlayan testte iki ölçüm ve en fazla bir günlük satırı doğrula.
+- [x] [Mevcut başlıkta][api] boş yol filtresini doğru tarif et ve sınıf için disk erişimsiz çözümlemeyi ekle.
+- [x] Nesne ve sınıf `Resolve` çağrılarında ölçümü sadece senkron yola girince başlat. İlk günlük satırını koru, tekrarları sayaçta tut.
+- [x] Boş liste, yalnız boş yol, önceden yüklenmiş nesne, eksik varlık ve sınıf çözümlemesi için test yaz. Aynı yolu iki kez yüklemeye zorlayan testte iki ölçüm ve en fazla bir günlük satırı doğrula.
 - [ ] Pilotta kodu değiştirmeden önce seçimden önizlemeye kadar geçen süreyi ve senkron girişimleri kaydet. Aynı verilerle yeni yolu karşılaştır.
-- [ ] Bu aşamada SQL kapsamlarını, mevcut Blueprint pinlerini ve geçiş durum makinesini olduğu gibi bırak.
+- [x] Bu aşamada SQL kapsamlarını, mevcut Blueprint pinlerini ve geçiş durum makinesini olduğu gibi bırak.
 
 ### Dosya yerleşimi
 
