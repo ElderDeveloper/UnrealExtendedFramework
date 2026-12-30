@@ -1,6 +1,6 @@
 # UnrealExtendedAnalytics implementation plan
 
-**Status** · Design only · Branch `feature/unreal-extended-analytics` · Baseline [main at c78b9cd](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/c78b9cd3cc2351c743cf0da31c502cd6fbf41a53) · Foundation 1.10.0 · UE 5.8 reference host
+**Status** · Design only · Branch `feature/unreal-extended-analytics` · Branch base [c78b9cd](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/c78b9cd3cc2351c743cf0da31c502cd6fbf41a53) · Foundation 1.10.0 · UE 5.8 reference host
 
 **First release goal** — Run an offline playtest, open **Extended Framework → Analytics → Analytics Studio**, find the level with the highest failure rate, inspect the attempts behind that number and compare two builds. Close Unreal, reopen the project and reproduce the same report without a network connection, account or vendor SDK.
 
@@ -19,6 +19,8 @@ Start with a read-only view of existing Foundation sessions. Add an opt-in recor
 | What is one session? | [GameAnalytics][gconfig] manages its own sessions and can persist an identity. [Unreal's game instance subsystem][uegame2] lives for one game instance. | Distinguish observed Foundation sessions, recording windows and complete measured durations. Split PIE instances and account changes. Defer user metrics. |
 | Can the plugin coexist with GameAnalytics? | GameAnalytics can own [Unreal's provider interface][ueanalytics2]. Foundation has a separate sink system. | Add a Foundation sink only. Leave `ProviderModuleName` unchanged. Provide explicit mappings for existing instrumentation. |
 | Can packaged builds stay portable? | Epic's [SQLiteCore][uesql] is a runtime plugin. [Plugin references][uedesc] support target filters. | Restrict the index dependency to Editor targets. Store portable journals in packaged games. Verify the actual build receipts. |
+
+**Foundation compatibility.** This branch contains Foundation 1.10.0. The later [main revision 3a68707](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/3a68707135890e143e546d8f9fc29e2cbccd0dd1) introduced Foundation 1.11.0. The analytics sources, editor menu and shared test helpers have identical Git blobs in both revisions. Include 1.11 in the host build matrix before declaring compatibility.
 
 ### SDK evidence and limits
 
@@ -74,7 +76,7 @@ The new recorder needs no database. Only sealed, authorized journals or explicit
 
 ### A1. Plugin boundaries
 
-- [ ] **A1.1** Create `UnrealExtendedAnalytics/UnrealExtendedAnalytics.uplugin`, experimental and disabled by default. Declare Foundation as the only required Extended plugin. Target 1.10 and check 1.9 compatibility in F1.3. Guard the oldest verified release with `EF_REQUIRE_FOUNDATION_VERSION`.
+- [ ] **A1.1** Create `UnrealExtendedAnalytics/UnrealExtendedAnalytics.uplugin`, experimental and disabled by default. Declare Foundation as the only required Extended plugin. Use the branch’s 1.10 baseline and check 1.9 and 1.11 in F1.3. Guard the oldest verified release with `EF_REQUIRE_FOUNDATION_VERSION`.
 - [ ] **A1.2** Put event definitions, validation, Blueprint functions and the local sink in `ExtendedAnalytics` (Runtime). Put the reader, index, query engine and Slate views in `ExtendedAnalyticsEditor` (Editor). Follow [Epic's module rules][uemodules] and [plugin dependency rules][ueplugins]. Keep tests and fixtures out of packaged content.
 - [ ] **A1.3** Use `UEFDeveloperSettings` for project policy and per-user editor preferences for recent files, layout and filters. Verify the new settings page is distinct from Foundation's **Extended Analytics** page.
 - [ ] **A1.4** Build a minimal host with only Foundation and Analytics from the suite. Diff the dependency graph and staged receipts against the same host with Analytics disabled. Reject new packaged editor, SQLite, sync or vendor dependencies introduced by Analytics. Confirm existing Foundation calls still work with the plugin disabled.
@@ -232,7 +234,7 @@ Registration can miss `session_start` and teardown can miss `session_end`. Show 
 
 - [ ] **F1.1** Add deterministic tests for the parser, normalization, migration, retention, recovery and the E2 fixtures. Include duplicate JSON keys, invalid UTF-8, truncated lines, 2⁵³−1, 2⁵³, 2⁵³+1, signed 64-bit maximum and overflow. Confirm the versioned text path round-trips large valid sequences through SQLite, JSONL and numeric sorting. Reject ambiguous legacy numeric rows.
 - [ ] **F1.2** Add `UnrealExtendedAnalytics.*` Unreal automation using [Foundation test helpers](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Testing/EFTestHelpers.h). Exercise `MaxBatchSize=1`, normal batching, disabled collection, unknown → granted, denied → granted, optional session markers, account changes, reentrant cancellation and a late writer completion.
-- [ ] **F1.3** Build a clean UE 5.8 Win64 Editor, Development and Shipping host with Foundation 1.10.0. Test the Studio index in Editor and confirm Analytics adds no SQLite module, editor code, vendor SDK or fixtures to packaged games. Compare the disabled build. Run the same matrix with Foundation 1.9.0 before declaring backward compatibility.
+- [ ] **F1.3** Build a clean UE 5.8 Win64 Editor, Development and Shipping host with Foundation 1.10.0. Test the Studio index in Editor and confirm Analytics adds no SQLite module, editor code, vendor SDK or fixtures to packaged games. Compare the disabled build. Repeat the matrix with Foundation 1.11.0 and with 1.9.0. List each tested combination and its results before declaring compatibility.
 - [ ] **F1.4** Measure a representative 30-minute playtest and a synthetic 100,000-event import. Record hardware, engine build, event sizes, write queue depth, loss, disk growth, p95 game-thread cost, import time, peak memory, query latency and cancellation time.
 - [ ] **F1.5** Start with provisional desktop targets of under 1 ms p95 sink work per 50-event batch, under 250 ms p95 for warm overview filters on the reference dataset and under 1 second for cancellation feedback. Use [Unreal Insights][ueperf] to separate enqueue cost, queue waits, worker I/O and Slate refresh. Report regressions and adjust targets only with recorded measurements.
 - [ ] **F1.6** Before claiming Android, Quest or iOS support, package and test each target for writable storage, sandbox and backup behavior, suspend, offline restart, interrupted writes, authorized file retrieval and erasure. Record untested targets explicitly.
