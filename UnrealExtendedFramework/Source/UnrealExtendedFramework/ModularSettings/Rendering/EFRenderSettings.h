@@ -23,7 +23,7 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFRenderRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering") float CustomPercentage = 100.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering") float TSRPercentage = 200.f / 3.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering") float TargetFrameRate = 60.f;
-	/** Zero keeps the window unchanged. A nonzero size requires an existing resolution row. */
+	/** Zero keeps the output unchanged. An explicit size must be offered by the active display. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering") FIntPoint DisplayResolution = FIntPoint::ZeroValue;
 };
 
@@ -39,6 +39,8 @@ struct UNREALEXTENDEDFRAMEWORK_API FEFRenderStatus
 	UPROPERTY(BlueprintReadOnly, Category="Rendering") FString EffectiveUpscaler;
 	UPROPERTY(BlueprintReadOnly, Category="Rendering") FString AntiAliasing;
 	UPROPERTY(BlueprintReadOnly, Category="Rendering") FIntPoint OutputSize = FIntPoint::ZeroValue;
+	/** The actual output is a verified display mode. Independent of render scale and device rules. */
+	UPROPERTY(BlueprintReadOnly, Category="Rendering") bool bNativeOutputSupported = false;
 	UPROPERTY(BlueprintReadOnly, Category="Rendering") FIntPoint EstimatedRenderSize = FIntPoint::ZeroValue;
 	/** Zero when a vendor or dynamic controller owns the percentage. */
 	UPROPERTY(BlueprintReadOnly, Category="Rendering") float RequestedPercentage = 0.f;
@@ -111,6 +113,14 @@ public:
 	/** Preview for 5-60 real seconds. Returns false without saving if the request cannot be applied. */
 	UFUNCTION(BlueprintCallable, Category="Modular Settings|Rendering", meta=(WorldContext="WorldContextObject"))
 	static bool PreviewRenderSettings(const UObject* WorldContextObject, const FEFRenderRequest& Request, float TimeoutSeconds = 15.f);
+
+	/** Selectable physical sizes on the active display. Borderless mode can only use the current output. */
+	UFUNCTION(BlueprintCallable, Category="Modular Settings|Rendering", meta=(WorldContext="WorldContextObject"))
+	static TArray<FIntPoint> GetNativeResolutions(const UObject* WorldContextObject);
+
+	/** Preview a supported output at 100% render scale without changing the monitor or window mode. */
+	UFUNCTION(BlueprintCallable, Category="Modular Settings|Rendering", meta=(WorldContext="WorldContextObject"))
+	static bool PreviewNativeResolution(const UObject* WorldContextObject, FIntPoint Output, float TimeoutSeconds = 15.f);
 
 	/** Keep output unchanged. For example request 3840x2160 while playing at 1920x1080. */
 	UFUNCTION(BlueprintCallable, Category="Modular Settings|Rendering", meta=(WorldContext="WorldContextObject"))

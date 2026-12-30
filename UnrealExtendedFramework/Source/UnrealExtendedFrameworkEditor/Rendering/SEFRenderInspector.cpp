@@ -81,6 +81,14 @@ namespace EFRenderInspector
 			FText::FromString(FString::Printf(TEXT("%d × %d"), Size.X, Size.Y)) : LOCTEXT("Unavailable", "Unavailable");
 	}
 
+	static FText OutputStatus(const FEFRenderStatus& Status)
+	{
+		if (!EFRenderMath::IsValidSize(Status.OutputSize)) return LOCTEXT("AwaitOutput", "Waiting for the active viewport size.");
+		return FText::Format(Status.bNativeOutputSupported ?
+			LOCTEXT("VerifiedOutput", "Active output {0}  ·  Supported display mode") :
+			LOCTEXT("UnverifiedOutput", "Active output {0}  ·  No matching display mode verified"), Dimensions(Status.OutputSize));
+	}
+
 	static FText ScaleText(float Percent)
 	{
 		if (!FMath::IsFinite(Percent) || Percent <= 0.f) return LOCTEXT("Auto", "Automatic");
@@ -167,7 +175,9 @@ void SEFRenderInspector::Construct(const FArguments&)
 				+ SVerticalBox::Slot().AutoHeight()
 				[SAssignNew(Estimate, STextBlock).Font(FAppStyle::GetFontStyle("BoldFont")).AutoWrapText(true)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
-				[SAssignNew(EstimatedCost, STextBlock).AutoWrapText(true)])
+				[SAssignNew(EstimatedCost, STextBlock).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+				[SAssignNew(ActiveOutput, STextBlock).AutoWrapText(true)])
 			]
 			+ SScrollBox::Slot().Padding(8, 3)
 			[
@@ -265,6 +275,7 @@ void SEFRenderInspector::Present(const FEFRenderStatus& Status)
 
 	Estimate->SetText(Scene(Status.EstimatedRenderSize, Status.OutputSize));
 	EstimatedCost->SetText(Cost(Status.EstimatedRenderSize, Status.PixelRatio));
+	ActiveOutput->SetText(OutputStatus(Status));
 	// A preset can retain a vendor or frame budget for the next mode change.
 	const bool bWantsUpscaler = Status.RequestedMode == TEXT("Upscaling") || Status.RequestedMode == TEXT("Legacy");
 	Requested->SetText(FText::Format(LOCTEXT("Request", "{0}    ·    {1}"),

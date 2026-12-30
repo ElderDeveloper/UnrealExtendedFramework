@@ -6,6 +6,7 @@
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/Settings/Examples/EFUpscalerSettings.h"
 #include "ModularSettings/Settings/Examples/EFDisplaySettings.h"
+#include "ModularSettings/Settings/Examples/EFGraphicsSettings.h"
 #include "NativeGameplayTags.h"
 #include "RHI.h"
 
@@ -14,6 +15,9 @@
 namespace EFRenderRows
 {
 	// The packaged host may never have opened the editor to generate its project tag INI.
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(Resolution, "Settings.Graphics.Resolution");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(DisplayMode, "Settings.Display.DisplayMode");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(DisplayMonitor, "Settings.Display.DisplayMonitor");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(Upscaler, "Settings.Graphics.Upscaler");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(ScaleTag, "Settings.Graphics.Upscaler.ResolutionScale");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(DLSSMode, "Settings.Graphics.Upscaler.DLSS.Mode");
@@ -156,6 +160,14 @@ void UEFRenderSettingsLibrary::Install(UEFModularSettingsSubsystem& Settings, bo
 	Ensure<UEFSupersamplingSetting>(Settings);
 	Ensure<UEFRenderTSRScaleSetting>(Settings);
 	Ensure<UEFRenderTargetFPSSetting>(Settings);
+	if (!Settings.HasLocalSetting(Resolution))
+	{
+		// Simply turning on render controls must not resize the window or overwrite the game's video mode.
+		auto* Output = NewObject<UEFResolutionSetting>(&Settings);
+		Output->Scope = EEFSettingScope::Device;
+		Output->FollowGameUserSettings();
+		Settings.RegisterSetting(Output);
+	}
 	if (!Settings.HasLocalSetting(AntiAliasing))
 	{
 		// Reuse the Display tag so existing menus, device rules and save files keep working.

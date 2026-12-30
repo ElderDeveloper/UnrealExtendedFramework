@@ -131,7 +131,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended|Monitor")
 	static void GetCurrentMonitorResolution(int32& OutWidth, int32& OutHeight);
 
-	/** Returns all supported resolutions that fit within the current monitor's native resolution. */
+	/** Identity of the game window's display, independent of its current mode. Empty when unverified. */
+	UFUNCTION(BlueprintCallable, Category = "Extended|Monitor")
+	static FString GetCurrentOutputId();
+
+	/** Verified modes on the game window's output, filtered to its panel limit when known. May be empty. */
 	UFUNCTION(BlueprintCallable, Category = "Extended|Monitor")
 	static TArray<FIntPoint> GetCurrentMonitorSupportedResolutions();
 

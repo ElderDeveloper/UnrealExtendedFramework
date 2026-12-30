@@ -9,6 +9,7 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Libraries/Monitor/EFMonitorLibrary.h"
 #include "ModularSettings/EFModularSettingsSubsystem.h"
+#include "ModularSettings/Settings/Examples/EFDisplaySettings.h"
 #include "ModularSettings/Settings/Examples/EFGraphicsSettings.h"
 #include "UnrealClient.h"
 #include "Widgets/SWindow.h"
@@ -34,23 +35,62 @@ namespace EFDisplayPreview
 		return nullptr;
 	}
 
-	static UEFResolutionSetting* EligibleRow(UEFModularSettingsSubsystem& Owner, FIntPoint Size)
+	static UEFModularSettingsBase* GetMonitor(UEFModularSettingsSubsystem& Owner)
+	{
+		return Owner.GetLocalSettingByTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMonitor"), false));
+	}
+
+	static bool HasDisplayDraft(UEFModularSettingsSubsystem& Owner)
+	{
+		const auto* Display = Owner.GetLocalSettingByTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMode"), false));
+		const auto* Monitor = GetMonitor(Owner);
+		return (Display && Display->HasUnappliedChange()) || (Monitor && Monitor->HasUnappliedChange());
+	}
+
+	static UEFResolutionSetting* GetResolution(UEFModularSettingsSubsystem& Owner)
 	{
 		const auto Tag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Resolution"), false);
-		auto* Row = Cast<UEFResolutionSetting>(Owner.GetLocalSettingByTag(Tag));
-		if (!Row || Row->HasUnappliedChange()) return nullptr;
+		return Cast<UEFResolutionSetting>(Owner.GetLocalSettingByTag(Tag));
+	}
 
-		// CanChangeTo refreshes the list and can restore a previously unavailable resolution.
-		// Re-read both rows after the refresh in case a change listener staged another choice.
+	static bool EligibleRow(UEFModularSettingsSubsystem& Owner, UEFResolutionSetting* Row, FIntPoint Size)
+	{
+		if (!Row || Row != GetResolution(Owner) || !Row->IsEditableOnThisDevice() ||
+			Row->HasUnappliedChange() || HasDisplayDraft(Owner)) return false;
+
+		// Rebuild even within the same frame. EnsureFresh/CanChangeTo would also retry and
+		// apply a held resolution, which must never happen while probing a preview.
+		Row->RefreshValues();
 		const FString Value = Choice(Size);
-		if (!Row->CanChangeTo(Value) || Row != Owner.GetLocalSettingByTag(Tag) || Row->HasUnappliedChange()) return nullptr;
-		const auto* Display = Owner.GetLocalSettingByTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMode"), false));
-		if (Display && Display->HasUnappliedChange()) return nullptr;
+		if (Row != GetResolution(Owner) || !Row->Validate(Value) || Row != GetResolution(Owner) ||
+			!Row->IsEditableOnThisDevice() || Row->HasUnappliedChange() || HasDisplayDraft(Owner)) return false;
 
 		const int32 Index = Row->Values.Find(Value);
-		if (!Row->IsIndexOffered(Index) || Row->IsIndexLocked(Index)) return nullptr;
-		return Row;
+		return Row->IsIndexOffered(Index) && !Row->IsIndexLocked(Index);
 	}
+}
+
+bool FEFDisplayPreview::IsOutputCurrent() const
+{
+	if (!IsActive()) return true;
+	if (!IsInGameThread()) return false;
+	auto* Owner = PreviewOwner.Get();
+	auto* Client = Viewport.Get();
+	auto* User = Settings.Get();
+	if (!Owner || !Client || !User || Client != EFDisplayPreview::GetViewport(*Owner) ||
+		User != GEngine->GetGameUserSettings() || User->GetScreenResolution() != Configured ||
+		User->GetFullscreenMode() != Mode || Client->GetWindow()->GetWindowMode() != Mode) return false;
+
+	const auto* Monitor = Cast<UEFDisplayMonitorSetting>(EFDisplayPreview::GetMonitor(*Owner));
+	return (!Monitor || !Monitor->IsMovingWindow()) && UEFMonitorLibrary::GetCurrentOutputId() == OutputId;
+}
+
+bool FEFDisplayPreview::IsTargetSupported() const
+{
+	// Recheck the device independently of the row. A replaced monitor can reuse the same
+	// output ID, and exclusive fullscreen also needs a valid rollback mode.
+	const auto Modes = UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions();
+	return Modes.Contains(Target) && (Mode == EWindowMode::Windowed || Modes.Contains(Original));
 }
 
 bool FEFDisplayPreview::Begin(UEFModularSettingsSubsystem& Owner, FIntPoint RequestedSize)
@@ -63,42 +103,37 @@ bool FEFDisplayPreview::Begin(UEFModularSettingsSubsystem& Owner, FIntPoint Requ
 	if (!User || User->GetFullscreenMode() != CurrentMode ||
 		(CurrentMode != EWindowMode::Windowed && CurrentMode != EWindowMode::Fullscreen)) return false;
 
-	auto* Row = EFDisplayPreview::EligibleRow(Owner, RequestedSize);
-	if (!Row || Client != EFDisplayPreview::GetViewport(Owner) || User != GEngine->GetGameUserSettings() ||
-		CurrentMode != Client->GetWindow()->GetWindowMode() || CurrentMode != User->GetFullscreenMode()) return false;
-	const auto CurrentSize = Client->Viewport->GetSizeXY();
-	if (CurrentSize.X <= 0 || CurrentSize.Y <= 0) return false;
-	if (CurrentSize == RequestedSize) return true;
+	FEFDisplayPreview Next;
+	Next.PreviewOwner = &Owner;
+	Next.Viewport = Client;
+	Next.Settings = User;
+	Next.Mode = CurrentMode;
+	Next.Original = Client->Viewport->GetSizeXY();
+	Next.Configured = User->GetScreenResolution();
+	Next.Target = RequestedSize;
+	Next.OutputId = UEFMonitorLibrary::GetCurrentOutputId();
+	if (Next.Original.X <= 0 || Next.Original.Y <= 0 || Next.OutputId.Len() == 0 || !Next.IsOutputCurrent()) return false;
 
-	// The row can retain a saved mode from a different monitor. Exclusive output needs hardware support.
-	if (CurrentMode == EWindowMode::Fullscreen &&
-		!UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions().Contains(RequestedSize)) return false;
-
-	Viewport = Client;
-	Settings = User;
-	Resolution = Row;
-	OriginalChoice = Row->GetValueAsString();
-	Mode = CurrentMode;
-	Original = CurrentSize;
-	Configured = User->GetScreenResolution();
-	Target = RequestedSize;
-	// Leave both the modular row and GameUserSettings.ini untouched until the user accepts.
-	UGameUserSettings::RequestResolutionChange(Target.X, Target.Y, Mode, false);
+	auto* Row = EFDisplayPreview::GetResolution(Owner);
+	if (!EFDisplayPreview::EligibleRow(Owner, Row, RequestedSize) || !Next.IsOutputCurrent() ||
+		Client->Viewport->GetSizeXY() != Next.Original || !Next.IsTargetSupported()) return false;
+	Next.Resolution = Row;
+	Next.OriginalChoice = Row->GetValueAsString();
+	Next.SavedChoice = Row->GetSavedValueAsString();
+	*this = Next;
+	// An already matching viewport may still need to be persisted on confirmation.
+	if (Original != Target) UGameUserSettings::RequestResolutionChange(Target.X, Target.Y, Mode, false);
 	return true;
 }
 
 bool FEFDisplayPreview::CanConfirm(UEFModularSettingsSubsystem& Owner) const
 {
 	if (!IsActive()) return true;
-	if (!IsInGameThread()) return false;
-	auto* Row = EFDisplayPreview::EligibleRow(Owner, Target);
-	if (!Row || Row != Resolution.Get() || Row->GetValueAsString() != OriginalChoice) return false;
-	auto* Client = EFDisplayPreview::GetViewport(Owner);
-	auto* User = Settings.Get();
-	if (!Client || Client != Viewport.Get() || !User || User != GEngine->GetGameUserSettings() ||
-		User->GetScreenResolution() != Configured || User->GetFullscreenMode() != Mode ||
-		Client->GetWindow()->GetWindowMode() != Mode || Client->Viewport->GetSizeXY() != Target) return false;
-	return true;
+	if (!IsOutputCurrent() || PreviewOwner.Get() != &Owner || Viewport.Get()->Viewport->GetSizeXY() != Target) return false;
+	auto* Row = Resolution.Get();
+	return EFDisplayPreview::EligibleRow(Owner, Row, Target) && Row->GetValueAsString() == OriginalChoice &&
+		Row->GetSavedValueAsString() == SavedChoice && IsOutputCurrent() &&
+		Viewport.Get()->Viewport->GetSizeXY() == Target && IsTargetSupported();
 }
 
 void FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
@@ -107,7 +142,12 @@ void FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
 	auto* Row = Resolution.Get();
 	auto* User = Settings.Get();
 	const FString Value = EFDisplayPreview::Choice(Target);
-	Row->SetValueFromString(Value);
+	if (Original == Target && Configured == Target && OriginalChoice == Value && SavedChoice == Value)
+	{
+		*this = FEFDisplayPreview{};
+		return;
+	}
+	if (OriginalChoice != Value) Row->SetValueFromString(Value);
 	if (Row->GetValueAsString() != Value) return;
 
 	// The viewport is already at the requested size. Applying all settings here would also
@@ -123,11 +163,10 @@ void FEFDisplayPreview::Confirm(UEFModularSettingsSubsystem& Owner)
 void FEFDisplayPreview::Cancel()
 {
 	if (!IsActive() || !IsInGameThread()) return;
-	auto* Client = Viewport.Get();
-	auto* User = Settings.Get();
-	if (GEngine && Client && Client == GEngine->GameViewport && User && User == GEngine->GetGameUserSettings() &&
-		User->GetFullscreenMode() == Mode && User->GetScreenResolution() == Configured &&
-		Client->GetWindow().IsValid() && Client->GetWindow()->GetWindowMode() == Mode)
+	// A user-resized window may have arbitrary dimensions. Never carry an exclusive
+	// mode onto a different screen or restore one the current screen no longer offers.
+	if (Original != Target && IsOutputCurrent() &&
+		(Mode == EWindowMode::Windowed || UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions().Contains(Original)))
 	{
 		// Reissue even before the first resize reaches Slate, superseding a queued request.
 		UGameUserSettings::RequestResolutionChange(Original.X, Original.Y, Mode, false);

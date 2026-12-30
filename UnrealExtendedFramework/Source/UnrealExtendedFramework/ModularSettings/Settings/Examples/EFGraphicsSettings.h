@@ -8,6 +8,7 @@
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
 #include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Widgets/SWindow.h"
@@ -136,12 +137,18 @@ public:
 		SettingTag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Resolution"));
 		DisplayName = LOCTABLE("ExtendedFramework", "Settings.Resolution");
 		ConfigCategory = TEXT("Graphics");
-		DefaultValue = TEXT("1920x1080");
 		bRefreshBeforeApply = true;
+		SelectedIndex = INDEX_NONE;
+	}
 
-		Values = { DefaultValue };
-		DisplayNames = { FText::FromString(DefaultValue) };
-		SelectedIndex = 0;
+	/** When no project row exists, the render menu mirrors GameUserSettings without adding a second save source. */
+	void FollowGameUserSettings() { bFollowGameUserSettings = true; }
+	virtual bool IsPersisted() const override { return !bFollowGameUserSettings; }
+
+	virtual bool CanApplyLoadedValue(const FString& Value) const override
+	{
+		// If another screen is attached later, the subsystem can retry the original choice.
+		return Values.Contains(Value) && Super::CanApplyLoadedValue(Value);
 	}
 
 	virtual void OnRegistered() override
@@ -171,35 +178,25 @@ public:
 
 	virtual void Apply_Implementation() override
 	{
-		if (!Values.IsValidIndex(SelectedIndex) || !GEngine)
-		{
-			return;
-		}
+		if (!GEngine || !IsInGameThread() || IsRunningDedicatedServer() || IsRunningCommandlet() ||
+			!IsIndexOffered(SelectedIndex) || IsIndexLocked(SelectedIndex)) return;
+#if WITH_EDITOR
+		if (GIsEditor && (!GetWorld() || GetWorld()->WorldType != EWorldType::Game)) return;
+#endif
+		UGameUserSettings* User = GEngine->GetGameUserSettings();
+		if (!User || User->GetFullscreenMode() == EWindowMode::WindowedFullscreen) return;
 
-		const FString Resolution = Values[SelectedIndex];
-		int32 Width = 0, Height = 0;
-
-		if (!ParseResolution(Resolution, Width, Height))
+		// A row can outlive its monitor. Even a direct Apply must check the actual output again.
+		const FString Requested = GetValueAsString();
+		for (const FIntPoint& Size : UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions())
 		{
-			return;
-		}
-
-		if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
-		{
+			if (Format(Size) != Requested) continue;
+			if (bFollowGameUserSettings && User->GetScreenResolution() == Size) return;
 			UEFRenderSettingsLibrary::QueueApply(this);
-			UserSettings->SetScreenResolution(FIntPoint(Width, Height));
-			UserSettings->ApplySettings(false);
-			UserSettings->SaveSettings();
-
-			UE_LOG(LogTemp, Log, TEXT("Applied & saved resolution via GameUserSettings: %dx%d"), Width, Height);
+			User->SetScreenResolution(Size);
+			User->ApplyResolutionSettings(false);
+			User->SaveSettings();
 			return;
-		}
-
-		// Fallback (non-persistent)
-		if (GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
-		{
-			GEngine->GameViewport->GetWindow()->Resize(FVector2D(Width, Height));
-			UE_LOG(LogTemp, Warning, TEXT("Applied resolution via window resize (non-persistent): %dx%d"), Width, Height);
 		}
 	}
 
@@ -226,149 +223,53 @@ public:
 			}
 		}
 		
-		return TEXT("1920x1080");
+		return FString();
 	}
 
 private:
+	static FString Format(FIntPoint Size)
+	{
+		return FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
+	}
+
 	void PopulateResolutionOptions()
 	{
-		if (!IsInGameThread())
-		{
-			return;
-		}
-
-		const FString PreviousResolution = Values.IsValidIndex(SelectedIndex)
-			? Values[SelectedIndex]
-			: GetCurrentResolution();
-
-		Values.Empty();
-		DisplayNames.Empty();
-
-		TArray<FIntPoint> SupportedResolutions = UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions();
-		SupportedResolutions.Sort([](const FIntPoint& Left, const FIntPoint& Right)
-		{
-			const int64 LeftPixels = static_cast<int64>(Left.X) * static_cast<int64>(Left.Y);
-			const int64 RightPixels = static_cast<int64>(Right.X) * static_cast<int64>(Right.Y);
-			if (LeftPixels == RightPixels)
-			{
-				return Left.X < Right.X;
-			}
-
-			return LeftPixels < RightPixels;
-		});
-
-		auto AddResolutionOption = [this](const FIntPoint& Resolution)
-		{
-			if (Resolution.X <= 0 || Resolution.Y <= 0)
-			{
-				return;
-			}
-
-			const FString ResolutionString = FString::Printf(TEXT("%dx%d"), Resolution.X, Resolution.Y);
-			if (!Values.Contains(ResolutionString))
-			{
-				Values.Add(ResolutionString);
-				DisplayNames.Add(FText::FromString(ResolutionString));
-			}
-		};
-
-		for (const FIntPoint& Resolution : SupportedResolutions)
-		{
-			AddResolutionOption(Resolution);
-		}
-
-		int32 MonitorWidth = 0;
-		int32 MonitorHeight = 0;
-		UEFMonitorLibrary::GetCurrentMonitorResolution(MonitorWidth, MonitorHeight);
-		AddResolutionOption(FIntPoint(MonitorWidth, MonitorHeight));
-
-		int32 CurrentWidth = 0;
-		int32 CurrentHeight = 0;
-		if (ParseResolution(GetCurrentResolution(), CurrentWidth, CurrentHeight))
-		{
-			AddResolutionOption(FIntPoint(CurrentWidth, CurrentHeight));
-		}
-
-		if (GEngine)
-		{
-			if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
-			{
-				const FIntPoint SavedResolution = UserSettings->GetScreenResolution();
-				AddResolutionOption(SavedResolution);
-			}
-		}
-
-		if (Values.Num() == 0)
-		{
-			const TArray<FIntPoint> CommonResolutions = {
-				FIntPoint(1280, 720),
-				FIntPoint(1366, 768),
-				FIntPoint(1600, 900),
-				FIntPoint(1680, 1050),
-				FIntPoint(1600, 900),
-				FIntPoint(1920, 1080),
-				FIntPoint(1920, 1200),
-				FIntPoint(2560, 1080),
-				FIntPoint(2560, 1440),
-				FIntPoint(3440, 1440),
-				FIntPoint(3840, 1080),
-				FIntPoint(3840, 1600),
-				FIntPoint(3840, 2160),
-				FIntPoint(5120, 1440),
-				FIntPoint(5120, 2160),
-				FIntPoint(7680, 2160)
-			};
-
-			for (const FIntPoint& Resolution : CommonResolutions)
-			{
-				if ((MonitorWidth <= 0 || Resolution.X <= MonitorWidth) &&
-					(MonitorHeight <= 0 || Resolution.Y <= MonitorHeight))
-				{
-					AddResolutionOption(Resolution);
-				}
-			}
-
-			if (Values.Num() == 0 && MonitorWidth > 0 && MonitorHeight > 0)
-			{
-				AddResolutionOption(FIntPoint(MonitorWidth, MonitorHeight));
-			}
-		}
-
-		FString PreferredDefaultValue = DefaultValue;
-		if (!Values.Contains(PreferredDefaultValue))
-		{
-			const FString CurrentResolution = GetCurrentResolution();
-			if (Values.Contains(CurrentResolution))
-			{
-				PreferredDefaultValue = CurrentResolution;
-			}
-			else if (Values.Num() > 0)
-			{
-				PreferredDefaultValue = Values.Last();
-			}
-		}
-		DefaultValue = PreferredDefaultValue;
-
-		int32 PreferredIndex = Values.Find(PreviousResolution);
-		if (PreferredIndex == INDEX_NONE)
-		{
-			PreferredIndex = Values.Find(DefaultValue);
-		}
-
-		SelectedIndex = PreferredIndex != INDEX_NONE ? PreferredIndex : 0;
+		if (!IsInGameThread()) return;
+		const auto* User = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+		const FString Current = bFollowGameUserSettings && User ? Format(User->GetScreenResolution()) : GetCurrentResolution();
+		ReplaceOutputModes(UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions(), Current);
 	}
 
-	bool ParseResolution(const FString& Resolution, int32& Width, int32& Height)
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFRenderRowsTest;
+#endif
+
+	// Config, viewport and panel size can select an existing option, but must never contribute new modes.
+	void ReplaceOutputModes(const TArray<FIntPoint>& Modes, const FString& Current)
 	{
-		FString WidthStr, HeightStr;
-		if (Resolution.Split(TEXT("x"), &WidthStr, &HeightStr))
+		const FString Previous = GetValueAsString();
+		Values.Reset();
+		DisplayNames.Reset();
+		SelectedIndex = INDEX_NONE;
+		for (const FIntPoint& Size : Modes)
 		{
-			Width = FCString::Atoi(*WidthStr);
-			Height = FCString::Atoi(*HeightStr);
-			return Width > 0 && Height > 0;
+			const FString Value = Format(Size);
+			Values.Add(Value);
+			DisplayNames.Add(FText::FromString(Value));
 		}
-		return false;
+		if (Values.IsEmpty()) return;
+		if (!Values.Contains(DefaultValue))
+		{
+			DefaultValue = Values.Contains(Current) ? Current : ComputeDeviceDefault();
+			if (DefaultValue.IsEmpty()) DefaultValue = Values.Last();
+		}
+
+		SelectedIndex = Values.Find(Previous);
+		if (SelectedIndex == INDEX_NONE) SelectedIndex = Values.Find(Current);
+		if (SelectedIndex == INDEX_NONE && !bFollowGameUserSettings) SelectedIndex = Values.Find(DefaultValue);
 	}
+
+	bool bFollowGameUserSettings = false;
 };
 
 // VSync Setting

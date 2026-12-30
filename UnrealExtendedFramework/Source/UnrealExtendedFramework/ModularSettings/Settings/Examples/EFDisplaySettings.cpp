@@ -2,75 +2,178 @@
 
 #include "EFDisplaySettings.h"
 
+#include "Engine/World.h"
 #include "GenericPlatform/GenericApplication.h"
+#include "Libraries/Monitor/EFMonitorModes.h"
 #include "Misc/App.h"
+#include "UnrealClient.h"
 #include "Widgets/SWindow.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Display Mode
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** The size the game window has in this mode, the way the Resolution setting writes it. Empty when it is not known. */
-static FString GetAppliedResolution(EWindowMode::Type WindowMode)
+namespace EFDisplayMode
 {
-	if (WindowMode == EWindowMode::WindowedFullscreen)
+	static UEFModularSettingsMultiSelect* Resolution(const UEFModularSettingsBase& Setting)
 	{
-		int32 MonitorWidth = 0;
-		int32 MonitorHeight = 0;
-		UEFMonitorLibrary::GetCurrentMonitorResolution(MonitorWidth, MonitorHeight);
-		if (MonitorWidth > 0 && MonitorHeight > 0)
-		{
-			return FString::Printf(TEXT("%dx%d"), MonitorWidth, MonitorHeight);
-		}
+		return Cast<UEFModularSettingsMultiSelect>(UEFModularSettingsLibrary::GetModularSetting(
+			&Setting, FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Resolution"), false), EEFSettingsSource::Local));
 	}
 
-	if (GEngine && GEngine->GameViewport)
+	static bool WaitForOutput(const UEFModularSettingsBase& Setting, EWindowMode::Type Mode)
 	{
-		FVector2D ViewportSize;
-		GEngine->GameViewport->GetViewportSize(ViewportSize);
-		if (ViewportSize.X > 0.0f && ViewportSize.Y > 0.0f)
-		{
-			return FString::Printf(TEXT("%.0fx%.0f"), ViewportSize.X, ViewportSize.Y);
-		}
+		if (Mode == EWindowMode::Fullscreen &&
+			(!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->GetWindow().IsValid())) return true;
+		const auto* Monitor = Cast<UEFDisplayMonitorSetting>(UEFModularSettingsLibrary::GetModularSetting(
+			&Setting, FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMonitor"), false), EEFSettingsSource::Local));
+		return Monitor && Monitor->IsMovingWindow();
 	}
 
-	if (const UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+	static FString Format(FIntPoint Size)
 	{
-		const FIntPoint Resolution = UserSettings->GetScreenResolution();
-		if (Resolution.X > 0 && Resolution.Y > 0)
-		{
-			return FString::Printf(TEXT("%dx%d"), Resolution.X, Resolution.Y);
-		}
+		return FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
 	}
 
-	return FString();
+	static bool MayUse(const UEFModularSettingsMultiSelect* Row, FIntPoint Size)
+	{
+		if (!Row) return true;
+		const FString Value = Format(Size);
+		return (Row->IsEditableOnThisDevice() || Row->GetSavedValueAsString() == Value) &&
+			Row->IsOptionOffered(Value) && !Row->IsOptionLocked(Value);
+	}
+
+	static FIntPoint FullscreenSize(const UEFModularSettingsBase& Setting, FIntPoint Preferred)
+	{
+		if (UEFMonitorLibrary::GetCurrentOutputId().IsEmpty()) return FIntPoint::ZeroValue;
+		const auto Modes = UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions();
+		const auto* Row = Resolution(Setting);
+		if (Modes.Contains(Preferred) && MayUse(Row, Preferred)) return Preferred;
+
+		// A saved or windowed size can fit the panel without being a mode at all.
+		// Prefer the actual desktop when offered, then the largest verified mode.
+		FDisplayMetrics Metrics;
+		FDisplayMetrics::RebuildDisplayMetrics(Metrics);
+		const int32 Index = UEFMonitorLibrary::GetGameWindowMonitorIndex();
+		if (Metrics.MonitorInfo.IsValidIndex(Index))
+		{
+			const FIntPoint Desktop = EFMonitorModes::Desktop(Metrics.MonitorInfo[Index]);
+			if (Modes.Contains(Desktop) && MayUse(Row, Desktop)) return Desktop;
+		}
+		for (int32 I = Modes.Num() - 1; I >= 0; --I)
+		{
+			if (MayUse(Row, Modes[I])) return Modes[I];
+		}
+		return FIntPoint::ZeroValue;
+	}
+
+	static FIntPoint LiveSize(EWindowMode::Type Mode)
+	{
+		if (!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport ||
+			!GEngine->GameViewport->GetWindow().IsValid() ||
+			GEngine->GameViewport->GetWindow()->GetWindowMode() != Mode) return FIntPoint::ZeroValue;
+		const auto* User = GEngine->GetGameUserSettings();
+		const FIntPoint Size = GEngine->GameViewport->Viewport->GetSizeXY();
+		return User && User->GetFullscreenMode() == Mode && User->GetScreenResolution() == Size
+			? Size : FIntPoint::ZeroValue;
+	}
+
+	static void ApplyMode(const UEFModularSettingsBase& Setting, UGameUserSettings& User,
+		EWindowMode::Type Mode, bool bSaveMode)
+	{
+		const FIntPoint Preferred = User.GetScreenResolution();
+		if (Mode == EWindowMode::Fullscreen)
+		{
+			const FIntPoint Size = FullscreenSize(Setting, Preferred);
+			if (Size == FIntPoint::ZeroValue)
+			{
+				// Let the OS manage the desktop. Never invent a resolution for an unknown output.
+				Mode = EWindowMode::WindowedFullscreen;
+			}
+			else if (Size != Preferred)
+			{
+				User.SetScreenResolution(Size);
+			}
+		}
+
+		UEFRenderSettingsLibrary::QueueApply(&Setting);
+		User.SetFullscreenMode(Mode);
+		User.ApplyResolutionSettings(false);
+		if (bSaveMode || User.GetScreenResolution() != Preferred) User.SaveSettings();
+		UEFDisplayModeSetting::SyncResolutionSetting(Setting, Mode);
+	}
+}
+
+void UEFDisplayModeSetting::Apply_Implementation()
+{
+	if (!IsInGameThread() || !GEngine || !GetWorld() || IsRunningDedicatedServer() || IsRunningCommandlet() ||
+		!FApp::CanEverRender() || !IsIndexOffered(SelectedIndex) || IsIndexLocked(SelectedIndex)) return;
+#if WITH_EDITOR
+	if (GIsEditor && GetWorld()->WorldType != EWorldType::Game) return;
+#endif
+
+	const FString Choice = Values[SelectedIndex];
+	EWindowMode::Type Mode;
+	if (Choice == TEXT("Windowed")) Mode = EWindowMode::Windowed;
+	else if (Choice == TEXT("Borderless")) Mode = EWindowMode::WindowedFullscreen;
+	else if (Choice == TEXT("Fullscreen")) Mode = EWindowMode::Fullscreen;
+	else return;
+
+	if (PendingMode.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(PendingMode);
+		PendingMode.Reset();
+	}
+	if (EFDisplayMode::WaitForOutput(*this, Mode))
+	{
+		// Do not choose a fullscreen size for the primary while the destination is still unknown.
+		PendingMode = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Choice, Mode](float)
+		{
+			const bool bCurrent = GEngine && GetWorld() && GetValueAsString() == Choice;
+			if (bCurrent && EFDisplayMode::WaitForOutput(*this, Mode)) return true;
+			PendingMode.Reset();
+			if (bCurrent) Apply_Implementation();
+			return false;
+		}));
+		return;
+	}
+
+	if (UGameUserSettings* User = GEngine->GetGameUserSettings())
+	{
+		EFDisplayMode::ApplyMode(*this, *User, Mode, /*bSaveMode*/ true);
+	}
+	else if (Mode != EWindowMode::Fullscreen && GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
+	{
+		GEngine->GameViewport->GetWindow()->SetWindowMode(Mode);
+	}
 }
 
 void UEFDisplayModeSetting::SyncResolutionSetting(const UEFModularSettingsBase& Setting, EWindowMode::Type WindowMode)
 {
-	UEFModularSettingsMultiSelect* ResolutionSetting = Cast<UEFModularSettingsMultiSelect>(
-		UEFModularSettingsLibrary::GetModularSetting(
-			&Setting,
-			FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Resolution")),
-			EEFSettingsSource::Local));
+	// A borderless desktop is not the player's windowed/fullscreen preference. During a
+	// transition Slate can also still report the old viewport; never persist that as the new one.
+	if (!IsInGameThread() || WindowMode == EWindowMode::WindowedFullscreen) return;
+	const FIntPoint Size = EFDisplayMode::LiveSize(WindowMode);
+	if (Size.X <= 0 || Size.Y <= 0) return;
+	const FString OutputId = UEFMonitorLibrary::GetCurrentOutputId();
+	auto* Row = EFDisplayMode::Resolution(Setting);
+	if (OutputId.IsEmpty() || !Row || Row->HasUnappliedChange() || !Row->IsEditableOnThisDevice() ||
+		!EFDisplayMode::MayUse(Row, Size)) return;
 
-	if (!ResolutionSetting)
-	{
-		return;
-	}
+	// Only refresh the choices. RefreshNow would also apply a held save from another screen.
+	Row->RefreshValues();
+	const FString Value = EFDisplayMode::Format(Size);
+	if (!GEngine || Row != EFDisplayMode::Resolution(Setting) || !Row->Validate(Value) ||
+		!Row->IsEditableOnThisDevice() || Row->HasUnappliedChange() || EFDisplayMode::LiveSize(WindowMode) != Size ||
+		UEFMonitorLibrary::GetCurrentOutputId() != OutputId ||
+		!UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions().Contains(Size)) return;
+	const int32 Index = Row->Values.Find(Value);
+	if (!Row->IsIndexOffered(Index) || Row->IsIndexLocked(Index)) return;
 
-	ResolutionSetting->RefreshNow();
-
-	const FString AppliedResolution = GetAppliedResolution(WindowMode);
-	if (AppliedResolution.IsEmpty())
-	{
-		return;
-	}
-
-	ResolutionSetting->SetValueFromString(AppliedResolution);
-	ResolutionSetting->SaveCurrentValue();
-	ResolutionSetting->ClearDirty();
-	ResolutionSetting->NotifyValueChanged();
+	Row->SetValueFromString(Value);
+	if (Row->GetValueAsString() != Value) return;
+	Row->SaveCurrentValue();
+	Row->NotifyValueChanged();
 }
 
 
@@ -257,22 +360,16 @@ bool UEFDisplayMonitorSetting::TickMove()
 	case EMoveStep::RestoreMode:
 		if (ModeToRestore.IsSet())
 		{
-			UserSettings->SetFullscreenMode(ModeToRestore.GetValue());
+			const auto Mode = ModeToRestore.GetValue();
 			ModeToRestore.Reset();
-
-			// The resolution was chosen for a larger screen.
-			const FDisplayInfo Screen = UEFMonitorLibrary::GetMonitorInfoByIndex(UEFMonitorLibrary::GetGameWindowMonitorIndex());
-			const FIntPoint Resolution = UserSettings->GetScreenResolution();
-			if (Resolution.X > Screen.NativeWidth || Resolution.Y > Screen.NativeHeight)
-			{
-				UserSettings->SetScreenResolution(FIntPoint(Screen.NativeWidth, Screen.NativeHeight));
-				UserSettings->SaveSettings();
-			}
-			UserSettings->ApplyResolutionSettings(false);
+			// Validate on the actual destination, including when the move was refused or the
+			// requested monitor disappeared. A resolution from the old display is only a preference.
+			EFDisplayMode::ApplyMode(*this, *UserSettings, Mode, /*bSaveMode*/ false);
 		}
-
-		UE_LOG(LogTemp, Log, TEXT("Applied Display Monitor: %s"), *GetValueAsString());
-		UEFDisplayModeSetting::SyncResolutionSetting(*this, UserSettings->GetFullscreenMode());
+		else
+		{
+			UEFDisplayModeSetting::SyncResolutionSetting(*this, UserSettings->GetFullscreenMode());
+		}
 		return false;
 	}
 	return false;

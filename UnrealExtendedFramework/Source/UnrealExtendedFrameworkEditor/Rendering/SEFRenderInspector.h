@@ -39,6 +39,7 @@ private:
 	TSharedPtr<STextBlock> OverrideHint;
 	TSharedPtr<STextBlock> Estimate;
 	TSharedPtr<STextBlock> EstimatedCost;
+	TSharedPtr<STextBlock> ActiveOutput;
 	TSharedPtr<STextBlock> Requested;
 	TSharedPtr<STextBlock> Effective;
 	TSharedPtr<STextBlock> AntiAliasing;

@@ -105,4 +105,4 @@ Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unitt
 
 ## Render çözünürlüğü
 
-[Render Settings](../../UnrealExtendedFramework/Docs/RenderSettings.md) testleri, varsayılan otomasyon listesinde `UnrealExtendedFramework.Rendering` grubundadır. `--controls`, `--require-controls` ve `--package-controls` ile kurulan yeni PlanTrial projelerinde render modları etkinleştirilir. NullRHI testleri gerçek sahne boyutunu, sağlayıcı desteğini veya GPU maliyetini ölçmez. Bu kontrolleri Standalone Game ve hedef donanımda ayrıca çalıştır.
+[Render Settings](../../UnrealExtendedFramework/Docs/RenderSettings.md) testleri, varsayılan otomasyon listesinde `UnrealExtendedFramework.Rendering` ve `UnrealExtendedFramework.ModularSettings.MonitorModes` altında çalışır. `--controls`, `--require-controls` ve `--package-controls` ile kurulan yeni PlanTrial projelerinde render modları etkinleştirilir. NullRHI testleri gerçek sahne boyutunu, sağlayıcı desteğini veya GPU maliyetini ölçmez. Bu kontrolleri Standalone Game ve hedef donanımda ayrıca çalıştır.

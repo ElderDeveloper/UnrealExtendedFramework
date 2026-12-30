@@ -47,68 +47,7 @@ public:
 		SelectedIndex = DefaultIndex != INDEX_NONE ? DefaultIndex : 0;
 	}
 
-	virtual void Apply_Implementation() override
-	{
-		if (!Values.IsValidIndex(SelectedIndex))
-		{
-			return;
-		}
-
-		UWorld* World = GetWorld();
-		if (!World || IsRunningDedicatedServer())
-		{
-			return;
-		}
-
-#if WITH_EDITOR
-		if (GIsEditor && World->WorldType == EWorldType::PIE)
-		{
-			return;
-		}
-#endif
-
-		const FString Mode = Values[SelectedIndex];
-		EWindowMode::Type WindowMode = EWindowMode::Windowed;
-
-		if (Mode == TEXT("Windowed"))
-		{
-			WindowMode = EWindowMode::Windowed;
-		}
-		else if (Mode == TEXT("Borderless"))
-		{
-			WindowMode = EWindowMode::WindowedFullscreen;
-		}
-		else if (Mode == TEXT("Fullscreen"))
-		{
-			WindowMode = EWindowMode::Fullscreen;
-		}
-
-		if (GEngine)
-		{
-			// Prefer GameUserSettings: persists across runs and applies using UE's platform pipeline.
-			if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
-			{
-				UserSettings->SetFullscreenMode(WindowMode);
-
-				// false = don't check "command line overrides" as authoritative
-				UserSettings->ApplySettings(false);
-				SyncResolutionSetting(*this, WindowMode);
-
-				// Writes to GameUserSettings.ini
-				UserSettings->SaveSettings();
-
-				UE_LOG(LogTemp, Log, TEXT("Applied & saved Display Mode via GameUserSettings: %s"), *Mode);
-				return;
-			}
-
-			// Fallback (non-persistent): only if GameUserSettings isn't available for some reason.
-			if (GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
-			{
-				GEngine->GameViewport->GetWindow()->SetWindowMode(WindowMode);
-				UE_LOG(LogTemp, Warning, TEXT("Applied Display Mode via Slate window (non-persistent): %s"), *Mode);
-			}
-		}
-	}
+	virtual void Apply_Implementation() override;
 
 	UFUNCTION(BlueprintCallable, Category = "Display Settings")
 	FString GetCurrentWindowMode() const
@@ -141,11 +80,12 @@ public:
 		return TEXT("Windowed");
 	}
 
-	/**
-	 * Gives the Resolution setting beside Setting the size the game window has now, and the resolutions of the screen it is
-	 * on. For a setting that changes the window some other way.
-	 */
+	/** Mirrors a verified live output only. Borderless leaves the player's preferred resolution alone. */
 	static void SyncResolutionSetting(const UEFModularSettingsBase& Setting, EWindowMode::Type WindowMode);
+
+private:
+	/** Startup and monitor moves can leave the intended output unknown until the next frame. */
+	FTSTicker::FDelegateHandle PendingMode;
 };
 
 /**
@@ -186,6 +126,8 @@ public:
 
 	/** Hidden where the player cannot have a second screen (consoles, phones). */
 	virtual bool IsSupportedOnThisMachine() const override { return PLATFORM_DESKTOP != 0; }
+
+	bool IsMovingWindow() const { return MoveHandle.IsValid(); }
 
 	/** Moves the window within the next few frames, or once the game has one. */
 	virtual void Apply_Implementation() override;

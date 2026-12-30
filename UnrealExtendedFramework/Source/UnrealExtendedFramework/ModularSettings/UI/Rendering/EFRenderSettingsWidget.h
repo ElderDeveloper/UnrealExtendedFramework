@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Containers/Ticker.h"
+#include "Templates/Function.h"
 #include "ModularSettings/Rendering/EFRenderSettings.h"
 #include "EFRenderSettingsWidget.generated.h"
 
@@ -13,8 +14,8 @@ class UComboBoxString;
 class UTextBlock;
 
 /**
- * Optional controls for a game's graphics menu. RenderSize selects native output or a
- * supersampling preset. Selecting an entry only changes this widget's pending choice.
+ * RenderSize lists selectable hardware output modes and supersampling targets separately.
+ * Only native output choices may resize the window. Selection never applies a change.
  * A custom menu can build a complete request from GetRenderRequest and call PreviewSettings.
  */
 UCLASS(Blueprintable)
@@ -64,11 +65,21 @@ protected:
 	TObjectPtr<UTextBlock> CountdownText;
 
 private:
+	UFUNCTION() void RefreshNativeOptions();
 	UFUNCTION() void SelectionChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 	UFUNCTION() void ClickPreview() { PreviewSelection(); }
 	UFUNCTION() void ClickConfirm() { ConfirmPreview(); }
 	UFUNCTION() void ClickCancel() { CancelPreview(); }
 
+	struct FChoice
+	{
+		FIntPoint NativeOutput = FIntPoint::ZeroValue;
+		FString Preset;
+		bool operator==(const FChoice& Other) const { return NativeOutput == Other.NativeOutput && Preset == Other.Preset; }
+		FString Label(FIntPoint Output) const;
+	};
+	TArray<FChoice> AvailableChoices(bool bReady, bool bRefreshOutputs, bool& bVisible);
+	bool BeginPreview(TFunctionRef<bool()> Start);
 	bool TickStatus(float DeltaSeconds);
 	void Refresh();
 	void RefreshChoices(const FEFRenderStatus& Status);
@@ -85,9 +96,11 @@ private:
 	FTSTicker::FDelegateHandle RefreshHandle;
 	TWeakObjectPtr<UWorld> PreviewWorld;
 	int32 OwnedPreviewId = 0;
-	TArray<FString> Choices;
+	TArray<FChoice> Choices;
+	TArray<FChoice> NativeOutputs;
+	double NextNativeRefresh = 0.0;
 	FIntPoint ChoiceOutput = FIntPoint::ZeroValue;
-	FString LastCommittedChoice;
+	FChoice LastCommittedChoice;
 	bool bOpen = false;
 	bool bRefreshing = false;
 	bool bChanging = false;

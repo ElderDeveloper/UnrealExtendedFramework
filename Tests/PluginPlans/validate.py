@@ -21,6 +21,7 @@ SUITES = {
         "Defaults BindingIdentity BindingConflicts BindingChords Prompts ModifierAxes ModifierShape ModifierTime "
         "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
     ),
+    "UnrealExtendedFramework.ModularSettings": "MonitorModes",
     "UnrealExtendedFramework.Rendering": "ResolutionMath Recommendations ModePolicy ModularRows Inspector",
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",

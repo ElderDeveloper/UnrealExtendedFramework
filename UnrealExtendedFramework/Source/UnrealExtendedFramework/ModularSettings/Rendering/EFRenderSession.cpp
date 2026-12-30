@@ -5,6 +5,10 @@
 #include "EFRenderPolicy.h"
 #include "EFRenderProbe.h"
 #include "Engine/Engine.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Libraries/Monitor/EFMonitorLibrary.h"
+#include "ModularSettings/Settings/Examples/EFGraphicsSettings.h"
+#include "Widgets/SWindow.h"
 #include "Engine/GameInstance.h"
 #include "ModularSettings/Settings/Examples/EFDisplaySettings.h"
 #include "Engine/GameViewportClient.h"
@@ -58,6 +62,24 @@ namespace EFRendering
 	static T* Get(const UEFModularSettingsSubsystem& Owner)
 	{
 		return Cast<T>(Owner.GetLocalSettingByTag(GetDefault<T>()->SettingTag));
+	}
+
+	// The engine's physical display APIs are process-wide. A PIE viewport or a viewport
+	// belonging to another game instance must never resize that window.
+	static bool CanResize(UEFModularSettingsSubsystem& Owner)
+	{
+#if PLATFORM_DESKTOP
+		const auto* World = Owner.GetWorld();
+		auto* Client = Owner.GetGameInstance()->GetGameViewportClient();
+		const auto* User = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+		if (World && World->WorldType == EWorldType::Game && User && Client && Client == GEngine->GameViewport &&
+			Client->Viewport && Client->GetWindow().IsValid())
+		{
+			const auto Mode = Client->GetWindow()->GetWindowMode();
+			return (Mode == EWindowMode::Windowed || Mode == EWindowMode::Fullscreen) && User->GetFullscreenMode() == Mode;
+		}
+#endif
+		return false;
 	}
 
 	static FString Committed(const UEFModularSettingsBase& Row)
@@ -187,6 +209,21 @@ struct FEFRenderSession
 	bool bVendorRejected = false;
 	FIntPoint VendorOutput = FIntPoint::ZeroValue;
 
+	// Only the read-only status path caches enumeration. Never authorize a change from this cache.
+	FIntPoint CheckedSize = FIntPoint::ZeroValue;
+	double CheckAgain = 0.0;
+	bool bSupported = false;
+	FIntPoint NativeTarget = FIntPoint::ZeroValue;
+	FString NativeOutput;
+	double NextOutputCheck = 0.0;
+
+	bool OutputStillCurrent(UEFModularSettingsSubsystem& Owner) const
+	{
+		if (Display.IsActive()) return Display.IsOutputCurrent();
+		return NativeTarget == FIntPoint::ZeroValue ||
+			(NativeTarget == EFRendering::OutputSize(Owner) && NativeOutput == UEFMonitorLibrary::GetCurrentOutputId());
+	}
+
 	bool Previewing() const { return Deadline > 0.0; }
 
 	// PluginHighPriority supports tagged history. Releasing a tag uncovers the underlying project
@@ -283,6 +320,8 @@ struct FEFRenderSession
 	void EndPreview()
 	{
 		Deadline = 0.0;
+		NativeTarget = FIntPoint::ZeroValue;
+		NativeOutput = FString();
 		PreviewWorld.Reset();
 		Display.Cancel();
 	}
@@ -304,8 +343,15 @@ struct FEFRenderSession
 				if (!Settings || !Settings->RenderSession) return false;
 				const auto Session = Settings->RenderSession;
 				if (!EFRendering::Ready()) return true;
+				const double Now = FPlatformTime::Seconds();
+				bool bOutputChanged = false;
+				if (Session->Previewing() && Now >= Session->NextOutputCheck)
+				{
+					Session->NextOutputCheck = Now + 0.25;
+					bOutputChanged = !Session->OutputStillCurrent(*Settings);
+				}
 				if (Session->bQueued || (Session->Previewing() &&
-					(FPlatformTime::Seconds() >= Session->Deadline || !Session->PreviewWorld.IsValid() ||
+					(Now >= Session->Deadline || bOutputChanged || !Session->PreviewWorld.IsValid() ||
 					Settings->GetWorld() != Session->PreviewWorld.Get())))
 					Session->Revert(*Settings);
 				// DLSS Auto selects its input size for the actual output, after the asynchronous resize.
@@ -373,6 +419,60 @@ FEFRenderRequest UEFRenderSettingsLibrary::GetRenderRequest(const UObject* World
 	return Owner ? EFRendering::ReadRequest(*Owner) : FEFRenderRequest();
 }
 
+TArray<FIntPoint> UEFRenderSettingsLibrary::GetNativeResolutions(const UObject* WorldContextObject)
+{
+	using namespace EFRendering;
+	TArray<FIntPoint> Result;
+	if (!IsInGameThread() || !Ready() || IsRunningCommandlet() || IsRunningDedicatedServer() ||
+		GUsingNullRHI || !FApp::CanEverRender()) return Result;
+	auto* Owner = OwnerFor(WorldContextObject);
+	if (!IsManaged(Owner) || !EFRenderMath::IsValidSize(OutputSize(*Owner)) ||
+		Owner->GetGameInstance()->GetGameViewportClient() != GEngine->GameViewport) return Result;
+	const auto* Mode = Get<UEFRenderingModeSetting>(*Owner);
+	const auto* Row = Get<UEFResolutionSetting>(*Owner);
+	const auto* Method = Get<UEFAntiAliasingTypeSetting>(*Owner);
+	if (!Mode || !Mode->IsVisibleOnThisDevice() || Mode->HasUnappliedChange() || !Mode->Validate(TEXT("Native")) ||
+		(!Mode->IsEditableOnThisDevice() && Mode->GetValueAsString() != TEXT("Native")) ||
+		!Row || !Row->IsVisibleOnThisDevice() || Row->HasUnappliedChange() ||
+		!Method || Method->HasUnappliedChange() || !Method->Validate(Method->GetValueAsString())) return Result;
+
+	const auto* Display = Owner->GetLocalSettingByTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMode"), false));
+	const auto* Monitor = Owner->GetLocalSettingByTag(FGameplayTag::RequestGameplayTag(TEXT("Settings.Display.DisplayMonitor"), false));
+	const auto* Move = Cast<UEFDisplayMonitorSetting>(Monitor);
+	if ((Display && Display->HasUnappliedChange()) || (Monitor && Monitor->HasUnappliedChange()) ||
+		(Move && Move->IsMovingWindow()) || UEFMonitorLibrary::GetCurrentOutputId().IsEmpty()) return Result;
+
+	const FIntPoint Current = OutputSize(*Owner);
+	const bool bResize = CanResize(*Owner) && Row->IsEditableOnThisDevice();
+	const auto Supported = UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions();
+	if (bResize && GEngine->GetGameUserSettings()->GetFullscreenMode() == EWindowMode::Fullscreen &&
+		!Supported.Contains(Current)) return Result; // Exclusive previews need a valid rollback mode too.
+	for (const FIntPoint& Size : Supported)
+	{
+		if (!bResize && Size != Current) continue;
+		const FString Value = FString::Printf(TEXT("%dx%d"), Size.X, Size.Y);
+		// Read device masks without calling RefreshNow here. A query must not commit a held save.
+		if (!Row->IsOptionOffered(Value) || Row->IsOptionLocked(Value)) continue;
+		if (!Row->IsEditableOnThisDevice() && Row->GetValueAsString() != Value) continue;
+		Result.Add(Size);
+	}
+	return Result;
+}
+
+bool UEFRenderSettingsLibrary::PreviewNativeResolution(const UObject* WorldContextObject, FIntPoint Output, float TimeoutSeconds)
+{
+	auto* Owner = EFRendering::OwnerFor(WorldContextObject);
+	if (!IsManaged(Owner) || !EFRenderMath::IsValidSize(Output)) return false;
+	auto Request = EFRendering::ReadRequest(*Owner);
+	Request.Mode = TEXT("Native");
+	const auto* Row = EFRendering::Get<UEFResolutionSetting>(*Owner);
+	// A fixed-size surface can still return to 1:1 rendering at its verified current size.
+	if (Output != EFRendering::OutputSize(*Owner) ||
+		(Row && Row->IsEditableOnThisDevice() && EFRendering::CanResize(*Owner)))
+		Request.DisplayResolution = Output;
+	return PreviewRenderSettings(WorldContextObject, Request, TimeoutSeconds);
+}
+
 bool UEFRenderSettingsLibrary::PreviewRenderSettings(const UObject* WorldContextObject, const FEFRenderRequest& Request, float TimeoutSeconds)
 {
 	using namespace EFRendering;
@@ -385,9 +485,16 @@ bool UEFRenderSettingsLibrary::PreviewRenderSettings(const UObject* WorldContext
 	TGuardValue<bool> Guard(Session.bChanging, true);
 	TArray<FChange> ChangesToApply;
 	if (!Changes(*Owner, Request, ChangesToApply)) return false;
+	const bool bNative = Request.Mode == TEXT("Native");
+	const FIntPoint Target = Request.DisplayResolution == FIntPoint::ZeroValue ? OutputSize(*Owner) : Request.DisplayResolution;
+	if (bNative && !GetNativeResolutions(WorldContextObject).Contains(Target)) return false;
 	if (Request.DisplayResolution != FIntPoint::ZeroValue && !Session.Display.Begin(*Owner, Request.DisplayResolution))
 		return false;
 
+	Session.NativeTarget = bNative ? Target : FIntPoint::ZeroValue;
+	Session.NativeOutput = bNative ? UEFMonitorLibrary::GetCurrentOutputId() : FString();
+	Session.NextOutputCheck = 0.0;
+	Session.CheckAgain = 0.0;
 	Session.bQueued = false;
 	Session.PreviewWorld = Owner->GetWorld();
 	Session.PreviewId = Session.PreviewId == MAX_int32 ? 1 : Session.PreviewId + 1;
@@ -411,7 +518,8 @@ bool UEFRenderSettingsLibrary::PreviewRenderResolution(const UObject* WorldConte
 	if (Percentage <= 0.f) return false;
 
 	auto Request = EFRendering::ReadRequest(*Owner);
-	Request.Mode = Output == TargetRenderSize ? TEXT("Native") : TEXT("Custom");
+	Request.Mode = Output == TargetRenderSize && GetNativeResolutions(WorldContextObject).Contains(Output)
+		? TEXT("Native") : TEXT("Custom");
 	Request.CustomPercentage = Percentage;
 	for (const auto& Preset : EFRenderMath::Presets)
 	{
@@ -442,6 +550,8 @@ bool UEFRenderSettingsLibrary::ConfirmRenderPreview(const UObject* WorldContextO
 	TArray<FChange> ChangesToApply;
 	if (Session->bQueued || !Session->MatchesOverrides() || FPlatformTime::Seconds() >= Session->Deadline ||
 		!Session->PreviewWorld.IsValid() || Session->PreviewWorld.Get() != Owner->GetWorld() ||
+		!Session->OutputStillCurrent(*Owner) ||
+		(Session->NativeTarget != FIntPoint::ZeroValue && !GetNativeResolutions(WorldContextObject).Contains(Session->NativeTarget)) ||
 		!Changes(*Owner, Session->Current, ChangesToApply))
 	{
 		Session->Revert(*Owner);
@@ -492,10 +602,23 @@ FEFRenderStatus UEFRenderSettingsLibrary::GetRenderStatus(const UObject* WorldCo
 	auto& Session = FEFRenderSession::For(*Owner);
 	Status.bManaged = IsManaged(Owner);
 	Status.OutputSize = OutputSize(*Owner);
+	const double Now = FPlatformTime::Seconds();
+	if (Now >= Session.CheckAgain || Session.CheckedSize != Status.OutputSize)
+	{
+		Session.CheckedSize = Status.OutputSize;
+		Session.CheckAgain = Now + 1.0;
+		Session.bSupported = GEngine && Owner->GetGameInstance()->GetGameViewportClient() == GEngine->GameViewport &&
+			EFRenderMath::IsValidSize(Status.OutputSize) &&
+			!UEFMonitorLibrary::GetCurrentOutputId().IsEmpty() &&
+			UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions().Contains(Status.OutputSize);
+	}
+	Status.bNativeOutputSupported = Session.bSupported;
 	const FEFRenderRequest Request = Session.bApplied ? Session.Current : ReadRequest(*Owner);
 	Status.RequestedMode = Status.bManaged ? Request.Mode : TEXT("Legacy");
 	Status.RequestedUpscaler = Request.Upscaler;
 	Status.EffectiveMode = Session.bApplied ? Session.Plan.Mode : Status.bManaged ? TEXT("Pending") : TEXT("Legacy");
+	// A manually resized window can be drawn at 100% without being a display mode.
+	if (Status.EffectiveMode == TEXT("Native") && !Status.bNativeOutputSupported) Status.EffectiveMode = TEXT("Custom");
 	Status.EffectiveUpscaler = Session.bApplied ? Session.Plan.Upscaler : TEXT("None");
 	Status.TargetFrameRate = Request.TargetFrameRate;
 	Status.bPreviewActive = Session.Previewing();
@@ -578,6 +701,19 @@ bool FEFRenderRowsTest::RunTest(const FString&)
 	auto* Mode = Get<UEFRenderingModeSetting>(*Owner);
 	auto* Selector = Get<UEFUpscalerSelectSetting>(*Owner);
 	if (!TestTrue(TEXT("Modes, presets and upscaler registered together"), Preset && Mode && Selector)) return false;
+	auto* Output = Get<UEFResolutionSetting>(*Owner);
+	if (!TestTrue(TEXT("Render controls mirror the existing output if no project row was authored"), Output && !Output->IsPersisted())) return false;
+	Output->ReplaceOutputModes({FIntPoint(1280, 720), FIntPoint(1920, 1080)}, TEXT("3840x2160"));
+	TestTrue(TEXT("A 4K config cannot introduce 4K on a 1080p output"), Output->Values.Num() == 2 &&
+		!Output->Values.Contains(TEXT("3840x2160")) && !Output->CanApplyLoadedValue(TEXT("3840x2160")));
+	Output->ReplaceOutputModes({FIntPoint(3840, 2160)}, TEXT("3840x2160"));
+	TestTrue(TEXT("A verified 4K output can be selected"), Output->GetValueAsString() == TEXT("3840x2160"));
+	Output->ReplaceOutputModes({FIntPoint(1280, 720), FIntPoint(1920, 1080)}, TEXT("1920x1080"));
+	TestTrue(TEXT("Moving to a 1080p screen drops the stale 4K choice"), !Output->Values.Contains(TEXT("3840x2160")) &&
+		Output->GetValueAsString() == TEXT("1920x1080") && Output->DisplayNames.Num() == 2);
+	Output->ReplaceOutputModes({}, TEXT("1920x1080"));
+	TestTrue(TEXT("Missing hardware never creates an assumed mode"), Output->Values.Num() == 0 &&
+		Output->SelectedIndex == INDEX_NONE && Output->DisplayNames.Num() == 0);
 	const int32 Count = Selector->Values.Num();
 	UEFRenderSettingsLibrary::Install(*Owner, true);
 	TestTrue(TEXT("TSR added only once"), Selector->Values.Num() == Count && Selector->Values.Contains(TEXT("TSR")));

@@ -18,8 +18,13 @@ struct FEFDisplayPreview
 	void Confirm(UEFModularSettingsSubsystem& Owner);
 	void Cancel();
 	bool IsActive() const { return Target.X > 0; }
+	/** Safe to poll while Slate is resizing. No mode enumeration or settings refresh. */
+	bool IsOutputCurrent() const;
 
 private:
+	bool IsTargetSupported() const;
+
+	TWeakObjectPtr<UEFModularSettingsSubsystem> PreviewOwner;
 	TWeakObjectPtr<UGameViewportClient> Viewport;
 	TWeakObjectPtr<UGameUserSettings> Settings;
 	TWeakObjectPtr<UEFResolutionSetting> Resolution;
@@ -27,5 +32,7 @@ private:
 	FIntPoint Original = FIntPoint::ZeroValue;
 	FIntPoint Configured = FIntPoint::ZeroValue;
 	FIntPoint Target = FIntPoint::ZeroValue;
+	FString OutputId;
 	FString OriginalChoice;
+	FString SavedChoice;
 };

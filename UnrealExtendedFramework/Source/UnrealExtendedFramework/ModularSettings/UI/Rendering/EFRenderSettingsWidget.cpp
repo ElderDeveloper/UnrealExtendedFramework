@@ -7,6 +7,7 @@
 #include "Components/TextBlock.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/Rendering/EFRenderMath.h"
 
@@ -22,36 +23,9 @@ namespace EFRenderWidget
 			(Row->IsEditableOnThisDevice() || Row->GetValueAsString() == Value);
 	}
 
-	static TArray<FString> AvailableChoices(UWorld* World, bool* bVisible = nullptr)
-	{
-		TArray<FString> Result;
-		auto* Game = World ? World->GetGameInstance() : nullptr;
-		const auto* Owner = Game ? Game->GetSubsystem<UEFModularSettingsSubsystem>() : nullptr;
-		if (!Owner) return Result;
-		const auto* Mode = Cast<UEFRenderingModeSetting>(Owner->GetLocalSettingByTag(GetDefault<UEFRenderingModeSetting>()->SettingTag));
-		if (bVisible) *bVisible = Mode && Mode->IsVisibleOnThisDevice();
-		if (CanSelect(Mode, TEXT("Native"))) Result.Add(TEXT("Native"));
-		if (!CanSelect(Mode, TEXT("Supersampling"))) return Result;
-		const auto* Presets = Cast<UEFSupersamplingSetting>(Owner->GetLocalSettingByTag(GetDefault<UEFSupersamplingSetting>()->SettingTag));
-		for (int32 Index = UE_ARRAY_COUNT(EFRenderMath::Presets) - 1; Index >= 0; --Index)
-		{
-			const TCHAR* Name = EFRenderMath::Presets[Index].Name;
-			if (CanSelect(Presets, Name)) Result.Add(Name);
-		}
-		return Result;
-	}
-
 	static FText Size(FIntPoint Value)
 	{
 		return FText::FromString(FString::Printf(TEXT("%d × %d"), Value.X, Value.Y));
-	}
-
-	static FString Label(const FString& Key, FIntPoint Output)
-	{
-		if (Key == TEXT("Native")) return FText::Format(LOCTEXT("Native", "{0}  ·  Native"), Size(Output)).ToString();
-		const float Percent = EFRenderMath::SupersamplingPercentage(FName(*Key));
-		return FText::Format(LOCTEXT("Preset", "{0}  ·  {1}"),
-			Size(EFRenderMath::ScaledSize(Output, Percent)), FText::AsPercent(Percent / 100.f)).ToString();
 	}
 
 	static FText Describe(const FEFRenderStatus& Status, bool bOwned, bool bRejected)
@@ -65,6 +39,59 @@ namespace EFRenderWidget
 		return FText::Format(LOCTEXT("Estimate", "Output {0}  ·  Estimated scene {1}"),
 			Size(Status.OutputSize), Size(Status.EstimatedRenderSize));
 	}
+}
+
+FString UEFRenderSettingsWidget::FChoice::Label(FIntPoint Output) const
+{
+	using EFRenderWidget::Size;
+	if (EFRenderMath::IsValidSize(NativeOutput))
+	{
+		return FText::Format(NativeOutput == Output ?
+			LOCTEXT("CurrentOutput", "{0}  ·  Native output (current)") :
+			LOCTEXT("NativeOutput", "{0}  ·  Native output"), Size(NativeOutput)).ToString();
+	}
+	const float Percent = EFRenderMath::SupersamplingPercentage(FName(*Preset));
+	return FText::Format(LOCTEXT("RenderTarget", "{0}  ·  Render target  ·  {1}"),
+		Size(EFRenderMath::ScaledSize(Output, Percent)), FText::AsPercent(Percent / 100.f)).ToString();
+}
+
+TArray<UEFRenderSettingsWidget::FChoice> UEFRenderSettingsWidget::AvailableChoices(bool bReady, bool bRefreshOutputs, bool& bVisible)
+{
+	using EFRenderWidget::CanSelect;
+	TArray<FChoice> Result;
+	auto* Game = bReady && GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const auto* Owner = Game ? Game->GetSubsystem<UEFModularSettingsSubsystem>() : nullptr;
+	const auto* Mode = Owner ? Cast<UEFRenderingModeSetting>(Owner->GetLocalSettingByTag(GetDefault<UEFRenderingModeSetting>()->SettingTag)) : nullptr;
+	bVisible = Mode && Mode->IsVisibleOnThisDevice();
+	if (CanSelect(Mode, TEXT("Native")))
+	{
+		if (bRefreshOutputs)
+		{
+			// Display enumeration is much more expensive than refreshing the countdown.
+			NativeOutputs.Reset();
+			for (const FIntPoint Output : UEFRenderSettingsLibrary::GetNativeResolutions(this))
+			{
+				if (EFRenderMath::IsValidSize(Output)) NativeOutputs.AddUnique(FChoice{Output, FString()});
+			}
+			NextNativeRefresh = FPlatformTime::Seconds() + 3.0;
+		}
+		Result = NativeOutputs;
+	}
+	else
+	{
+		NativeOutputs.Reset();
+		NextNativeRefresh = 0.0;
+	}
+
+	// The viewport can still supersample when the display has no selectable output modes.
+	if (!CanSelect(Mode, TEXT("Supersampling"))) return Result;
+	const auto* Presets = Cast<UEFSupersamplingSetting>(Owner->GetLocalSettingByTag(GetDefault<UEFSupersamplingSetting>()->SettingTag));
+	for (int32 Index = UE_ARRAY_COUNT(EFRenderMath::Presets) - 1; Index >= 0; --Index)
+	{
+		const TCHAR* Name = EFRenderMath::Presets[Index].Name;
+		if (CanSelect(Presets, Name)) Result.Add(FChoice{FIntPoint::ZeroValue, Name});
+	}
+	return Result;
 }
 
 void UEFRenderSettingsWidget::FControlState::Show(UWidget* Control, bool bVisible, bool bEnabled)
@@ -99,7 +126,11 @@ void UEFRenderSettingsWidget::NativeConstruct()
 	bRejected = false;
 	Super::NativeConstruct();
 	if (!bOpen) return;
-	if (RenderSize) RenderSize->OnSelectionChanged.AddUniqueDynamic(this, &ThisClass::SelectionChanged);
+	if (RenderSize)
+	{
+		RenderSize->OnOpening.AddUniqueDynamic(this, &ThisClass::RefreshNativeOptions);
+		RenderSize->OnSelectionChanged.AddUniqueDynamic(this, &ThisClass::SelectionChanged);
+	}
 	if (PreviewButton) PreviewButton->OnClicked.AddUniqueDynamic(this, &ThisClass::ClickPreview);
 	if (ConfirmButton) ConfirmButton->OnClicked.AddUniqueDynamic(this, &ThisClass::ClickConfirm);
 	if (CancelButton) CancelButton->OnClicked.AddUniqueDynamic(this, &ThisClass::ClickCancel);
@@ -114,7 +145,11 @@ void UEFRenderSettingsWidget::NativeDestruct()
 	bOpen = false;
 	if (RefreshHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(RefreshHandle);
 	RefreshHandle.Reset();
-	if (RenderSize) RenderSize->OnSelectionChanged.RemoveDynamic(this, &ThisClass::SelectionChanged);
+	if (RenderSize)
+	{
+		RenderSize->OnOpening.RemoveDynamic(this, &ThisClass::RefreshNativeOptions);
+		RenderSize->OnSelectionChanged.RemoveDynamic(this, &ThisClass::SelectionChanged);
+	}
 	if (PreviewButton) PreviewButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickPreview);
 	if (ConfirmButton) ConfirmButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickConfirm);
 	if (CancelButton) CancelButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickCancel);
@@ -122,6 +157,8 @@ void UEFRenderSettingsWidget::NativeDestruct()
 	OwnedPreviewId = 0;
 	PreviewWorld.Reset();
 	Choices.Reset();
+	NativeOutputs.Reset();
+	NextNativeRefresh = 0.0;
 	ChoiceOutput = FIntPoint::ZeroValue;
 	SizeState.Show(RenderSize.Get(), true, true);
 	PreviewState.Show(PreviewButton.Get(), true, true);
@@ -142,6 +179,12 @@ bool UEFRenderSettingsWidget::OwnsPreview() const
 		MatchesPreview(UEFRenderSettingsLibrary::GetRenderStatus(this));
 }
 
+void UEFRenderSettingsWidget::RefreshNativeOptions()
+{
+	NextNativeRefresh = 0.0;
+	Refresh();
+}
+
 void UEFRenderSettingsWidget::SelectionChanged(FString, ESelectInfo::Type)
 {
 	if (!bOpen || bRefreshing || bChanging) return;
@@ -153,29 +196,48 @@ bool UEFRenderSettingsWidget::PreviewSelection()
 {
 	if (!RenderSize || !bOpen || bRefreshing || bChanging) return false;
 	const int32 Index = RenderSize->GetSelectedIndex();
-	// A resize or device rule can race a button click. Do not reinterpret the visible index.
-	if (!Choices.IsValidIndex(Index) || UEFRenderSettingsLibrary::GetRenderStatus(this).OutputSize != ChoiceOutput ||
-		RenderSize->GetSelectedOption() != EFRenderWidget::Label(Choices[Index], ChoiceOutput) ||
-		!EFRenderWidget::AvailableChoices(GetWorld()).Contains(Choices[Index]))
+	if (!Choices.IsValidIndex(Index)) return false;
+	const FChoice Selected = Choices[Index];
+	const auto Status = UEFRenderSettingsLibrary::GetRenderStatus(this);
+	if (Status.bPreviewActive) return false;
+	// Re-enumerate on explicit native clicks. Do not reinterpret an index after a display or device-rule change.
+	const bool bNative = EFRenderMath::IsValidSize(Selected.NativeOutput);
+	bool bVisible = false;
+	if (Status.OutputSize != ChoiceOutput || RenderSize->GetSelectedOption() != Selected.Label(ChoiceOutput) ||
+		!AvailableChoices(Status.bManaged, bNative, bVisible).Contains(Selected))
 	{
 		Refresh();
 		return false;
 	}
-
+	if (bNative)
+	{
+		return BeginPreview([this, Selected]
+		{
+			return UEFRenderSettingsLibrary::PreviewNativeResolution(this, Selected.NativeOutput, TimeoutSeconds);
+		});
+	}
 	auto Request = UEFRenderSettingsLibrary::GetRenderRequest(this);
-	const FString& Key = Choices[Index];
-	Request.Mode = Key == TEXT("Native") ? TEXT("Native") : TEXT("Supersampling");
-	if (Request.Mode == TEXT("Supersampling")) Request.Preset = Key;
+	Request.Mode = TEXT("Supersampling");
+	Request.DisplayResolution = FIntPoint::ZeroValue;
+	Request.Preset = Selected.Preset;
 	return PreviewSettings(Request);
 }
 
 bool UEFRenderSettingsWidget::PreviewSettings(const FEFRenderRequest& Request)
 {
+	return BeginPreview([this, &Request]
+	{
+		return UEFRenderSettingsLibrary::PreviewRenderSettings(this, Request, TimeoutSeconds);
+	});
+}
+
+bool UEFRenderSettingsWidget::BeginPreview(TFunctionRef<bool()> Start)
+{
 	if (!bOpen || bRefreshing || bChanging || !GetWorld()) return false;
 	TGuardValue<bool> Guard(bChanging, true);
 	if (UEFRenderSettingsLibrary::GetRenderStatus(this).bPreviewActive) return false;
 	const TWeakObjectPtr<UWorld> StartingWorld(GetWorld());
-	const bool bStarted = UEFRenderSettingsLibrary::PreviewRenderSettings(this, Request, TimeoutSeconds);
+	const bool bStarted = Start();
 	if (bStarted)
 	{
 		if (!StartingWorld.IsValid() || StartingWorld.Get() != GetWorld()) return false;
@@ -226,17 +288,21 @@ void UEFRenderSettingsWidget::RefreshChoices(const FEFRenderStatus& Status)
 	if (!RenderSize) return;
 	const bool bReady = Status.bManaged && EFRenderMath::IsValidSize(Status.OutputSize);
 	bool bVisible = false;
-	const auto ChoicesNow = EFRenderWidget::AvailableChoices(bReady ? GetWorld() : nullptr, &bVisible);
+	const bool bRefreshOutputs = !Status.bPreviewActive &&
+		(ChoiceOutput != Status.OutputSize || FPlatformTime::Seconds() >= NextNativeRefresh);
+	const auto ChoicesNow = AvailableChoices(bReady, bRefreshOutputs, bVisible);
 	const auto Saved = UEFRenderSettingsLibrary::GetRenderRequest(this);
-	const FString Committed = Saved.Mode == TEXT("Supersampling") ? Saved.Preset : Saved.Mode;
+	FChoice Committed;
+	if (Saved.Mode == TEXT("Supersampling")) Committed.Preset = Saved.Preset;
+	else if (Saved.Mode == TEXT("Native")) Committed.NativeOutput = Status.OutputSize;
 	bool bRebuild = ChoiceOutput != Status.OutputSize || ChoicesNow != Choices || LastCommittedChoice != Committed ||
 		RenderSize->GetOptionCount() != Choices.Num();
 	for (int32 Index = 0; !bRebuild && Index < Choices.Num(); ++Index)
-		bRebuild = !RenderSize->GetOptionAtIndex(Index).Equals(EFRenderWidget::Label(Choices[Index], ChoiceOutput), ESearchCase::CaseSensitive);
+		bRebuild = !RenderSize->GetOptionAtIndex(Index).Equals(Choices[Index].Label(ChoiceOutput), ESearchCase::CaseSensitive);
 	if (bRebuild)
 	{
 		const int32 Selected = RenderSize->GetSelectedIndex();
-		const FString Desired = LastCommittedChoice == Committed && Choices.IsValidIndex(Selected) ? Choices[Selected] : Committed;
+		const FChoice Desired = LastCommittedChoice == Committed && Choices.IsValidIndex(Selected) ? Choices[Selected] : Committed;
 		ChoiceOutput = Status.OutputSize;
 		LastCommittedChoice = Committed;
 		Choices = ChoicesNow;
@@ -247,8 +313,9 @@ void UEFRenderSettingsWidget::RefreshChoices(const FEFRenderStatus& Status)
 		RenderSize->SetSelectedIndex(0);
 		RenderSize->RemoveOption(FString());
 		if (!bOpen) return;
-		for (const FString& Choice : Choices) RenderSize->AddOption(EFRenderWidget::Label(Choice, ChoiceOutput));
-		const int32 Next = Choices.Find(Desired);
+		for (const FChoice& Choice : Choices) RenderSize->AddOption(Choice.Label(ChoiceOutput));
+		int32 Next = Choices.Find(Desired);
+		if (Next == INDEX_NONE) Next = Choices.Find(Committed);
 		if (Next != INDEX_NONE) RenderSize->SetSelectedIndex(Next);
 	}
 	const int32 Position = RenderSize->GetSelectedIndex();
@@ -269,6 +336,7 @@ void UEFRenderSettingsWidget::Refresh()
 		OwnedPreviewId = 0;
 		PreviewWorld.Reset();
 		Choices.Reset();
+		NextNativeRefresh = 0.0;
 	}
 	RefreshChoices(Status);
 	if (!bOpen) return;
