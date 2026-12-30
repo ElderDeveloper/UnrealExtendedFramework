@@ -218,7 +218,7 @@ void FESaveCapture::Capture(UESaveableComponent& Component, FESaveRecord& OutRec
 	OutRecord.World = UESaveSubsystem::GetWorldKey(Owner->GetWorld());
 	OutRecord.bSpawned = Component.IsRespawnedOnLoad();
 	OutRecord.bPlayer = Component.BelongsToPlayer();
-	OutRecord.ActorClass = OutRecord.bSpawned ? FSoftClassPath(Owner->GetClass()) : FSoftClassPath();
+	OutRecord.Class = OutRecord.bSpawned ? FSoftClassPath(Owner->GetClass()) : FSoftClassPath();
 	OutRecord.bHasTransform = Component.bSaveTransform;
 	OutRecord.Transform = Owner->GetActorTransform();
 	OutRecord.Build = Build;
@@ -248,7 +248,7 @@ void FESaveCapture::Capture(UObject& Object, const FName Id, const bool bWhole, 
 	const UESaveObject* SaveObject = Cast<UESaveObject>(&Object);
 	OutRecord = FESaveRecord();
 	OutRecord.Id = Id;
-	OutRecord.ActorClass = FSoftClassPath(Object.GetClass());
+	OutRecord.Class = FSoftClassPath(Object.GetClass());
 	OutRecord.Version = SaveObject ? SaveObject->DataVersion : 0;
 	OutRecord.Build = Build;
 	Writer.Write(Object, {}, bWhole, OutRecord);
@@ -360,12 +360,12 @@ void FESaveRestore::SpawnMissing(UWorld& World)
 
 	for (const FESaveRecord& Record : ToSpawn)
 	{
-		FSoftClassPath ClassPath = Record.ActorClass;
+		FSoftClassPath ClassPath = Record.Class;
 		ClassPath.FixupCoreRedirects();
 		UClass* Class = ClassPath.TryLoadClass<AActor>();
 		if (!Class)
 		{
-			UE_LOG(LogExtendedSave, Warning, TEXT("The saved actor %s (%s) could not be spawned: its class is gone."), *Record.Id.ToString(), *Record.ActorClass.ToString());
+			UE_LOG(LogExtendedSave, Warning, TEXT("The saved actor %s (%s) could not be spawned: its class is gone."), *Record.Id.ToString(), *Record.Class.ToString());
 			continue;
 		}
 		if (World.GetNetMode() == NM_Client && Class->GetDefaultObject<AActor>()->GetIsReplicated())

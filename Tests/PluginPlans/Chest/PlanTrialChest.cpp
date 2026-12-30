@@ -180,7 +180,7 @@ bool FPlanTrialChestTest::RunTest(const FString&)
 				if (!Trial || !Result.bAccepted || Result.bReplay) return;
 				Trial->bRewarded = true;
 				auto* Storage = Trial->Game.GetSubsystem<UESaveSubsystem>();
-				Storage->SetValue(TEXT("ChestRevision"), LexToString(Result.Revision));
+				Storage->SetSlotExtra(TEXT("ChestRevision"), LexToString(Result.Revision));
 				Storage->SaveSlot(Trial->Slot, [Weak](const FEFResult& Saved)
 				{
 					const auto Active = Weak.Pin();

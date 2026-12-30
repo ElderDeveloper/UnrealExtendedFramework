@@ -76,9 +76,9 @@ namespace ESaveDumpPrivate
 			{
 				Add(1, FString::Printf(TEXT("[%s in %s]"), Record.bDestroyed ? TEXT("destroyed") : Record.bPlayer ? TEXT("player") : Record.bSpawned ? TEXT("spawned") : TEXT("placed"), *Record.World));
 			}
-			if (Record.ActorClass.IsValid())
+			if (Record.Class.IsValid())
 			{
-				Add(1, FString::Printf(TEXT("[%s%s]"), *Record.ActorClass.ToString(), *(Record.Version > 0 ? FString::Printf(TEXT(", version %d"), Record.Version) : FString())));
+				Add(1, FString::Printf(TEXT("[%s%s]"), *Record.Class.ToString(), *(Record.Version > 0 ? FString::Printf(TEXT(", version %d"), Record.Version) : FString())));
 			}
 			if (Record.bHasTransform)
 			{
@@ -143,8 +143,7 @@ UESaveGameData* UESaveSubsystem::PeekSlot(const FString& SlotName) const
 		ESaveFile::WaitForWrites();
 		for (const FESaveCopy& Copy : ReadCopiesNow(SlotName))
 		{
-			FESaveSeal Seal;
-			if (UESaveGameData* Data = ReadSave(Copy.Bytes, Seal))
+			if (UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes))
 			{
 				return Data;
 			}

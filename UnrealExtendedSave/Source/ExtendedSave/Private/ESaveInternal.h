@@ -27,6 +27,8 @@ namespace ESavePrivate
 		if (Result.HasCode(EFResultCodes::InvalidArgument)) return TEXT("InvalidArgument");
 		if (Result.HasCode(ESaveResultCodes::CloudConflict)) return TEXT("Conflict");
 		if (Result.HasCode(ESaveResultCodes::NewerVersion)) return TEXT("NewerVersion");
+		if (Result.HasCode(ESaveResultCodes::OldFormat)) return TEXT("OldFormat");
+		if (Result.HasCode(ESaveResultCodes::Blocked)) return TEXT("Blocked");
 		if (Result.HasCode(ESaveResultCodes::Corrupt)) return TEXT("Corrupt");
 		if (Result.HasCode(ESaveResultCodes::NotFound)) return TEXT("NotFound");
 		if (Result.HasCode(ESaveResultCodes::WriteFailed)) return TEXT("WriteFailed");
@@ -53,8 +55,8 @@ namespace ESavePrivate
 	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work);
 
-	/** The failure for a save that UESaveSubsystem::IsFromNewerVersion says this build must leave alone. */
-	FEFResult MakeNewerVersionResult(const FString& Save, const FESaveSlotInfo& Info);
+	/** The failure for a save that this build cannot use: it is from a newer version (see UESaveSubsystem::IsFromNewerVersion), or in a format that is no longer read. */
+	FEFResult MakeOtherVersionResult(const FString& Save, const FESaveSlotInfo& Info);
 }
 
 /** One of a slot's two files, as read from disk. */

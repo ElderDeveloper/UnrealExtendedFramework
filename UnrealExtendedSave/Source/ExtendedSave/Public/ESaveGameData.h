@@ -31,8 +31,8 @@ struct EXTENDEDSAVE_API FESaveBuild
 };
 
 /**
- * Everything one save slot holds: metadata, the state of every saveable actor and object, and a
- * free key/value store for small games and global flags. The player's profile is one as well.
+ * Everything one save slot holds: metadata, and the state of every save object, saveable actor and registered
+ * object. The player's profile is one as well.
  *
  * Migrations (UESaveMigration) receive this object and may change any of it. In C++, one that has to do more
  * than give a variable another name reads the old variables into a struct and writes new ones from another:
@@ -68,10 +68,6 @@ public:
 	UPROPERTY()
 	TArray<FESaveBuild> Builds;
 
-	/** Free key/value store (Set Save Value / Get Save Value). */
-	UPROPERTY(BlueprintReadWrite, Category = "Save")
-	TMap<FName, FString> Values;
-
 	/** Whether this is the player's profile and not a slot. Migrations run on both. */
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
 	bool IsProfile() const;
@@ -83,7 +79,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
 	static FName GetSaveObjectId(TSubclassOf<USaveGame> Class, EESaveTarget Target = EESaveTarget::Slot);
 
-	/** Removes the record saved under Id (Values are left alone); for migrations. */
+	/** Removes the record saved under Id; for migrations. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
 	void RemoveRecord(FName Id) { Records.Remove(Id); }
 
@@ -106,7 +102,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Migration")
 	bool GetSavedVariable(FName Id, FName Variable, FString& OutValue, FName Component = NAME_None) const;
 
-	/** Sets a saved variable, new or not, from text as Get Saved Variable gives it. A variable of any type can read it. False when there is no such record. */
+	/** Sets a saved variable, new or not, from text as Get Saved Variable gives it. Every type can read it but a fixed array of C++, which needs WriteSavedVariables. False when there is no such record. */
 	UFUNCTION(BlueprintCallable, Category = "Extended Save|Migration")
 	bool SetSavedVariable(FName Id, FName Variable, const FString& Value, FName Component = NAME_None);
 
@@ -167,10 +163,6 @@ class EXTENDEDSAVE_API UESaveIndex : public USaveGame
 	GENERATED_BODY()
 
 public:
-	/** Written with a seal at the end; see FESaveSlotInfo::bSealed. */
-	UPROPERTY()
-	bool bSealed = false;
-
 	/** Counts up with every write of the list; the higher of its two files is the newer. */
 	UPROPERTY()
 	int64 WriteCount = 0;

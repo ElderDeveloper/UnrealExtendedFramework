@@ -3,7 +3,6 @@
 #include "ESaveSubsystem.h"
 
 #include "ESaveInternal.h"
-#include "ESaveOldFormat.h"
 #include "ESaveSettings.h"
 #include "ExtendedSaveModule.h"
 #include "Kismet/GameplayStatics.h"
@@ -46,6 +45,24 @@ void ESavePrivate::DeleteTestSaves(const bool bAlways)
 }
 #endif
 
+namespace ESaveFilesPrivate
+{
+	/** Adds the copy when it is whole, keeping the newest first. */
+	bool AddCopy(const int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies)
+	{
+		FESaveCopy Whole;
+		if (!ESaveFile::Check(Bytes, Whole.Seal))
+		{
+			return false;
+		}
+		Whole.Copy = Copy;
+		Whole.Bytes = Bytes;
+		const bool bNewer = InOutCopies.Num() > 0 && Whole.Seal.Sequence > InOutCopies[0].Seal.Sequence;
+		InOutCopies.Insert(MoveTemp(Whole), bNewer ? 0 : InOutCopies.Num());
+		return true;
+	}
+}
+
 // Files
 
 bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
@@ -62,88 +79,9 @@ int32 UESaveSubsystem::GetCopyToWrite(const FString& SlotName) const
 	return UESaveSettings::Get()->bKeepBackup && Newest ? 1 - *Newest : 0;
 }
 
-UESaveGameData* UESaveSubsystem::ReadSave(const TArray<uint8>& Bytes, FESaveSeal& OutSeal) const
-{
-	const ESaveFile::EState State = ESaveFile::Check(Bytes, OutSeal);
-	if (State == ESaveFile::EState::Damaged || OutSeal.bDeleted || OutSeal.Format > ESaveFormat::Slot)
-	{
-		return nullptr;
-	}
-	UESaveGameData* Data = OutSeal.Format == ESaveFormat::Slot ? ESaveFile::Unpack(Bytes) : ESaveOldFormat::Read(Bytes);
-	if (!Data)
-	{
-		return nullptr;
-	}
-
-	if (State == ESaveFile::EState::Unsealed)
-	{
-		// From a build without seals, unless the save says it had one: then its end is missing. Every
-		// build writes the save time near the start, so a save without one is not whole either.
-		if (Data->Info.bSealed || Data->Info.SaveTimeUtc.GetTicks() == 0)
-		{
-			return nullptr;
-		}
-		OutSeal.Sequence = Data->Info.SaveSequence;
-		OutSeal.Revision = ESaveFile::MakeRevision(Bytes);
-		OutSeal.TimeUtc = Data->Info.SaveTimeUtc;
-	}
-	// A save from another machine gets its place in this machine's order through its seal.
-	Data->Info.SaveSequence = OutSeal.Sequence;
-	Data->Info.Revision = OutSeal.Revision;
-	Data->Info.FileFormat = OutSeal.Format;
-	return Data;
-}
-
-bool UESaveSubsystem::ReadInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo) const
-{
-	FESaveSeal Seal;
-	const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
-	if (State == ESaveFile::EState::Intact && !Seal.bDeleted && Seal.Format >= ESaveFormat::Slot)
-	{
-		OutInfo = FESaveSlotInfo();
-		if (Seal.Format == ESaveFormat::Slot && !ESaveFile::UnpackInfo(Bytes, OutInfo))
-		{
-			return false;
-		}
-		if (Seal.Format > ESaveFormat::Slot)
-		{
-			OutInfo.SaveTimeUtc = Seal.TimeUtc;
-		}
-		OutInfo.bSealed = true;
-		OutInfo.FileFormat = Seal.Format;
-		OutInfo.SaveSequence = Seal.Sequence;
-		OutInfo.Revision = Seal.Revision;
-		return true;
-	}
-	if (const UESaveGameData* Data = ReadSave(Bytes, Seal))
-	{
-		OutInfo = Data->Info;
-		return true;
-	}
-	return false;
-}
-
 bool UESaveSubsystem::IsFromNewerVersion(const FESaveSlotInfo& Info)
 {
 	return Info.FileFormat > ESaveFormat::Slot || Info.SchemaVersion > UESaveSettings::Get()->CurrentSchemaVersion;
-}
-
-bool UESaveSubsystem::AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const
-{
-	FESaveSeal Seal;
-	const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
-	if (State == ESaveFile::EState::Damaged || (State == ESaveFile::EState::Unsealed && !ReadSave(Bytes, Seal)))
-	{
-		return false;
-	}
-
-	FESaveCopy Read;
-	Read.Copy = Copy;
-	Read.Seal = Seal;
-	Read.Bytes = Bytes;
-	const bool bNewer = InOutCopies.Num() > 0 && Seal.Sequence > InOutCopies[0].Seal.Sequence;
-	InOutCopies.Insert(MoveTemp(Read), bNewer ? 0 : InOutCopies.Num());
-	return true;
 }
 
 void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone)
@@ -176,8 +114,7 @@ void UESaveSubsystem::ReadCopies(const FString& SlotName, TFunction<void(TArray<
 	{
 		ESaveFile::Read(GetFileName(SlotName, Copy), [WeakThis, Reads, SlotName, Copy, OnDone](const TArray<uint8>& Bytes)
 		{
-			const UESaveSubsystem* This = WeakThis.Get();
-			if (This && !This->AddCopy(Copy, Bytes, Reads->Copies))
+			if (WeakThis.IsValid() && !ESaveFilesPrivate::AddCopy(Copy, Bytes, Reads->Copies))
 			{
 				UE_LOG(LogExtendedSave, Warning, TEXT("Copy %d of %s could not be read: it is damaged, cut short or not a save."), Copy, *SlotName);
 				Reads->bLostCopy = true;
@@ -200,7 +137,7 @@ TArray<FESaveCopy> UESaveSubsystem::ReadCopiesNow(const FString& SlotName) const
 		TArray<uint8> Bytes;
 		if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex) && UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex))
 		{
-			AddCopy(Copy, Bytes, Copies);
+			ESaveFilesPrivate::AddCopy(Copy, Bytes, Copies);
 		}
 	}
 	return Copies;
@@ -211,7 +148,7 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 	for (const FESaveCopy& Copy : Copies)
 	{
 		FESaveSlotInfo Info;
-		if (ReadInfo(Copy.Bytes, Info))
+		if (ESaveFile::UnpackInfo(Copy.Bytes, Info))
 		{
 			Info.SlotName = SlotName;
 			SlotIndex->RecordSlot(Info, Copy.Copy);
@@ -221,11 +158,9 @@ bool UESaveSubsystem::LearnSlot(const FString& SlotName, const TArray<FESaveCopy
 	return false;
 }
 
-void UESaveSubsystem::WithKnownSlot(const FString& SlotName, bool bNeedsRevision, TFunction<void()> Then)
+void UESaveSubsystem::WithKnownSlot(const FString& SlotName, TFunction<void()> Then)
 {
-	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
-	const bool bKnown = Listed && SlotIndex->NewestCopy.Contains(SlotName) && (Listed->Revision.IsValid() || !bNeedsRevision);
-	if (bKnown || !DoFilesExist(SlotName))
+	if (GetListedRevision(SlotName).IsValid() || !DoFilesExist(SlotName))
 	{
 		Then();
 		return;
@@ -259,7 +194,6 @@ TSharedRef<FESaveSlotWrite> UESaveSubsystem::PrepareWrite(const FString& SlotNam
 	Info.BuildVersion = FApp::GetBuildVersion();
 	Info.SaveSequence = ++SlotIndex->LastSaveSequence;
 	Info.Revision = FGuid::NewGuid();
-	Info.bSealed = true;
 	Write->Revision = Info.Revision;
 
 	Data.RemoveUnusedBuilds();
@@ -458,7 +392,6 @@ UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
 {
 	const UESaveSettings* Settings = UESaveSettings::Get();
 	UESaveIndex* Newest = nullptr;
-	UESaveIndex* Other = nullptr;
 	bool bFound = false;
 	for (int32 Copy = 0; Copy < 2; ++Copy)
 	{
@@ -469,48 +402,19 @@ UESaveIndex* UESaveSubsystem::ReadIndex(const FString& Prefix, bool& bOutLost)
 		}
 
 		bFound = true;
+		// Unreal's reader must not see anything else: it takes the first bytes for the length of a name.
 		TArray<uint8> Bytes;
 		FESaveSeal Seal;
-		UESaveIndex* Index = nullptr;
-		if (UGameplayStatics::LoadDataFromSlot(Bytes, FileName, Settings->UserIndex))
-		{
-			const ESaveFile::EState State = ESaveFile::Check(Bytes, Seal);
-			const bool bReadable = State != ESaveFile::EState::Damaged && Seal.Format <= ESaveFormat::List && ESaveFile::Holds(Bytes, UESaveIndex::StaticClass());
-			Index = bReadable ? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
-			if (Index && Index->bSealed && State == ESaveFile::EState::Unsealed)
-			{
-				Index = nullptr;  // cut short
-			}
-		}
+		const bool bWhole = UGameplayStatics::LoadDataFromSlot(Bytes, FileName, Settings->UserIndex) && ESaveFile::Check(Bytes, Seal) && Seal.Format == ESaveFormat::List;
+		UESaveIndex* Index = bWhole ? Cast<UESaveIndex>(UGameplayStatics::LoadGameFromMemory(Bytes)) : nullptr;
 		if (!Index)
 		{
 			UE_LOG(LogExtendedSave, Warning, TEXT("The slot list %s could not be read; its other copy or the slots themselves are used."), *FileName);
 		}
 		else if (!Newest || Index->WriteCount > Newest->WriteCount)
 		{
-			Other = Newest;
 			Newest = Index;
 		}
-		else
-		{
-			Other = Index;
-		}
-	}
-
-	if (Other)
-	{
-		// A build of the game from before the list had two files writes only the first, so either can know
-		// a save that the other does not.
-		for (const FESaveSlotInfo& Info : Other->Slots)
-		{
-			const FESaveSlotInfo* Known = Newest->FindSlot(Info.SlotName);
-			const int32* Copy = Other->NewestCopy.Find(Info.SlotName);
-			if (Copy && (!Known || Known->SaveSequence < Info.SaveSequence))
-			{
-				Newest->RecordSlot(Info, *Copy);
-			}
-		}
-		Newest->LastSaveSequence = FMath::Max(Newest->LastSaveSequence, Other->LastSaveSequence);
 	}
 	bOutLost = bFound && !Newest;
 	return Newest;
@@ -562,7 +466,6 @@ void UESaveSubsystem::RebuildIndex(bool bLost)
 
 bool UESaveSubsystem::SealIndex(UESaveIndex* Index, TArray<uint8>& OutBytes)
 {
-	Index->bSealed = true;
 	++Index->WriteCount;
 	if (!UGameplayStatics::SaveGameToMemory(Index, OutBytes))
 	{

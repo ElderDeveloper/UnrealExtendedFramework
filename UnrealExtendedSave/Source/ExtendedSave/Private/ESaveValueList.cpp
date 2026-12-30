@@ -107,29 +107,17 @@ void ESaveValueList::Merge(const FESaveNames& Names, TArray<uint8>& Values, cons
 
 void ESaveValueList::SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text)
 {
-	SetTexts(Names, Values, Name, MakeArrayView(&Text, 1));
-}
-
-void ESaveValueList::SetTexts(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, TConstArrayView<FString> Texts)
-{
 	TArray<uint8> Value;
 	FMemoryWriter ValueWriter(Value, /*bIsPersistent*/ true);
-	if (Texts.Num() != 1)
-	{
-		int32 Count = Texts.Num();
-		ValueWriter << Count;
-	}
-	for (FString Text : Texts)
-	{
-		ValueWriter << Text;
-	}
+	FString Written = Text;
+	ValueWriter << Written;
 
-	TArray<uint8> Written;
-	FMemoryWriter Writer(Written, /*bIsPersistent*/ true);
-	uint64 Number = Names.Add(Name, Texts.Num() == 1 ? TEXT("exported") : TEXT("list(exported)"));
+	TArray<uint8> Entry;
+	FMemoryWriter Writer(Entry, /*bIsPersistent*/ true);
+	uint64 Number = Names.Add(Name, TEXT("exported"));
 	int32 Size = Value.Num();
 	Writer << Number << Size;
-	Written.Append(Value);
-	ESaveValueListPrivate::AppendEnd(Written);
-	Merge(Names, Values, Written);
+	Entry.Append(Value);
+	ESaveValueListPrivate::AppendEnd(Entry);
+	Merge(Names, Values, Entry);
 }

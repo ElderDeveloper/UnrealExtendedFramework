@@ -9,6 +9,7 @@
 #include "ESaveableInterface.h"
 #include "ESaveGameData.h"
 #include "ESaveMigration.h"
+#include "ESaveObject.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "ESaveTestTypes.generated.h"
@@ -97,6 +98,17 @@ public:
 	virtual void OnAfterLoad_Implementation() override { ++AfterLoadCalls; }
 };
 
+/** What a slot of a small game holds. */
+UCLASS(NotBlueprintable, HideDropdown)
+class UESaveTestProgress : public UESaveObject
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY()
+	FString Step;
+};
+
 /** Upgrades schema 1 to 2: the object's OldScore became Score. */
 UCLASS(NotBlueprintable, HideDropdown)
 class UESaveTestMigration : public UESaveMigration
@@ -112,7 +124,7 @@ public:
 	virtual bool Migrate_Implementation(UESaveGameData* Data) override
 	{
 		Data->RenameSavedProperty(TEXT("OldScore"), TEXT("Score"));
-		Data->Values.Add(TEXT("Migrated"), TEXT("yes"));
+		Data->Info.Extra.Add(TEXT("Migrated"), TEXT("yes"));
 		return true;
 	}
 };

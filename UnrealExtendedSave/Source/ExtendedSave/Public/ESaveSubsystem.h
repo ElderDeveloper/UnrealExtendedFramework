@@ -29,7 +29,6 @@ class UWorld;
 struct FWorldContext;
 struct FESaveCopy;
 struct FESaveWriteRequest;
-struct FESaveSeal;
 struct FESaveSlotSync;
 struct FESaveSlotWrite;
 struct FESaveSteamSync;
@@ -55,7 +54,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FESaveCloudConflictEvent, const F
  * - Actors with a UESaveableComponent: their SaveGame properties and their components', their
  *   transform, whether a placed actor was destroyed, and runtime-spawned actors (spawned again on load).
  * - Objects that implement IESaveable and are registered with RegisterSaveable: their SaveGame properties.
- * - A free key/value store (SetValue / GetValue).
  * - Slot metadata for menus: display name, time, play time, level, thumbnail, extra fields.
  *
  * The profile is one more save beside the slots, for what belongs to the player and not to one playthrough. It
@@ -173,7 +171,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save")
 	bool IsBusy() const { return bOperationRunning; }
 
-	/** The state the next save writes: records, values and slot metadata. */
+	/** The state the next save writes: records and slot metadata. */
 	UESaveGameData* GetActiveData() const { return ActiveData; }
 
 	/**
@@ -193,17 +191,6 @@ public:
 
 	/** Slot names may hold letters, digits, spaces, '-' and '_' (not "__"), up to 64 characters. */
 	static bool IsValidSlotName(const FString& SlotName);
-
-	// Values
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values")
-	void SetValue(FName Key, const FString& Value);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values")
-	bool GetValue(FName Key, FString& OutValue) const;
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values")
-	void RemoveValue(FName Key);
 
 	// Slot metadata
 
@@ -527,12 +514,6 @@ private:
 	bool RemoveSlot(const FString& SlotName);
 	/** The copy the next save writes over: the older one with backups, otherwise always the first. */
 	int32 GetCopyToWrite(const FString& SlotName) const;
-	/** The save in Bytes with its seal, or null when it is damaged, cut short, of a newer format or not a save of this plugin. */
-	UESaveGameData* ReadSave(const TArray<uint8>& Bytes, FESaveSeal& OutSeal) const;
-	/** What the save in Bytes says about itself: of a newer format, only what its seal knows. Returns false when it cannot be read. */
-	bool ReadInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo) const;
-	/** Adds the copy when it can be read, keeping the newest first. */
-	bool AddCopy(int32 Copy, const TArray<uint8>& Bytes, TArray<FESaveCopy>& InOutCopies) const;
 	/** Reads the slot's files off the game thread. Copies holds the readable ones, newest first; bLostCopy: one could not be read. */
 	void ReadCopies(const FString& SlotName, TFunction<void(TArray<FESaveCopy>& Copies, bool bLostCopy)> OnDone);
 	/** The same, and the game waits for it. */
@@ -545,11 +526,8 @@ private:
 	void WriteSlot(const FString& SlotName, UESaveGameData& Data, TFunction<void(const FESaveSlotWrite& Write)> OnDone);
 	/** The same, and the game waits for it. */
 	FESaveSlotWrite WriteSlotNow(const FString& SlotName, UESaveGameData& Data);
-	/**
-	 * Runs Then once the list knows which of the slot's copies is the newer, and with bNeedsRevision also
-	 * which save that is. Reads the copies only when it does not.
-	 */
-	void WithKnownSlot(const FString& SlotName, bool bNeedsRevision, TFunction<void()> Then);
+	/** Runs Then once the list knows which save the slot holds, and in which of its files. Reads the files only when it does not. */
+	void WithKnownSlot(const FString& SlotName, TFunction<void()> Then);
 	/** Lists the newest of the copies that were read. Returns false when none can be used. */
 	bool LearnSlot(const FString& SlotName, const TArray<FESaveCopy>& Copies);
 

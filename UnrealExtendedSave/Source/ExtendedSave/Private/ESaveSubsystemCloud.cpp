@@ -305,8 +305,7 @@ bool UESaveSubsystem::IsInLineWithCloud(const FString& SlotName) const
 
 bool UESaveSubsystem::HasSlotsToSync() const
 {
-	// A slot without a revision is from a build that had none, and a full sync gives it one; if it still
-	// has none after that, it cannot be read and there is nothing to send.
+	// A slot without a revision cannot be read, and there is nothing to send.
 	return SlotIndex->CloudDeletes.Num() > 0
 		|| SlotIndex->Slots.ContainsByPredicate([this](const FESaveSlotInfo& Info)
 		{
@@ -593,10 +592,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 
 		if (Result.IsSuccess())
 		{
-			// Without a seal it was uploaded by a build that had none, and has to be read to know it.
-			const bool bOurs = ESaveFile::IsExtendedSave(Bytes) || This->SlotIndex->SyncedRevisions.Contains(Sync->SlotName);
-			const ESaveFile::EState State = ESaveFile::Check(Bytes, Sync->CloudSeal);
-			if (State == ESaveFile::EState::Intact || (bOurs && State == ESaveFile::EState::Unsealed && This->ReadSave(Bytes, Sync->CloudSeal)))
+			if (ESaveFile::Check(Bytes, Sync->CloudSeal) && Sync->CloudSeal.Format >= ESaveFormat::Slot)
 			{
 				Sync->bCloudExists = true;
 				Sync->CloudBytes = Bytes;
@@ -610,7 +606,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 					: FEFResult::Success(ESavePrivate::Source), EESaveSyncAction::None);
 				return;
 			}
-			else if (!bOurs)
+			else if (!ESaveFile::IsOurs(Bytes) && !This->SlotIndex->SyncedRevisions.Contains(Sync->SlotName))
 			{
 				Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, EFResultCodes::Failed,
 					FString::Printf(TEXT("the cloud already has a file %s that is not a save of this plugin; set a Cloud File Prefix in the Extended Save settings"), *This->GetCloudFileName(Sync->SlotName))),
@@ -628,7 +624,7 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 			return;
 		}
 
-		This->WithKnownSlot(Sync->SlotName, /*bNeedsRevision*/ true, [WeakThis, Sync]()
+		This->WithKnownSlot(Sync->SlotName, [WeakThis, Sync]()
 		{
 			UESaveSubsystem* Self = WeakThis.Get();
 			if (Self && IsProfile(Sync->SlotName))
@@ -681,7 +677,7 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	if (Action == EESaveSyncAction::Download || Action == EESaveSyncAction::Conflict)
 	{
 		FESaveSlotInfo CloudInfo;
-		if (ReadInfo(Sync->CloudBytes, CloudInfo))
+		if (ESaveFile::UnpackInfo(Sync->CloudBytes, CloudInfo))
 		{
 			Sync->CloudInfo = CloudInfo;
 			if (IsFromNewerVersion(CloudInfo))
@@ -689,7 +685,7 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 				// This build could not load it, and must not replace it with a save it knows less about,
 				// whatever the policy says. Both stay as they are until the game is updated here too.
 				CloudConflicts.Remove(SlotName);
-				Sync->OnDone(ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the cloud copy of %s"), *SlotName), CloudInfo), EESaveSyncAction::None);
+				Sync->OnDone(ESavePrivate::MakeOtherVersionResult(FString::Printf(TEXT("the cloud copy of %s"), *SlotName), CloudInfo), EESaveSyncAction::None);
 				return;
 			}
 		}
@@ -804,7 +800,7 @@ EESaveSyncAction UESaveSubsystem::ResolveConflict(FESaveSlotSync& Sync, const FE
 void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 {
 	FESaveSeal Seal;
-	if (Sync->LocalBytes.IsValid() && ESaveFile::Check(*Sync->LocalBytes, Seal) == ESaveFile::EState::Intact && Seal.Revision == GetListedRevision(Sync->SlotName))
+	if (Sync->LocalBytes.IsValid() && ESaveFile::Check(*Sync->LocalBytes, Seal) && Seal.Revision == GetListedRevision(Sync->SlotName))
 	{
 		UploadBytes(Sync, Sync->LocalBytes.ToSharedRef());
 		return;
@@ -829,10 +825,7 @@ void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("no copy of %s could be read"), *Sync->SlotName)), EESaveSyncAction::Upload);
 			return;
 		}
-		// A file from a build without seals gets one, so that other machines can tell which save it is.
-		const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>(MoveTemp(Copies[0].Bytes));
-		ESaveFile::Seal(*Bytes, Copies[0].Seal);
-		This->UploadBytes(Sync, Bytes);
+		This->UploadBytes(Sync, MakeShared<TArray<uint8>>(MoveTemp(Copies[0].Bytes)));
 	});
 }
 

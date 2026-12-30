@@ -69,7 +69,7 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 	State->Object->Score = 7;
 	State->Object->Unlocked = { TEXT("a"), TEXT("b") };
 	Save->RegisterSaveable(State->Object.Get());
-	Save->SetValue(TEXT("Chapter"), TEXT("3"));
+	ESaveTest::Step(Save) = TEXT("Chapter 3");
 
 	State->SavedListener = Messages->RegisterListener<FESaveMessage>(ESaveMessages::Saved.GetTag(), [State](FGameplayTag, const FESaveMessage& Message)
 	{
@@ -109,7 +109,7 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 		LiveActor->SetActorLocation(FVector::ZeroVector);
 		State->Object->Score = 0;
 		State->Object->Unlocked.Reset();
-		LatentSave->RemoveValue(TEXT("Chapter"));
+		ESaveTest::Step(LatentSave).Reset();
 		State->LateActor = State->Game->GetWorld()->SpawnActor<AESaveTestActor>();
 
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool bBackup)
@@ -140,8 +140,7 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("the object's array is restored"), State->Object->Unlocked.Num(), 2);
 		TestTrue(TEXT("the object was told after loading"), State->Object->AfterLoadCalls >= 1);
 
-		FString Chapter;
-		TestTrue(TEXT("values are restored"), LatentSave->GetValue(TEXT("Chapter"), Chapter) && Chapter == TEXT("3"));
+		TestEqual(TEXT("the save object is restored"), ESaveTest::Step(LatentSave), FString(TEXT("Chapter 3")));
 		TestTrue(TEXT("an actor spawned after the save is removed"), !State->LateActor.IsValid() || State->LateActor->IsActorBeingDestroyed());
 
 		// Save again (to the other copy), then damage that newer copy.
@@ -251,8 +250,7 @@ bool FESaveMigrationTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		TestTrue(TEXT("the old save loads"), State->MigratedLoad->IsSuccess());
 		TestEqual(TEXT("the renamed property keeps its value"), State->Object->Score, 9);
-		FString Migrated;
-		TestTrue(TEXT("the migration ran"), LatentSave->GetValue(TEXT("Migrated"), Migrated) && Migrated == TEXT("yes"));
+		TestEqual(TEXT("the migration ran"), LatentSave->GetActiveData()->Info.Extra.FindRef(TEXT("Migrated")), FString(TEXT("yes")));
 		TestEqual(TEXT("the loaded save is at the current version"), LatentSave->GetActiveData()->Info.SchemaVersion, 2);
 
 		// Save at version 2, then pretend to be an older build that only knows version 1.
@@ -405,17 +403,16 @@ bool FESaveSealTest::RunTest(const FString& Parameters)
 	ESaveFile::Seal(Sealed, Written);
 
 	FESaveSeal Read;
-	TestTrue(TEXT("a sealed file is intact"), ESaveFile::Check(Sealed, Read) == ESaveFile::EState::Intact);
+	TestTrue(TEXT("a sealed file is intact"), ESaveFile::Check(Sealed, Read));
 	TestTrue(TEXT("and gives back its seal"), Read.Sequence == Written.Sequence && Read.Revision == Written.Revision && Read.TimeUtc == Written.TimeUtc && !Read.bDeleted);
 	TestTrue(TEXT("the engine's data stays in front of it"), Sealed.Num() > Data.Num() && FMemory::Memcmp(Sealed.GetData(), Data.GetData(), Data.Num()) == 0);
-	TestTrue(TEXT("a file without a seal is told apart"), ESaveFile::Check(Data, Read) == ESaveFile::EState::Unsealed);
-	TestEqual(TEXT("and has the first format"), Read.Format, 1);
+	TestFalse(TEXT("a file without a seal is not"), ESaveFile::Check(Data, Read));
 
 	int32 Unnoticed = 0;
 	for (int32 Length = 0; Length < Sealed.Num(); ++Length)
 	{
 		const TArray<uint8> Cut(Sealed.GetData(), Length);
-		Unnoticed += ESaveFile::Check(Cut, Read) == ESaveFile::EState::Intact ? 1 : 0;
+		Unnoticed += ESaveFile::Check(Cut, Read) ? 1 : 0;
 	}
 	TestEqual(TEXT("a file cut short is never intact"), Unnoticed, 0);
 
@@ -424,7 +421,7 @@ bool FESaveSealTest::RunTest(const FString& Parameters)
 	{
 		TArray<uint8> Changed = Sealed;
 		Changed[Index] ^= 0x10;
-		Unnoticed += ESaveFile::Check(Changed, Read) == ESaveFile::EState::Intact ? 1 : 0;
+		Unnoticed += ESaveFile::Check(Changed, Read) ? 1 : 0;
 	}
 	TestEqual(TEXT("nor is one with a changed byte"), Unnoticed, 0);
 
@@ -433,12 +430,12 @@ bool FESaveSealTest::RunTest(const FString& Parameters)
 	Written.Format = 7;
 	ESaveFile::Seal(Sealed, Written);
 	TestEqual(TEXT("a new seal replaces the old one"), Sealed.Num(), SealedSize);
-	TestTrue(TEXT("and counts"), ESaveFile::Check(Sealed, Read) == ESaveFile::EState::Intact && Read.Sequence == 43);
+	TestTrue(TEXT("and counts"), ESaveFile::Check(Sealed, Read) && Read.Sequence == 43);
 	TestEqual(TEXT("a file says its format, also one from later on"), Read.Format, 7);
 
 	const TArray<uint8> Mark = ESaveFile::MakeDeletedMark(Written.Revision);
-	TestTrue(TEXT("a deleted slot's mark names the save that was deleted"), ESaveFile::Check(Mark, Read) == ESaveFile::EState::Intact && Read.bDeleted && Read.Revision == Written.Revision);
-	TestTrue(TEXT("a file without a seal has the same revision everywhere"), ESaveFile::MakeRevision(Data) == ESaveFile::MakeRevision(Data) && ESaveFile::MakeRevision(Data).IsValid());
+	TestTrue(TEXT("a deleted slot's mark names the save that was deleted"), ESaveFile::Check(Mark, Read) && Read.bDeleted && Read.Revision == Written.Revision);
+	TestTrue(TEXT("and is told from the file of something else"), ESaveFile::IsOurs(Mark) && !ESaveFile::IsOurs(Data));
 	return true;
 }
 
@@ -467,11 +464,11 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	Save->SetValue(TEXT("Step"), TEXT("1"));
+	ESaveTest::Step(Save) = TEXT("1");
 	Save->SaveSlot(State->Slot, [State](const FEFResult&)
 	{
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
-		LatentSave->SetValue(TEXT("Step"), TEXT("2"));
+		ESaveTest::Step(LatentSave) = TEXT("2");
 		LatentSave->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saves = Result; });
 	});
 
@@ -499,7 +496,7 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 	{
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		TestTrue(TEXT("it loads"), State->Load->IsSuccess());
-		TestEqual(TEXT("from the newer of its files"), ESaveTest::GetValue(LatentSave, TEXT("Step")), FString(TEXT("2")));
+		TestEqual(TEXT("from the newer of its files"), ESaveTest::Step(LatentSave), FString(TEXT("2")));
 		TestFalse(TEXT("which is not a backup"), State->bUsedBackup);
 
 		// A crash in the middle of a write leaves the first part of a file.
@@ -524,17 +521,17 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		TestTrue(TEXT("the slot still loads"), State->Load->IsSuccess());
 		TestTrue(TEXT("from the backup"), State->bUsedBackup);
-		TestEqual(TEXT("whole, not half of the newer save"), ESaveTest::GetValue(LatentSave, TEXT("Step")), FString(TEXT("1")));
+		TestEqual(TEXT("whole, not half of the newer save"), ESaveTest::Step(LatentSave), FString(TEXT("1")));
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveOlderBuildTest, "UnrealExtendedSave.SavesOfOlderBuilds",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveOldFormatTest, "UnrealExtendedSave.OldFormatIsRefused",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-bool FESaveOlderBuildTest::RunTest(const FString& Parameters)
+bool FESaveOldFormatTest::RunTest(const FString& Parameters)
 {
 	struct FState
 	{
@@ -542,30 +539,21 @@ bool FESaveOlderBuildTest::RunTest(const FString& Parameters)
 		TSharedPtr<EFTest::FScopedGameInstance> Game;
 		FString Slot;
 		TOptional<FEFResult> Load;
-		bool bUsedBackup = true;
+		TOptional<FEFResult> Save;
 	};
 	const TSharedRef<FState> State = MakeShared<FState>();
 	State->Settings = MakeShared<ESaveTest::FScopedSettings>();
 	State->Slot = ESaveTest::MakeSlotName();
 
-	// What a build without seals left on disk: the slot, and one file with the list.
-	const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
-	UESaveGameData* Data = NewObject<UESaveGameData>();
-	Data->Info.SlotName = State->Slot;
-	Data->Info.SaveTimeUtc = FDateTime::UtcNow();
-	Data->Info.SchemaVersion = 1;
-	Data->Info.SaveSequence = 7;
-	Data->Values.Add(TEXT("Step"), TEXT("old"));
-	TestTrue(TEXT("the old slot is written"), UGameplayStatics::SaveGameToSlot(Data, ESaveTest::GetFileName(State->Slot, 0), UserIndex));
-
-	UESaveIndex* Index = NewObject<UESaveIndex>();
-	Index->RecordSlot(Data->Info, 0);
-	TestTrue(TEXT("and the old list"), UGameplayStatics::SaveGameToSlot(Index, ESaveTest::GetFileName(State->Settings->IndexSlot, 0), UserIndex));
-
-	// A newer build had run before. Its list has a second file, which the old build knows nothing of.
-	UESaveIndex* Newer = NewObject<UESaveIndex>();
-	Newer->WriteCount = 5;
-	TestTrue(TEXT("and the second file of a newer list"), UGameplayStatics::SaveGameToSlot(Newer, ESaveTest::GetFileName(State->Settings->IndexSlot, 1), UserIndex));
+	// The plugin saved in another format while it was made.
+	TArray<uint8> Bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	FESaveSeal Seal;
+	Seal.Format = ESaveFormat::Slot - 1;
+	Seal.Sequence = 7;
+	Seal.Revision = FGuid::NewGuid();
+	Seal.TimeUtc = FDateTime::UtcNow();
+	ESaveFile::Seal(Bytes, Seal);
+	TestTrue(TEXT("the old slot is written"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(State->Slot, 0), GetDefault<UESaveSettings>()->UserIndex));
 
 	State->Game = MakeShared<EFTest::FScopedGameInstance>();
 	UESaveSubsystem* Save = State->Game->GetSubsystem<UESaveSubsystem>();
@@ -573,21 +561,15 @@ bool FESaveOlderBuildTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	TestTrue(TEXT("the old slot is listed"), ESaveTest::IsListed(Save, State->Slot));
-	Save->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool bBackup)
-	{
-		State->Load = Result;
-		State->bUsedBackup = bBackup;
-	});
+	AddExpectedMessage(TEXT("no longer read"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Save->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Load = Result; });
+	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Save = Result; });
 
-	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the load"), [State]() { return State->Load.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the load and the save"), [State]() { return State->Load.IsSet() && State->Save.IsSet(); }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
-		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
-		TestTrue(TEXT("the old slot loads"), State->Load->IsSuccess());
-		TestFalse(TEXT("and does not count as damaged"), State->bUsedBackup);
-		TestEqual(TEXT("with its values"), ESaveTest::GetValue(LatentSave, TEXT("Step")), FString(TEXT("old")));
-		LatentSave->DeleteSlot(State->Slot);
+		TestTrue(TEXT("the load says why it fails"), State->Load->HasCode(ESaveResultCodes::OldFormat));
+		TestTrue(TEXT("a new save may take its place"), State->Save->IsSuccess());
 		State->Game.Reset();
 		State->Settings.Reset();
 	}));

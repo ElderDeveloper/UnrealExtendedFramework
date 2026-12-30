@@ -57,17 +57,16 @@ void UESaveSubsystem::LoadProfile()
 		LearnSlot(SlotName, Copies);  // the game may have quit after the profile was written and before the list was
 		for (const FESaveCopy& Copy : Copies)
 		{
-			FESaveSeal Seal;
-			UESaveGameData* Data = ReadSave(Copy.Bytes, Seal);
-			FESaveSlotInfo Info = Data ? Data->Info : FESaveSlotInfo();
-			if (!Data && !ReadInfo(Copy.Bytes, Info))
+			UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes);
+			FESaveSlotInfo Info;
+			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (!Data && Info.FileFormat <= ESaveFormat::Slot))
 			{
 				continue;
 			}
 			FEFResult Problem = FEFResult::Success(ESavePrivate::Source);
 			if (!Data || IsFromNewerVersion(Info))
 			{
-				Problem = ESavePrivate::MakeNewerVersionResult(TEXT("it"), Info);
+				Problem = ESavePrivate::MakeOtherVersionResult(TEXT("it"), Info);
 			}
 			else if (RunMigrations(Data, Problem))
 			{
@@ -249,7 +248,7 @@ FEFResult UESaveSubsystem::MakeProfileLockedResult() const
 {
 	const FESaveSlotInfo* Held = SlotIndex->FindSlot(UESaveSettings::Get()->ProfileSlotName);
 	return Held && IsFromNewerVersion(*Held)
-		? ESavePrivate::MakeNewerVersionResult(TEXT("the profile"), *Held)
+		? ESavePrivate::MakeOtherVersionResult(TEXT("the profile"), *Held)
 		: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::MigrationFailed, TEXT("the saved profile could not be upgraded and is left as it is"));
 }
 
@@ -327,7 +326,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 		return;
 	}
 	FESaveSlotInfo CloudInfo;
-	if (!ReadInfo(Sync->CloudBytes, CloudInfo))
+	if (!ESaveFile::UnpackInfo(Sync->CloudBytes, CloudInfo))
 	{
 		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, TEXT("the cloud copy of the profile could not be read")), EESaveSyncAction::None);
 		return;
@@ -335,11 +334,10 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 	if (bProfileLocked || IsFromNewerVersion(CloudInfo))
 	{
 		// This build knows one of the two only in part, and must not replace either.
-		Sync->OnDone(ESavePrivate::MakeNewerVersionResult(bProfileLocked ? TEXT("the profile") : TEXT("the cloud copy of the profile"), bProfileLocked ? Local : CloudInfo), EESaveSyncAction::None);
+		Sync->OnDone(ESavePrivate::MakeOtherVersionResult(bProfileLocked ? TEXT("the profile") : TEXT("the cloud copy of the profile"), bProfileLocked ? Local : CloudInfo), EESaveSyncAction::None);
 		return;
 	}
-	FESaveSeal Seal;
-	UESaveGameData* Cloud = ReadSave(Sync->CloudBytes, Seal);
+	UESaveGameData* Cloud = ESaveFile::Unpack(Sync->CloudBytes);
 	FEFResult Problem = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, TEXT("the cloud copy of the profile could not be read"));
 	if (!Cloud || !RunMigrations(Cloud, Problem))
 	{
@@ -385,7 +383,7 @@ void UESaveSubsystem::CompareProfile(const TSharedRef<FESaveSlotSync>& Sync)
 
 UObject* UESaveSubsystem::MakeTemporary(const UESaveGameData& Data, const FESaveRecord& Record, const UObject* Live)
 {
-	FSoftClassPath ClassPath = Record.ActorClass;
+	FSoftClassPath ClassPath = Record.Class;
 	ClassPath.FixupCoreRedirects();
 	UClass* Class = Live ? Live->GetClass() : ClassPath.TryLoadClass<UObject>();
 	UObject* Outer = Live ? Live->GetOuter() : this;

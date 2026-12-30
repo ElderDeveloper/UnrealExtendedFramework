@@ -11,6 +11,7 @@
 #include "ESaveInternal.h"
 #include "ESaveSettings.h"
 #include "ESaveSubsystem.h"
+#include "ESaveTestTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Guid.h"
 
@@ -117,11 +118,10 @@ namespace ESaveTest
 		return Save->GetSlots().ContainsByPredicate([&SlotName](const FESaveSlotInfo& Info) { return Info.SlotName == SlotName; });
 	}
 
-	inline FString GetValue(const UESaveSubsystem* Save, FName Key)
+	/** Progress of the game that a slot holds. */
+	inline FString& Step(UESaveSubsystem* Save)
 	{
-		FString Value;
-		Save->GetValue(Key, Value);
-		return Value;
+		return Save->GetSaveObject<UESaveTestProgress>()->Step;
 	}
 }
 

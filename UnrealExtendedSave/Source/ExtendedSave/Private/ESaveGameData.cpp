@@ -38,7 +38,7 @@ namespace ESaveGameDataPrivate
 
 bool FESaveRecord::HasSameState(const FESaveRecord& Other) const
 {
-	return Values == Other.Values && Components == Other.Components && Inner == Other.Inner && Version == Other.Version && Build == Other.Build && ActorClass == Other.ActorClass;
+	return Values == Other.Values && Components == Other.Components && Inner == Other.Inner && Version == Other.Version && Build == Other.Build && Class == Other.Class;
 }
 
 // The list of slots

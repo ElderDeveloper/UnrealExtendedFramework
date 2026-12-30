@@ -45,8 +45,12 @@ namespace ESavePrivate
 		}));
 	}
 
-	FEFResult MakeNewerVersionResult(const FString& Save, const FESaveSlotInfo& Info)
+	FEFResult MakeOtherVersionResult(const FString& Save, const FESaveSlotInfo& Info)
 	{
+		if (Info.FileFormat < ESaveFormat::Slot)
+		{
+			return FEFResult::Failure(Source, ESaveResultCodes::OldFormat, FString::Printf(TEXT("%s has file format %d, which is no longer read"), *Save, Info.FileFormat));
+		}
 		return FEFResult::Failure(Source, ESaveResultCodes::NewerVersion, Info.FileFormat > ESaveFormat::Slot
 			? FString::Printf(TEXT("%s has file format %d; this build reads up to %d"), *Save, Info.FileFormat, ESaveFormat::Slot)
 			: FString::Printf(TEXT("%s has schema version %d; this build reads up to %d"), *Save, Info.SchemaVersion, UESaveSettings::Get()->CurrentSchemaVersion));
@@ -501,10 +505,9 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 
 		for (const FESaveCopy& Copy : Copies)
 		{
-			FESaveSeal Seal;
-			UESaveGameData* Data = This->ReadSave(Copy.Bytes, Seal);
-			FESaveSlotInfo Info = Data ? Data->Info : FESaveSlotInfo();
-			if (!Data && !This->ReadInfo(Copy.Bytes, Info))
+			UESaveGameData* Data = ESaveFile::Unpack(Copy.Bytes);
+			FESaveSlotInfo Info;
+			if (!ESaveFile::UnpackInfo(Copy.Bytes, Info) || (!Data && Info.FileFormat == ESaveFormat::Slot))
 			{
 				bLostCopy = true;
 				continue;
@@ -523,7 +526,7 @@ void UESaveSubsystem::DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLo
 			if (!Data || IsFromNewerVersion(Info))
 			{
 				// Not the older copy instead: the player would go on from there and leave this progress behind.
-				const FEFResult Failure = ESavePrivate::MakeNewerVersionResult(TEXT("the save"), Info);
+				const FEFResult Failure = ESavePrivate::MakeOtherVersionResult(TEXT("the save"), Info);
 				UE_LOG(LogExtendedSave, Warning, TEXT("Loading %s failed: %s"), *SlotName, *Failure.ToString());
 				This->FailLoad(SlotName, Failure, OnDone);
 				return;
@@ -724,7 +727,7 @@ void UESaveSubsystem::FinishOpeningLevel()
 	}
 }
 
-// Values and metadata
+// Metadata
 
 void UESaveSubsystem::SetActiveData(UESaveGameData* Data)
 {
@@ -733,30 +736,6 @@ void UESaveSubsystem::SetActiveData(UESaveGameData* Data)
 	ObjectRestore.Reset();
 	LeftWorld.Reset();
 	ActiveData = Data;
-}
-
-void UESaveSubsystem::SetValue(FName Key, const FString& Value)
-{
-	if (!Key.IsNone())
-	{
-		ActiveData->Values.Add(Key, Value);
-	}
-}
-
-bool UESaveSubsystem::GetValue(FName Key, FString& OutValue) const
-{
-	if (const FString* Found = ActiveData ? ActiveData->Values.Find(Key) : nullptr)
-	{
-		OutValue = *Found;
-		return true;
-	}
-	OutValue.Reset();
-	return false;
-}
-
-void UESaveSubsystem::RemoveValue(FName Key)
-{
-	ActiveData->Values.Remove(Key);
 }
 
 void UESaveSubsystem::SetNextSaveThumbnail(const TArray<uint8>& ImageBytes)

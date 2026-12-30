@@ -127,6 +127,15 @@ namespace ESaveCheckPrivate
 		FCoreRedirects::AddRedirectList(Redirects, TEXT("UnrealExtendedSave check"));
 	}
 
+	TArray<uint8> MakeFile(UESaveGameData& Data)
+	{
+		TArray<uint8> Bytes = ESaveFile::Pack(Data);
+		FESaveSeal Seal;
+		Seal.Format = ESaveFormat::Slot;
+		ESaveFile::Seal(Bytes, Seal);
+		return Bytes;
+	}
+
 	/** Values as the class makes them for 0, or one of the sets of Fill. */
 	UESaveCheckValues* MakeValues(const int32 Set)
 	{
@@ -678,10 +687,7 @@ void FESaveCheck::WriteSampleFile()
 	// Says which Unreal it is from, for the check whether this one is newer.
 	Sample->Info.SchemaVersion = Engine.GetMajor() * 100 + Engine.GetMinor();
 
-	TArray<uint8> Bytes = ESaveFile::Pack(*Sample);
-	FESaveSeal Seal;
-	Seal.Format = ESaveFormat::Slot;
-	ESaveFile::Seal(Bytes, Seal);
+	const TArray<uint8> Bytes = ESaveCheckPrivate::MakeFile(*Sample);
 	FString FileName = Build;
 	FileName.ReplaceInline(TEXT(" "), TEXT("_"));
 	Expect(TEXT("The file"), FFileHelper::SaveArrayToFile(Bytes, *(Folder / FileName + TEXT(".save"))), TEXT("could not be written"));
@@ -698,12 +704,11 @@ void FESaveCheck::CheckFiles()
 		TArray<uint8> Bytes;
 		FFileHelper::LoadFileToArray(Bytes, *(Folder / FileName));
 		FESaveSeal Seal;
-		const bool bIntact = ESaveFile::Check(Bytes, Seal) == ESaveFile::EState::Intact;
-		if (bIntact && Seal.Format != ESaveFormat::Slot)
+		if (ESaveFile::Check(Bytes, Seal) && Seal.Format != ESaveFormat::Slot)
 		{
 			continue;
 		}
-		const UESaveGameData* Sample = bIntact ? ESaveFile::Unpack(Bytes) : nullptr;
+		const UESaveGameData* Sample = ESaveFile::Unpack(Bytes);
 		// A save moves to a newer Unreal with its game, never back.
 		if (Sample && Sample->Info.SchemaVersion > Engine.GetMajor() * 100 + Engine.GetMinor())
 		{
@@ -751,7 +756,7 @@ void FESaveCheck::Measure()
 			Size += Record.Values.Num();
 			Data->Records.Add(Id, MoveTemp(Record));
 		}
-		Bytes = ESaveFile::Pack(*Data);
+		Bytes = MakeFile(*Data);
 	});
 	const double LoadTime = MeasureTime([&Actors, &Directory, &Bytes]()
 	{

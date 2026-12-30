@@ -35,7 +35,4 @@ namespace ESaveValueList
 
 	/** Sets a variable from text as Unreal copies values to the clipboard; every type of variable can read it. */
 	void SetText(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, const FString& Text);
-
-	/** The same for the elements of a fixed array. */
-	void SetTexts(FESaveNames& Names, TArray<uint8>& Values, const FString& Name, TConstArrayView<FString> Texts);
 }

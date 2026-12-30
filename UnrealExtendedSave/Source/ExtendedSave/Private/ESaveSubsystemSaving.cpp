@@ -33,7 +33,7 @@ bool UESaveSubsystem::CanSaveSlot(const FString& SlotName, FEFResult& OutProblem
 	if (Held && IsFromNewerVersion(*Held) && DoFilesExist(SlotName))
 	{
 		// Progress that this build cannot even show. Going over it is for the player to decide, by deleting the slot.
-		OutProblem = ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the save in %s"), *SlotName), *Held);
+		OutProblem = ESavePrivate::MakeOtherVersionResult(FString::Printf(TEXT("the save in %s"), *SlotName), *Held);
 		return false;
 	}
 	return true;
@@ -141,7 +141,7 @@ void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName
 	bStateTaken = false;
 	// Which copy is the older one must be certain before it is written over.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	WithKnownSlot(SlotName, /*bNeedsRevision*/ false, [WeakThis, SlotName, DisplayName, Request]()
+	WithKnownSlot(SlotName, [WeakThis, SlotName, DisplayName, Request]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{

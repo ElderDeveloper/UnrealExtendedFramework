@@ -32,6 +32,10 @@ namespace ESaveFilePrivate
 	/** How long WaitForWrites waits. Only a write that failed takes this long. */
 	constexpr double MaxWaitSeconds = 3.0;
 
+	/** The first bytes of a slot's file: ESAV. */
+	constexpr uint32 FileMark = 0x56415345;
+
+	/** Around the seal. */
 	constexpr uint32 StartMark = 0x5345534C;
 	constexpr uint32 EndMark = 0x4C534553;
 	constexpr int32 FlagDeleted = 1;
@@ -60,7 +64,7 @@ namespace ESaveFilePrivate
 	/** The checksum covers everything but itself and the end mark. */
 	constexpr int32 ChecksummedSize = SealSize - 8;
 
-	// A slot in format 2. Whoever adds something here raises the format, and reads the older one without it.
+	// A slot. Whoever adds something here raises ESaveFormat::Slot, and reads the older format without it.
 	// The test UnrealExtendedSave.SlotFile fails when a variable of these structs is not written.
 
 	void Serialize(FArchive& Ar, FDateTime& Time)
@@ -98,10 +102,19 @@ namespace ESaveFilePrivate
 
 	void Serialize(FArchive& Ar, FESaveSlotInfo& Info)
 	{
-		Ar << Info.bSealed << Info.SlotName << Info.DisplayName;
+		Ar << Info.SlotName << Info.DisplayName;
 		Serialize(Ar, Info.SaveTimeUtc);
 		Ar << Info.PlayTimeSeconds << Info.LevelName << Info.SchemaVersion << Info.FileFormat << Info.BuildVersion;
 		Ar << Info.SaveSequence << Info.Revision << Info.Thumbnail << Info.Extra;
+	}
+
+	/** The seal knows some of it better: a save from another machine gets its place in this machine's order through it. */
+	void Apply(const FESaveSeal& Seal, FESaveSlotInfo& Info)
+	{
+		Info.SaveTimeUtc = Seal.TimeUtc;
+		Info.FileFormat = Seal.Format;
+		Info.SaveSequence = Seal.Sequence;
+		Info.Revision = Seal.Revision;
 	}
 
 	void Serialize(FArchive& Ar, FESaveBuild& Build)
@@ -143,7 +156,7 @@ namespace ESaveFilePrivate
 	void Serialize(FArchive& Ar, FESaveRecord& Record)
 	{
 		Ar << Record.Id << Record.World;
-		Serialize(Ar, Record.ActorClass);
+		Serialize(Ar, Record.Class);
 		Ar << Record.bSpawned << Record.bPlayer << Record.bDestroyed << Record.bHasTransform;
 		Serialize(Ar, Record.Transform);
 		Ar << Record.Version << Record.Build << Record.Values;
@@ -156,7 +169,6 @@ namespace ESaveFilePrivate
 	{
 		Data.Names.Serialize(Ar);
 		SerializeList(Ar, Data.Builds);
-		Ar << Data.Values;
 		int32 Count = Data.Records.Num();
 		Ar << Count;
 		if (Ar.IsLoading())
@@ -194,8 +206,10 @@ TArray<uint8> ESaveFile::Pack(UESaveGameData& Data)
 
 	TArray<uint8> Bytes;
 	FMemoryWriter Writer(Bytes, /*bIsPersistent*/ true);
+	uint32 Mark = FileMark;
 	FString Compression = bPacked ? TEXT("Zlib") : TEXT("");
 	int32 PlainSize = Plain.Num();
+	Writer << Mark;
 	Serialize(Writer, Data.Info);
 	Writer << Compression << PlainSize << (bPacked ? Packed : Plain);
 	return Bytes;
@@ -205,14 +219,22 @@ UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 {
 	using namespace ESaveFilePrivate;
 
+	FESaveSeal Found;
+	if (!Check(Bytes, Found) || Found.bDeleted || Found.Format != ESaveFormat::Slot)
+	{
+		return nullptr;
+	}
+
 	UESaveGameData* Data = NewObject<UESaveGameData>();
 	FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
+	uint32 Mark = 0;
 	FString Compression;
 	int32 PlainSize = 0;
 	TArray<uint8> Packed;
+	Reader << Mark;
 	Serialize(Reader, Data->Info);
 	Reader << Compression << PlainSize << Packed;
-	if (Reader.IsError() || PlainSize < 0)
+	if (Reader.IsError() || Mark != FileMark || PlainSize < 0)
 	{
 		return nullptr;
 	}
@@ -233,14 +255,33 @@ UESaveGameData* ESaveFile::Unpack(const TArray<uint8>& Bytes)
 	}
 	FMemoryReader PlainReader(Plain, /*bIsPersistent*/ true);
 	Serialize(PlainReader, *Data);
+	Apply(Found, Data->Info);
 	return PlainReader.IsError() ? nullptr : Data;
 }
 
 bool ESaveFile::UnpackInfo(const TArray<uint8>& Bytes, FESaveSlotInfo& OutInfo)
 {
-	FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
-	ESaveFilePrivate::Serialize(Reader, OutInfo);
-	return !Reader.IsError();
+	using namespace ESaveFilePrivate;
+
+	OutInfo = FESaveSlotInfo();
+	FESaveSeal Found;
+	if (!Check(Bytes, Found) || Found.bDeleted)
+	{
+		return false;
+	}
+	if (Found.Format == ESaveFormat::Slot)
+	{
+		FMemoryReader Reader(Bytes, /*bIsPersistent*/ true);
+		uint32 Mark = 0;
+		Reader << Mark;
+		Serialize(Reader, OutInfo);
+		if (Reader.IsError() || Mark != FileMark)
+		{
+			return false;
+		}
+	}
+	Apply(Found, OutInfo);
+	return true;
 }
 
 void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
@@ -248,7 +289,7 @@ void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
 	using namespace ESaveFilePrivate;
 
 	FESaveSeal Existing;
-	if (Check(Bytes, Existing) == EState::Intact)
+	if (Check(Bytes, Existing))
 	{
 		Bytes.SetNum(Bytes.Num() - SealSize);
 	}
@@ -272,7 +313,7 @@ void ESaveFile::Seal(TArray<uint8>& Bytes, const FESaveSeal& NewSeal)
 	Bytes.Append(SealBytes);
 }
 
-ESaveFile::EState ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
+bool ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSeal)
 {
 	using namespace ESaveFilePrivate;
 
@@ -280,7 +321,7 @@ ESaveFile::EState ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSe
 	const int32 DataSize = Bytes.Num() - SealSize;
 	if (DataSize < 0)
 	{
-		return EState::Unsealed;
+		return false;
 	}
 
 	FMemoryReader Reader(Bytes);
@@ -290,16 +331,12 @@ ESaveFile::EState ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSe
 	uint32 SealChecksum = 0;
 	uint32 End = 0;
 	Reader << SealChecksum << End;
-	if (Fields.Start != StartMark || End != EndMark)
-	{
-		return EState::Unsealed;
-	}
-
-	if (SealChecksum != FCrc::MemCrc32(Bytes.GetData() + DataSize, ChecksummedSize)
+	if (Fields.Start != StartMark || End != EndMark
+		|| SealChecksum != FCrc::MemCrc32(Bytes.GetData() + DataSize, ChecksummedSize)
 		|| Fields.DataSize != DataSize
 		|| Fields.DataChecksum != FCrc::MemCrc32(Bytes.GetData(), DataSize))
 	{
-		return EState::Damaged;
+		return false;
 	}
 
 	OutSeal.Format = Fields.Format;
@@ -307,25 +344,18 @@ ESaveFile::EState ESaveFile::Check(const TArray<uint8>& Bytes, FESaveSeal& OutSe
 	OutSeal.Revision = Fields.Revision;
 	OutSeal.TimeUtc = FDateTime(Fields.TimeTicks);
 	OutSeal.bDeleted = (Fields.Flags & FlagDeleted) != 0;
-	return EState::Intact;
-}
-
-FGuid ESaveFile::MakeRevision(const TArray<uint8>& Bytes)
-{
-	const uint32 Checksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
-	return FGuid(0x45536176, Bytes.Num(), Checksum, FCrc::MemCrc32(Bytes.GetData(), Bytes.Num(), Checksum));
+	return true;
 }
 
 TArray<uint8> ESaveFile::MakeDeletedMark(const FGuid& Revision)
 {
-	// Starts like a save of a class that does not exist: a build without seals then reads it as an
-	// unknown save, instead of taking its first bytes for the length of a string.
 	TArray<uint8> Bytes;
 	FMemoryWriter Writer(Bytes);
-	FString MissingClass = TEXT("/Script/ExtendedSave.DeletedSlot");
-	Writer << MissingClass;
+	uint32 Mark = ESaveFilePrivate::FileMark;
+	Writer << Mark;
 
-	FESaveSeal Deleted;  // of the first format: there is no data in it that a build could not read
+	FESaveSeal Deleted;
+	Deleted.Format = ESaveFormat::Slot;
 	Deleted.Revision = Revision;
 	Deleted.TimeUtc = FDateTime::UtcNow();
 	Deleted.bDeleted = true;
@@ -333,30 +363,15 @@ TArray<uint8> ESaveFile::MakeDeletedMark(const FGuid& Revision)
 	return Bytes;
 }
 
-bool ESaveFile::Holds(const TArray<uint8>& Bytes, const UClass* Class)
+bool ESaveFile::IsOurs(const TArray<uint8>& Bytes)
 {
-	// The engine's header names the class within the first few kilobytes, one byte per character.
-	const FString Name = Class->GetPathName();
-	const int32 Last = FMath::Min(Bytes.Num(), 32 * 1024) - Name.Len();
-	for (int32 Start = 0; Start <= Last; ++Start)
+	uint32 Mark = 0;
+	if (Bytes.Num() >= static_cast<int32>(sizeof(Mark)))
 	{
-		int32 Matching = 0;
-		while (Matching < Name.Len() && FChar::ToLower(static_cast<TCHAR>(Bytes[Start + Matching])) == FChar::ToLower(Name[Matching]))
-		{
-			++Matching;
-		}
-		if (Matching == Name.Len())
-		{
-			return true;
-		}
+		FMemoryReader Reader(Bytes);
+		Reader << Mark;
 	}
-	return false;
-}
-
-bool ESaveFile::IsExtendedSave(const TArray<uint8>& Bytes)
-{
-	FESaveSeal Ignored;
-	return Check(Bytes, Ignored) != EState::Unsealed || Holds(Bytes, UESaveGameData::StaticClass());
+	return Mark == ESaveFilePrivate::FileMark;
 }
 
 void ESaveFile::Write(const FString& FileName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void(bool bWritten)> OnDone)
@@ -417,13 +432,4 @@ void ESaveFile::Read(const FString& FileName, TFunction<void(const TArray<uint8>
 		{
 			OnDone(bRead ? Bytes : TArray<uint8>());
 		});
-}
-
-void ESaveFile::Delete(const FString& FileName)
-{
-	if (ISaveGameSystem* SaveSystem = IPlatformFeaturesModule::Get().GetSaveGameSystem())
-	{
-		SaveSystem->DeleteGameAsync(/*bAttemptToUseUI*/ false, *FileName, FPlatformMisc::GetPlatformUserForUserIndex(UESaveSettings::Get()->UserIndex),
-			[](const FString&, FPlatformUserId, bool) {});
-	}
 }

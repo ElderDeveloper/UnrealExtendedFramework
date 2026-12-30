@@ -187,7 +187,7 @@ bool FESaveGameplayTraceTest::RunTest(const FString& Parameters)
 		const auto Trace = EFGameplayTrace::Capture(Save);
 		Proof->First = Trace.Id;
 		EFGameplayTrace::FScope Scope(Trace);
-		Save->SetValue(TEXT("Test"), TEXT("SecretPayload"));
+		ESaveTest::Step(Save) = TEXT("SecretPayload");
 		Save->SaveSlot(State->Slot, [Proof, CheckAnswer](const FEFResult& R)
 		{
 			CheckAnswer(Proof->First, R.IsSuccess());
@@ -289,7 +289,7 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	UESaveSubsystem* Save = State->GetSave();
 	TestTrue(TEXT("Steam saves are on"), Save->IsSteamSaveEnabled());
 	TestTrue(TEXT("files are kept apart per Steam user"), !State->UserPrefix.IsEmpty() && !UESaveSubsystem::IsValidSlotName(State->UserPrefix + State->Slot));
-	Save->SetValue(TEXT("Step"), TEXT("1"));
+	ESaveTest::Step(Save) = TEXT("1");
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save"), [State]() { return State->Saved.IsSet(); }));
@@ -307,7 +307,7 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	{
 		UESaveSubsystem* LatentSave = State->GetSave();
 		TestTrue(TEXT("the slot came from Steam before it was loaded"), State->Loaded->IsSuccess());
-		TestEqual(TEXT("with its values"), ESaveTest::GetValue(LatentSave, TEXT("Step")), FString(TEXT("1")));
+		TestEqual(TEXT("with its values"), ESaveTest::Step(LatentSave), FString(TEXT("1")));
 		TestTrue(TEXT("and is listed"), ESaveTest::IsListed(LatentSave, State->Slot));
 		TestTrue(TEXT("the slot is deleted"), LatentSave->DeleteSlot(State->Slot));
 	}));
@@ -322,7 +322,7 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
 		FESaveSeal Seal;
-		TestTrue(TEXT("Steam keeps a mark of the delete for the player's other computers"), ESaveFile::Check(State->CloudFile.GetValue(), Seal) == ESaveFile::EState::Intact && Seal.bDeleted);
+		TestTrue(TEXT("Steam keeps a mark of the delete for the player's other computers"), ESaveFile::Check(State->CloudFile.GetValue(), Seal) && Seal.bDeleted);
 
 		State->Restart(/*bElsewhere*/ false);
 	}));
@@ -347,7 +347,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 	// Steam cannot be reached while this computer saves.
 	GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
 	UESaveSubsystem* Save = State->GetSave();
-	Save->SetValue(TEXT("Step"), TEXT("here"));
+	ESaveTest::Step(Save) = TEXT("here");
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the save without Steam"), [State]() { return State->Saved.IsSet(); }));
@@ -362,8 +362,10 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		Other->Info.DisplayName = TEXT("Elsewhere");
 		Other->Info.SaveTimeUtc = FDateTime::UtcNow();
 		Other->Info.SchemaVersion = 1;
-		Other->Info.bSealed = true;
-		Other->Values.Add(TEXT("Step"), TEXT("there"));
+		FESaveRecord Progress;
+		Progress.Id = UESaveGameData::GetSaveObjectId(UESaveTestProgress::StaticClass());
+		Other->Records.Add(Progress.Id, Progress);
+		Other->SetSavedVariable(Progress.Id, TEXT("Step"), TEXT("there"));
 		TArray<uint8> Bytes = ESaveFile::Pack(*Other);
 		FESaveSeal Seal;
 		Seal.Format = ESaveFormat::Slot;
@@ -401,7 +403,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
 	{
 		TestTrue(TEXT("the slot loads"), State->Loaded->IsSuccess());
-		TestEqual(TEXT("with the save that was chosen"), ESaveTest::GetValue(State->GetSave(), TEXT("Step")), FString(TEXT("there")));
+		TestEqual(TEXT("with the save that was chosen"), ESaveTest::Step(State->GetSave()), FString(TEXT("there")));
 		TestEqual(TEXT("and nothing is left to ask"), State->GetSave()->GetCloudConflicts().Num(), 0);
 		State->Finish();
 	}));
@@ -418,7 +420,7 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 	// Steam cannot be reached while this computer saves.
 	GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
 	UESaveSubsystem* Save = State->GetSave();
-	Save->SetValue(TEXT("Step"), TEXT("here"));
+	ESaveTest::Step(Save) = TEXT("here");
 	Save->SaveSlot(State->Slot, [State](const FEFResult& Result) { State->Saved = Result; });
 
 	// Another computer already has the next version of the game, which saves in a format of its own.
@@ -465,7 +467,7 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("the newer save stays on Steam, though the one here is more recent"), State->CloudFile.GetValue() == *NewerFile);
 		TestTrue(TEXT("the one here still loads"), State->Loaded->IsSuccess());
-		TestEqual(TEXT("with its values"), ESaveTest::GetValue(State->GetSave(), TEXT("Step")), FString(TEXT("here")));
+		TestEqual(TEXT("with its values"), ESaveTest::Step(State->GetSave()), FString(TEXT("here")));
 		State->Finish();
 	}));
 	return true;

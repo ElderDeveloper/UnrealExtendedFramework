@@ -99,13 +99,6 @@ struct EXTENDEDSAVE_API FESaveSlotInfo
 {
 	GENERATED_BODY()
 
-	/**
-	 * The file was written with a seal at its end, so a file without one has been cut short. Keep it
-	 * first: it is then read even from a file that lost most of its data.
-	 */
-	UPROPERTY()
-	bool bSealed = false;
-
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	FString SlotName;
 
@@ -223,10 +216,6 @@ struct EXTENDEDSAVE_API FESaveComponentRecord
 	UPROPERTY()
 	TArray<uint8> Values;
 
-	/** Property name -> value as text, in files of format 1. */
-	UPROPERTY()
-	TMap<FName, FString> Properties;
-
 	friend bool operator==(const FESaveComponentRecord& A, const FESaveComponentRecord& B)
 	{
 		return A.Name == B.Name && A.Values == B.Values;
@@ -256,7 +245,7 @@ struct EXTENDEDSAVE_API FESaveRecord
 
 	/** The class of a spawned actor, which a load spawns again, or of an object. */
 	UPROPERTY()
-	FSoftClassPath ActorClass;
+	FSoftClassPath Class;
 
 	/** A placed actor that was destroyed (picked up, killed) and must stay gone. */
 	UPROPERTY()
@@ -287,10 +276,6 @@ struct EXTENDEDSAVE_API FESaveRecord
 	/** Objects that the values above point to and that live in no other record. */
 	UPROPERTY()
 	TArray<FESaveInnerObject> Inner;
-
-	/** Name -> value as text, in files of format 1. */
-	UPROPERTY()
-	TMap<FName, FString> Properties;
 
 	/** Whether both hold the same values. They have to be from the same save, for they point to its builds. */
 	bool HasSameState(const FESaveRecord& Other) const;
@@ -355,6 +340,8 @@ namespace ESaveResultCodes
 	inline constexpr const TCHAR* Corrupt = TEXT("Corrupt");
 	/** The save was written by a newer version of the game (higher schema version or file format); this one neither loads nor replaces it. */
 	inline constexpr const TCHAR* NewerVersion = TEXT("NewerVersion");
+	/** The save is in a file format that this version of the plugin no longer reads. */
+	inline constexpr const TCHAR* OldFormat = TEXT("OldFormat");
 	/** A migration step failed. */
 	inline constexpr const TCHAR* MigrationFailed = TEXT("MigrationFailed");
 	/** Writing to disk failed. */

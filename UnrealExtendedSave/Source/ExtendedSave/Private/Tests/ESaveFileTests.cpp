@@ -18,12 +18,8 @@ namespace ESaveFileTestsPrivate
 		for (TFieldIterator<FProperty> It(T::StaticStruct()); It; ++It)
 		{
 			const FString Name = FString::Printf(TEXT("%s.%s"), *T::StaticStruct()->GetName(), *It->GetName());
-			// Only files of the first format have this one.
-			if (It->GetFName() != TEXT("Properties"))
-			{
-				Test.TestFalse(*FString::Printf(TEXT("%s has its default value in this test"), *Name), It->Identical_InContainer(&Saved, &Default));
-				Test.TestTrue(*FString::Printf(TEXT("%s comes back"), *Name), It->Identical_InContainer(&Saved, &Loaded));
-			}
+			Test.TestFalse(*FString::Printf(TEXT("%s has its default value in this test"), *Name), It->Identical_InContainer(&Saved, &Default));
+			Test.TestTrue(*FString::Printf(TEXT("%s comes back"), *Name), It->Identical_InContainer(&Saved, &Loaded));
 		}
 	}
 }
@@ -38,14 +34,13 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 
 	UESaveGameData* Data = NewObject<UESaveGameData>();
 	FESaveSlotInfo& Info = Data->Info;
-	Info.bSealed = true;
 	Info.SlotName = TEXT("Slot");
 	Info.DisplayName = TEXT("Çadır, \"camp\"");
 	Info.SaveTimeUtc = FDateTime(2026, 12, 30, 1, 2, 3, 4);
 	Info.PlayTimeSeconds = 12.5;
 	Info.LevelName = TEXT("/Game/Maps/Town");
 	Info.SchemaVersion = 3;
-	Info.FileFormat = 4;
+	Info.FileFormat = ESaveFormat::Slot;
 	Info.BuildVersion = TEXT("1.2");
 	Info.SaveSequence = 1LL << 40;
 	Info.Revision = FGuid(1, 2, 3, 4);
@@ -54,13 +49,12 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 
 	const uint64 Health = Data->Names.Add(TEXT("Health"), TEXT("i32"));
 	Data->Builds.Add({ { 7, 8 } });
-	Data->Values.Add(TEXT("Key"), TEXT("Value"));
 	FESaveRecord Record;
 	Record.Id = TEXT("Actor");
 	Record.World = TEXT("/Game/Maps/Town");
 	Record.bSpawned = true;
 	Record.bPlayer = true;
-	Record.ActorClass = FSoftClassPath(TEXT("/Script/Engine.Actor"));
+	Record.Class = FSoftClassPath(TEXT("/Script/Engine.Actor"));
 	Record.bDestroyed = true;
 	Record.bHasTransform = true;
 	Record.Transform = FTransform(FRotator(10.0, 20.0, 30.0), FVector(1.5, -2.0e7, 3.0), FVector(1.0, 2.0, 3.0));
@@ -77,8 +71,15 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	Inner.Values = { 5, 6 };
 	Data->Records.Add(Record.Id, Record);
 
-	const TArray<uint8> Bytes = ESaveFile::Pack(*Data);
+	TArray<uint8> Bytes = ESaveFile::Pack(*Data);
 	FESaveSlotInfo LoadedInfo;
+	TestFalse(TEXT("without a seal it is not a slot's file yet"), ESaveFile::UnpackInfo(Bytes, LoadedInfo) || ESaveFile::Unpack(Bytes));
+	FESaveSeal Seal;
+	Seal.Format = Info.FileFormat;
+	Seal.Sequence = Info.SaveSequence;
+	Seal.Revision = Info.Revision;
+	Seal.TimeUtc = Info.SaveTimeUtc;
+	ESaveFile::Seal(Bytes, Seal);
 	TestTrue(TEXT("the info can be read alone"), ESaveFile::UnpackInfo(Bytes, LoadedInfo));
 	CheckCameBack(*this, Info, LoadedInfo);
 
@@ -99,7 +100,6 @@ bool FESaveSlotFileTest::RunTest(const FString& Parameters)
 	const FESaveNames::FVariable* Variable = Loaded->Names.Find(Health);
 	TestTrue(TEXT("the names come back"), Variable && Variable->Name == TEXT("Health") && Variable->Type == TEXT("i32"));
 	TestTrue(TEXT("the builds come back"), Loaded->Builds == Data->Builds);
-	TestEqual(TEXT("the key/value store comes back"), Loaded->Values.FindRef(TEXT("Key")), FString(TEXT("Value")));
 	return true;
 }
 

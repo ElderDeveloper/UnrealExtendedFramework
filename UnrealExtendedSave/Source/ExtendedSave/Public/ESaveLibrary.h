@@ -90,35 +90,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject", DefaultToSelf = "Object"))
 	static void RegisterSaveable(const UObject* WorldContextObject, UObject* Object, EESaveTarget Target = EESaveTarget::Slot);
 
-	// Values: a key/value store inside the active save, for flags and progress that belong to no actor.
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static void SetSaveString(const UObject* WorldContextObject, FName Key, const FString& Value);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static FString GetSaveString(const UObject* WorldContextObject, FName Key, const FString& Default);
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static void SetSaveInt(const UObject* WorldContextObject, FName Key, int32 Value);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static int32 GetSaveInt(const UObject* WorldContextObject, FName Key, int32 Default = 0);
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static void SetSaveFloat(const UObject* WorldContextObject, FName Key, float Value);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static float GetSaveFloat(const UObject* WorldContextObject, FName Key, float Default = 0.f);
-
-	UFUNCTION(BlueprintCallable, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static void SetSaveBool(const UObject* WorldContextObject, FName Key, bool Value);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static bool GetSaveBool(const UObject* WorldContextObject, FName Key, bool Default = false);
-
-	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
-	static bool HasSaveValue(const UObject* WorldContextObject, FName Key);
-
 	// Steam
 
 	/** Whether slots are kept on Steam Cloud too, for an options menu. */
