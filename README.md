@@ -63,7 +63,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 |:--|:--|:--|:--:|
 | [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, asset preloading, message bus, analytics, store-neutral platform layer, test helpers, shared editor menu | `1.6.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
-| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, cloud sync | `0.1.0` beta |
+| [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
 | [**UnrealExtendedGameplay**](UnrealExtendedGameplay/) | Reusable gameplay systems | AI state machine, interaction system, melee combat, targeting, cover, line of sight, footsteps, outlines, time dilation, chess and skill-check minigames, animation systems | `1.0` |
 | [**UnrealExtendedAnimation**](UnrealExtendedAnimation/README.md) | Motion authoring and playback | Rig binding, baked motion, layered playback, pose rendering, Motion Program editor | `0.1.0` experimental |
@@ -229,19 +229,21 @@ Use [SQL](UnrealExtendedSQL/README.md) for authored catalogs and persistent worl
 
 ### 💾 Extended Save
 
-Save games for any genre, standalone on the foundation:
+Save games for any genre, standalone on the foundation. Steam is optional:
 
 - **What gets saved:**
   - actors with a **Saveable** component: their SaveGame variables and their components', the transform, and whether a placed actor was destroyed;
   - actors spawned at run time, which are spawned again on load;
+  - each player's pawn, controller and state, also in co-op;
   - objects that implement `IESaveable`;
   - a key/value store for flags.
 - **Slots for menus:** each slot carries its display name, time, play time, level, a thumbnail and extra fields, and can be listed without loading it.
-- **Crash-safe:** each save writes over the older of two copies, and loading falls back to the backup when the newest copy is damaged.
+- **Crash-safe:** each save writes over the older of two copies and ends with a checksum. Loading falls back to the backup when the newest copy is damaged or cut short.
 - **Versioned:** `UESaveMigration` steps upgrade old saves, and saves from newer builds are refused.
 - **Streaming levels:** their state is kept while they are unloaded.
 - **Autosave:** on a timer or on request, blockable by reason (cutscene, combat, menu).
-- **Cloud sync** through the platform layer, with a conflict policy.
+- **Steam saves:** turn on **Save to Steam**, and every slot is kept on Steam Cloud too, per Steam user, across machines and offline. Needs **Unreal Extended Steam**; see [Steam](UnrealExtendedSave/README.md#steam).
+- **Other cloud stores** (EOS, Firebase) through the platform layer, with a conflict policy and uploads that are tried again.
 
 ### 🛠️ Extended Debug
 
@@ -471,7 +473,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | UnrealExtendedAnimation | Foundation | — |
 | UnrealExtendedGAS | Foundation | GameplayAbilities, EnhancedInput |
 | UnrealExtendedQuest | Foundation | GameplayTagsEditor *(editor only)* |
-| UnrealExtendedSave | Foundation | — |
+| UnrealExtendedSave | Foundation. Steam is needed only for Steam saves. | — |
 | UnrealExtendedSQL | Foundation | SQLiteCore |
 | UnrealExtendedSQLGameplay | Foundation, SQL | SQLiteCore |
 | UnrealExtendedDebug | Foundation | — |

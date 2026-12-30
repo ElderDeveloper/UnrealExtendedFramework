@@ -16,6 +16,11 @@ bool UESaveLibrary::DoesSaveSlotExist(const UObject* WorldContextObject, const F
 	return Save && Save->DoesSlotExist(SlotName);
 }
 
+bool UESaveLibrary::IsSaveFromNewerVersion(const FESaveSlotInfo& Slot)
+{
+	return UESaveSubsystem::IsFromNewerVersion(Slot);
+}
+
 bool UESaveLibrary::DeleteSaveSlot(const UObject* WorldContextObject, const FString& SlotName)
 {
 	UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject);
@@ -89,7 +94,8 @@ int32 UESaveLibrary::GetSaveInt(const UObject* WorldContextObject, FName Key, in
 
 void UESaveLibrary::SetSaveFloat(const UObject* WorldContextObject, FName Key, float Value)
 {
-	SetSaveString(WorldContextObject, Key, LexToString(Value));
+	// Nine digits bring back exactly the same float; the usual six decimals turn a small value into 0.
+	SetSaveString(WorldContextObject, Key, FString::Printf(TEXT("%.9g"), Value));
 }
 
 float UESaveLibrary::GetSaveFloat(const UObject* WorldContextObject, FName Key, float Default)
@@ -126,4 +132,24 @@ bool UESaveLibrary::HasSaveValue(const UObject* WorldContextObject, FName Key)
 	FString Ignored;
 	const UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject);
 	return Save && Save->GetValue(Key, Ignored);
+}
+
+bool UESaveLibrary::IsSteamSaveEnabled(const UObject* WorldContextObject)
+{
+	const UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject);
+	return Save && Save->IsSteamSaveEnabled();
+}
+
+void UESaveLibrary::SetSteamSaveEnabled(const UObject* WorldContextObject, bool bEnabled)
+{
+	if (UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject))
+	{
+		Save->SetSteamSaveEnabled(bEnabled);
+	}
+}
+
+EESaveSteamState UESaveLibrary::GetSteamSaveState(const UObject* WorldContextObject)
+{
+	const UESaveSubsystem* Save = UESaveSubsystem::Get(WorldContextObject);
+	return Save ? Save->GetSteamState() : EESaveSteamState::Off;
 }

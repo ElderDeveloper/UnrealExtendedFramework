@@ -77,3 +77,26 @@ void UESaveAsyncSyncFromCloud::ExecuteAction()
 		}
 	}));
 }
+
+UESaveAsyncSyncWithSteam* UESaveAsyncSyncWithSteam::SyncSavesWithSteam(UObject* WorldContextObject, float TimeoutSeconds)
+{
+	UESaveAsyncSyncWithSteam* Action = NewObject<UESaveAsyncSyncWithSteam>();
+	Action->InitAsyncAction(WorldContextObject, TimeoutSeconds);
+	return Action;
+}
+
+void UESaveAsyncSyncWithSteam::ExecuteAction()
+{
+	UESaveSubsystem* Save = RequireGameInstanceSubsystem<UESaveSubsystem>();
+	if (!Save)
+	{
+		return;
+	}
+	Save->SyncWithSteam(MakeWeakCallback<const FEFResult&, int32, int32>([this](const FEFResult& Result, int32 Downloaded, int32 Uploaded)
+	{
+		if (FinishAction())
+		{
+			Result.IsSuccess() ? OnSynced.Broadcast(Downloaded, Uploaded) : OnFailure.Broadcast(Result);
+		}
+	}));
+}

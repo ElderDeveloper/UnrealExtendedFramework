@@ -21,6 +21,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static bool DoesSaveSlotExist(const UObject* WorldContextObject, const FString& SlotName);
 
+	/** True for a slot that only a newer version of the game can load: a load menu can ask the player to update the game. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save")
+	static bool IsSaveFromNewerVersion(const FESaveSlotInfo& Slot);
+
 	UFUNCTION(BlueprintCallable, Category = "Extended Save", meta = (WorldContext = "WorldContextObject"))
 	static bool DeleteSaveSlot(const UObject* WorldContextObject, const FString& SlotName);
 
@@ -67,4 +71,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Extended Save|Values", meta = (WorldContext = "WorldContextObject"))
 	static bool HasSaveValue(const UObject* WorldContextObject, FName Key);
+
+	// Steam
+
+	/** Whether slots are kept on Steam Cloud too, for an options menu. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Steam", meta = (WorldContext = "WorldContextObject"))
+	static bool IsSteamSaveEnabled(const UObject* WorldContextObject);
+
+	/** The player's own choice about Steam saves. It is remembered and goes before the project setting. */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Steam", meta = (WorldContext = "WorldContextObject"))
+	static void SetSteamSaveEnabled(const UObject* WorldContextObject, bool bEnabled);
+
+	/** Off, not available, syncing, up to date, waiting or conflict, for an icon. */
+	UFUNCTION(BlueprintPure, Category = "Extended Save|Steam", meta = (WorldContext = "WorldContextObject"))
+	static EESaveSteamState GetSteamSaveState(const UObject* WorldContextObject);
 };

@@ -8,6 +8,8 @@
 #include "Settings/EFDeveloperSettings.h"
 #include "ESaveSettings.generated.h"
 
+class UWorld;
+
 /** Project Settings > Extended Framework > Extended Save. */
 UCLASS(config = Game, defaultconfig, meta = (DisplayName = "Extended Save"))
 class EXTENDEDSAVE_API UESaveSettings : public UEFDeveloperSettings
@@ -53,13 +55,38 @@ public:
 	FString AutosaveSlotName = TEXT("Autosave");
 
 	/**
-	 * Uploads every slot through the platform layer's cloud storage after it is saved. Steam
-	 * Auto-Cloud can do the same without code; use this for EOS, PlayFab or explicit sync.
+	 * Levels the autosave timer leaves alone: the main menu, credits, loading levels. A level without
+	 * saveable actors is already left alone while the save holds actors, and until a game was started,
+	 * loaded or saved. Request Autosave works everywhere.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Autosave", meta = (AllowedClasses = "/Script/Engine.World"))
+	TArray<TSoftObjectPtr<UWorld>> LevelsWithoutAutosave;
+
+	/**
+	 * Keeps every slot on Steam Cloud as well as on this machine: uploaded after each save, downloaded
+	 * on the player's other machines, deleted everywhere. Slots are kept apart per Steam user.
+	 *
+	 * Needs the Unreal Extended Steam plugin, and a Steam Cloud quota set for the app in Steamworks.
+	 * Without the plugin or a running Steam client the game saves locally as usual, and the slots go to
+	 * Steam the next time it is there. Leave Steam Auto-Cloud off for these files.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Steam")
+	bool bSaveToSteam = false;
+
+	/** Also in play-in-editor. Off, test saves stay on this machine and never reach your own Steam Cloud. */
+	UPROPERTY(config, EditAnywhere, Category = "Steam")
+	bool bSaveToSteamInEditor = false;
+
+	/**
+	 * Uploads every slot after it is saved to whichever store serves cloud storage in Extended
+	 * Platform, e.g. EOS or Firebase. A save made before the player signed in, or that could not be sent,
+	 * goes up later. Not needed for Steam: use Save to Steam, which also downloads. With that on, Steam is
+	 * the only store the slots go to.
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Cloud")
 	bool bUploadToCloud = false;
 
-	/** Which copy Sync Slot From Cloud keeps when both exist. */
+	/** Which copy wins when a slot changed both here and in the cloud since they last matched. */
 	UPROPERTY(config, EditAnywhere, Category = "Cloud")
 	EESaveCloudConflictPolicy CloudConflictPolicy = EESaveCloudConflictPolicy::NewestWins;
 

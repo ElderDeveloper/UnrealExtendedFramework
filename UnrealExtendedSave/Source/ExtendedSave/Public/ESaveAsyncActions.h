@@ -10,6 +10,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FESaveSucceededPin);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESaveLoadedPin, bool, bRestoredFromBackup);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FESaveCloudSyncedPin, bool, bDownloaded);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FESaveSteamSyncedPin, int32, Downloaded, int32, Uploaded);
 
 /** Base for the save nodes: failure pin, result source. */
 UCLASS(Abstract)
@@ -87,4 +88,25 @@ protected:
 
 private:
 	FString RequestedSlotName;
+};
+
+UCLASS()
+class EXTENDEDSAVE_API UESaveAsyncSyncWithSteam : public UESaveAsyncActionBase
+{
+	GENERATED_BODY()
+
+public:
+	/** How many slots came from Steam and how many went there. */
+	UPROPERTY(BlueprintAssignable)
+	FESaveSteamSyncedPin OnSynced;
+
+	/**
+	 * Brings every slot on this machine and on Steam Cloud in line. This runs by itself when the game
+	 * starts and after each save; use it to wait for that before showing a load menu.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended Save|Steam", meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject", DisplayName = "Sync Saves With Steam"))
+	static UESaveAsyncSyncWithSteam* SyncSavesWithSteam(UObject* WorldContextObject, float TimeoutSeconds = 30.f);
+
+protected:
+	virtual void ExecuteAction() override;
 };

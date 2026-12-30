@@ -1,0 +1,1155 @@
+// Copyright Kemal Erdem YILMAZ. All Rights Reserved.
+
+#include "ESaveSubsystem.h"
+
+#include "CoreGlobals.h"
+#include "ESaveInternal.h"
+#include "ESaveSettings.h"
+#include "Engine/GameInstance.h"
+#include "ExtendedSaveModule.h"
+#include "Misc/CoreMisc.h"
+#include "Platform/EFPlatformProvider.h"
+#include "Platform/EFPlatformSubsystem.h"
+#include "UObject/UObjectHash.h"
+
+/**
+ * The save subsystem's cloud part: keeping slots on Steam Cloud as well as on this machine, and the
+ * upload and sync calls for other stores.
+ *
+ * It only knows the foundation's platform layer. Steam is the provider named Steam, which the Steam
+ * plugin registers; without that plugin there is none, and slots stay on this machine.
+ */
+
+namespace ESaveCloudPrivate
+{
+	/** How often the plugin looks for Steam and for slots that still have to go there. */
+	constexpr float CheckIntervalSeconds = 5.f;
+
+	/** Pause after a sync that failed. */
+	constexpr double RetrySeconds = 60.0;
+
+	/** A save waits this long for Steam at most. Steam writes to a local folder, so it normally takes milliseconds. */
+	constexpr float MaxSteamWaitSeconds = 3.f;
+
+	/** The mark of a deleted slot stays in the cloud this long, for the player's other machines to see. */
+	constexpr double DeletedMarkDays = 60.0;
+
+	const TCHAR* const FileExtension = TEXT(".sav");
+}
+
+FName ESaveSync::SteamProviderName(TEXT("Steam"));
+
+EESaveSyncAction ESaveSync::Decide(const FESaveSyncState& State)
+{
+	const bool bCloudUnchanged = State.Cloud.IsSet() && State.Synced.IsValid() && *State.Cloud == State.Synced;
+	const bool bLocalUnchanged = State.Local.IsSet() && State.Synced.IsValid() && *State.Local == State.Synced;
+
+	if (!State.Local.IsSet())
+	{
+		if (!State.Cloud.IsSet() || State.bDeletedInCloud)
+		{
+			return EESaveSyncAction::None;
+		}
+		// Deleted here. If another machine saved the slot since, that progress is worth more than the delete.
+		return State.bDeletedHere && bCloudUnchanged ? EESaveSyncAction::DeleteCloud : EESaveSyncAction::Download;
+	}
+
+	if (!State.Cloud.IsSet())
+	{
+		return EESaveSyncAction::Upload;
+	}
+	if (State.bDeletedInCloud)
+	{
+		// Deleted on another machine. Progress made here since the two last matched is kept.
+		return bLocalUnchanged || *State.Local == *State.Cloud ? EESaveSyncAction::DeleteLocal : EESaveSyncAction::Upload;
+	}
+	if (*State.Local == *State.Cloud)
+	{
+		return EESaveSyncAction::None;
+	}
+	if (bCloudUnchanged)
+	{
+		return EESaveSyncAction::Upload;
+	}
+	return bLocalUnchanged ? EESaveSyncAction::Download : EESaveSyncAction::Conflict;
+}
+
+// Setup
+
+void UESaveSubsystem::InitializeCloud(FSubsystemCollectionBase& Collection)
+{
+	bool bLost = false;
+	if (const UESaveIndex* Shared = ReadIndex(FString(), bLost))
+	{
+		if (Shared->SteamChoice != 0)
+		{
+			SteamChoice = Shared->SteamChoice == 1;
+		}
+	}
+
+	FString SteamUserId;
+	if (IsSteamSaveEnabled())
+	{
+		// A provider registers itself as it is initialized. Have Steam's do that now, so that this Steam
+		// user's slots are listed before the game asks for them.
+		TArray<UClass*> ProviderClasses;
+		GetDerivedClasses(UEFPlatformProviderSubsystem::StaticClass(), ProviderClasses);
+		for (UClass* ProviderClass : ProviderClasses)
+		{
+			if (!ProviderClass->HasAnyClassFlags(CLASS_Abstract)
+				&& ProviderClass->GetDefaultObject<UEFPlatformProviderSubsystem>()->GetProviderName() == ESaveSync::SteamProviderName)
+			{
+				Collection.InitializeDependency(ProviderClass);
+			}
+		}
+
+		if (const UEFPlatformProviderSubsystem* Steam = FindSteamProvider())
+		{
+			SteamUserId = Steam->GetLocalUser().UserId;
+		}
+		else
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("Save to Steam is on, but the Unreal Extended Steam plugin is not enabled: saves stay on this machine."));
+		}
+	}
+
+	SelectUser(SteamUserId);
+	if (IsSteamSaveEnabled())
+	{
+		EnsureCloudTicker();
+		if (GetCloudProvider())
+		{
+			SyncWithSteam();
+		}
+	}
+	else if (SlotIndex->UploadsDue.Num() > 0)
+	{
+		EnsureCloudTicker();
+	}
+}
+
+void UESaveSubsystem::DeinitializeCloud()
+{
+	if (CloudTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(CloudTickerHandle);
+		CloudTickerHandle.Reset();
+	}
+}
+
+void UESaveSubsystem::EnsureCloudTicker()
+{
+	if (!CloudTickerHandle.IsValid())
+	{
+		CloudTickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UESaveSubsystem::TickCloud), ESaveCloudPrivate::CheckIntervalSeconds);
+	}
+}
+
+FString UESaveSubsystem::MakeUserPrefix(const FString& SteamUserId)
+{
+	FString Safe;
+	for (const TCHAR Character : SteamUserId)
+	{
+		if (FChar::IsAlnum(Character) || Character == TEXT('-'))
+		{
+			Safe.AppendChar(Character);
+		}
+	}
+	// Slot names never hold "__", so no slot can be mistaken for another user's file.
+	return Safe.IsEmpty() ? FString() : FString::Printf(TEXT("Steam%s__"), *Safe);
+}
+
+UEFPlatformProviderSubsystem* UESaveSubsystem::FindSteamProvider() const
+{
+	const UEFPlatformSubsystem* Platform = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>() : nullptr;
+	return Platform ? Platform->FindProvider(ESaveSync::SteamProviderName) : nullptr;
+}
+
+UEFPlatformProviderSubsystem* UESaveSubsystem::GetCloudProvider() const
+{
+	if (IsSteamSaveEnabled())
+	{
+		UEFPlatformProviderSubsystem* Steam = FindSteamProvider();
+		return Steam && Steam->IsFeatureAvailable(EEFPlatformFeature::CloudStorage) ? Steam : nullptr;
+	}
+	const UEFPlatformSubsystem* Platform = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>() : nullptr;
+	return Platform ? Platform->GetProvider(EEFPlatformFeature::CloudStorage) : nullptr;
+}
+
+UEFPlatformProviderSubsystem* UESaveSubsystem::GetComparedProvider() const
+{
+	UEFPlatformProviderSubsystem* Cloud = GetCloudProvider();
+	return Cloud && GetCloudOwner(*Cloud) == SlotIndex->SyncedWith ? Cloud : nullptr;
+}
+
+FString UESaveSubsystem::GetCloudFileName(const FString& SlotName) const
+{
+	return UESaveSettings::Get()->CloudFilePrefix + SlotName + ESaveCloudPrivate::FileExtension;
+}
+
+FString UESaveSubsystem::GetSlotOfCloudFile(const FString& FileName) const
+{
+	// Steam turns file names to lower case, and all of these ignore case.
+	const FString& Prefix = UESaveSettings::Get()->CloudFilePrefix;
+	FString SlotName = FileName;
+	if (!SlotName.RemoveFromEnd(ESaveCloudPrivate::FileExtension) || (!Prefix.IsEmpty() && !SlotName.RemoveFromStart(Prefix)))
+	{
+		return FString();
+	}
+	return IsValidSlotName(SlotName) ? SlotName : FString();
+}
+
+FString UESaveSubsystem::GetCloudOwner(const UEFPlatformProviderSubsystem& Provider)
+{
+	return FString::Printf(TEXT("%s:%s"), *Provider.GetProviderName().ToString(), *Provider.GetLocalUser().UserId);
+}
+
+void UESaveSubsystem::CheckSyncedWith(const UEFPlatformProviderSubsystem& Provider)
+{
+	const FString Owner = GetCloudOwner(Provider);
+	if (SlotIndex->SyncedWith != Owner)
+	{
+		if (!SlotIndex->SyncedWith.IsEmpty())
+		{
+			SlotIndex->SyncedRevisions.Reset();
+			SlotIndex->CloudDeletes.Reset();
+		}
+		SlotIndex->SyncedWith = Owner;
+	}
+}
+
+// Steam
+
+bool UESaveSubsystem::IsSteamSaveEnabled() const
+{
+	const UESaveSettings* Settings = UESaveSettings::Get();
+	if (IsRunningDedicatedServer() || (GIsEditor && !Settings->bSaveToSteamInEditor))
+	{
+		return false;
+	}
+	return SteamChoice.Get(Settings->bSaveToSteam);
+}
+
+void UESaveSubsystem::SetSteamSaveEnabled(bool bEnabled)
+{
+	if (SteamChoice.IsSet() && *SteamChoice == bEnabled)
+	{
+		return;
+	}
+	SteamChoice = bEnabled;
+	UpdateSharedIndex([bEnabled](UESaveIndex& Shared) { Shared.SteamChoice = bEnabled ? 1 : 2; });
+
+	bSteamSynced = false;
+	NextCloudAttemptSeconds = 0.0;
+	CloudConflicts.Reset();
+	if (IsSteamSaveEnabled())
+	{
+		EnsureCloudTicker();
+		SyncWithSteam();
+	}
+}
+
+EESaveSteamState UESaveSubsystem::GetSteamState() const
+{
+	if (!SlotIndex || !IsSteamSaveEnabled())
+	{
+		return EESaveSteamState::Off;
+	}
+	if (CloudConflicts.Num() > 0)
+	{
+		return EESaveSteamState::Conflict;
+	}
+	if (!GetCloudProvider())
+	{
+		return EESaveSteamState::NotAvailable;
+	}
+	if (bSteamSyncing)
+	{
+		return EESaveSteamState::Syncing;
+	}
+	return bSteamSynced && !HasSlotsToSync() ? EESaveSteamState::UpToDate : EESaveSteamState::Waiting;
+}
+
+bool UESaveSubsystem::IsInLineWithCloud(const FString& SlotName) const
+{
+	const FESaveSlotInfo* Info = SlotIndex->FindSlot(SlotName);
+	return Info && Info->Revision.IsValid() && SlotIndex->SyncedRevisions.FindRef(SlotName) == Info->Revision;
+}
+
+bool UESaveSubsystem::HasSlotsToSync() const
+{
+	// A slot without a revision is from a build that had none, and a full sync gives it one; if it still
+	// has none after that, it cannot be read and there is nothing to send.
+	return SlotIndex->CloudDeletes.Num() > 0
+		|| SlotIndex->Slots.ContainsByPredicate([this](const FESaveSlotInfo& Info)
+		{
+			return Info.Revision.IsValid() && !CloudConflicts.Contains(Info.SlotName) && !IsInLineWithCloud(Info.SlotName);
+		});
+}
+
+bool UESaveSubsystem::TickCloud(float DeltaTime)
+{
+	if (!IsSteamSaveEnabled())
+	{
+		RetryUploads();
+		return true;
+	}
+	if (!GetCloudProvider())
+	{
+		bSteamSynced = false;  // compare everything again once Steam is there
+		return true;
+	}
+	if (!bOperationRunning && FPlatformTime::Seconds() >= NextCloudAttemptSeconds && (!bSteamSynced || HasSlotsToSync()))
+	{
+		SyncWithSteam();
+	}
+	return true;
+}
+
+void UESaveSubsystem::SyncWithSteam(FOnSteamSynced OnDone)
+{
+	const TSharedRef<FESaveSteamSync> Sync = MakeShared<FESaveSteamSync>();
+	Sync->OnDone = MoveTemp(OnDone);
+	if (!IsSteamSaveEnabled())
+	{
+		ESavePrivate::NextTick([Sync]()
+		{
+			if (Sync->OnDone)
+			{
+				Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, EFResultCodes::NotAvailable, TEXT("Steam saves are turned off")), 0, 0);
+			}
+		});
+		return;
+	}
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	FOperation Operation;
+	Operation.Description = TEXT("Steam sync");
+	Operation.Run = [WeakThis, Sync]()
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->DoSteamSync(Sync);
+		}
+	};
+	Operation.Cancel = [Sync](const FEFResult& Result)
+	{
+		if (Sync->OnDone)
+		{
+			Sync->OnDone(Result, 0, 0);
+		}
+	};
+	RunOrQueue(MoveTemp(Operation));
+}
+
+void UESaveSubsystem::DoSteamSync(const TSharedRef<FESaveSteamSync>& Sync)
+{
+	UEFPlatformProviderSubsystem* Steam = IsSteamSaveEnabled() ? GetCloudProvider() : nullptr;
+	if (!Steam)
+	{
+		Sync->Failure = FEFResult::NotAvailable(ESavePrivate::Source, TEXT("Steam Cloud"));
+		FinishSteamSync(Sync);
+		return;
+	}
+
+	bSteamSyncing = true;
+	const FString SteamUserId = Steam->GetLocalUser().UserId;
+	if (!SteamUserId.IsEmpty() && MakeUserPrefix(SteamUserId) != UserPrefix)
+	{
+		// Steam became available after the game had started.
+		if (!UserPrefix.IsEmpty() && !ActiveSlotName.IsEmpty())
+		{
+			UE_LOG(LogExtendedSave, Warning, TEXT("Another Steam user signed in while the previous one's save was being played. Steam saves go on after a restart."));
+			Sync->Failure = FEFResult::NotAvailable(ESavePrivate::Source, TEXT("the Steam user whose save is being played"));
+			FinishSteamSync(Sync);
+			return;
+		}
+		SelectUser(SteamUserId);
+		NotifySlotsChanged(FString());
+	}
+	CheckSyncedWith(*Steam);
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	Steam->ListCloudFiles([WeakThis, Sync](const FEFResult& Result, const TArray<FEFCloudFileInfo>& Files)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			if (Sync->OnDone)
+			{
+				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), 0, 0);
+			}
+			return;
+		}
+		if (!Result.IsSuccess())
+		{
+			Sync->Failure = Result;
+			This->FinishSteamSync(Sync);
+			return;
+		}
+
+		for (const FESaveSlotInfo& Info : This->SlotIndex->Slots)
+		{
+			Sync->SlotNames.AddUnique(Info.SlotName);
+		}
+		for (const TPair<FString, FGuid>& Pair : This->SlotIndex->CloudDeletes)
+		{
+			Sync->SlotNames.AddUnique(Pair.Key);
+		}
+		for (const FEFCloudFileInfo& File : Files)
+		{
+			const FString SlotName = This->GetSlotOfCloudFile(File.Name);
+			if (!SlotName.IsEmpty())
+			{
+				Sync->SlotNames.AddUnique(SlotName);
+			}
+		}
+		This->SyncNextSlot(Sync);
+	});
+}
+
+void UESaveSubsystem::SyncNextSlot(const TSharedRef<FESaveSteamSync>& Sync)
+{
+	if (!Sync->SlotNames.IsValidIndex(Sync->Next))
+	{
+		bSteamSynced = !Sync->Failure.IsSet();
+		FinishSteamSync(Sync);
+		return;
+	}
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TSharedRef<FESaveSlotSync> SlotSync = MakeShared<FESaveSlotSync>();
+	SlotSync->SlotName = Sync->SlotNames[Sync->Next++];
+	SlotSync->OnDone = [WeakThis, Sync](const FEFResult& Result, EESaveSyncAction Done)
+	{
+		if (Result.IsSuccess())
+		{
+			Sync->Downloaded += Done == EESaveSyncAction::Download ? 1 : 0;
+			Sync->Uploaded += Done == EESaveSyncAction::Upload ? 1 : 0;
+		}
+		else if (!Sync->Failure.IsSet() && !Result.HasCode(ESaveResultCodes::CloudConflict))
+		{
+			Sync->Failure = Result;  // the other slots are still synced
+		}
+
+		// On the next tick: Steam often answers at once, and many slots would nest these calls deeply.
+		ESavePrivate::NextTick([WeakThis, Sync]()
+		{
+			if (UESaveSubsystem* This = WeakThis.Get())
+			{
+				This->SyncNextSlot(Sync);
+			}
+			else if (Sync->OnDone)
+			{
+				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), Sync->Downloaded, Sync->Uploaded);
+			}
+		});
+	};
+	StartSlotSync(SlotSync);
+}
+
+void UESaveSubsystem::FinishSteamSync(const TSharedRef<FESaveSteamSync>& Sync)
+{
+	bSteamSyncing = false;
+	const FEFResult Result = Sync->Failure.Get(FEFResult::Success(ESavePrivate::Source));
+	if (Result.IsSuccess())
+	{
+		bCloudProblemReported = false;
+		NextCloudAttemptSeconds = FPlatformTime::Seconds() + ESaveCloudPrivate::RetrySeconds;  // for slots that have to wait
+		UE_LOG(LogExtendedSave, Log, TEXT("Steam sync: %d slot(s) downloaded, %d uploaded."), Sync->Downloaded, Sync->Uploaded);
+	}
+	else
+	{
+		ReportCloudProblem(FString::Printf(TEXT("Steam sync: %s"), *Result.ToString()));
+	}
+	if (Sync->OnDone)
+	{
+		Sync->OnDone(Result, Sync->Downloaded, Sync->Uploaded);
+	}
+	FinishOperation();
+}
+
+void UESaveSubsystem::ReportCloudProblem(const FString& Problem)
+{
+	NextCloudAttemptSeconds = FPlatformTime::Seconds() + ESaveCloudPrivate::RetrySeconds;
+	if (bCloudProblemReported)
+	{
+		UE_LOG(LogExtendedSave, Verbose, TEXT("%s"), *Problem);
+		return;
+	}
+	bCloudProblemReported = true;
+	UE_LOG(LogExtendedSave, Warning, TEXT("%s. The slots are safe on this machine, and it is tried again every %.0f seconds."), *Problem, ESaveCloudPrivate::RetrySeconds);
+}
+
+// One slot
+
+void UESaveSubsystem::QueueSlotSync(const FString& SlotName, TOptional<bool> KeepLocal)
+{
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->KeepLocal = KeepLocal;
+	Sync->bRequested = KeepLocal.IsSet();
+	Sync->OnDone = [WeakThis](const FEFResult&, EESaveSyncAction)
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->FinishOperation();
+		}
+	};
+
+	FOperation Operation;
+	Operation.Description = FString::Printf(TEXT("Cloud sync %s"), *SlotName);
+	Operation.Run = [WeakThis, Sync]()
+	{
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->StartSlotSync(Sync);
+		}
+	};
+	RunOrQueue(MoveTemp(Operation));
+}
+
+void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
+{
+	UEFPlatformProviderSubsystem* Cloud = GetCloudProvider();
+	if (!Cloud)
+	{
+		Sync->OnDone(FEFResult::NotAvailable(ESavePrivate::Source, TEXT("a provider for cloud storage")), EESaveSyncAction::None);
+		return;
+	}
+	CheckSyncedWith(*Cloud);
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	Cloud->ReadCloudFile(GetCloudFileName(Sync->SlotName), [WeakThis, Sync](const FEFResult& Result, const TArray<uint8>& Bytes)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			return;
+		}
+
+		if (Result.IsSuccess())
+		{
+			// Without a seal it was uploaded by a build that had none, and has to be read to know it.
+			const bool bOurs = ESaveFile::IsExtendedSave(Bytes) || This->SlotIndex->SyncedRevisions.Contains(Sync->SlotName);
+			const ESaveFile::EState State = ESaveFile::Check(Bytes, Sync->CloudSeal);
+			if (State == ESaveFile::EState::Intact || (bOurs && State == ESaveFile::EState::Unsealed && This->ReadSave(Bytes, Sync->CloudSeal)))
+			{
+				Sync->bCloudExists = true;
+				Sync->CloudBytes = Bytes;
+			}
+			else if (!This->DoFilesExist(Sync->SlotName))
+			{
+				// Unless the game asked for this slot, that is no reason to call the sync of the others failed.
+				UE_LOG(LogExtendedSave, Verbose, TEXT("The cloud file of %s is not a save that can be read; it is left alone."), *Sync->SlotName);
+				Sync->OnDone(Sync->bRequested
+					? FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("the cloud copy of %s could not be read"), *Sync->SlotName))
+					: FEFResult::Success(ESavePrivate::Source), EESaveSyncAction::None);
+				return;
+			}
+			else if (!bOurs)
+			{
+				Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, EFResultCodes::Failed,
+					FString::Printf(TEXT("the cloud already has a file %s that is not a save of this plugin; set a Cloud File Prefix in the Extended Save settings"), *This->GetCloudFileName(Sync->SlotName))),
+					EESaveSyncAction::None);
+				return;
+			}
+			else
+			{
+				UE_LOG(LogExtendedSave, Warning, TEXT("The cloud copy of %s could not be read; the one on this machine replaces it."), *Sync->SlotName);
+			}
+		}
+		else if (!Result.HasCode(EFPlatformResultCodes::NotFound))
+		{
+			Sync->OnDone(Result, EESaveSyncAction::None);
+			return;
+		}
+
+		This->WithKnownSlot(Sync->SlotName, /*bNeedsRevision*/ true, [WeakThis, Sync]()
+		{
+			if (UESaveSubsystem* Self = WeakThis.Get())
+			{
+				Self->CompareSlot(Sync);
+			}
+			else
+			{
+				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			}
+		});
+	});
+}
+
+void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
+{
+	const FString SlotName = Sync->SlotName;
+	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
+	const FESaveSlotInfo Local = Listed ? *Listed : FESaveSlotInfo();
+
+	FESaveSyncState State;
+	if (Local.Revision.IsValid() && DoFilesExist(SlotName))  // without one, no copy here can be read
+	{
+		State.Local = Local.Revision;
+	}
+	if (Sync->bCloudExists)
+	{
+		State.Cloud = Sync->CloudSeal.Revision;
+		State.bDeletedInCloud = Sync->CloudSeal.bDeleted;
+	}
+	State.Synced = SlotIndex->SyncedRevisions.FindRef(SlotName);
+	if (const FGuid* Deleted = SlotIndex->CloudDeletes.Find(SlotName))
+	{
+		State.bDeletedHere = true;
+		State.Synced = *Deleted;
+	}
+
+	EESaveSyncAction Action = ESaveSync::Decide(State);
+	FEFResult Result = FEFResult::Success(ESavePrivate::Source);
+	if (Action == EESaveSyncAction::Download || Action == EESaveSyncAction::Conflict)
+	{
+		FESaveSlotInfo CloudInfo;
+		if (ReadInfo(Sync->CloudBytes, CloudInfo))
+		{
+			Sync->CloudInfo = CloudInfo;
+			if (IsFromNewerVersion(CloudInfo))
+			{
+				// This build could not load it, and must not replace it with a save it knows less about,
+				// whatever the policy says. Both stay as they are until the game is updated here too.
+				CloudConflicts.Remove(SlotName);
+				Sync->OnDone(ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the cloud copy of %s"), *SlotName), CloudInfo), EESaveSyncAction::None);
+				return;
+			}
+		}
+	}
+	if (Action == EESaveSyncAction::Conflict)
+	{
+		Action = ResolveConflict(*Sync, Local, Result);
+	}
+	else
+	{
+		CloudConflicts.Remove(SlotName);
+	}
+
+	if (Action == EESaveSyncAction::Download || Action == EESaveSyncAction::DeleteLocal)
+	{
+		if (Sync->bUploadOnly || Sync->bAbandoned)
+		{
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::CloudConflict,
+				FString::Printf(TEXT("the cloud holds a save of %s made on another machine; sync the slot first"), *SlotName)), EESaveSyncAction::None);
+			return;
+		}
+		if (!Sync->bRequested && ActiveSlotName == SlotName)
+		{
+			// Never swap the save under a running game. Its next save makes this a conflict; without one,
+			// the slot is synced when the game starts again.
+			UE_LOG(LogExtendedSave, Log, TEXT("%s changed in the cloud while it is being played; it is left alone for now."), *SlotName);
+			Sync->OnDone(Result, EESaveSyncAction::None);
+			return;
+		}
+	}
+
+	switch (Action)
+	{
+	case EESaveSyncAction::Upload:
+		UploadSlot(Sync);
+		return;
+	case EESaveSyncAction::Download:
+		DownloadSlot(Sync);
+		return;
+	case EESaveSyncAction::DeleteCloud:
+		MarkDeletedInCloud(Sync, State.Synced);
+		return;
+	case EESaveSyncAction::DeleteLocal:
+		RemoveSlot(SlotName);
+		SlotIndex->SyncedRevisions.Remove(SlotName);
+		WriteIndex();
+		UE_LOG(LogExtendedSave, Log, TEXT("%s was deleted on another machine and is deleted here too."), *SlotName);
+		NotifySlotsChanged(SlotName);
+		break;
+	default:
+		if (State.Local.IsSet() && State.Cloud.IsSet() && *State.Local == *State.Cloud && !State.bDeletedInCloud && SlotIndex->SyncedRevisions.FindRef(SlotName) != *State.Local)
+		{
+			SlotIndex->SyncedRevisions.Add(SlotName, *State.Local);
+			WriteIndex();
+		}
+		if (!State.Local.IsSet() && SlotIndex->CloudDeletes.Remove(SlotName) > 0)
+		{
+			WriteIndex();  // the cloud does not have it either
+		}
+		if (State.bDeletedInCloud && (FDateTime::UtcNow() - Sync->CloudSeal.TimeUtc).GetTotalDays() > ESaveCloudPrivate::DeletedMarkDays)
+		{
+			if (UEFPlatformProviderSubsystem* Cloud = GetComparedProvider())
+			{
+				Cloud->DeleteCloudFile(GetCloudFileName(SlotName), [](const FEFResult&) {});
+			}
+		}
+		break;
+	}
+	Sync->OnDone(Result, Action);
+}
+
+EESaveSyncAction UESaveSubsystem::ResolveConflict(FESaveSlotSync& Sync, const FESaveSlotInfo& Local, FEFResult& OutProblem)
+{
+	bool bKeepLocal = false;
+	if (Sync.KeepLocal.IsSet())
+	{
+		bKeepLocal = *Sync.KeepLocal;
+	}
+	else
+	{
+		switch (UESaveSettings::Get()->CloudConflictPolicy)
+		{
+		case EESaveCloudConflictPolicy::PreferLocal:
+			bKeepLocal = true;
+			break;
+		case EESaveCloudConflictPolicy::PreferCloud:
+			break;
+		case EESaveCloudConflictPolicy::AskPlayer:
+			OutProblem = FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::CloudConflict,
+				FString::Printf(TEXT("%s changed here and in the cloud and waits for ResolveCloudConflict"), *Sync.SlotName));
+			if (CloudConflicts.FindRef(Sync.SlotName).Revision != Sync.CloudSeal.Revision)  // asked once per cloud save
+			{
+				FESaveSlotInfo Offered = Sync.CloudInfo.Get(FESaveSlotInfo());
+				Offered.SlotName = Sync.SlotName;
+				Offered.Revision = Sync.CloudSeal.Revision;
+				CloudConflicts.Add(Sync.SlotName, Offered);
+				OnCloudConflict.Broadcast(Sync.SlotName, Local, Offered);
+			}
+			return EESaveSyncAction::None;
+		case EESaveCloudConflictPolicy::NewestWins:
+		default:
+			bKeepLocal = Local.SaveTimeUtc >= Sync.CloudSeal.TimeUtc;
+			break;
+		}
+	}
+
+	CloudConflicts.Remove(Sync.SlotName);
+	UE_LOG(LogExtendedSave, Log, TEXT("%s changed both here and in the cloud; the save %s is kept."), *Sync.SlotName, bKeepLocal ? TEXT("from this machine") : TEXT("from the cloud"));
+	return bKeepLocal ? EESaveSyncAction::Upload : EESaveSyncAction::Download;
+}
+
+void UESaveSubsystem::UploadSlot(const TSharedRef<FESaveSlotSync>& Sync)
+{
+	if (Sync->LocalBytes.IsValid())
+	{
+		UploadBytes(Sync, Sync->LocalBytes.ToSharedRef());
+		return;
+	}
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	ReadCopies(Sync->SlotName, [WeakThis, Sync](TArray<FESaveCopy>& Copies, bool)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::Upload);
+			return;
+		}
+		if (Copies.Num() == 0)
+		{
+			// Whatever the list says, this machine does not have that save any more.
+			if (FESaveSlotInfo* Listed = This->SlotIndex->FindSlot(Sync->SlotName))
+			{
+				Listed->Revision.Invalidate();
+			}
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("no copy of %s could be read"), *Sync->SlotName)), EESaveSyncAction::Upload);
+			return;
+		}
+		// A file from a build without seals gets one, so that other machines can tell which save it is.
+		const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>(MoveTemp(Copies[0].Bytes));
+		ESaveFile::Seal(*Bytes, Copies[0].Seal);
+		This->UploadBytes(Sync, Bytes);
+	});
+}
+
+void UESaveSubsystem::UploadBytes(const TSharedRef<FESaveSlotSync>& Sync, const TSharedRef<TArray<uint8>>& Bytes)
+{
+	UEFPlatformProviderSubsystem* Cloud = GetComparedProvider();
+	if (!Cloud)
+	{
+		Sync->OnDone(FEFResult::NotAvailable(ESavePrivate::Source, TEXT("the cloud storage the slot was compared with")), EESaveSyncAction::Upload);
+		return;
+	}
+
+	FESaveSeal Seal;
+	ESaveFile::Check(*Bytes, Seal);
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	Cloud->WriteCloudFile(GetCloudFileName(Sync->SlotName), *Bytes, [WeakThis, Sync, Revision = Seal.Revision](const FEFResult& Result)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (This && Result.IsSuccess())
+		{
+			UE_LOG(LogExtendedSave, Log, TEXT("Uploaded %s."), *Sync->SlotName);
+			This->bCloudProblemReported = false;
+			if (This->DoFilesExist(Sync->SlotName))
+			{
+				This->SlotIndex->SyncedRevisions.Add(Sync->SlotName, Revision);
+				This->SlotIndex->CloudDeletes.Remove(Sync->SlotName);
+				if (This->IsInLineWithCloud(Sync->SlotName))
+				{
+					This->SlotIndex->UploadsDue.Remove(Sync->SlotName);
+				}
+			}
+			else if (This->SlotIndex->CloudDeletes.Contains(Sync->SlotName))
+			{
+				This->SlotIndex->CloudDeletes.Add(Sync->SlotName, Revision);  // deleted meanwhile: this is the save to delete there
+			}
+			This->WriteIndex();
+		}
+		Sync->OnDone(Result, EESaveSyncAction::Upload);
+	});
+}
+
+void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
+{
+	if (!Sync->CloudInfo.IsSet())
+	{
+		Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::Corrupt, FString::Printf(TEXT("the cloud copy of %s could not be read"), *Sync->SlotName)), EESaveSyncAction::Download);
+		return;
+	}
+
+	FESaveSlotInfo Info = *Sync->CloudInfo;
+	if (Info.SlotName != Sync->SlotName)  // ignores case: the save knows the name as the game wrote it
+	{
+		Info.SlotName = Sync->SlotName;
+	}
+	// Its sequence comes from the machine that made it; here it becomes the newest.
+	FESaveSeal Seal = Sync->CloudSeal;
+	Seal.Sequence = ++SlotIndex->LastSaveSequence;
+	Info.SaveSequence = Seal.Sequence;
+	const TSharedRef<TArray<uint8>> Bytes = MakeShared<TArray<uint8>>(Sync->CloudBytes);
+	ESaveFile::Seal(*Bytes, Seal);
+
+	// Over the older local copy, like a save.
+	const int32 Copy = GetCopyToWrite(Info.SlotName);
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	ESaveFile::Write(GetFileName(Info.SlotName, Copy), Bytes, [WeakThis, Sync, Info, Copy](bool bWritten)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This || !bWritten)
+		{
+			Sync->OnDone(This
+				? FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("the cloud copy of %s could not be written"), *Info.SlotName))
+				: FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::Download);
+			return;
+		}
+
+		This->SlotIndex->RecordSlot(Info, Copy);
+		This->SlotIndex->SyncedRevisions.Add(Info.SlotName, Info.Revision);
+		This->SlotIndex->CloudDeletes.Remove(Info.SlotName);
+		This->SlotIndex->UploadsDue.Remove(Info.SlotName);
+		This->WriteIndex([WeakThis, Sync, SlotName = Info.SlotName](bool)
+		{
+			UE_LOG(LogExtendedSave, Log, TEXT("Downloaded %s from the cloud."), *SlotName);
+			if (UESaveSubsystem* Self = WeakThis.Get())
+			{
+				Self->NotifySlotsChanged(SlotName);
+			}
+			Sync->OnDone(FEFResult::Success(ESavePrivate::Source), EESaveSyncAction::Download);
+		});
+	});
+}
+
+void UESaveSubsystem::MarkDeletedInCloud(const TSharedRef<FESaveSlotSync>& Sync, const FGuid& Revision)
+{
+	UEFPlatformProviderSubsystem* Cloud = GetComparedProvider();
+	if (!Cloud)
+	{
+		Sync->OnDone(FEFResult::NotAvailable(ESavePrivate::Source, TEXT("the cloud storage the slot was compared with")), EESaveSyncAction::DeleteCloud);
+		return;
+	}
+
+	// A mark instead of nothing: a missing file could as well mean that this cloud never had the slot,
+	// and the player's other machines would upload it again.
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	Cloud->WriteCloudFile(GetCloudFileName(Sync->SlotName), ESaveFile::MakeDeletedMark(Revision), [WeakThis, Sync](const FEFResult& Result)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (This && Result.IsSuccess())
+		{
+			UE_LOG(LogExtendedSave, Log, TEXT("Deleted %s in the cloud."), *Sync->SlotName);
+			This->SlotIndex->CloudDeletes.Remove(Sync->SlotName);
+			This->WriteIndex();
+		}
+		Sync->OnDone(Result, EESaveSyncAction::DeleteCloud);
+	});
+}
+
+// After a save
+
+void UESaveSubsystem::SyncAfterSave(const FString& SlotName, const TSharedRef<TArray<uint8>>& Bytes, TFunction<void()> Then)
+{
+	const bool bSteam = IsSteamSaveEnabled();
+	const UEFPlatformProviderSubsystem* Cloud = bSteam || UESaveSettings::Get()->bUploadToCloud ? GetCloudProvider() : nullptr;
+	if (!Cloud || (bSteam && MakeUserPrefix(Cloud->GetLocalUser().UserId) != UserPrefix))
+	{
+		Then();  // TickCloud catches up once Steam, and the user whose slots these are, is there
+		return;
+	}
+
+	if (!bSteam)
+	{
+		// Another store can take seconds to answer. The save is safe here; the game goes on.
+		UploadInBackground(SlotName, Bytes);
+		Then();
+		return;
+	}
+
+	// Steam writes to a local folder and uploads once the game has quit. Waiting for that write means a
+	// game that quits as soon as it was told the slot is saved has it in the cloud as well.
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->LocalBytes = Bytes;
+	const TSharedRef<TFunction<void()>> Waiting = MakeShared<TFunction<void()>>(MoveTemp(Then));
+	const TFunction<void()> GoOn = [Waiting]()
+	{
+		if (*Waiting)
+		{
+			const TFunction<void()> Once = MoveTemp(*Waiting);
+			*Waiting = nullptr;
+			Once();
+		}
+	};
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	Sync->OnDone = [WeakThis, SlotName, GoOn](const FEFResult& Result, EESaveSyncAction)
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (This && !Result.IsSuccess() && !Result.HasCode(ESaveResultCodes::CloudConflict))
+		{
+			This->ReportCloudProblem(FString::Printf(TEXT("%s is not on Steam yet: %s"), *SlotName, *Result.ToString()));
+		}
+		GoOn();
+	};
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Sync, GoOn](float)
+	{
+		Sync->bAbandoned = true;
+		GoOn();
+		return false;
+	}), ESaveCloudPrivate::MaxSteamWaitSeconds);
+	StartSlotSync(Sync);
+}
+
+void UESaveSubsystem::NoteUploadDue(const FString& SlotName)
+{
+	if (!IsSteamSaveEnabled() && UESaveSettings::Get()->bUploadToCloud)
+	{
+		// For whoever is signed in now: the save must not end up with another user who signs in later.
+		const UEFPlatformProviderSubsystem* Cloud = GetCloudProvider();
+		SlotIndex->UploadsDue.Add(SlotName, Cloud ? GetCloudOwner(*Cloud) : FString());
+		EnsureCloudTicker();
+	}
+}
+
+void UESaveSubsystem::RetryUploads()
+{
+	const UEFPlatformProviderSubsystem* Cloud = UESaveSettings::Get()->bUploadToCloud && SlotIndex->UploadsDue.Num() > 0 ? GetCloudProvider() : nullptr;
+	if (!Cloud || FPlatformTime::Seconds() < NextCloudAttemptSeconds)
+	{
+		return;
+	}
+
+	const FString Owner = GetCloudOwner(*Cloud);
+	TArray<FString> SlotNames;
+	for (const TPair<FString, FString>& Due : SlotIndex->UploadsDue)
+	{
+		if (!BackgroundUploads.Contains(Due.Key) && (Due.Value.IsEmpty() || Due.Value == Owner))
+		{
+			SlotNames.Add(Due.Key);
+		}
+	}
+	for (const FString& SlotName : SlotNames)
+	{
+		UploadInBackground(SlotName, nullptr);
+	}
+}
+
+void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedPtr<TArray<uint8>>& Bytes)
+{
+	if (bool* bAgain = BackgroundUploads.Find(SlotName))
+	{
+		*bAgain = true;  // the save before it is still on its way; this one follows
+		return;
+	}
+	BackgroundUploads.Add(SlotName, false);
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->LocalBytes = Bytes;
+	Sync->bUploadOnly = true;
+	Sync->OnDone = [WeakThis, SlotName](const FEFResult& Result, EESaveSyncAction)
+	{
+		UE_LOG(LogExtendedSave, Log, TEXT("Cloud upload of %s: %s"), *SlotName, *Result.ToString());
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			return;
+		}
+		bool bAgain = false;
+		This->BackgroundUploads.RemoveAndCopyValue(SlotName, bAgain);
+		if (bAgain)
+		{
+			This->UploadInBackground(SlotName, nullptr);
+			return;
+		}
+		// Trying again helps with none of these: a conflict waits for a sync, which the game asks for, a save
+		// of a newer version for the game to be updated, and a slot that is damaged or gone has nothing to send.
+		const bool bPointless = Result.HasCode(ESaveResultCodes::CloudConflict) || Result.HasCode(ESaveResultCodes::NewerVersion)
+			|| Result.HasCode(ESaveResultCodes::Corrupt) || !This->DoFilesExist(SlotName);
+		if (bPointless || This->IsInLineWithCloud(SlotName))
+		{
+			if (This->SlotIndex->UploadsDue.Remove(SlotName) > 0)
+			{
+				This->WriteIndex();
+			}
+		}
+		else if (!Result.IsSuccess())
+		{
+			This->ReportCloudProblem(FString::Printf(TEXT("Cloud upload of %s: %s"), *SlotName, *Result.ToString()));
+		}
+	};
+	StartSlotSync(Sync);
+}
+
+void UESaveSubsystem::FetchUnreadableSlot(const FString& SlotName, TFunction<void(bool bFetched)> Then)
+{
+	if (!IsSteamSaveEnabled() || !GetCloudProvider())
+	{
+		Then(false);
+		return;
+	}
+
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->bRequested = true;
+	Sync->OnDone = [Then = MoveTemp(Then)](const FEFResult& Result, EESaveSyncAction Done)
+	{
+		Then(Result.IsSuccess() && Done == EESaveSyncAction::Download);
+	};
+	StartSlotSync(Sync);
+}
+
+// Calls for one slot
+
+void UESaveSubsystem::UploadSlotToCloud(const FString& SlotName, FOnSaved OnDone)
+{
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->bUploadOnly = true;
+	Sync->OnDone = [SlotName, OnDone = MoveTemp(OnDone)](const FEFResult& Result, EESaveSyncAction)
+	{
+		UE_LOG(LogExtendedSave, Log, TEXT("Cloud upload of %s: %s"), *SlotName, *Result.ToString());
+		if (OnDone)
+		{
+			OnDone(Result);
+		}
+	};
+
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	ESavePrivate::NextTick([WeakThis, Sync]()
+	{
+		UESaveSubsystem* This = WeakThis.Get();
+		if (!This)
+		{
+			Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+		}
+		else if (!IsValidSlotName(Sync->SlotName))
+		{
+			// The name becomes a path below the save folder and a cloud file name: refuse anything else.
+			Sync->OnDone(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *Sync->SlotName)), EESaveSyncAction::None);
+		}
+		else if (!This->DoFilesExist(Sync->SlotName))
+		{
+			Sync->OnDone(FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::NotFound, FString::Printf(TEXT("there is no save in slot %s"), *Sync->SlotName)), EESaveSyncAction::None);
+		}
+		else
+		{
+			This->StartSlotSync(Sync);
+		}
+	});
+}
+
+void UESaveSubsystem::SyncSlotFromCloud(const FString& SlotName, FOnCloudSynced OnDone)
+{
+	if (!IsValidSlotName(SlotName))
+	{
+		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
+		{
+			if (OnDone)
+			{
+				OnDone(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName)), false);
+			}
+		});
+		return;
+	}
+
+	const TSharedRef<FOnCloudSynced> Callback = MakeShared<FOnCloudSynced>(MoveTemp(OnDone));
+	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
+	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
+	Sync->SlotName = SlotName;
+	Sync->bRequested = true;
+	Sync->OnDone = [WeakThis, Callback](const FEFResult& Result, EESaveSyncAction Done)
+	{
+		if (*Callback)
+		{
+			// When sending it failed, the slot here is still the one to go on with.
+			const bool bLocalIsRight = Done == EESaveSyncAction::Upload && !Result.IsCancelled();
+			(*Callback)(bLocalIsRight ? FEFResult::Success(ESavePrivate::Source) : Result, Result.IsSuccess() && Done == EESaveSyncAction::Download);
+		}
+		if (UESaveSubsystem* This = WeakThis.Get())
+		{
+			This->FinishOperation();
+		}
+	};
+
+	FOperation Operation;
+	Operation.Description = FString::Printf(TEXT("Cloud sync %s"), *SlotName);
+	Operation.Run = [WeakThis, Sync]()
+	{
+		// On the next tick, so that no callback runs inside the call that asked for it.
+		ESavePrivate::NextTick([WeakThis, Sync]()
+		{
+			if (UESaveSubsystem* This = WeakThis.Get())
+			{
+				This->StartSlotSync(Sync);
+			}
+			else
+			{
+				Sync->OnDone(FEFResult::Cancelled(ESavePrivate::Source), EESaveSyncAction::None);
+			}
+		});
+	};
+	Operation.Cancel = [Callback](const FEFResult& Result)
+	{
+		if (*Callback)
+		{
+			(*Callback)(Result, false);
+		}
+	};
+	RunOrQueue(MoveTemp(Operation));
+}
+
+TArray<FString> UESaveSubsystem::GetCloudConflicts() const
+{
+	TArray<FString> SlotNames;
+	CloudConflicts.GetKeys(SlotNames);
+	return SlotNames;
+}
+
+bool UESaveSubsystem::GetCloudConflict(const FString& SlotName, FESaveSlotInfo& OutLocalSave, FESaveSlotInfo& OutCloudSave) const
+{
+	const FESaveSlotInfo* Local = SlotIndex->FindSlot(SlotName);
+	const FESaveSlotInfo* Cloud = CloudConflicts.Find(SlotName);
+	OutLocalSave = Local ? *Local : FESaveSlotInfo();
+	OutCloudSave = Cloud ? *Cloud : FESaveSlotInfo();
+	return Cloud != nullptr;
+}
+
+void UESaveSubsystem::ResolveCloudConflict(const FString& SlotName, bool bKeepLocalSave)
+{
+	if (CloudConflicts.Contains(SlotName))
+	{
+		QueueSlotSync(SlotName, bKeepLocalSave);
+	}
+}
