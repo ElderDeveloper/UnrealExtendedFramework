@@ -221,6 +221,8 @@ FWidget FWindow::Tree()
 FWidget FWindow::StatusBar()
 {
 	if (Guest) return Guest->Part(TEXT("status"));
+	if (Publication == EPublication::WaitingForEdits)
+		return StatusLine({Dot(TEXT("gold")), Clip(Text(TEXT("New project changes. Finish or discard your edits to refresh."), TEXT("small")))}, {});
 	FString Path = Project.Title + TEXT(" / ");
 	if (Tab == TEXT("data")) Path += Table;
 	else if (Tab == TEXT("json")) Path += Table + TEXT(" / ") + Recall(TEXT("json column"));

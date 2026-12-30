@@ -300,7 +300,7 @@ namespace ESG::Content::Scenarios
 		const FRow* All = Rules ? Obj(*Rules,TEXT("triggers")) : nullptr;
 		if (All)
 			for (const auto& Pair : All->Values)
-				if (const auto& Steps = Arr(*Pair.Value->AsObject(),TEXT("actions")); Steps.Num() == 1 && Str(*Steps[0]->AsObject(),TEXT("do")) == TEXT("scenario_prove") && Str(*Steps[0]->AsObject(),TEXT("definition")) == Id) Out.Add(Pair.Key);
+				if (const auto& Steps = Arr(*Pair.Value->AsObject(),TEXT("actions")); Steps.Num() == 1 && Str(*Steps[0]->AsObject(),TEXT("do")) == TEXT("scenario_prove") && Str(*Steps[0]->AsObject(),TEXT("definition")) == Id) Out.Add(FString(*Pair.Key));
 		Out.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		return Out;
 	}
@@ -323,7 +323,7 @@ namespace ESG::Content::Scenarios
 			for (const auto& Pair : Runs->Values)
 			{
 				const FString State = Str(*Pair.Value->AsObject(),TEXT("state"));
-				const FRow* Plan = State == TEXT("closed") || State == TEXT("cancelled") ? nullptr : Obj(*Plans,Pair.Key);
+				const FRow* Plan = State == TEXT("closed") || State == TEXT("cancelled") ? nullptr : Obj(*Plans,FString(*Pair.Key));
 				if (Plan && Str(*Plan,TEXT("definition")) == Str(Step,TEXT("definition")) && Takes(Obj(*Plan,TEXT("phases")),Step)) return true;
 			}
 		return false;
@@ -367,10 +367,10 @@ namespace ESG::Content::Scenarios
 			for (const auto& Pair : All->Values)
 			{
 				const auto& Steps = Arr(*Pair.Value->AsObject(),TEXT("actions"));
-				const FRow* Step = Pair.Key.StartsWith(TEXT("proof_"),ESearchCase::CaseSensitive) && Steps.Num() == 1 ? &*Steps[0]->AsObject() : nullptr;
+				const FRow* Step = FString(*Pair.Key).StartsWith(TEXT("proof_"),ESearchCase::CaseSensitive) && Steps.Num() == 1 ? &*Steps[0]->AsObject() : nullptr;
 				if (!Step || Str(*Step,TEXT("do")) != TEXT("scenario_prove")) continue;
 				const FRow* Now = Held(*C.Root,TEXT("scenarios"),TEXT("definitions"),Str(*Step,TEXT("definition")));
-				if (!Takes(Now ? Obj(*Now,TEXT("phases")) : nullptr,*Step) && !IsPlayed(*C.Root,*Step)) Left.Add(Pair.Key);
+				if (!Takes(Now ? Obj(*Now,TEXT("phases")) : nullptr,*Step) && !IsPlayed(*C.Root,*Step)) Left.Add(FString(*Pair.Key));
 			}
 		Left.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		for (const FString& Name : Left) if (!Do(C,TEXT("rule_trigger_stop"),{{TEXT("trigger"),Name}})) return;

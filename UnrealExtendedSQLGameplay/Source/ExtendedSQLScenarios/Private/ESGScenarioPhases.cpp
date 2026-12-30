@@ -75,7 +75,7 @@ bool NamesPhase(const FRow& Phases, const FString& Name)
 static bool CheckSites(FContext& C, const FString& Name, const FRow& Phase, const FString& Path)
 {
 	FRow Trial;
-	for (const auto& Pair : Obj(Phase, TEXT("branches"))->Values) Ensure(Ensure(Trial, TEXT("branches")), Pair.Key);
+	for (const auto& Pair : Obj(Phase, TEXT("branches"))->Values) Ensure(Ensure(Trial, TEXT("branches")), FString(*Pair.Key));
 	if (PlanSites(C, FString(), Name, Trial, Phase)) return true;
 	C.Where = Path + (Phase.HasField(TEXT("needs")) ? TEXT(".needs") : TEXT(".sites"));
 	return false;
@@ -99,7 +99,7 @@ static bool CheckPhase(FContext& C, const FRow& Phases, const FString& Name, con
 		TEXT("subjects"), TEXT("on_enter"), TEXT("on_success"), TEXT("on_failure"), TEXT("crew"), TEXT("proofs"), TEXT("finds"), TEXT("rounds"), TEXT("on_round"), TEXT("enough"), TEXT("present"), TEXT("goes_home")}, Path)) return C.Fail(TEXT("invalid_phase"));
 	if (!CheckAuthored(C, *Phase, Teams, Path, bShared)) return false;
 	C.Where = Path;
-	for (const auto& Pair : Branches->Values) if (!Id(Pair.Key) || !Positive(*Branches, Pair.Key, 0, 32)) { C.Where = Path + TEXT(".branches.") + Pair.Key; return C.Fail(TEXT("invalid_attempt_limit")); }
+	for (const auto& Pair : Branches->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Branches, FString(*Pair.Key), 0, 32)) { C.Where = Path + TEXT(".branches.") + FString(*Pair.Key); return C.Fail(TEXT("invalid_attempt_limit")); }
 	// A later visit has its number behind the name. Nobody could tell it from a phase of that name.
 	const int64 Visits = Int(*Phase, TEXT("visits"), 1);
 	for (int64 Visit = 2; Visit <= Visits; ++Visit)
@@ -245,9 +245,9 @@ static bool SetBranches(FContext& C, FRow& F, const FRow& Branches)
 {
 	for (const auto& Pair : Branches.Values)
 	{
-		if (!Id(Pair.Key) || !Positive(Branches, Pair.Key, 0, 32)) return C.Fail(TEXT("invalid_attempt_limit"));
-		FRow& Branch = Ensure(Ensure(F, TEXT("branches")), Pair.Key);
-		Branch.SetNumberField(TEXT("limit"), Int(Branches, Pair.Key));
+		if (!Id(FString(*Pair.Key)) || !Positive(Branches, FString(*Pair.Key), 0, 32)) return C.Fail(TEXT("invalid_attempt_limit"));
+		FRow& Branch = Ensure(Ensure(F, TEXT("branches")), FString(*Pair.Key));
+		Branch.SetNumberField(TEXT("limit"), Int(Branches, FString(*Pair.Key)));
 		Branch.SetNumberField(TEXT("attempt"), 1);
 		Branch.SetStringField(TEXT("state"), TEXT("open"));
 	}
@@ -287,7 +287,7 @@ static bool FillCopies(FContext& C, const FString& Key, const FString& ForkId)
 	const FRow None;
 	const FRow& Known = Obj(*F, TEXT("branches")) ? *Obj(*F, TEXT("branches")) : None;
 	TMap<FString, FString> Next;
-	for (const auto& Pair : Known.Values) Next.Add(Pair.Key, Str(*AsRow(Pair.Value), TEXT("state")));
+	for (const auto& Pair : Known.Values) Next.Add(FString(*Pair.Key), Str(*AsRow(Pair.Value), TEXT("state")));
 	bool bNews = false;
 	for (const FString& Who : Here)
 	{
@@ -1042,14 +1042,14 @@ static bool RenameBranches(FForks& Forks, const FRow& Names, bool bAll)
 	for (const auto& Pair : Names.Values)
 	{
 		const FRow* Map = AsRow(Pair.Value);
-		TSharedRef<FRow>* F = Forks.Find(Pair.Key);
+		TSharedRef<FRow>* F = Forks.Find(FString(*Pair.Key));
 		if (!Map || Map->Values.IsEmpty()) return false;
 		// The checkpoint does not hold phases that were already finished.
 		if (!F) { if (bAll) return false; continue; }
 		TArray<TSharedRef<FRow>> All;
 		if (!IsJoin(**F)) All.Add(*F);
 		// Members and teams have the branches, each in a copy.
-		else for (auto& Other : Forks) if (Str(*Other.Value, TEXT("of")) == Pair.Key) All.Add(Other.Value);
+		else for (auto& Other : Forks) if (Str(*Other.Value, TEXT("of")) == FString(*Pair.Key)) All.Add(Other.Value);
 		for (const TSharedRef<FRow>& Row : All)
 		{
 			FRow& Branches = Ensure(*Row, TEXT("branches"));
@@ -1281,8 +1281,8 @@ static bool Checkpoint(FContext& C, const FRow& A)
 		FRow& Generations = Ensure(Edit(C, Run.Key), TEXT("generations"));
 		for (const auto& Pair : Requested->Values)
 		{
-			if (!Bool(*Allowed, Pair.Key) || !Bool(*Requested, Pair.Key)) return C.Fail(TEXT("invalid_regeneration"));
-			Generations.SetNumberField(Pair.Key, Int(Generations, Pair.Key, 1) + 1);
+			if (!Bool(*Allowed, FString(*Pair.Key)) || !Bool(*Requested, FString(*Pair.Key))) return C.Fail(TEXT("invalid_regeneration"));
+			Generations.SetNumberField(FString(*Pair.Key), Int(Generations, FString(*Pair.Key), 1) + 1);
 		}
 		Answer->SetObjectField(TEXT("generations"), Clone(Generations));
 	}

@@ -55,7 +55,7 @@ bool ValidProduct(FStore& S, const FJsonObject& Line, bool bPlaced)
 		!OptionalFields(Line,EJson::Boolean,{TEXT("turn"),TEXT("separate"),TEXT("join_locked")}) || !OptionalIntegers(Line,{TEXT("slot")},0,Unbounded - 1) || !ValidShape(Line)) return false;
 	if (const auto* Parts = Obj(Line,TEXT("cost_parts")))
 		for (const auto& Pair : Parts->Values)
-			if (!Id(Pair.Key) || Int(*Parts,Pair.Key,-1) < 0 || Int(*Parts,Pair.Key) > (bPlaced ? MaxLotCost : MaxCost) || Line.HasField(TEXT("cost"))) return false;
+			if (!Id(FString(*Pair.Key)) || Int(*Parts,FString(*Pair.Key),-1) < 0 || Int(*Parts,FString(*Pair.Key)) > (bPlaced ? MaxLotCost : MaxCost) || Line.HasField(TEXT("cost"))) return false;
 	auto Sample = MakeShared<FJsonObject>();
 	if (Line.HasField(TEXT("quality"))) Sample->SetNumberField(TEXT("quality"),Num(Line,TEXT("quality")));
 	if (const auto* State = Obj(Line,TEXT("state"))) Sample->SetObjectField(TEXT("state"),Clone(*State));
@@ -70,7 +70,7 @@ static bool ValidNumber(const TSharedPtr<FJsonValue>& V)
 	if (V->Type == EJson::Number) return FMath::IsFinite(V->AsNumber());
 	if (V->Type != EJson::Object) return false;
 	const auto& From = *V->AsObject();
-	for (const auto& Pair : From.Values) if (!Fields.Contains(Pair.Key)) return false;
+	for (const auto& Pair : From.Values) if (!Fields.Contains(FString(*Pair.Key))) return false;
 	return int32(From.HasField(TEXT("state"))) + From.HasField(TEXT("trait")) + From.HasField(TEXT("of")) == 1 && From.HasField(TEXT("trait")) == From.HasField(TEXT("field")) &&
 		OptionalIds(From,{TEXT("state"),TEXT("trait"),TEXT("field")}) && OneOf(From,TEXT("of"),TEXT("quality count")) && OptionalFields(From,EJson::Number,{TEXT("times"),TEXT("plus")});
 }
@@ -115,7 +115,7 @@ bool ValidDefinition(FStore& S, const FJsonObject& A, bool bStored)
 	if (const auto* Fields = FieldsOf(A); Fields && !ValidFields(C,*Fields)) return false;
 	if (const auto* Traits = Obj(A,TEXT("traits")))
 		for (const auto& Pair : Traits->Values)
-			if (!Id(Pair.Key) || (Pair.Value->Type != EJson::Object && (Pair.Value->Type != EJson::String || !Id(Pair.Value->AsString())))) return C.Fail(TEXT("invalid_item"));
+			if (!Id(FString(*Pair.Key)) || (Pair.Value->Type != EJson::Object && (Pair.Value->Type != EJson::String || !Id(Pair.Value->AsString())))) return C.Fail(TEXT("invalid_item"));
 	if (const auto* Charges = Obj(A,TEXT("charges")))
 	{
 		static const TSet<FString> ChargeFields = Words(TEXT("field cost empty"));
@@ -139,9 +139,9 @@ bool ValidDefinition(FStore& S, const FJsonObject& A, bool bStored)
 			(Grant.HasField(TEXT("copies_from")) && (Grant.HasField(TEXT("copies")) || Str(Grant,TEXT("copies_from")) != TEXT("count"))) || !Id(Key) || Names.Contains(Key) ||
 			!Id(Str(Grant,TEXT("effect"))) || !IdList(Grant,TEXT("in"))) return C.Fail(TEXT("invalid_grant"));
 		if (const auto* Inputs = Obj(Grant,TEXT("inputs")))
-			for (const auto& Pair : Inputs->Values) if (!Id(Pair.Key) || (Pair.Value->Type == EJson::Object && !ValidNumber(Pair.Value))) return C.Fail(TEXT("invalid_grant"));
+			for (const auto& Pair : Inputs->Values) if (!Id(FString(*Pair.Key)) || (Pair.Value->Type == EJson::Object && !ValidNumber(Pair.Value))) return C.Fail(TEXT("invalid_grant"));
 		if (const auto* Map = Obj(Grant,TEXT("inputs_from")))
-			for (const auto& Pair : Map->Values) if (!Id(Pair.Key) || !Id(Str(*Map,Pair.Key))) return C.Fail(TEXT("invalid_grant"));
+			for (const auto& Pair : Map->Values) if (!Id(FString(*Pair.Key)) || !Id(Str(*Map,FString(*Pair.Key)))) return C.Fail(TEXT("invalid_grant"));
 		Names.Add(Key);
 	}
 	for (int32 I=0; I<Arr(A,TEXT("use")).Num(); ++I)
@@ -440,11 +440,11 @@ static bool ValidateStoredItems(FStore& S)
 	for (const auto& Row : Catalog.Values)
 	{
 		const auto* D = World::AsRow(Row.Value);
-		if (!D || Str(*D,TEXT("item")) != Row.Key) return C.Fail(TEXT("missing_definition"));
+		if (!D || Str(*D,TEXT("item")) != FString(*Row.Key)) return C.Fail(TEXT("missing_definition"));
 		if (!ValidDefinition(S,*D,true)) return false;
 		Gives.Append(Arr(*D,TEXT("gives")));
 		// Even a retired definition can have a pending expiry.
-		FString Next = Row.Key;
+		FString Next = FString(*Row.Key);
 		TSet<FString> Path;
 		while (!Next.IsEmpty() && !Verified.Contains(Next))
 		{
@@ -460,14 +460,14 @@ static bool ValidateStoredItems(FStore& S)
 	for (const auto& Row : Bags.Values)
 	{
 		const auto* Bag = World::AsRow(Row.Value);
-		if (!Bag || !Id(Row.Key) || !ValidLimits(C,*Bag,true) || (Bag->HasField(TEXT("kind")) && !Obj(S.Rows(TEXT("kinds")),Str(*Bag,TEXT("kind"))))) return C.Fail(TEXT("invalid_container"));
+		if (!Bag || !Id(FString(*Row.Key)) || !ValidLimits(C,*Bag,true) || (Bag->HasField(TEXT("kind")) && !Obj(S.Rows(TEXT("kinds")),Str(*Bag,TEXT("kind"))))) return C.Fail(TEXT("invalid_container"));
 		if (!Bag->HasField(TEXT("parent")))
 		{
 			if (!Id(Str(*Bag,TEXT("owner")))) return C.Fail(TEXT("invalid_tree"));
 			continue;
 		}
 		const auto* Parent = S.Stack(Str(*Bag,TEXT("parent")));
-		if (!Parent || Str(*Parent,TEXT("inner")) != Row.Key || Int(*Parent,TEXT("count")) != 1) return C.Fail(TEXT("invalid_tree"));
+		if (!Parent || Str(*Parent,TEXT("inner")) != FString(*Row.Key) || Int(*Parent,TEXT("count")) != 1) return C.Fail(TEXT("invalid_tree"));
 	}
 
 	// No unit of an original lot can appear twice, including units held outside the inventory while an attempt
@@ -517,7 +517,7 @@ static bool ValidateStoredItems(FStore& S)
 	for (const auto& Row : S.Rows(TEXT("stacks")).Values)
 	{
 		const auto* Stack = World::AsRow(Row.Value);
-		if (!Stack || !Id(Row.Key) || !S.Definition(Str(*Stack,TEXT("item")))) return C.Fail(TEXT("missing_definition"));
+		if (!Stack || !Id(FString(*Row.Key)) || !S.Definition(Str(*Stack,TEXT("item")))) return C.Fail(TEXT("missing_definition"));
 		if (!ValidLots(*Stack)) return C.Fail(TEXT("invalid_lots"));
 		if (Int(*Stack,TEXT("revision")) < 1 || Int(*Stack,TEXT("revision")) >= Whole || Int(*Stack,TEXT("birth")) < 1 ||
 			!OptionalFields(*Stack,EJson::Object,{TEXT("links"),TEXT("state")})) return C.Fail(TEXT("invalid_inventory"));
@@ -525,32 +525,32 @@ static bool ValidateStoredItems(FStore& S)
 		if (Stack->HasField(TEXT("inner")))
 		{
 			const auto* Child = S.Bag(Str(*Stack,TEXT("inner")));
-			if (!Child || Str(*Child,TEXT("parent")) != Row.Key) return C.Fail(TEXT("invalid_tree"));
+			if (!Child || Str(*Child,TEXT("parent")) != FString(*Row.Key)) return C.Fail(TEXT("invalid_tree"));
 		}
 		if (Stack->HasField(TEXT("hold")))
 		{
 			const auto* Hold = Obj(Holds,Str(*Stack,TEXT("hold")));
-			if (!Hold || !Includes(Arr(*Hold,TEXT("stacks")),Row.Key)) return C.Fail(TEXT("wrong_hold"));
+			if (!Hold || !Includes(Arr(*Hold,TEXT("stacks")),FString(*Row.Key))) return C.Fail(TEXT("wrong_hold"));
 		}
 		if (const auto* Links = Obj(*Stack,TEXT("links")))
 			for (const auto& Pair : Links->Values)
 			{
-				const auto* Ref = Obj(Payloads,Str(*Links,Pair.Key));
-				if (!Ref || !Id(Pair.Key) || Int(*Ref,TEXT("base")) < 1) return C.Fail(TEXT("missing_attachment"));
+				const auto* Ref = Obj(Payloads,Str(*Links,FString(*Pair.Key)));
+				if (!Ref || !Id(FString(*Pair.Key)) || Int(*Ref,TEXT("base")) < 1) return C.Fail(TEXT("missing_attachment"));
 			}
 	}
 	for (const auto& Row : Holds.Values)
 	{
 		const auto& Hold = *Row.Value->AsObject();
-		if (!Id(Row.Key) || !Id(Str(Hold,TEXT("issuer"))) || Arr(Hold,TEXT("stacks")).IsEmpty() || !IdList(Hold,TEXT("stacks")) ||
-			Int(Hold,TEXT("generation")) < 1 || Int(Hold,TEXT("generation")) != Generation(S,Row.Key)) return C.Fail(TEXT("wrong_hold"));
+		if (!Id(FString(*Row.Key)) || !Id(Str(Hold,TEXT("issuer"))) || Arr(Hold,TEXT("stacks")).IsEmpty() || !IdList(Hold,TEXT("stacks")) ||
+			Int(Hold,TEXT("generation")) < 1 || Int(Hold,TEXT("generation")) != Generation(S,FString(*Row.Key))) return C.Fail(TEXT("wrong_hold"));
 		for (const auto& Key : Arr(Hold,TEXT("stacks")))
 		{
 			const auto* Stack = S.Stack(Key->AsString());
-			if (!Stack || Str(*Stack,TEXT("hold")) != Row.Key) return C.Fail(TEXT("wrong_hold"));
+			if (!Stack || Str(*Stack,TEXT("hold")) != FString(*Row.Key)) return C.Fail(TEXT("wrong_hold"));
 		}
 		if (!Bool(Hold,TEXT("job_hold"))) continue;
-		const auto* Job = Obj(Jobs,Row.Key);
+		const auto* Job = Obj(Jobs,FString(*Row.Key));
 		if (!Job || !Works(*Job) || Int(*Job,TEXT("generation")) != Int(Hold,TEXT("generation")) || Str(*Job,TEXT("issuer")) != Str(Hold,TEXT("issuer")) ||
 			!SameField(*Job,Hold,TEXT("stacks"))) return C.Fail(TEXT("wrong_hold"));
 	}
@@ -559,7 +559,7 @@ static bool ValidateStoredItems(FStore& S)
 		const auto& Pin = *Row.Value->AsObject();
 		const auto* Target = S.Stack(Str(Pin,TEXT("stack")));
 		if (!Target || Target->HasField(TEXT("spawn")) || Str(Pin,TEXT("owner")) != S.Owner(Str(*Target,TEXT("container"))) ||
-			Row.Key != Str(Pin,TEXT("owner")) + TEXT("/") + Str(Pin,TEXT("pin"))) return C.Fail(TEXT("invalid_pin"));
+			FString(*Row.Key) != Str(Pin,TEXT("owner")) + TEXT("/") + Str(Pin,TEXT("pin"))) return C.Fail(TEXT("invalid_pin"));
 	}
 	for (const auto& Row : S.Rows(TEXT("attempts")).Values)
 		for (const auto& Entry : Arr(*Row.Value->AsObject(),TEXT("escrow")))
@@ -580,7 +580,7 @@ static bool ValidateStoredItems(FStore& S)
 		{
 			const auto& Record = *Row.Value->AsObject();
 			if (Group == &Jobs && (!Works(Record) && Str(Record,TEXT("status")) != TEXT("claim"))) continue;
-			if (Group == &Jobs && Works(Record) && Arr(Record,TEXT("stacks")).Num() && !Obj(Holds,Row.Key)) return C.Fail(TEXT("wrong_hold"));
+			if (Group == &Jobs && Works(Record) && Arr(Record,TEXT("stacks")).Num() && !Obj(Holds,FString(*Row.Key))) return C.Fail(TEXT("wrong_hold"));
 			if (Record.HasField(TEXT("upgrade"))) continue;
 			auto Valid = [&](const FJsonObject* Product) { return Product && CountValid(*Product) && S.Definition(Str(*Product,TEXT("item"))); };
 			if (!Valid(Obj(Record,TEXT("output")))) return C.Fail(TEXT("missing_definition"));
@@ -770,8 +770,8 @@ static bool ApplyRelease(FESGContext& C, const FJsonObject& A, FList* Problems)
 		if (!Complete)
 			for (const auto& Pair : Update->Values)
 			{
-				bSlight &= Slight.Contains(Pair.Key);
-				if (DefinitionFields().Contains(Pair.Key)) D->SetField(Pair.Key,Pair.Value);
+				bSlight &= Slight.Contains(FString(*Pair.Key));
+				if (DefinitionFields().Contains(FString(*Pair.Key))) D->SetField(FString(*Pair.Key),Pair.Value);
 			}
 		for (const auto& Name : Arr(*Update,TEXT("clear")))
 		{
@@ -794,7 +794,7 @@ static bool ApplyRelease(FESGContext& C, const FJsonObject& A, FList* Problems)
 	for (const auto& Row : S.Rows(TEXT("catalog")).Values)
 	{
 		TSet<FString> Path;
-		for (FString Next = Row.Key; !Next.IsEmpty(); Next = Str(*S.Definition(Next),TEXT("turns_into")))
+		for (FString Next = FString(*Row.Key); !Next.IsEmpty(); Next = Str(*S.Definition(Next),TEXT("turns_into")))
 		{
 			if (!S.Definition(Next) || Path.Contains(Next)) return C.Fail(TEXT("invalid_conversion"));
 			Path.Add(Next);

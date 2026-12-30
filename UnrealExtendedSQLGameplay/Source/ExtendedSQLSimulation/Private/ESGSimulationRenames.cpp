@@ -157,11 +157,11 @@ struct FRenaming
 		for (const auto& Pair : Row->Values)
 		{
 			FValue Child = Pair.Value;
-			bool bFound = (Naming.Fields.Contains(Pair.Key) || (bUse && Pair.Key == TEXT("use"))) && Names(Child);
+			bool bFound = (Naming.Fields.Contains(FString(*Pair.Key)) || (bUse && FString(*Pair.Key) == TEXT("use"))) && Names(Child);
 			// Steps that are still owed to a scene keep the names of its people.
-			if (Naming.Values.Contains(Pair.Key) || (IsKind(TEXT("agent")) && Pair.Key == TEXT("names") && Str(*Row, TEXT("kind")) == TEXT("scene"))) bFound |= ValuesOf(Child);
-			if (Naming.Keys.Contains(Pair.Key)) bFound |= KeyOf(Child);
-			bFound |= Inner(Pair.Key, Child);
+			if (Naming.Values.Contains(FString(*Pair.Key)) || (IsKind(TEXT("agent")) && Pair.Key == TEXT("names") && Str(*Row, TEXT("kind")) == TEXT("scene"))) bFound |= ValuesOf(Child);
+			if (Naming.Keys.Contains(FString(*Pair.Key))) bFound |= KeyOf(Child);
+			bFound |= Inner(FString(*Pair.Key), Child);
 			bFound |= Walk(Child, Pair.Key == TEXT("shifts") ? TEXT("shift") : Pair.Key == TEXT("scenes") ? TEXT("scene") : nullptr);
 			if (!bFound) continue;
 			if (!Next) Next = MakeShared<FRow>(*Row);

@@ -200,7 +200,7 @@ namespace ESG::Dynamic
 				if (Str(S, TEXT("issuer")) != C.Issuer || Str(S, TEXT("phase")) != TEXT("active")) continue;
 				const auto Build = FindBuild(C, Str(S, TEXT("build")));
 				if (!Build || Bool(S, TEXT("hidden"))) continue;
-				auto& Row = Ensure(*Open, Pair.Key);
+				auto& Row = Ensure(*Open, FString(*Pair.Key));
 				for (const TCHAR* Field : {TEXT("action"), TEXT("phase"), TEXT("revision"), TEXT("ordinal"), TEXT("due"), TEXT("held_until"), TEXT("expires"), TEXT("linger_until"), TEXT("started_at"), TEXT("sequence"),
 					TEXT("input_slot"), TEXT("accepted")}) if (const auto V = S.TryGetField(Field)) Row.SetField(Field, V);
 				Row.SetNumberField(TEXT("pulses"), NumberOf(S, *Build, TEXT("pulses"), 1));
@@ -281,7 +281,7 @@ namespace ESG::Dynamic
 				for (const auto& Pair : Known->Values)
 				{
 					const auto& Slot = *AsRow(Pair.Value);
-					auto& Row = Ensure(*Slots, Pair.Key);
+					auto& Row = Ensure(*Slots, FString(*Pair.Key));
 					Row.SetNumberField(TEXT("generation"), Int(Slot, TEXT("epoch")));
 					Row.SetNumberField(TEXT("sequence"), Int(Slot, TEXT("sequence")));
 					if (Open->HasField(Str(Slot, TEXT("activation")))) Row.SetStringField(TEXT("activation"), Str(Slot, TEXT("activation")));
@@ -296,7 +296,7 @@ namespace ESG::Dynamic
 				{
 					const auto& Window = *AsRow(Pair.Value);
 					if (C.Now >= Int(Window, TEXT("closes")) || IsHidden(C, Str(Window, TEXT("action")))) continue;
-					auto& Row = Ensure(*Windows, Pair.Key);
+					auto& Row = Ensure(*Windows, FString(*Pair.Key));
 					for (const TCHAR* Field : {TEXT("window"), TEXT("action"), TEXT("slot"), TEXT("opens"), TEXT("closes")}) if (const auto V = Window.TryGetField(Field)) Row.SetField(Field, V);
 				}
 		}
@@ -305,7 +305,7 @@ namespace ESG::Dynamic
 			{
 				const auto& Draft = *AsRow(Pair.Value);
 				if (Str(Draft, TEXT("owner")) != C.Issuer || Draft.HasField(TEXT("closed_at")) || (Draft.HasField(TEXT("until")) && C.Now >= Int(Draft, TEXT("until")))) continue;
-				auto& Row = Ensure(*Drafts, Pair.Key);
+				auto& Row = Ensure(*Drafts, FString(*Pair.Key));
 				for (const TCHAR* Field : {TEXT("choices"), TEXT("revision"), TEXT("until"), TEXT("picks"), TEXT("rerolls")}) if (const auto V = Draft.TryGetField(Field)) Row.SetField(Field, V);
 			}
 		C.Output = MakeShared<FRow>();
@@ -332,10 +332,10 @@ namespace ESG::Dynamic
 				const bool bMine = Str(S, TEXT("issuer")) == C.Issuer;
 				for (const auto& Cue : Shown->Values)
 				{
-					const auto* Row = Obj(*Cues, Cue.Key);
+					const auto* Row = Obj(*Cues, FString(*Cue.Key));
 					const FString Audience = Row ? Str(*Row, TEXT("audience"), TEXT("all")) : FString(TEXT("host"));
 					if (Audience != TEXT("all") && Audience != (bMine ? TEXT("owner") : TEXT("others"))) continue;
-					auto& Out = Ensure(*List, Pair.Key + TEXT("_") + Cue.Key);
+					auto& Out = Ensure(*List, FString(*Pair.Key) + TEXT("_") + FString(*Cue.Key));
 					Out.SetStringField(TEXT("cue"), Cue.Key);
 					Out.SetStringField(TEXT("action"), Str(S, TEXT("action")));
 					Out.SetStringField(TEXT("owner"), Str(S, TEXT("issuer")));

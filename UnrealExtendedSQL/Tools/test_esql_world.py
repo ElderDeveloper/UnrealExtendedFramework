@@ -193,6 +193,38 @@ execute("sync", Path(sys.argv[1]), Path(sys.argv[2]), {}, lambda i: os._exit(83)
                 self.assertEqual(self.call("preview")["files"], [])
 
 
+class DerivedSeed(Project):
+    def files(self):
+        files = project_files()
+        del files["seeds/log.rows.sql"]
+        files["seeds/world.sql"] = (
+            "INSERT INTO log(event,text) SELECT row_number() OVER (ORDER BY id),name FROM catalog.region;\n")
+        return files
+
+    def test_catalog_edit_recalculates_seed_without_authoring_a_second_row(self):
+        self.apply("insert", "region", id="vale", name="Vale")
+        self.apply("update", "region", "vale", name="Valley")
+        self.call("undo", table="region")
+        self.call("redo", table="region")
+        plan = self.call("preview")
+        self.assertEqual(plan["files"], [str(self.src / "rows/region.rows.sql")])
+        published = self.publish()
+        self.assertNotIn("seeds/log.rows.sql", published)
+        self.assertEqual(published["seeds/world.sql"], self.files()["seeds/world.sql"])
+        self.assertEqual(self.row("log", 3)["text"], "Valley")
+        self.assertEqual(self.call("preview")["files"], [])
+        with closing(sqlite3.connect(self.work / "work.db")) as db:
+            self.assertEqual(db.execute("SELECT text FROM log WHERE event=3").fetchone(), ("Valley",))
+        self.apply("delete", "region", "vale")
+        self.publish()
+        self.assertIsNone(self.row("log", 3))
+
+    def test_external_seed_edits_are_still_refused(self):
+        self.external("UPDATE log SET text='external' WHERE event=1")
+        with self.assertRaisesRegex(ValueError, "Created by seeds/world.sql"):
+            self.call("preview")
+
+
 class Defaults(unittest.TestCase):
     def test_parents_come_first_and_circles_do_not_hang(self):
         files = {"profile.json": encoded(dict(format=1, id="order", databases=dict(

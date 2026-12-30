@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 
 #include "Brushes/SlateImageBrush.h"
+#include "Host/ESGProfileDocument.h"
 #include "Framework/Docking/TabManager.h"
 #include "Misc/MessageDialog.h"
 #include "Modules/ModuleManager.h"
@@ -45,7 +46,7 @@ public:
 	virtual void ShutdownModule() override
 	{
 		FEFEditorMenu::Unregister(this);
-		if (IsRunningCommandlet()) return;
+		if (!Style) return;
 		if (const TSharedPtr<SDockTab> Tab = FGlobalTabmanager::Get()->FindExistingLiveTab(FTabId(TabName))) Tab->RequestCloseTab();
 		FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(TabName);
 		FGlobalTabmanager::Get()->UnregisterDefaultTabWindowSize(TabName);
@@ -59,7 +60,9 @@ private:
 	static TSharedRef<SDockTab> Spawn(const FSpawnTabArgs& Args)
 	{
 		using namespace ESG::Page;
-		const TSharedRef<FPage> Page = MakeShared<FPage>(FOutside::Source()());
+		FOutside Outside = FOutside::Source()();
+		if (!Outside.Profile) Outside.Profile = ConfiguredDocument();
+		const TSharedRef<FPage> Page = MakeShared<FPage>(MoveTemp(Outside));
 		Page->Resize(1280, 800, 1);
 		Page->Start();
 		const TSharedRef<SESGPage> Widget = SNew(SESGPage, Page);

@@ -196,7 +196,7 @@ bool UESQLDesignLibrary::RunSQLSimulation(const FString& SourceDirectory, const 
 		const auto Base = MakeShared<FCatalog>();
 		Base->Profile = Draft->Profile;
 		const auto Tables = Reply->GetObjectField(TEXT("baseline"))->GetObjectField(TEXT("tables"));
-		for (const auto& Pair : Tables->Values) Base->Tables.Add(Pair.Key, FTable(Pair.Value->AsObject()));
+		for (const auto& Pair : Tables->Values) Base->Tables.Add(FString(Pair.Key), FTable(Pair.Value->AsObject()));
 		if (!Run(Base, true)) return false;
 	}
 	Results.GenerateValueArray(Outcomes);

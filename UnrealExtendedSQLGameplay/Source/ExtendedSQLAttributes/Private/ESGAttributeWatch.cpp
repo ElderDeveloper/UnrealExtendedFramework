@@ -29,7 +29,7 @@ struct FESGWatchAmounts
 			for (const auto& Pair : Amounts->Values)
 			{
 				double Value;
-				if (Pair.Value->TryGetNumber(Value) && FMath::IsFinite(Value)) Values.Add(Pair.Key,Value);
+				if (Pair.Value->TryGetNumber(Value) && FMath::IsFinite(Value)) Values.Add(FString(*Pair.Key),Value);
 			}
 			return;
 		}

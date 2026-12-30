@@ -16,6 +16,12 @@
 
 namespace ESQL
 {
+	FOnWorkbenchPublished& OnWorkbenchPublished()
+	{
+		static FOnWorkbenchPublished Published;
+		return Published;
+	}
+
 	/** Only a column file can declare a project extension. A match elsewhere in its text costs a trial run and nothing else. */
 	static bool DeclaresExtension(const FString& Source)
 	{
@@ -141,7 +147,16 @@ bool FESQLWorkbench::Run(const FString& Action, TSharedRef<FJsonObject> Request,
 		Request->SetStringField(TEXT("expected_candidate_digest"), Proposed->GetStringField(TEXT("candidate_digest")));
 	}
 	if (!Execute(Action, Request, OutResult, OutError)) return false;
-	if (Action == TEXT("sync") || Action == TEXT("recover")) UESQLCodegen::RefreshSQLNodes();
+	const bool bPublished = Action == TEXT("sync") || Action == TEXT("recover");
+	if (bPublished) UESQLCodegen::RefreshSQLNodes();
+	// Resolving incoming sources or throwing away a draft can also unblock a
+	// waiting editor. Saving a draft, previewing and failed writes never do.
+	if (bPublished || Action == TEXT("merge") || Action == TEXT("discard"))
+	{
+		ESQL::FWorkbenchPublication Event{Source, Work, {}};
+		OutResult->TryGetStringField(TEXT("published_revision"), Event.Revision);
+		ESQL::OnWorkbenchPublished().Broadcast(Event);
+	}
 	return (Action != TEXT("preview") && Action != TEXT("page") && Action != TEXT("init")) ||
 		FESQLExtensions::CheckCandidate(*OutResult, OutError);
 }

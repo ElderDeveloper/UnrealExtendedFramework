@@ -103,7 +103,7 @@ FString BadProgram(const FRow& Scene)
 	{
 		TSet<FString> Known;
 		for (const FValue& Role : Arr(Scene, TEXT("needs"))) Known.Add(TextOf(Role));
-		for (const TCHAR* Field : {TEXT("cast"), TEXT("roles")}) if (const FRow* Roles = Obj(Scene, Field)) for (const auto& Pair : Roles->Values) Known.Add(Pair.Key);
+		for (const TCHAR* Field : {TEXT("cast"), TEXT("roles")}) if (const FRow* Roles = Obj(Scene, Field)) for (const auto& Pair : Roles->Values) Known.Add(FString(*Pair.Key));
 		if (RolesOf(Arr(Scene, TEXT("program"))).Difference(Known).Num()) return TEXT("unknown_role");
 	}
 	return OptionalFields(Scene, EJson::Array, {TEXT("program"), TEXT("on_done"), TEXT("on_timeout"), TEXT("on_cancel"), TEXT("reserve")}) && IdList(Scene, TEXT("needs")) &&

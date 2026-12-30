@@ -188,11 +188,11 @@ bool FESQLWorldRowsTest::RunTest(const FString&)
 		if (!bDone) AddError(FString(Action) + TEXT(" failed. ") + Error);
 		return bDone;
 	};
-	const auto Row = [&](const TCHAR* Table, const TCHAR* Op, const TCHAR* Key, TMap<FString, TSharedPtr<FJsonValue>> Cells)
+	const auto Row = [&](const TCHAR* Table, const TCHAR* Op, const TCHAR* Key, const TMap<FString, TSharedPtr<FJsonValue>>& Cells)
 	{
 		auto Request = MakeShared<FJsonObject>();
 		auto Values = MakeShared<FJsonObject>();
-		Values->Values = MoveTemp(Cells);
+		for (const auto& Cell : Cells) Values->SetField(Cell.Key, Cell.Value);
 		Request->SetStringField(TEXT("table"), Table);
 		Request->SetStringField(TEXT("op"), Op);
 		Request->SetArrayField(TEXT("key"), { MakeShared<FJsonValueObject>(ToolCell(TEXT("text"), Key)) });

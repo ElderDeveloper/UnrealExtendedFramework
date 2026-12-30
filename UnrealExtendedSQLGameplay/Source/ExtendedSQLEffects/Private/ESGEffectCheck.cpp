@@ -87,7 +87,7 @@ static void DropNotes(FJsonObject& Node)
 {
 	for (auto It = Node.Values.CreateIterator(); It; ++It)
 	{
-		if (It.Key().StartsWith(TEXT("_"))) { It.RemoveCurrent(); continue; }
+		if (FString(*It.Key()).StartsWith(TEXT("_"))) { It.RemoveCurrent(); continue; }
 		if (It.Value()->Type == EJson::Object) DropNotes(*It.Value()->AsObject());
 		else if (It.Value()->Type == EJson::Array)
 			for (const auto& V : It.Value()->AsArray()) if (V->Type == EJson::Object) DropNotes(*V->AsObject());
@@ -383,7 +383,7 @@ struct FCheck
 			const auto* Mask = Obj(Q,K);
 			if (!Mask || Mask->Values.IsEmpty()) return Bad(Path + TEXT("/") + K);
 			for (const auto& Pair : Mask->Values)
-				if (!Listed(TEXT("all any none"),Pair.Key) || !IdList(*Mask,Pair.Key) || Arr(*Mask,Pair.Key).IsEmpty()) return Bad(Path + TEXT("/") + K + TEXT("/") + Pair.Key);
+				if (!Listed(TEXT("all any none"),FString(*Pair.Key)) || !IdList(*Mask,FString(*Pair.Key)) || Arr(*Mask,FString(*Pair.Key)).IsEmpty()) return Bad(Path + TEXT("/") + K + TEXT("/") + FString(*Pair.Key));
 			bKnown = true;
 		}
 		return bKnown || Bad(Path);
@@ -455,7 +455,7 @@ bool FCheck::Calculations(const FJsonObject& D, bool bPeriodic)
 		if (!OptionalIds(Entry,{TEXT("world"),TEXT("call"),TEXT("revision"),TEXT("of")}) || !OptionalFields(Entry,EJson::Object,{TEXT("with"),TEXT("settings")})) return Bad(Path);
 		Names.Add(Name);
 		for (const auto& Output : Outputs->Values)
-			if (!Id(Output.Key) || !Listed(TEXT("number whole"),Str(*Outputs,Output.Key))) return Bad(Path + TEXT("/outputs/") + Output.Key);
+			if (!Id(FString(*Output.Key)) || !Listed(TEXT("number whole"),Str(*Outputs,FString(*Output.Key)))) return Bad(Path + TEXT("/outputs/") + FString(*Output.Key));
 		if (Entry.HasField(TEXT("call")) && (Entry.HasField(TEXT("revision")) || Entry.HasField(TEXT("of")))) return Bad(Path + TEXT("/revision"));
 		if (Entry.HasField(TEXT("world")) && (!Id(Str(Entry,TEXT("revision"))) || Str(Entry,TEXT("revision")) == Str(Entry,TEXT("world")) || Str(Entry,TEXT("of")) == TEXT("striker") ||
 			Outputs->Values.Num() != 1 || !Outputs->HasField(TEXT("value")) || Entry.HasField(TEXT("with")) || Entry.HasField(TEXT("settings")))) return Bad(Path + TEXT("/revision"));
@@ -592,7 +592,7 @@ bool FCheck::Shows(const FJsonObject& D, const FString& Life, bool bTicks)
 			// Plain values of the project for its cue, never a rule.
 			if (Data->Values.Num() > 16) return Bad(Path + TEXT("/data"));
 			for (const auto& Pair : Data->Values)
-				if (!Id(Pair.Key) || Pair.Value->Type == EJson::Object || Pair.Value->Type == EJson::Array || Pair.Value->Type == EJson::Null ||
+				if (!Id(FString(*Pair.Key)) || Pair.Value->Type == EJson::Object || Pair.Value->Type == EJson::Array || Pair.Value->Type == EJson::Null ||
 					(Pair.Value->Type == EJson::String && Pair.Value->AsString().Len() > 256)) return Bad(Path + TEXT("/data/") + Pair.Key);
 		}
 		if (Show.HasField(TEXT("range")))
@@ -627,7 +627,7 @@ bool FCheck::Starts(const FJsonObject& D, const FString& Life, bool bTicks)
 		for (const TCHAR* K : {TEXT("whom"),TEXT("from")})
 			if (Str(Rule,K) == TEXT("striker") && !bAltered) return Bad(Path + TEXT("/") + K);
 		if (const auto* Others = Obj(Rule,TEXT("others")))
-			for (const auto& Pair : Others->Values) if (Str(*Others,Pair.Key) == TEXT("striker") && !bAltered) return Bad(Path + TEXT("/others/") + Pair.Key);
+			for (const auto& Pair : Others->Values) if (Str(*Others,FString(*Pair.Key)) == TEXT("striker") && !bAltered) return Bad(Path + TEXT("/others/") + FString(*Pair.Key));
 		const uint32 Where = bAltered ? KnowsHit : Moment == TEXT("ticked") && !Bool(D,TEXT("at_once")) ? KnowsTick : 0u;
 		for (const TCHAR* K : {TEXT("level"),TEXT("copies")}) if (Rule.HasField(K) && Amount(Rule,K,Path,Where) < 0) return false;
 		for (const TCHAR* K : {TEXT("when"),TEXT("if")}) if (!Optional(Rule,K,Path,Where)) return false;

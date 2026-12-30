@@ -109,7 +109,7 @@ bool Admit(FESGContext& C, FJsonObject& Fields, FProblem* Problem)
 		if (D.HasField(TEXT("fresh_ms")) && Writer != TEXT("external")) return Refuse(TEXT("fresh_ms"));
 		// Titles and notes belong to the catalog.
 		D.RemoveField(TEXT("title"));
-		for (auto It = D.Values.CreateIterator(); It; ++It) if (It.Key().StartsWith(TEXT("_"))) It.RemoveCurrent();
+		for (auto It = D.Values.CreateIterator(); It; ++It) if (FString(*It.Key()).StartsWith(TEXT("_"))) It.RemoveCurrent();
 		D.SetNumberField(TEXT("changes"), 0);
 		D.SetBoolField(TEXT("available"), Writer != TEXT("external") || D.HasField(TEXT("amount")));
 		if (Writer == TEXT("external")) D.SetNumberField(TEXT("binding"), 1);
@@ -181,7 +181,7 @@ static bool Compile(FESGContext& C, const FString& SetId, const FJsonObject* Own
 			if (Amounts->HasField(Pair.Key) && !(Own && Own->HasField(Pair.Key)))
 			{
 				Amounts->SetNumberField(Pair.Key, AtLevel(Pair.Value->AsArray(), double(Level)));
-				Grown.Add(Pair.Key);
+				Grown.Add(FString(*Pair.Key));
 			}
 	if (Own) for (const auto& Pair : Own->Values) Amounts->SetField(Pair.Key, Pair.Value);
 	int64 Version = Int(*Set, TEXT("version"));
@@ -229,7 +229,7 @@ static bool Compile(FESGContext& C, const FString& SetId, const FJsonObject* Own
 	const auto* Renamed = Obj(*Policy, TEXT("rename"));
 	if (Definitions)
 		for (const auto& Pair : Definitions->Values)
-			if (Bool(*Pair.Value->AsObject(), TEXT("retired")) && !(Renamed && Renamed->HasField(Pair.Key))) Retired.Add(MakeShared<FJsonValueString>(Pair.Key));
+			if (Bool(*Pair.Value->AsObject(), TEXT("retired")) && !(Renamed && Renamed->HasField(Pair.Key))) Retired.Add(MakeShared<FJsonValueString>(*Pair.Key));
 	Policy->SetArrayField(TEXT("retire"), Retired);
 	if (Bool(*Set, TEXT("only"))) Policy->SetBoolField(TEXT("only"), true);
 	Stamp.SetStringField(TEXT("set_id"), SetId);
@@ -895,10 +895,10 @@ static bool Follow(TSharedPtr<FJsonValue>& V, const FString& Field, const FStrin
 			auto Edges = MakeShared<FJsonObject>(*Child->AsObject());
 			bool bMoved = MoveKey(*Edges, From, To);
 			for (const auto& Edge : Child->AsObject()->Values)
-				if (Edge.Key.EndsWith(TEXT("/") + From, ESearchCase::CaseSensitive)) bMoved |= MoveKey(*Edges, Edge.Key, Edge.Key.LeftChop(From.Len()) + To);
+				if (FString(*Edge.Key).EndsWith(TEXT("/") + From, ESearchCase::CaseSensitive)) bMoved |= MoveKey(*Edges, FString(*Edge.Key), FString(*Edge.Key).LeftChop(From.Len()) + To);
 			if (bMoved) Mine().SetObjectField(Pair.Key, Edges);
 		}
-		else if (Follow(Child, Pair.Key, From, To)) Mine().SetField(Pair.Key, Child);
+		else if (Follow(Child, FString(*Pair.Key), From, To)) Mine().SetField(FString(*Pair.Key), Child);
 	}
 	if (ByName.Contains(Field) && Row.HasField(From)) MoveKey(Mine(), From, To);
 	if (Next) V = MakeShared<FJsonValueObject>(Next);
@@ -1014,7 +1014,7 @@ static bool Define(FESGContext& C, const FJsonObject& A)
 			{
 				const bool bNote = Word.StartsWith(TEXT("_")) || Word == TEXT("title");
 				const bool bNames = Word == TEXT("was") || (bSet && (Word == TEXT("holds") || Word == TEXT("without") || Word == TEXT("retire")));
-				auto Curves = [&] { const auto* All = Obj(*Entry, Word); if (!All) return false; for (const auto& Curve : All->Values) if (!Id(Curve.Key) || !ValidCurve(Curve.Value)) return false; return true; };
+				auto Curves = [&] { const auto* All = Obj(*Entry, Word); if (!All) return false; for (const auto& Curve : All->Values) if (!Id(FString(*Curve.Key)) || !ValidCurve(Curve.Value)) return false; return true; };
 				const bool bFits = bNote || (bNames ? IdList(*Entry, *Word) : bSet ? (Word == TEXT("amounts") && Obj(*Entry, Word)) || (Word == TEXT("by_level") && Curves()) || ((Word == TEXT("remove") || Word == TEXT("only")) && Entry->HasTypedField<EJson::Boolean>(Word)) :
 					Word == TEXT("retired") ? Entry->HasTypedField<EJson::Boolean>(Word) : Word == TEXT("transfer_from") ? Id(Str(*Entry, Word)) : Word != TEXT("version"));
 				if (!bFits) return Refuse(Place + TEXT(".") + Word, TEXT("invalid_definition"));
@@ -1024,7 +1024,7 @@ static bool Define(FESGContext& C, const FJsonObject& A)
 				if (!Old) continue;
 				// Somebody who lives by a set would have no numbers without it.
 				const auto* Living = OwnerRows(C);
-				if (Living) for (const auto& Pair : Living->Values) if (Str(*Pair.Value->AsObject(), TEXT("set_id")) == Key) return Refuse(TEXT("attributes/owners/") + Pair.Key, TEXT("set_in_use"));
+				if (Living) for (const auto& Pair : Living->Values) if (Str(*Pair.Value->AsObject(), TEXT("set_id")) == Key) return Refuse(TEXT("attributes/owners/") + FString(*Pair.Key), TEXT("set_in_use"));
 				Ensure(C.State(TEXT("attributes")), Family).RemoveField(Key);
 				continue;
 			}
@@ -1047,7 +1047,7 @@ static bool Define(FESGContext& C, const FJsonObject& A)
 				Row->RemoveField(TEXT("was"));
 				Old = CatalogRow(C, Family, Key);
 			}
-			for (auto It = Row->Values.CreateIterator(); It; ++It) if (It.Key().StartsWith(TEXT("_"))) It.RemoveCurrent();
+			for (auto It = Row->Values.CreateIterator(); It; ++It) if (FString(*It.Key()).StartsWith(TEXT("_"))) It.RemoveCurrent();
 			if (!bSet && !Bool(*Row, TEXT("retired")))
 			{
 				// Check the fields alone. What they refer to is checked with the sets that hold them.
@@ -1082,7 +1082,7 @@ static bool Define(FESGContext& C, const FJsonObject& A)
 			FProblem Problem;
 			const bool bCompiled = Compile(C, Key, nullptr, 1, Fields, Policy, *Trial, &Problem);
 			bool bTouched = !bCompiled || Sets.Contains(Key);
-			for (const auto& Pair : Fields->Values) bTouched |= Changed.Contains(Pair.Key);
+			for (const auto& Pair : Fields->Values) bTouched |= Changed.Contains(FString(*Pair.Key));
 			Trial->SetObjectField(TEXT("attributes"), Fields);
 			if (!bCompiled || (bTouched && !Seat(C, *Trial, FJsonObject(), &Problem))) return Explain(C, TEXT("sets.") + Key, Problem);
 		}
@@ -1186,7 +1186,7 @@ static bool View(FESGContext& C, const FJsonObject& A)
 			Seen->SetObjectField(Key, Row);
 		};
 		if (A.HasField(TEXT("attributes"))) { for (const auto& V : Asked) Show(V->AsString()); }
-		else if (Fields) for (const auto& Pair : Fields->Values) Show(Pair.Key);
+		else if (Fields) for (const auto& Pair : Fields->Values) Show(FString(*Pair.Key));
 		if (Seen->Values.IsEmpty()) { bOmitted |= bListed; continue; }
 		auto Row = MakeShared<FJsonObject>();
 		Row->SetNumberField(TEXT("generation"), Int(*Owner, TEXT("generation")));
@@ -1224,7 +1224,7 @@ static TSharedPtr<FJsonObject> OwnAmounts(FESGContext& C, const FString& SetId, 
 			if (Renames && Renames->HasField(Name)) Now = Str(*Renames, Name);
 			else if (Definitions && !Active(Name))
 				for (const auto& Pair : Definitions->Values)
-					if (Active(Pair.Key) && Arr(*Pair.Value->AsObject(), TEXT("was")).ContainsByPredicate([&](const auto& V) { return V->AsString() == Name; })) Now = Pair.Key;
+					if (Active(FString(*Pair.Key)) && Arr(*Pair.Value->AsObject(), TEXT("was")).ContainsByPredicate([&](const auto& V) { return V->AsString() == Name; })) Now = FString(*Pair.Key);
 		}
 		if (Active(Now) && !Amounts->HasField(Now)) Amounts->SetField(Now, Own.TryGetField(Name));
 	}
@@ -1235,8 +1235,8 @@ static void Fit(FJsonObject& Fields, const FJsonObject& Own)
 {
 	for (const auto& Pair : Own.Values)
 	{
-		if (!Obj(Fields, Pair.Key)) continue;
-		auto& D = Ensure(Fields, Pair.Key);
+		if (!Obj(Fields, FString(*Pair.Key))) continue;
+		auto& D = Ensure(Fields, FString(*Pair.Key));
 		if (Pool(D) && Bounded(D)) { D.RemoveField(TEXT("amount")); continue; }
 		D.SetNumberField(TEXT("amount"), FMath::Clamp(Round(D, Num(D, TEXT("amount"))), MinValue(D), Num(D, TEXT("maximum"), NoBound)));
 	}

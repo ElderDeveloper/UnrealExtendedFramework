@@ -793,7 +793,7 @@ namespace ESG::Dynamic
 				// Members that add to the same sum or list started from the same value. Put their parts together.
 				const auto* Base = Before.Find(Pair.Key);
 				const auto Now = Parent->Values.TryGetField(Pair.Key);
-				const FString Reduce = Base && Now ? ReduceOf(N, Pair.Key) : FString();
+				const FString Reduce = Base && Now ? ReduceOf(N, FString(*Pair.Key)) : FString();
 				if (Reduce == TEXT("sum")) Parent->Values.SetNumberField(Pair.Key, Now->AsNumber() + Pair.Value->AsNumber() - (*Base)->AsNumber());
 				else if (Reduce == TEXT("list"))
 				{
@@ -1216,7 +1216,7 @@ namespace ESG::Dynamic
 		bTrace = Bool(S, TEXT("trace"));
 		if (const auto* Kept = Obj(*Row, TEXT("samples"))) Samples.Values = Clone(*Kept)->Values;
 		LoadAreas();
-		if (const auto* Draws = Obj(*Row, TEXT("draws"))) for (const auto& Pair : Draws->Values) Ordinals.Add(Pair.Key, int32(Pair.Value->AsNumber()));
+		if (const auto* Draws = Obj(*Row, TEXT("draws"))) for (const auto& Pair : Draws->Values) Ordinals.Add(FString(*Pair.Key), int32(Pair.Value->AsNumber()));
 		const auto* Budgets = Obj(S, TEXT("budgets"));
 		const auto* Budget = Budgets ? Obj(*Budgets, Origin) : nullptr;
 		Remaining = Budget ? int32(FMath::Clamp<int64>(Int(*Budget, TEXT("remaining")), 0, 192)) : 0;

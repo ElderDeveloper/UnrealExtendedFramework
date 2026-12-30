@@ -70,7 +70,7 @@ static bool Fill(FContext& C, const FString& Line, int64 Released)
 		if (!Matches(J, Line)) continue;
 		const FString Status = Str(J, TEXT("status"));
 		if (Status == TEXT("running")) --Free;
-		else if (Status == TEXT("waiting")) Queue.Add(Pair.Key);
+		else if (Status == TEXT("waiting")) Queue.Add(FString(*Pair.Key));
 	}
 	Queue.Sort([&Active](const FString& A, const FString& B)
 	{
@@ -546,7 +546,7 @@ static bool Control(FContext& C, const FRow& A)
 		{
 			const FRow& Known = *AsRow(Pair.Value);
 			if (!Matches(Known, Line) || Str(Known, TEXT("status")) != (Pause ? TEXT("running") : TEXT("paused"))) continue;
-			FRow& J = Ensure(Active, Pair.Key);
+			FRow& J = Ensure(Active, FString(*Pair.Key));
 			if (Pause)
 			{
 				J.SetNumberField(TEXT("remaining"), Int(J, TEXT("due")) - Now);

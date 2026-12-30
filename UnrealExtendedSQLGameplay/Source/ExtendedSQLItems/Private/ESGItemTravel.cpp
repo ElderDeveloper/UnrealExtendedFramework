@@ -335,7 +335,7 @@ static int64 Reckon(FStore& S, const FCargo& Cargo, bool bCancelled, FJsonObject
 	for (const auto& Pair : S.Rows(TEXT("trips")).Values)
 	{
 		const auto& Trip = *Pair.Value->AsObject();
-		if (Trip.HasField(TEXT("trip"))) Away.Add(Str(Trip,TEXT("trip")),Pair.Key);
+		if (Trip.HasField(TEXT("trip"))) Away.Add(Str(Trip,TEXT("trip")),FString(*Pair.Key));
 		for (const auto& V : Arr(Trip,TEXT("void"))) Cancelled.Add(V->AsString());
 	}
 	const auto* Own = Cargo.bHome ? Obj(S.Rows(TEXT("trips")),Cargo.Holder) : nullptr;
@@ -474,7 +474,7 @@ static TSharedPtr<FJsonObject> Unpack(FStore& S, const FCargo& Cargo, const FStr
 		if (Units < 1 || Units > MaxUnits || From < 0 || From >= Until || Until > Units || Cost < 0 || Cost > MaxLotCost) return Refuse(TEXT("invalid_cargo"));
 		if (const auto* Parts = Obj(*Old,TEXT("parts")))
 			for (const auto& Part : Parts->Values)
-				if (const int64 Amount = Int(*Parts,Part.Key,-1); !Id(Part.Key) || Amount < 0 || Amount > MaxLotCost) return Refuse(TEXT("invalid_cargo"));
+				if (const int64 Amount = Int(*Parts,FString(*Part.Key),-1); !Id(FString(*Part.Key)) || Amount < 0 || Amount > MaxLotCost) return Refuse(TEXT("invalid_cargo"));
 		auto Lot = MakeShared<FJsonObject>();
 		for (const auto* K : {TEXT("units"),TEXT("start"),TEXT("end"),TEXT("cost")}) if (Old->HasField(K)) Lot->SetField(K,Old->TryGetField(K));
 		for (const auto* K : {TEXT("parts"),TEXT("state")}) if (const auto* Rows = Obj(*Old,K)) Lot->SetObjectField(K,Clone(*Rows));

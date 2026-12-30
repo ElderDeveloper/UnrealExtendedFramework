@@ -67,7 +67,7 @@ namespace ESG::Progression
 		if (!Label.IsEmpty()) Data->SetStringField(TEXT("season"), Label);
 		if (const auto* Defs = Obj(T.Terms(), TEXT("metrics")))
 			for (const auto& Pair : Defs->Values)
-				if (const auto* Meter = Find(C, TEXT("meters"), Season.IsEmpty() ? T.Under(Pair.Key) : T.Under(Season) + TEXT("/") + Pair.Key))
+				if (const auto* Meter = Find(C, TEXT("meters"), Season.IsEmpty() ? T.Under(FString(*Pair.Key)) : T.Under(Season) + TEXT("/") + FString(*Pair.Key)))
 				{
 					auto Row = Clone(*Meter);
 					for (const TCHAR* Field : {TEXT("cursors"),TEXT("turns"),TEXT("credited")}) Row->RemoveField(Field);
@@ -148,7 +148,7 @@ namespace ESG::Progression
 		{
 			auto Known_ = MakeShared<FRow>();
 			for (const auto& Pair : Amounts.Values)
-				if (const int64 Amount = Int(Amounts, Pair.Key); Amount > 0 && Id(Pair.Key) && Money.Contains(Pair.Key)) Known_->SetNumberField(Pair.Key, Amount);
+				if (const int64 Amount = Int(Amounts, FString(*Pair.Key)); Amount > 0 && Id(FString(*Pair.Key)) && Money.Contains(FString(*Pair.Key))) Known_->SetNumberField(FString(*Pair.Key), Amount);
 			return Known_;
 		}
 		bool Rank(const FString& Called, const FRow& Row)
@@ -214,7 +214,7 @@ namespace ESG::Progression
 			{
 				// The edition of this world has given the node up while the character was away. Its ranks are lost here.
 				if (const auto* Grants = Obj(Row, TEXT("granted")))
-					for (const auto& Pair : Grants->Values) if (const auto* Old = AsRow(Pair.Value); !Old || (!Bool(*Old, TEXT("pending")) && !Old->HasField(TEXT("left")))) Lost += Old ? Int(*Old, TEXT("count"), 1) : Int(*Grants, Pair.Key, 1);
+					for (const auto& Pair : Grants->Values) if (const auto* Old = AsRow(Pair.Value); !Old || (!Bool(*Old, TEXT("pending")) && !Old->HasField(TEXT("left")))) Lost += Old ? Int(*Old, TEXT("count"), 1) : Int(*Grants, FString(*Pair.Key), 1);
 				if (Lost) Gone.Add({Called, int32(FMath::Min<int64>(Lost, 256)), int32(FMath::Min<int64>(Lost, 256)), nullptr});
 				return true;
 			}
@@ -376,7 +376,7 @@ namespace ESG::Progression
 		In.Money = MoveTemp(Money);
 		In.Payers = MoveTemp(Payers);
 		In.Money.Add(T.Currency());
-		T.EachNode([&](const FString&, const FRow& Def) { if (const auto* Also = Obj(Def, TEXT("also"))) for (const auto& Pair : Also->Values) In.Money.Add(Pair.Key); });
+		T.EachNode([&](const FString&, const FRow& Def) { if (const auto* Also = Obj(Def, TEXT("also"))) for (const auto& Pair : Also->Values) In.Money.Add(FString(*Pair.Key)); });
 		if (const auto* Ranks = Obj(*Data, TEXT("ranks"))) for (const FString& Node : SortedKeys(*Ranks)) if (!In.Rank(Node, *Obj(*Ranks, Node))) return false;
 		if (const auto* Work = Obj(*Data, TEXT("research"))) for (const FString& Source : SortedKeys(*Work)) if (!In.Research(Source, *Obj(*Work, Source))) return false;
 		if (const auto* Ended = Obj(*Data, TEXT("ended"))) for (const FString& Source : SortedKeys(*Ended)) if (Id(Source) && !SourceOf(T, Source)) End(T, Source, Str(*Ended, Source));
@@ -408,7 +408,7 @@ namespace ESG::Progression
 		if (bReplace)
 			if (const auto* Defs = Obj(T.Terms(), TEXT("metrics")))
 				for (const auto& Pair : Defs->Values)
-					if (const auto* Meters = Obj(*Data, TEXT("meters")); Find(C, TEXT("meters"), In.Window + Pair.Key) && !(Meters && Meters->HasField(Pair.Key)) && !In.Meter(Pair.Key, FRow(), true)) return false;
+					if (const auto* Meters = Obj(*Data, TEXT("meters")); Find(C, TEXT("meters"), In.Window + FString(*Pair.Key)) && !(Meters && Meters->HasField(FString(*Pair.Key))) && !In.Meter(FString(*Pair.Key), FRow(), true)) return false;
 		if (const auto* Meters = Obj(*Data, TEXT("meters"))) for (const FString& Metric : SortedKeys(*Meters)) if (!In.Meter(Metric, *Obj(*Meters, Metric), bReplace)) return false;
 		if (const auto* Books = Obj(*Data, TEXT("knowledge")))
 			for (const FString& Book : SortedKeys(*Books))
@@ -550,10 +550,10 @@ namespace ESG::Progression
 			for (const auto& Pair : Tracks->Values)
 				if (const auto& Row = *Pair.Value->AsObject(); Str(Row, TEXT("track")) == From)
 				{
-					const FString Next = To + Pair.Key.Mid(From.Len());
+					const FString Next = To + FString(*Pair.Key).Mid(From.Len());
 					if (Bool(Row, TEXT("writing"))) return C.Fail(TEXT("track_busy"));
 					if (Tracks->HasField(Next)) { C.Where = TEXT("tracks.") + Next; return C.Fail(TEXT("name_taken")); }
-					Moves.Add(Pair.Key, Next);
+					Moves.Add(FString(*Pair.Key), Next);
 				}
 		static const TCHAR* const Own = TEXT("own/");
 		for (const TCHAR* Family : {TEXT("tracks"),TEXT("owned"),TEXT("sources"),TEXT("refunds"),TEXT("jobs"),TEXT("meters"),TEXT("seen"),TEXT("seasons"),TEXT("collections"),TEXT("knowledge"),TEXT("history"),
@@ -648,7 +648,7 @@ namespace ESG::Progression
 			if (const auto* Ranks = Obj(From, TEXT("ranks")))
 				for (const auto& Rank : Ranks->Values)
 					if (const auto* Grants = Obj(*Rank.Value->AsObject(), TEXT("granted")))
-						for (const auto& Pair : Grants->Values) if (Pair.Value->AsObject()->HasField(TEXT("left"))) Visit(Rank.Key, Pair.Key);
+						for (const auto& Pair : Grants->Values) if (Pair.Value->AsObject()->HasField(TEXT("left"))) Visit(FString(*Rank.Key), FString(*Pair.Key));
 		};
 		if (Brought) EachLoan(*Brought, [&](const FString&, const FString& Source) { Own.Add(Source); });
 		TArray<TPair<FString,FString>> Lent;

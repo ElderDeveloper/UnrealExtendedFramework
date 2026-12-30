@@ -218,7 +218,7 @@ static bool Craft(FContext& C, const FRow& A)
 		if (!A.HasField(TEXT("beneficiary")) && !Gains.IsEmpty() && Gains != For) return C.Fail(TEXT("mixed_beneficiary"));
 		if (Gains.IsEmpty()) Gains = For;
 		const FRow* Known = Obj(*L, TEXT("origins"));
-		if (Known) for (const auto& Pair : Known->Values) Origins->SetNumberField(Pair.Key, Int(*Origins, Pair.Key) + Int(*Known, Pair.Key));
+		if (Known) for (const auto& Pair : Known->Values) Origins->SetNumberField(FString(*Pair.Key), Int(*Origins, FString(*Pair.Key)) + Int(*Known, FString(*Pair.Key)));
 		else Origins->SetNumberField(Str(*L, TEXT("origin"), Key), Int(*Origins, Str(*L, TEXT("origin"), Key)) + N);
 	}
 	const FHeld Beneficiary = PartOf(*C.Root, Part::Members, Run.Key, Gains);

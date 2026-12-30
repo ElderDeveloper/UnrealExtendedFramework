@@ -824,6 +824,7 @@ FVal F_openDatabase(const FCall& C)
 	FVal key_ = Get(Q1, A.key_);
 	FVal handle_ = Get(Q1, A.handle_);
 	if (IsUndef(handle_)) handle_ = Null;
+	const FVal& overlay_ = C[2];
 	const FVal Q2 = Do(F_openCopy, {bytes_});
 	FVal db_ = Get(Q2, A.db_);
 	FVal wal_ = Get(Q2, A.wal_);
@@ -862,6 +863,10 @@ FVal F_openDatabase(const FCall& C)
 	(P->rowsKept_ = NewWeakMap(FVal()));
 	AssignAll({P->D_, Do(F_inspect, {db_}), Obj({{A.live_, db_}, {A.file_, file_}, {A.era_, (Add(Get(P->D_, A.era_), FVal(1.)))}, {A.kinds_, E913->V[0]}, {A.name_, name_}, {A.key_, key_}, {A.handle_, handle_}, {A.bytes_, FVal(LenN(bytes_))}, {A.hash_, hash_}, {A.savedAt_, Null}, {A.note_, (Truthy(wal_) ? V(K[1437]) : V(K[5]))}, {A.applied_, FromEntries(Send(Keys(P->LAY_), A.map_, {Fn(F_fn_262, E913)}))}, {A.refused_, NewMap(FVal())}, {A.added_, NewArr()}, {A.world_, Null}, {A.worldSeen_, Null}, {A.ledgerSeen_, Null}, {A.wrote_, NewMap(FVal())}, {A.worldError_, Null}})});
 	Put(P->D_, A.startEvents_, (Truthy(Send(Get(P->D_, A.has_), A.has_, {V(A.rule_event_)})) ? Get(GetAt(Call(Do(F_reader, {db_}), {V(K[1438])}), 0.), A.n_) : FVal(0.)));
+	if (Truthy(overlay_))
+	{
+		return Do(F_installProfile, {E913->V[0], overlay_});
+	}
 	AssignAll({P->S_, Obj({{A.base_, E913->V[0]}, {A.db_, E913->V[0]}, {A.undo_, NewArr()}, {A.redo_, NewArr()}, {A.conflict_, Null}, {A.saved_, V(A.saved_)}, {A.worldBack_, NewArr()}, {A.ledger_, NewArr()}, {A.sheet_, Null}})});
 	Put(Get(P->S_, A.ui_), A.rec_, NewObj());
 	Put(Get(P->S_, A.ui_), A.st_, NewObj());
@@ -873,7 +878,7 @@ FVal F_openDatabase(const FCall& C)
 	return FVal();
 }
 
-/* openFile, line 2678 */
+/* openFile, line 2679 */
 FVal F_openFile(const FCall& C)
 {
 	FVal T1;
@@ -881,6 +886,10 @@ FVal F_openFile(const FCall& C)
 	FVal handle_ = C[1];
 	if (IsUndef(handle_)) handle_ = Null;
 	FVal key_ = C[2];
+	if (Truthy(Get(W.window_, A.esgProfile_)))
+	{
+		return FVal();
+	}
 	try
 	{
 		if (!Truthy(key_))
@@ -927,9 +936,13 @@ FVal F_openFile(const FCall& C)
 	return FVal();
 }
 
-/* pickDatabase, line 2686 */
+/* pickDatabase, line 2688 */
 FVal F_pickDatabase(const FCall& C)
 {
+	if (Truthy(Get(W.window_, A.esgProfile_)))
+	{
+		return FVal();
+	}
 	if (Truthy(Get(W.window_, A.showOpenFilePicker_)))
 	{
 		try
@@ -957,7 +970,7 @@ FVal F_pickDatabase(const FCall& C)
 	return FVal();
 }
 
-/* openRecent, line 2690 */
+/* openRecent, line 2693 */
 FVal F_openRecent(const FCall& C)
 {
 	FVal T1, T2;
@@ -984,11 +997,15 @@ FVal F_openRecent(const FCall& C)
 	return FVal();
 }
 
-/* newDatabase, line 2694 */
+/* newDatabase, line 2697 */
 FVal F_newDatabase(const FCall& C)
 {
 	FVal initial_ = C[0];
 	if (IsUndef(initial_)) initial_ = FVal(false);
+	if (Truthy(Get(W.window_, A.esgProfile_)))
+	{
+		return FVal();
+	}
 	if (!Truthy(initial_))
 	{
 		Do(F_saveNow, {});
@@ -1006,7 +1023,7 @@ FVal F_newDatabase(const FCall& C)
 	return FVal();
 }
 
-/* grow, line 2705 */
+/* grow, line 2709 */
 FVal F_grow(const FCall& C)
 {
 	FVal T1;
@@ -1057,7 +1074,7 @@ FVal F_grow(const FCall& C)
 	return FVal(true);
 }
 
-/* refit, line 2711 */
+/* refit, line 2715 */
 FVal F_refit(const FCall& C)
 {
 	AssignAll({P->D_, Do(F_inspect, {Get(P->D_, A.live_)})});
@@ -1074,14 +1091,14 @@ FVal F_refit(const FCall& C)
 	return FVal();
 }
 
-/* line 2715 */
+/* line 2719 */
 static FVal F_fn_263(const FCall& C)
 {
 	const FVal& k_ = C[0];
 	return Arr({k_, GetAt(Get(P->S_, A.base_), k_)});
 }
 
-/* rebuild, line 2713 */
+/* rebuild, line 2717 */
 FVal F_rebuild(const FCall& C)
 {
 	const FVal& added_ = C[0];
@@ -1106,7 +1123,7 @@ FVal F_rebuild(const FCall& C)
 	return FVal();
 }
 
-/* regrow, line 2718 */
+/* regrow, line 2722 */
 FVal F_regrow(const FCall& C)
 {
 	const FVal& list_ = C[0];
@@ -1136,14 +1153,14 @@ FVal F_regrow(const FCall& C)
 	return FVal();
 }
 
-/* line 2719 */
+/* line 2723 */
 static FVal F_fn_264(const FCall& C)
 {
 	const FVal& t_ = C[0];
 	return FVal(!Truthy(Send(Get(P->D_, A.has_), A.has_, {t_})));
 }
 
-/* addTables, line 2719 */
+/* addTables, line 2723 */
 FVal F_addTables(const FCall& C)
 {
 	const FVal& m_ = C[0];
@@ -1155,7 +1172,7 @@ FVal F_addTables(const FCall& C)
 	return FVal();
 }
 
-/* line 2724 */
+/* line 2728 */
 static FVal F_fn_265(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1163,7 +1180,7 @@ static FVal F_fn_265(const FCall& C)
 	return FVal((!Truthy(P0->V[0]) || (Same(Get(x_, A.t_), P0->V[0]))));
 }
 
-/* line 2724 */
+/* line 2728 */
 static FVal F_fn_267(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1172,7 +1189,7 @@ static FVal F_fn_267(const FCall& C)
 	return FVal((!Truthy(P1->V[1]) || (Same(c_, P1->V[1]))));
 }
 
-/* line 2724 */
+/* line 2728 */
 static FVal F_fn_268(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1183,7 +1200,7 @@ static FVal F_fn_268(const FCall& C)
 	return Cat({V(K[1454]), P0->V[0], V(K[1455]), c_, V(K[6]), (Truthy(Send(Rx(29), A.test_, {def_})) ? V(A.TEXT_) : ((Truthy(Get(info_, A.notnull_)) && IsNull(Get(info_, A.dflt_))) ? (Add(def_, (Is(Get(info_, A.type_), A.TEXT_) ? V(K[1456]) : V(K[1457])))) : def_))});
 }
 
-/* line 2724 */
+/* line 2728 */
 static FVal F_fn_266(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1194,7 +1211,7 @@ static FVal F_fn_266(const FCall& C)
 	return Send(Send(cols_, A.filter_, {Fn(F_fn_267, E998)}), A.map_, {Fn(F_fn_268, E998)});
 }
 
-/* addColumns, line 2723 */
+/* addColumns, line 2727 */
 FVal F_addColumns(const FCall& C)
 {
 	FEnvPtr E996 = NewEnv(nullptr, 2);
@@ -1208,7 +1225,7 @@ FVal F_addColumns(const FCall& C)
 	return FVal();
 }
 
-/* line 2704 */
+/* line 2708 */
 static FVal F_fn_269(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1216,14 +1233,14 @@ static FVal F_fn_269(const FCall& C)
 	return Send(P0->V[0], A.includes_, {Get(x_, A.tbl_name_)});
 }
 
-/* line 2704 */
+/* line 2708 */
 static FVal F_fn_270(const FCall& C)
 {
 	const FVal& x_ = C[0];
 	return Get(x_, A.sql_);
 }
 
-/* ddlOf, line 2704 */
+/* ddlOf, line 2708 */
 FVal F_ddlOf(const FCall& C)
 {
 	FEnvPtr E964 = NewEnv(nullptr, 1);
@@ -1231,7 +1248,7 @@ FVal F_ddlOf(const FCall& C)
 	return Send(Send(Get(P->D_, A.schema_), A.filter_, {Fn(F_fn_269, E964)}), A.map_, {Fn(F_fn_270, E964)});
 }
 
-/* line 2721 */
+/* line 2725 */
 static FVal F_fn_271(const FCall& C)
 {
 	FVal T1;
@@ -1239,7 +1256,7 @@ static FVal F_fn_271(const FCall& C)
 	return (T1 = Send(Get(P->D_, A.has_), A.has_, {t_}), Truthy(T1) ? GetAt(Get(P->D_, A.pattern_), t_) : T1);
 }
 
-/* line 2721 */
+/* line 2725 */
 static FVal F_fn_273(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1247,7 +1264,7 @@ static FVal F_fn_273(const FCall& C)
 	return FVal(!Truthy(GetAt(GetAt(Get(P->D_, A.cols_), P0->V[0]), c_)));
 }
 
-/* line 2721 */
+/* line 2725 */
 static FVal F_fn_272(const FCall& C)
 {
 	FEnvPtr E993 = NewEnv(nullptr, 1);
@@ -1255,34 +1272,34 @@ static FVal F_fn_272(const FCall& C)
 	return Obj({{A.t_, E993->V[0]}, {A.cols_, Send(Keys(GetAt(Get(P->D_, A.pattern_), E993->V[0])), A.filter_, {Fn(F_fn_273, E993)})}});
 }
 
-/* line 2721 */
+/* line 2725 */
 static FVal F_fn_274(const FCall& C)
 {
 	const FVal& x_ = C[0];
 	return FVal(LenN(Get(x_, A.cols_)));
 }
 
-/* missingColumns, line 2721 */
+/* missingColumns, line 2725 */
 FVal F_missingColumns(const FCall& C)
 {
 	return Send(Send(Send(Keys(P->COLS_), A.filter_, {Fn(F_fn_271, nullptr)}), A.map_, {Fn(F_fn_272, nullptr)}), A.filter_, {Fn(F_fn_274, nullptr)});
 }
 
-/* act, line 2728 */
+/* act, line 2732 */
 static FVal F_act_6(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	return Do(F_grow, {Do(F_ddlOf, {Arr({GetAt(P0->V[0], 2.)})}), (Add(V(K[1460]), GetAt(P0->V[0], 2.)))});
 }
 
-/* act, line 2728 */
+/* act, line 2732 */
 static FVal F_act_7(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
 	return Do(F_addColumns, {GetAt(P0->V[0], 2.)});
 }
 
-/* cure, line 2728 */
+/* cure, line 2732 */
 FVal F_cure(const FCall& C)
 {
 	FEnvPtr E1001 = NewEnv(nullptr, 1);
@@ -1291,14 +1308,14 @@ FVal F_cure(const FCall& C)
 	return (!Truthy(E1001->V[0]) ? Null : (Is(GetAt(E1001->V[0], 1.), A.table_) ? Obj({{A.label_, V(K[1459])}, {A.act_, Fn(F_act_6, E1001)}}) : Obj({{A.label_, V(K[1461])}, {A.act_, Fn(F_act_7, E1001)}})));
 }
 
-/* line 2729 */
+/* line 2733 */
 static FVal F_fn_275(const FCall& C)
 {
 	const FVal& k_ = C[0];
 	return FVal(!Truthy(Send(P->HIDDEN_, A.includes_, {k_})));
 }
 
-/* line 2729 */
+/* line 2733 */
 static FVal F_fn_276(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1308,7 +1325,7 @@ static FVal F_fn_276(const FCall& C)
 	return (Add(n_, FVal(LenN(Keys((T1 = GetAt(P0->V[0], k_), Truthy(T1) ? T1 : NewObj()))))));
 }
 
-/* countRecords, line 2729 */
+/* countRecords, line 2733 */
 FVal F_countRecords(const FCall& C)
 {
 	FEnvPtr E1004 = NewEnv(nullptr, 1);
@@ -1317,28 +1334,28 @@ FVal F_countRecords(const FCall& C)
 	return Send(Send(Keys(P->LAY_), A.filter_, {Fn(F_fn_275, E1004)}), A.reduce_, {Fn(F_fn_276, E1004), FVal(0.)});
 }
 
-/* line 2735 */
+/* line 2739 */
 static FVal F_fn_277(const FCall& C)
 {
 	const FVal& x_ = C[0];
 	return Arr({Do(F_rowKey, {x_}), x_});
 }
 
-/* line 2735 */
+/* line 2739 */
 static FVal F_fn_278(const FCall& C)
 {
 	const FVal& x_ = C[0];
 	return Arr({Do(F_rowKey, {x_}), x_});
 }
 
-/* line 2736 */
+/* line 2740 */
 static FVal F_fn_279(const FCall& C)
 {
 	const FVal& k_ = C[0];
 	return Cat({k_, V(K[1462])});
 }
 
-/* line 2736 */
+/* line 2740 */
 static FVal F_fn_280(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1346,7 +1363,7 @@ static FVal F_fn_280(const FCall& C)
 	return GetAt(Get(P0->V[0], A.row_), k_);
 }
 
-/* where, line 2736 */
+/* where, line 2740 */
 static FVal F_where_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1357,7 +1374,7 @@ static FVal F_where_1(const FCall& C)
 	return Obj({{A.text_, Send(Send(ks_, A.map_, {Fn(F_fn_279, E1012)}), A.join_, {V(K[1226])})}, {A.args_, Send(ks_, A.map_, {Fn(F_fn_280, E1012)})}});
 }
 
-/* drop, line 2737 */
+/* drop, line 2741 */
 static FVal F_drop_3(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1366,13 +1383,13 @@ static FVal F_drop_3(const FCall& C)
 	return Obj({{A.op_, V(A.delete_)}, {A.table_, Get(x_, A.table_)}, {A.key_, Get(w_, A.args_)}, {A.sql_, Cat({V(K[1463]), Get(x_, A.table_), V(K[1224]), Get(w_, A.text_)})}, {A.args_, Get(w_, A.args_)}});
 }
 
-/* line 2738 */
+/* line 2742 */
 static FVal F_fn_281(const FCall& C)
 {
 	return V(K[1467]);
 }
 
-/* line 2738 */
+/* line 2742 */
 static FVal F_fn_282(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1380,7 +1397,7 @@ static FVal F_fn_282(const FCall& C)
 	return GetAt(Get(P0->V[0], A.row_), c_);
 }
 
-/* insert, line 2738 */
+/* insert, line 2742 */
 static FVal F_insert_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1390,7 +1407,7 @@ static FVal F_insert_1(const FCall& C)
 	return Obj({{A.op_, V(A.insert_)}, {A.table_, Get(E1016->V[0], A.table_)}, {A.key_, Get(Call(P0->V[3], {E1016->V[0]}), A.args_)}, {A.cols_, cols_}, {A.sql_, Cat({V(K[1464]), Get(E1016->V[0], A.table_), V(K[191]), Send(cols_, A.join_, {V(K[1465])}), V(K[1466]), Send(Send(cols_, A.map_, {Fn(F_fn_281, E1016)}), A.join_, {V(K[1465])}), V(K[192])})}, {A.args_, Send(cols_, A.map_, {Fn(F_fn_282, E1016)})}});
 }
 
-/* line 2739 */
+/* line 2743 */
 static FVal F_fn_283(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1398,14 +1415,14 @@ static FVal F_fn_283(const FCall& C)
 	return GetAt(Get(P0->V[0], A.row_), c_);
 }
 
-/* line 2739 */
+/* line 2743 */
 static FVal F_fn_284(const FCall& C)
 {
 	const FVal& c_ = C[0];
 	return (Add(c_, V(K[1462])));
 }
 
-/* line 2739 */
+/* line 2743 */
 static FVal F_fn_285(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1413,7 +1430,7 @@ static FVal F_fn_285(const FCall& C)
 	return GetAt(Get(P0->V[1], A.row_), c_);
 }
 
-/* update, line 2739 */
+/* update, line 2743 */
 static FVal F_update_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1425,7 +1442,7 @@ static FVal F_update_1(const FCall& C)
 	return Obj({{A.op_, V(A.update_)}, {A.table_, Get(E1019->V[1], A.table_)}, {A.key_, Get(w_, A.args_)}, {A.cols_, cols_}, {A.from_, Send(cols_, A.map_, {Fn(F_fn_283, E1019)})}, {A.sql_, Cat({V(K[1468]), Get(E1019->V[1], A.table_), V(K[1469]), Send(Send(cols_, A.map_, {Fn(F_fn_284, E1019)}), A.join_, {V(K[1465])}), V(K[1224]), Get(w_, A.text_)})}, {A.args_, FArrB().Spread(Send(cols_, A.map_, {Fn(F_fn_285, E1019)})).Spread(Get(w_, A.args_)).End()}});
 }
 
-/* line 2743 */
+/* line 2747 */
 static FVal F_fn_286(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1437,7 +1454,7 @@ static FVal F_fn_286(const FCall& C)
 	return (!IsNull(v_) ? (T6 = ((!Same(v_, d_)) ? FVal(true) : (T5 = GetAt(Get(P->D_, A.pk_), Get(P1->V[0], A.table_)), IsNil(T5) ? FVal() : Send(T5, A.includes_, {c_}))), Truthy(T6) ? T6 : (T8 = (T7 = GetAt(P0->V[1], c_), IsNil(T7) ? FVal() : Get(T7, A.notnull_)), Truthy(T8) ? FVal(IsNull(d_)) : T8)) : FVal(false));
 }
 
-/* line 2744 */
+/* line 2748 */
 static FVal F_fn_287(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1447,7 +1464,7 @@ static FVal F_fn_287(const FCall& C)
 	return FVal(((!Same(GetAt(Get(P1->V[0], A.row_), c_), GetAt(Get(P0->V[0], A.row_), c_))) && !Truthy((T1 = GetAt(P->ONCE_, Get(P1->V[0], A.table_)), IsNil(T1) ? FVal() : Send(T1, A.includes_, {c_})))));
 }
 
-/* line 2748 */
+/* line 2752 */
 static FVal F_fn_288(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1455,7 +1472,7 @@ static FVal F_fn_288(const FCall& C)
 	return GetAt(Get(P0->V[0], A.row_), c_);
 }
 
-/* at, line 2748 */
+/* at, line 2752 */
 static FVal F_at_2(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1465,7 +1482,7 @@ static FVal F_at_2(const FCall& C)
 	return JsonText(Send(P1->V[0], A.map_, {Fn(F_fn_288, E1032)}));
 }
 
-/* line 2748 */
+/* line 2752 */
 static FVal F_fn_290(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1473,7 +1490,7 @@ static FVal F_fn_290(const FCall& C)
 	return Send(Get(P0->V[0], A.cols_), A.includes_, {c_});
 }
 
-/* line 2748 */
+/* line 2752 */
 static FVal F_fn_289(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1484,7 +1501,7 @@ static FVal F_fn_289(const FCall& C)
 	return (((Same(Get(Get(E1034->V[0], A.x_), A.table_), P2->V[0])) && !Truthy(Get(E1034->V[0], A.lifted_))) ? Send(P1->V[0], A.some_, {Fn(F_fn_290, E1034)}) : FVal(false));
 }
 
-/* line 2748 */
+/* line 2752 */
 static FVal F_fn_291(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1492,7 +1509,7 @@ static FVal F_fn_291(const FCall& C)
 	return Call(P0->V[0], {Get(m_, A.x_)});
 }
 
-/* line 2749 */
+/* line 2753 */
 static FVal F_fn_292(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1500,7 +1517,7 @@ static FVal F_fn_292(const FCall& C)
 	return Send(P0->V[1], A.has_, {Call(P0->V[0], {Get(m_, A.o_)})});
 }
 
-/* line 2750 */
+/* line 2754 */
 static FVal F_fn_294(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1508,7 +1525,7 @@ static FVal F_fn_294(const FCall& C)
 	return FVal(IsType(GetAt(Get(Get(P0->V[0], A.o_), A.row_), c_), A.number_));
 }
 
-/* line 2752 */
+/* line 2756 */
 static FVal F_fn_295(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1516,7 +1533,7 @@ static FVal F_fn_295(const FCall& C)
 	return FVal(!IsNull(GetAt(Get(Get(P0->V[0], A.x_), A.row_), c_)));
 }
 
-/* line 2749 */
+/* line 2753 */
 static FVal F_fn_293(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1544,14 +1561,14 @@ static FVal F_fn_293(const FCall& C)
 	return FVal();
 }
 
-/* line 2755 */
+/* line 2759 */
 static FVal F_fn_296(const FCall& C)
 {
 	const FVal& m_ = C[0];
 	return FVal(!Truthy(Get(m_, A.lifted_)));
 }
 
-/* line 2755 */
+/* line 2759 */
 static FVal F_fn_297(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1559,7 +1576,7 @@ static FVal F_fn_297(const FCall& C)
 	return Call(P0->V[6], {Get(m_, A.o_), Get(m_, A.x_), Get(m_, A.cols_)});
 }
 
-/* diffRows, line 2734 */
+/* diffRows, line 2738 */
 FVal F_diffRows(const FCall& C)
 {
 	FVal T1;
@@ -1636,7 +1653,7 @@ FVal F_diffRows(const FCall& C)
 	return FArrB().Spread(E1009->V[0]).Spread(E1009->V[1]).Spread(Send(Send(moved_, A.filter_, {Fn(F_fn_296, E1009)}), A.map_, {Fn(F_fn_297, E1009)})).Spread(E1009->V[2]).End();
 }
 
-/* attempt, line 2763 */
+/* attempt, line 2767 */
 FVal F_attempt(const FCall& C)
 {
 	const FVal& list_ = C[0];
@@ -1667,7 +1684,7 @@ FVal F_attempt(const FCall& C)
 	return FVal();
 }
 
-/* refusal, line 2768 */
+/* refusal, line 2772 */
 FVal F_refusal(const FCall& C)
 {
 	const FVal& msg_ = C[0];
@@ -1698,7 +1715,7 @@ FVal F_refusal(const FCall& C)
 	return msg_;
 }
 
-/* line 2781 */
+/* line 2785 */
 static FVal F_fn_300(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1706,7 +1723,7 @@ static FVal F_fn_300(const FCall& C)
 	return FVal((Same(Get(r_, A.table_), P0->V[0])));
 }
 
-/* line 2781 */
+/* line 2785 */
 static FVal F_fn_299(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1715,7 +1732,7 @@ static FVal F_fn_299(const FCall& C)
 	return (T1 = Get(x_, A.to_), Truthy(T1) ? Send(Do(F_rowsFast, {Get(x_, A.kind_), Get(x_, A.to_)}), A.some_, {Fn(F_fn_300, P0)}) : T1);
 }
 
-/* line 2781 */
+/* line 2785 */
 static FVal F_fn_298(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1724,14 +1741,14 @@ static FVal F_fn_298(const FCall& C)
 	return (!Truthy(Send(Get(P->D_, A.has_), A.has_, {E1068->V[0]})) ? Send(P0->V[0], A.some_, {Fn(F_fn_299, E1068)}) : FVal(false));
 }
 
-/* SQL, line 2782 */
+/* SQL, line 2786 */
 static FVal F_SQL_1(const FCall& C)
 {
 	const FVal& t_ = C[0];
 	return Do(F_diffRows, {(Truthy(Get(t_, A.from_)) ? Do(F_rowsFast, {Get(t_, A.kind_), Get(t_, A.from_)}) : NewArr()), (Truthy(Get(t_, A.to_)) ? Do(F_rowsFast, {Get(t_, A.kind_), Get(t_, A.to_)}) : NewArr())});
 }
 
-/* took, line 2782 */
+/* took, line 2786 */
 static FVal F_took_1(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1749,7 +1766,7 @@ static FVal F_took_1(const FCall& C)
 	return FVal();
 }
 
-/* line 2789 */
+/* line 2793 */
 static FVal F_fn_301(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1758,7 +1775,7 @@ static FVal F_fn_301(const FCall& C)
 	return FVal((Same(GetAt(GetAt(P1->V[1], P0->V[0]), i_), GetAt(GetAt(Get(P->S_, A.db_), P0->V[0]), i_))));
 }
 
-/* syncDraft, line 2777 */
+/* syncDraft, line 2781 */
 FVal F_syncDraft(const FCall& C)
 {
 	FVal T1, T2, T3, T4;
@@ -1855,7 +1872,7 @@ FVal F_syncDraft(const FCall& C)
 	return FVal();
 }
 
-/* line 2732 */
+/* line 2736 */
 static FVal F_fn_302(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1863,7 +1880,7 @@ static FVal F_fn_302(const FCall& C)
 	return GetAt(Get(P0->V[0], A.row_), k_);
 }
 
-/* rowKey, line 2732 */
+/* rowKey, line 2736 */
 FVal F_rowKey(const FCall& C)
 {
 	FVal T1, T2;
@@ -1872,7 +1889,7 @@ FVal F_rowKey(const FCall& C)
 	return (T1 = (Add(Get(E1007->V[0], A.table_), V(K[0]))), Add(T1, Send(Send((Truthy((T2 = GetAt(Get(P->D_, A.pk_), Get(E1007->V[0], A.table_)), IsNil(T2) ? FVal() : FVal(LenN(T2)))) ? GetAt(Get(P->D_, A.pk_), Get(E1007->V[0], A.table_)) : Keys(Get(E1007->V[0], A.row_))), A.map_, {Fn(F_fn_302, E1007)}), A.join_, {V(K[1229])})));
 }
 
-/* line 2758 */
+/* line 2762 */
 static FVal F_fn_303(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1880,7 +1897,7 @@ static FVal F_fn_303(const FCall& C)
 	return Do(F_sqlValue, {(T1 = Get(P0->V[0], A.args_), GetAt(T1, Step(P0->V[1], 1, false)))});
 }
 
-/* sqlLine, line 2758 */
+/* sqlLine, line 2762 */
 FVal F_sqlLine(const FCall& C)
 {
 	FEnvPtr E1045 = NewEnv(nullptr, 2);
@@ -1889,7 +1906,7 @@ FVal F_sqlLine(const FCall& C)
 	return (Add(Send(Send(Send(Get(E1045->V[0], A.sql_), A.replace_, {Rx(37), Fn(F_fn_303, E1045)}), A.replace_, {Rx(38), V(K[1480])}), A.replace_, {Rx(39), V(K[1481])}), V(K[1482])));
 }
 
-/* line 2759 */
+/* line 2763 */
 static FVal F_fn_304(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1897,7 +1914,7 @@ static FVal F_fn_304(const FCall& C)
 	return FVal(!Truthy(GetAt(GetAt(Get(P->D_, A.cols_), Get(P0->V[0], A.table_)), c_)));
 }
 
-/* execute, line 2759 */
+/* execute, line 2763 */
 FVal F_execute(const FCall& C)
 {
 	FVal T1;
@@ -1924,7 +1941,7 @@ FVal F_execute(const FCall& C)
 	return FVal();
 }
 
-/* line 2761 */
+/* line 2765 */
 static FVal F_fn_306(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1932,7 +1949,7 @@ static FVal F_fn_306(const FCall& C)
 	return FVal((Same(Get(s_, A.op_), P0->V[0])));
 }
 
-/* line 2761 */
+/* line 2765 */
 static FVal F_fn_305(const FCall& C)
 {
 	FEnv* const P0 = C.Env;
@@ -1941,7 +1958,7 @@ static FVal F_fn_305(const FCall& C)
 	return Send(P0->V[0], A.filter_, {Fn(F_fn_306, E1053)});
 }
 
-/* inOrder, line 2761 */
+/* inOrder, line 2765 */
 FVal F_inOrder(const FCall& C)
 {
 	FEnvPtr E1052 = NewEnv(nullptr, 1);

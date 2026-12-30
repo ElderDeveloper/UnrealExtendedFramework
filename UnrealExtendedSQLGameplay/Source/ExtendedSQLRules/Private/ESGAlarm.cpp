@@ -324,7 +324,7 @@ void FESGAlarm::Look()
 		for (auto& Pair : Self->Lines)
 		{
 			auto& Line = Pair.Value;
-			const auto* Slot = Rows->Root->Values.Find(Pair.Key);
+			const auto* Slot = Rows->Root->Values.Find(*Pair.Key);
 			const TSharedPtr<FJsonObject> Own = Slot && (*Slot)->Type == EJson::Object ? (*Slot)->AsObject() : nullptr;
 			if (!Own && !Line.Source.bReadsOthers) { Line.Due = -1; Line.Rows.Reset(); Line.bKnown = false; continue; }
 			// A commit that left the rows of this feature alone cannot move its deadline.

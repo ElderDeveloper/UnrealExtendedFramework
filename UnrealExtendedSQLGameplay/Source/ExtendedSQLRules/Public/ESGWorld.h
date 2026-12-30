@@ -18,7 +18,7 @@ namespace ESG::World
 	inline TArray<FString> SortedKeys(const FRow& Rows)
 	{
 		TArray<FString> Names;
-		Rows.Values.GenerateKeyArray(Names);
+		ESG::JsonKeys(Rows.Values, Names);
 		Names.Sort([](const FString& A, const FString& B){ return A.Compare(B, ESearchCase::CaseSensitive) < 0; });
 		return Names;
 	}

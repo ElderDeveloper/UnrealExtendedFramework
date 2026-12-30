@@ -182,7 +182,7 @@ bool FESGItemRecipeNumbers::RunTest(const FString&)
 		if (Str(Row,TEXT("item")) != TEXT("bar")) continue;
 		for (const auto& Lot : Arr(Row,TEXT("lots")))
 			if (const auto* Inputs = Obj(*Lot->AsObject(),TEXT("parts")); Inputs && Inputs->HasField(TEXT("other")))
-				for (const auto& Part : Inputs->Values) { Cost += Int(*Inputs,Part.Key); ++Parts; }
+				for (const auto& Part : Inputs->Values) { Cost += Int(*Inputs,FString(*Part.Key)); ++Parts; }
 	}
 	TestTrue(TEXT("The ingot costs all of it, in 64 parts"),Cost == 70LL * 900000000 + 69 * 35 && Parts == 64);
 	T.Execute(TEXT(R"({"do":"item_migrate","revision":0,"updates":[]})"),Now,TEXT("host"));

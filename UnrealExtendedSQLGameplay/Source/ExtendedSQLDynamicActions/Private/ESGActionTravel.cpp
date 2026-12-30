@@ -29,10 +29,10 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Sources->Values)
 			{
 				const auto* Source = AsRow(Pair.Value);
-				if (!Source || !Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive) || !Bool(*Source, TEXT("travels")) || !Obj(*Source, TEXT("grants"))) continue;
+				if (!Source || !FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive) || !Bool(*Source, TEXT("travels")) || !Obj(*Source, TEXT("grants"))) continue;
 				const int64 Until = Int(*Source, TEXT("until"));
 				if (Until && Now >= Until) continue;
-				auto& Row = Ensure(*Out, Pair.Key.Mid(Prefix.Len()));
+				auto& Row = Ensure(*Out, FString(*Pair.Key).Mid(Prefix.Len()));
 				Row.SetObjectField(TEXT("grants"), Clone(*Obj(*Source, TEXT("grants"))));
 				Row.SetNumberField(TEXT("layer"), Int(*Source, TEXT("layer")));
 				if (Until) Row.SetNumberField(TEXT("left_ms"), Until - Now);

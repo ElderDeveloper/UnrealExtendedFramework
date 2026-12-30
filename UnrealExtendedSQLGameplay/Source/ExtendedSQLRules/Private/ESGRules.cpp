@@ -95,7 +95,7 @@ namespace ESG
 		if (!Groups || Groups->HasField(Owner)) return Groups ? Owner : FString();
 		FString First;
 		for (const auto& Pair : Groups->Values)
-			if (Obj(*Groups,Pair.Key)->HasField(Owner) && (First.IsEmpty() || Pair.Key.Compare(First,ESearchCase::CaseSensitive) < 0)) First = Pair.Key;
+			if (Obj(*Groups,FString(*Pair.Key))->HasField(Owner) && (First.IsEmpty() || FString(*Pair.Key).Compare(First,ESearchCase::CaseSensitive) < 0)) First = FString(*Pair.Key);
 		return First;
 	}
 
@@ -230,7 +230,7 @@ namespace ESG
 		};
 		for (const TCHAR* Part : {TEXT("facts"),TEXT("words")})
 			if (const auto* Values = Obj(A,Part))
-				for (const auto& Pair : Values->Values) if (!Put(Pair.Key,Pair.Value)) return false;
+				for (const auto& Pair : Values->Values) if (!Put(FString(*Pair.Key),Pair.Value)) return false;
 		for (const auto& Key : Arr(A,TEXT("clear"))) if (!Put(Key->AsString(),{})) return false;
 		C.Output->SetNumberField(TEXT("count"),Count);
 		const bool bCut = Cut->Values.Num() > 0;
@@ -322,8 +322,8 @@ namespace ESG
 					const auto* Rules = Obj(*C.Root,TEXT("rules"));
 					for (const auto& Other : Obj(*Rules,TEXT("group_types"))->Values)
 					{
-						const auto* Rows = GroupRow(C,TEXT("groups"),Other.Key);
-						if (Other.Key != Key && Rows && Rows->HasField(Member) && Str(*Other.Value->AsObject(),TEXT("kind")) == Str(*Type,TEXT("kind"))) return C.Fail(TEXT("already_member"));
+						const auto* Rows = GroupRow(C,TEXT("groups"),FString(*Other.Key));
+						if (FString(*Other.Key) != Key && Rows && Rows->HasField(Member) && Str(*Other.Value->AsObject(),TEXT("kind")) == Str(*Type,TEXT("kind"))) return C.Fail(TEXT("already_member"));
 					}
 				}
 			}
@@ -563,7 +563,7 @@ namespace ESG
 			for (auto& Pair : Row->Values)
 			{
 				FPlace Inner = Place;
-				Inner.bForeign |= HasOwnNames(*Row,Pair.Key);
+				Inner.bForeign |= HasOwnNames(*Row,FString(*Pair.Key));
 				Inner.bLoop |= Pair.Key == TEXT("each") || (Op == TEXT("rule_each") && (Pair.Key == TEXT("steps") || Pair.Key == TEXT("only")));
 				Inner.bTrigger |= Op == TEXT("rule_trigger") && (Pair.Key == TEXT("actions") || Pair.Key == TEXT("count_when"));
 				if (!Fill(C,Pair.Value,Find,Inner,Budget)) return false;
@@ -684,7 +684,7 @@ namespace ESG
 				}
 				const auto* Rules = Obj(*C.Root,TEXT("rules"));
 				const auto* Groups = Rules ? Obj(*Rules,TEXT("groups")) : nullptr;
-				if (const auto* Rows = Groups ? Obj(*Groups,Name) : nullptr) Rows->Values.GetKeys(Members);
+				if (const auto* Rows = Groups ? Obj(*Groups,Name) : nullptr) ESG::JsonKeys(Rows->Values, Members);
 			}
 			Members.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 			int32 Sure = 0, Open = 0;
@@ -715,7 +715,7 @@ namespace ESG
 			const double Odds = Num(O,TEXT("chance"),-1);
 			bool bPlain = Odds >= 0 && Odds <= 1 && OptionalIds(O,{TEXT("slot")});
 			// A name that starts with an underline is a note of the author.
-			for (const auto& Pair : O.Values) bPlain &= Pair.Key == TEXT("chance") || Pair.Key == TEXT("slot") || Pair.Key.StartsWith(TEXT("_"));
+			for (const auto& Pair : O.Values) bPlain &= FString(*Pair.Key) == TEXT("chance") || FString(*Pair.Key) == TEXT("slot") || FString(*Pair.Key).StartsWith(TEXT("_"));
 			if (!bPlain) { C.Fail(TEXT("invalid_chance")); return ETruth::Unknown; }
 			// Watching or asking never draws. The odds are known, the outcome is open.
 			if (C.Request.IsEmpty() || C.VisibleQuestions) return Leaf(Path,O,Odds <= 0 ? ETruth::No : Odds >= 1 ? ETruth::Yes : ETruth::Unknown,{});
@@ -853,7 +853,7 @@ namespace ESG
 			const auto* Roster = GroupRow(C,TEXT("rosters"),Name);
 			if (!Rows) return C.Fail(TEXT("missing_group"));
 			if (A.HasField(TEXT("roster")) && Int(A,TEXT("roster"),-1) != (Roster ? Int(*Roster,TEXT("version")) : 0)) return C.Fail(TEXT("stale_roster"));
-			Rows->Values.GetKeys(Members);
+			ESG::JsonKeys(Rows->Values, Members);
 		}
 		Members.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		TArray<FValue> Served;
@@ -914,7 +914,7 @@ namespace ESG
 			const auto* Roles = Obj(P,TEXT("bind"));
 			if (!Roles || Roles->Values.Num() > 32) return C.Fail(TEXT("invalid_role"));
 			for (const auto& Pair : Roles->Values)
-				if (!Id(Pair.Key) || Pair.Key == TEXT("member") || Pair.Key == TEXT("issuer") || !Id(Str(*Roles,Pair.Key))) return C.Fail(TEXT("invalid_role"));
+				if (!Id(FString(*Pair.Key)) || FString(*Pair.Key) == TEXT("member") || FString(*Pair.Key) == TEXT("issuer") || !Id(Str(*Roles,FString(*Pair.Key)))) return C.Fail(TEXT("invalid_role"));
 			auto Bound = MakeShared<FJsonObject>(P);
 			Bound->RemoveField(TEXT("bind"));
 			for (auto& Pair : Bound->Values) if (!BindRoles(C,Pair.Value,*Roles)) return false;
@@ -1062,8 +1062,8 @@ namespace ESG
 		// Names with a tilde are marks of the system, such as the depth of a chain of triggers. An underline begins a note.
 		for (const auto& Pair : A.Values)
 		{
-			if (Pair.Key.StartsWith(TEXT("~"))) return C.Fail(TEXT("invalid_event"));
-			if (Pair.Key.StartsWith(TEXT("_"))) Payload->RemoveField(Pair.Key);
+			if (FString(*Pair.Key).StartsWith(TEXT("~"))) return C.Fail(TEXT("invalid_event"));
+			if (FString(*Pair.Key).StartsWith(TEXT("_"))) Payload->RemoveField(FString(*Pair.Key));
 		}
 		C.EmitOwned(Str(A,TEXT("event")),Payload);
 		return C.Error.IsEmpty();

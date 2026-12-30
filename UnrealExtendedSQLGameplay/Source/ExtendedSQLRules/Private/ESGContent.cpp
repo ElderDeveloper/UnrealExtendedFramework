@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGContent.h"
 #include "ESGContentInstall.h"
+#include "ESGWorkbench.h"
 #include "ESQLSession.h"
 #include "Misc/SecureHash.h"
 
@@ -272,8 +273,8 @@ namespace ESG::Content
 	{
 		for (const auto& Pair : Row.Values)
 		{
-			FInside Deeper(*this,Pair.Key);
-			Follow(Pair.Value,bNames ? FString() : Pair.Key);
+			FInside Deeper(*this,FString(*Pair.Key));
+			Follow(Pair.Value,bNames ? FString() : FString(*Pair.Key));
 		}
 	}
 	void FScribe::Follow(const FValue& V, const FString& Field)
@@ -296,9 +297,9 @@ namespace ESG::Content
 	void FScribe::FollowNames(const FRow& Authored)
 	{
 		for (const auto& Pair : Authored.Values)
-			if (const FNamed* Meant = Pair.Value && Pair.Value->Type == EJson::String ? Named.Find(Pair.Key) : nullptr)
+			if (const FNamed* Meant = Pair.Value && Pair.Value->Type == EJson::String ? Named.Find(FString(*Pair.Key)) : nullptr)
 			{
-				FInside Deeper(*this,Pair.Key);
+				FInside Deeper(*this,FString(*Pair.Key));
 				Need(*Meant,Pair.Value->AsString());
 			}
 	}
@@ -628,6 +629,7 @@ namespace ESG::Content
 		FScribe Scribe;
 		TArray<TFunction<void(const FString&)>> Waiting;
 		TSharedPtr<const FContent> Content;
+		FString WorkbenchPrefix;
 		FString Problem;
 		int32 Next = 0, Reads = 0;
 		bool bDone = false;
@@ -672,13 +674,29 @@ namespace ESG::Content
 			for (auto& Pair : Scribe.Named) if (const auto* Source = Known.Find(Pair.Value.Table)) Pair.Value.Column = (*Source)->Keys[0];
 			const auto Db = Database.Pin();
 			FESQLStatement Names;
-			Names.Sql = TEXT("SELECT name FROM catalog.sqlite_schema WHERE type='table' ORDER BY name");
+			if (WorkbenchPrefix.IsEmpty())
+				Names.Sql = TEXT("SELECT name FROM catalog.sqlite_schema WHERE type='table' ORDER BY name");
+			else
+			{
+				Names.Sql = Db->HasCatalog() ? TEXT("SELECT name FROM catalog.sqlite_schema") : TEXT("SELECT name FROM main.sqlite_schema");
+				Names.Sql += TEXT(" WHERE type IN ('table','view') AND name GLOB :pattern ORDER BY name");
+				Names.Parameters.Add(TEXT("pattern"),FESQLValue::Text(WorkbenchPrefix + TEXT("*")));
+			}
 			Db->Read(MoveTemp(Names),[Self=AsShared(),Known](FESQLResult Result)
 			{
 				if (!Result.IsSuccess()) return Self->Stop(TEXT("catalog_unreadable"));
-				for (const auto& Row : Result.Rows) if (const auto* Source = Known.Find(Row[0].TextValue)) Self->Sources.Add(*Source);
+				for (const auto& Row : Result.Rows)
+				{
+					FString Name = Row[0].TextValue;
+					const bool bWorkbench = !Self->WorkbenchPrefix.IsEmpty();
+					if (bWorkbench && !Name.RemoveFromStart(Self->WorkbenchPrefix,ESearchCase::CaseSensitive)) continue;
+					const auto* Source = Known.Find(Name);
+					// FString keys and SQL identifiers normally compare without regard to case.
+					if (Source && (!bWorkbench || (*Source)->Name.Equals(Name,ESearchCase::CaseSensitive))) Self->Sources.Add(*Source);
+				}
 				if (Self->Sources.IsEmpty())
 				{
+					if (!Self->WorkbenchPrefix.IsEmpty()) return Self->Stop(TEXT("workbench_sources_missing"));
 					Self->Content = MakeShared<FContent>();
 					return Self->Stop({});
 				}
@@ -710,7 +728,8 @@ namespace ESG::Content
 			if (!Db || !Db->IsOpen()) return Stop(TEXT("closed"));
 			FESQLStatement Page;
 			const FString Columns = TEXT("\"") + FString::Join(Source->Keys,TEXT("\",\"")) + TEXT("\"");
-			Page.Sql = TEXT("SELECT * FROM catalog.\"") + Source->Name + TEXT("\"");
+			Page.Sql = Db->HasCatalog() ? TEXT("SELECT * FROM catalog.\"") : TEXT("SELECT * FROM main.\"");
+			Page.Sql += WorkbenchPrefix + Source->Name + TEXT("\"");
 			if (Source->After.Num())
 			{
 				FString Values;
@@ -838,20 +857,10 @@ namespace ESG::Content
 		static TMap<const FESQLSession*,TSharedRef<FLoader>> All;
 		return All;
 	}
-	void Load(TSharedRef<FESQLSession> Session, TFunction<void(const FString&)> Reply)
+	static TSharedRef<FLoader> TrackLoader(TSharedRef<FESQLSession> Session)
 	{
-		check(IsInGameThread());
-		if (!Session->IsOpen()) return Reply(TEXT("closed"));
-		if (!Session->HasCatalog()) return Reply({});
-		if (const auto* Known = Loaded().Find(&*Session))
-		{
-			if ((*Known)->bDone) return Reply((*Known)->Problem);
-			(*Known)->Waiting.Add(MoveTemp(Reply));
-			return;
-		}
 		const auto Loader = MakeShared<FLoader>();
 		Loader->Database = Session;
-		Loader->Waiting.Add(MoveTemp(Reply));
 		Loaded().Add(&*Session,Loader);
 		Session->OnClosed().AddLambda([Key=&*Session]()
 		{
@@ -860,6 +869,26 @@ namespace ESG::Content
 			Loaded().Remove(Key);
 			if (Gone) Gone->Stop(TEXT("closed"));
 		});
+		return Loader;
+	}
+	bool UseWorkbench(TSharedRef<FESQLSession> Session, const FString& Prefix)
+	{
+		check(IsInGameThread());
+		if (!Session->IsOpen() || !Id(Prefix) || Loaded().Contains(&*Session)) return false;
+		TrackLoader(Session)->WorkbenchPrefix = Prefix;
+		return true;
+	}
+	void Load(TSharedRef<FESQLSession> Session, TFunction<void(const FString&)> Reply)
+	{
+		check(IsInGameThread());
+		if (!Session->IsOpen()) return Reply(TEXT("closed"));
+		const auto* Known = Loaded().Find(&*Session);
+		const auto Loader = Known ? *Known : TrackLoader(Session);
+		if (Loader->bDone) return Reply(Loader->Problem);
+		Loader->Waiting.Add(MoveTemp(Reply));
+		if (Loader->Waiting.Num() != 1) return;
+		// Even an empty session has now chosen its source for all subsequent scopes.
+		if (!Session->HasCatalog() && Loader->WorkbenchPrefix.IsEmpty()) return Loader->Stop({});
 		Loader->Begin();
 	}
 	TSharedPtr<const FContent> Of(const FESQLSession& Session)
@@ -870,6 +899,6 @@ namespace ESG::Content
 	bool IsRead(const FESQLSession& Session)
 	{
 		const auto* Known = Loaded().Find(&Session);
-		return !Session.HasCatalog() || (Known && (*Known)->bDone);
+		return Known ? (*Known)->bDone : !Session.HasCatalog();
 	}
 }

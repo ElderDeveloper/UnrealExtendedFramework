@@ -45,8 +45,8 @@ namespace ESG::Dialogue
 		const auto* State = Obj(Root, TEXT("dialogue"));
 		if (const auto* Rows = State ? Obj(*State, TEXT("catalog")) : nullptr)
 			for (const auto& Pair : Rows->Values)
-				if (Pair.Key.StartsWith(Own, ESearchCase::CaseSensitive))
-					if (const int64 Version = FCString::Atoi64(*Pair.Key.Mid(Own.Len())); Version >= From) Out.Add({Version, World::AsRow(Pair.Value)});
+				if (FString(*Pair.Key).StartsWith(Own, ESearchCase::CaseSensitive))
+					if (const int64 Version = FCString::Atoi64(*Pair.Key + Own.Len()); Version >= From) Out.Add({Version, World::AsRow(Pair.Value)});
 		Out.Sort([](const auto& L, const auto& R) { return L.Key < R.Key; });
 		return Out;
 	}
@@ -111,8 +111,8 @@ namespace ESG::Dialogue
 		if (!Rows) return;
 		TArray<TPair<FString, TSharedPtr<FJsonObject>>> Old;
 		for (const auto& Pair : Rows->Values)
-			if (FString Dialogue, Version; Pair.Key.Split(TEXT("/"), &Dialogue, &Version) && Pair.Value->AsObject()->HasField(TEXT("nodes")) && !InUse(*C.Root, Dialogue, FCString::Atoi64(*Version)))
-				Old.Add({Pair.Key, Pair.Value->AsObject()});
+			if (FString Dialogue, Version; FString(*Pair.Key).Split(TEXT("/"), &Dialogue, &Version) && Pair.Value->AsObject()->HasField(TEXT("nodes")) && !InUse(*C.Root, Dialogue, FCString::Atoi64(*Version)))
+				Old.Add({FString(*Pair.Key), Pair.Value->AsObject()});
 		Old.Sort([](const auto& L, const auto& R) { return L.Key.Compare(R.Key, ESearchCase::CaseSensitive) < 0; });
 		for (const auto& Row : Old)
 		{
@@ -130,7 +130,7 @@ namespace ESG::Dialogue
 		TMap<FString, TArray<TPair<int64, const FJsonObject*>>> Kept;
 		if (Rows)
 			for (const auto& Pair : Rows->Values)
-				if (FString Dialogue, Version; Pair.Key.Split(TEXT("/"), &Dialogue, &Version) && !Pair.Value->AsObject()->HasField(TEXT("nodes")) && !Kept.Contains(Dialogue))
+				if (FString Dialogue, Version; FString(*Pair.Key).Split(TEXT("/"), &Dialogue, &Version) && !Pair.Value->AsObject()->HasField(TEXT("nodes")) && !Kept.Contains(Dialogue))
 					Kept.Add(Dialogue, EarlierRows(*C.Root, Dialogue, 1));
 		if (Kept.IsEmpty()) return;
 		TSet<FString> Named;
@@ -166,7 +166,7 @@ namespace ESG::Dialogue
 		if (const auto* Members = Obj(S, TEXT("members")))
 			for (const auto& Pair : Members->Values)
 			{
-				auto& Seat = Ensure(Seats, Pair.Key);
+				auto& Seat = Ensure(Seats, FString(*Pair.Key));
 				for (const TCHAR* Field : {TEXT("membership"), TEXT("joined"), TEXT("observer"), TEXT("role"), TEXT("roles")})
 					if (const auto V = Pair.Value->AsObject()->TryGetField(Field)) Seat.SetField(Field, V);
 			}
@@ -202,7 +202,7 @@ namespace ESG::Dialogue
 		else if (V->Type == EJson::Object)
 			for (const auto& Pair : V->AsObject()->Values)
 				// A note of the author may mention anybody.
-				if (!Pair.Key.StartsWith(TEXT("_"))) NamesIn(Pair.Value, Path.IsEmpty() ? Pair.Key : Path, Out, Pair.Key);
+				if (!FString(*Pair.Key).StartsWith(TEXT("_"))) NamesIn(Pair.Value, Path.IsEmpty() ? FString(*Pair.Key) : Path, Out, FString(*Pair.Key));
 	}
 
 	/** Names that the definition neither lists as a role nor binds as a speaker. A definition with a list of roles
@@ -211,21 +211,21 @@ namespace ESG::Dialogue
 	{
 		TSet<FString> Known{TEXT("leader"), TEXT("chooser")};
 		for (const TCHAR* Field : {TEXT("roles"), TEXT("open_roles")}) for (const auto& V : Arr(D, Field)) Known.Add(V->AsString());
-		if (const auto* Speakers = Obj(D, TEXT("speakers"))) for (const auto& Pair : Speakers->Values) Known.Add(Pair.Key);
+		if (const auto* Speakers = Obj(D, TEXT("speakers"))) for (const auto& Pair : Speakers->Values) Known.Add(FString(*Pair.Key));
 		const auto* Nodes = Obj(D, TEXT("nodes"));
 		if (!Nodes) return;
 		const auto Keys = World::SortedKeys(*Nodes);
 		// A caller gives a name of the called scene to one of its own speakers.
 		for (const FString& Key : Keys)
 			if (const auto* N = Obj(*Nodes, Key))
-				if (const auto* Names = Obj(*N, TEXT("speakers"))) for (const auto& Pair : Names->Values) Known.Add(Pair.Key);
+				if (const auto* Names = Obj(*N, TEXT("speakers"))) for (const auto& Pair : Names->Values) Known.Add(FString(*Pair.Key));
 		for (const FString& Key : Keys)
 		{
 			const auto* N = Obj(*Nodes, Key);
 			if (!N) continue;
 			TArray<TPair<FString, FString>> Used;
 			NamesIn(Nodes->TryGetField(Key), FString(), Used);
-			if (const auto* Private = Obj(*N, TEXT("by_role"))) for (const auto& Pair : Private->Values) Used.Add({Pair.Key, TEXT("by_role")});
+			if (const auto* Private = Obj(*N, TEXT("by_role"))) for (const auto& Pair : Private->Values) Used.Add({FString(*Pair.Key), TEXT("by_role")});
 			if (N->HasField(TEXT("role"))) Used.Add({Str(*N, TEXT("role")), TEXT("role")});
 			for (const auto& V : Arr(*N, TEXT("needs"))) Used.Add({V->AsString(), TEXT("needs")});
 			for (const auto& Name : Used)
@@ -303,7 +303,7 @@ namespace ESG::Dialogue
 		TArray<FString> Taken;
 		if (const auto* Aliases = State ? Obj(*State, TEXT("memory_aliases")) : nullptr)
 			for (const auto& Pair : Aliases->Values)
-				if (Pair.Key.StartsWith(Dialogue + TEXT("/"), ESearchCase::CaseSensitive) && Nodes.HasField(Pair.Key.Mid(Dialogue.Len() + 1))) Taken.Add(Pair.Key);
+				if (FString(*Pair.Key).StartsWith(Dialogue + TEXT("/"), ESearchCase::CaseSensitive) && Nodes.HasField(FString(*Pair.Key).Mid(Dialogue.Len() + 1))) Taken.Add(FString(*Pair.Key));
 		for (const FString& Name : Taken) Ensure(C.State(TEXT("dialogue")), TEXT("memory_aliases")).RemoveField(Name);
 		if (Taken.Num()) DropFamily(C, TEXT("memory_aliases"));
 		return true;
@@ -345,7 +345,7 @@ namespace ESG::Dialogue
 			// The same content may come back under its number.
 			const auto* Kept = Latest || Earlier.IsEmpty() ? nullptr : Obj(*Earlier.Last().Value, TEXT("texts"));
 			bool bAgrees = Kept != nullptr;
-			if (Kept) for (const auto& Text : Kept->Values) bAgrees &= SaysTheSame(*Text.Value->AsObject(), WordsIn(&*Row, Text.Key));
+			if (Kept) for (const auto& Text : Kept->Values) bAgrees &= SaysTheSame(*Text.Value->AsObject(), WordsIn(&*Row, FString(*Text.Key)));
 			if (!bAgrees) return C.Fail(TEXT("version_conflict"));
 		}
 		const bool bKnown = Latest != nullptr;
@@ -386,7 +386,7 @@ namespace ESG::Dialogue
 			auto& Known = Ensure(*Texts, Text);
 			for (const auto& Pair : Languages->Values)
 			{
-				if (!Id(Pair.Key) || Pair.Value->Type != EJson::String) return C.Fail(TEXT("invalid_translation"));
+				if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::String) return C.Fail(TEXT("invalid_translation"));
 				const auto Old = Known.TryGetField(Pair.Key);
 				if (Old && Same(*Old, *Pair.Value)) continue;
 				Known.SetField(Pair.Key, Pair.Value);

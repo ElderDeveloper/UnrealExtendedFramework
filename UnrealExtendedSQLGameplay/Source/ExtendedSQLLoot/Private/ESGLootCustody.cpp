@@ -31,11 +31,11 @@ namespace ESGLoot
 			for (const auto& Pair : All->Values)
 			{
 				const auto* R = World::AsRow(Pair.Value);
-				if (!R || !(Is(*R,TEXT("open")) || Is(*R,TEXT("delivering"))) || Overdue(*R,C.Now) || Pair.Key.Compare(From,ESearchCase::CaseSensitive) <= 0 ||
+				if (!R || !(Is(*R,TEXT("open")) || Is(*R,TEXT("delivering"))) || Overdue(*R,C.Now) || FString(*Pair.Key).Compare(From,ESearchCase::CaseSensitive) <= 0 ||
 					(!Chest.IsEmpty() && Str(*R,TEXT("source")) != Chest)) continue;
 				FJsonObject Access;
 				Access.SetNumberField(TEXT("generation"),Int(*R,TEXT("generation")));
-				if (Authorized(C,*R,Access)) Mine.Add(Pair.Key);
+				if (Authorized(C,*R,Access)) Mine.Add(FString(*Pair.Key));
 			}
 		Mine.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		FList Page;
@@ -240,7 +240,7 @@ namespace ESGLoot
 		if (const auto* All = Rows(*C.Root,TEXT("dispatches")))
 			for (const auto& Pair : All->Values)
 				if (const auto* Work = World::AsRow(Pair.Value); Work && Is(*Work,TEXT("delivering")) && Str(*Work,TEXT("provider")) == Provider &&
-					Pair.Key.Compare(Str(A,TEXT("after")),ESearchCase::CaseSensitive) > 0) Waiting.Add(Pair.Key);
+					FString(*Pair.Key).Compare(Str(A,TEXT("after")),ESearchCase::CaseSensitive) > 0) Waiting.Add(FString(*Pair.Key));
 		Waiting.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		const int32 Limit = int32(Int(A,TEXT("limit"),64));
 		FList Page;

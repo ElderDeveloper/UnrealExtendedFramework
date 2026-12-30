@@ -16,10 +16,10 @@ bool ValidOutputs(const FJsonObject& Declaration, const FJsonObject& Values)
 	if (!Outputs || Outputs->Values.IsEmpty() || Outputs->Values.Num()>16 || Outputs->Values.Num()!=Values.Values.Num()) return false;
 	for (const auto& Pair : Outputs->Values)
 	{
-		const auto Type=Str(*Outputs,Pair.Key);
-		if (!Id(Pair.Key) || (Type!=TEXT("whole") && Type!=TEXT("number")) || !Values.HasTypedField<EJson::Number>(Pair.Key) ||
-			FMath::Abs(Num(Values,Pair.Key,1.e101))>1.e100) return false;
-		if (Type==TEXT("whole") && Int(Values,Pair.Key,MIN_int64)==MIN_int64) return false;
+		const auto Type=Str(*Outputs,FString(*Pair.Key));
+		if (!Id(FString(*Pair.Key)) || (Type!=TEXT("whole") && Type!=TEXT("number")) || !Values.HasTypedField<EJson::Number>(FString(*Pair.Key)) ||
+			FMath::Abs(Num(Values,FString(*Pair.Key),1.e101))>1.e100) return false;
+		if (Type==TEXT("whole") && Int(Values,FString(*Pair.Key),MIN_int64)==MIN_int64) return false;
 	}
 	return true;
 }

@@ -70,7 +70,7 @@ FRow Packet(FEffects& E, const FString& Owner, const FJsonObject* Query, bool bD
 		if (M->HasField(TEXT("next"))) Row->SetNumberField(TEXT("next_in_ms"),FMath::Max<int64>(0,Int(*M,TEXT("next")) - Base));
 		// The people of the home world, as this effect has met them. Another world only carries that along.
 		if (const auto* Roles = Obj(*M,bHome ? TEXT("bindings") : TEXT("home_roles")))
-			for (const auto& Pair : Roles->Values) if (Pair.Key != TEXT("owner") && Int(*Roles,Pair.Key) > 0) Ensure(*Row,TEXT("home_roles")).SetField(Pair.Key,Pair.Value);
+			for (const auto& Pair : Roles->Values) if (FString(*Pair.Key) != TEXT("owner") && Int(*Roles,FString(*Pair.Key)) > 0) Ensure(*Row,TEXT("home_roles")).SetField(FString(*Pair.Key),Pair.Value);
 		Effects.Add(MakeShared<FJsonValueObject>(Row));
 	}
 	auto Out = MakeShared<FJsonObject>();
@@ -178,7 +178,7 @@ bool FEffects::Unload(const FString& Owner)
 					auto& Bindings = Ensure(*Next,TEXT("bindings"));
 					Bindings.SetNumberField(TEXT("owner"),Generation);
 					for (const TCHAR* Role : {TEXT("origin"),TEXT("source")}) if (Str(*Next,Role) == Owner) Bindings.SetNumberField(Role,Generation);
-					if (const auto* Others = Obj(*Next,TEXT("others"))) for (const auto& Pair : Others->Values) if (Str(*Others,Pair.Key) == Owner) Bindings.SetNumberField(Pair.Key,Generation);
+					if (const auto* Others = Obj(*Next,TEXT("others"))) for (const auto& Pair : Others->Values) if (Str(*Others,FString(*Pair.Key)) == Owner) Bindings.SetNumberField(FString(*Pair.Key),Generation);
 					Next->SetBoolField(TEXT("follows"),IsLiving(ProgramOf(*Next)));
 					if (!Return(*this,Next,Now)) return false;
 					Event(TEXT("effect_restored"),*Member(Handle),C.Now);
@@ -284,7 +284,7 @@ bool Arrive(FESGContext& C, const FJsonObject& A)
 			Ensure(*M,TEXT("bindings")).SetNumberField(Role,Life);
 		};
 		for (const TCHAR* K : {TEXT("origin"),TEXT("source")}) if (Brought.HasField(K)) Bind(K,Str(Brought,K));
-		if (const auto* Others = Obj(Brought,TEXT("others"))) for (const auto& Pair : Others->Values) Bind(Pair.Key,Pair.Value->AsString());
+		if (const auto* Others = Obj(Brought,TEXT("others"))) for (const auto& Pair : Others->Values) Bind(FString(*Pair.Key),Pair.Value->AsString());
 		if (Known && !bHome) M->SetObjectField(TEXT("home_roles"),Clone(*Known));
 		// A calendar that this world does not have stands still.
 		const bool bStands = !E.KnowsClock(Str(*M,TEXT("clock")));
@@ -303,7 +303,7 @@ bool Arrive(FESGContext& C, const FJsonObject& A)
 		auto Resting = MakeShared<FJsonObject>();
 		Resting->SetNumberField(TEXT("generation"),Generation);
 		for (const auto& Pair : Rests->Values)
-			if (Id(Pair.Key) && Pair.Value->Type == EJson::Number && Pair.Value->AsNumber() > 0 && Pair.Value->AsNumber() <= MAX_int32) Ensure(*Resting,TEXT("rests")).SetNumberField(Pair.Key,C.Now + FMath::FloorToInt64(Pair.Value->AsNumber()));
+			if (Id(FString(*Pair.Key)) && Pair.Value->Type == EJson::Number && Pair.Value->AsNumber() > 0 && Pair.Value->AsNumber() <= MAX_int32) Ensure(*Resting,TEXT("rests")).SetNumberField(FString(*Pair.Key),C.Now + FMath::FloorToInt64(Pair.Value->AsNumber()));
 		if (Resting->HasField(TEXT("rests"))) E.Table(TEXT("cooldowns")).SetObjectField(Owner,Resting);
 	}
 	if (Row->HasField(TEXT("effects")) || Count || Rests)
@@ -406,7 +406,7 @@ bool FEffects::Welcome()
 			if (Then && Then->Values.Contains(Pair.Key)) continue;
 			bool bKnown = false;
 			for (const TCHAR* Name : {TEXT("owners"),TEXT("labels"),TEXT("cooldowns"),TEXT("sessions"),TEXT("sets"),TEXT("queue")}) if (const auto* Rows_ = Family(Name)) bKnown |= Rows_->HasField(Pair.Key) || Listed(TEXT("sets queue"),Name);
-			if (bKnown) New.Add(Pair.Key);
+			if (bKnown) New.Add(FString(*Pair.Key));
 		}
 		New.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		for (const FString& Owner : New)

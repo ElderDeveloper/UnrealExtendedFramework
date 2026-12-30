@@ -124,7 +124,7 @@ namespace ESG::Economy
 		{
 			const auto& D = *It.Value->AsObject();
 			if (Str(D,TEXT("owner"))==Owner && Str(D,TEXT("asset"))==Asset && Int(D,TEXT("balance"))>0 && Int(D,TEXT("due"))<=C.Now)
-				Due.Add(It.Key);
+				Due.Add(FString(*It.Key));
 		}
 		Due.Sort([&](const FString& L,const FString& R)
 		{
@@ -256,7 +256,7 @@ namespace ESG::Economy
 				{
 					FJsonObject One;
 					One.SetField(TEXT("default"),Pair.Value);
-					if (!Id(Pair.Key) || !Fits(Type,One,TEXT("default"))) return C.Fail(TEXT("bad_setting"));
+					if (!Id(FString(*Pair.Key)) || !Fits(Type,One,TEXT("default"))) return C.Fail(TEXT("bad_setting"));
 					if (bRange && Fit(Pair.Value->AsNumber()) != Pair.Value->AsNumber()) return C.Fail(TEXT("setting_range"));
 					Own->SetField(Pair.Key,Pair.Value);
 				}

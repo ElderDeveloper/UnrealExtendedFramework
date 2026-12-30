@@ -55,11 +55,11 @@ static bool Plan(FContext& C, const FRow& A)
 	for (const auto& Pair : Mix->Values)
 	{
 		const auto* M = AsRow(Pair.Value);
-		if (!Id(Pair.Key) || !M || !ValidMix(*M)) return C.Fail(TEXT("invalid_member"));
+		if (!Id(FString(*Pair.Key)) || !M || !ValidMix(*M)) return C.Fail(TEXT("invalid_member"));
 		const int32 Count = Copies.FindRef(Str(*M,TEXT("subject")));
 		if (Int(*M,TEXT("cost")) > Room || Int(*M,TEXT("minimum")) > Intensity || !Bool(*M,TEXT("eligible"),true) || Count >= Int(*M,TEXT("cap"),MAX_int32)) continue;
 		const double Weight = Num(*M,TEXT("weight")) / FMath::Square(1.0+Count);
-		if (Weight > 0) Weights.Add(Pair.Key,FMath::Max(1,FMath::RoundToInt(Weight*1000)));
+		if (Weight > 0) Weights.Add(FString(*Pair.Key),FMath::Max(1,FMath::RoundToInt(Weight*1000)));
 	}
 	if (Used >= Target) return true;
 	const FString Stream = C.Scope + TEXT("|") + Owner + TEXT("|") + Participant + TEXT("|") + LexToString(SeedOf(*S)) + TEXT("|") + Str(A,TEXT("occurrence"));
@@ -205,7 +205,7 @@ static bool Admit(FContext& C, const FRow& A)
 	for (const auto& Pair : Contenders->Values)
 	{
 		const auto* Entry = AsRow(Pair.Value);
-		if (!Id(Pair.Key) || !Entry || !Id(Str(*Entry,TEXT("entry"))) || !Id(Str(*Entry,TEXT("subject"))) ||
+		if (!Id(FString(*Pair.Key)) || !Entry || !Id(Str(*Entry,TEXT("entry"))) || !Id(Str(*Entry,TEXT("subject"))) ||
 			(Entry->HasField(TEXT("costs")) && !Obj(*Entry,TEXT("costs"))) || !Obj(*Entry,TEXT("sites")) ||
 			!OptionalIntegers(*Entry,{TEXT("priority")},0,100) || !OptionalFields(*Entry,EJson::Boolean,{TEXT("eligible")}) ||
 			!OptionalIntegers(*Entry,{TEXT("due")},0)) return C.Fail(TEXT("invalid_contenders"));
@@ -215,7 +215,7 @@ static bool Admit(FContext& C, const FRow& A)
 		for (const auto& Fallback : Arr(*Entry,TEXT("fallback"))) if (AsRow(Fallback)) Candidates += AsRow(Fallback)->Values.Num();
 		if (Candidates > 512) return C.Fail(TEXT("candidate_limit"));
 		const FString Last = Rotation ? Str(*Rotation,LexToString(Priority)) : FString();
-		Turns.Add(FTurn{Pair.Key,Due,Priority,Pair.Key.Compare(Last,ESearchCase::CaseSensitive) <= 0});
+		Turns.Add(FTurn{FString(*Pair.Key),Due,Priority,FString(*Pair.Key).Compare(Last,ESearchCase::CaseSensitive) <= 0});
 	}
 	Turns.Sort([](const FTurn& L, const FTurn& R)
 	{

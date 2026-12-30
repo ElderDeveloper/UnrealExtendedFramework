@@ -4,6 +4,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "../Host/ESGProfileDocument.h"
+#include "../Page/ESGPage.gen.h"
 #include "../Script/ESGPageScript.h"
 #include "../Script/ESGScript.h"
 #include "Dom/JsonObject.h"
@@ -18,7 +20,12 @@
 
 namespace
 {
-	using namespace ESG::Page;
+	using ESG::Page::FDriver;
+	using ESG::Page::FElement;
+	using ESG::Page::FOutside;
+	using ESG::Page::FPage;
+	using ESG::Page::PageErrors;
+	using ESG::Page::SeedRandom;
 
 	constexpr EAutomationTestFlags Kind = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 
@@ -76,6 +83,98 @@ namespace
 #define ALONE() if (FPage::Get()) { AddError(TEXT("Close the Extended SQL Gameplay window first, then run this test.")); return false; }
 #define DO(What) TestTrue(FString(TEXT(#What ". ")) + Driver.Problem, What)
 #define SAYS(Text) TestTrue(FString::Printf(TEXT("\"%s\" in \"%s\""), TEXT(Text), *Driver.Message()), Driver.Message().Contains(TEXT(Text)))
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGProfileDocumentTest, "UnrealExtendedSQLGameplay.Editor.ProfileDocument", Kind)
+
+bool FESGProfileDocumentTest::RunTest(const FString&)
+{
+	using namespace ESG::Page;
+	ALONE();
+	struct FMockDocument final : IProfileDocument
+	{
+		FString Id = TEXT("first_profile");
+		TArray<uint8> Saved;
+		bool bOpen = true, bWritable = false;
+		int32 Loads = 0, Saves = 0;
+
+		virtual FString Name() const override { return Id; }
+		virtual bool Load(const TArray<uint8>& Blank, TArray<uint8>& Data, FString& Error) override
+		{
+			++Loads;
+			if (!bOpen) { Error = TEXT("Profile unavailable"); return false; }
+			Data = Saved.IsEmpty() ? Blank : Saved;
+			return true;
+		}
+		virtual bool Save(const TArray<uint8>& Data, FString& Error) override
+		{
+			++Saves;
+			if (!bWritable) { Error = TEXT("Revision changed"); return false; }
+			Saved = Data;
+			return true;
+		}
+	};
+	const FRoom Room;
+	const auto Profile = MakeShared<FMockDocument>();
+	FOutside Outside = Room.Outside();
+	Outside.Profile = Profile;
+	int32 Pickers = 0;
+	Outside.Open = [&](const FString&, const FString&) { ++Pickers; return FString(); };
+	Outside.Save = [&](const FString&, const FString&, const FString&) { ++Pickers; return FString(); };
+	FDriver Driver(Outside, FIntPoint(1600, 960));
+	if (!WordsOf(Driver, TEXT("#database")).Contains(Profile->Id))
+	{
+		AddError(TEXT("Profile did not open. ") + WordsOf(Driver, TEXT("#app")).Left(350));
+		return false;
+	}
+	TestFalse(TEXT("No standalone Open button"), Driver.Find(TEXT("#homeOpen")) != nullptr);
+	DO(Driver.Key(TEXT("Ctrl+O")));
+	DO(Driver.Key(TEXT("Ctrl+Shift+S")));
+	Driver.Page().DropFile(Room.Folder / TEXT("missing.db"), FVector2f(100, 100));
+	Driver.Page().Guard([&] { Do(F_newDatabase, {}); });
+	TestEqual(TEXT("No alternate file pickers"), Pickers, 0);
+	TestTrue(TEXT("New and drop leave the profile open"), WordsOf(Driver, TEXT("#database")).Contains(Profile->Id));
+	FString Key;
+	Driver.Page().Guard([&]
+	{
+		const FVal Item = Do(F_createRecord, {Text(TEXT("item")), Text(TEXT("Sample"))});
+		if (Truthy(Item)) Key = ToFString(Get(Item, FStr::Intern(TEXT("id"))));
+	});
+	if (!TestFalse(TEXT("Created a record"), Key.IsEmpty())) return false;
+	const auto HasItem = [&]
+	{
+		bool bFound = false;
+		Driver.Page().Guard([&] { bFound = Truthy(Do(F_rec, {Text(TEXT("item")), Text(Key)})); });
+		return bFound;
+	};
+	DO(Driver.Key(TEXT("Ctrl+S")));
+	Driver.Settle(500);
+	SAYS("Revision changed");
+	TestTrue(TEXT("Refusal keeps the edit"), HasItem() && Profile->Saved.IsEmpty());
+	TestEqual(TEXT("No script errors during refusal"), PageErrors().Num(), 0);
+	Profile->Id = TEXT("second_profile");
+	Driver.Reopen();
+	TestFalse(TEXT("Another profile has its own draft"), HasItem());
+	Profile->Id = TEXT("first_profile");
+	Profile->bWritable = true;
+	Driver.Reopen();
+	TestTrue(TEXT("Unsaved draft survives a reopen"), HasItem());
+	DO(Driver.Key(TEXT("Ctrl+S")));
+	Driver.Settle(100);
+	SAYS("Saved to SQL Workbench");
+	TestEqual(TEXT("Load once per open, including save verification"), Profile->Loads, 3);
+	TestEqual(TEXT("Both saves reached the document"), Profile->Saves, 2);
+	TestTrue(TEXT("No standalone database or recent files"), !FPaths::FileExists(Driver.Page().Outside.Folder / TEXT("Recent.json")) &&
+		!FPaths::DirectoryExists(Driver.Page().Outside.Folder / TEXT("Files")));
+	TestEqual(TEXT("No script errors during save"), PageErrors().Num(), 0);
+	Driver.Reopen();
+	TestTrue(TEXT("Reopened the accepted image without a draft"), HasItem() && WordsOf(Driver, TEXT("#draftState")).Contains(TEXT("unchanged")));
+	Profile->bOpen = false;
+	Driver.Reopen();
+	TestTrue(TEXT("Load failure shows the reason instead of opening a blank file"),
+		WordsOf(Driver, TEXT("#app")).Contains(TEXT("Profile unavailable")) && !Driver.Find(TEXT("#database")));
+	TestEqual(TEXT("No script errors on load failure"), PageErrors().Num(), 0);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGEditorOddFilesTest, "UnrealExtendedSQLGameplay.Editor.OddFiles", Kind)
 

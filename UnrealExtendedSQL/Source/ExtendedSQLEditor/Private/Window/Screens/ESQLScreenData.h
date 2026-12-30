@@ -124,6 +124,7 @@ namespace ESQL::Window
 		virtual void OnChange(const FString& Id, const FString& Value) override;
 		virtual bool OnKey(const FKeyEvent& Event, const FString& Id) override;
 		virtual bool CanLeave(const FString& Command) override;
+		virtual bool HasLocalEdits() const override { return IsPending(); }
 		virtual void Opened() override;
 		virtual void Reset() override;
 

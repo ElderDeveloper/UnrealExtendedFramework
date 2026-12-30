@@ -80,7 +80,7 @@ bool FESGScenarioVisit::RunTest(const FString&)
 	{
 		const auto& Row = *Pair.Value->AsObject();
 		Found.Add(Str(Row, TEXT("asset")), Int(Row, TEXT("count")));
-		if (Str(Row, TEXT("asset")) == TEXT("pearl")) Pair.Key.Split(TEXT("/"), &Run, &Lot);
+		if (Str(Row, TEXT("asset")) == TEXT("pearl")) FString(*Pair.Key).Split(TEXT("/"), &Run, &Lot);
 	}
 	TestTrue(TEXT("Everything of the visit"), Found.FindRef(TEXT("pearl")) == 3 && Found.FindRef(TEXT("gold")) == 10);
 	const FString Claim = FString::Printf(TEXT(R"({"do":"scenario_claim_lot","run":"%s","lot":"%s","actions":[{"do":"rule_change","key":"pearls","amount":"@run.count"}]})"), *Run, *Lot);

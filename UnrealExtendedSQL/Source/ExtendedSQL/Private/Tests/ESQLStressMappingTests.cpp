@@ -371,7 +371,11 @@ namespace ESQL::StressMapping
 		{
 			FStringTableRef Entries = FStringTable::NewStringTable();
 			Entries->SetNamespace(TEXT("ESQLStress"));
+#if WITH_EDITORONLY_DATA && (ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 8)
+			Entries->SetSourceString(TEXT("sword"), TEXT("Iron Sword"), FString());
+#else
 			Entries->SetSourceString(TEXT("sword"), TEXT("Iron Sword"));
+#endif
 			FStringTableRegistry::Get().RegisterStringTable(TEXT("ESQLStressTable"), MoveTemp(Entries));
 		}
 		~FTable() { FStringTableRegistry::Get().UnregisterStringTable(TEXT("ESQLStressTable")); }

@@ -100,7 +100,7 @@ bool FESQLExtensions::NeedsPreflight(const FString& Action)
 	// Every action under EDITS in Tools/esql_work.py that saves a draft.
 	static const TSet<FString> Edits = { TEXT("edit"), TEXT("paste"), TEXT("json_edit"), TEXT("import"), TEXT("undo"), TEXT("redo"),
 		TEXT("schema_apply"), TEXT("visual_save"), TEXT("apply_suggestions"), TEXT("row_apply"), TEXT("table_rename"),
-		TEXT("table_drop"), TEXT("file_save"), TEXT("change_revert"), TEXT("resolve") };
+		TEXT("table_drop"), TEXT("file_save"), TEXT("change_revert"), TEXT("resolve"), TEXT("projection_apply") };
 	return Edits.Contains(Action);
 }
 
@@ -119,26 +119,28 @@ bool FESQLExtensions::CheckCandidate(const FJsonObject& Result, FString& OutErro
 	const auto* Tables = Child(Child(&Result, TEXT("candidate")), TEXT("tables"));
 	for (const auto& Table : Metadata->Values)
 	{
-		const auto* Fields = Child(Child(Metadata, Table.Key), TEXT("columns"));
+		const FString TableName(Table.Key);
+		const auto* Fields = Child(Child(Metadata, TableName), TEXT("columns"));
 		if (!Fields) continue;
 		for (const auto& Column : Fields->Values)
 		{
-			const auto* Field = Child(Fields, Column.Key);
+			const FString ColumnName(Column.Key);
+			const auto* Field = Child(Fields, ColumnName);
 			if (!IsExtension(Field)) continue;
-			const auto Provider = Resolve(Result, Field, Table.Key, Column.Key, OutError);
+			const auto Provider = Resolve(Result, Field, TableName, ColumnName, OutError);
 			if (!Provider) return false;
 			// Pages may be filtered or truncated. Only trial/merge replies contain a complete candidate.
 			if (!Tables && Result.HasField(TEXT("rows")) && !Result.HasField(TEXT("candidate"))) continue;
-			const auto* Info = Child(Tables, Table.Key);
+			const auto* Info = Child(Tables, TableName);
 			TArray<FString> Names;
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 			if (!Info || !Info->TryGetStringArrayField(TEXT("columns"), Names)
-				|| !Info->TryGetArrayField(TEXT("rows"), Rows) || !Names.Contains(Column.Key))
+				|| !Info->TryGetArrayField(TEXT("rows"), Rows) || !Names.Contains(ColumnName))
 			{
 				OutError = FString::Printf(TEXT("Missing candidate data for %s.%s."), *Table.Key, *Column.Key);
 				return false;
 			}
-			const int32 Index = Names.IndexOfByKey(Column.Key);
+			const int32 Index = Names.IndexOfByKey(ColumnName);
 			for (int32 Row = 0; Row < Rows->Num(); ++Row)
 			{
 				const auto& Cells = (*Rows)[Row]->AsArray();

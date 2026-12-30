@@ -1079,6 +1079,7 @@ namespace ESG::Page
 		FStr* rule_event_;
 		FStr* worldBack_;
 		FStr* browse_;
+		FStr* esgProfile_;
 		FStr* isSameEntry_;
 		FStr* arrayBuffer_;
 		FStr* record_;
@@ -1117,6 +1118,8 @@ namespace ESG::Page
 		FStr* getRowsModified_;
 		FStr* attribute_work_;
 		FStr* reverse_;
+		FStr* collisions_;
+		FStr* profilePending_;
 		FStr* import_;
 		FStr* disk_;
 		FStr* NoModificationAllowedError_;
@@ -1128,6 +1131,7 @@ namespace ESG::Page
 		FStr* memory_;
 		FStr* tables_;
 		FStr* now_;
+		FStr* pending_;
 		FStr* counts_;
 		FStr* strongest_;
 		FStr* before_;
@@ -1270,7 +1274,6 @@ namespace ESG::Page
 		FStr* ignore_;
 		FStr* closes_;
 		FStr* for_;
-		FStr* pending_;
 		FStr* needs_count_;
 		FStr* done_when_;
 		FStr* fail_when_;
@@ -1588,6 +1591,7 @@ namespace ESG::Page
 		FStr* onClick_;
 		FStr* _f_;
 		FStr* Records_;
+		FStr* take_;
 		FStr* Theirs_;
 		FStr* Mine_;
 		FStr* lang_;
@@ -2155,6 +2159,7 @@ namespace ESG::Page
 		FStr* Pause_;
 		FStr* nextStep_;
 		FStr* firstItem_;
+		FStr* kept_;
 		FStr* _tiles_;
 		FStr* web_;
 		FStr* rest_;
@@ -2164,7 +2169,7 @@ namespace ESG::Page
 	extern FAtoms A;
 
 	/** All other texts. */
-	extern FStr* K[6070];
+	extern FStr* K[6084];
 
 	/** What the window brings. */
 	struct FNames
@@ -2910,6 +2915,16 @@ namespace ESG::Page
 		FVal COLUMNS_;
 		FVal web_;
 		FVal Home_;
+		FVal profileInputAt_;
+		FVal profileSaving_;
+		FVal profileLoading_;
+		FVal profileReady_;
+		FVal profileRows_;
+		FVal restoreProfile_;
+		FVal profileCollisions_;
+		FVal installProfile_;
+		FVal acceptProfile_;
+		FVal refreshProfile_;
 	};
 	extern FGlobals* P;
 
@@ -3102,6 +3117,7 @@ namespace ESG::Page
 	FVal F_Workspace(const FCall& C);
 	FVal F_WorldPanel(const FCall& C);
 	FVal F__omit(const FCall& C);
+	FVal F_acceptProfile(const FCall& C);
 	FVal F_act(const FCall& C);
 	FVal F_addColumns(const FCall& C);
 	FVal F_addEntry(const FCall& C);
@@ -3247,6 +3263,7 @@ namespace ESG::Page
 	FVal F_inZone(const FCall& C);
 	FVal F_inner(const FCall& C);
 	FVal F_inspect(const FCall& C);
+	FVal F_installProfile(const FCall& C);
 	FVal F_invalidate(const FCall& C);
 	FVal F_isChanged(const FCall& C);
 	FVal F_isObj(const FCall& C);
@@ -3346,6 +3363,9 @@ namespace ESG::Page
 	FVal F_priceOf(const FCall& C);
 	FVal F_problems(const FCall& C);
 	FVal F_problemsOf(const FCall& C);
+	FVal F_profileCollisions(const FCall& C);
+	FVal F_profileReady(const FCall& C);
+	FVal F_profileRows(const FCall& C);
 	FVal F_propsOf(const FCall& C);
 	FVal F_questUi(const FCall& C);
 	FVal F_range(const FCall& C);
@@ -3363,6 +3383,7 @@ namespace ESG::Page
 	FVal F_redrawAll(const FCall& C);
 	FVal F_reducedMotion(const FCall& C);
 	FVal F_refit(const FCall& C);
+	FVal F_refreshProfile(const FCall& C);
 	FVal F_refsOf(const FCall& C);
 	FVal F_refusal(const FCall& C);
 	FVal F_regrow(const FCall& C);
@@ -3376,6 +3397,7 @@ namespace ESG::Page
 	FVal F_reporterOf(const FCall& C);
 	FVal F_resetWorld(const FCall& C);
 	FVal F_restoreDraft(const FCall& C);
+	FVal F_restoreProfile(const FCall& C);
 	FVal F_rewardItem(const FCall& C);
 	FVal F_rollLoot(const FCall& C);
 	FVal F_routesTo(const FCall& C);

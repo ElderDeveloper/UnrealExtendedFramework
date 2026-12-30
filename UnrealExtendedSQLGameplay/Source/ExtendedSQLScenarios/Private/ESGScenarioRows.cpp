@@ -77,12 +77,12 @@ TArray<FString> PartsOf(const FRow& Root, const TCHAR* Kind, const FString& Run)
 	TArray<FString> Out;
 	const FString Prefix = Run + TEXT("/");
 	if (const FRow* Rows = Family(Root, Kind))
-		for (const auto& Pair : Rows->Values) if (Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive)) Out.Add(Pair.Key.RightChop(Prefix.Len()));
+		for (const auto& Pair : Rows->Values) if (FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive)) Out.Add(FString(*Pair.Key).RightChop(Prefix.Len()));
 	if (const FRow* Map = Nested(Root, Kind, Run))
 		for (const auto& Pair : Map->Values)
 		{
-			if (FCString::Strcmp(Kind, Part::Falls) != 0) { Out.AddUnique(Pair.Key); continue; }
-			if (const FRow* Lives = AsRow(Pair.Value)) for (const auto& Life : Lives->Values) Out.AddUnique(Pair.Key + TEXT("/") + Life.Key);
+			if (FCString::Strcmp(Kind, Part::Falls) != 0) { Out.AddUnique(FString(*Pair.Key)); continue; }
+			if (const FRow* Lives = AsRow(Pair.Value)) for (const auto& Life : Lives->Values) Out.AddUnique(FString(*Pair.Key) + TEXT("/") + FString(*Life.Key));
 		}
 	Out.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	return Out;
@@ -232,7 +232,7 @@ static bool HasInner(const FValue& V)
 	const FRow* Row = AsRow(V);
 	if (!Row) return false;
 	const FString Op = Str(*Row, TEXT("do"));
-	for (const auto& Pair : Row->Values) if (!InnerNames(Op, Pair.Key).IsEmpty() || HasInner(Pair.Value)) return true;
+	for (const auto& Pair : Row->Values) if (!InnerNames(Op, FString(*Pair.Key)).IsEmpty() || HasInner(Pair.Value)) return true;
 	return false;
 }
 
@@ -525,7 +525,7 @@ static bool Provider(FContext& C, const FRow& A)
 	if (Offers)
 	{
 		if (Offers->Values.Num() > 32) return C.Fail(TEXT("invalid_provider"));
-		for (const auto& Pair : Offers->Values) if (!Id(Pair.Key) || !Positive(*Offers, Pair.Key)) return C.Fail(TEXT("invalid_provider"));
+		for (const auto& Pair : Offers->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Offers, FString(*Pair.Key))) return C.Fail(TEXT("invalid_provider"));
 	}
 	auto Row = MakeShared<FRow>();
 	Row->SetNumberField(TEXT("version"), Int(A, TEXT("version")));
@@ -595,14 +595,14 @@ static void Collect(const FRow& Root, TFunctionRef<void(const FDue&)> Take)
 	{
 		const FRow* Head = AsRow(Pair.Value);
 		if (!Head) continue;
-		if (Obj(*Head, TEXT("definition"))) { if (!IsOldRecord(*Head)) Take({0, TEXT("divide"), Pair.Key, FString()}); continue; }
-		Heads.Add(Pair.Key, Head);
+		if (Obj(*Head, TEXT("definition"))) { if (!IsOldRecord(*Head)) Take({0, TEXT("divide"), FString(*Pair.Key), FString()}); continue; }
+		Heads.Add(FString(*Pair.Key), Head);
 		if (Held(*Head) || Head->HasField(TEXT("paused_at"))) continue;
-		if (Arr(*Head, TEXT("owed")).Num()) Take({Later(*Head, Int(*Head, TEXT("closed_at"))), TEXT("owed"), Pair.Key, FString()});
-		if (const FRow* Ending = Obj(*Head, TEXT("ending"))) Take({Later(*Head, Int(*Ending, TEXT("at"))), TEXT("ending"), Pair.Key, FString()});
-		if (Str(*Head, TEXT("state")) == TEXT("cancelling")) Take({Later(*Head, Int(*Head, TEXT("cancel_at"))), TEXT("cancelling"), Pair.Key, FString()});
-		if (Head->HasField(TEXT("gather_until")) && Str(*Head, TEXT("state")) == TEXT("forming")) Take({Later(*Head, Int(*Head, TEXT("gather_until"))), TEXT("gather"), Pair.Key, FString()});
-		if (Head->HasField(TEXT("empty_at"))) Take({Later(*Head, Int(*Head, TEXT("empty_at"))), TEXT("empty"), Pair.Key, FString()});
+		if (Arr(*Head, TEXT("owed")).Num()) Take({Later(*Head, Int(*Head, TEXT("closed_at"))), TEXT("owed"), FString(*Pair.Key), FString()});
+		if (const FRow* Ending = Obj(*Head, TEXT("ending"))) Take({Later(*Head, Int(*Ending, TEXT("at"))), TEXT("ending"), FString(*Pair.Key), FString()});
+		if (Str(*Head, TEXT("state")) == TEXT("cancelling")) Take({Later(*Head, Int(*Head, TEXT("cancel_at"))), TEXT("cancelling"), FString(*Pair.Key), FString()});
+		if (Head->HasField(TEXT("gather_until")) && Str(*Head, TEXT("state")) == TEXT("forming")) Take({Later(*Head, Int(*Head, TEXT("gather_until"))), TEXT("gather"), FString(*Pair.Key), FString()});
+		if (Head->HasField(TEXT("empty_at"))) Take({Later(*Head, Int(*Head, TEXT("empty_at"))), TEXT("empty"), FString(*Pair.Key), FString()});
 	}
 	auto Each = [&](const TCHAR* Kind, TFunctionRef<void(const FString&, const FString&, const FRow&, const FRow&)> Visit)
 	{
@@ -611,7 +611,7 @@ static void Collect(const FRow& Root, TFunctionRef<void(const FDue&)> Take)
 			{
 				FString Run, Key;
 				const FRow* Row = AsRow(Pair.Value);
-				if (!Row || Held(*Row) || !Pair.Key.Split(TEXT("/"), &Run, &Key)) continue;
+				if (!Row || Held(*Row) || !FString(*Pair.Key).Split(TEXT("/"), &Run, &Key)) continue;
 				if (const FRow* const* Head = Heads.Find(Run); Head && !(*Head)->HasField(TEXT("paused_at"))) Visit(Run, Key, **Head, *Row);
 			}
 	};
@@ -972,8 +972,8 @@ void Prune(FContext& C, int64 Before, Retention::FBudget& Budget)
 		for (const auto& Pair : Runs->Values)
 		{
 			const FRow& Head = *AsRow(Pair.Value);
-			if (IsOldRecord(Head)) { if (Int(Head, TEXT("closed_at"), Int(Head, TEXT("end"))) < Before && !Closing(*C.Root, Pair.Key, C.Now)) Old.Add(Pair.Key); continue; }
-			if (Retention::Ended(Head, Before)) { Ended.Add(Pair.Key); if (!Closing(*C.Root, Pair.Key, C.Now)) Gone.Add(Pair.Key); }
+			if (IsOldRecord(Head)) { if (Int(Head, TEXT("closed_at"), Int(Head, TEXT("end"))) < Before && !Closing(*C.Root, FString(*Pair.Key), C.Now)) Old.Add(FString(*Pair.Key)); continue; }
+			if (Retention::Ended(Head, Before)) { Ended.Add(FString(*Pair.Key)); if (!Closing(*C.Root, FString(*Pair.Key), C.Now)) Gone.Add(FString(*Pair.Key)); }
 		}
 	const auto Split = [](const FString& Key, FString& Rest) { FString Run; return Key.Split(TEXT("/"), &Run, &Rest) ? Run : Key; };
 	const auto Of = [&Split](const FString& Key) { FString Rest; return Split(Key, Rest); };

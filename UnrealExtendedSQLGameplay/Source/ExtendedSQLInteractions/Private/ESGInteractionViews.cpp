@@ -212,7 +212,7 @@ static bool Explain(FContext& C, const FRow& A)
 	int64 ReadyAt = -1, Ahead = 0;
 	const FString Limit = Exhausted(C, LimitsOf(C, O, Name, *V, A), ReadyAt);
 	FString Room = PriceOf(*C.Root, O, *V, Now, Costs);
-	for (const auto& Cost : Costs.Values) Ahead = FMath::Max(Ahead, Now.Line.FindRef(Cost.Key));
+	for (const auto& Cost : Costs.Values) Ahead = FMath::Max(Ahead, Now.Line.FindRef(FString(*Cost.Key)));
 	if (Room.IsEmpty() && (Ahead || !Now.Fits(*C.Root, Costs))) Room = TEXT("resource_busy");
 	auto Checks = MakeShared<FRow>();
 	auto Note = [&Checks](const TCHAR* Check, bool bPass, const FString& Why = {}) { Checks->SetStringField(Check, bPass ? TEXT("yes") : Why.IsEmpty() ? TEXT("no") : *Why); return bPass; };
@@ -266,7 +266,7 @@ static bool Inspect(FContext& C, const FRow& A)
 			C.Output->SetBoolField(TEXT("known"), O && Known(O));
 			if (O)
 				if (const FRow* Types = Obj(*O.Shape, TEXT("types")))
-					for (const auto& Pair : Types->Values) if (const FValue V = ValueOf(O, Pair.Key)) Ensure(*C.Output, TEXT("values")).SetField(Pair.Key, V);
+					for (const auto& Pair : Types->Values) if (const FValue V = ValueOf(O, FString(*Pair.Key))) Ensure(*C.Output, TEXT("values")).SetField(FString(*Pair.Key), V);
 		}
 		if (const FRow* Timers = Family(*C.Root, TEXT("timers")))
 			if (const FRow* T = Obj(*Timers, Name)) C.Output->SetObjectField(TEXT("timer"), Clone(*T));

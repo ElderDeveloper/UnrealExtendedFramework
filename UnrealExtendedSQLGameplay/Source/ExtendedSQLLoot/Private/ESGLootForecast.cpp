@@ -261,7 +261,7 @@ bool FForecast::Runs()
 			static const TSet<FString> Known = {TEXT("times"),TEXT("table"),TEXT("entries"),TEXT("gate"),TEXT("multiplier"),TEXT("picks"),TEXT("max_picks"),TEXT("most_value"),
 				TEXT("quality_bias"),TEXT("qualities"),TEXT("by_level"),TEXT("fallback"),TEXT("exact_tier"),TEXT("level"),TEXT("party"),TEXT("fortune"),TEXT("amount_multiplier"),
 				TEXT("choose"),TEXT("offer_size"),TEXT("allow_fewer"),TEXT("takes_fewer"),TEXT("preflight"),TEXT("exclude_on"),TEXT("holder"),TEXT("owner"),TEXT("scopes"),TEXT("provider")};
-			for (const auto& Pair : Change->Values) if (!Known.Contains(Pair.Key) && !Pair.Key.StartsWith(TEXT("_"))) return C.Fail(TEXT("unknown_field"));
+			for (const auto& Pair : Change->Values) if (!Known.Contains(FString(*Pair.Key)) && !FString(*Pair.Key).StartsWith(TEXT("_"))) return C.Fail(TEXT("unknown_field"));
 			Times = Int(*Change,TEXT("times"),Change->HasField(TEXT("times")) ? 0 : 1);
 			// A step of the sequence that names its own rewards does not inherit the other kind.
 			if (Change->HasField(TEXT("table")) || Change->HasField(TEXT("entries")))

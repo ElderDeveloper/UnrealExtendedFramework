@@ -9,7 +9,7 @@ static bool Only(const FRow& Row, std::initializer_list<const TCHAR*> Known)
 {
 	for (const auto& Pair : Row.Values)
 	{
-		bool bKnown = Pair.Key.StartsWith(TEXT("_"));
+		bool bKnown = FString(*Pair.Key).StartsWith(TEXT("_"));
 		for (const TCHAR* Name : Known) bKnown |= Pair.Key == Name;
 		if (!bKnown) return false;
 	}

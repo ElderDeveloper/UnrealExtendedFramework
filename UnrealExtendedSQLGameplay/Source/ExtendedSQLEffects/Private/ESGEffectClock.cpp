@@ -225,7 +225,7 @@ bool FEffects::ParkedRole(const FJsonObject& Step, const TSet<FString>& Waiting)
 	for (const TCHAR* Role : {TEXT("owner"),TEXT("origin"),TEXT("source"),TEXT("striker")})
 		if (Waiting.Contains(Str(Step,Role))) return true;
 	if (const auto* Others = Obj(Step,TEXT("others")))
-		for (const auto& Pair : Others->Values) if (Waiting.Contains(Str(*Others,Pair.Key))) return true;
+		for (const auto& Pair : Others->Values) if (Waiting.Contains(Str(*Others,FString(*Pair.Key)))) return true;
 	return false;
 }
 
@@ -238,8 +238,8 @@ TSet<FString> FEffects::Component(const FString& Owner) const
 			for (const TCHAR* Part : {TEXT("members"),TEXT("ticks")})
 				if (const auto* Readers = Obj(*Pair.Value->AsObject(),Part))
 					for (const auto& Reader : Readers->Values)
-						if (const auto* M = Member(Reader.Key))
-							if (const FString Other = Str(*M,TEXT("owner")); Other != Pair.Key) { Links.AddUnique(Pair.Key,Other); Links.AddUnique(Other,Pair.Key); }
+						if (const auto* M = Member(FString(*Reader.Key)))
+							if (const FString Other = Str(*M,TEXT("owner")); Other != FString(*Pair.Key)) { Links.AddUnique(FString(*Pair.Key),Other); Links.AddUnique(Other,FString(*Pair.Key)); }
 	// Numbers of one owner can also follow from those of another.
 	const auto* Attributes = Obj(*C.Root,TEXT("attributes"));
 	if (const auto* Owners = Attributes ? Obj(*Attributes,TEXT("owners")) : nullptr)
@@ -248,7 +248,7 @@ TSet<FString> FEffects::Component(const FString& Owner) const
 				for (const auto& Role : Roles->Values)
 				{
 					const FString Other = Role.Value->Type == EJson::Object ? Str(*Role.Value->AsObject(),TEXT("owner")) : FString();
-					if (!Other.IsEmpty()) { Links.AddUnique(Pair.Key,Other); Links.AddUnique(Other,Pair.Key); }
+					if (!Other.IsEmpty()) { Links.AddUnique(FString(*Pair.Key),Other); Links.AddUnique(Other,FString(*Pair.Key)); }
 				}
 	TSet<FString> Found{Owner};
 	TArray<FString> Front{Owner};
@@ -282,7 +282,7 @@ FSize FEffects::Estimate(const TSet<FString>& Owners, const FString& Clock, int6
 		Names.Reset();
 		for (const auto& Pair : Members->Values)
 		{
-			const auto* M = Member(Pair.Key);
+			const auto* M = Member(FString(*Pair.Key));
 			if (!M) continue;
 			const bool bBeat = IsDue(*M,Clock,At,false), bEnds = IsDue(*M,Clock,At,true);
 			if (!bBeat && !bEnds) continue;
@@ -801,7 +801,7 @@ static void KeepHeld(FEffects& E)
 {
 	TArray<TPair<int64,FString>> Held;
 	for (const auto& Pair : E.Family(TEXT("queue"))->Values)
-		if (const auto* Job_ = E.Find(TEXT("queue"),Pair.Key); Job_ && !Job_->HasField(TEXT("due"))) Held.Emplace(Int(*Job_,TEXT("sequence")),Pair.Key);
+		if (const auto* Job_ = E.Find(TEXT("queue"),FString(*Pair.Key)); Job_ && !Job_->HasField(TEXT("due"))) Held.Emplace(Int(*Job_,TEXT("sequence")),FString(*Pair.Key));
 	Held.Sort([](const auto& L, const auto& R) { return L.Key < R.Key; });
 	for (int32 I=0; I + MaxHeldChildren < Held.Num(); ++I)
 	{
@@ -905,8 +905,8 @@ static bool CompleteChild(FESGContext& C, FJsonObject& Job, const FJsonObject& A
 		auto& Captured = Ensure(Step,TEXT("inputs"));
 		for (const auto& Pair : Inputs->Values)
 		{
-			if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || !FMath::IsFinite(Pair.Value->AsNumber()) ||
-				(Captured.HasField(Pair.Key) && Num(Captured,Pair.Key) != Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_capture"));
+			if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::Number || !FMath::IsFinite(Pair.Value->AsNumber()) ||
+				(Captured.HasField(FString(*Pair.Key)) && Num(Captured,FString(*Pair.Key)) != Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_capture"));
 			Captured.SetField(Pair.Key,Pair.Value);
 		}
 		for (const auto& Name : Arr(Job,TEXT("missing"))) if (!Captured.HasField(Name->AsString())) return C.Fail(TEXT("missing_child_input"));
@@ -994,7 +994,7 @@ static void AlarmResult(FEffects& E)
 	const auto Waiting = E.Parked();
 	int64 Next = E.NextDue(Waiting), Wait = MAX_int64;
 	if (const auto* Heads = E.Family(TEXT("clocks")))
-		for (const auto& Pair : Heads->Values) if (int64(Pair.Value->AsNumber()) <= E.Time(Pair.Key)) Next = FMath::Min(Next,C.Now);
+		for (const auto& Pair : Heads->Values) if (int64(Pair.Value->AsNumber()) <= E.Time(FString(*Pair.Key))) Next = FMath::Min(Next,C.Now);
 	for (const FString& Owner : Waiting)
 		if (const auto* Row = E.Find(TEXT("owners"),Owner); Row && Bool(*Row,TEXT("waits")))
 			for (const FString& Handle : E.Ordered(Owner))
@@ -1147,7 +1147,7 @@ static bool CaptureOne(FEffects& E, const FJsonObject& A)
 	}
 	if (!Inputs || Inputs->Values.Num() > 64) return C.Fail(TEXT("invalid_capture"));
 	for (const auto& Pair : Inputs->Values)
-		if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || !FMath::IsFinite(Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_capture"));
+		if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::Number || !FMath::IsFinite(Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_capture"));
 	auto& M = E.Edit(Key);
 	M.SetObjectField(TEXT("inputs"),Clone(*Inputs));
 	if (!E.BindCalculations(A,E.ProgramOf(M),M,true)) return false;

@@ -32,10 +32,10 @@ namespace ESG::Quests
 		for (const auto& Pair : Row.Values)
 		{
 			// A name that starts with an underline is a note of the author.
-			if (Pair.Key.StartsWith(TEXT("_"))) continue;
-			if (Names->Contains(Pair.Key)) continue;
-			C.Where = Place(Row, Pair.Key);
-			return C.Fail(Id(Pair.Key) ? TEXT("unknown_argument_") + Pair.Key : FString(Refusal));
+			if (FString(*Pair.Key).StartsWith(TEXT("_"))) continue;
+			if (Names->Contains(FString(*Pair.Key))) continue;
+			C.Where = Place(Row, FString(*Pair.Key));
+			return C.Fail(Id(FString(*Pair.Key)) ? TEXT("unknown_argument_") + FString(*Pair.Key) : FString(Refusal));
 		}
 		if (const FRow* Data = Obj(Row, TEXT("data")); Data ? Json(*Data).Len() > 4096 : Row.HasField(TEXT("data"))) return C.Fail(Refusal);
 		return true;
@@ -85,7 +85,7 @@ namespace ESG::Quests
 		TSet<FString> Names{TEXT("$owner"), TEXT("$run"), TEXT("$quest"), TEXT("$step")};
 		for (const TCHAR* Field : {TEXT("roles"), TEXT("args")})
 			if (const FRow* Given = Obj(A, Field))
-				for (const auto& Pair : Given->Values) Names.Add(TEXT("$") + Pair.Key);
+				for (const auto& Pair : Given->Values) Names.Add(TEXT("$") + FString(*Pair.Key));
 		return Names;
 	}
 
@@ -139,7 +139,7 @@ namespace ESG::Quests
 			{
 				const auto Type = Pair.Value ? Pair.Value->Type : EJson::Null;
 				static const TSet<FString> Taken{TEXT("owner"), TEXT("run"), TEXT("quest"), TEXT("step"), TEXT("recipient"), TEXT("collector"), TEXT("share"), TEXT("claim"), TEXT("count"), TEXT("taken")};
-				if (!Id(Pair.Key) || Taken.Contains(Pair.Key) || (Type != EJson::String && Type != EJson::Number && Type != EJson::Boolean) ||
+				if (!Id(FString(*Pair.Key)) || Taken.Contains(FString(*Pair.Key)) || (Type != EJson::String && Type != EJson::Number && Type != EJson::Boolean) ||
 					(Type == EJson::String && Pair.Value->AsString().Len() > 128)) return C.Fail(TEXT("invalid_args"));
 			}
 			auto Find = [&](const FString& Token) { return Args->TryGetField(Token.Mid(1)); };
@@ -451,7 +451,7 @@ namespace ESG::Quests
 			TArray<FString> Next;
 			for (const auto& Pair : Returns(Name)->Values) StartedBy(Pair.Value, Next);
 			for (const auto& Pair : All->Values)
-				if (const FRow* Terms = Obj(*AsRow(Pair.Value), TEXT("terms")); Terms && ListensTo(*Terms, Name)) Next.AddUnique(Pair.Key);
+				if (const FRow* Terms = Obj(*AsRow(Pair.Value), TEXT("terms")); Terms && ListensTo(*Terms, Name)) Next.AddUnique(FString(*Pair.Key));
 			Next.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 			for (const FString& Other : Next)
 			{
@@ -524,7 +524,7 @@ namespace ESG::Quests
 		if (const FRow* Changes = Obj(A, TEXT("upgrades")))
 		{
 			for (const auto& Pair : Changes->Values)
-				if (!Pair.Key.IsNumeric() || !AsRow(Pair.Value) ||
+				if (!FString(*Pair.Key).IsNumeric() || !AsRow(Pair.Value) ||
 					!CheckFields(C, *AsRow(Pair.Value), TEXT("step_map reward_map remove restart merge"), TEXT("invalid_upgrade"))) return C.Fail(TEXT("invalid_upgrade"));
 		}
 		else if (A.HasField(TEXT("upgrades"))) return C.Fail(TEXT("invalid_upgrade"));

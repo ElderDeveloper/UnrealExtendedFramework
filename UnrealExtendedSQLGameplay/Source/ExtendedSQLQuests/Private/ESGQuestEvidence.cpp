@@ -126,7 +126,7 @@ namespace ESG::Quests
 		if (Tests->Values.Num() > 32) return false;
 		for (const auto& Pair : Tests->Values)
 		{
-			if (!IsPath(Pair.Key)) return false;
+			if (!IsPath(FString(*Pair.Key))) return false;
 			const auto* Range = AsRow(Pair.Value);
 			if (!Range)
 			{
@@ -223,14 +223,14 @@ namespace ESG::Quests
 		if (!Tests) return !Pattern.HasField(TEXT("filter")) || No(TEXT("filter"));
 		for (const auto& Pair : Tests->Values)
 		{
-			const FValue Has = Reach(Event, Pair.Key);
+			const FValue Has = Reach(Event, FString(*Pair.Key));
 			const auto* Range = AsRow(Pair.Value);
 			if (!Has || Has->Type == EJson::Null)
 			{
 				if (Range && Bool(*Range, TEXT("absent"))) continue;
-				return No(TEXT("filter.") + Pair.Key);
+				return No(TEXT("filter.") + FString(*Pair.Key));
 			}
-			if (Range ? !Passes(*Range, Has, Names) : !SameAs(Pair.Value, Has, Names)) return No(TEXT("filter.") + Pair.Key);
+			if (Range ? !Passes(*Range, Has, Names) : !SameAs(Pair.Value, Has, Names)) return No(TEXT("filter.") + FString(*Pair.Key));
 		}
 		return true;
 	}
@@ -572,7 +572,7 @@ namespace ESG::Quests
 		int64 Others = 0;
 		if (Used)
 			for (const auto& Pair : Used->Values)
-				if (Pair.Key != Who) Others += Int(*Used, Pair.Key);
+				if (FString(*Pair.Key) != Who) Others += Int(*Used, FString(*Pair.Key));
 		Units = FMath::Min(Units, Whole - Others);
 		if (Units > 0) Ensure(Ensure(Ensure(C.State(TEXT("quests")), TEXT("$used")), UseKey(Policy, Seq)), Key).SetNumberField(Who, Mine + Units);
 		return Units;
@@ -675,7 +675,7 @@ namespace ESG::Quests
 		const FRow* Types = Obj(*Rules, TEXT("event_types"));
 		const FRow* Own = Types ? Obj(*Types, Type) : nullptr;
 		if (const FRow* Names = Obj(*Renamed, Own ? Str(*Own, TEXT("subject_kind")) : FESGContext::EventSubject(Type)))
-			for (const auto& Pair : Names->Values) if (Pair.Value->AsString().Equals(Name, ESearchCase::CaseSensitive)) Out.Add(Pair.Key);
+			for (const auto& Pair : Names->Values) if (Pair.Value->AsString().Equals(Name, ESearchCase::CaseSensitive)) Out.Add(FString(*Pair.Key));
 		return Out;
 	}
 
@@ -787,8 +787,8 @@ namespace ESG::Quests
 		if (Totals)
 			for (const auto& Pair : Totals->Values)
 			{
-				if (!Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive) || !Pair.Key.EndsWith(TEXT("/~"))) continue;
-				const FString Person = Pair.Key.Mid(Prefix.Len(), Pair.Key.Len() - Prefix.Len() - 2);
+				if (!FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive) || !FString(*Pair.Key).EndsWith(TEXT("/~"))) continue;
+				const FString Person = FString(*Pair.Key).Mid(Prefix.Len(), FString(*Pair.Key).Len() - Prefix.Len() - 2);
 				if (!bAnyone && !(HasGroup(S) ? InCrew(*C.Root, S, Person) : Person == Str(S, TEXT("owner")))) continue;
 				const FRow& Row = *AsRow(Pair.Value);
 				const FRow* By = Subject.IsEmpty() ? &Row : Obj(Row, TEXT("by")) ? Obj(*Obj(Row, TEXT("by")), Subject) : nullptr;

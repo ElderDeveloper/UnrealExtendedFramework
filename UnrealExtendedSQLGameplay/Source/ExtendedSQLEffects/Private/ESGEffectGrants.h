@@ -23,7 +23,7 @@ namespace ESGEffects
 		const auto* Catalog=Items ? Obj(*Items,TEXT("catalog")) : nullptr;
 		if (Catalog)
 			for (const auto& Pair : Catalog->Values)
-				if (const auto* D=Obj(*Catalog,Pair.Key))
+				if (const auto* D=Obj(*Catalog,FString(*Pair.Key)))
 					for (const auto& Grant : Arr(*D,TEXT("gives")))
 						if (Grant->Type==EJson::Object && Str(*Grant->AsObject(),TEXT("effect"))==Name) return true;
 		return false;

@@ -53,7 +53,7 @@ namespace ESG::Dynamic
 		for (const auto& Pair : Filter.Values)
 			if (Pair.Key != TEXT("tag") && Pair.Key != TEXT("id") && Pair.Key != TEXT("type") && Pair.Key != TEXT("edge") && Pair.Key != TEXT("on") &&
 				Pair.Key != TEXT("occurrence") && Pair.Key != TEXT("all_tags") && Pair.Key != TEXT("any_tags") &&
-				Pair.Key != TEXT("without_tags") && Pair.Key != TEXT("path_tags") && !Pair.Key.StartsWith(TEXT("_"))) return false;
+				FString(*Pair.Key) != TEXT("without_tags") && FString(*Pair.Key) != TEXT("path_tags") && !FString(*Pair.Key).StartsWith(TEXT("_"))) return false;
 		return true;
 	}
 
@@ -300,7 +300,7 @@ namespace ESG::Dynamic
 		{
 			if (Ports->Values.Num() > 32) return P.Add(TEXT("invalid_action"), Field, TEXT("32 at most"));
 			for (const auto& Pair : Ports->Values)
-				if (!Id(Pair.Key) || !AsRow(Pair.Value) || !ValidPort(*AsRow(Pair.Value)) || (AsRow(Pair.Value)->HasField(TEXT("default")) && !FitsPort(*AsRow(Pair.Value), AsRow(Pair.Value)->TryGetField(TEXT("default")))))
+				if (!Id(FString(*Pair.Key)) || !AsRow(Pair.Value) || !ValidPort(*AsRow(Pair.Value)) || (AsRow(Pair.Value)->HasField(TEXT("default")) && !FitsPort(*AsRow(Pair.Value), AsRow(Pair.Value)->TryGetField(TEXT("default")))))
 					return P.Add(TEXT("invalid_action"), FString(Field) + TEXT(".") + Pair.Key);
 		}
 		return true;
@@ -345,8 +345,8 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Windows->Values)
 			{
 				const auto* Window = AsRow(Pair.Value);
-				const FString Where = TEXT("follow_ups.") + Pair.Key;
-				if (!Id(Pair.Key) || !Window || !P.Known(*Window, Where, {TEXT("after"), TEXT("ordinal"), TEXT("opens_ms"), TEXT("closes_ms"), TEXT("action"), TEXT("slot"), TEXT("costs"), TEXT("interrupt")}) ||
+				const FString Where = TEXT("follow_ups.") + FString(*Pair.Key);
+				if (!Id(FString(*Pair.Key)) || !Window || !P.Known(*Window, Where, {TEXT("after"), TEXT("ordinal"), TEXT("opens_ms"), TEXT("closes_ms"), TEXT("action"), TEXT("slot"), TEXT("costs"), TEXT("interrupt")}) ||
 					!OneOf(*Window, TEXT("after"), {TEXT("start"), TEXT("pulse"), TEXT("finish")}) || !Id(Str(*Window, TEXT("action"))) || !OptionalIds(*Window, {TEXT("slot")}) || !OptionalIntegers(*Window, {TEXT("ordinal")}, 1, 1024) ||
 					!OptionalFields(*Window, EJson::Boolean, {TEXT("interrupt")}) || !Window->HasField(TEXT("closes_ms")) || !StepList(C, *Window, TEXT("costs"), P))
 					return P.Add(TEXT("invalid_action"), Where);
@@ -355,7 +355,7 @@ namespace ESG::Dynamic
 		if (const auto* Ends = Obj(Def, TEXT("ends")))
 		{
 			if (!P.Known(*Ends, TEXT("ends"), {TEXT("lease"), TEXT("swap"), TEXT("owner_lost"), TEXT("disconnect"), TEXT("restore")})) return false;
-			for (const auto& Pair : Ends->Values) if (!Pair.Key.StartsWith(TEXT("_")) && !OneOf(*Ends, *Pair.Key, {TEXT("keep"), TEXT("release"), TEXT("cancel")})) return P.Add(TEXT("invalid_action"), TEXT("ends.") + Pair.Key);
+			for (const auto& Pair : Ends->Values) if (!FString(*Pair.Key).StartsWith(TEXT("_")) && !OneOf(*Ends, *Pair.Key, {TEXT("keep"), TEXT("release"), TEXT("cancel")})) return P.Add(TEXT("invalid_action"), TEXT("ends.") + FString(*Pair.Key));
 		}
 		if (const auto* Cues = Obj(Def, TEXT("cues")))
 		{
@@ -363,8 +363,8 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Cues->Values)
 			{
 				const auto* Cue = AsRow(Pair.Value);
-				const FString Where = TEXT("cues.") + Pair.Key;
-				if (!Id(Pair.Key) || !Cue || !P.Known(*Cue, Where, {TEXT("on"), TEXT("event"), TEXT("audience"), TEXT("persistent"), TEXT("location"), TEXT("surface"), TEXT("magnitude"), TEXT("once")}) ||
+				const FString Where = TEXT("cues.") + FString(*Pair.Key);
+				if (!Id(FString(*Pair.Key)) || !Cue || !P.Known(*Cue, Where, {TEXT("on"), TEXT("event"), TEXT("audience"), TEXT("persistent"), TEXT("location"), TEXT("surface"), TEXT("magnitude"), TEXT("once")}) ||
 					!OneOf(*Cue, TEXT("on"), {TEXT("start"), TEXT("pulse"), TEXT("finish"), TEXT("cancel"), TEXT("release"), TEXT("signal")}) || !Cue->HasField(TEXT("on")) || !OptionalIds(*Cue, {TEXT("event"), TEXT("surface")}) ||
 					(Str(*Cue, TEXT("on")) == TEXT("signal")) != Cue->HasField(TEXT("event")) || !OneOf(*Cue, TEXT("audience"), {TEXT("owner"), TEXT("others"), TEXT("all")}) || !OneOf(*Cue, TEXT("location"), {TEXT("owner"), TEXT("target"), TEXT("point")}) ||
 					!OneOf(*Cue, TEXT("once"), {TEXT("activation"), TEXT("pulse"), TEXT("target")}) || !OptionalFields(*Cue, EJson::Boolean, {TEXT("persistent")})) return P.Add(TEXT("invalid_action"), Where);
@@ -379,16 +379,16 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Stats->Values)
 			{
 				const auto* Stat = AsRow(Pair.Value);
-				const FString Where = TEXT("stats.") + Pair.Key;
-				if (!Id(Pair.Key) || (Stat ? !P.Known(*Stat, Where, {TEXT("value"), TEXT("unit"), TEXT("min"), TEXT("max"), TEXT("round")}) || !Stat->HasField(TEXT("value")) || !OptionalFields(*Stat, EJson::Number, {TEXT("value"), TEXT("min"), TEXT("max")}) || !OptionalIds(*Stat, {TEXT("unit")}) || !ValidRound(*Stat) :
+				const FString Where = TEXT("stats.") + FString(*Pair.Key);
+				if (!Id(FString(*Pair.Key)) || (Stat ? !P.Known(*Stat, Where, {TEXT("value"), TEXT("unit"), TEXT("min"), TEXT("max"), TEXT("round")}) || !Stat->HasField(TEXT("value")) || !OptionalFields(*Stat, EJson::Number, {TEXT("value"), TEXT("min"), TEXT("max")}) || !OptionalIds(*Stat, {TEXT("unit")}) || !ValidRound(*Stat) :
 					!Stats->HasTypedField<EJson::Number>(Pair.Key))) return P.Add(TEXT("invalid_stat"), Where);
 			}
 		}
 		if (const auto* Units = Obj(Def, TEXT("units")))
 			for (const auto& From : Units->Values)
 			{
-				if (!Id(From.Key) || !AsRow(From.Value)) return P.Add(TEXT("invalid_action"), TEXT("units.") + From.Key);
-				for (const auto& To : AsRow(From.Value)->Values) if (!Id(To.Key) || Num(*AsRow(From.Value), To.Key) <= 0) return P.Add(TEXT("invalid_action"), TEXT("units.") + From.Key + TEXT(".") + To.Key);
+				if (!Id(FString(*From.Key)) || !AsRow(From.Value)) return P.Add(TEXT("invalid_action"), TEXT("units.") + FString(*From.Key));
+				for (const auto& To : AsRow(From.Value)->Values) if (!Id(FString(*To.Key)) || Num(*AsRow(From.Value), FString(*To.Key)) <= 0) return P.Add(TEXT("invalid_action"), TEXT("units.") + FString(*From.Key) + TEXT(".") + FString(*To.Key));
 			}
 		return true;
 	}
@@ -402,7 +402,7 @@ namespace ESG::Dynamic
 			TEXT("inputs"), TEXT("samples"), TEXT("stats"), TEXT("units"), TEXT("cooldown"), TEXT("charges"), TEXT("burst"), TEXT("hold"), TEXT("input"), TEXT("follow_ups"), TEXT("ends"), TEXT("auto"), TEXT("cues"), TEXT("visible"), TEXT("public"), TEXT("signals"), TEXT("grants")})) return false;
 		if (!OptionalFields(Def, EJson::Object, {TEXT("grants")})) return P.Add(TEXT("invalid_action"), TEXT("grants"));
 		if (const auto* Own = Obj(Def, TEXT("grants")))
-			for (const auto& Pair : Own->Values) if (!Id(Pair.Key) || !Positive(*Own, Pair.Key, 0, 256) || Own->Values.Num() > 64) return P.Add(TEXT("invalid_stack"), TEXT("grants.") + Pair.Key);
+			for (const auto& Pair : Own->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Own, FString(*Pair.Key), 0, 256) || Own->Values.Num() > 64) return P.Add(TEXT("invalid_stack"), TEXT("grants.") + FString(*Pair.Key));
 		if (!OptionalIds(Def, {TEXT("memory_key"), TEXT("scope")}) || (Kind != TEXT("owner") && Kind != TEXT("activation") && !SharedScope(Kind))) return P.Add(TEXT("invalid_scope"), TEXT("scope"));
 		if (!Positive(Def, TEXT("generation_limit"), 4, 4) || !Positive(Def, TEXT("addressing"), 1, 2)) return P.Add(TEXT("invalid_action"), TEXT("generation_limit"));
 		for (const auto* Field : {TEXT("reserve"), TEXT("on_cancel"), TEXT("on_finish"), TEXT("permission"), TEXT("costs"), TEXT("opening_costs"), TEXT("target_costs")})
@@ -418,14 +418,14 @@ namespace ESG::Dynamic
 		if (const auto* Signals = Obj(Def, TEXT("signals")))
 			for (const auto& Pair : Signals->Values)
 			{
-				if (!Id(Pair.Key) || !AsRow(Pair.Value) || AsRow(Pair.Value)->Values.Num() > 16) return P.Add(TEXT("invalid_action"), TEXT("signals.") + Pair.Key);
-				for (const auto& Port : AsRow(Pair.Value)->Values) if (!Id(Port.Key) || !AsRow(Port.Value) || !ValidPort(*AsRow(Port.Value))) return P.Add(TEXT("invalid_action"), TEXT("signals.") + Pair.Key + TEXT(".") + Port.Key);
+				if (!Id(FString(*Pair.Key)) || !AsRow(Pair.Value) || AsRow(Pair.Value)->Values.Num() > 16) return P.Add(TEXT("invalid_action"), TEXT("signals.") + FString(*Pair.Key));
+				for (const auto& Port : AsRow(Pair.Value)->Values) if (!Id(FString(*Port.Key)) || !AsRow(Port.Value) || !ValidPort(*AsRow(Port.Value))) return P.Add(TEXT("invalid_action"), TEXT("signals.") + FString(*Pair.Key) + TEXT(".") + FString(*Port.Key));
 			}
 		if (const auto* Samples = Obj(Def, TEXT("samples")))
 			for (const auto& Pair : Samples->Values)
 				if (const auto& Sample = *AsRow(Pair.Value); !Obj(Sample, TEXT("question")) || !Obj(Sample, TEXT("question"))->HasField(TEXT("ask")) || !OneOf(Sample, TEXT("at"), {TEXT("start"), TEXT("pulse"), TEXT("target"), TEXT("finish")}) ||
-					!P.Question(C, Sample.TryGetField(TEXT("question")), TEXT("samples.") + Pair.Key + TEXT(".question")))
-					return P.Add(TEXT("invalid_action"), TEXT("samples.") + Pair.Key);
+					!P.Question(C, Sample.TryGetField(TEXT("question")), TEXT("samples.") + FString(*Pair.Key) + TEXT(".question")))
+					return P.Add(TEXT("invalid_action"), TEXT("samples.") + FString(*Pair.Key));
 		if (Def.HasField(TEXT("target_question")) && !P.Question(C, Def.TryGetField(TEXT("target_question")), TEXT("target_question"))) return false;
 		// Without a caller somebody has to know the targets of an automatic pulse.
 		if (Bool(Def, TEXT("auto")) && Bool(Def, TEXT("targets")) && !Def.HasField(TEXT("target_question"))) return P.Add(TEXT("invalid_action"), TEXT("target_question"), TEXT("auto"));
@@ -436,7 +436,7 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Bindings->Values)
 			{
 				const auto* Binding = AsRow(Pair.Value);
-				const FString Where = TEXT("callbacks.") + Pair.Key;
+				const FString Where = TEXT("callbacks.") + FString(*Pair.Key);
 				if (Binding && Binding->HasField(TEXT("result")))
 				{
 					const FString Name = Str(*Binding, TEXT("result"));
@@ -444,7 +444,7 @@ namespace ESG::Dynamic
 					Results.Add(Name);
 				}
 				if (!Binding || !P.Known(*Binding, Where, {TEXT("provider"), TEXT("generation"), TEXT("target"), TEXT("result"), TEXT("output")}) || !Id(Str(*Binding, TEXT("provider"))) || !Positive(*Binding, TEXT("generation")) ||
-					!Slots.ContainsByPredicate([&](const FValue& V) { return V->AsString() == Pair.Key; }) ||
+					!Slots.ContainsByPredicate([&](const FValue& V) { return V->AsString() == FString(*Pair.Key); }) ||
 					(Binding->HasField(TEXT("target")) && (!Bool(Def, TEXT("targets")) || !Id(Str(*Binding, TEXT("target")))))) return P.Add(TEXT("invalid_slot"), Where);
 			}
 		return true;
@@ -919,7 +919,7 @@ namespace ESG::Dynamic
 				const auto* Inputs = Obj(N, TEXT("inputs"));
 				for (auto& Pair : Ensure(N, TEXT("params")).Values)
 				{
-					const auto* Port = Inputs ? Obj(*Inputs, Pair.Key) : nullptr;
+					const auto* Port = Inputs ? Obj(*Inputs, FString(*Pair.Key)) : nullptr;
 					if (!FoldStats(Pair.Value, Port ? Str(*Port, TEXT("unit")) : FString(), Where + TEXT(".") + Pair.Key)) return false;
 				}
 			}
@@ -1100,7 +1100,7 @@ namespace ESG::Dynamic
 		{
 			for (const auto& Tag : Arr(N, TEXT("tags"))) Path.Add(Tag->AsString());
 			if (const auto* Outputs = Obj(N, TEXT("outputs")))
-				for (const auto& Pair : Outputs->Values) Known.Add(Pair.Key, PortText(*AsRow(Pair.Value)));
+				for (const auto& Pair : Outputs->Values) Known.Add(FString(*Pair.Key), PortText(*AsRow(Pair.Value)));
 			if (const auto* Answer = Obj(N, TEXT("answer"))) Known.Add(Str(*Obj(N, TEXT("params")), TEXT("result")), PortText(*Answer));
 			if (N.HasField(TEXT("event")))
 			{
@@ -1131,7 +1131,7 @@ namespace ESG::Dynamic
 			if (!CheckList(Handlers, Build, TEXT("on_finish"), AtFinish, FString())) return false;
 			if (const auto* Burst = Obj(Build, TEXT("burst"))) for (const TCHAR* Field : {TEXT("reserve"), TEXT("release")}) if (!CheckList(Handlers, *Burst, Field, AtStart, TEXT("burst."))) return false;
 			// The action that follows pays this price. It has other inputs and samples.
-			if (const auto* Windows = Obj(Build, TEXT("follow_ups"))) for (const auto& Pair : Windows->Values) if (!CheckList(Handlers, *AsRow(Pair.Value), TEXT("costs"), {}, TEXT("follow_ups.") + Pair.Key + TEXT("."))) return false;
+			if (const auto* Windows = Obj(Build, TEXT("follow_ups"))) for (const auto& Pair : Windows->Values) if (!CheckList(Handlers, *AsRow(Pair.Value), TEXT("costs"), {}, TEXT("follow_ups.") + FString(*Pair.Key) + TEXT("."))) return false;
 			bool bGood = true;
 			EachNumber(Build, [&](const FNumber& Number) { bGood = bGood && CheckNames(P, ValueAt(Build, Number.Path), AtStart, Number.Path); });
 			if (!bGood || !CheckNames(P, Build.TryGetField(TEXT("target_question")), AtStart, TEXT("target_question"))) return false;
@@ -1140,11 +1140,11 @@ namespace ESG::Dynamic
 				{
 					// A question can build on what was sampled before it, not on its neighbours.
 					const auto& Sampled = *AsRow(Pair.Value);
-					if (!CheckNames(P, Sampled.TryGetField(TEXT("question")), Str(Sampled, TEXT("at"), TEXT("start")) == TEXT("start") ? DefinitionPorts(Def, FString()) : AtStart, TEXT("samples.") + Pair.Key + TEXT(".question"))) return false;
+					if (!CheckNames(P, Sampled.TryGetField(TEXT("question")), Str(Sampled, TEXT("at"), TEXT("start")) == TEXT("start") ? DefinitionPorts(Def, FString()) : AtStart, TEXT("samples.") + FString(*Pair.Key) + TEXT(".question"))) return false;
 				}
 			if (const auto* Cues = Obj(Build, TEXT("cues")))
 				for (const auto& Pair : Cues->Values)
-					for (const TCHAR* Field : {TEXT("surface"), TEXT("magnitude")}) if (!CheckNames(P, AsRow(Pair.Value)->TryGetField(Field), AtStart, TEXT("cues.") + Pair.Key + TEXT(".") + Field)) return false;
+					for (const TCHAR* Field : {TEXT("surface"), TEXT("magnitude")}) if (!CheckNames(P, AsRow(Pair.Value)->TryGetField(Field), AtStart, TEXT("cues.") + FString(*Pair.Key) + TEXT(".") + Field)) return false;
 			return true;
 		}
 
@@ -1183,7 +1183,7 @@ namespace ESG::Dynamic
 					if (const auto* Ports = Obj(*Signals, Str(Rule, TEXT("event"))))
 					{
 						bHeard = bLater = true;
-						for (const auto& Pair : Ports->Values) Carried.Add(Pair.Key, PortText(*AsRow(Pair.Value)));
+						for (const auto& Pair : Ports->Values) Carried.Add(FString(*Pair.Key), PortText(*AsRow(Pair.Value)));
 					}
 				for (auto& Emitter : All)
 				{
@@ -1290,7 +1290,7 @@ namespace ESG::Dynamic
 		if (const auto* Stats = Obj(Def, TEXT("stats")))
 			for (const auto& Pair : Stats->Values)
 				if (AsRow(Pair.Value)) Work.Stats.SetObjectField(Pair.Key, Clone(*AsRow(Pair.Value)));
-				else Ensure(Work.Stats, Pair.Key).SetField(TEXT("value"), Pair.Value);
+				else Ensure(Work.Stats, FString(*Pair.Key)).SetField(TEXT("value"), Pair.Value);
 		struct FNumeric { const FRow* Edit; int64 Count; FString From; };
 		TArray<FNumeric> Numeric;
 		for (const auto& Grant : List)
@@ -1330,7 +1330,7 @@ namespace ESG::Dynamic
 		for (const auto& Row : Numeric) if (Row.Edit->HasField(TEXT("stat")) && !Work.ApplyStat(*Row.Edit, Row.Count, Row.From)) return false;
 		for (const auto& Pair : Work.Stats.Values)
 		{
-			auto& Stat = Ensure(Work.Stats, Pair.Key);
+			auto& Stat = Ensure(Work.Stats, FString(*Pair.Key));
 			const double Low = Num(Stat, TEXT("min"), -double(Largest)), High = Num(Stat, TEXT("max"), double(Largest));
 			FFold Fold;
 			Fold.Before = Num(Stat, TEXT("value"));
@@ -1338,7 +1338,7 @@ namespace ESG::Dynamic
 			Fold.bRounded = Even != Fold.Before;
 			Fold.Clamp = Even < Low ? TEXT("min") : Even > High ? TEXT("max") : nullptr;
 			Fold.After = FMath::Clamp(Even, Low, High);
-			if (Fold.Clamp || Fold.bRounded) Work.RecordLimit(Pair.Key, Fold);
+			if (Fold.Clamp || Fold.bRounded) Work.RecordLimit(FString(*Pair.Key), Fold);
 			Stat.SetNumberField(TEXT("value"), Fold.After);
 		}
 		auto& Build = *Out.Build;

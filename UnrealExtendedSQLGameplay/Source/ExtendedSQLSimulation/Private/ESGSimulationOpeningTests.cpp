@@ -318,7 +318,7 @@ bool FESGSimulationDamage::RunTest(const FString&)
 		if (Family.Value->Type != EJson::Object) continue;
 		for (const auto& Row : Family.Value->AsObject()->Values)
 		{
-			auto Broken = [&]() -> TPair<TSharedRef<FJsonObject>,FJsonObject*> { auto Copy = Parse(Healthy); return {Copy, Obj(*Obj(*Copy, TEXT("simulation")), Family.Key) ? const_cast<FJsonObject*>(Obj(*Obj(*Copy, TEXT("simulation")), Family.Key)) : nullptr}; };
+			auto Broken = [&]() -> TPair<TSharedRef<FJsonObject>,FJsonObject*> { auto Copy = Parse(Healthy); return {Copy, Obj(*Obj(*Copy, TEXT("simulation")), FString(*Family.Key)) ? const_cast<FJsonObject*>(Obj(*Obj(*Copy, TEXT("simulation")), FString(*Family.Key))) : nullptr}; };
 			for (const auto& Value : Arr(*Junk, TEXT("v")))
 			{
 				auto Copy = Broken();
@@ -330,7 +330,7 @@ bool FESGSimulationDamage::RunTest(const FString&)
 				for (int32 I = 0; I < 3; ++I)
 				{
 					auto Copy = Broken();
-					FJsonObject& Target = *const_cast<FJsonObject*>(Obj(*Copy.Value, Row.Key));
+					FJsonObject& Target = *const_cast<FJsonObject*>(Obj(*Copy.Value, FString(*Row.Key)));
 					if (I == 2) Target.RemoveField(Field.Key);
 					else Target.SetField(Field.Key, Arr(*Junk, TEXT("v"))[I ? 5 : 0]);
 					Try(Copy.Key);

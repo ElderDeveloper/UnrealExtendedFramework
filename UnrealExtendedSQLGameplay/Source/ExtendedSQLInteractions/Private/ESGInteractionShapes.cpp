@@ -35,7 +35,7 @@ static bool FitsType(const FString& Type, const FValue& V)
 static bool Typed(const FRow& Schema, const FRow& Values)
 {
 	for (const auto& Field : Values.Values)
-		if (!Id(Field.Key) || !FitsType(Str(Schema, Field.Key), Field.Value)) return false;
+		if (!Id(FString(*Field.Key)) || !FitsType(Str(Schema, FString(*Field.Key)), Field.Value)) return false;
 	return true;
 }
 
@@ -72,7 +72,7 @@ FString StampOf(const FRow& V)
 {
 	if (V.HasField(TEXT("stamp"))) return Str(V, TEXT("stamp"));
 	FRow Bare;
-	for (const auto& Pair : V.Values) if (!IsLabel(Pair.Key)) Bare.SetField(Pair.Key, Pair.Value);
+	for (const auto& Pair : V.Values) if (!IsLabel(FString(*Pair.Key))) Bare.SetField(FString(*Pair.Key), Pair.Value);
 	return Digest(Bare);
 }
 FString SessionStamp(const FRow& V)
@@ -388,12 +388,12 @@ static bool CheckList(FContext& C, const FRow& V, const TCHAR* Field, const FStr
 static TSet<FString> ObjectTerms(const FRow& Shape)
 {
 	TSet<FString> Terms = {TEXT("object"), TEXT("generation"), TEXT("binding"), TEXT("revision"), TEXT("cycle"), TEXT("state"), TEXT("definition"), TEXT("owner"), TEXT("support")};
-	if (const FRow* Types = Obj(Shape, TEXT("types"))) for (const auto& Pair : Types->Values) Terms.Add(TEXT("value.") + Pair.Key);
+	if (const FRow* Types = Obj(Shape, TEXT("types"))) for (const auto& Pair : Types->Values) Terms.Add(TEXT("value.") + FString(*Pair.Key));
 	return Terms;
 }
 static TSet<FString> WithInputs(TSet<FString> Terms, const FRow* Inputs)
 {
-	if (Inputs) for (const auto& Pair : Inputs->Values) Terms.Add(TEXT("args.") + Pair.Key);
+	if (Inputs) for (const auto& Pair : Inputs->Values) Terms.Add(TEXT("args.") + FString(*Pair.Key));
 	return Terms;
 }
 
@@ -511,7 +511,7 @@ static TArray<FValue> Unreachable(const FRow& Shape)
 			if (bFrom && V.HasField(TEXT("next"))) Seen.Add(Str(V, TEXT("next")));
 			if (const FRow* Stock = Obj(V, TEXT("stock")); bFrom && Stock && Stock->HasField(TEXT("empty"))) Seen.Add(Str(*Stock, TEXT("empty")));
 		}
-		if (Timers) for (const auto& Pair : Timers->Values) if (Seen.Contains(Pair.Key) && AsRow(Pair.Value)->HasField(TEXT("next"))) Seen.Add(Str(*AsRow(Pair.Value), TEXT("next")));
+		if (Timers) for (const auto& Pair : Timers->Values) if (Seen.Contains(FString(*Pair.Key)) && AsRow(Pair.Value)->HasField(TEXT("next"))) Seen.Add(Str(*AsRow(Pair.Value), TEXT("next")));
 		bMore = Seen.Num() > Before;
 	}
 	TArray<FValue> Out;
@@ -532,8 +532,8 @@ static bool ValidRenames(const FRow& A, const FRow& Shape)
 		if (!Names || (Pair.Key != TEXT("states") && Pair.Key != TEXT("verbs") && Pair.Key != TEXT("parts") && Pair.Key != TEXT("values"))) return false;
 		for (const auto& Name : Names->Values)
 		{
-			const FString To = Str(*Names, Name.Key);
-			if (!Id(Name.Key) || !Id(To)) return false;
+			const FString To = Str(*Names, FString(*Name.Key));
+			if (!Id(FString(*Name.Key)) || !Id(To)) return false;
 			if (Pair.Key == TEXT("verbs") ? !Obj(*Obj(Shape, TEXT("verbs")), To) : Pair.Key == TEXT("values") ? !Obj(Shape, TEXT("types")) || !Obj(Shape, TEXT("types"))->HasField(To) :
 				Shape.HasField(Pair.Key) && !Listed(Shape, *Pair.Key, To)) return false;
 		}
@@ -547,7 +547,7 @@ static void RenameKeys(FRow& Row, const TCHAR* Field, const FRow& Names)
 	FRow& Map = Ensure(Row, Field);
 	TMap<FString, FValue> Moved;
 	for (const auto& Name : Names.Values)
-		if (const FValue V = Map.TryGetField(Name.Key)) { Moved.Add(Str(Names, Name.Key), V); Map.RemoveField(Name.Key); }
+		if (const FValue V = Map.TryGetField(FString(*Name.Key))) { Moved.Add(Str(Names, FString(*Name.Key)), V); Map.RemoveField(FString(*Name.Key)); }
 	for (const auto& Pair : Moved) Map.SetField(Pair.Key, Pair.Value);
 }
 
@@ -791,7 +791,7 @@ static bool SetAudience(FContext& C, const FRow& A, FRow& O)
 	const FRow* Roles = Obj(A, TEXT("audience"));
 	if (!Roles) return C.Fail(TEXT("invalid_object"));
 	if (Roles->Values.Num() > 256) return C.Fail(TEXT("audience_limit"));
-	for (const auto& P : Roles->Values) if (!Id(P.Key) || !Id(Str(*Roles, P.Key))) return C.Fail(TEXT("invalid_audience"));
+	for (const auto& P : Roles->Values) if (!Id(FString(*P.Key)) || !Id(Str(*Roles, FString(*P.Key)))) return C.Fail(TEXT("invalid_audience"));
 	O.SetObjectField(TEXT("audience"), Clone(*Roles));
 	const int64 Revision = Int(O, TEXT("access_revision")) + 1;
 	O.SetNumberField(TEXT("access_revision"), Revision);
@@ -1236,9 +1236,9 @@ static bool SetValues(FContext& C, const FRow& A)
 	if (Values)
 		for (const auto& Pair : Values->Values)
 		{
-			const FValue Old = ValueOf(O, Pair.Key);
+			const FValue Old = ValueOf(O, FString(*Pair.Key));
 			if (Old && Same(*Old, *Pair.Value)) continue;
-			bSeen |= Listed(*O.Shape, TEXT("public"), Pair.Key);
+			bSeen |= Listed(*O.Shape, TEXT("public"), FString(*Pair.Key));
 			Ensure(Edit(C, Key), TEXT("values")).SetField(Pair.Key, Pair.Value);
 		}
 	// The state that is there already is no change. Its timer runs on.

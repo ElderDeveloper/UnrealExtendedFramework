@@ -93,16 +93,16 @@ bool FESGEffectCueCursor::Accept(const FJsonObject& View, FESGEffectCueDelta& De
 	TMap<FString,FString> Desired;
 	for (const auto& Entry : Loops->Values)
 	{
-		const auto* Loop=Obj(*Loops,Entry.Key);
+		const auto* Loop=Obj(*Loops,FString(*Entry.Key));
 		if (!Loop || Entry.Key.IsEmpty() || !Id(Str(*Loop,TEXT("cue")))) return Reject();
 		auto Resolved=Resolve(*Loop);
 		if (Resolved.IsEmpty()) continue;
-		const auto& Body = Desired.Add(Entry.Key,MoveTemp(Resolved));
-		if (const auto* Present=Active.Find(Entry.Key))
+		const auto& Body = Desired.Add(FString(*Entry.Key),MoveTemp(Resolved));
+		if (const auto* Present=Active.Find(FString(*Entry.Key)))
 		{
-			if (!Body.Equals(*Present,ESearchCase::CaseSensitive)) Delta.Updated.Add(Entry.Key,Body);
+			if (!Body.Equals(*Present,ESearchCase::CaseSensitive)) Delta.Updated.Add(FString(*Entry.Key),Body);
 		}
-		else Delta.Started.Add(Entry.Key,Body);
+		else Delta.Started.Add(FString(*Entry.Key),Body);
 	}
 	for (const auto& Entry : Active)
 		if (!Desired.Contains(Entry.Key)) Delta.Stopped.Add(Entry.Key);

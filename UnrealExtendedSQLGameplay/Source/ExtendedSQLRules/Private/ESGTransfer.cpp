@@ -133,11 +133,11 @@ struct FAccounts
 		const FRow* Visits = Rules ? Obj(*Rules, TEXT("transfers")) : nullptr;
 		if (!Visits) return;
 		if (const FRow* Owners = Obj(*Rules, TEXT("portable_owners")))
-			for (const auto& Pair : Owners->Values) if (IsAway(*Visits, Pair.Value->AsString())) Holders.Add(Pair.Key, Pair.Value->AsString());
+			for (const auto& Pair : Owners->Values) if (IsAway(*Visits, Pair.Value->AsString())) Holders.Add(FString(*Pair.Key), Pair.Value->AsString());
 		auto Read = [&](const FRow& Things, TFunctionRef<bool(const FString&, const FRow&)> Counts)
 		{
 			for (const auto& Pair : Things.Values)
-				if (const FRow* Story = AsRow(Pair.Value) ? Obj(*AsRow(Pair.Value), TEXT("from")) : nullptr; Story && Counts(Pair.Key, *AsRow(Pair.Value))) Stories.Add(Pair.Key, Clone(*Story));
+				if (const FRow* Story = AsRow(Pair.Value) ? Obj(*AsRow(Pair.Value), TEXT("from")) : nullptr; Story && Counts(FString(*Pair.Key), *AsRow(Pair.Value))) Stories.Add(FString(*Pair.Key), Clone(*Story));
 		};
 		// In the order of the names, so that two notes about one thing always give the same answer.
 		const TArray<FString> Names = SortedKeys(*Visits);
@@ -150,9 +150,9 @@ struct FAccounts
 			Trip.Status = Str(Visit, TEXT("status"));
 			Trip.LeftAt = LeftAt(Visit);
 			for (const auto& V : Arr(Visit, TEXT("called_off"))) Trip.CalledOff.Add(int64(V->AsNumber()));
-			if (const FRow* Given = Obj(Visit, TEXT("given_away"))) for (const auto& Thing : Given->Values) Trip.Given.Add(Thing.Key, Thing.Value->AsString());
+			if (const FRow* Given = Obj(Visit, TEXT("given_away"))) for (const auto& Thing : Given->Values) Trip.Given.Add(FString(*Thing.Key), Thing.Value->AsString());
 			const FRow* Records = Obj(Visit, TEXT("records"));
-			if (Records && bArrives && Trip.Status == TEXT("home")) for (const auto& Thing : Records->Values) Trip.Back.Add(Thing.Key);
+			if (Records && bArrives && Trip.Status == TEXT("home")) for (const auto& Thing : Records->Values) Trip.Back.Add(FString(*Thing.Key));
 			if (Records) Read(*Records, [&](const FString& Thing, const FRow&) { return Trip.Status == TEXT("home") ? !Holders.Contains(Thing) : Holders.FindRef(Thing) == Name; });
 		}
 		// Nobody has declared the kinds of a project. What the same player has left here under this key may be such a record of
@@ -236,7 +236,7 @@ static void Cross(FRow& Visits, const FRow& Things, const TSet<FString>& Free, c
 			if (const FRow* Noted = Obj(Visit, Field))
 				for (const auto& Pair : Noted->Values)
 					// What a visitor has brought and takes along again was not the one that was here before.
-					if (Things.HasField(Pair.Key) && (bGiven || Free.Contains(Pair.Key))) Found.Add(Pair.Key);
+					if (Things.HasField(FString(*Pair.Key)) && (bGiven || Free.Contains(FString(*Pair.Key)))) Found.Add(FString(*Pair.Key));
 			if (Found.IsEmpty()) continue;
 			FRow& Row = Ensure(Visits, Name);
 			FRow& Noted = Ensure(Row, Field);
@@ -288,7 +288,7 @@ static bool Validate(const FRow& Records, const FString& Character)
 	for (const auto& Pair : Records.Values)
 	{
 		const FRow* Record = AsRow(Pair.Value);
-		if (!Id(Pair.Key) || !Record || !Str(*Record, TEXT("owner")).Equals(Character) || !Id(Str(*Record, TEXT("kind")))
+		if (!Id(FString(*Pair.Key)) || !Record || !Str(*Record, TEXT("owner")).Equals(Character) || !Id(Str(*Record, TEXT("kind")))
 			|| !Positive(*Record, TEXT("version")) || !Obj(*Record, TEXT("data"))) return false;
 		if (Str(*Record, TEXT("kind")) == TEXT("claim"))
 		{
@@ -461,7 +461,7 @@ void Prune(FContext& C, int64 Before, Retention::FBudget& Budget)
 		const bool bFenced = Str(Visit, TEXT("status")) == TEXT("fenced");
 		TArray<FString> Old;
 		const FRow* Kept = Obj(Visit, TEXT("kept"));
-		if (Kept) for (const auto& Pair : Kept->Values) if (Int(*AsRow(Pair.Value), TEXT("at")) < Before) Old.Add(Pair.Key);
+		if (Kept) for (const auto& Pair : Kept->Values) if (Int(*AsRow(Pair.Value), TEXT("at")) < Before) Old.Add(FString(*Pair.Key));
 		const bool bKeeps = Kept && Old.Num() < Kept->Values.Num();
 		// After an export the other world has them. At home they are what the character owns.
 		const bool bRecords = bFenced && Visit.HasField(TEXT("records"));
@@ -591,10 +591,10 @@ static bool Execute(FContext& C, const FRow& A)
 		for (const auto& Pair : Family(TEXT("transfers")).Values)
 		{
 			const FRow& Other = *AsRow(Pair.Value);
-			if (Pair.Key == T.Character || Str(Other, TEXT("player")) != T.Player || (Str(Other, TEXT("status")) != TEXT("active") && Str(Other, TEXT("status")) != TEXT("departed"))) continue;
+			if (FString(*Pair.Key) == T.Character || Str(Other, TEXT("player")) != T.Player || (Str(Other, TEXT("status")) != TEXT("active") && Str(Other, TEXT("status")) != TEXT("departed"))) continue;
 			// Only one character of a player leaves a home at a time.
 			if (!bPresent || Str(Other, TEXT("status")) != TEXT("active") || Str(Other, TEXT("origin")) != T.Origin) return C.Fail(TEXT("duplicate_login"));
-			Ended.Add(Pair.Key);
+			Ended.Add(FString(*Pair.Key));
 		}
 	}
 	else
@@ -698,7 +698,7 @@ static bool Execute(FContext& C, const FRow& A)
 	}
 	for (const auto& Pair : Records->Values)
 	{
-		const auto Story = Stories.FindRef(Pair.Key);
+		const auto Story = Stories.FindRef(FString(*Pair.Key));
 		if (Story && Story->Values.Num()) Pair.Value->AsObject()->SetObjectField(TEXT("from"), Story);
 		else Pair.Value->AsObject()->RemoveField(TEXT("from"));
 	}
@@ -711,14 +711,14 @@ static bool Execute(FContext& C, const FRow& A)
 	for (const auto& Pair : Records->Values)
 	{
 		if (!IsThing(*AsRow(Pair.Value))) continue;
-		const FString Holder = Accounts.Holders.FindRef(Pair.Key);
-		if (Holder.IsEmpty()) Free.Add(Pair.Key);
+		const FString Holder = Accounts.Holders.FindRef(FString(*Pair.Key));
+		if (Holder.IsEmpty()) Free.Add(FString(*Pair.Key));
 		if (Holder.IsEmpty() || Holder == T.Character) continue;
 		// It goes on with this character now. The other one can neither take it along nor bring it back.
 		FRow& Other = Ensure(Visits, Holder);
 		if (Packs || Accounts.HasLeft(Holder)) Ensure(Other, TEXT("given_away")).SetStringField(Pair.Key, T.Character);
 		// A visitor has brought it before, and now it comes once more. The first one stays here with its story.
-		else Keep(Other, Pair.Key, *AsRow(Pair.Value), Accounts.StoryOf(Pair.Key), C.Now);
+		else Keep(Other, FString(*Pair.Key), *AsRow(Pair.Value), Accounts.StoryOf(FString(*Pair.Key)), C.Now);
 		Owners.RemoveField(Pair.Key);
 	}
 	Cross(Visits, *Records, Free, T.Character, T.Stage);

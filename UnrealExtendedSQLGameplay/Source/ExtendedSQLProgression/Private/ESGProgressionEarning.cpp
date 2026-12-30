@@ -159,7 +159,7 @@ namespace ESG::Progression
 				if (!Open) continue;
 				TArray<FString> Fresh;
 				for (const auto& Pair : Open->Values)
-					if (const auto& Claim = *Pair.Value->AsObject(); !Claim.HasField(TEXT("due")) && !Claim.HasField(TEXT("tries")) && !Bool(Claim, TEXT("elsewhere"))) Fresh.Add(Pair.Key);
+					if (const auto& Claim = *Pair.Value->AsObject(); !Claim.HasField(TEXT("due")) && !Claim.HasField(TEXT("tries")) && !Bool(Claim, TEXT("elsewhere"))) Fresh.Add(FString(*Pair.Key));
 				for (const FString& Key : Fresh) Ensure(Ensure(Edit(C, Family, Place), TEXT("pending")), Key).SetNumberField(TEXT("due"), C.Now);
 				if (Fresh.Num()) WakeBy(T, C.Now);
 			}
@@ -603,7 +603,7 @@ namespace ESG::Progression
 				auto Fresh = MakeShared<FRow>();
 				if (const auto* Pending = Obj(*Meter, TEXT("pending")))
 					for (const auto& Pair : Pending->Values)
-						Ensure(*Fresh, TEXT("pending")).SetField(IsFormer(Pair.Key) ? Pair.Key : Pair.Key + TEXT("g") + LexToString(Generation), Pair.Value);
+						Ensure(*Fresh, TEXT("pending")).SetField(IsFormer(FString(*Pair.Key)) ? FString(*Pair.Key) : FString(*Pair.Key) + TEXT("g") + LexToString(Generation), Pair.Value);
 				// What has been credited once is not credited again in the next life.
 				for (const TCHAR* Field : {TEXT("cursors"),TEXT("turns"),TEXT("credited")}) if (auto V = Meter->TryGetField(Field)) Fresh->SetField(Field, V);
 				Put(C, TEXT("meters"), Place, Fresh);
@@ -784,7 +784,7 @@ namespace ESG::Progression
 					const auto& Claim = *Pair.Value->AsObject();
 					if (!Claim.HasField(TEXT("due")) || Int(Claim, TEXT("due")) > C.Now) continue;
 					const auto* Names = Obj(Claim, TEXT("roster"));
-					Due.Add({Int(Claim, TEXT("at")),Pair.Key,Names ? SortedKeys(*Names) : TArray<FString>{FString()}});
+					Due.Add({Int(Claim, TEXT("at")),FString(*Pair.Key),Names ? SortedKeys(*Names) : TArray<FString>{FString()}});
 				}
 				Due.Sort([](const FDue& L, const FDue& R) { return L.At == R.At ? L.Key.Compare(R.Key, ESearchCase::CaseSensitive) < 0 : L.At < R.At; });
 				for (const FDue& Reward : Due)
@@ -1058,7 +1058,7 @@ namespace ESG::Progression
 			{
 				TArray<FString> Old;
 				for (const auto& Pair : Find(C, TEXT("sources"), Key)->Values)
-					if (Pair.Value->Type == EJson::Object && Retention::Ended(*Pair.Value->AsObject(), Before, TEXT("at"))) Old.Add(Pair.Key);
+					if (Pair.Value->Type == EJson::Object && Retention::Ended(*Pair.Value->AsObject(), Before, TEXT("at"))) Old.Add(FString(*Pair.Key));
 				if (Old.IsEmpty()) continue;
 				if (Budget.Left <= 0) { Budget.bMore = true; return; }
 				Old.Sort();
@@ -1150,7 +1150,7 @@ namespace ESG::Progression
 		if (const auto* Defs = Obj(T.Terms(), TEXT("metrics")))
 			for (const auto& Pair : Defs->Values)
 			{
-				const auto* Meter = Find(C, TEXT("meters"), Season_.IsEmpty() ? T.Under(Pair.Key) : T.Under(Season_) + TEXT("/") + Pair.Key);
+				const auto* Meter = Find(C, TEXT("meters"), Season_.IsEmpty() ? T.Under(FString(*Pair.Key)) : T.Under(Season_) + TEXT("/") + FString(*Pair.Key));
 				auto Row = MakeShared<FRow>();
 				Describe(*Pair.Value->AsObject(), Meter, *Row);
 				Row->RemoveField(TEXT("pending"));

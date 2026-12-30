@@ -107,7 +107,7 @@ namespace ESG
 		}
 		bool ChangedAny(const FJsonObject& Root) const
 		{
-			for (const auto& Pair : Root.Values) if (Changed(Root,Pair.Key)) return true;
+			for (const auto& Pair : Root.Values) if (Changed(Root,FString(*Pair.Key))) return true;
 			for (const auto& Pair : Rows) if (!Root.HasField(Pair.Key)) return true;
 			return false;
 		}
@@ -144,13 +144,13 @@ namespace ESG
 	static void DropEmpty(FJsonObject& Root, const FStart& Start)
 	{
 		TArray<FString> Modules;
-		for (const auto& Pair : Root.Values) if (Obj(Root,Pair.Key) && Start.Changed(Root,Pair.Key)) Modules.Add(Pair.Key);
+		for (const auto& Pair : Root.Values) if (Obj(Root,FString(*Pair.Key)) && Start.Changed(Root,FString(*Pair.Key))) Modules.Add(FString(*Pair.Key));
 		for (const FString& Module : Modules)
 		{
 			const auto* Before = Start.Rows.FindRef(Module);
 			TArray<FString> Hollow;
 			for (const auto& Family : Obj(Root,Module)->Values)
-				if (Family.Value->Type == EJson::Object && Family.Value->AsObject()->Values.IsEmpty() && !(Before && Before->HasField(Family.Key))) Hollow.Add(Family.Key);
+				if (Family.Value->Type == EJson::Object && Family.Value->AsObject()->Values.IsEmpty() && !(Before && Before->HasField(FString(*Family.Key)))) Hollow.Add(FString(*Family.Key));
 			if (Hollow.IsEmpty()) continue;
 			auto& Rows = Ensure(Root,Module);
 			for (const FString& Family : Hollow) Rows.RemoveField(Family);
@@ -165,7 +165,7 @@ namespace ESG
 		auto Sorted = [](const FJsonObject* A, const FJsonObject* B)
 		{
 			TSet<FString> Keys;
-			for (const auto* Row : {A,B}) if (Row) for (const auto& Pair : Row->Values) Keys.Add(Pair.Key);
+			for (const auto* Row : {A,B}) if (Row) for (const auto& Pair : Row->Values) Keys.Add(FString(*Pair.Key));
 			TArray<FString> List = Keys.Array();
 			List.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 			return List;
@@ -180,7 +180,7 @@ namespace ESG
 			Out.Add(MakeShared<FJsonValueObject>(Row));
 		};
 		TArray<FString> Modules;
-		Root.Values.GetKeys(Modules);
+		ESG::JsonKeys(Root.Values, Modules);
 		Modules.Sort();
 		for (const FString& Module : Modules)
 		{
@@ -242,7 +242,7 @@ namespace ESG
 		FStart Start;
 		Start.bContent = bStrict;
 		const FJsonObject& Kept = bStrict ? Found : *C.Root;
-		for (const auto& Pair : Kept.Values) Start.Rows.Add(Pair.Key,Obj(Kept,Pair.Key));
+		for (const auto& Pair : Kept.Values) Start.Rows.Add(FString(*Pair.Key),Obj(Kept,FString(*Pair.Key)));
 		if (Request.bExplain) C.Trace = &Result.Trace;
 		if (!C.Run(TEXT("rule_plan"),Plan) || !Follow(C,Start))
 		{
@@ -261,7 +261,7 @@ namespace ESG
 			int64 Through = FMath::Max<int64>(0, Seq+C.Events.Num()-512);
 			if (const auto* Readers = Obj(Rules,TEXT("readers")))
 				for (const auto& Reader : Readers->Values)
-					Through = FMath::Min(Through,Int(*Readers,Reader.Key));
+					Through = FMath::Min(Through,Int(*Readers,FString(*Reader.Key)));
 			// Slow readers can pin older evidence. Apply backpressure instead of
 			// acknowledging a write that would permanently strand an active reader.
 			if (Seq + C.Events.Num() - Through > 4096)
@@ -296,7 +296,7 @@ namespace ESG
 		auto& Rules = Ensure(Root,TEXT("rules"));
 		const int64 Seq = Int(Rules,TEXT("seq")), First = Int(Rules,TEXT("trimmed"),FMath::Max<int64>(0,Seq - 512));
 		int64 Through = FMath::Min(Seq,First + 64);
-		if (const auto* Readers = Obj(Rules,TEXT("readers"))) for (const auto& Reader : Readers->Values) Through = FMath::Min(Through,Int(*Readers,Reader.Key));
+		if (const auto* Readers = Obj(Rules,TEXT("readers"))) for (const auto& Reader : Readers->Values) Through = FMath::Min(Through,Int(*Readers,FString(*Reader.Key)));
 		if (Through <= First) return false;
 		auto& History = Ensure(Rules,TEXT("history"));
 		for (int64 Event = First; Event < Through;) History.RemoveField(LexToString(++Event));

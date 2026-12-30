@@ -7,6 +7,8 @@
 
 namespace ESG::Page
 {
+	class IProfileDocument;
+
 	/** What the page needs from the editor around it. The tests bring their own. */
 	struct FOutside
 	{
@@ -26,6 +28,8 @@ namespace ESG::Page
 		TFunction<bool(const FString& Asset, int32 Size, TArray<FColor>& Pixels)> Picture;
 		/** Holds the drafts and the list of recent files. */
 		FString Folder;
+		/** A project can supply one Workbench document in place of standalone database files. */
+		TSharedPtr<IProfileDocument> Profile;
 		static FOutside Real();
 		/** What the window in the editor takes. A test puts its own in place. */
 		static TFunction<FOutside()>& Source();

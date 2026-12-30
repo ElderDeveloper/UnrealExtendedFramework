@@ -62,7 +62,7 @@ namespace ESG::Traveller
 		{
 			const auto Seen = Do(bFar,TEXT(R"({"do":"item_bags"})"),TEXT("ada"),TEXT(""),true);
 			for (const auto& Pair : Obj(*Seen,TEXT("bags"))->Values)
-				if (Str(*Pair.Value->AsObject(),TEXT("role")) == Role) return Pair.Key;
+				if (Str(*Pair.Value->AsObject(),TEXT("role")) == Role) return FString(*Pair.Key);
 			return {};
 		}
 		/** Move so many of one item from one container to another, whatever the stacks are called. */

@@ -173,7 +173,7 @@ static bool ValidApplication(const FJsonObject& A)
 	if (const auto* Inputs = Obj(A,TEXT("inputs")))
 	{
 		if (Inputs->Values.Num() > 64) return false;
-		for (const auto& Pair : Inputs->Values) if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || !(FMath::Abs(Pair.Value->AsNumber()) <= 1.e100)) return false;
+		for (const auto& Pair : Inputs->Values) if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::Number || !(FMath::Abs(Pair.Value->AsNumber()) <= 1.e100)) return false;
 	}
 	return true;
 }
@@ -256,7 +256,7 @@ bool FEffects::Apply(const FJsonObject& A, const FAdmission& How)
 	if (!ValidApplication(A)) return C.Fail(TEXT("invalid_effect"));
 	if (const auto* Roles = How.Origin ? Obj(*How.Origin,TEXT("role_generations")) : nullptr)
 		for (const auto& Pair : Roles->Values)
-			if (GenerationOf(RoleID(A,Pair.Key)) != Int(*Roles,Pair.Key)) return C.Fail(TEXT("stale_owner"));
+			if (GenerationOf(RoleID(A,FString(*Pair.Key))) != Int(*Roles,FString(*Pair.Key))) return C.Fail(TEXT("stale_owner"));
 
 	auto M = MakeShared<FJsonObject>();
 	M->SetStringField(TEXT("effect"),Name);
@@ -833,7 +833,7 @@ TArray<FPlace> Orphans(const FEffects& E)
 		for (const auto& Pair : Owners->Values)
 			if (const auto* Sources = Obj(*Pair.Value->AsObject(),TEXT("sources")))
 				for (const auto& Entry : Sources->Values)
-					if (FString Handle = Entry.Key; Handle.RemoveFromStart(TEXT("effects/"),ESearchCase::CaseSensitive) && !E.Member(Handle)) Found.Emplace(Pair.Key,Handle);
+					if (FString Handle = FString(*Entry.Key); Handle.RemoveFromStart(TEXT("effects/"),ESearchCase::CaseSensitive) && !E.Member(Handle)) Found.Emplace(FString(*Pair.Key),Handle);
 	Found.Sort([](const auto& L, const auto& R) { return L.Key == R.Key ? L.Value < R.Value : L.Key < R.Key; });
 	return Found;
 }
@@ -958,8 +958,8 @@ static bool Prepared(FESGContext& C, const FJsonObject& A)
 	if (!Bindings) return C.Fail(TEXT("stale_owner"));
 	for (const auto& Pair : Bindings->Values)
 	{
-		const auto* Owner = E.Target(RoleID(*Saved,Pair.Key));
-		if (!Owner || Owner->HasField(TEXT("quarantine")) || Int(*Owner,TEXT("generation")) != Int(*Bindings,Pair.Key)) return C.Fail(TEXT("stale_owner"));
+		const auto* Owner = E.Target(RoleID(*Saved,FString(*Pair.Key)));
+		if (!Owner || Owner->HasField(TEXT("quarantine")) || Int(*Owner,TEXT("generation")) != Int(*Bindings,FString(*Pair.Key))) return C.Fail(TEXT("stale_owner"));
 	}
 	const auto Shot = Clone(*Saved);
 	FAdmission How;
@@ -1735,7 +1735,7 @@ static void Open(FESGContext& C, int64& Budget, bool& bMore)
 	{
 		const auto* Given = Obj(*FEffects(C).Find(TEXT("labels"),Owner),TEXT("given"));
 		bool bLoose = false;
-		if (Given) for (const auto& Label : Given->Values) if (const auto* Suppliers = Obj(*Given,Label.Key)) for (const auto& Supplier : Suppliers->Values) bLoose |= !Bool(*Suppliers,Supplier.Key);
+		if (Given) for (const auto& Label : Given->Values) if (const auto* Suppliers = Obj(*Given,FString(*Label.Key))) for (const auto& Supplier : Suppliers->Values) bLoose |= !Bool(*Suppliers,FString(*Supplier.Key));
 		if (bLoose && !Piece(TEXT("labels/") + Owner,[&](FEffects& E)
 		{
 			auto& Names = Ensure(Ensure(E.Table(TEXT("labels")),Owner),TEXT("given"));

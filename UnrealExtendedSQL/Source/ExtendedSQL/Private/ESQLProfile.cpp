@@ -67,6 +67,10 @@ FESQLResult FESQLProfile::Validate() const
 			return Invalid(TEXT("Tracked tables require unique authority table names outside the resident set."));
 		Names.Add(Name);
 	}
+	if (!InitialImagePath.IsEmpty() && (Storage != EESQLStorage::Memory || Role != EESQLRole::Authority ||
+		OpenMode != EESQLOpenMode::Create || bManagedWorld || RequiredWorldVersion != 0 || !SnapshotPath.IsEmpty() ||
+		!ValidPath(InitialImagePath) || (!CatalogPath.IsEmpty() && FPaths::IsSamePath(InitialImagePath, CatalogPath))))
+		return Invalid(TEXT("An initial image requires its own absolute path and a new unmanaged authority memory world."));
 	if (!SnapshotPath.IsEmpty() && (Storage != EESQLStorage::Memory || Role != EESQLRole::Authority ||
 		!ValidPath(SnapshotPath) || !InitialSchema.IsEmpty() ||
 		(!CatalogPath.IsEmpty() && FPaths::IsSamePath(SnapshotPath, CatalogPath))))

@@ -20,7 +20,7 @@ bool FESGContentFile::RunTest(const FString&)
 	const auto State = World.Rows();
 	int32 Rows = 0;
 	for (const auto& Module : State->Values)
-		if (const auto* Families = Obj(*State,Module.Key)) for (const auto& Family : Families->Values) if (const auto* All = Obj(*Families,Family.Key)) Rows += All->Values.Num();
+		if (const auto* Families = Obj(*State,FString(*Module.Key))) for (const auto& Family : Families->Values) if (const auto* All = Obj(*Families,FString(*Family.Key))) Rows += All->Values.Num();
 	Out->SetNumberField(TEXT("rows"),Rows);
 	const auto Notices = Content::Of(*World.Sql.Db);
 	Out->SetNumberField(TEXT("definitions"),Notices ? Notices->Records.Num() : 0);

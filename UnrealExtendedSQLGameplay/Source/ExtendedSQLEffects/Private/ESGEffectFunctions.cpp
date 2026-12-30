@@ -63,7 +63,7 @@ FString CheckComponents(const FJsonObject& D)
 		const auto& Entry = *List[I]->AsObject();
 		const FString Name = Str(Entry,TEXT("component")), Key = Str(Entry,TEXT("key"),Name);
 		if (!Id(Name) || !Id(Key) || Keys.Contains(Key) || !OptionalFields(Entry,EJson::Object,{TEXT("settings")})) return Path;
-		for (const auto& Pair : Entry.Values) if (!Listed(TEXT("component key settings"),Pair.Key)) return Path + TEXT("/") + Pair.Key;
+		for (const auto& Pair : Entry.Values) if (!Listed(TEXT("component key settings"),FString(*Pair.Key))) return Path + TEXT("/") + FString(*Pair.Key);
 		Keys.Add(Key);
 		Effects::FComponent Part;
 		{
@@ -91,7 +91,7 @@ int32 ComponentAge(const FJsonObject& M)
 		Effects::FComponent Part;
 		{
 			FReadScopeLock Lock(NativeLock);
-			const auto* Found = Parts().Find(Str(Entry,TEXT("component"),Pair.Key));
+			const auto* Found = Parts().Find(Str(Entry,TEXT("component"),FString(*Pair.Key)));
 			if (!Found) return -1;
 			Part = *Found;
 		}

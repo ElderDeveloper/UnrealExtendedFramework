@@ -55,11 +55,11 @@ bool Audit(FContext& C)
 	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
 	{
 		const auto* E = AsRow(Pair.Value);
-		if (!E || !Find(*C.Root,TEXT("sources"),Str(*E,TEXT("source"))) || Str(*E,TEXT("entry")) != Pair.Key) return C.Fail(TEXT("orphaned_entry"));
+		if (!E || !Find(*C.Root,TEXT("sources"),Str(*E,TEXT("source"))) || Str(*E,TEXT("entry")) != FString(*Pair.Key)) return C.Fail(TEXT("orphaned_entry"));
 		if (!IsActive(*E)) continue;
 		if (!Is(*E,TEXT("pending")) && !Is(*E,TEXT("dispatching")) && !Is(*E,TEXT("unresolved")) && !Is(*E,TEXT("live"))) return C.Fail(TEXT("invalid_entry_state"));
 		const auto& Costs = CostsOf(*E);
-		const auto* Lease = Allocation::Lease(All,Pair.Key);
+		const auto* Lease = Allocation::Lease(All,FString(*Pair.Key));
 		if (Costs.Values.Num())
 		{
 			++Charged;
@@ -67,25 +67,25 @@ bool Audit(FContext& C)
 		}
 		for (const auto& Charge : Costs.Values)
 		{
-			const int64 Units = Positive(Costs,Charge.Key);
-			if (!Units || !Allocation::BucketOf(All,Charge.Key)) return C.Fail(TEXT("orphaned_charge"));
-			Used.FindOrAdd(Charge.Key) += Units;
+			const int64 Units = Positive(Costs,FString(*Charge.Key));
+			if (!Units || !Allocation::BucketOf(All,FString(*Charge.Key))) return C.Fail(TEXT("orphaned_charge"));
+			Used.FindOrAdd(FString(*Charge.Key)) += Units;
 		}
 		for (const FString& Slot : PlacesOf(*E))
 		{
-			if (Str(Destinations,Slot) != Pair.Key) return C.Fail(TEXT("lost_destination"));
+			if (Str(Destinations,Slot) != FString(*Pair.Key)) return C.Fail(TEXT("lost_destination"));
 			Claims.Add(Slot);
 		}
 		if (Is(*E,TEXT("live")) || Bool(*E,TEXT("cleanup_required")))
 		{
 			const auto* Life = Find(*C.Root,TEXT("bindings"),Str(*E,TEXT("binding")));
-			if (!Life || Str(*Life,TEXT("entry")) != Pair.Key || Int(*Life,TEXT("generation")) != Int(*E,TEXT("binding_generation"))) return C.Fail(TEXT("orphaned_binding"));
+			if (!Life || Str(*Life,TEXT("entry")) != FString(*Pair.Key) || Int(*Life,TEXT("generation")) != Int(*E,TEXT("binding_generation"))) return C.Fail(TEXT("orphaned_binding"));
 		}
 	}
 	if (Charged != (Leases ? Leases->Values.Num() : 0) || Claims.Num() != Destinations.Values.Num()) return C.Fail(TEXT("orphaned_charge"));
 	if (const auto* Buckets = Obj(All,TEXT("buckets")))
 		for (const auto& Pair : Buckets->Values)
-			if (Allocation::Load(All,Pair.Key) != Used.FindRef(Pair.Key)) return C.Fail(TEXT("orphaned_charge"));
+			if (Allocation::Load(All,FString(*Pair.Key)) != Used.FindRef(FString(*Pair.Key))) return C.Fail(TEXT("orphaned_charge"));
 	return true;
 }
 
@@ -114,7 +114,7 @@ TArray<FString> Repair(FContext& C)
 				Row->SetNumberField(TEXT("fence"),Int(*E,TEXT("fence")));
 				Row->SetObjectField(TEXT("costs"),Clone(Costs));
 				Leases->SetObjectField(Key,Row);
-				for (const auto& Pair : Costs.Values) Used.FindOrAdd(Pair.Key) += Int(Costs,Pair.Key);
+				for (const auto& Pair : Costs.Values) Used.FindOrAdd(FString(*Pair.Key)) += Int(Costs,FString(*Pair.Key));
 			}
 			for (const FString& Slot : PlacesOf(*E))
 			{
@@ -122,9 +122,9 @@ TArray<FString> Repair(FContext& C)
 				if (!Places->HasField(Slot)) Places->SetStringField(Slot,Key);
 			}
 		}
-		if (const auto* Held = Obj(All,TEXT("leases"))) for (const auto& Pair : Held->Values) if (!Leases->HasField(Pair.Key)) Wrong.Add(TEXT("population/") + Pair.Key);
-		for (const auto& Pair : Destinations.Values) if (!Places->HasField(Pair.Key)) Wrong.Add(TEXT("destinations/") + Pair.Key);
-		if (const auto* Buckets = Obj(All,TEXT("buckets"))) for (const auto& Pair : Buckets->Values) if (Allocation::Load(All,Pair.Key) != Used.FindRef(Pair.Key)) Wrong.AddUnique(TEXT("population/") + Pair.Key);
+		if (const auto* Held = Obj(All,TEXT("leases"))) for (const auto& Pair : Held->Values) if (!Leases->HasField(FString(*Pair.Key))) Wrong.Add(TEXT("population/") + FString(*Pair.Key));
+		for (const auto& Pair : Destinations.Values) if (!Places->HasField(FString(*Pair.Key))) Wrong.Add(TEXT("destinations/") + FString(*Pair.Key));
+		if (const auto* Buckets = Obj(All,TEXT("buckets"))) for (const auto& Pair : Buckets->Values) if (Allocation::Load(All,FString(*Pair.Key)) != Used.FindRef(FString(*Pair.Key))) Wrong.AddUnique(TEXT("population/") + FString(*Pair.Key));
 	}
 	if (Wrong.IsEmpty()) return Wrong;
 	auto& All = Edit(C,TEXT("population"));
@@ -140,7 +140,7 @@ void Uncertain(FContext& C, const FString& Source)
 {
 	TArray<FString> Open;
 	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
-		if (const auto* E = AsRow(Pair.Value); E && Says(*E,TEXTVIEW("source"),Source) && Is(*E,TEXT("dispatching"))) Open.Add(Pair.Key);
+		if (const auto* E = AsRow(Pair.Value); E && Says(*E,TEXTVIEW("source"),Source) && Is(*E,TEXT("dispatching"))) Open.Add(FString(*Pair.Key));
 	for (const FString& Key : Open) Edit(C,TEXT("entries"),Key).SetStringField(TEXT("state"),TEXT("unresolved"));
 	ReconcileState(C,Source);
 }
@@ -162,7 +162,7 @@ bool Recover(FContext& C, const FString& Source)
 {
 	TArray<FString> Over;
 	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
-		if (const auto* E = AsRow(Pair.Value); E && Says(*E,TEXTVIEW("source"),Source) && Is(*E,TEXT("pending")) && Int(*E,TEXT("until"),MAX_int64) <= C.Now) Over.Add(Pair.Key);
+		if (const auto* E = AsRow(Pair.Value); E && Says(*E,TEXTVIEW("source"),Source) && Is(*E,TEXT("pending")) && Int(*E,TEXT("until"),MAX_int64) <= C.Now) Over.Add(FString(*Pair.Key));
 	Over.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	for (const FString& Key : Over)
 		if (const auto* E = Find(*C.Root,TEXT("entries"),Key); E && Is(*E,TEXT("pending")) && !ExpireHold(C,Key)) return false;
@@ -189,7 +189,7 @@ static void RenameKeys(FRow& Owner, const TCHAR* Field, const FRow& Map)
 	const auto* Old = Obj(Owner,Field);
 	if (!Old) return;
 	auto New = MakeShared<FRow>();
-	for (const auto& Pair : Old->Values) New->SetField(Str(Map,Pair.Key,Pair.Key),Pair.Value);
+	for (const auto& Pair : Old->Values) New->SetField(Str(Map,FString(*Pair.Key),FString(*Pair.Key)),Pair.Value);
 	Owner.SetObjectField(Field,New);
 }
 
@@ -242,11 +242,11 @@ static bool Migrate(FContext& C, const FRow& A)
 	TSet<FString> Available;
 	for (const auto& Key : Arr(A,TEXT("available"))) Available.Add(Key->AsString());
 	for (const auto& Pair : Map->Values)
-		if (!Id(Pair.Key) || !Available.Contains(Str(*Map,Pair.Key))) return C.Fail(TEXT("invalid_migration"));
+		if (!Id(FString(*Pair.Key)) || !Available.Contains(Str(*Map,FString(*Pair.Key)))) return C.Fail(TEXT("invalid_migration"));
 	const int64 Revision = Int(*Known,TEXT("revision"))+1;
 	TSet<FString> Subjects, Children;
 	for (const TCHAR* Field : {TEXT("pool"),TEXT("actions")})
-		if (const auto* Named = Obj(*D,Field)) for (const auto& Pair : Named->Values) if (Map->HasField(Pair.Key)) Children.Add(Pair.Key);
+		if (const auto* Named = Obj(*D,Field)) for (const auto& Pair : Named->Values) if (Map->HasField(FString(*Pair.Key))) Children.Add(FString(*Pair.Key));
 	for (const FString& Key : SortedKeys(Bank(*C.Root,TEXT("entries"))))
 	{
 		const auto* Row = Find(*C.Root,TEXT("entries"),Key);
@@ -315,7 +315,7 @@ static bool Publish(FContext& C, const FRow& A)
 	if (!Current(C,*Known,A)) return false;
 	if (Int(*Known,TEXT("visibility")) != Int(A,TEXT("visibility"),-1)) return C.Fail(TEXT("stale_view"));
 	for (const auto& Pair : Audience->Values)
-		if (!Id(Pair.Key) || (Str(*Audience,Pair.Key) != TEXT("spectator") && Str(*Audience,Pair.Key) != TEXT("participant"))) return C.Fail(TEXT("invalid_view"));
+		if (!Id(FString(*Pair.Key)) || (Str(*Audience,FString(*Pair.Key)) != TEXT("spectator") && Str(*Audience,FString(*Pair.Key)) != TEXT("participant"))) return C.Fail(TEXT("invalid_view"));
 	auto& S = Edit(C,TEXT("sources"),Source);
 	S.SetObjectField(TEXT("audience"),Clone(*Audience));
 	S.SetNumberField(TEXT("visibility"),Int(S,TEXT("visibility"))+1);
@@ -369,7 +369,7 @@ static bool Encounters(FContext& C, const FRow& A)
 	auto Out = MakeShared<FRow>();
 	const auto& Sources = Bank(*C.Root,TEXT("sources"));
 	for (const auto& Pair : Sources.Values)
-		if (const auto* S = AsRow(Pair.Value); S && !Is(*S,TEXT("closed")) && !RoleOf(C,*S).IsEmpty()) Live.Add(Pair.Key,0);
+		if (const auto* S = AsRow(Pair.Value); S && !Is(*S,TEXT("closed")) && !RoleOf(C,*S).IsEmpty()) Live.Add(FString(*Pair.Key),0);
 	if (Live.Num())
 		for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
 			if (const auto* E = AsRow(Pair.Value); E && Is(*E,TEXT("live"))) if (int32* Count = Live.Find(Str(*E,TEXT("source")))) ++*Count;
@@ -410,10 +410,10 @@ static bool Pending(FContext& C, const FRow& A)
 	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
 	{
 		const auto* E = AsRow(Pair.Value);
-		if (!E || Pair.Key.Compare(From,ESearchCase::CaseSensitive) <= 0 || (!Source.IsEmpty() && !Says(*E,TEXTVIEW("source"),Source)) ||
+		if (!E || FString(*Pair.Key).Compare(From,ESearchCase::CaseSensitive) <= 0 || (!Source.IsEmpty() && !Says(*E,TEXTVIEW("source"),Source)) ||
 			(!Player.IsEmpty() && !Says(*E,TEXTVIEW("participant"),Player)) || (!Group.IsEmpty() && !Says(*E,TEXTVIEW("group"),Group))) continue;
 		const bool bOwed = E->HasField(TEXT("owed"));
-		if (State.IsEmpty() ? !Is(*E,TEXT("retired")) || bOwed : State == TEXT("owed") ? bOwed : Is(*E,State)) Mine.Add(Pair.Key);
+		if (State.IsEmpty() ? !Is(*E,TEXT("retired")) || bOwed : State == TEXT("owed") ? bOwed : Is(*E,State)) Mine.Add(FString(*Pair.Key));
 	}
 	Mine.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	auto Out = MakeShared<FRow>();
@@ -492,11 +492,11 @@ static bool Warnings(FContext& C, const FRow& A)
 	for (const auto& Pair : Bank(*C.Root,TEXT("sources")).Values)
 	{
 		const auto* S = AsRow(Pair.Value);
-		const auto* Fires = S && (Source.IsEmpty() || Pair.Key == Source) ? Obj(*S,TEXT("warnings")) : nullptr;
+		const auto* Fires = S && (Source.IsEmpty() || FString(*Pair.Key) == Source) ? Obj(*S,TEXT("warnings")) : nullptr;
 		if (!Fires) continue;
 		for (const auto& Fire : Fires->Values)
 			if (const auto* W = AsRow(Fire.Value); W && (!Bool(A,TEXT("due")) || Int(*W,TEXT("due")) <= C.Now))
-				if (const FString Key = Pair.Key + TEXT("/") + Fire.Key; From.IsEmpty() || Before(From,Key)) All.Add({Key,W,S});
+				if (const FString Key = FString(*Pair.Key) + TEXT("/") + FString(*Fire.Key); From.IsEmpty() || Before(From,Key)) All.Add({Key,W,S});
 	}
 	All.Sort([&](const FFire& L, const FFire& R){ return Before(L.Key,R.Key); });
 	auto Out = MakeShared<FRow>();

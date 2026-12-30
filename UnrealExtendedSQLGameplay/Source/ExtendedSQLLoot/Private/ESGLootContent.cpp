@@ -32,7 +32,7 @@ namespace ESG::Content::Loot
 		if (!All || All->Values.IsEmpty()) return;
 		FRow& Out = Ensure(D,TEXT("by_level"));
 		for (const auto& Pair : All->Values)
-			if (Pair.Value->Type == EJson::Object) Copy(*Pair.Value->AsObject(),Ensure(Out,Pair.Key),Fields);
+			if (Pair.Value->Type == EJson::Object) Copy(*Pair.Value->AsObject(),Ensure(Out,FString(*Pair.Key)),Fields);
 	}
 	/** From a level on the least can be more than the most was before. Then it is the most as well. */
 	static void Spread(FRow& D, const TCHAR* Least, const TCHAR* Most)
@@ -149,7 +149,7 @@ namespace ESG::Content::Loot
 				for (const TCHAR* Edge : {TEXT("quality_min"),TEXT("quality_max")})
 				{
 					if (Entry->HasField(Edge)) Grades.Add(int32(Num(*Entry,Edge)));
-					if (const auto* All = Obj(*Entry,TEXT("by_level"))) for (const auto& Pair : All->Values) if (const auto* Step = Obj(*All,Pair.Key); Step && Step->HasField(Edge)) Grades.Add(int32(Num(*Step,Edge)));
+					if (const auto* All = Obj(*Entry,TEXT("by_level"))) for (const auto& Pair : All->Values) if (const auto* Step = Obj(*All,FString(*Pair.Key)); Step && Step->HasField(Edge)) Grades.Add(int32(Num(*Step,Edge)));
 				}
 				const auto& All = Arr(*Entry,TEXT("reward"));
 				const int32 Tables = Algo::CountIf(All,&Opens);

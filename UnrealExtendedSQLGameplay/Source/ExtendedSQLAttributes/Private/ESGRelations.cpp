@@ -12,7 +12,7 @@ static TSharedRef<FJsonObject> Terms(const FJsonObject& Row)
 {
 	auto Copy = Clone(Row);
 	for (const TCHAR* Field : {TEXT("do"),TEXT("when"),TEXT("version")}) Copy->RemoveField(Field);
-	for (auto It = Copy->Values.CreateIterator(); It; ++It) if (It.Key().StartsWith(TEXT("_"))) It.RemoveCurrent();
+	for (auto It = Copy->Values.CreateIterator(); It; ++It) if (FString(*It.Key()).StartsWith(TEXT("_"))) It.RemoveCurrent();
 	return Copy;
 }
 
@@ -313,13 +313,13 @@ void ForgetBonds(FESGContext& C, const FString& Gone)
 	if (!Links) return;
 	TSet<FString> Forgetful;
 	for (const auto& Pair : Relations->Values)
-		if (Str(*Pair.Value->AsObject(), TEXT("when_gone")) == TEXT("forget")) Forgetful.Add(Pair.Key);
+		if (Str(*Pair.Value->AsObject(), TEXT("when_gone")) == TEXT("forget")) Forgetful.Add(FString(*Pair.Key));
 	if (Forgetful.IsEmpty()) return;
 	TArray<FString> Over;
 	for (const auto& Pair : Links->Values)
 	{
 		TArray<FString> Parts;
-		if (Pair.Key.Contains(Gone, ESearchCase::CaseSensitive) && Ends(Pair.Key, Parts) && (Parts[1] == Gone || Parts[2] == Gone) && Forgetful.Contains(Parts[0])) Over.Add(Pair.Key);
+		if (FString(*Pair.Key).Contains(Gone, ESearchCase::CaseSensitive) && Ends(FString(*Pair.Key), Parts) && (Parts[1] == Gone || Parts[2] == Gone) && Forgetful.Contains(Parts[0])) Over.Add(FString(*Pair.Key));
 	}
 	if (Over.IsEmpty()) return;
 	auto& Rows = Ensure(C.State(TEXT("attributes")), TEXT("links"));
@@ -334,7 +334,7 @@ bool AdvanceBonds(FESGContext& C, int32& Limit, int64& Next)
 	auto Links = [&]() -> const FJsonObject& { return *Obj(*Obj(*C.Root, TEXT("attributes")), TEXT("links")); };
 	TSet<FString> Falling;
 	for (const auto& Pair : Relations->Values)
-		if (const auto& D = *Pair.Value->AsObject(); Obj(D, TEXT("decay")) && !Arr(D, TEXT("tiers")).IsEmpty()) Falling.Add(Pair.Key);
+		if (const auto& D = *Pair.Value->AsObject(); Obj(D, TEXT("decay")) && !Arr(D, TEXT("tiers")).IsEmpty()) Falling.Add(FString(*Pair.Key));
 	if (Falling.IsEmpty()) return true;
 	// A bond says up to three things when it moves, and one plan can only say so much. The rest follows with the next page.
 	const int32 Told = C.Events.Num();

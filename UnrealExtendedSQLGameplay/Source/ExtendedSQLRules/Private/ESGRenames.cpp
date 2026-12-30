@@ -98,7 +98,7 @@ static bool IsShortFact(const FRow& Row)
 {
 	static const TSet<FString> Fields = {TEXT("key"), TEXT("fact"), TEXT("owner"), TEXT("min"), TEXT("max"), TEXT("is"), TEXT("at_least"), TEXT("at_most"), TEXT("times"), TEXT("plus")};
 	if (!Row.HasField(TEXT("key")) && !Row.HasField(TEXT("fact"))) return false;
-	for (const auto& Pair : Row.Values) if (!Fields.Contains(Pair.Key) && !Pair.Key.StartsWith(TEXT("_"))) return false;
+	for (const auto& Pair : Row.Values) if (!Fields.Contains(FString(*Pair.Key)) && !FString(*Pair.Key).StartsWith(TEXT("_"))) return false;
 	return true;
 }
 
@@ -143,7 +143,7 @@ static bool Follow(FValue& V, const FNames& N, const FString& Feature, bool bNam
 		FValue Child = Pair.Value;
 		const bool bFilter = Pair.Key == TEXT("filter"), bOrder = Pair.Key == TEXT("order") && !Event.IsEmpty();
 		// The values in "order" belong to the field of the event that "by" reads.
-		const bool bHeld = bOrder ? EventsOf(N, Row).Names(N, Str(Row, TEXT("by"))) : Teller.Names(N, Pair.Key) || (bWord && (Pair.Key == TEXT("value") || Pair.Key == TEXT("is")));
+		const bool bHeld = bOrder ? EventsOf(N, Row).Names(N, Str(Row, TEXT("by"))) : Teller.Names(N, FString(*Pair.Key)) || (bWord && (FString(*Pair.Key) == TEXT("value") || FString(*Pair.Key) == TEXT("is")));
 		if (Follow(Child, N, bFilter && !Event.IsEmpty() ? FContext::EventOwner(Event) : Teller.Feature, bHeld, Teller.bEvent && bFilter, bData || bFilter || Pair.Key == TEXT("payload")))
 			Mine().SetField(Pair.Key, Child);
 	}
@@ -323,7 +323,7 @@ struct FWalk
 		const FRow* Sums = Rows(TEXT("totals"));
 		if (!Types || !Sums) return;
 		const FString Tail = TEXT("/one/") + N.From;
-		auto Merge = [](FRow& Sum, const FRow& More) { for (const auto& Measure : More.Values) Sum.SetNumberField(Measure.Key, Int(Sum, Measure.Key) + Int(More, Measure.Key)); };
+		auto Merge = [](FRow& Sum, const FRow& More) { for (const auto& Measure : More.Values) Sum.SetNumberField(FString(*Measure.Key), Int(Sum, FString(*Measure.Key)) + Int(More, FString(*Measure.Key))); };
 		for (const FString& Key : SortedKeys(*Sums))
 		{
 			FString Type;
@@ -423,7 +423,7 @@ static void Describe(const FContext& C, const FString& Kind, FNames& N)
 	N.Fields = {Kind, Kind + TEXT("s"), Kind + TEXT("_id")};
 	if (const FRow* Rules = Obj(*C.Root, TEXT("rules")); Rules && Obj(*Rules, TEXT("event_types")))
 		for (const auto& Pair : Obj(*Rules, TEXT("event_types"))->Values)
-			if (Str(*AsRow(Pair.Value), TEXT("subject_kind")) == Kind) N.Counted.Add(Pair.Key);
+			if (Str(*AsRow(Pair.Value), TEXT("subject_kind")) == Kind) N.Counted.Add(FString(*Pair.Key));
 }
 
 const FJsonObject* Earlier(const FJsonObject& Root, const FString& Kind)
@@ -470,7 +470,7 @@ static void Collect(const FValue& V, TSet<FString>& Out)
 {
 	if (V && V->Type == EJson::String) Out.Add(V->AsString());
 	else if (V && V->Type == EJson::Array) for (const auto& Item : V->AsArray()) Collect(Item, Out);
-	else if (V && V->Type == EJson::Object) for (const auto& Pair : V->AsObject()->Values) { Out.Add(Pair.Key); Collect(Pair.Value, Out); }
+	else if (V && V->Type == EJson::Object) for (const auto& Pair : V->AsObject()->Values) { Out.Add(FString(*Pair.Key)); Collect(Pair.Value, Out); }
 }
 void Translate(const FESGContext& C, TArrayView<const FValue> Steps, bool bBack, FJsonObject& Records)
 {

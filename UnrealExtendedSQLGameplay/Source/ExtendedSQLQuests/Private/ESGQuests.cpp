@@ -683,7 +683,7 @@ namespace ESG::Quests
 		for (const auto& Pair : Args.Values)
 		{
 			const FRow* More = Pair.Key == TEXT("args") || Pair.Key == TEXT("roles") ? AsRow(Pair.Value) : nullptr;
-			const FRow* Base = More ? Obj(*Whole, Pair.Key) : nullptr;
+			const FRow* Base = More ? Obj(*Whole, FString(*Pair.Key)) : nullptr;
 			if (!Base)
 			{
 				Whole->SetField(Pair.Key, Pair.Value);
@@ -883,7 +883,7 @@ namespace ESG::Quests
 		static const TSet<FString> ByName{TEXT("do"), TEXT("when"), TEXT("run"), TEXT("quest_id"), TEXT("owner"), TEXT("after"), TEXT("begins"), TEXT("source")};
 		if (Bool(*Whole, TEXT("travels")))
 			for (const auto& Pair : Args.Values)
-				if (!ByName.Contains(Pair.Key)) return C.Fail(TEXT("fixed_terms"));
+				if (!ByName.Contains(FString(*Pair.Key))) return C.Fail(TEXT("fixed_terms"));
 		const FRow& A = *Whole;
 		const FString RunId = Str(A, TEXT("run")), Quest = Str(A, TEXT("quest_id")), Owner = OwnerOfOffer(C, A);
 		if (!OptionalIds(A, {TEXT("owner"), TEXT("reuse"), TEXT("cycle")}) || !IdList(A, TEXT("members")) || !OptionalIntegers(A, {TEXT("after")}, 0) ||

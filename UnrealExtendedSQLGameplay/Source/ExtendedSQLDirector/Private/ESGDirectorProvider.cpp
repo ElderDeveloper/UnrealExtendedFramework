@@ -369,7 +369,7 @@ void FESGEncounterHost::Observe(const FJsonObject& Root)
 			for (const auto& Pair : Sources->Values)
 			{
 				const auto& S = *Pair.Value->AsObject();
-				auto& Origin = Origins.Add(Pair.Key);
+				auto& Origin = Origins.Add(FString(*Pair.Key));
 				Origin.Session = ESG::Str(S,TEXT("session"));
 				Origin.Provider = ESG::Str(ESG::Director::DefinitionOf(S),TEXT("provider"));
 				Origin.Revision = ESG::Int(S,TEXT("revision"));
@@ -387,7 +387,7 @@ void FESGEncounterHost::Observe(const FJsonObject& Root)
 	for (const auto& Pair : Entries->Values)
 	{
 		const TSharedPtr<FJsonObject> Row = Pair.Value->AsObject();
-		auto& Item = Seen.FindOrAdd(Pair.Key);
+		auto& Item = Seen.FindOrAdd(FString(*Pair.Key));
 		if (Item.Row == Row) continue;
 		Item = {};
 		Item.Row = Row;
@@ -395,7 +395,7 @@ void FESGEncounterHost::Observe(const FJsonObject& Root)
 		using ESG::Director::Is;
 		Item.Stage = Is(*Row,TEXTVIEW("live")) ? EStage::Live : Is(*Row,TEXTVIEW("pending")) ? EStage::Pending : Is(*Row,TEXTVIEW("dispatching")) || Is(*Row,TEXTVIEW("unresolved")) ? EStage::Flight : EStage::Over;
 		if (Item.Stage == EStage::Over) continue;
-		Item.Entry = ESG::Director::ReadEntry(Pair.Key,*Row);
+		Item.Entry = ESG::Director::ReadEntry(FString(*Pair.Key),*Row);
 		Item.Body.Binding = ESG::Str(*Row,TEXT("binding"));
 		Item.Body.Generation = ESG::Int(*Row,TEXT("binding_generation"),1);
 	}

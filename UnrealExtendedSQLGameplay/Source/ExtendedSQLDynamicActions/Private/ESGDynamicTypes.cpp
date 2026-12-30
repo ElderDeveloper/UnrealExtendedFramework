@@ -25,10 +25,10 @@ namespace ESG::Dynamic
 		if (!bStrict) return true;
 		for (const auto& Pair : Row.Values)
 		{
-			if (Pair.Key.StartsWith(TEXT("_"))) continue;
+			if (FString(*Pair.Key).StartsWith(TEXT("_"))) continue;
 			bool bFound = false;
-			for (const TCHAR* Name : Names) bFound |= Pair.Key.Equals(Name, ESearchCase::CaseSensitive);
-			if (!bFound) return Add(TEXT("unknown_field_") + (Id(Pair.Key) ? Pair.Key : FString(TEXT("name"))), Where);
+			for (const TCHAR* Name : Names) bFound |= FString(*Pair.Key).Equals(Name, ESearchCase::CaseSensitive);
+			if (!bFound) return Add(TEXT("unknown_field_") + (Id(FString(*Pair.Key)) ? FString(*Pair.Key) : FString(TEXT("name"))), Where);
 		}
 		return true;
 	}
@@ -379,7 +379,7 @@ namespace ESG::Dynamic
 			for (const auto& Property : Node.Values)
 			{
 				if (Property.Key == TEXT("with") || Property.Key == TEXT("use")) continue;
-				if (Property.Key != TEXT("id") && Property.Key != TEXT("weight") && Property.Key != TEXT("when") && Property.Key != TEXT("edge") && Property.Key != TEXT("on") && !Property.Key.StartsWith(TEXT("_")))
+				if (FString(*Property.Key) != TEXT("id") && FString(*Property.Key) != TEXT("weight") && FString(*Property.Key) != TEXT("when") && FString(*Property.Key) != TEXT("edge") && FString(*Property.Key) != TEXT("on") && !FString(*Property.Key).StartsWith(TEXT("_")))
 					return P.Add(TEXT("invalid_override"), Where + TEXT(".") + Property.Key);
 				Copy->SetField(Property.Key, Property.Value);
 			}
@@ -389,7 +389,7 @@ namespace ESG::Dynamic
 				const auto* Inputs = Obj(*Copy, TEXT("inputs"));
 				for (const auto& Pair : Overrides->Values)
 				{
-					const auto* Port = Inputs ? Obj(*Inputs, Pair.Key) : nullptr;
+					const auto* Port = Inputs ? Obj(*Inputs, FString(*Pair.Key)) : nullptr;
 					if (!Port || Pair.Key == TEXT("do")) return P.Add(TEXT("unknown_input"), Where + TEXT(".with.") + Pair.Key);
 					const auto* Typed = AsRow(Pair.Value);
 					// {"value":3,"unit":"ore"} names its unit. An object port also takes an object with a field called value.
@@ -439,7 +439,7 @@ namespace ESG::Dynamic
 		if (const auto* Mods = Obj(Definition, TEXT("modifiers")))
 			for (const auto& Mod : Mods->Values)
 			{
-				if (!AsRow(Mod.Value)) return P.Add(TEXT("invalid_modifier"), TEXT("modifiers.") + Mod.Key);
+				if (!AsRow(Mod.Value)) return P.Add(TEXT("invalid_modifier"), TEXT("modifiers.") + FString(*Mod.Key));
 				const auto& Ops = Arr(*AsRow(Mod.Value), TEXT("ops"));
 				for (int32 I = 0; I < Ops.Num(); ++I)
 				{
@@ -566,14 +566,14 @@ namespace ESG::Dynamic
 		if (const auto* Params = Obj(N, TEXT("params")))
 			for (const auto& Pair : Params->Values)
 			{
-				const auto* Port = Inputs ? Obj(*Inputs, Pair.Key) : nullptr;
+				const auto* Port = Inputs ? Obj(*Inputs, FString(*Pair.Key)) : nullptr;
 				if (!Port && !CheckName(P, Pair.Value, nullptr, Available, Where + TEXT(".") + Pair.Key, 0)) return false;
 			}
 		if (Inputs)
 			for (const auto& Pair : Inputs->Values)
 			{
 				const auto* Port = AsRow(Pair.Value);
-				if (!Id(Pair.Key) || !Port || !ValidPort(*Port)) return P.Add(TEXT("invalid_flow"), Where + TEXT(".inputs.") + Pair.Key);
+				if (!Id(FString(*Pair.Key)) || !Port || !ValidPort(*Port)) return P.Add(TEXT("invalid_flow"), Where + TEXT(".inputs.") + FString(*Pair.Key));
 				const auto V = Obj(N, TEXT("params"))->TryGetField(Pair.Key);
 				if (!V && Bool(*Port, TEXT("optional"))) continue;
 				if (!V || !CheckName(P, V, Port, Available, Where + TEXT(".") + Pair.Key, 0)) return P.Add(TEXT("invalid_flow"), Where + TEXT(".") + Pair.Key);
@@ -588,8 +588,8 @@ namespace ESG::Dynamic
 			for (const auto& Pair : Outputs->Values)
 			{
 				const auto* Port = AsRow(Pair.Value);
-				if (!Id(Pair.Key) || !Port || !ValidPort(*Port) || !Id(Str(*Port, TEXT("field")))) return P.Add(TEXT("invalid_flow"), Where + TEXT(".outputs.") + Pair.Key);
-				if (!Offer(Pair.Key, *Port)) return P.Add(TEXT("invalid_flow"), Where + TEXT(".outputs.") + Pair.Key, TEXT("reduce"));
+				if (!Id(FString(*Pair.Key)) || !Port || !ValidPort(*Port) || !Id(Str(*Port, TEXT("field")))) return P.Add(TEXT("invalid_flow"), Where + TEXT(".outputs.") + FString(*Pair.Key));
+				if (!Offer(FString(*Pair.Key), *Port)) return P.Add(TEXT("invalid_flow"), Where + TEXT(".outputs.") + FString(*Pair.Key), TEXT("reduce"));
 			}
 		// A refused step has no outputs, a wait that ran out has no answer. Such a value exists only in the
 		// continuation of the good outcome, unless the port declares an empty case.
@@ -602,8 +602,8 @@ namespace ESG::Dynamic
 				for (const auto& Pair : Outputs->Values)
 					if (!AsRow(Pair.Value)->HasField(TEXT("empty")))
 					{
-						Only.Add(Pair.Key, PortText(*AsRow(Pair.Value)));
-						Available.Remove(Pair.Key);
+						Only.Add(FString(*Pair.Key), PortText(*AsRow(Pair.Value)));
+						Available.Remove(FString(*Pair.Key));
 					}
 		}
 		if (bWait)
@@ -694,7 +694,7 @@ namespace ESG::Dynamic
 	{
 		if (const auto* Outputs = Obj(N, TEXT("outputs")))
 			for (const auto& Pair : Outputs->Values)
-				if (const auto* Port = AsRow(Pair.Value); Port && Port->HasField(TEXT("empty"))) Known.Add(Pair.Key, PortText(*Port));
+				if (const auto* Port = AsRow(Pair.Value); Port && Port->HasField(TEXT("empty"))) Known.Add(FString(*Pair.Key), PortText(*Port));
 		if (const auto* Answer = Obj(N, TEXT("answer")); Answer && Answer->HasField(TEXT("empty")))
 			if (const auto* Params = Obj(N, TEXT("params"))) Known.Add(Str(*Params, TEXT("result")), PortText(*Answer));
 		for (const auto& V : Arr(N, TEXT("children"))) if (AsRow(V)) OfferEmpty(*AsRow(V), Known);
@@ -712,12 +712,12 @@ namespace ESG::Dynamic
 				}
 		if (const auto* Inputs = Obj(Definition, TEXT("inputs")))
 			for (const auto& Pair : Inputs->Values)
-				if (const auto* Port = AsRow(Pair.Value); Port && (!Bool(*Port, TEXT("optional")) || Port->HasField(TEXT("default")))) Known.Add(TEXT("$input:") + Pair.Key, PortText(*Port));
+				if (const auto* Port = AsRow(Pair.Value); Port && (!Bool(*Port, TEXT("optional")) || Port->HasField(TEXT("default")))) Known.Add(TEXT("$input:") + FString(*Pair.Key), PortText(*Port));
 		if (const auto* Samples = Obj(Definition, TEXT("samples")))
 			for (const auto& Pair : Samples->Values)
 				if (const auto* Sampled = AsRow(Pair.Value))
 				{
-					const FString Name = TEXT("$sample:") + Pair.Key;
+					const FString Name = TEXT("$sample:") + FString(*Pair.Key);
 					if ((TEXT(" ") + Moments + TEXT(" ")).Contains(TEXT(" ") + Str(*Sampled, TEXT("at"), TEXT("start")) + TEXT(" "), ESearchCase::CaseSensitive)) Known.Add(Name, PortText(*Sampled));
 					else Known.Add(TEXT("!") + Name, FString());
 				}
@@ -732,7 +732,7 @@ namespace ESG::Dynamic
 				const auto* Binding = AsRow(Pair.Value);
 				const auto* Port = Binding ? Obj(*Binding, TEXT("output")) : nullptr;
 				if (!Binding || !OptionalFields(*Binding, EJson::Object, {TEXT("output")}) || (Port && (!ValidPort(*Port) || !Binding->HasField(TEXT("result")))))
-					return P.Add(TEXT("invalid_flow"), TEXT("callbacks.") + Pair.Key);
+					return P.Add(TEXT("invalid_flow"), TEXT("callbacks.") + FString(*Pair.Key));
 			}
 		FPorts Available = DefinitionPorts(Definition, Moments);
 		if (Carried) Available.Append(*Carried);
@@ -753,14 +753,14 @@ namespace ESG::Dynamic
 		if (const auto* Inputs = Obj(Node, TEXT("inputs")))
 			for (const auto& Pair : Inputs->Values)
 				if (const auto& Port = *AsRow(Pair.Value); Port.HasField(TEXT("fit")) && Call.HasTypedField<EJson::Number>(Pair.Key))
-					Call.SetNumberField(Pair.Key, FMath::Clamp(Rounded(Num(Call, Pair.Key), Str(Port, TEXT("fit"))), Num(Port, TEXT("min"), -double(Largest)), Num(Port, TEXT("max"), double(Largest))));
+					Call.SetNumberField(FString(*Pair.Key), FMath::Clamp(Rounded(Num(Call, FString(*Pair.Key)), Str(Port, TEXT("fit"))), Num(Port, TEXT("min"), -double(Largest)), Num(Port, TEXT("max"), double(Largest))));
 	}
 
 	bool SkipsZero(const FRow& Node, const FRow& Call)
 	{
 		if (const auto* Inputs = Obj(Node, TEXT("inputs")))
 			for (const auto& Pair : Inputs->Values)
-				if (AsRow(Pair.Value)->HasField(TEXT("zero")) && Call.HasTypedField<EJson::Number>(Pair.Key) && !Num(Call, Pair.Key)) return true;
+				if (AsRow(Pair.Value)->HasField(TEXT("zero")) && Call.HasTypedField<EJson::Number>(FString(*Pair.Key)) && !Num(Call, FString(*Pair.Key))) return true;
 		return false;
 	}
 
@@ -811,7 +811,7 @@ namespace ESG::Dynamic
 				const auto& Port = *AsRow(Pair.Value);
 				auto V = Reply.TryGetField(Str(Port, TEXT("field")));
 				if (V) V = Clone(V);
-				if (!FitsPort(Port, V) || !Keep(Values, Pair.Key, Port, V)) return false;
+				if (!FitsPort(Port, V) || !Keep(Values, FString(*Pair.Key), Port, V)) return false;
 			}
 		return true;
 	}

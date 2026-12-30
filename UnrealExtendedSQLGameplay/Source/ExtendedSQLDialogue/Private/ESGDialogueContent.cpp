@@ -67,8 +67,8 @@ namespace ESG::Content::Dialogues
 				for (const auto& Pair : Speakers->Values)
 				{
 					// Whoever starts the talk says which character of the world speaks under this name.
-					Voice.Who.Add(Pair.Key,TEXT("@") + Pair.Key);
-					if (Pair.Value->Type == EJson::Object) Plain.Add(Pair.Key,Str(*Pair.Value->AsObject(),TEXT("name"),Str(*Pair.Value->AsObject(),TEXT("title"),Pair.Key)));
+					Voice.Who.Add(FString(*Pair.Key),TEXT("@") + FString(*Pair.Key));
+					if (Pair.Value->Type == EJson::Object) Plain.Add(FString(*Pair.Key),Str(*Pair.Value->AsObject(),TEXT("name"),Str(*Pair.Value->AsObject(),TEXT("title"),FString(*Pair.Key))));
 				}
 			for (const FRow* Node : S.Of(TEXT("dialogue_node"),TEXT("dialogue_id"),Id))
 			{
@@ -167,9 +167,9 @@ namespace ESG::Content::Dialogues
 							// Whoever starts the talk brings this value along.
 							Ensure(Inputs,Text.Mid(1));
 							Inputs.SetStringField(Text.Mid(1),TEXT("integer"));
-							Ensure(Words,Pair.Key).SetStringField(TEXT("local"),Text.Mid(1));
+							Ensure(Words,FString(*Pair.Key)).SetStringField(TEXT("local"),Text.Mid(1));
 						}
-						else Plain.Add(Pair.Key,Text.Replace(TEXT("{"),TEXT("`{")).Replace(TEXT("}"),TEXT("`}")));
+						else Plain.Add(FString(*Pair.Key),Text.Replace(TEXT("{"),TEXT("`{")).Replace(TEXT("}"),TEXT("`}")));
 					}
 					else Words.SetField(Pair.Key,Pair.Value);
 				}

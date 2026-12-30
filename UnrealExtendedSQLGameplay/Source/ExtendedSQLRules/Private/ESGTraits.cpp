@@ -30,8 +30,8 @@ static bool Schema(FESGContext& C, const FJsonObject& Fields, int32 Depth)
 	if (Depth > 8 || Fields.Values.IsEmpty() || Fields.Values.Num() > 128) return C.Fail(TEXT("trait_schema_limit"));
 	for (const auto& Pair : Fields.Values)
 	{
-		const auto* Field = Obj(Fields, Pair.Key);
-		if (!Id(Pair.Key) || !Field) return C.Fail(TEXT("invalid_trait_field"));
+		const auto* Field = Obj(Fields, FString(*Pair.Key));
+		if (!Id(FString(*Pair.Key)) || !Field) return C.Fail(TEXT("invalid_trait_field"));
 		const auto Type = Str(*Field, TEXT("type"));
 		if (Type == TEXT("struct"))
 		{
@@ -53,11 +53,11 @@ static bool Overlay(FESGContext& C, const FJsonObject& Fields, FJsonObject& Resu
 {
 	if (Layer)
 		for (const auto& Pair : Layer->Values)
-			if (!Obj(Fields, Pair.Key)) return C.Fail(TEXT("unknown_trait_field"));
+			if (!Obj(Fields, FString(*Pair.Key))) return C.Fail(TEXT("unknown_trait_field"));
 	for (const auto& Pair : Fields.Values)
 	{
 		const auto& Field = *Pair.Value->AsObject();
-		const auto& Name = Pair.Key;
+		const FString Name(*Pair.Key);
 		if (Str(Field, TEXT("type")) == TEXT("struct"))
 		{
 			const auto* Child = Layer ? Obj(*Layer, Name) : nullptr;
@@ -160,7 +160,7 @@ TArray<FString> RowsOf(FESGContext& C, const FString& Kind, const FString& From,
 {
 	TArray<FString> Names, Found;
 	const auto* Rules = Obj(*C.Root, TEXT("rules"));
-	if (const auto* All = Rules ? Obj(*Rules, TEXT("traits")) : nullptr) All->Values.GetKeys(Names);
+	if (const auto* All = Rules ? Obj(*Rules, TEXT("traits")) : nullptr) ESG::JsonKeys(All->Values, Names);
 	Names.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	for (const FString& Trait : Names)
 	{
@@ -188,7 +188,7 @@ static bool ValidateAll(FESGContext& C, const FString& Trait, FJsonObject& Regis
 	if (const auto* Rows = Rules ? Obj(*Rules, TEXT("trait_instances")) : nullptr)
 		for (const auto& Pair : Rows->Values)
 		{
-			if (!Pair.Key.StartsWith(Trait + TEXT("/"), ESearchCase::CaseSensitive)) continue;
+			if (!FString(*Pair.Key).StartsWith(Trait + TEXT("/"), ESearchCase::CaseSensitive)) continue;
 			auto Row = Clone(*Pair.Value->AsObject());
 			if (!Migrate(C, *Row, Registry) || !Build(C, Registry, *Row, false)) return false;
 		}
@@ -214,7 +214,7 @@ static bool Register(FESGContext& C, const FJsonObject& A)
 		TSet<FString> Destinations;
 		for (const auto& Pair : Map->Values)
 		{
-			if (Pair.Value->Type != EJson::String || !Obj(*Obj(*Old, TEXT("fields")), Pair.Key) || !Obj(*Fields, Pair.Value->AsString())
+			if (Pair.Value->Type != EJson::String || !Obj(*Obj(*Old, TEXT("fields")), FString(*Pair.Key)) || !Obj(*Fields, Pair.Value->AsString())
 				|| Map->HasField(Pair.Value->AsString()) || Destinations.Contains(Pair.Value->AsString())) return C.Fail(TEXT("invalid_upgrade"));
 			Destinations.Add(Pair.Value->AsString());
 		}
@@ -224,7 +224,7 @@ static bool Register(FESGContext& C, const FJsonObject& A)
 	MoveOut(C, Key, Registry);
 	auto& Templates = Ensure(Registry, TEXT("templates"));
 	for (const auto& Pair : Templates.Values)
-		if (!Migrate(C, Ensure(Templates, Pair.Key), Registry)) return false;
+		if (!Migrate(C, Ensure(Templates, FString(*Pair.Key)), Registry)) return false;
 	if (!ValidateAll(C, Key, Registry)) return false;
 	C.Output = MakeShared<FJsonObject>();
 	C.Output->SetNumberField(TEXT("version"), Version);
@@ -291,7 +291,7 @@ bool UESGTraits::ResolvedTraitRecord(const FString& Output, const FString& Expec
 	const auto* Fields = Obj(*Root, TEXT("fields"));
 	if (!Values || !Fields) return false;
 	FESQLRecord Staged;
-	Values->Values.GetKeys(Staged.PinIds);
+	ESG::JsonKeys(Values->Values, Staged.PinIds);
 	Staged.PinIds.Sort();
 	Staged.Columns = Staged.PinIds;
 	for (const auto& Name : Staged.PinIds)

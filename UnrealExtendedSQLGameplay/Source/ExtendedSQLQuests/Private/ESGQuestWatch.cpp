@@ -198,7 +198,7 @@ namespace ESG::Quests
 			TSet<FString> All;
 			for (const FValue& Side : {Before, After})
 				if (AsRow(Side))
-					for (const auto& Pair : AsRow(Side)->Values) All.Add(Pair.Key);
+					for (const auto& Pair : AsRow(Side)->Values) All.Add(FString(*Pair.Key));
 			return All;
 		}
 	};
@@ -238,18 +238,18 @@ namespace ESG::Quests
 					Each(Keys, Hit);
 					continue;
 				}
-				const bool bAnybody = Owner.Key == Any();
-				const FSides Own = bAnybody ? All : All.In(Owner.Key);
+				const bool bAnybody = FString(*Owner.Key) == Any();
+				const FSides Own = bAnybody ? All : All.In(FString(*Owner.Key));
 				if (Own.IsSame()) continue;
 				for (const auto& Key : Keys.Values)
 				{
 					bool bNews = false;
-					if (Key.Key == Any()) bNews = Own.Differ();
-					else if (!bAnybody) bNews = Own.In(Key.Key).Differ();
+					if (FString(*Key.Key) == Any()) bNews = Own.Differ();
+					else if (!bAnybody) bNews = Own.In(FString(*Key.Key)).Differ();
 					else
 						// Anybody, but only this name.
 						for (const FString& Person : Own.Keys())
-							if (const FSides Theirs = Own.In(Person); !Theirs.IsSame() && Theirs.In(Key.Key).Differ())
+							if (const FSides Theirs = Own.In(Person); !Theirs.IsSame() && Theirs.In(FString(*Key.Key)).Differ())
 							{
 								bNews = true;
 								break;
@@ -288,7 +288,7 @@ namespace ESG::Quests
 				return false;
 			};
 			for (const auto& Owner : Owners.Values)
-				if (bShared || (Owner.Key == Any() ? People.Differ() : IsNew(Owner.Key))) Each(*AsRow(Owner.Value), Hit);
+				if (bShared || (FString(*Owner.Key) == Any() ? People.Differ() : IsNew(FString(*Owner.Key)))) Each(*AsRow(Owner.Value), Hit);
 		}
 
 		void OtherQuests(const FRow& Owners, FHit Hit) const
@@ -324,7 +324,7 @@ namespace ESG::Quests
 			const bool bAny = Runs.Num() > 0 || All.In(TEXT("$catalog")).Differ();
 			for (const auto& Owner : Owners.Values)
 				for (const auto& Key : AsRow(Owner.Value)->Values)
-					if (Owner.Key != Any() ? Runs.Contains(Owner.Key) : Key.Key != Any() ? Quests.Contains(Key.Key) : bAny) Hit(*AsRow(Key.Value));
+					if (FString(*Owner.Key) != Any() ? Runs.Contains(FString(*Owner.Key)) : FString(*Key.Key) != Any() ? Quests.Contains(FString(*Key.Key)) : bAny) Hit(*AsRow(Key.Value));
 		}
 
 		void Visit(const FString& Name, const FRow& Owners, FHit Hit) const
@@ -343,7 +343,7 @@ namespace ESG::Quests
 				const FSides All = Part(*Name), Rosters = Name == TEXT("groups") ? Part(TEXT("rosters")) : FSides();
 				if (All.IsSame() && Rosters.IsSame()) return;
 				for (const auto& Owner : Owners.Values)
-					if (Owner.Key == Any() ? All.Differ() || Rosters.Differ() : All.In(Owner.Key).Differ() || Rosters.In(Owner.Key).Differ()) Each(*AsRow(Owner.Value), Hit);
+					if (FString(*Owner.Key) == Any() ? All.Differ() || Rosters.Differ() : All.In(FString(*Owner.Key)).Differ() || Rosters.In(FString(*Owner.Key)).Differ()) Each(*AsRow(Owner.Value), Hit);
 				return;
 			}
 			bool bNews = false;
@@ -352,7 +352,7 @@ namespace ESG::Quests
 				bNews = bEvents;
 				TSet<FString> Modules;
 				for (const FRow* Side : {&Before, &After})
-					for (const auto& Pair : Side->Values) Modules.Add(Pair.Key);
+					for (const auto& Pair : Side->Values) Modules.Add(FString(*Pair.Key));
 				for (const FString& Module : Modules)
 					if (!bNews) bNews = HasNews({Before.TryGetField(Module), After.TryGetField(Module)}, Module == TEXT("quests"));
 			}
@@ -369,9 +369,9 @@ namespace ESG::Quests
 		if (!Asks || !C.Found) return;
 		const FChange Change{*C.Found, *C.Root, C.Events.Num() > 0};
 		for (const auto& Part : Asks->Values)
-			Change.Visit(Part.Key, *AsRow(Part.Value), [&](const FRow& Who)
+			Change.Visit(FString(*Part.Key), *AsRow(Part.Value), [&](const FRow& Who)
 			{
-				for (const auto& Name : Who.Values) Names.FindOrAdd(Name.Key, false) |= Name.Value->AsBool();
+				for (const auto& Name : Who.Values) Names.FindOrAdd(FString(*Name.Key), false) |= Name.Value->AsBool();
 			});
 	}
 
@@ -389,7 +389,7 @@ namespace ESG::Quests
 		// Somebody whose amounts follow from this owner.
 		TSet<FString> Seen;
 		TArray<FString> Open;
-		Amounts->Values.GetKeys(Open);
+		ESG::JsonKeys(Amounts->Values, Open);
 		while (Open.Num())
 		{
 			const FString Name = Open.Pop(EAllowShrinking::No);
@@ -595,8 +595,8 @@ namespace ESG::Quests
 					for (const auto& Key : AsRow(Owner.Value)->Values)
 						for (const auto& Who : AsRow(Key.Value)->Values)
 						{
-							const FString Place = Part.Key + TEXT("|") + Owner.Key + TEXT("|") + Key.Key;
-							const FRow* Row = Who.Key.StartsWith(TEXT("$")) ? Definition(*C.Root, Who.Key.Mid(1)) : FindRun(*C.Root, Who.Key);
+							const FString Place = FString(*Part.Key) + TEXT("|") + FString(*Owner.Key) + TEXT("|") + FString(*Key.Key);
+							const FRow* Row = FString(*Who.Key).StartsWith(TEXT("$")) ? Definition(*C.Root, FString(*Who.Key).Mid(1)) : FindRun(*C.Root, FString(*Who.Key));
 							if (!Row || !Arr(*Row, TEXT("asks")).ContainsByPredicate([&](const FValue& V) { return V->AsString().Mid(2) == Place; })) Gone.Emplace(Place, Who.Key);
 						}
 		for (const auto& Pair : Gone) Leave(C, Pair.Key, Pair.Value);

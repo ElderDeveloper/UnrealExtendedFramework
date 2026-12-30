@@ -37,7 +37,7 @@ bool CheckAuthored(FContext& C, const FRow& Phase, const FRow* Teams, const FStr
 			const auto Fits = [&](const FRow* One, const FString& Place)
 			{
 				if (!One || !OptionalIntegers(*One, {TEXT("count")}, 1, MAX_int32) || !OptionalFields(*One, EJson::Boolean, {TEXT("anyone")})) return Bad(Place);
-				for (const auto& Pair : One->Values) if (Pair.Key != TEXT("count") && Pair.Key != TEXT("anyone") && !Pair.Key.StartsWith(TEXT("_"))) return Bad(Place + TEXT(".") + Pair.Key);
+				for (const auto& Pair : One->Values) if (FString(*Pair.Key) != TEXT("count") && FString(*Pair.Key) != TEXT("anyone") && !FString(*Pair.Key).StartsWith(TEXT("_"))) return Bad(Place + TEXT(".") + FString(*Pair.Key));
 				return true;
 			};
 			if (!Branches->HasField(Name)) return Bad(TEXT("proofs.") + Name);
@@ -260,7 +260,7 @@ static bool Prove(FContext& C, const FRow& A)
 				const FString Field = Parts ? Part_ : FString(TEXT("seen"));
 				const int64 Seen = (Known ? Int(*Known, Field) : 0) + Amount;
 				bool bWhole = Seen >= Int(*Proof, TEXT("count"), 1);
-				if (Parts) for (const auto& Pair : Parts->Values) bWhole &= Pair.Key == Part_ || (Known && Int(*Known, Pair.Key) >= Int(*AsRow(Pair.Value), TEXT("count"), 1));
+				if (Parts) for (const auto& Pair : Parts->Values) bWhole &= FString(*Pair.Key) == Part_ || (Known && Int(*Known, FString(*Pair.Key)) >= Int(*AsRow(Pair.Value), TEXT("count"), 1));
 				if (!bWhole)
 				{
 					FRow& Row = Ensure(Ensure(EditPart(C, Part::Forks, Key, ForkId), TEXT("branches")), Branch);

@@ -30,7 +30,7 @@ FString BadHappening(const FRow& Spec)
 		for (const auto& Pair : Scenes->Values)
 		{
 			const FRow* One = AsRow(Pair.Value);
-			bValid = bValid && Id(Pair.Key) && One && OptionalIds(*One, {TEXT("use")}) && OptionalIntegers(*One, {TEXT("weight")}, 0, 1000000) && OnlyFields(*One, {TEXT("use"), TEXT("weight"), TEXT("when")});
+			bValid = bValid && Id(FString(*Pair.Key)) && One && OptionalIds(*One, {TEXT("use")}) && OptionalIntegers(*One, {TEXT("weight")}, 0, 1000000) && OnlyFields(*One, {TEXT("use"), TEXT("weight"), TEXT("when")});
 		}
 	return bValid ? BadCast(Spec) : TEXT("bad_happening");
 }

@@ -34,9 +34,9 @@ namespace ESG::Dialogue
 		{
 			const auto& S = *Pair.Value->AsObject();
 			const FString Phase = Str(S, TEXT("phase"));
-			if (Pair.Key == Except || Phase == TEXT("closed") || Phase == TEXT("suspended")) continue;
+			if (FString(*Pair.Key) == Except || Phase == TEXT("closed") || Phase == TEXT("suspended")) continue;
 			const auto* M = MemberOf(S, Player);
-			if (M && !Bool(*M, TEXT("observer")) && !IsRevoked(S, Player)) return Pair.Key;
+			if (M && !Bool(*M, TEXT("observer")) && !IsRevoked(S, Player)) return FString(*Pair.Key);
 		}
 		return {};
 	}
@@ -84,10 +84,10 @@ namespace ESG::Dialogue
 			FString Oldest;
 			int64 First = MAX_int64;
 			for (const auto& Pair : Used.Values)
-				if (const int64 At = Int(Used, Pair.Key); At < First)
+				if (const int64 At = Int(Used, FString(*Pair.Key)); At < First)
 				{
 					bool bHeld = false;
-					for (const auto& M : Members.Values) bHeld |= Str(*M.Value->AsObject(), TEXT("membership")) == Pair.Key;
+					for (const auto& M : Members.Values) bHeld |= Str(*M.Value->AsObject(), TEXT("membership")) == FString(*Pair.Key);
 					if (bHeld) continue;
 					Oldest = Pair.Key;
 					First = At;
@@ -112,15 +112,15 @@ namespace ESG::Dialogue
 		if (Leaving)
 			for (const auto& Pair : Leaving->Values)
 			{
-				const FString Policy = Str(*Leaving, Pair.Key);
-				if (!Id(Pair.Key) || (Policy != TEXT("transfer") && Policy != TEXT("suspend") && Policy != TEXT("end") && Policy != TEXT("refuse") && Policy != TEXT("wait"))) return false;
+				const FString Policy = Str(*Leaving, FString(*Pair.Key));
+				if (!Id(FString(*Pair.Key)) || (Policy != TEXT("transfer") && Policy != TEXT("suspend") && Policy != TEXT("end") && Policy != TEXT("refuse") && Policy != TEXT("wait"))) return false;
 			}
 		if (const auto* Speakers = Obj(A, TEXT("speakers")))
 			for (const auto& Pair : Speakers->Values)
 			{
 				const auto* Bound = World::AsRow(Pair.Value);
 				const FString Loss = Bound ? Str(*Bound, TEXT("on_loss"), TEXT("end")) : FString();
-				if (!Id(Pair.Key) || !Bound || !OptionalIds(*Bound, {TEXT("id"), TEXT("on_loss")}) || !OptionalIntegers(*Bound, {TEXT("generation")}, 0) || !OptionalFields(*Bound, EJson::Boolean, {TEXT("main")}) ||
+				if (!Id(FString(*Pair.Key)) || !Bound || !OptionalIds(*Bound, {TEXT("id"), TEXT("on_loss")}) || !OptionalIntegers(*Bound, {TEXT("generation")}, 0) || !OptionalFields(*Bound, EJson::Boolean, {TEXT("main")}) ||
 					(Loss != TEXT("end") && Loss != TEXT("suspend") && Loss != TEXT("wait") && Loss != TEXT("continue"))) return false;
 			}
 		else if (A.HasField(TEXT("speakers"))) return false;
@@ -168,11 +168,11 @@ namespace ESG::Dialogue
 				if (const auto* Bound = World::AsRow(Pair.Value))
 				{
 					// Limits are kept for a character. Whoever could put another name there would begin all of them anew.
-					const auto* Slot = Slots ? Obj(*Slots, Pair.Key) : nullptr;
+					const auto* Slot = Slots ? Obj(*Slots, FString(*Pair.Key)) : nullptr;
 					for (const auto& Part : Bound->Values)
 						if (!Slot || (Part.Key != TEXT("generation") && (Part.Key != TEXT("id") || Slot->HasField(TEXT("id")))))
 						{
-							C.Where = TEXT("speakers.") + Pair.Key;
+							C.Where = TEXT("speakers.") + FString(*Pair.Key);
 							return C.Fail(TEXT("dialogue_authority"));
 						}
 				}
@@ -224,7 +224,7 @@ namespace ESG::Dialogue
 		for (const auto& Pair : (Compiled ? Compiled.Get() : Obj(D, TEXT("nodes")))->Values)
 			if (FString Field; const TCHAR* Problem = CallProblem(C, *Pair.Value->AsObject(), Field))
 			{
-				C.Where = TEXT("nodes.") + Pair.Key + TEXT(".") + Field;
+				C.Where = TEXT("nodes.") + FString(*Pair.Key) + TEXT(".") + Field;
 				return C.Fail(Problem);
 			}
 		FTalk T(C, Session);
@@ -242,7 +242,7 @@ namespace ESG::Dialogue
 						for (const auto& Pair : Rows->Values)
 							if (const auto* Bound = World::AsRow(Pair.Value))
 							{
-								auto& Slot = Ensure(Ensure(S, Field), Pair.Key);
+								auto& Slot = Ensure(Ensure(S, Field), FString(*Pair.Key));
 								for (const auto& Part : Bound->Values) Slot.SetField(Part.Key, Part.Value);
 							}
 							else Ensure(S, Field).SetField(Pair.Key, Pair.Value);
@@ -833,7 +833,7 @@ namespace ESG::Dialogue
 		if (const auto* State = Obj(*C.Root, TEXT("dialogue")))
 			if (const auto* Sessions = Obj(*State, TEXT("sessions")))
 				for (const auto& Pair : Sessions->Values)
-					if (const int64 At = DueOf(C, *Pair.Value->AsObject()); At >= 0 && At <= C.Now) Due.Add({At, Pair.Key});
+					if (const int64 At = DueOf(C, *Pair.Value->AsObject()); At >= 0 && At <= C.Now) Due.Add({At, FString(*Pair.Key)});
 		Due.Sort([](const auto& L, const auto& R) { return L.Key != R.Key ? L.Key < R.Key : L.Value.Compare(R.Value, ESearchCase::CaseSensitive) < 0; });
 		int32 Done = 0;
 		bool bMore = false;

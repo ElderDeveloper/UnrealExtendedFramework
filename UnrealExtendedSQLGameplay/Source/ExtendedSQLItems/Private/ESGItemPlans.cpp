@@ -478,7 +478,7 @@ bool UESGItemPlans::ReadItemReply(const FESGReceipt& Receipt, FESGItemAnswer& An
 	Answer.Locked=Bool(*Body,TEXT("locked"));
 	if (const auto* Weights=Obj(*Body,TEXT("weights")))
 		for (const auto& Change : Weights->Values)
-			Answer.WeightChanges.Add(Change.Key,Num(*Weights,Change.Key));
+			Answer.WeightChanges.Add(FString(*Change.Key),Num(*Weights,FString(*Change.Key)));
 	for (const auto& Part : Arr(*Body,TEXT("transfers")))
 	{
 		if (Part->Type!=EJson::Object) continue;
@@ -515,7 +515,7 @@ FString UESGItemPlans::WithItemAccess(const FString& Body, bool Verified, const 
 		const auto* Prior=Obj(*Row,TEXT("access"));
 		if (!Prior) return {};
 		for (const auto& Key : Prior->Values)
-			if (!Generations.Contains(Key.Key) || Int(*Prior,Key.Key,-1)!=Generations.FindChecked(Key.Key)) return {};
+			if (!Generations.Contains(FString(*Key.Key)) || Int(*Prior,FString(*Key.Key),-1)!=Generations.FindChecked(FString(*Key.Key))) return {};
 	}
 	for (const auto& Lease : Generations)
 		if (!Id(Lease.Key) || !Positive(Ensure(*Row,TEXT("access")),Lease.Key,Lease.Value,true)) return {};

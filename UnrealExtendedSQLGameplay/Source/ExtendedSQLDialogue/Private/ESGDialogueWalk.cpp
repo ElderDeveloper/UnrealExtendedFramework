@@ -101,7 +101,7 @@ namespace ESG::Dialogue
 		const auto* N = T.Node();
 		if (N)
 			for (const auto& Pair : Obj(S, TEXT("members"))->Values)
-				if (const auto& M = *Pair.Value->AsObject(); !M.HasField(TEXT("vote")) && !Arr(M, TEXT("edges")).IsEmpty() && CanDecide(S, *N, Pair.Key, M)) return true;
+				if (const auto& M = *Pair.Value->AsObject(); !M.HasField(TEXT("vote")) && !Arr(M, TEXT("edges")).IsEmpty() && CanDecide(S, *N, FString(*Pair.Key), M)) return true;
 		return false;
 	}
 

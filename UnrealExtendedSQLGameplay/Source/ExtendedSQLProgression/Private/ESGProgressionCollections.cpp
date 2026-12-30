@@ -11,7 +11,7 @@ namespace ESG::Progression
 	static FRow& EditEntry(const FTrack& T, const FString& Book, const FString& Entry) { return Ensure(EditShelf(T.C, TEXT("knowledge"), T.Under(Book), Entry), Entry); }
 	static void EachEntry(const FTrack& T, const FString& Book, TFunctionRef<void(const FString&, const FRow&)> Visit)
 	{
-		EachShelf(T.C, TEXT("knowledge"), T.Under(Book), [&](const FRow& Part) { for (const auto& Pair : Part.Values) Visit(Pair.Key, *Pair.Value->AsObject()); });
+		EachShelf(T.C, TEXT("knowledge"), T.Under(Book), [&](const FRow& Part) { for (const auto& Pair : Part.Values) Visit(FString(*Pair.Key), *Pair.Value->AsObject()); });
 	}
 	static void Recount(const FTrack& T, const FString& Book)
 	{
@@ -234,7 +234,7 @@ namespace ESG::Progression
 				auto& Info = Ensure(*Brought, Now);
 				Info.SetNumberField(TEXT("sightings"), FMath::Min(LastExact, Int(Info, TEXT("sightings")) + Int(*Other, TEXT("sightings"))));
 				if (Bool(*Other, TEXT("seeded"))) Info.SetBoolField(TEXT("seeded"), true);
-				if (const auto* Variants = Obj(*Other, TEXT("variants"))) for (const auto& Pair : Variants->Values) if (Id(Pair.Key)) Ensure(Info, TEXT("variants")).SetBoolField(Pair.Key, true);
+				if (const auto* Variants = Obj(*Other, TEXT("variants"))) for (const auto& Pair : Variants->Values) if (Id(FString(*Pair.Key))) Ensure(Info, TEXT("variants")).SetBoolField(FString(*Pair.Key), true);
 			}
 		for (const FString& Entry : SortedKeys(*Brought))
 		{

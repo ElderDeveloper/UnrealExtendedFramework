@@ -37,11 +37,11 @@ bool Wake(FESGContext& C, const FJsonObject& A)
 	if (const auto* Rolls = Rows(*C.Root,TEXT("rolls")))
 		for (const auto& Pair : Rolls->Values)
 			if (const auto* R = World::AsRow(Pair.Value); R && Waiting(*R))
-				if (const int64 At = DueOf(*R,TEXT("ends_at")); At <= C.Now) Due.Add({At,Pair.Key,false});
+				if (const int64 At = DueOf(*R,TEXT("ends_at")); At <= C.Now) Due.Add({At,FString(*Pair.Key),false});
 	if (const auto* Sources = Rows(*C.Root,TEXT("sources")))
 		for (const auto& Pair : Sources->Values)
 			if (const auto* S = World::AsRow(Pair.Value))
-				if (const int64 At = DueOf(*S,TEXT("restock_at")); At <= C.Now) Due.Add({At,Pair.Key,true});
+				if (const int64 At = DueOf(*S,TEXT("restock_at")); At <= C.Now) Due.Add({At,FString(*Pair.Key),true});
 	Due.Sort([](const FDue& L, const FDue& R)
 	{
 		if (L.At != R.At) return L.At < R.At;
@@ -134,10 +134,10 @@ static bool AdoptHolds(FESGContext& C)
 		if (const auto* Table = World::AsRow(Pair.Value))
 			for (const auto& V : Arr(*Table,TEXT("entries")))
 			{
-				const FString Group = GroupOf(Pair.Key,*V->AsObject());
+				const FString Group = GroupOf(FString(*Pair.Key),*V->AsObject());
 				const bool bOwn = Group.Contains(TEXT("/"));
 				const FString Name = bOwn ? Str(*V->AsObject(),TEXT("id")) : Group;
-				Tables.Add(Name,bOwn && !Tables.Contains(Name) ? Pair.Key : FString());
+				Tables.Add(Name,bOwn && !Tables.Contains(Name) ? FString(*Pair.Key) : FString());
 			}
 	TArray<FMove> Moves;
 	for (const FString& Key : World::SortedKeys(*Rolls))
@@ -168,7 +168,7 @@ bool Adopt(FESGContext& C, TFunctionRef<bool()> Spend)
 	auto Collect = [&](const TCHAR* Family, TFunctionRef<bool(const FJsonValue&)> Wanted)
 	{
 		Old.Reset();
-		if (const auto* All = Rows(*C.Root,Family)) for (const auto& Pair : All->Values) if (Pair.Value && Wanted(*Pair.Value)) Old.Add(Pair.Key);
+		if (const auto* All = Rows(*C.Root,Family)) for (const auto& Pair : All->Values) if (Pair.Value && Wanted(*Pair.Value)) Old.Add(FString(*Pair.Key));
 		Old.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	};
 	Collect(TEXT("rolls"),[](const FJsonValue& V){ return V.Type == EJson::Object && Final(*V.AsObject()) && !V.AsObject()->HasField(TEXT("closed_at")); });
@@ -201,7 +201,7 @@ bool Adopt(FESGContext& C, TFunctionRef<bool()> Spend)
 	TSet<FString> Used;
 	if (const auto* Catalog = Rows(*C.Root,TEXT("catalog")))
 		for (const auto& Pair : Catalog->Values)
-			if (const auto* Table = World::AsRow(Pair.Value)) for (const auto& V : Arr(*Table,TEXT("entries"))) Used.Add(GroupOf(Pair.Key,*V->AsObject()));
+			if (const auto* Table = World::AsRow(Pair.Value)) for (const auto& V : Arr(*Table,TEXT("entries"))) Used.Add(GroupOf(FString(*Pair.Key),*V->AsObject()));
 	for (const FString& Key : Old)
 	{
 		if (!Spend()) return false;
@@ -230,7 +230,7 @@ static void Open(FESGContext& C, int64& Budget, bool& bMore)
 		{
 			const auto* R = World::AsRow(Pair.Value);
 			if (!R || !Waiting(*R) || (Is(*R,TEXT("quarantined")) && !Bool(*R,TEXT("missing_reward")))) continue;
-			if (Available(C,*R) == Is(*R,TEXT("quarantined"))) Wrong.Add(Pair.Key);
+			if (Available(C,*R) == Is(*R,TEXT("quarantined"))) Wrong.Add(FString(*Pair.Key));
 		}
 		Wrong.Sort();
 		for (const FString& Key : Wrong)
@@ -259,8 +259,8 @@ static void Open(FESGContext& C, int64& Budget, bool& bMore)
 		const auto* Row = World::AsRow(Pair.Value);
 		if (!Row) continue;
 		const FCounter N = ReadCounter(Row);
-		const auto* Real = Holds.Find(Pair.Key);
-		if (!Row->Values.Num() || N.Reserved != (Real ? Real->Reserved : 0) || N.Open != (Real ? Real->Open : 0) || N.Pending != (Real ? Real->Pending : 0)) Wrong.Add(Pair.Key);
+		const auto* Real = Holds.Find(FString(*Pair.Key));
+		if (!Row->Values.Num() || N.Reserved != (Real ? Real->Reserved : 0) || N.Open != (Real ? Real->Open : 0) || N.Pending != (Real ? Real->Pending : 0)) Wrong.Add(FString(*Pair.Key));
 	}
 	Wrong.Sort();
 	for (const FString& Key : Wrong)

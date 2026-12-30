@@ -221,25 +221,25 @@ namespace ESQL::Mapping
 				return Decode(Field, Dest, Cell, Options, Error);
 			}
 			if (!IsJsonObject(Struct)) return false;
-			const auto& Members = Json->AsObject()->Values;
+			const auto& Members = *Json->AsObject();
 			TSet<FString> Seen;
 			if (!Visit(Struct->Struct, Options, Error, [&](FProperty* Member, const FString& Key, bool bExplicit)
 			{
 				const FString Authored = Member->GetAuthoredName();
-				// FString map keys compare case insensitively, so Parts and parts point to the same entry.
-				const bool bAlias = !bExplicit && Authored != Key && Members.Contains(Authored);
-				if (bAlias && Members.Contains(Key)) return false;
+				// JSON field lookups ignore case, so Parts and parts point to the same entry.
+				const bool bAlias = !bExplicit && Authored != Key && Members.HasField(Authored);
+				if (bAlias && Members.HasField(Key)) return false;
 				const FString& Selected = bAlias ? Authored : Key;
-				const auto* Found = Members.Find(Selected);
+				const auto Found = Members.TryGetField(Selected);
 				if (!Found) return Options.bAllowMissing && !bExplicit;
 				if (bExplicit)
 				{
-					const auto* Stored = Members.FindKey(*Found);
-					if (!Stored || !Stored->Equals(Key)) return false;
+					const auto* Stored = Members.Values.FindKey(Found);
+					if (!Stored || !MakeStringView(*Stored).Equals(Key)) return false;
 				}
 				if (Seen.Contains(Selected)) return false;
 				Seen.Add(Selected);
-				return DecodeJson(Member, Member->ContainerPtrToValuePtr<void>(Dest), *Found, Children(Options, Authored), Error);
+				return DecodeJson(Member, Member->ContainerPtrToValuePtr<void>(Dest), Found, Children(Options, Authored), Error);
 			})) return false;
 			// Some structs derive transient state from their members. A tag container without it fails parent matches.
 			if (auto* Ops = Struct->Struct->GetCppStructOps(); Ops && Ops->HasPostScriptConstruct()) Ops->PostScriptConstruct(Dest);

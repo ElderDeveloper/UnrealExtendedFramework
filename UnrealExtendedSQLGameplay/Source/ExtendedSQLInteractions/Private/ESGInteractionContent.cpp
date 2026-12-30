@@ -189,11 +189,11 @@ namespace ESG::Content::Objects
 			if (Old)
 				for (const auto& Group : Names->Values)
 				{
-					const FRow* Then = Obj(*Old,Group.Key);
+					const FRow* Then = Obj(*Old,FString(*Group.Key));
 					for (const auto& Pair : Group.Value->AsObject()->Values)
 					{
-						auto Has = [&](const FRow& Shape, const FRow* Keys) { return Keys ? Keys->HasField(Pair.Key) : Arr(Shape,*Group.Key).ContainsByPredicate([&](const FValue& V) { return V->AsString() == Pair.Key; }); };
-						if (Has(*Old,Then) && !Has(*Body,Obj(*Body,Group.Key))) Ensure(Ensure(*Body,TEXT("renames")),Group.Key).SetField(Pair.Key,Pair.Value);
+						auto Has = [&](const FRow& Shape, const FRow* Keys) { return Keys ? Keys->HasField(FString(*Pair.Key)) : Arr(Shape,*Group.Key).ContainsByPredicate([&](const FValue& V) { return V->AsString() == FString(*Pair.Key); }); };
+						if (Has(*Old,Then) && !Has(*Body,Obj(*Body,FString(*Group.Key)))) Ensure(Ensure(*Body,TEXT("renames")),FString(*Group.Key)).SetField(FString(*Pair.Key),Pair.Value);
 					}
 				}
 			return Do(C,TEXT("interaction_define"),*Body);

@@ -247,7 +247,7 @@ void FResolver::Inherit(FEntry& E)
 			FString Scope, Group, Most, Unit;
 			if (Table)
 				for (const auto& Limit : LimitsOf(*Table,Fresh).Values)
-					if (Limit.Key.Split(TEXT("/"),&Scope,&Group) && Limit.Value->AsString().Split(TEXT(" "),&Most,&Unit))
+					if (FString(*Limit.Key).Split(TEXT("/"),&Scope,&Group) && Limit.Value->AsString().Split(TEXT(" "),&Most,&Unit))
 						Shared.Add(ScopeOf(Scope) + TEXT("/") + Group,{FCString::Atoi64(*Most),Unit == TEXT("units")});
 		}
 	const auto* Limit = Shared.Find(KeyOf(E));
@@ -537,7 +537,7 @@ bool FResolver::Expand(TSharedPtr<FJsonValue>& V, const FString& Entry, int64& E
 			V = MakeShared<FJsonValueArray>(MoveTemp(List));
 		}
 		else for (const auto& Key : World::SortedKeys(Node))
-			if (Key != TEXT("when") && !Expand(Node.Values.FindChecked(Key),Entry,Extra,Checks,Depth+1)) return false;
+			if (Key != TEXT("when") && !Expand(Node.Values.FindChecked(*Key),Entry,Extra,Checks,Depth+1)) return false;
 	}
 	return true;
 }
@@ -656,7 +656,7 @@ FResolver::EAward FResolver::Award(FEntry& E, double Scale, int32 Depth)
 		if (E.bItem) Step->RemoveField(TEXT("count"));
 		for (const auto& Key : World::SortedKeys(*Step))
 		{
-			auto& Field = Step->Values.FindChecked(Key);
+			auto& Field = Step->Values.FindChecked(*Key);
 			if (Key != TEXT("when") && (Field->Type == EJson::Array || Field->Type == EJson::Object) && !Expand(Field,E.Id,Extra,Checks)) return EAward::Refused;
 		}
 		Steps.Add(MakeShared<FJsonValueObject>(Step));

@@ -167,7 +167,13 @@ namespace ESG::Page
 	bool FDriver::Ask(const TCHAR* Question) const
 	{
 		bool bYes = false;
-		Shown->Guard([&] { bYes = Truthy(ESG::Page::Send(Shown->Window->Get(FStr::Intern(TEXT("esqlProject"))), FStr::Intern(Question), {})); });
+		Shown->Guard([&]
+		{
+			// Only hosted Workbench pages implement the asynchronous project methods.
+			const FVal Project = Shown->Window->Get(FStr::Intern(TEXT("esqlProject")));
+			FStr* const Method = FStr::Intern(Question);
+			bYes = CanSend(Project, Method) && Truthy(ESG::Page::Send(Project, Method, {}));
+		});
 		return bYes;
 	}
 

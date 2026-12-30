@@ -441,7 +441,7 @@ namespace ESG::Storage
 
 		static const FJsonValue* Slot(const FJsonObject* Rows, const FString& Key)
 		{
-			const auto* Found = Rows ? Rows->Values.Find(Key) : nullptr;
+			const auto* Found = Rows ? Rows->Values.Find(*Key) : nullptr;
 			return Found ? Found->Get() : nullptr;
 		}
 		static const FJsonObject* Node(const FJsonValue* Value)
@@ -461,12 +461,12 @@ namespace ESG::Storage
 			if (New)
 				for (const auto& Pair : New->Values)
 				{
-					const auto* Before = Slot(Old,Pair.Key);
-					if (!Same(Before,Pair.Value.Get()) && !Visit(Pair.Key,Before,Pair.Value.Get())) return false;
+					const auto* Before = Slot(Old,FString(*Pair.Key));
+					if (!Same(Before,Pair.Value.Get()) && !Visit(FString(*Pair.Key),Before,Pair.Value.Get())) return false;
 				}
 			if (Old)
 				for (const auto& Pair : Old->Values)
-					if (!Slot(New,Pair.Key) && !Visit(Pair.Key,Pair.Value.Get(),nullptr)) return false;
+					if (!Slot(New,FString(*Pair.Key)) && !Visit(FString(*Pair.Key),Pair.Value.Get(),nullptr)) return false;
 			return true;
 		}
 
@@ -595,8 +595,8 @@ namespace ESG::Storage
 					return B && !Node(B) ? Fail(TEXT("invalid_event")) : Event(Key,Node(A),Node(B));
 				if (Name == TEXT("owners") && Module == TEXT("attributes"))
 					return B && !Node(B) ? Fail(TEXT("invalid_owner")) : Owner(Key,Node(A),Node(B));
-				return Stage({EKind::Record,Module,Name,Key},RecordCell(A,A ? Old->Values.FindChecked(Key) : nullptr),
-					RecordCell(B,B ? New->Values.FindChecked(Key) : nullptr));
+				return Stage({EKind::Record,Module,Name,Key},RecordCell(A,A ? Old->Values.FindChecked(*Key) : nullptr),
+					RecordCell(B,B ? New->Values.FindChecked(*Key) : nullptr));
 			});
 		}
 
@@ -637,9 +637,9 @@ namespace ESG::Storage
 			for (const auto& Pair : Root->Values)
 			{
 				const auto* Kept = Pair.Value.Get();
-				if (!FDifference::Same(FDifference::Slot(&*Before.Root,Pair.Key),Kept)) continue;
+				if (!FDifference::Same(FDifference::Slot(&*Before.Root,FString(*Pair.Key)),Kept)) continue;
 				const auto* Module = FDifference::Node(Kept);
-				if (!D.Stage({EKind::Header,Pair.Key,{},{}},FDifference::HeaderCell(Module,Before.Layout),FDifference::HeaderCell(Module,NewestLayout))) return D.Error;
+				if (!D.Stage({EKind::Header,FString(*Pair.Key),{},{}},FDifference::HeaderCell(Module,Before.Layout),FDifference::HeaderCell(Module,NewestLayout))) return D.Error;
 			}
 		// Whatever makes a full scope smaller passes, also while it is still above the limit.
 		if ((D.Bytes > Limits.MaxResultBytes && D.Bytes > Before.Bytes) || (D.Rows > Limits.MaxRows && D.Rows > Before.Rows)) return TEXT("scope_too_large");

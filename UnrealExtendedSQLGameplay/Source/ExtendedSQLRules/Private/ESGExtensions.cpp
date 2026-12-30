@@ -110,8 +110,8 @@ namespace ESG::Extensions
 		if (Find(C, Name, Version)) return C.Fail(TEXT("duplicate_extension"));
 		for (const auto& Pair : Params->Values)
 		{
-			const FString Type = Str(*Params, Pair.Key);
-			if (!Id(Pair.Key) || Reserved(Pair.Key) || (Type != TEXT("int") && Type != TEXT("number") && Type != TEXT("id") &&
+			const FString Type = Str(*Params, FString(*Pair.Key));
+			if (!Id(FString(*Pair.Key)) || Reserved(FString(*Pair.Key)) || (Type != TEXT("int") && Type != TEXT("number") && Type != TEXT("id") &&
 				Type != TEXT("bool") && Type != TEXT("text"))) return C.Fail(TEXT("invalid_parameter"));
 		}
 		if (bQuestion)
@@ -185,17 +185,17 @@ namespace ESG::Extensions
 		}
 		for (const auto& Pair : Params->Values)
 		{
-			if (!Matches(A, Pair.Key, Str(*Params, Pair.Key)))
+			if (!Matches(A, FString(*Pair.Key), Str(*Params, FString(*Pair.Key))))
 			{
-				C.Fail(TEXT("invalid_argument_") + Pair.Key);
+				C.Fail(TEXT("invalid_argument_") + FString(*Pair.Key));
 				return {};
 			}
 		}
 		for (const auto& Pair : A.Values)
 		{
-			if (!Params->HasField(Pair.Key) && !Reserved(Pair.Key) && !Pair.Key.StartsWith(TEXT("_")))
+			if (!Params->HasField(FString(*Pair.Key)) && !Reserved(FString(*Pair.Key)) && !FString(*Pair.Key).StartsWith(TEXT("_")))
 			{
-				C.Fail(TEXT("unexpected_argument_") + Pair.Key);
+				C.Fail(TEXT("unexpected_argument_") + FString(*Pair.Key));
 				return {};
 			}
 		}

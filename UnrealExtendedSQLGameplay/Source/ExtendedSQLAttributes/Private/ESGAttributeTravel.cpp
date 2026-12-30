@@ -96,7 +96,7 @@ static bool Carry(FESGContext& C, const FJsonObject& A)
 	if (Restricted(C)) return C.Fail(TEXT("host_only"));
 	if (!Id(OwnerId) || !Values) return C.Fail(TEXT("invalid_owner"));
 	for (const auto& Pair : Values->Values)
-		if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || !Safe(Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_amount"));
+		if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::Number || !Safe(Pair.Value->AsNumber())) return C.Fail(TEXT("invalid_amount"));
 	const auto* Owners = OwnerRows(C);
 	const auto* Owner = Owners ? Obj(*Owners, OwnerId) : nullptr;
 	const bool bHere = Owner && !Owner->HasField(TEXT("quarantine"));

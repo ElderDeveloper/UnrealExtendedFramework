@@ -62,8 +62,8 @@ static void CollectReaders(const FRow& Root, int64 Now, TFunctionRef<void(FWork)
 	{
 		const auto* S = AsRow(Pair.Value);
 		if (!S || !S->HasField(TEXTVIEW("cursor")) || !Is(*S,TEXTVIEW("open"))) continue;
-		const int64 At = LedgerDue(Root,*S,Pair.Key,Now);
-		if (At < MAX_int64) Add({FMath::Max(At,HeldUntil(*S,EWork::Ledger)),EWork::Ledger,Pair.Key,{}});
+		const int64 At = LedgerDue(Root,*S,FString(*Pair.Key),Now);
+		if (At < MAX_int64) Add({FMath::Max(At,HeldUntil(*S,EWork::Ledger)),EWork::Ledger,FString(*Pair.Key),{}});
 	}
 }
 
@@ -75,8 +75,8 @@ static void CollectRows(const FRow& Root, int64 Now, TFunctionRef<void(FWork)> A
 	{
 		const auto* S = AsRow(Pair.Value);
 		if (!S) continue;
-		if (Is(*S,TEXTVIEW("draining"))) Draining.Add(Pair.Key,S);
-		auto Due = [&](int64 At, EWork Kind, const FString& Fire = FString()) { if (At < MAX_int64) Add({FMath::Max(At,HeldUntil(*S,Kind)),Kind,Pair.Key,Fire}); };
+		if (Is(*S,TEXTVIEW("draining"))) Draining.Add(FString(*Pair.Key),S);
+		auto Due = [&](int64 At, EWork Kind, const FString& Fire = FString()) { if (At < MAX_int64) Add({FMath::Max(At,HeldUntil(*S,Kind)),Kind,FString(*Pair.Key),Fire}); };
 		const auto* Warnings = Obj(*S,TEXT("warnings"));
 		// A refused fire outlives its source, and needs nobody for its actions.
 		if (Is(*S,TEXTVIEW("open")))
@@ -92,8 +92,8 @@ static void CollectRows(const FRow& Root, int64 Now, TFunctionRef<void(FWork)> A
 		{
 			const auto* W = AsRow(Fire.Value);
 			if (!W || Bool(*W,TEXT("held"))) continue;
-			if (RunsItself(*S,*W)) Due(FMath::Max(Int(*W,TEXT("due")),Int(*W,TEXT("retry_at"))),EWork::Fire,Fire.Key);
-			else if (Is(*S,TEXTVIEW("open")) && !Bool(*W,TEXT("told")) && Int(DefinitionOf(*S),TEXT("warning"))) Due(Int(*W,TEXT("due")),EWork::Fire,Fire.Key);
+			if (RunsItself(*S,*W)) Due(FMath::Max(Int(*W,TEXT("due")),Int(*W,TEXT("retry_at"))),EWork::Fire,FString(*Fire.Key));
+			else if (Is(*S,TEXTVIEW("open")) && !Bool(*W,TEXT("told")) && Int(DefinitionOf(*S),TEXT("warning"))) Due(Int(*W,TEXT("due")),EWork::Fire,FString(*Fire.Key));
 		}
 	}
 	for (const auto& Pair : Bank(Root,TEXT("entries")).Values)
@@ -103,12 +103,12 @@ static void CollectRows(const FRow& Root, int64 Now, TFunctionRef<void(FWork)> A
 		if (E->HasField(TEXTVIEW("outcome")))
 		{
 			const auto* Owed = E->HasField(TEXTVIEW("owed")) ? Obj(*E,TEXT("owed")) : nullptr;
-			if (Owed && Owed->HasField(TEXTVIEW("retry_at"))) Add({Int(*Owed,TEXT("retry_at")),EWork::Owed,Pair.Key,{}});
+			if (Owed && Owed->HasField(TEXTVIEW("retry_at"))) Add({Int(*Owed,TEXT("retry_at")),EWork::Owed,FString(*Pair.Key),{}});
 			continue;
 		}
 		const bool bPending = Is(*E,TEXTVIEW("pending"));
-		if (bPending && E->HasField(TEXTVIEW("until"))) Add({FMath::Max(Int(*E,TEXT("until")),Int(*E,TEXT("retry_at"))),EWork::Hold,Pair.Key,{}});
-		if (E->HasField(TEXTVIEW("leaves")) && Is(*E,TEXTVIEW("live"))) Add({FMath::Max(Int(*E,TEXT("leaves")),Int(*E,TEXT("retry_at"))),EWork::Leave,Pair.Key,{}});
+		if (bPending && E->HasField(TEXTVIEW("until"))) Add({FMath::Max(Int(*E,TEXT("until")),Int(*E,TEXT("retry_at"))),EWork::Hold,FString(*Pair.Key),{}});
+		if (E->HasField(TEXTVIEW("leaves")) && Is(*E,TEXTVIEW("live"))) Add({FMath::Max(Int(*E,TEXT("leaves")),Int(*E,TEXT("retry_at"))),EWork::Leave,FString(*Pair.Key),{}});
 		if (Draining.IsEmpty()) continue;
 		const bool bWaits = bPending || Is(*E,TEXTVIEW("away"));
 		if (!bWaits && !Is(*E,TEXTVIEW("live"))) continue;
@@ -435,7 +435,7 @@ static void Open(FContext& C, int64& Budget, bool& bMore)
 		for (const auto& Pair : Leases->Values)
 			if (const auto* Costs = Obj(*AsRow(Pair.Value),TEXT("costs")))
 				for (const auto& Cost : Costs->Values)
-					if (const auto* B = Allocation::BucketOf(All,Cost.Key); B && Str(*B,TEXT("lifetime")) == TEXT("transient")) { Gone.Add(Pair.Key); break; }
+					if (const auto* B = Allocation::BucketOf(All,FString(*Cost.Key)); B && Str(*B,TEXT("lifetime")) == TEXT("transient")) { Gone.Add(FString(*Pair.Key)); break; }
 	for (const FString& Key : Gone)
 	{
 		const auto L = Clone(*Allocation::Lease(Bank(*C.Root,TEXT("permits")),Key));
@@ -453,7 +453,7 @@ static void Prune(FContext& C, int64 Before, Retention::FBudget& Budget)
 	Retention::Drop(C,Director,TEXT("groups"),Budget,[&](const FString&, const FRow& G)
 	{
 		if (G.HasField(TEXT("closed_at"))) return Retention::Ended(G,Before);
-		for (const auto& Pair : MembersOf(G)->Values) if (Find(*C.Root,TEXT("entries"),Pair.Key)) return false;
+		for (const auto& Pair : MembersOf(G)->Values) if (Find(*C.Root,TEXT("entries"),FString(*Pair.Key))) return false;
 		return !G.HasField(TEXT("at")) || Retention::Ended(G,Before,TEXT("at"));
 	});
 	Retention::Drop(C,Director,TEXT("rosters"),Budget,[&](const FString& Key, const FRow&) { return !Find(*C.Root,TEXT("groups"),Key); });

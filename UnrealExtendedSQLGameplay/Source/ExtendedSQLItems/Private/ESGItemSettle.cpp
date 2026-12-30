@@ -65,7 +65,7 @@ bool FStore::CountLinks()
 		for (const auto& Key : Pair.Value.Links) --Delta.FindOrAdd(Key);
 		const auto* S = Stack(Pair.Key);
 		if (const auto* Links = S ? Obj(*S,TEXT("links")) : nullptr)
-			for (const auto& Link : Links->Values) ++Delta.FindOrAdd(Str(*Links,Link.Key));
+			for (const auto& Link : Links->Values) ++Delta.FindOrAdd(Str(*Links,FString(*Link.Key)));
 	}
 	for (const auto& Pair : Delta)
 	{
@@ -257,7 +257,7 @@ bool FStore::CheckLimits(const TMap<FString,int64>& More)
 		int64 Total = Promised(Who,Item);
 		auto Add = [&](const FString&, const FEntry& E, const FString&) { if (E.Item == Item) Total += E.Count; };
 		for (const auto& Row : Rows(TEXT("containers")).Values)
-			if (const auto& B = *Row.Value->AsObject(); !B.HasField(TEXT("parent")) && (Who.IsEmpty() || Player(Row.Key) == Who)) Each(Row.Key,Add);
+			if (const auto& B = *Row.Value->AsObject(); !B.HasField(TEXT("parent")) && (Who.IsEmpty() || Player(FString(*Row.Key)) == Who)) Each(FString(*Row.Key),Add);
 		if (Total > Most) return C.Fail(TEXT("too_many"));
 	}
 	return true;
@@ -273,7 +273,7 @@ bool FStore::CheckPins()
 		const FString Key = Str(Pin,TEXT("stack"));
 		if (!Touched.Contains(Key)) continue;
 		const auto* Target = Stack(Key);
-		if (!Target || Target->HasField(TEXT("spawn")) || Owner(Str(*Target,TEXT("container"))) != Str(Pin,TEXT("owner"))) Lost.Add(Pair.Key);
+		if (!Target || Target->HasField(TEXT("spawn")) || Owner(Str(*Target,TEXT("container"))) != Str(Pin,TEXT("owner"))) Lost.Add(FString(*Pair.Key));
 	}
 	Lost.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	for (const auto& Name : Lost)

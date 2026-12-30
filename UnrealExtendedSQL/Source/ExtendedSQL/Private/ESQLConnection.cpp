@@ -21,7 +21,7 @@ namespace ESQL
 	{
 		// Only game-thread opens use this map. Private worker worlds never share
 		// a mutable cache or expose their connections to a session.
-		TMap<FString, TWeakPtr<TArray<uint8>>> LoadedImages;
+		TMultiMap<FString, TWeakPtr<TArray<uint8>>> LoadedImages;
 
 		FESQLResult Failure(int Code, const TCHAR* Context)
 		{
@@ -227,34 +227,52 @@ namespace ESQL
 		return {};
 	}
 
-	FESQLResult FConnection::OpenCatalogCopy(const FString& Path, int32 MaxMB)
+	static FESQLResult CopyImage(sqlite3* Target, const FString& Path, int32 MaxMB, const FESQLLimits* Limits = nullptr)
 	{
 		TSharedPtr<TArray<uint8>> Source;
 		FESQLResult Result = LoadImage(Path, MaxMB, Source);
+		int64 Steps = 0;
 		sqlite3* Reader = nullptr;
 		ON_SCOPE_EXIT { if (Reader) sqlite3_close_v2(Reader); };
 		if (Result.IsSuccess()) Result = Connect(TEXT(":memory:"), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, Reader);
+		if (Result.IsSuccess() && Limits)
+		{
+			if (!Protect(Reader)) return Failure(sqlite3_errcode(Reader), TEXT("Cannot protect the initial image."));
+			BoundFileChecks(Reader, Source->Num(), Limits->MaxValueBytes, Steps);
+		}
 		if (Result.IsSuccess()) Result = InstallImage(Reader, Source, true);
-		if (Result.IsSuccess()) Result = Open(FESQLProfile{});
-		return Result.IsSuccess() ? Backup(Reader, Db) : Result;
+		return Result.IsSuccess() ? Backup(Reader, Target) : Result;
+	}
+
+	FESQLResult FConnection::OpenCatalogCopy(const FString& Path, int32 MaxMB)
+	{
+		const auto Result = Open(FESQLProfile{});
+		return Result.IsSuccess() ? CopyImage(Db, Path, MaxMB) : Result;
 	}
 
 	FESQLResult FConnection::AttachImage(const FString& Path, int32 MaxMB, bool bMain)
 	{
-		// Background profile exports and import previews own their catalog bytes.
-		if (!IsInGameThread())
-		{
-			const auto Loaded = LoadImage(Path, MaxMB, Image);
-			return Loaded.IsSuccess() ? InstallImage(Db, Image, bMain) : Loaded;
-		}
-		// Only the loading barrier touches the shared cache. PIE replacements are private.
-		const FString Key = FPaths::ConvertRelativePathToFull(Path).ToLower();
-		for (auto It = LoadedImages.CreateIterator(); It; ++It)
-			if (!It.Value().IsValid()) It.RemoveCurrent();
-		Image = LoadedImages.FindRef(Key).Pin();
-		auto Result = LoadImage(Path, MaxMB, Image);
+		// A publication can replace the file while earlier sessions still own their immutable bytes.
+		TSharedPtr<TArray<uint8>> Candidate;
+		const auto Result = LoadImage(Path, MaxMB, Candidate);
 		if (!Result.IsSuccess()) return Result;
-		LoadedImages.Add(Key, Image);
+		if (IsInGameThread())
+		{
+			const FString Key = FPaths::ConvertRelativePathToFull(Path).ToLower();
+			TSharedPtr<TArray<uint8>> Match;
+			for (auto It = LoadedImages.CreateIterator(); It; ++It)
+			{
+				if (!It.Value().IsValid()) It.RemoveCurrent();
+				else if (!Match && It.Key() == Key)
+				{
+					auto Active = It.Value().Pin();
+					if (Active && *Active == *Candidate) Match = MoveTemp(Active);
+				}
+			}
+			if (Match) Candidate = MoveTemp(Match);
+			else LoadedImages.Add(Key, Candidate);
+		}
+		Image = MoveTemp(Candidate);
 		return InstallImage(Db, Image, bMain);
 	}
 
@@ -371,15 +389,18 @@ namespace ESQL
 	{
 		const bool bDisk = Profile.Storage == EESQLStorage::Durable;
 		const bool bCreate = Profile.OpenMode == EESQLOpenMode::Create;
-		const FString& File = Profile.SnapshotPath.IsEmpty() ? Profile.Path : Profile.SnapshotPath;
-		const bool bFromFile = !bCreate || !Profile.SnapshotPath.IsEmpty();
+		const bool bInitialImage = !Profile.InitialImagePath.IsEmpty();
+		const FString& File = bInitialImage ? Profile.InitialImagePath :
+			(Profile.SnapshotPath.IsEmpty() ? Profile.Path : Profile.SnapshotPath);
+		const bool bFromFile = !bCreate || !Profile.SnapshotPath.IsEmpty() || bInitialImage;
 		// After a crash most of a world can still be in its log.
 		if (bFromFile) FileBytes = IFileManager::Get().FileSize(*File) + FMath::Max<int64>(IFileManager::Get().FileSize(*(File + TEXT("-wal"))), 0);
 		MaxValueBytes = Profile.Limits.MaxValueBytes;
-		if (bDisk && LoadedImages.FindRef(FPaths::ConvertRelativePathToFull(Profile.Path).ToLower()).IsValid())
-			return FESQLResult::Error(EESQLStatus::InUse, TEXT("This catalog is in use."));
 		if (bDisk)
 		{
+			const FString Key = FPaths::ConvertRelativePathToFull(Profile.Path).ToLower();
+			for (auto It = LoadedImages.CreateConstKeyIterator(Key); It; ++It)
+				if (It.Value().IsValid()) return FESQLResult::Error(EESQLStatus::InUse, TEXT("This catalog is in use."));
 			const bool bPresent = IFileManager::Get().FileExists(*Profile.Path);
 			if (bCreate && bPresent) return FESQLResult::Error(EESQLStatus::InUse, TEXT("Create refuses existing files."));
 			if (!bCreate && !bPresent) return FESQLResult::Error(EESQLStatus::NotFound, TEXT("Missing database."));
@@ -429,7 +450,19 @@ namespace ESQL
 				return SQLITE_OK;
 			}, this);
 		}
-		if (!Profile.SnapshotPath.IsEmpty())
+		if (bInitialImage)
+		{
+			// Never open the source through a writable VFS or recover a journal into it.
+			for (const TCHAR* Suffix : {TEXT("-wal"), TEXT("-journal")})
+				if (IFileManager::Get().FileSize(*(File + Suffix)) > 0)
+					return FESQLResult::Error(EESQLStatus::InUse, TEXT("An initial image must be standalone."));
+			Result = CopyImage(Db, File, Profile.MaxImageMB, &Profile.Limits);
+			if (!Result.IsSuccess()) return Result;
+			if (!CheckValue(Db, "SELECT count(*) FROM main.sqlite_schema WHERE name='esql_meta' COLLATE NOCASE", "0"))
+				return FESQLResult::Error(EESQLStatus::InvalidProfile, TEXT("A managed world cannot seed an unmanaged session."));
+			if (!CheckForeignKeys()) return Failure(SQLITE_CORRUPT, TEXT("Initial image foreign key check failed."));
+		}
+		else if (!Profile.SnapshotPath.IsEmpty())
 		{
 			Result = Inspect(Profile, Profile.SnapshotPath);
 			if (!Result.IsSuccess()) return Result;

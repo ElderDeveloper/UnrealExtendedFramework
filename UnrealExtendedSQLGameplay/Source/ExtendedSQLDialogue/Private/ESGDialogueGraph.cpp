@@ -93,8 +93,8 @@ namespace ESG::Dialogue
 			if (bSaved) return;
 			if (Int(*G, TEXT("min"), 1) > Int(*G, TEXT("max"), MAX_int64)) Bad(Key, Field, TEXT("invalid_bounds"));
 			for (const auto& Pair : G->Values)
-				if (!OneOf(Pair.Key, {TEXT("key"), TEXT("fact"), TEXT("owner"), TEXT("min"), TEXT("max")}) && !Pair.Key.StartsWith(TEXT("_")))
-					Bad(Key, FString(Field) + TEXT(".") + Pair.Key, TEXT("unknown_argument_") + Pair.Key, false);
+				if (!OneOf(FString(*Pair.Key), {TEXT("key"), TEXT("fact"), TEXT("owner"), TEXT("min"), TEXT("max")}) && !FString(*Pair.Key).StartsWith(TEXT("_")))
+					Bad(Key, FString(Field) + TEXT(".") + FString(*Pair.Key), TEXT("unknown_argument_") + FString(*Pair.Key), false);
 		}
 
 		/** The core checks what every feature knows. A value of the talk is put in when the time has come, so a question of
@@ -115,7 +115,7 @@ namespace ESG::Dialogue
 			auto Row = MakeShared<FJsonObject>();
 			for (const auto& Pair : O->Values)
 				if (Pair.Key != TEXT("local"))
-					Row->SetField(Pair.Key, StandIn(Pair.Value, Pair.Key.EndsWith(TEXT("when"), ESearchCase::CaseSensitive) || OneOf(Pair.Key, {TEXT("all"), TEXT("any"), TEXT("not"), TEXT("each"), TEXT("only")})));
+					Row->SetField(FString(*Pair.Key), StandIn(Pair.Value, FString(*Pair.Key).EndsWith(TEXT("when"), ESearchCase::CaseSensitive) || OneOf(FString(*Pair.Key), {TEXT("all"), TEXT("any"), TEXT("not"), TEXT("each"), TEXT("only")})));
 			if (bLocal)
 			{
 				Row->SetStringField(TEXT("ask"), TEXT("rule_read"));
@@ -227,7 +227,7 @@ namespace ESG::Dialogue
 			if (!OptionalIds(Row, {TEXT("text"), TEXT("speaker")}) || !OptionalFields(Row, EJson::Object, {TEXT("words"), TEXT("shows")})) Bad(Key, Prefix, TEXT("invalid_speech"));
 			if (bSaved) return;
 			for (const auto& Pair : Row.Values)
-				if (!OneOf(Pair.Key, Allowed) && !Pair.Key.StartsWith(TEXT("_"))) Bad(Key, Prefix + TEXT(".") + Pair.Key, TEXT("unknown_argument_") + Pair.Key, false);
+				if (!OneOf(FString(*Pair.Key), Allowed) && !FString(*Pair.Key).StartsWith(TEXT("_"))) Bad(Key, Prefix + TEXT(".") + FString(*Pair.Key), TEXT("unknown_argument_") + FString(*Pair.Key), false);
 			Words(Key, Prefix, Row);
 		}
 
@@ -238,7 +238,7 @@ namespace ESG::Dialogue
 			if (List->Values.Num() > 32) Bad(Key, Prefix, TEXT("invalid_words"), false);
 			for (const auto& Pair : List->Values)
 			{
-				if (!Id(Pair.Key) || !Source(Pair.Value, false)) Bad(Key, Prefix + TEXT("words.") + Pair.Key, TEXT("invalid_words"), false);
+				if (!Id(FString(*Pair.Key)) || !Source(Pair.Value, false)) Bad(Key, Prefix + TEXT("words.") + FString(*Pair.Key), TEXT("invalid_words"), false);
 				Question(Key, Prefix + TEXT("words.") + Pair.Key, Pair.Value);
 			}
 		}
@@ -258,7 +258,7 @@ namespace ESG::Dialogue
 			for (const auto& Pair : Languages->Values)
 			{
 				TSet<FString> Names;
-				if (!Id(Pair.Key) || Pair.Value->Type != EJson::String || !PatternNames(Pair.Value->AsString(), Names, Numbers) ||
+				if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::String || !PatternNames(Pair.Value->AsString(), Names, Numbers) ||
 					Names.Num() != First.Num() || !First.Includes(Names)) return Bad(Key, Field + TEXT(".") + Pair.Key, TEXT("invalid_translation"), false);
 			}
 			const auto* List = WordRow ? Obj(*WordRow, TEXT("words")) : nullptr;
@@ -302,8 +302,8 @@ namespace ESG::Dialogue
 				Condition(Key, Place + TEXT(".when"), R.TryGetField(TEXT("when")));
 				if (bSaved) continue;
 				for (const auto& Pair : R.Values)
-					if (!OneOf(Pair.Key, {TEXT("id"), TEXT("priority"), TEXT("to"), TEXT("when"), TEXT("guard"), TEXT("is"), TEXT("at_least"), TEXT("at_most")}) && !Pair.Key.StartsWith(TEXT("_")))
-						Bad(Key, Place + TEXT(".") + Pair.Key, TEXT("unknown_argument_") + Pair.Key, false);
+					if (!OneOf(FString(*Pair.Key), {TEXT("id"), TEXT("priority"), TEXT("to"), TEXT("when"), TEXT("guard"), TEXT("is"), TEXT("at_least"), TEXT("at_most")}) && !FString(*Pair.Key).StartsWith(TEXT("_")))
+						Bad(Key, Place + TEXT(".") + FString(*Pair.Key), TEXT("unknown_argument_") + FString(*Pair.Key), false);
 			}
 		}
 
@@ -343,7 +343,7 @@ namespace ESG::Dialogue
 				for (const auto& Pair : Roles->Values)
 				{
 					const auto* Row = AsRow(Pair.Value);
-					const FString Place = TEXT("by_role.") + Pair.Key;
+					const FString Place = TEXT("by_role.") + FString(*Pair.Key);
 					if (!Row)
 					{
 						if (!bSaved) Bad(Key, Place, TEXT("invalid_speech"));
@@ -367,7 +367,7 @@ namespace ESG::Dialogue
 			{
 				// Without its word a term would let every change pass.
 				TSet<FString> Known;
-				auto Named = [&](const FJsonObject* Row) { if (const auto* List = Row ? Obj(*Row, TEXT("words")) : nullptr) for (const auto& Pair : List->Values) Known.Add(Pair.Key); };
+				auto Named = [&](const FJsonObject* Row) { if (const auto* List = Row ? Obj(*Row, TEXT("words")) : nullptr) for (const auto& Pair : List->Values) Known.Add(FString(*Pair.Key)); };
 				Named(&N);
 				for (const auto& V : Variants) Named(AsRow(V));
 				if (const auto* Roles = Obj(N, TEXT("by_role"))) for (const auto& Pair : Roles->Values) Named(AsRow(Pair.Value));
@@ -403,8 +403,8 @@ namespace ESG::Dialogue
 					Number(Key, *Price, TEXT("amount"), 1, MAX_int32);
 					if (!bSaved)
 						for (const auto& Pair : Price->Values)
-							if (!OneOf(Pair.Key, {TEXT("payer"), TEXT("key"), TEXT("fact"), TEXT("amount"), TEXT("timeout")}) && !Pair.Key.StartsWith(TEXT("_")))
-								Bad(Key, TEXT("price.") + Pair.Key, TEXT("unknown_argument_") + Pair.Key, false);
+							if (!OneOf(FString(*Pair.Key), {TEXT("payer"), TEXT("key"), TEXT("fact"), TEXT("amount"), TEXT("timeout")}) && !FString(*Pair.Key).StartsWith(TEXT("_")))
+								Bad(Key, TEXT("price.") + FString(*Pair.Key), TEXT("unknown_argument_") + FString(*Pair.Key), false);
 				}
 			}
 			if (bSaved) return;
@@ -488,7 +488,7 @@ namespace ESG::Dialogue
 			if (N.HasField(TEXT("limit")) && !N.HasField(TEXT("refused"))) Bad(Key, TEXT("refused"), TEXT("missing_fallback"));
 			if (const auto* Names = Obj(N, TEXT("speakers")))
 			{
-				for (const auto& Pair : Names->Values) if (!Id(Pair.Key) || !Id(Str(*Names, Pair.Key))) Bad(Key, TEXT("speakers.") + Pair.Key, TEXT("invalid_speaker"));
+				for (const auto& Pair : Names->Values) if (!Id(FString(*Pair.Key)) || !Id(Str(*Names, FString(*Pair.Key)))) Bad(Key, TEXT("speakers.") + FString(*Pair.Key), TEXT("invalid_speaker"));
 			}
 			else if (N.HasField(TEXT("speakers"))) Bad(Key, TEXT("speakers"), TEXT("invalid_speaker"));
 			if (bAway) return;
@@ -505,7 +505,7 @@ namespace ESG::Dialogue
 			if (!Fields) return Bad(Key, TEXT("type"), TEXT("unknown_kind"));
 			if (!bSaved)
 				for (const auto& Pair : N.Values)
-					if (!Fields->Contains(Pair.Key) && !Pair.Key.StartsWith(TEXT("_"))) Bad(Key, Pair.Key, TEXT("unknown_argument_") + (Id(Pair.Key) ? Pair.Key : FString(TEXT("name"))), false);
+					if (!Fields->Contains(FString(*Pair.Key)) && !FString(*Pair.Key).StartsWith(TEXT("_"))) Bad(Key, FString(*Pair.Key), TEXT("unknown_argument_") + (Id(FString(*Pair.Key)) ? FString(*Pair.Key) : FString(TEXT("name"))), false);
 			for (const TCHAR* Field : {TEXT("inputs"), TEXT("returns")}) if (!Signature(N, Field)) Bad(Key, Field, TEXT("invalid_signature"));
 			for (const TCHAR* Field : {TEXT("args"), TEXT("values"), TEXT("words"), TEXT("by_role")}) if (!OptionalFields(N, EJson::Object, {Field})) Bad(Key, Field, TEXT("invalid_speech"));
 			for (const TCHAR* Field : {TEXT("speaker"), TEXT("save_as"), TEXT("text"), TEXT("memory")}) if (!OptionalIds(N, {Field})) Bad(Key, Field, TEXT("invalid_id"));
@@ -674,12 +674,12 @@ namespace ESG::Dialogue
 				}
 				if ((O->HasField(TEXT("at_least")) || O->HasField(TEXT("at_most"))) && *Type != TEXT("integer")) return Bad(Key, Path, TEXT("invalid_test"), false);
 			}
-			for (const auto& Pair : O->Values) References(Key, Path.IsEmpty() ? Pair.Key : Path + TEXT(".") + Pair.Key, Pair.Value, Known);
+			for (const auto& Pair : O->Values) References(Key, Path.IsEmpty() ? FString(*Pair.Key) : Path + TEXT(".") + FString(*Pair.Key), Pair.Value, Known);
 		}
 
 		static void Declare(const FJsonObject& N, const TCHAR* Field, TMap<FString, FString>& Known)
 		{
-			if (const auto* Ports = Obj(N, Field)) for (const auto& Pair : Ports->Values) Known.Add(Pair.Key, Str(*Ports, Pair.Key));
+			if (const auto* Ports = Obj(N, Field)) for (const auto& Pair : Ports->Values) Known.Add(FString(*Pair.Key), Str(*Ports, FString(*Pair.Key)));
 		}
 
 		/** Every local that a scene can set, with its type. */
@@ -704,7 +704,7 @@ namespace ESG::Dialogue
 			for (const FString& Key : Members)
 			{
 				const auto& N = *Obj(Nodes, Key);
-				for (const auto& Pair : N.Values) References(Key, Pair.Key, Pair.Value, Known);
+				for (const auto& Pair : N.Values) References(Key, FString(*Pair.Key), Pair.Value, Known);
 			}
 		}
 
@@ -729,7 +729,7 @@ namespace ESG::Dialogue
 					if (bFits && Values)
 						for (const auto& Pair : Values->Values)
 							if (const auto* Ref = AsRow(Pair.Value))
-								if (const auto* Type = Known.Find(Str(*Ref, TEXT("local")))) bFits &= *Type == Str(*Types, Pair.Key);
+								if (const auto* Type = Known.Find(Str(*Ref, TEXT("local")))) bFits &= *Type == Str(*Types, FString(*Pair.Key));
 					if (!bFits) Bad(Member, TEXT("values"), TEXT("invalid_return"), false);
 				}
 			}
@@ -744,12 +744,12 @@ namespace ESG::Dialogue
 			{
 				const auto& N = *AsRow(Pair.Value);
 				const FString Kind = Str(N, TEXT("type"));
-				if (Kind == TEXT("start")) Entries.Add(Pair.Key);
+				if (Kind == TEXT("start")) Entries.Add(FString(*Pair.Key));
 				// A page may hold loose lines for Say Line. They need no entry.
 				if (Kind == TEXT("line") && Arr(N, TEXT("options")).IsEmpty() && !N.HasField(TEXT("next")))
 				{
-					Libraries.Add(Pair.Key);
-					if (bSaved) Bad(Pair.Key, TEXT("next"), TEXT("missing_target"));
+					Libraries.Add(FString(*Pair.Key));
+					if (bSaved) Bad(FString(*Pair.Key), TEXT("next"), TEXT("missing_target"));
 				}
 			}
 			// Which of two entries comes first has to be written down. The entry of an open talk is known.
@@ -769,10 +769,10 @@ namespace ESG::Dialogue
 			}
 			for (const auto& Pair : Nodes.Values)
 			{
-				if (!Reached.Contains(Pair.Key) && !Libraries.Contains(Pair.Key)) Bad(Pair.Key, TEXT(""), TEXT("unreachable"));
-				if (Reached.Contains(Pair.Key) && Libraries.Contains(Pair.Key) && !bSaved) Bad(Pair.Key, TEXT("next"), TEXT("missing_target"));
+				if (!Reached.Contains(FString(*Pair.Key)) && !Libraries.Contains(FString(*Pair.Key))) Bad(FString(*Pair.Key), TEXT(""), TEXT("unreachable"));
+				if (Reached.Contains(FString(*Pair.Key)) && Libraries.Contains(FString(*Pair.Key)) && !bSaved) Bad(FString(*Pair.Key), TEXT("next"), TEXT("missing_target"));
 			}
-			for (const auto& Pair : Nodes.Values) Run(Pair.Key);
+			for (const auto& Pair : Nodes.Values) Run(FString(*Pair.Key));
 			if (bSaved || bLoop || Findings.Num()) return;
 			Reach(Entries);
 			for (const FString& Key : Entries) Locals(Key);
@@ -781,9 +781,9 @@ namespace ESG::Dialogue
 			{
 				const auto& N = *AsRow(Pair.Value);
 				const FString Kind = Str(N, TEXT("type"));
-				if (Kind == TEXT("call") && !N.HasField(TEXT("dialogue"))) { Scenes.Add(Str(N, TEXT("entry"))); Returns(Pair.Key, N); }
+				if (Kind == TEXT("call") && !N.HasField(TEXT("dialogue"))) { Scenes.Add(Str(N, TEXT("entry"))); Returns(FString(*Pair.Key), N); }
 				if (Kind == TEXT("end") && N.HasField(TEXT("next"))) Scenes.Add(Str(N, TEXT("next")));
-				if (FString Field; const TCHAR* Problem = CallProblem(C, N, Field)) Doubt(Pair.Key, Field, Problem, true);
+				if (FString Field; const TCHAR* Problem = CallProblem(C, N, Field)) Doubt(FString(*Pair.Key), Field, Problem, true);
 			}
 			for (const FString& Key : Scenes) if (!Entries.Contains(Key)) Locals(Key);
 		}

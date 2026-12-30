@@ -182,7 +182,7 @@ namespace ESG::Content::Quests
 			if (const auto* Roles = Obj(*Row,TEXT("roles")))
 				for (const auto& Pair : Roles->Values)
 				{
-					Needed.Add(MakeShared<FJsonValueString>(Pair.Key));
+					Needed.Add(MakeShared<FJsonValueString>(*Pair.Key));
 					// Whoever starts the quest names the people. The definition only says what happens without them.
 					const auto* Role = Pair.Value->Type == EJson::Object ? Pair.Value->AsObject().Get() : nullptr;
 					if (Role && !IsEmpty(*Role,TEXT("if_lost"))) Ensure(D,TEXT("on_loss")).SetStringField(Pair.Key,Str(*Role,TEXT("if_lost")));

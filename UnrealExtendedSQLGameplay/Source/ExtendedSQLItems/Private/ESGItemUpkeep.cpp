@@ -25,28 +25,28 @@ static void Tasks(FStore& S, TFunctionRef<void(const FTask&)> Visit)
 		Visit(FTask{Kind,Family,Key,FMath::Max(Due,Int(Row,TEXT("retry_at")))});
 	};
 	for (const auto& Bag : S.Rows(TEXT("containers")).Values)
-		for (const auto& Pair : S.In(Bag.Key).Stacks)
+		for (const auto& Pair : S.In(FString(*Bag.Key)).Stacks)
 		{
 			const auto& E = Pair.Value;
 			// A reserved copy is settled when its reservation ends, and so is everything in a reserved bag.
-			if (E.Expires == Never || E.bHeld || S.Held(Bag.Key)) continue;
+			if (E.Expires == Never || E.bHeld || S.Held(FString(*Bag.Key))) continue;
 			// A calendar has no world time. What spoils by it is due when it gets there, and then at once.
 			const auto* D = S.Definition(E.Item);
 			const bool bCalendar = D && D->HasField(TEXT("clock"));
-			if (S.Spoiled(E)) Offer(TEXT("expiry"),TEXT("stacks"),Pair.Key,bCalendar ? 0 : E.Expires,*S.Stack(Pair.Key));
+			if (S.Spoiled(E)) Offer(TEXT("expiry"),TEXT("stacks"),FString(*Pair.Key),bCalendar ? 0 : E.Expires,*S.Stack(FString(*Pair.Key)));
 			else if (!bCalendar) Visit(FTask{TEXT("expiry"),TEXT("stacks"),Pair.Key,E.Expires});
 		}
 	for (const auto& Pair : S.Rows(TEXT("holds")).Values)
-		if (const auto& H = *Pair.Value->AsObject(); H.HasField(TEXT("until")) && !Bool(H,TEXT("job_hold"))) Offer(TEXT("hold"),TEXT("holds"),Pair.Key,Int(H,TEXT("until")),H);
+		if (const auto& H = *Pair.Value->AsObject(); H.HasField(TEXT("until")) && !Bool(H,TEXT("job_hold"))) Offer(TEXT("hold"),TEXT("holds"),FString(*Pair.Key),Int(H,TEXT("until")),H);
 	for (const auto& Pair : S.Rows(TEXT("jobs")).Values)
-		if (const auto& J = *Pair.Value->AsObject(); Str(J,TEXT("status")) == TEXT("active") && !J.HasField(TEXT("schedule"))) Offer(TEXT("job"),TEXT("jobs"),Pair.Key,Int(J,TEXT("due")),J);
+		if (const auto& J = *Pair.Value->AsObject(); Str(J,TEXT("status")) == TEXT("active") && !J.HasField(TEXT("schedule"))) Offer(TEXT("job"),TEXT("jobs"),FString(*Pair.Key),Int(J,TEXT("due")),J);
 	for (const auto& Pair : S.Rows(TEXT("attempts")).Values)
-		if (const auto& T = *Pair.Value->AsObject(); Str(T,TEXT("status")) == TEXT("pending")) Offer(TEXT("attempt"),TEXT("attempts"),Pair.Key,Int(T,TEXT("deadline")),T);
+		if (const auto& T = *Pair.Value->AsObject(); Str(T,TEXT("status")) == TEXT("pending")) Offer(TEXT("attempt"),TEXT("attempts"),FString(*Pair.Key),Int(T,TEXT("deadline")),T);
 	for (const auto& Pair : S.Rows(TEXT("payloads")).Values)
-		if (const auto& P = *Pair.Value->AsObject(); P.HasField(TEXT("retire_at"))) Offer(TEXT("payload"),TEXT("payloads"),Pair.Key,Int(P,TEXT("retire_at")),P);
+		if (const auto& P = *Pair.Value->AsObject(); P.HasField(TEXT("retire_at"))) Offer(TEXT("payload"),TEXT("payloads"),FString(*Pair.Key),Int(P,TEXT("retire_at")),P);
 	// A parcel of an unknown item has no deadline. It is due as soon as somebody defines the item.
 	for (const auto& Pair : S.Rows(TEXT("parcels")).Values)
-		if (const auto& P = *Pair.Value->AsObject(); !KnownItem(S,Str(P,TEXT("item"))).IsEmpty()) Offer(TEXT("parcel"),TEXT("parcels"),Pair.Key,Int(P,TEXT("since")),P);
+		if (const auto& P = *Pair.Value->AsObject(); !KnownItem(S,Str(P,TEXT("item"))).IsEmpty()) Offer(TEXT("parcel"),TEXT("parcels"),FString(*Pair.Key),Int(P,TEXT("since")),P);
 }
 
 static int64 LookForWork(FStore& S)
@@ -301,7 +301,7 @@ void OpenItems(FESGContext& C, int64& Budget, bool& bMore)
 		const auto* Row = World::AsRow(Pair.Value);
 		const auto& Lots = Row ? Arr(*Row,TEXT("lots")) : Arr(FJsonObject(),TEXT("lots"));
 		for (int32 I=0; I<Lots.Num(); ++I)
-			if (const auto* Lot = World::AsRow(Lots[I])) Slices.FindOrAdd(Int(*Lot,TEXT("birth"))).Add(FSlice{Int(*Lot,TEXT("start")),Int(*Lot,TEXT("end")),Pair.Key,I});
+			if (const auto* Lot = World::AsRow(Lots[I])) Slices.FindOrAdd(Int(*Lot,TEXT("birth"))).Add(FSlice{Int(*Lot,TEXT("start")),Int(*Lot,TEXT("end")),FString(*Pair.Key),I});
 	}
 	for (auto& Pair : Slices)
 	{
@@ -319,7 +319,7 @@ void OpenItems(FESGContext& C, int64& Budget, bool& bMore)
 	TMap<FString,int32> References;
 	for (const auto& Pair : S.Rows(TEXT("stacks")).Values)
 		if (const auto* Row = World::AsRow(Pair.Value); const auto* Links = Row ? Obj(*Row,TEXT("links")) : nullptr)
-			for (const auto& Link : Links->Values) ++References.FindOrAdd(Str(*Links,Link.Key));
+			for (const auto& Link : Links->Values) ++References.FindOrAdd(Str(*Links,FString(*Link.Key)));
 	for (const auto& Key : Ordered(S.Rows(TEXT("payloads"))))
 	{
 		const auto& P = *Obj(S.Rows(TEXT("payloads")),Key);
@@ -336,24 +336,24 @@ void OpenItems(FESGContext& C, int64& Budget, bool& bMore)
 	{
 		TArray<FString> Chain;
 		const auto& B = *Pair.Value->AsObject();
-		if (!S.Path(Pair.Key,Chain)) ESG::Opening::Report(C,TEXT("containers/") + Pair.Key,TEXT("invalid_tree"));
-		else if (B.HasField(TEXT("kind")) && !Obj(S.Rows(TEXT("kinds")),Str(B,TEXT("kind")))) ESG::Opening::Report(C,TEXT("containers/") + Pair.Key,TEXT("unknown_container_kind"));
+		if (!S.Path(FString(*Pair.Key),Chain)) ESG::Opening::Report(C,TEXT("containers/") + FString(*Pair.Key),TEXT("invalid_tree"));
+		else if (B.HasField(TEXT("kind")) && !Obj(S.Rows(TEXT("kinds")),Str(B,TEXT("kind")))) ESG::Opening::Report(C,TEXT("containers/") + FString(*Pair.Key),TEXT("unknown_container_kind"));
 	}
 	for (const auto& Pair : S.Rows(TEXT("stacks")).Values)
 	{
 		const auto& Row = *Pair.Value->AsObject();
 		const auto* Hold = Row.HasField(TEXT("hold")) ? Obj(S.Rows(TEXT("holds")),Str(Row,TEXT("hold"))) : nullptr;
-		if (!S.Definition(Str(Row,TEXT("item")))) ESG::Opening::Report(C,TEXT("stacks/") + Pair.Key,TEXT("missing_definition"));
-		else if (!S.Bag(Str(Row,TEXT("container")))) ESG::Opening::Report(C,TEXT("stacks/") + Pair.Key,TEXT("missing_container"));
-		else if (Row.HasField(TEXT("hold")) && (!Hold || !Includes(Arr(*Hold,TEXT("stacks")),Pair.Key))) ESG::Opening::Report(C,TEXT("stacks/") + Pair.Key,TEXT("wrong_hold"));
+		if (!S.Definition(Str(Row,TEXT("item")))) ESG::Opening::Report(C,TEXT("stacks/") + FString(*Pair.Key),TEXT("missing_definition"));
+		else if (!S.Bag(Str(Row,TEXT("container")))) ESG::Opening::Report(C,TEXT("stacks/") + FString(*Pair.Key),TEXT("missing_container"));
+		else if (Row.HasField(TEXT("hold")) && (!Hold || !Includes(Arr(*Hold,TEXT("stacks")),FString(*Pair.Key)))) ESG::Opening::Report(C,TEXT("stacks/") + FString(*Pair.Key),TEXT("wrong_hold"));
 		if (const auto* Links = Obj(Row,TEXT("links")))
 			for (const auto& Link : Links->Values)
-				if (!Obj(S.Rows(TEXT("payloads")),Str(*Links,Link.Key))) { ESG::Opening::Report(C,TEXT("stacks/") + Pair.Key,TEXT("missing_attachment")); break; }
+				if (!Obj(S.Rows(TEXT("payloads")),Str(*Links,FString(*Link.Key)))) { ESG::Opening::Report(C,TEXT("stacks/") + FString(*Pair.Key),TEXT("missing_attachment")); break; }
 	}
 	for (const auto& Pair : S.Rows(TEXT("parcels")).Values)
-		if (KnownItem(S,Str(*Pair.Value->AsObject(),TEXT("item"))).IsEmpty()) ESG::Opening::Report(C,TEXT("parcels/") + Pair.Key,TEXT("missing_definition"));
+		if (KnownItem(S,Str(*Pair.Value->AsObject(),TEXT("item"))).IsEmpty()) ESG::Opening::Report(C,TEXT("parcels/") + FString(*Pair.Key),TEXT("missing_definition"));
 	for (const auto& Pair : S.Rows(TEXT("jobs")).Values)
-		if (const auto& J = *Pair.Value->AsObject(); Works(J) && Arr(J,TEXT("stacks")).Num() && !Obj(S.Rows(TEXT("holds")),Pair.Key)) ESG::Opening::Report(C,TEXT("jobs/") + Pair.Key,TEXT("wrong_hold"));
+		if (const auto& J = *Pair.Value->AsObject(); Works(J) && Arr(J,TEXT("stacks")).Num() && !Obj(S.Rows(TEXT("holds")),FString(*Pair.Key))) ESG::Opening::Report(C,TEXT("jobs/") + FString(*Pair.Key),TEXT("wrong_hold"));
 	C.State(TEXT("items")).SetStringField(TEXT("opened"),Session);
 }
 
@@ -403,7 +403,7 @@ void PruneItems(FESGContext& C, int64 Before, ESG::Retention::FBudget& Budget)
 	{
 		FStore S(C);
 		for (const auto& Pair : S.Rows(TEXT("generations")).Values)
-			if (const auto* Row = World::AsRow(Pair.Value)) Numbers.Add(Pair.Key,Int(*Row,TEXT("generation")));
+			if (const auto* Row = World::AsRow(Pair.Value)) Numbers.Add(FString(*Pair.Key),Int(*Row,TEXT("generation")));
 	}
 	for (const TCHAR* Family : {TEXT("jobs"),TEXT("attempts"),TEXT("generations")}) ESG::Retention::Drop(C,TEXT("items"),Family,Budget,Closed);
 	for (const auto& Pair : Numbers) if (!FStore(C).Rows(TEXT("generations")).HasField(Pair.Key)) Forget(C,Pair.Value);

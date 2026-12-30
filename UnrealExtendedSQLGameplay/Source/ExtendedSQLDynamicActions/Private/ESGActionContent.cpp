@@ -510,7 +510,7 @@ namespace ESG::Content::Actions
 		// is down is over.
 		Ensure(D,TEXT("hold")).SetStringField(TEXT("on_release"),bHold ? TEXT("stop") : TEXT("keep"));
 		Copy(Row,D,TEXT("loadout>grants"));
-		if (const FRow* Loadout = Obj(Row,TEXT("loadout"))) for (const auto& Pair : Loadout->Values) S.Names(TEXT("modifier"),Pair.Key,TEXT("loadout.") + Pair.Key);
+		if (const FRow* Loadout = Obj(Row,TEXT("loadout"))) for (const auto& Pair : Loadout->Values) S.Names(TEXT("modifier"),FString(*Pair.Key),TEXT("loadout.") + FString(*Pair.Key));
 		S.Part(TEXT("grants"),TEXT("loadout"));
 		if (!IsEmpty(Row,TEXT("tags"))) Copy(Row,Ensure(D,TEXT("public")),TEXT("tags"));
 	}

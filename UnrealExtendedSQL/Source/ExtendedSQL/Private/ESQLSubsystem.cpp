@@ -196,6 +196,21 @@ bool UESQLSubsystem::SwitchSQLSave(const FString& ProfileId, const FString& Slot
 	return Result.IsSuccess();
 }
 
+FESQLResult UESQLSubsystem::ReadMemoryBundle(const FString& ProfileId, FESQLProfile& Out, TArray<FContractSource>& Contracts)
+{
+	FESQLProfile Profile;
+	Profile.Id = ProfileId;
+	FESQLRelease Release;
+	TArray<FContractSource> Sources;
+	auto Result = ReadBundle(ESQL::Bundles::ContentRoot(ProfileId), Profile, Release, Sources);
+	if (Result.IsSuccess())
+	{
+		Out = MoveTemp(Profile);
+		Contracts = MoveTemp(Sources);
+	}
+	return Result;
+}
+
 FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
 	const FString& ContentRoot, const FString& SaveRoot, bool bSwitch, FBundleCheck CheckBundle, TConstArrayView<FESQLRelease> History)
 {
@@ -203,9 +218,6 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 	const auto Invalid = [](FString Why) { return FESQLResult::Error(EESQLStatus::InvalidProfile, MoveTemp(Why)); };
 	if ((bSwitch && (!bDurable || bCreateIfMissing)) || !ESQL::Format::ValidName(ProfileId) || (bDurable && !ESQL::Format::ValidName(SlotId)))
 		return Invalid(TEXT("Invalid SQL profile or slot ID."));
-	FString Root;
-	if (!ESQL::Bundles::ResolveFolder(ContentRoot, ProfileId, Root))
-		return Invalid(TEXT("Invalid generated catalog manifest."));
 	FESQLProfile Profile;
 	Profile.Id = ProfileId;
 	if (bDurable)
@@ -216,6 +228,34 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 		Profile.OpenMode = EESQLOpenMode::OpenExisting;
 	}
 
+	FESQLRelease Release;
+	TArray<FContractSource> Sources;
+	auto Loaded = ReadBundle(ContentRoot, Profile, Release, Sources);
+	if (!Loaded.IsSuccess()) return Loaded;
+	TSharedPtr<FESQLSession> Session;
+	if (!History.IsEmpty())
+	{
+		const auto& Latest = History.Last();
+		if (!bDurable || Latest.Version != History.Num() ||
+			!Latest.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Release.Schema.Replace(TEXT("\r\n"),TEXT("\n"))) ||
+			!Latest.WorldSeed.Equals(Release.WorldSeed))
+			return Invalid(TEXT("Staged world schema or seed differs from the declared release."));
+		Profile.RequiredWorldVersion = Latest.Version;
+	}
+	else History = MakeArrayView(&Release,1);
+	if (!bDurable || !bCreateIfMissing) History = {};
+	return OpenConfigured(Profile, Session, Sources, History, bSwitch, CheckBundle);
+}
+
+FESQLResult UESQLSubsystem::ReadBundle(const FString& ContentRoot, FESQLProfile& Profile,
+	FESQLRelease& Release, TArray<FContractSource>& Sources)
+{
+	const FString ProfileId = Profile.Id;
+	const auto Invalid = [](FString Why) { return FESQLResult::Error(EESQLStatus::InvalidProfile, MoveTemp(Why)); };
+	if (!ESQL::Format::ValidName(ProfileId)) return Invalid(TEXT("Invalid SQL profile ID."));
+	FString Root;
+	if (!ESQL::Bundles::ResolveFolder(ContentRoot, ProfileId, Root))
+		return Invalid(TEXT("Invalid generated catalog manifest."));
 	const FString ProfilePath = Root / TEXT("profile.json");
 	auto& Files = IFileManager::Get();
 	if (ESQL::Bundles::IsGenerated(ContentRoot))
@@ -234,10 +274,9 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 			return Invalid(TEXT("Invalid or mismatched world configuration in profile.json."));
 	}
 
-	FESQLRelease Release;
 	if (!ESQL::Bundles::ReadRelease(Root, Release))
 		return Invalid(TEXT("Cannot read the bundled world schema or seed."));
-	if (!bDurable)
+	if (Profile.Storage == EESQLStorage::Memory)
 	{
 		Profile.InitialSchema = MoveTemp(Release.Schema);
 		// Like a durable world, a memory world checks references when its seed is complete. Rows can refer to later ones.
@@ -267,7 +306,6 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 		if (Files.FileExists(*(Root / TEXT("command.sql"))) || Files.FileExists(*(Root / TEXT("command.contract.json"))))
 			Names.Add(TEXT("command"));
 	}
-	TArray<FContractSource> Sources;
 	for (const FString& Name : Names)
 	{
 		auto& Source = Sources.AddDefaulted_GetRef();
@@ -275,19 +313,7 @@ FESQLResult UESQLSubsystem::OpenBundle(const FString& ProfileId, const FString& 
 			!FFileHelper::LoadFileToString(Source.Json, *(Root / (Name + TEXT(".contract.json")))))
 			return Invalid(TEXT("Incomplete SQL and contract pair for ") + Name);
 	}
-	TSharedPtr<FESQLSession> Session;
-	if (!History.IsEmpty())
-	{
-		const auto& Latest = History.Last();
-		if (!bDurable || Latest.Version != History.Num() ||
-			!Latest.Schema.Replace(TEXT("\r\n"),TEXT("\n")).Equals(Release.Schema.Replace(TEXT("\r\n"),TEXT("\n"))) ||
-			!Latest.WorldSeed.Equals(Release.WorldSeed))
-			return Invalid(TEXT("Staged world schema or seed differs from the declared release."));
-		Profile.RequiredWorldVersion = Latest.Version;
-	}
-	else History = MakeArrayView(&Release,1);
-	if (!bDurable || !bCreateIfMissing) History = {};
-	return OpenConfigured(Profile, Session, Sources, History, bSwitch, CheckBundle);
+	return {};
 }
 
 FESQLResult UESQLSubsystem::OpenConfigured(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out,

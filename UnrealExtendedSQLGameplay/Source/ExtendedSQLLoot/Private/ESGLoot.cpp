@@ -39,7 +39,7 @@ bool RollSettings(const FJsonObject& A)
 	if (const auto* Scopes = Obj(A,TEXT("scopes")))
 	{
 		if (Scopes->Values.Num() > 32) return false;
-		for (const auto& Pair : Scopes->Values) if (!Id(Pair.Key) || !Id(Str(*Scopes,Pair.Key))) return false;
+		for (const auto& Pair : Scopes->Values) if (!Id(FString(*Pair.Key)) || !Id(Str(*Scopes,FString(*Pair.Key)))) return false;
 	}
 	if (!A.HasField(TEXT("table"))) return true;
 	// A published table is taken as it is. The caller can only limit its value further.
@@ -218,7 +218,7 @@ bool Offers(FESGContext& C, const FJsonObject& A)
 			if (!R || Final(*R) || Overdue(*R,C.Now)) continue;
 			FJsonObject Access;
 			Access.SetNumberField(TEXT("generation"),Int(*R,TEXT("generation")));
-			if (Authorized(C,*R,Access)) Mine.Add({Pair.Key,R});
+			if (Authorized(C,*R,Access)) Mine.Add({FString(*Pair.Key),R});
 		}
 	Mine.Sort([](const auto& L, const auto& R){ return L.Key.Compare(R.Key,ESearchCase::CaseSensitive) < 0; });
 	constexpr int32 Most = 64;

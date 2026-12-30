@@ -57,7 +57,7 @@ namespace ESG::Dynamic
 		const auto* Owners = Obj(Build, TEXT("handlers"));
 		if (!Owners) return !Build.HasField(TEXT("handlers")); // Existing pinned builds predate provider bindings.
 		for (const auto& Pair : Owners->Values)
-			if (!Id(Str(*Owners, Pair.Key)) || HandlerOwner(C, Pair.Key) != Str(*Owners, Pair.Key)) return false;
+			if (!Id(Str(*Owners, FString(*Pair.Key))) || HandlerOwner(C, FString(*Pair.Key)) != Str(*Owners, FString(*Pair.Key))) return false;
 		return true;
 	}
 
@@ -97,18 +97,18 @@ namespace ESG::Dynamic
 	{
 		// What the action has from the start belongs to nobody in particular.
 		if (const auto* Own = Obj(Definition, TEXT("grants")))
-			for (const auto& Pair : Own->Values) if (Wanted(Pair.Key)) AddStacks(Out, TEXT("action"), Pair.Key, Int(*Own, Pair.Key), 0, 0);
+			for (const auto& Pair : Own->Values) if (Wanted(FString(*Pair.Key))) AddStacks(Out, TEXT("action"), FString(*Pair.Key), Int(*Own, FString(*Pair.Key)), 0, 0);
 		if (Proposal)
 			if (Proposal->Grants)
 				for (const auto& Pair : Proposal->Grants->Values)
-					if (Wanted(Pair.Key)) AddStacks(Out, Proposal->Label, Pair.Key, Int(*Proposal->Grants, Pair.Key), Proposal->Layer, 0);
+					if (Wanted(FString(*Pair.Key))) AddStacks(Out, Proposal->Label, FString(*Pair.Key), Int(*Proposal->Grants, FString(*Pair.Key)), Proposal->Layer, 0);
 		if (Proposal && Proposal->bAlone) return true;
 		EachSource(C, Player, [&](const FString& Label, const FRow& Source)
 		{
 			const auto* Grants = Obj(Source, TEXT("grants"));
 			if (!Grants || (Proposal && Label == Proposal->Label) || (Source.HasField(TEXT("until")) && C.Now >= Int(Source, TEXT("until")))) return;
 			for (const auto& Pair : Grants->Values)
-				if (Wanted(Pair.Key)) AddStacks(Out, Label, Pair.Key, Int(*Grants, Pair.Key), Int(Source, TEXT("layer")), Int(Source, TEXT("revision")));
+				if (Wanted(FString(*Pair.Key))) AddStacks(Out, Label, FString(*Pair.Key), Int(*Grants, FString(*Pair.Key)), Int(Source, TEXT("layer")), Int(Source, TEXT("revision")));
 		});
 		for (const auto& Pair : ActionSources())
 			Pair.Value(*C.Root, Player, C.Now, [&](const FESGActionGrant& Grant)
@@ -197,7 +197,7 @@ namespace ESG::Dynamic
 	{
 		if (Int(Row, TEXT("compiler")) != CompilerVersion || Int(Row, TEXT("version")) != Revision || !Str(Row, TEXT("key")).Equals(Print, ESearchCase::CaseSensitive)) return false;
 		if (const auto* Parts = Obj(Row, TEXT("uses")))
-			for (const auto& Pair : Parts->Values) if (Int(*Parts, Pair.Key) != PartRevision(C, Pair.Key)) return false;
+			for (const auto& Pair : Parts->Values) if (Int(*Parts, FString(*Pair.Key)) != PartRevision(C, FString(*Pair.Key))) return false;
 		const auto Build = FindBuild(C, Str(Row, TEXT("build")));
 		return Build && HandlersCurrent(C, *Build);
 	}
@@ -248,15 +248,15 @@ namespace ESG::Dynamic
 		};
 		while (TooMuch())
 		{
-			const FString* Oldest = nullptr;
+			const decltype(FJsonObject::Values)::KeyType* Oldest = nullptr;
 			int64 At = MAX_int64;
 			for (const auto& Pair : Rows->Values)
 			{
-				if (Pair.Key.Equals(Newest, ESearchCase::CaseSensitive)) continue;
+				if (FString(*Pair.Key).Equals(Newest, ESearchCase::CaseSensitive)) continue;
 				const int64 Time = Int(*AsRow(Pair.Value), TEXT("used_at"));
-				if (Time < At || (Time == At && Pair.Key.Compare(*Oldest, ESearchCase::CaseSensitive) < 0)) { At = Time; Oldest = &Pair.Key; }
+				if (!Oldest || Time < At || (Time == At && FStringView(*Pair.Key).Compare(FStringView(**Oldest), ESearchCase::CaseSensitive) < 0)) { At = Time; Oldest = &Pair.Key; }
 			}
-			const FString Key = *Oldest, Build = Str(*Obj(*Rows, Key), TEXT("build"));
+			const FString Key = **Oldest, Build = Str(*Obj(*Rows, Key), TEXT("build"));
 			DropRow(C, TEXT("cached"), Key);
 			ReleaseBuild(C, Build);
 			Rows = Family(C, TEXT("cached"));
@@ -324,7 +324,7 @@ namespace ESG::Dynamic
 		const auto* Grants = Obj(A, TEXT("grants"));
 		if (!Id(Source) || !Id(Kind) || !Grants || Grants->Values.Num() > 128 || !OptionalIntegers(A, {TEXT("layer")}, MIN_int32, MAX_int32) || !OptionalFields(A, EJson::Boolean, {TEXT("travels")}) || !OptionalIntegers(A, {TEXT("until")}, 1) || (A.HasField(TEXT("until")) && Int(A, TEXT("until")) <= C.Now)) return C.Fail(TEXT("invalid_source"));
 		for (const auto& G : Grants->Values)
-			if (!Id(G.Key) || !Positive(*Grants, G.Key, 0, 256)) return C.Fail(TEXT("invalid_stack"));
+			if (!Id(FString(*G.Key)) || !Positive(*Grants, FString(*G.Key), 0, 256)) return C.Fail(TEXT("invalid_stack"));
 		Key = SourceKey(C.Issuer, Kind, Source);
 		Label = Kind == TEXT("host") ? Source : Kind + TEXT("|") + Source;
 		Known = nullptr;
@@ -535,9 +535,9 @@ namespace ESG::Dynamic
 		{
 			const auto* Rule = AsRow(Pair.Value);
 			const auto* Question = Rule ? Obj(*Rule, TEXT("question")) : nullptr;
-			if (Question && !P.Question(C, Rule->TryGetField(TEXT("question")), TEXT("grants.") + Pair.Key)) return Refuse(C, P);
-			if (!Id(Pair.Key) || !Question || !Id(Str(*Question, TEXT("ask"))) || Str(*Question, TEXT("ask")).StartsWith(TEXT("dynamic_")) || !OptionalFields(*Rule, EJson::Number, {TEXT("times"), TEXT("plus")}) ||
-				!OptionalIntegers(*Rule, {TEXT("max")}, 1, 256) || !P.Known(*Rule, Pair.Key, {TEXT("question"), TEXT("times"), TEXT("plus"), TEXT("max")})) return C.Fail(TEXT("invalid_source"));
+			if (Question && !P.Question(C, Rule->TryGetField(TEXT("question")), TEXT("grants.") + FString(*Pair.Key))) return Refuse(C, P);
+			if (!Id(FString(*Pair.Key)) || !Question || !Id(Str(*Question, TEXT("ask"))) || Str(*Question, TEXT("ask")).StartsWith(TEXT("dynamic_")) || !OptionalFields(*Rule, EJson::Number, {TEXT("times"), TEXT("plus")}) ||
+				!OptionalIntegers(*Rule, {TEXT("max")}, 1, 256) || !P.Known(*Rule, FString(*Pair.Key), {TEXT("question"), TEXT("times"), TEXT("plus"), TEXT("max")})) return C.Fail(TEXT("invalid_source"));
 		}
 		const auto* Known = FindRow(C, TEXT("live"), Name);
 		if (Int(A, TEXT("revision"), -1) != (Known ? Int(*Known, TEXT("revision")) : 0)) return C.Fail(TEXT("source_changed"));
@@ -629,14 +629,14 @@ namespace ESG::Dynamic
 	static void Flatten(const FValue& V, const FString& Path, const FString& Field, TMap<FString, FValue>& Out)
 	{
 		if (const auto* Row = AsRow(V))
-			for (const auto& Pair : Row->Values) Flatten(Pair.Value, Path, Field.IsEmpty() ? Pair.Key : Field + TEXT(".") + Pair.Key, Out);
+			for (const auto& Pair : Row->Values) Flatten(Pair.Value, Path, Field.IsEmpty() ? FString(*Pair.Key) : Field + TEXT(".") + FString(*Pair.Key), Out);
 		else Out.Add(Path + TEXT("\n") + Field, V);
 	}
 	static void FlattenGraph(const FRow& N, const FPlace& At, TMap<FString, FValue>& Out)
 	{
 		const FString Address = At.Address(N);
 		for (const auto& Pair : N.Values)
-			if (Pair.Key != TEXT("children") && !Pair.Key.StartsWith(TEXT("$")) && Pair.Key != TEXT("edge") && Pair.Key != TEXT("id")) Flatten(Pair.Value, Address, Pair.Key, Out);
+			if (FString(*Pair.Key) != TEXT("children") && !FString(*Pair.Key).StartsWith(TEXT("$")) && FString(*Pair.Key) != TEXT("edge") && FString(*Pair.Key) != TEXT("id")) Flatten(Pair.Value, Address, FString(*Pair.Key), Out);
 		Out.Add(Address + TEXT("\nnode"), MakeShared<FJsonValueString>(Str(N, TEXT("id"))));
 		for (const auto& V : Arr(N, TEXT("children"))) FlattenGraph(*AsRow(V), At.Below(N, *AsRow(V)), Out);
 	}
@@ -645,15 +645,15 @@ namespace ESG::Dynamic
 		TMap<FString, FValue> Out;
 		for (const auto& Pair : Build.Values)
 		{
-			if (Pair.Key == TEXT("root") || Pair.Key == TEXT("otherwise")) FlattenGraph(*AsRow(Pair.Value), FPlace{Pair.Key}, Out);
+			if (FString(*Pair.Key) == TEXT("root") || FString(*Pair.Key) == TEXT("otherwise")) FlattenGraph(*AsRow(Pair.Value), FPlace{FString(*Pair.Key)}, Out);
 			else if (Pair.Key == TEXT("rules"))
 				for (const auto& V : Pair.Value->AsArray())
 				{
 					const auto& Rule = *AsRow(V);
-					for (const auto& Part : Rule.Values) if (Part.Key != TEXT("node")) Flatten(Part.Value, RuleKey(Rule), Part.Key, Out);
+					for (const auto& Part : Rule.Values) if (FString(*Part.Key) != TEXT("node")) Flatten(Part.Value, RuleKey(Rule), FString(*Part.Key), Out);
 					FlattenGraph(*Obj(Rule, TEXT("node")), FPlace{RuleKey(Rule)}, Out);
 				}
-			else if (Pair.Key != TEXT("handlers") && Pair.Key != TEXT("work")) Flatten(Pair.Value, TEXT("action"), Pair.Key, Out);
+			else if (FString(*Pair.Key) != TEXT("handlers") && FString(*Pair.Key) != TEXT("work")) Flatten(Pair.Value, TEXT("action"), FString(*Pair.Key), Out);
 		}
 		return Out;
 	}
@@ -764,7 +764,7 @@ namespace ESG::Dynamic
 		FCompiled Before, After;
 		if (!CompileFor(C, *Definition, bStrict, nullptr, Before) || !CompileFor(C, *Definition, bStrict, &Proposal, After)) return false;
 		TArray<FString> Offered;
-		Proposal.Grants->Values.GetKeys(Offered);
+		ESG::JsonKeys(Proposal.Grants->Values, Offered);
 		Compared(C, Before, After, Judge(Before, After, Offered));
 		C.Output->SetNumberField(TEXT("input_revision"), Inputs);
 		C.Output->SetNumberField(TEXT("definition_revision"), Revision);
@@ -785,12 +785,12 @@ namespace ESG::Dynamic
 			const FString Field = I ? TEXT("right") : TEXT("left");
 			const auto* Grants = Obj(A, Field);
 			if (A.HasField(Field) && !Grants) return C.Fail(TEXT("invalid_stack"));
-			if (Grants) for (const auto& Pair : Grants->Values) if (!Id(Pair.Key) || !Positive(*Grants, Pair.Key, 0, 256)) return C.Fail(TEXT("invalid_stack"));
+			if (Grants) for (const auto& Pair : Grants->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Grants, FString(*Pair.Key), 0, 256)) return C.Fail(TEXT("invalid_stack"));
 			FProposal Alone;
 			Alone.Label = Field;
 			Alone.Grants = Grants;
 			Alone.bAlone = true;
-			if (Grants && I) Grants->Values.GetKeys(Offered);
+			if (Grants && I) ESG::JsonKeys(Grants->Values, Offered);
 			// A side without grants is what the player has now.
 			if (!CompileFor(C, *Definition, bStrict, Grants ? &Alone : nullptr, Sides[I])) return false;
 		}
@@ -808,9 +808,9 @@ namespace ESG::Dynamic
 		const auto Definition = DefinitionFor(C, A, Revision, bStrict);
 		if (!Definition) return false;
 		TSet<FString> Names;
-		if (const auto* Own = Obj(*Definition, TEXT("modifiers"))) for (const auto& Pair : Own->Values) Names.Add(Pair.Key);
+		if (const auto* Own = Obj(*Definition, TEXT("modifiers"))) for (const auto& Pair : Own->Values) Names.Add(FString(*Pair.Key));
 		if (const auto* Shared = Family(C, TEXT("library")))
-			for (const auto& Pair : Shared->Values) if (Pair.Key.StartsWith(TEXT("modifier|"))) Names.Add(Pair.Key.Mid(9));
+			for (const auto& Pair : Shared->Values) if (FString(*Pair.Key).StartsWith(TEXT("modifier|"))) Names.Add(FString(*Pair.Key).Mid(9));
 		TArray<FString> Order = Names.Array();
 		Order.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 		if (Order.Num() > 64) return C.Fail(TEXT("too_many_modifiers"));

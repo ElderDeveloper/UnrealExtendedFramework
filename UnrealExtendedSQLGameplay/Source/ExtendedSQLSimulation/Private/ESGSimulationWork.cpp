@@ -205,7 +205,7 @@ struct FRemap
 			FRow Updated;
 			for (const auto& Pair : Group->AsObject()->Values)
 			{
-				const FString Name = To(Pair.Key);
+				const FString Name = To(FString(*Pair.Key));
 				if (Name.IsEmpty() || Updated.HasField(Name)) return false;
 				Updated.SetField(Name, Pair.Value);
 			}
@@ -360,7 +360,7 @@ static bool Upgrade(FContext& C, const FRow& A)
 	FRemap Remap{*Mapping};
 	for (const FValue& Value : Arr(A, TEXT("available"))) Remap.Available.Add(TextOf(Value));
 	for (const auto& Pair : Mapping->Values)
-		if (!Id(Pair.Key) || !Remap.Available.Contains(Str(*Mapping, Pair.Key))) return C.Fail(TEXT("invalid_upgrade"));
+		if (!Id(FString(*Pair.Key)) || !Remap.Available.Contains(Str(*Mapping, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_upgrade"));
 	FRow& W = Edit(C, TEXT("agents"), Agent);
 	if (!Remap.Change(W)) return C.Fail(TEXT("missing_step"));
 	// Work that has begun goes on under its new name.
@@ -863,7 +863,7 @@ static bool Depart(FContext& C, const FRow& A)
 	});
 	Each(Rows(*C.Root, TEXT("scenes")), [&](const FString&, const FRow& S)
 	{
-		if (const FRow* Cast = Obj(S, TEXT("cast"))) for (const auto& Pair : Cast->Values) if (Str(*Cast, Pair.Key) == Member) { ++Scenes; break; }
+		if (const FRow* Cast = Obj(S, TEXT("cast"))) for (const auto& Pair : Cast->Values) if (Str(*Cast, FString(*Pair.Key)) == Member) { ++Scenes; break; }
 	});
 	Withdraw(C, Member);
 	C.Output = MakeShared<FRow>();

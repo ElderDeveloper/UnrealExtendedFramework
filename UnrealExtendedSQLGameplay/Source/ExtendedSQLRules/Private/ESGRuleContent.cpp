@@ -142,7 +142,7 @@ namespace ESG::Content::Rules
 			if (const FRow* Data = Obj(*Row,TEXT("data")))
 				for (const auto& Pair : Data->Values)
 				{
-					const FString Kind = Str(*Data,Pair.Key);
+					const FString Kind = Str(*Data,FString(*Pair.Key));
 					Fields.SetStringField(Pair.Key,Kinds.Contains(Kind) ? Kinds[Kind] : FString(TEXT("text")));
 				}
 		}

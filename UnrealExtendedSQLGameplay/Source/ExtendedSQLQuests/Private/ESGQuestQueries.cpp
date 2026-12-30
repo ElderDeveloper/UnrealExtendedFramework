@@ -168,8 +168,8 @@ namespace ESG::Quests
 			for (const auto& Pair : Marks->Values)
 			{
 				if (Pair.Value->AsBool()) continue;
-				auto& Reward = Ensure(Ensure(Entry, TEXT("rewards")), Pair.Key);
-				const FRow& Claim = *Obj(*Obj(S, TEXT("claims")), Pair.Key);
+				auto& Reward = Ensure(Ensure(Entry, TEXT("rewards")), FString(*Pair.Key));
+				const FRow& Claim = *Obj(*Obj(S, TEXT("claims")), FString(*Pair.Key));
 				if (!Str(Claim, TEXT("step")).IsEmpty()) Reward.SetStringField(TEXT("step"), Str(Claim, TEXT("step")));
 				// The rewards of a quest that has to be handed in come with that.
 				Reward.SetBoolField(TEXT("open"), !(Bool(Claim, TEXT("quest_reward")) && Str(S, TEXT("status")) == TEXT("ready")));
@@ -188,7 +188,7 @@ namespace ESG::Quests
 			TEXT("deadline"), TEXT("time_limit"), TEXT("day_ms"), TEXT("clock"), TEXT("first_invalid_day")};
 		if (Definition(Root, Quest)) return true;
 		for (const auto& Pair : A.Values)
-			if (Terms.Contains(Pair.Key)) return true;
+			if (Terms.Contains(FString(*Pair.Key))) return true;
 		bool bFound = false;
 		EachRun(Root, [&](const FString&, const FRow& S) { return !(bFound |= Str(S, TEXT("quest_id")) == Quest); });
 		if (const FRow* All = bFound ? nullptr : Rows(Root, TEXT("$ledger")))
@@ -310,17 +310,17 @@ namespace ESG::Quests
 			if (Values->Values.Num() > 256) return C.Fail(TEXT("invalid_guidance"));
 			for (const auto& Pair : Values->Values)
 			{
-				if (!Id(Pair.Key)) return C.Fail(TEXT("invalid_guidance"));
+				if (!Id(FString(*Pair.Key))) return C.Fail(TEXT("invalid_guidance"));
 				if (FCString::Strcmp(Field, TEXT("locations")) == 0)
 				{
-					if (!Id(Str(*Values, Pair.Key))) return C.Fail(TEXT("invalid_guidance"));
+					if (!Id(Str(*Values, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_guidance"));
 				}
 				else
 				{
 					const auto* Assignments = AsRow(Pair.Value);
 					if (!Assignments || Assignments->Values.Num() > 64) return C.Fail(TEXT("invalid_guidance"));
 					for (const auto& Item : Assignments->Values)
-						if (!Id(Item.Key) || !Id(Str(*Assignments, Item.Key))) return C.Fail(TEXT("invalid_guidance"));
+						if (!Id(FString(*Item.Key)) || !Id(Str(*Assignments, FString(*Item.Key)))) return C.Fail(TEXT("invalid_guidance"));
 				}
 			}
 		}

@@ -266,7 +266,7 @@ TSet<FString> WithDependents(const FRow& Root, const FString& Key)
 	{
 		const FRow* O = Obj(*Rows, Open.Pop());
 		const FRow* Children = O ? Obj(*O, TEXT("children")) : nullptr;
-		if (Children) for (const auto& Pair : Children->Values) if (!All.Contains(Pair.Key)) { All.Add(Pair.Key); Open.Add(Pair.Key); }
+		if (Children) for (const auto& Pair : Children->Values) if (!All.Contains(FString(*Pair.Key))) { All.Add(FString(*Pair.Key)); Open.Add(FString(*Pair.Key)); }
 	}
 	return All;
 }
@@ -278,7 +278,7 @@ static int32 Height(const FRow& Root, const FString& Key, int32 Left)
 	const FRow* O = Rows ? Obj(*Rows, Key) : nullptr;
 	const FRow* Children = O ? Obj(*O, TEXT("children")) : nullptr;
 	int32 Most = 0;
-	if (Children && Left > 0) for (const auto& Pair : Children->Values) Most = FMath::Max(Most, 1 + Height(Root, Pair.Key, Left - 1));
+	if (Children && Left > 0) for (const auto& Pair : Children->Values) Most = FMath::Max(Most, 1 + Height(Root, FString(*Pair.Key), Left - 1));
 	return Children && Children->Values.Num() && Left <= 0 ? MaxLevels + 1 : Most;
 }
 

@@ -52,6 +52,8 @@ namespace ESQL::Window
 		/** Asked before a command that leaves this tab's unsaved input behind. Return false after opening your own question,
 		 * and send the command again when it is answered. For "save", apply the input and return whether that worked. */
 		virtual bool CanLeave(const FString& Command) { return true; }
+		/** A publication from another editor must wait for this screen's unsaved fields. */
+		virtual bool HasLocalEdits() const { return false; }
 		/** Asked before Cancel, Escape or the cross closes a dialog that this screen opened. Return false to keep it open. */
 		virtual bool CanDismiss() { return true; }
 		/** A control of this screen or its dialog has got the keyboard. Called in the next frame, so a redraw is safe. */
@@ -304,6 +306,10 @@ namespace ESQL::Window
 		int32 StepSize = 0;
 		/** The state of the project that a merge has refused, and the files as they were at the last overview. */
 		FString Refused, Stamp;
+		/** Coalesce changes from other windows. Never read back from a publication callback. */
+		enum class EPublication { None, Queued, WaitingForEdits };
+		EPublication Publication = EPublication::None;
+		bool bCallingWorkbench = false;
 		bool bModal = false, bStale = true, bDrawing = false, bRefocus = false, bUnsettled = false, bMoveFocus = false, bPressed = false, bKeepInput = false, bIntoView = false;
 		/** Hidden by the user, and opened over the page in a narrow window. */
 		bool bLeftOff = false, bRightOff = false, bOverLeft = false, bOverRight = false;
@@ -312,6 +318,7 @@ namespace ESQL::Window
 		void Start();
 		bool TakeChanges(const FJsonObject& Overview);
 		void Activated(bool bActive);
+		void Published(const FWorkbenchPublication& Event);
 		/** Builds the page for the current width. */
 		void Layout();
 		void Replace(const TSharedRef<SBox>& Box, TFunctionRef<FWidget()> Make);

@@ -22,7 +22,7 @@ namespace ESQL::Archive
 		for (const auto& Pair : Object->Values)
 		{
 			const FProperty* Field = Type->FindPropertyByName(*Pair.Key);
-			if (!Field || !Field->GetName().Equals(Pair.Key) || !Pair.Value || Pair.Value->IsNull()) return false;
+			if (!Field || !MakeStringView(Pair.Key).Equals(Field->GetName()) || !Pair.Value || Pair.Value->IsNull()) return false;
 			const auto* Array = CastField<FArrayProperty>(Field);
 			const auto* Inner = Array ? CastField<FStructProperty>(Array->Inner) : nullptr;
 			if (!Inner) continue;

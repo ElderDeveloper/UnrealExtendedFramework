@@ -19,11 +19,11 @@ bool FESGCanonicalTest::RunTest(const FString&)
 		for (int32 J=0; J<I; ++J)
 			Payload->SetNumberField(FString::Printf(TEXT("field_%d"),Stream.RandRange(0,1000)),double(Stream.GetUnsignedInt())/37.-100000);
 		TArray<FString> Before, After;
-		Payload->Values.GetKeys(Before);
+		ESG::JsonKeys(Payload->Values, Before);
 		FString Reference;
 		FJsonSerializer::Serialize(Clone(*Payload),TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Reference));
 		const FString Current = Json(*Payload);
-		Payload->Values.GetKeys(After);
+		ESG::JsonKeys(Payload->Values, After);
 		if (!TestTrue(TEXT("Receipt bytes match sorted Unreal serialization"),Current.Equals(Reference,ESearchCase::CaseSensitive)) ||
 			!TestTrue(TEXT("Serialization preserves the caller's traversal order"),Before==After)) return false;
 	}

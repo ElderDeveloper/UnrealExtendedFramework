@@ -35,6 +35,7 @@ namespace ESQL::Window
 		virtual void OnInput(const FString& Id, const FString& Value) override;
 		virtual void OnChange(const FString& Id, const FString& Value) override;
 		virtual bool CanLeave(const FString& Command) override;
+		virtual bool HasLocalEdits() const override { return Pending.IsSet(); }
 		virtual void Opened() override;
 		virtual void Reset() override;
 

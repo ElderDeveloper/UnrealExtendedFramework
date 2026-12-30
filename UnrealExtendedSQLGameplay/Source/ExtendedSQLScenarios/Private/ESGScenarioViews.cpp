@@ -153,12 +153,12 @@ static void ForAll(const FRow& Root, const TCHAR* Kind, TFunctionRef<void(const 
 		for (const auto& Pair : Rows->Values)
 		{
 			FString Run, Key;
-			if (const FRow* Row = AsRow(Pair.Value); Row && Pair.Key.Split(TEXT("/"), &Run, &Key)) Take(Run, Key, *Row);
+			if (const FRow* Row = AsRow(Pair.Value); Row && FString(*Pair.Key).Split(TEXT("/"), &Run, &Key)) Take(Run, Key, *Row);
 		}
 	if (const FRow* Runs = Family(Root, TEXT("runs")))
 		for (const auto& Pair : Runs->Values)
 			if (const FRow* Head = AsRow(Pair.Value); Head && Obj(*Head, TEXT("definition")))
-				for (const FString& Key : PartsOf(Root, Kind, Pair.Key)) Take(Pair.Key, Key, *PartOf(Root, Kind, Pair.Key, Key));
+				for (const FString& Key : PartsOf(Root, Kind, FString(*Pair.Key))) Take(FString(*Pair.Key), Key, *PartOf(Root, Kind, FString(*Pair.Key), Key));
 }
 
 /** Every run that the player has a seat in, and everything that still belongs to the player. */
@@ -219,7 +219,7 @@ static bool RoundsView(FContext& C, const FRow& A)
 		Row->RemoveField(TEXT("run"));
 		if (const FRow* Stakes = Index ? Family(*C.Root, TEXT("stakes")) : nullptr)
 			for (const auto& Pair : Index->Values)
-				if (const FRow* S = Obj(*Stakes, Pair.Key); S && Str(*S, TEXT("player")) == C.Issuer) Ensure(*Row, TEXT("own")).SetObjectField(Pair.Key, StakeView(*S));
+				if (const FRow* S = Obj(*Stakes, FString(*Pair.Key)); S && Str(*S, TEXT("player")) == C.Issuer) Ensure(*Row, TEXT("own")).SetObjectField(FString(*Pair.Key), StakeView(*S));
 		All.SetObjectField(Key, Row);
 	}
 	return true;
@@ -259,7 +259,7 @@ static bool InspectRun(FContext& C, const FRow& A)
 		if (const FRow* Definitions = Family(*C.Root, TEXT("definitions")))
 			for (const auto& Pair : Definitions->Values)
 			{
-				FRow& Row = Ensure(Known, Pair.Key);
+				FRow& Row = Ensure(Known, FString(*Pair.Key));
 				Row.SetNumberField(TEXT("revision"), Int(*AsRow(Pair.Value), TEXT("revision")));
 				Row.SetNumberField(TEXT("version"), Int(*AsRow(Pair.Value), TEXT("version"), 1));
 			}

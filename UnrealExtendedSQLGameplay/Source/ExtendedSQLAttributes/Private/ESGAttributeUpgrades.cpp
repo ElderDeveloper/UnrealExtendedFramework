@@ -106,7 +106,7 @@ static void Reserve(FESGContext& C, const FString& ID, FJsonObject& Candidate, c
 	auto& Holds = Ensure(Candidate,TEXT("holds"));
 	auto& Next = Ensure(Candidate,TEXT("attributes"));
 	TArray<FString> Names;
-	Holds.Values.GetKeys(Names);
+	ESG::JsonKeys(Holds.Values, Names);
 	Names.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	for (const FString& Name : Names)
 	{
@@ -137,7 +137,7 @@ static bool Sources(FESGContext& C, FJsonObject& Candidate, const TMap<FString,F
 	auto& Records = Ensure(Candidate,TEXT("sources"));
 	for (auto It = Records.Values.CreateIterator(); It; ++It)
 	{
-		auto& Source = Ensure(Records,It.Key());
+		auto& Source = Ensure(Records,FString(*It.Key()));
 		TArray<TSharedPtr<FJsonValue>> Parts;
 		for (const auto& V : Arr(Source,TEXT("parts")))
 		{
@@ -231,7 +231,7 @@ static bool Transform(FESGContext& C, const FString& ID, const FJsonObject& Save
 	// Never allocate a generation or emit restoration events in the live world.
 	TSet<FString> Filling;
 	for (const auto& Pair : Next->Values)
-		if (const auto* D = Obj(*Next,Pair.Key); D && ESGAttributes::Pool(*D) && !D->HasField(TEXT("amount"))) Filling.Add(Pair.Key);
+		if (const auto* D = Obj(*Next,FString(*Pair.Key)); D && ESGAttributes::Pool(*D) && !D->HasField(TEXT("amount"))) Filling.Add(FString(*Pair.Key));
 	auto Tested = MakeShared<FJsonObject>();
 	Tested->SetObjectField(TEXT("attributes"),Next);
 	if (const auto* Links = Obj(Saved,TEXT("links"))) Tested->SetObjectField(TEXT("links"),Clone(*Links));
@@ -246,39 +246,39 @@ static bool Transform(FESGContext& C, const FString& ID, const FJsonObject& Save
 	}
 	if (Renames && !bCatalog)
 		for (const auto& Pair : Renames->Values)
-			if (!Original.HasField(Pair.Key) || !Id(Str(*Renames,Pair.Key)) || Retired.Contains(Pair.Key))
+			if (!Original.HasField(FString(*Pair.Key)) || !Id(Str(*Renames,FString(*Pair.Key))) || Retired.Contains(FString(*Pair.Key)))
 				return C.Fail(TEXT("invalid_rename"));
 	for (const auto& Pair : Original.Values)
 	{
-		if (Retired.Contains(Pair.Key))
+		if (Retired.Contains(FString(*Pair.Key)))
 		{
 			if (Next->HasField(Pair.Key)) return C.Fail(TEXT("invalid_retirement"));
-			ChangedKeys.Add(Pair.Key);
+			ChangedKeys.Add(FString(*Pair.Key));
 			continue;
 		}
-		const auto Name = Renames ? Str(*Renames,Pair.Key,Pair.Key) : Pair.Key;
+		const auto Name = Renames ? Str(*Renames,FString(*Pair.Key),FString(*Pair.Key)) : FString(*Pair.Key);
 		if (!Next->HasField(Name))
 		{
 			// A set can say that its owners have only what it gives them.
 			if (!bCatalog || !Bool(A,TEXT("only"))) return C.Fail(TEXT("unapproved_retirement"));
-			ChangedKeys.Add(Pair.Key);
+			ChangedKeys.Add(FString(*Pair.Key));
 			continue;
 		}
 		if (Destinations.Contains(Name)) return C.Fail(TEXT("rename_collision"));
 		Destinations.Add(Name);
-		Held.Add(Pair.Key,Name);
-		if (Pair.Key != Name) ChangedKeys.Add(Pair.Key);
-		if (!CarryForward(C,A,Pair.Key,Name,*Pair.Value->AsObject(),Ensure(*Next,Name))) return false;
+		Held.Add(FString(*Pair.Key),Name);
+		if (FString(*Pair.Key) != Name) ChangedKeys.Add(FString(*Pair.Key));
+		if (!CarryForward(C,A,FString(*Pair.Key),Name,*Pair.Value->AsObject(),Ensure(*Next,Name))) return false;
 	}
 	if (!LiveCompatible(C,ID,ChangedKeys)) return false;
 	for (const auto& Pair : Next->Values)
 	{
-		if (Destinations.Contains(Pair.Key)) continue;
-		auto& New = Ensure(*Next,Pair.Key);
+		if (Destinations.Contains(FString(*Pair.Key))) continue;
+		auto& New = Ensure(*Next,FString(*Pair.Key));
 		New.RemoveField(TEXT("captured"));
 		New.SetNumberField(TEXT("changes"),0);
 		// A new pool starts full under the cap that this owner has now, bonuses included.
-		if (Filling.Contains(Pair.Key)) New.SetStringField(TEXT("waiting"),TEXT("fill"));
+		if (Filling.Contains(FString(*Pair.Key))) New.SetStringField(TEXT("waiting"),TEXT("fill"));
 		if (Str(New,TEXT("writer")) == TEXT("external"))
 		{
 			New.SetBoolField(TEXT("available"),false);
@@ -297,7 +297,7 @@ static bool Transform(FESGContext& C, const FString& ID, const FJsonObject& Save
 	if (const auto* Readers = Obj(Saved,TEXT("readers")))
 		for (const auto& Field : Readers->Values)
 			for (const auto& Edge : Field.Value->AsObject()->Values)
-				if (Edge.Key.Contains(TEXT("/")) && Next->HasField(Field.Key)) Ensure(Ensure(*Candidate,TEXT("readers")),Field.Key).SetBoolField(Edge.Key,true);
+				if (FString(*Edge.Key).Contains(TEXT("/")) && Next->HasField(FString(*Field.Key))) Ensure(Ensure(*Candidate,TEXT("readers")),FString(*Field.Key)).SetBoolField(FString(*Edge.Key),true);
 	Ensure(C.State(TEXT("attributes")),TEXT("owners")).SetObjectField(ID,Candidate);
 	bool bAsked = false, bLater = false;
 	if (!ESGAttributes::Wire(C,ID,true,Linked,bCatalog ? &bLater : nullptr) || (Bool(Saved,TEXT("paused")) && !Pause(C,ID,Int(Saved,TEXT("generation")),true,bAsked))) return false;
@@ -365,8 +365,8 @@ static bool Sync(FESGContext& C, const FJsonObject& A)
 	if (!Schema || Schema->Values.Num()>512) return C.Fail(TEXT("invalid_upgrade"));
 	for (const auto& Pair : Schema->Values)
 	{
-		const auto* D = Obj(*Schema,Pair.Key);
-		if (!D || !Id(Pair.Key)) return C.Fail(TEXT("invalid_attribute"));
+		const auto* D = Obj(*Schema,FString(*Pair.Key));
+		if (!D || !Id(FString(*Pair.Key))) return C.Fail(TEXT("invalid_attribute"));
 		if (!WriterReady(C,*D,A)) return false;
 		if (D->HasField(TEXT("amount")) && (Num(*D,TEXT("amount")) < Num(*D,TEXT("minimum"),-1.e100) ||
 			Num(*D,TEXT("amount")) > Num(*D,TEXT("maximum"),1.e100) ||

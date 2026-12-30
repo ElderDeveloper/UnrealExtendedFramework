@@ -91,7 +91,7 @@ static bool ValidGroup(const FRow& A)
 		(Roles && !Order.IsEmpty()) || ((Roles || !Order.IsEmpty()) && (Bool(A, TEXT("performers")) || A.HasField(TEXT("part")))) || (Bool(A, TEXT("performers")) && A.HasField(TEXT("part"))) || (Restore != TEXT("keep") && Restore != TEXT("reset")) ||
 		!OptionalFields(A, EJson::Boolean, {TEXT("performers")}) || !OptionalFields(A, EJson::Array, {TEXT("actions")}) || !OptionalIds(A, {TEXT("role"), TEXT("part")})) return false;
 	for (const auto& Step : Order) if (!Step || Step->Type != EJson::String || !Id(Step->AsString())) return false;
-	if (Roles) for (const auto& Pair : Roles->Values) if (!Id(Pair.Key) || !Id(Str(*Roles, Pair.Key))) return false;
+	if (Roles) for (const auto& Pair : Roles->Values) if (!Id(FString(*Pair.Key)) || !Id(Str(*Roles, FString(*Pair.Key)))) return false;
 	return true;
 }
 

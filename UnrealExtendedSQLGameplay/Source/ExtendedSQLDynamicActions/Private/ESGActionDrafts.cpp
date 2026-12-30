@@ -11,7 +11,7 @@ namespace ESG::Dynamic
 		const int64 Wanted = Int(Draft, TEXT("count"), 3), Rolled = Int(Draft, TEXT("rolls")) + 1;
 		Draft.SetNumberField(TEXT("rolls"), Rolled);
 		TMap<FString, int64> Weights;
-		for (const auto& Pair : Pool->Values) if (Int(*Pool, Pair.Key) > 0) Weights.Add(Pair.Key, Int(*Pool, Pair.Key));
+		for (const auto& Pair : Pool->Values) if (Int(*Pool, FString(*Pair.Key)) > 0) Weights.Add(FString(*Pair.Key), Int(*Pool, FString(*Pair.Key)));
 		TArray<FString> Names;
 		Weights.GenerateKeyArray(Names);
 		Names.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
@@ -63,7 +63,7 @@ namespace ESG::Dynamic
 		if (C.bResolvedIntent || C.VisibleQuestions || C.IsProviderReentry()) return C.Fail(TEXT("access_denied"));
 		if (!Id(Name) || !Id(Source) || !Id(Kind) || !Pool || Pool->Values.IsEmpty() || Pool->Values.Num() > 64 || !IdList(A, TEXT("actions")) || Arr(A, TEXT("actions")).IsEmpty() || Arr(A, TEXT("actions")).Num() > 8 ||
 			!OptionalIntegers(A, {TEXT("count"), TEXT("picks")}, 1, 16) || !OptionalIntegers(A, {TEXT("rerolls")}, 0, 64) || !OptionalIntegers(A, {TEXT("layer")}, MIN_int32, MAX_int32) || !OptionalFields(A, EJson::Boolean, {TEXT("travels")}) || (A.HasField(TEXT("until")) && Int(A, TEXT("until")) <= C.Now)) return C.Fail(TEXT("invalid_draft"));
-		for (const auto& Pair : Pool->Values) if (!Id(Pair.Key) || !Positive(*Pool, Pair.Key, 0, 1000000)) return C.Fail(TEXT("invalid_draft"));
+		for (const auto& Pair : Pool->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Pool, FString(*Pair.Key), 0, 1000000)) return C.Fail(TEXT("invalid_draft"));
 		// One that was picked keeps its name for a while. One whose time ran out gave nothing, so its name is free.
 		if (const auto* Known = FindRow(C, TEXT("drafts"), Name); Known && !(Known->HasField(TEXT("until")) && !Known->HasField(TEXT("closed_at")) && C.Now >= Int(*Known, TEXT("until")))) return C.Fail(TEXT("draft_exists"));
 		auto Draft = MakeShared<FRow>();

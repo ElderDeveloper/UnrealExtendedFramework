@@ -35,7 +35,7 @@ int32 FEffects::LabelCount(const FString& Owner, const FString& Label) const
 	const auto* Row = Find(TEXT("owners"),Owner);
 	if (const auto* Members = Row ? Obj(*Row,TEXT("members")) : nullptr)
 		for (const auto& Pair : Members->Values)
-			if (const auto* M = Member(Pair.Key)) Count += Grants(*this,*M,Label) && Works(*M,TEXT("labels"));
+			if (const auto* M = Member(FString(*Pair.Key))) Count += Grants(*this,*M,Label) && Works(*M,TEXT("labels"));
 	// Labels that the game itself asserts.
 	if (const auto* Given = Find(TEXT("labels"),Owner); Given && Int(*Given,TEXT("generation")) == GenerationOf(Owner))
 		if (const auto* Names = Obj(*Given,TEXT("given")))
@@ -351,7 +351,7 @@ bool FEffects::Amount(const FJsonObject& E, const FJsonObject& M, double& Value,
 				for (const auto& Pair : Inputs->Values)
 				{
 					double Input;
-					if (!Number(*Inputs,Pair.Key,M,Input,Depth+1)) return false;
+					if (!Number(*Inputs,FString(*Pair.Key),M,Input,Depth+1)) return false;
 					With.SetNumberField(Pair.Key,Input);
 				}
 			const auto* Settings = Obj(E,TEXT("settings"));
@@ -550,7 +550,7 @@ bool FEffects::Ticket(const FJsonObject& Step, const FJsonObject& D, const FJson
 				for (const auto& Pair : Known->Values)
 				{
 					double X;
-					if (!Number(*Known,Pair.Key,M,X)) return C.Fail(TEXT("missing_number"));
+					if (!Number(*Known,FString(*Pair.Key),M,X)) return C.Fail(TEXT("missing_number"));
 					Captures->SetNumberField(Pair.Key,X);
 				}
 			Call->SetObjectField(TEXT("with"),Captures);
@@ -959,7 +959,7 @@ bool FEffects::Reconcile()
 	}
 	TSet<FString> Seen = Dirty;
 	Dirty.Reset();
-	if (Owed) for (const auto& Pair : Owed->Values) Seen.Add(Pair.Key);
+	if (Owed) for (const auto& Pair : Owed->Values) Seen.Add(FString(*Pair.Key));
 	EachUnseen(Obj(*C.Root,TEXT("attributes")),*Watches,[&](const FString& Owner) { Seen.Add(Owner); });
 	if (Seen.IsEmpty()) return true;
 	const TSet<FString> Changed = Seen;
@@ -974,7 +974,7 @@ bool FEffects::Reconcile()
 		if (!Readers) continue;
 		for (const auto& Reader : Readers->Values)
 		{
-			const auto* M = Member(Reader.Key);
+			const auto* M = Member(FString(*Reader.Key));
 			if (!M) { bTorn = true; continue; }
 			const FString Group = Str(*M,TEXT("group")), Owner = Str(*M,TEXT("owner"));
 			if (!Known.Contains(Group)) { Known.Add(Group); Found.Emplace(Int(*M,TEXT("sequence")),Group); }

@@ -18,6 +18,7 @@ from esql_source import build, digest, encoded, fork, inserts, parse, require, r
 # A read returns its reply. An edit changes session.state or session.files, and what it returns is added to the reply.
 READS = dict(
     esql_work="init page properties discard",
+    esql_projection="projection_open",
     esql_rows="row_references",
     esql_design="schema_info",
     esql_exchange="export import_preview",
@@ -32,6 +33,7 @@ READS = dict(
     esql_review="overview changes file_read validate export_file migration_run release_info")
 EDITS = dict(
     esql_work="undo redo",
+    esql_projection="projection_apply",
     esql_rows="edit row_apply",
     esql_design="schema_preview schema_apply table_rename table_drop",
     esql_exchange="import",
@@ -163,7 +165,20 @@ def rebuild(s, tracked, merged, structure=False):
     built = build(result)
     if structure:
         merged["schema"] = built.state["schema"]
-    require(built.state == merged, "Rebuild differs from intended schema or typed rows. No files published")
+    expected = merged
+    if "seeds/world.sql" in result:
+        # A catalog edit can change the rows calculated by the world seed. They are
+        # build outputs, so keep them out of the draft and its undo/merge history.
+        # Never exempt an authored edit, a changed schema or a rows file.
+        expected = dict(merged, tables=dict(merged["tables"]))
+        for table, info in merged["tables"].items():
+            if info.get("storage") != "world" or rows_path(table, info) in result:
+                continue
+            fresh = built.state["tables"].get(table)
+            if (fresh and (info.get("seeded") or fresh.get("seeded"))
+                    and info == tracked["tables"].get(table) and rows.shape_of(info) == rows.shape_of(fresh)):
+                expected["tables"][table] = fresh
+    require(built.state == expected, "Rebuild differs from intended schema or typed rows. No files published")
     return result, built
 
 
@@ -229,9 +244,11 @@ def execute(action, source, work, req, after_replace=None):
                 require(data.fingerprints()["work.db"], "Initialize the working database first")
                 return dict(path=str(work / "work.db"), draft=(work / DRAFT).exists())
             with hold_source(source):
+                if action in ("projection_open", "projection_apply"):
+                    require_settled(source, work)
                 files = cache.tree(source)
             spec = manifest(files)
-            if action in ("init", "overview") and not (work / BASE).exists():
+            if action in ("init", "overview", "projection_open") and not (work / BASE).exists():
                 require(not any(data.fingerprints().values()) and not (work / DRAFT).exists(),
                         "Missing retained base. Never rebuild over an unpublished working file")
                 built = build(files)
@@ -380,11 +397,13 @@ class Session:
 
     # What actions ask for
 
+    def unchanged_database(self):
+        return self.base.get("format") == 2 and bool(self.base.get("image")) and self.data.fingerprints() == {
+            **dict.fromkeys(DB_FILES), "work.db": self.base["image"]}
+
     def unpublished(self):
         """False if the source and the working file are exactly what the last publication wrote. A draft does not count."""
-        hashes = self.data.fingerprints()
-        same = hashes == {**dict.fromkeys(DB_FILES), "work.db": self.base.get("image")}
-        return not (same and self.spec == self.base["manifest"] and self.base.get("format") == 2)
+        return not (self.unchanged_database() and self.spec == self.base["manifest"])
 
     def compiled(self):
         """Every source file as a publication would leave it, and everything that a build makes of them."""
@@ -401,7 +420,7 @@ class Session:
             built = rebuild(self, self.tracked(), self.state, structure)[1]
             cache.LIVES.drop(self.work)
             if possible(self.files, self.state):
-                cache.LIVES.keep(self.work, Live.built(self.files, built, self.state))
+                cache.LIVES.keep(self.work, Live.built(self.files, built, built.state))
         return built
 
     def canonical(self, tracked):
@@ -561,13 +580,17 @@ class Session:
                             files=self.overlay(), moves=self.moves, conflicts=self.pending, undo=self.undo, redo=self.redo,
                             source_revision=self.spec["revision"]))
 
-    def merge(self):
+    def merge(self, refresh=False):
         """Take what changed on disk, and what another program changed in the working database, and keep the draft on top of it.
         No source file is written."""
         from esql_merge import of_rows, rebase
         result = dict(incoming=self.incoming, conflicts=len(self.pending), notes=[])
         if not self.behind:
             return result
+        if refresh:
+            require(self.incoming and self.start is None and self.unchanged_database() and not self.pending
+                    and not self.conflicts and self.local == self.original and not self.overlay(),
+                    "Finish pending changes in the SQL Workbench before refreshing")
         self.pending = self.pending + [of_rows(c, self.state["tables"][c["table"]]["columns"]) for c in self.conflicts if c["stage"] == "draft"]
         if any(map(structural, self.drafted)) and self.start != self.local:
             result["notes"] += rebase(self, self.start, self.local, False)
@@ -577,8 +600,12 @@ class Session:
             install(self.work / DRAFT, self.draft(self.local))
             return dict(result, conflicts=len(self.pending))
         tracked = self.tracked_build()
-        result["notes"] += rebase(self, self.original, tracked.state, True)
-        rebuild(self, tracked.state, self.state, True)
+        if refresh:
+            # The source alone moved. There is nothing to merge onto its already checked build.
+            self.state = fork(tracked.state)
+        else:
+            result["notes"] += rebase(self, self.original, tracked.state, True)
+            rebuild(self, tracked.state, self.state, True)
         self.original = tracked.state
         kept = self.state != tracked.state or self.overlay() or self.pending
         image = work_image(tracked)
@@ -588,6 +615,13 @@ class Session:
         with hold_source(self.source):
             require_settled(self.source, self.work)
             publish(self.source, self.work, self.req, self.source_files, self.data, updates, self.spec["revision"], self.after_replace)
+        if refresh:
+            # The caller continues under the same workspace lock with the newly published revision.
+            self.data["work.db"] = image
+            self.base = dict(json.loads(updates[BASE].partition(STATE)[0] + b"}"), state=tracked.state)
+            cache.wrote_base(self.work, updates[BASE], self.base)
+            self.local = self.original
+            self.load("projection_open")
         return dict(result, conflicts=len(self.pending))
 
     def publish(self, action):
@@ -612,6 +646,9 @@ class Session:
                    for rel in sorted(proposed.keys() | self.source_files.keys()) if proposed.get(rel) != self.source_files.get(rel)}
         result["files"] = [str(self.source / rel) for rel in updates]
         result["written"] = [[rel, "Deleted" if text is None else "Changed" if rel in self.source_files else "New"] for rel, text in updates.items()]
+        # The published checkpoint must describe the same freshly seeded rows as work.db.
+        merged = built.state
+        result["digest"] = digest(cache.body(merged))
         decorate(result, merged, proposed, self.req)
         if action == "sync":
             if any(c.get("type") == "extension" for meta in result["candidate_metadata"].values()
@@ -622,9 +659,10 @@ class Session:
             base = checkpoint(merged, proposed, image)
             updates.update({k: None for k in DB_FILES[1:]})
             updates.update({"work.db": image, DRAFT: None, BASE: base})
+            result["published_revision"] = manifest(proposed)["revision"]
             with hold_source(self.source):
                 require_settled(self.source, self.work)
-                publish(self.source, self.work, self.req, self.source_files, self.data, updates, manifest(proposed)["revision"],
+                publish(self.source, self.work, self.req, self.source_files, self.data, updates, result["published_revision"],
                         self.after_replace)
             cache.wrote_base(self.work, base, dict(json.loads(base.partition(STATE)[0] + b"}"), state=fork(merged)))
         return result

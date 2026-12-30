@@ -185,6 +185,7 @@ namespace
 			return true;
 		}
 
+		virtual bool HasLocalEdits() const override { return !Now.Table.IsEmpty() && Dirty(); }
 		virtual bool CanLeave(const FString& Command) override
 		{
 			if (Now.Table.IsEmpty()) return true;

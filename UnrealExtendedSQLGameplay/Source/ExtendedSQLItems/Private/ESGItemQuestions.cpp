@@ -22,7 +22,7 @@ static void HideState(const FJsonObject& D, FJsonObject& Row, bool bHolder)
 		const auto* State = Obj(Holder,TEXT("state"));
 		if (!State) return;
 		auto Shown = MakeShared<FJsonObject>();
-		for (const auto& Pair : State->Values) if (Visible(D,Pair.Key,bHolder)) Shown->SetField(Pair.Key,Pair.Value);
+		for (const auto& Pair : State->Values) if (Visible(D,FString(*Pair.Key),bHolder)) Shown->SetField(FString(*Pair.Key),Pair.Value);
 		if (Shown->Values.IsEmpty()) Holder.RemoveField(TEXT("state"));
 		else Holder.SetObjectField(TEXT("state"),Shown);
 	};
@@ -60,9 +60,9 @@ static bool Discreet(FStore& S, const FJsonObject& A)
 				for (const auto& D : S.Rows(TEXT("catalog")).Values)
 				{
 					const auto* Fields = FieldsOf(*D.Value->AsObject());
-					if (!Fields || (Line.HasField(TEXT("item")) && Str(Line,TEXT("item")) != D.Key)) continue;
+					if (!Fields || (Line.HasField(TEXT("item")) && Str(Line,TEXT("item")) != FString(*D.Key))) continue;
 					for (const auto& Pair : Asked->Values)
-						if (const auto* F = Obj(*Fields,Pair.Key); F && Str(*F,TEXT("visible")) == TEXT("host")) return C.Fail(TEXT("private"));
+						if (const auto* F = Obj(*Fields,FString(*Pair.Key)); F && Str(*F,TEXT("visible")) == TEXT("host")) return C.Fail(TEXT("private"));
 				}
 		return true;
 	};
@@ -421,29 +421,29 @@ bool DueWork(FESGContext& C, const FJsonObject& A)
 		if (At != Never) D.Row->SetNumberField(TEXT("due"),At);
 	};
 	for (const auto& Bag : S.Rows(TEXT("containers")).Values)
-		for (const auto& Pair : S.In(Bag.Key).Stacks)
+		for (const auto& Pair : S.In(FString(*Bag.Key)).Stacks)
 		{
 			const auto& E = Pair.Value;
 			if (E.Expires == Never) continue;
 			// A calendar has no world time. What it lets spoil is due at once, the rest when the calendar goes on.
 			const FString Clock = Str(S.DefinitionOf(*S.Stack(Pair.Key)),TEXT("clock"));
-			Add(TEXT("expiry"),Pair.Key,Clock.IsEmpty() ? E.Expires : S.Spoiled(E) ? 0 : Never,*S.Stack(Pair.Key),{TEXT("item"),TEXT("container"),TEXT("hold")});
+			Add(TEXT("expiry"),FString(*Pair.Key),Clock.IsEmpty() ? E.Expires : S.Spoiled(E) ? 0 : Never,*S.Stack(FString(*Pair.Key)),{TEXT("item"),TEXT("container"),TEXT("hold")});
 			if (Clock.IsEmpty() || (!Kind.IsEmpty() && Kind != TEXT("expiry"))) continue;
 			All.Last().Row->SetStringField(TEXT("clock"),Clock);
 			All.Last().Row->SetNumberField(TEXT("due"),E.Expires);
 		}
 	for (const auto& Pair : S.Rows(TEXT("holds")).Values)
-		if (const auto& H = *Pair.Value->AsObject(); !Bool(H,TEXT("job_hold"))) Add(TEXT("hold"),Pair.Key,Int(H,TEXT("until"),Never),H,{TEXT("generation"),TEXT("purpose")});
+		if (const auto& H = *Pair.Value->AsObject(); !Bool(H,TEXT("job_hold"))) Add(TEXT("hold"),FString(*Pair.Key),Int(H,TEXT("until"),Never),H,{TEXT("generation"),TEXT("purpose")});
 	for (const auto& Pair : S.Rows(TEXT("jobs")).Values)
-		if (const auto& J = *Pair.Value->AsObject(); Works(J) || Str(J,TEXT("status")) == TEXT("claim")) Add(TEXT("job"),Pair.Key,Str(J,TEXT("status")) == TEXT("active") ? Int(J,TEXT("due"),Never) : Never,J,{TEXT("status"),TEXT("lane"),TEXT("line"),TEXT("recipe")});
+		if (const auto& J = *Pair.Value->AsObject(); Works(J) || Str(J,TEXT("status")) == TEXT("claim")) Add(TEXT("job"),FString(*Pair.Key),Str(J,TEXT("status")) == TEXT("active") ? Int(J,TEXT("due"),Never) : Never,J,{TEXT("status"),TEXT("lane"),TEXT("line"),TEXT("recipe")});
 	for (const auto& Pair : S.Rows(TEXT("attempts")).Values)
-		if (const auto& T = *Pair.Value->AsObject(); !T.HasField(TEXT("closed_at"))) Add(TEXT("attempt"),Pair.Key,Str(T,TEXT("status")) == TEXT("pending") ? Int(T,TEXT("deadline"),Never) : Never,T,{TEXT("status"),TEXT("stack")});
+		if (const auto& T = *Pair.Value->AsObject(); !T.HasField(TEXT("closed_at"))) Add(TEXT("attempt"),FString(*Pair.Key),Str(T,TEXT("status")) == TEXT("pending") ? Int(T,TEXT("deadline"),Never) : Never,T,{TEXT("status"),TEXT("stack")});
 	for (const auto& Pair : S.Rows(TEXT("payloads")).Values)
-		if (const auto& P = *Pair.Value->AsObject(); P.HasField(TEXT("retire_at"))) Add(TEXT("payload"),Pair.Key,Int(P,TEXT("retire_at")),P,{TEXT("base"),TEXT("size"),TEXT("kind")});
+		if (const auto& P = *Pair.Value->AsObject(); P.HasField(TEXT("retire_at"))) Add(TEXT("payload"),FString(*Pair.Key),Int(P,TEXT("retire_at")),P,{TEXT("base"),TEXT("size"),TEXT("kind")});
 	for (const auto& Pair : S.Rows(TEXT("parcels")).Values)
 	{
 		const auto& P = *Pair.Value->AsObject();
-		Add(TEXT("parcel"),Pair.Key,KnownItem(S,Str(P,TEXT("item"))).IsEmpty() ? Never : Int(P,TEXT("since")),P,{TEXT("item"),TEXT("count")});
+		Add(TEXT("parcel"),FString(*Pair.Key),KnownItem(S,Str(P,TEXT("item"))).IsEmpty() ? Never : Int(P,TEXT("since")),P,{TEXT("item"),TEXT("count")});
 	}
 	All.Sort([](const FDue& L, const FDue& R) { return L.Kind != R.Kind ? L.Kind < R.Kind : L.Key.Compare(R.Key,ESearchCase::CaseSensitive) < 0; });
 	int64 First = Never;
@@ -555,8 +555,8 @@ bool ViewBags(FESGContext& C, const FJsonObject&)
 		const auto& B = *Pair.Value->AsObject();
 		if (B.HasField(TEXT("parent"))) continue;
 		const auto* Open = Lease(C,B);
-		if (S.Player(Pair.Key) != C.Issuer && !Open) continue;
-		TArray<FString> Names{Pair.Key};
+		if (S.Player(FString(*Pair.Key)) != C.Issuer && !Open) continue;
+		TArray<FString> Names{FString(*Pair.Key)};
 		for (int32 I=0; I<Names.Num(); ++I)
 		{
 			for (const auto& Inner : S.In(Names[I]).Inners) Names.AddUnique(Inner);
@@ -568,9 +568,9 @@ bool ViewBags(FESGContext& C, const FJsonObject&)
 	}
 	const FString Prefix = C.Issuer + TEXT("/");
 	for (const auto& Pair : S.Rows(TEXT("pins")).Values)
-		if (Pair.Key.StartsWith(Prefix)) Pins->SetObjectField(Pair.Key.Mid(Prefix.Len()),FNote().From(*Pair.Value->AsObject(),{TEXT("stack"),TEXT("mode")}).Row);
+		if (FString(*Pair.Key).StartsWith(Prefix)) Pins->SetObjectField(FString(*Pair.Key).Mid(Prefix.Len()),FNote().From(*Pair.Value->AsObject(),{TEXT("stack"),TEXT("mode")}).Row);
 	for (const auto& Pair : S.Rows(TEXT("presets")).Values)
-		if (Pair.Key.StartsWith(Prefix)) Presets->SetObjectField(Pair.Key.Mid(Prefix.Len()),FNote().From(*Pair.Value->AsObject(),{TEXT("title"),TEXT("container")}).Row);
+		if (FString(*Pair.Key).StartsWith(Prefix)) Presets->SetObjectField(FString(*Pair.Key).Mid(Prefix.Len()),FNote().From(*Pair.Value->AsObject(),{TEXT("title"),TEXT("container")}).Row);
 	C.Output->SetObjectField(TEXT("bags"),Bags);
 	C.Output->SetObjectField(TEXT("pins"),Pins);
 	C.Output->SetObjectField(TEXT("presets"),Presets);
@@ -631,10 +631,10 @@ bool ViewWorn(FESGContext& C, const FJsonObject&)
 	{
 		const auto& Pin = *Pair.Value->AsObject();
 		const FString Key = Str(Pin,TEXT("stack"));
-		if (!Pair.Key.StartsWith(Prefix) || Str(Pin,TEXT("mode")) != TEXT("equipment") || !S.Stack(Key)) continue;
+		if (!FString(*Pair.Key).StartsWith(Prefix) || Str(Pin,TEXT("mode")) != TEXT("equipment") || !S.Stack(Key)) continue;
 		auto Row = Shown(S,Key,true);
 		Row->SetStringField(TEXT("stack"),Key);
-		Pins->SetObjectField(Pair.Key.Mid(Prefix.Len()),Row);
+		Pins->SetObjectField(FString(*Pair.Key).Mid(Prefix.Len()),Row);
 	}
 	C.Output->SetObjectField(TEXT("places"),Places);
 	C.Output->SetObjectField(TEXT("pins"),Pins);

@@ -25,6 +25,7 @@ namespace ESQL::Window
 		virtual void OnChange(const FString& Id, const FString& Value) override;
 		virtual bool OnKey(const FKeyEvent& Event, const FString& Id) override;
 		virtual bool CanLeave(const FString& Command) override;
+		virtual bool HasLocalEdits() const override { return Typed.IsSet(); }
 
 	private:
 		/** The open migration, its text in the draft, and the text in the field when it differs. */

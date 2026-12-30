@@ -28,8 +28,8 @@ namespace ESGAttributes
 	{
 		for (const auto& Pair : Row.Values)
 		{
-			bool bKnown = Pair.Key.StartsWith(TEXT("_"));
-			for (const TCHAR* Name : Names) bKnown = bKnown || Pair.Key.Equals(Name, ESearchCase::CaseSensitive);
+			bool bKnown = FString(*Pair.Key).StartsWith(TEXT("_"));
+			for (const TCHAR* Name : Names) bKnown = bKnown || FString(*Pair.Key).Equals(Name, ESearchCase::CaseSensitive);
 			if (!bKnown) return false;
 		}
 		return true;

@@ -23,12 +23,12 @@ namespace ESG::Dialogue
 		{
 			// An older version stands beside the present one only until its last talk is over.
 			const auto* D = World::AsRow(Pair.Value);
-			const auto* Nodes = D && !Pair.Key.Contains(TEXT("/")) ? Obj(*D, TEXT("nodes")) : nullptr;
+			const auto* Nodes = D && !FString(*Pair.Key).Contains(TEXT("/")) ? Obj(*D, TEXT("nodes")) : nullptr;
 			if (!Nodes) continue;
 			for (const auto& Node : Nodes->Values)
 			{
 				const auto& N = *Node.Value->AsObject();
-				if (Bool(N, TEXT("travels"))) (Str(N, TEXT("per")) == TEXT("relationship") ? Out.Shared : Out.Own).AddUnique(Str(N, TEXT("memory"), Pair.Key + TEXT("/") + Node.Key));
+				if (Bool(N, TEXT("travels"))) (Str(N, TEXT("per")) == TEXT("relationship") ? Out.Shared : Out.Own).AddUnique(Str(N, TEXT("memory"), FString(*Pair.Key) + TEXT("/") + FString(*Node.Key)));
 			}
 		}
 		Out.Own.Sort();
@@ -43,7 +43,7 @@ namespace ESG::Dialogue
 		const FString Own = TEXT("relationship/") + Holder + TEXT("/");
 		const auto* State = Obj(Root, TEXT("dialogue"));
 		if (const auto* Heard = State ? Obj(*State, TEXT("heard")) : nullptr)
-			for (const auto& Pair : Heard->Values) if (Pair.Key.StartsWith(Own, ESearchCase::CaseSensitive)) Out.Add(Pair.Key.Mid(Own.Len()));
+			for (const auto& Pair : Heard->Values) if (FString(*Pair.Key).StartsWith(Own, ESearchCase::CaseSensitive)) Out.Add(FString(*Pair.Key).Mid(Own.Len()));
 		Out.Sort();
 		return Out;
 	}
@@ -130,7 +130,7 @@ namespace ESG::Dialogue
 			{
 				const auto* Counts = Brought(Root, *Memory, Key);
 				bool bMore = false;
-				if (Counts) for (const auto& Pair : Counts->Values) bMore |= Int(*Counts, Pair.Key) > (Here ? Int(*Here, Pair.Key) : 0);
+				if (Counts) for (const auto& Pair : Counts->Values) bMore |= Int(*Counts, FString(*Pair.Key)) > (Here ? Int(*Here, FString(*Pair.Key)) : 0);
 				if (!bMore) continue;
 				Ensure(*Step, TEXT("memory")).SetObjectField(Key, Clone(*Counts));
 			}

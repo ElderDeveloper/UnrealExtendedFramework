@@ -29,15 +29,15 @@ namespace ESG::Dynamic
 		const FString Prefix = Player + TEXT("|");
 		if (const auto* Rows = Family(C, TEXT("sources")))
 			for (const auto& Pair : Rows->Values)
-				if (Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive) && AsRow(Pair.Value))
+				if (FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive) && AsRow(Pair.Value))
 				{
 					// A source without a kind keeps its plain name.
-					const FString Label = Pair.Key.Mid(Prefix.Len());
+					const FString Label = FString(*Pair.Key).Mid(Prefix.Len());
 					Visit(Label.StartsWith(TEXT("host|")) ? Label.Mid(5) : Label, *AsRow(Pair.Value));
 				}
 		const auto* Holder = FindRow(C, TEXT("holders"), Player);
 		if (const auto* Old = Holder ? Obj(*Holder, TEXT("sources")) : nullptr)
-			for (const auto& Pair : Old->Values) if (AsRow(Pair.Value)) Visit(Pair.Key, *AsRow(Pair.Value));
+			for (const auto& Pair : Old->Values) if (AsRow(Pair.Value)) Visit(FString(*Pair.Key), *AsRow(Pair.Value));
 	}
 
 	int64 InputRevision(const FESGContext& C, const FString& Player)
@@ -62,7 +62,7 @@ namespace ESG::Dynamic
 			{
 				const auto* Row = AsRow(Pair.Value);
 				if (!Row) continue;
-				auto& Next = ChangeRow(C, TEXT("sources"), SourceKey(Player, TEXT("host"), Pair.Key));
+				auto& Next = ChangeRow(C, TEXT("sources"), SourceKey(Player, TEXT("host"), FString(*Pair.Key)));
 				Next.Values = Row->Values;
 				if (!HasGrants(*Row)) Next.SetNumberField(TEXT("closed_at"), C.Now);
 			}
@@ -141,7 +141,7 @@ namespace ESG::Dynamic
 		const auto* Rows = Family(C, TEXT("memory"));
 		if (!Rows) return;
 		TArray<FString> Keys;
-		for (const auto& Pair : Rows->Values) if (Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive)) Keys.Add(Pair.Key);
+		for (const auto& Pair : Rows->Values) if (FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive)) Keys.Add(FString(*Pair.Key));
 		for (const FString& Key : Keys) DropRow(C, TEXT("memory"), Key);
 	}
 
@@ -201,15 +201,15 @@ namespace ESG::Dynamic
 		const auto* Rows = Family(C, TEXT("closed"));
 		while (Rows && Rows->Values.Num() > MaxClosed)
 		{
-			const FString* Oldest = nullptr;
+			const decltype(FJsonObject::Values)::KeyType* Oldest = nullptr;
 			int64 At = MAX_int64;
 			for (const auto& Pair : Rows->Values)
 			{
-				if (Pair.Key.Equals(Newest, ESearchCase::CaseSensitive)) continue;
+				if (FString(*Pair.Key).Equals(Newest, ESearchCase::CaseSensitive)) continue;
 				const int64 Time = Int(*AsRow(Pair.Value), TEXT("closed_at"));
-				if (Time < At || (Time == At && Pair.Key.Compare(*Oldest, ESearchCase::CaseSensitive) < 0)) { At = Time; Oldest = &Pair.Key; }
+				if (!Oldest || Time < At || (Time == At && FStringView(*Pair.Key).Compare(FStringView(**Oldest), ESearchCase::CaseSensitive) < 0)) { At = Time; Oldest = &Pair.Key; }
 			}
-			DropRow(C, TEXT("closed"), FString(*Oldest));
+			DropRow(C, TEXT("closed"), FString(**Oldest));
 			Rows = Family(C, TEXT("closed"));
 		}
 	}
@@ -257,7 +257,7 @@ namespace ESG::Dynamic
 			auto Next = MakeShared<FRow>();
 			for (const auto& Pair : Pending->Values)
 			{
-				const auto* Contract = Callbacks ? Obj(*Callbacks, Pair.Key) : nullptr;
+				const auto* Contract = Callbacks ? Obj(*Callbacks, FString(*Pair.Key)) : nullptr;
 				Next->SetObjectField(Pair.Key, Contract ? Clone(*Contract) : MakeShared<FRow>());
 			}
 			Row.SetObjectField(TEXT("pending"), Next);
@@ -266,11 +266,11 @@ namespace ESG::Dynamic
 		{
 			auto Next = MakeShared<FRow>();
 			for (const auto& Pair : Bound->Values)
-				if (const auto* Contract = Callbacks ? Obj(*Callbacks, Pair.Key) : nullptr)
+				if (const auto* Contract = Callbacks ? Obj(*Callbacks, FString(*Pair.Key)) : nullptr)
 				{
-					auto& Slot = Ensure(*Next, Pair.Key);
+					auto& Slot = Ensure(*Next, FString(*Pair.Key));
 					Slot.SetStringField(TEXT("target"), Str(*Contract, TEXT("target")));
-					Slot.SetNumberField(TEXT("generation"), Int(*Bound, Pair.Key));
+					Slot.SetNumberField(TEXT("generation"), Int(*Bound, FString(*Pair.Key)));
 				}
 			Row.SetObjectField(TEXT("bound"), Next);
 		}

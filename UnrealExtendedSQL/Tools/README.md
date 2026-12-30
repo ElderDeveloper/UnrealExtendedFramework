@@ -111,6 +111,14 @@ A column has a `type` (`TEXT INTEGER REAL BOOLEAN JSON BLOB`) and optional `not_
 
 For project fields, declare `{"table":"mission","columns":{"reward":{"type":"extension","id":"credits","version":1}}}` in `columns/mission.json` and publish through the project editor. CLI build and rehearsal alone cannot execute native project validators. The editor checks a trial candidate before saving, verifies the same revision and content digest, then validates incoming merged values again before checkout.
 
+## Editing a catalog from another SQLite editor
+
+Use `FESQLWorkbench::ForSource` to share the project's workspace. Pass `projection_open` a `prefix` such as `tool_` and a `template` containing the editor's empty standalone SQLite database in base64. Both input images must use DELETE journal mode and fit 64 MiB each. The action returns a populated `image`, the workspace `revision` and the published `source_revision`. It initializes a new workspace or refreshes an unchanged working database when only the source moved. Pending edits, external writes and interrupted publications must first be handled in Workbench.
+
+An editor table named `entry` reads `tool_entry`. To use another catalog table or view, set `"projections": {"tool_": {"sources": {"entry": "products"}}}` in `profile.json`. Each mapped editor table needs a primary key and a matching source column for every editor column. Supply `INSTEAD OF` triggers for editable views. Unmapped tables must stay empty.
+
+Call `projection_apply` with the same prefix and template, the edited image in `image`, and the original workspace revision in `expected_revision`. It checks the editor schema, keys, foreign keys and values read back through each mapping, then stages one undoable draft. A reply with `changed_rows` equal to zero needs no publication. Otherwise review `changed_tables`, call `preview` and `sync` with the returned revision as `expected_revision`, and compare the successful sync's `published_revision` with `source_revision` on reopen.
+
 ## Query actions and fixtures
 
 Use `visual_info` to list tables, key mappings and saved graphs in the current draft. Pass its revision as `expected_revision` and a `design` to `visual_compile`. Review the SQL, contract and complete returned graph, including retired IDs. For `visual_save`, pass that graph and **the compile result's revision** as `expected_revision`. The draft participates in undo, redo and reviewed publication. [Visual tests](test_esql_visual.py) show the graph format and composite joins.

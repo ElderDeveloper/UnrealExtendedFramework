@@ -27,8 +27,8 @@ static bool IsStale(const FRow& Root, const FRow& Ticket)
 	const FRow* Generations = Obj(Ticket, TEXT("generations"));
 	for (const auto& Pair : CostsOf(Ticket).Values)
 	{
-		const FRow* Place = Allocation::BucketOf(Places, Pair.Key);
-		if (!Place || !Generations || Int(*Generations, Pair.Key) != Int(*Place, TEXT("generation"))) return true;
+		const FRow* Place = Allocation::BucketOf(Places, FString(*Pair.Key));
+		if (!Place || !Generations || Int(*Generations, FString(*Pair.Key)) != Int(*Place, TEXT("generation"))) return true;
 	}
 	return false;
 }
@@ -57,7 +57,7 @@ static void AnnounceTicket(FContext& C, const FString& Key, const FString& Reaso
 static void Touch(FContext& C, const FRow& Costs)
 {
 	for (const auto& Pair : Costs.Values)
-		if (const FRow* Place = Allocation::BucketOf(BankOf(*C.Root), Pair.Key); Place && Int(*Place, TEXT("changed_at")) < C.Now) EditPlace(C, Pair.Key).SetNumberField(TEXT("changed_at"), C.Now);
+		if (const FRow* Place = Allocation::BucketOf(BankOf(*C.Root), FString(*Pair.Key)); Place && Int(*Place, TEXT("changed_at")) < C.Now) EditPlace(C, FString(*Pair.Key)).SetNumberField(TEXT("changed_at"), C.Now);
 }
 /** This one kept room from others for itself. When it leaves the line, they have their turn. */
 static bool KeptRoom(const FRow& T) { return Str(T, TEXT("state")) == TEXT("waiting") && Int(T, TEXT("skips")) >= MaxBypasses; }
@@ -85,7 +85,7 @@ static void GiveBack(FContext& C, const FString& Key, const FRow& T)
 	{
 		// The lease is gone or belongs to somebody else. Trust the leases, not the counter.
 		if (Allocation::Matches(Allocation::Lease(Places, Key), Str(T, TEXT("holder")), Int(T, TEXT("fence")))) Ensure(Places, TEXT("leases")).RemoveField(Key);
-		for (const auto& Pair : CostsOf(T).Values) if (Allocation::BucketOf(BankOf(*C.Root), Pair.Key)) Recount(C, Pair.Key);
+		for (const auto& Pair : CostsOf(T).Values) if (Allocation::BucketOf(BankOf(*C.Root), FString(*Pair.Key))) Recount(C, FString(*Pair.Key));
 	}
 	Touch(C, CostsOf(T));
 	for (const FValue& Member : Arr(T, TEXT("members"))) Uncommit(C, TextOf(Member), BodyLane, TEXT("ticket|") + Key);
@@ -496,12 +496,12 @@ static FLine LineOf(const FRow& Root, bool bAutomatic)
 	if (!All || !Places) return Line;
 	auto Fits = [&](const FRow& T)
 	{
-		const FValue* Needs = T.Values.Find(Costs);
+		const FValue* Needs = T.Values.Find(*Costs);
 		const FRow* Units = Needs ? AsRow(*Needs) : nullptr;
 		if (!Units || Units->Values.IsEmpty()) return false;
 		for (const auto& Pair : Units->Values)
 		{
-			const FPlaceNow& Place = Line.Places[Line.IndexOf(*Places, Pair.Key, bAutomatic)];
+			const FPlaceNow& Place = Line.Places[Line.IndexOf(*Places, FString(*Pair.Key), bAutomatic)];
 			if (!Place.bOpen || Quick(&Pair.Value, MAX_int64) > Place.Free) return false;
 		}
 		return true;
@@ -509,19 +509,19 @@ static FLine LineOf(const FRow& Root, bool bAutomatic)
 	// Most of the time nobody fits, and one look at the costs of each ticket is enough to know that.
 	bool bAny = false;
 	for (const auto& Pair : All->Values)
-		if (const FRow* T = AsRow(Pair.Value); T && Fits(*T) && QuickIs(*T, State, TEXT("waiting")) && !T->Values.Contains(Held)) { bAny = true; break; }
+		if (const FRow* T = AsRow(Pair.Value); T && Fits(*T) && QuickIs(*T, State, TEXT("waiting")) && !T->Values.Contains(*Held)) { bAny = true; break; }
 	if (!bAny) return Line;
 	Line.Waiting.Reserve(All->Values.Num());
 	Each(All, [&](const FString& Key, const FRow& T)
 	{
-		if (!QuickIs(T, State, TEXT("waiting")) || T.Values.Contains(Held)) return;
+		if (!QuickIs(T, State, TEXT("waiting")) || T.Values.Contains(*Held)) return;
 		FWaiting W;
 		W.bFits = Fits(T);
 		W.bPossible = true;
 		int64 Changed = 0;
 		for (const auto& Pair : CostsOf(T).Values)
 		{
-			const int32 Index = Line.IndexOf(*Places, Pair.Key, bAutomatic);
+			const int32 Index = Line.IndexOf(*Places, FString(*Pair.Key), bAutomatic);
 			const FPlaceNow& Place = Line.Places[Index];
 			if (!Place.bOpen) return;
 			W.Costs.Emplace(Index, Quick(&Pair.Value, MAX_int64));
@@ -664,7 +664,7 @@ bool GrantTicket(FContext& C, const FString& Key)
 	const FOccasion Fate(C, FateOf(Key, *T, TEXT("grant")));
 	bool bPlain = !T->HasField(TEXT("grant_when")) && !T->HasField(TEXT("members"));
 	for (const auto& Pair : Costs.Values)
-		if (const FRow* Place = Allocation::BucketOf(BankOf(*C.Root), Pair.Key)) bPlain &= !Place->HasField(TEXT("claim")) && !Place->HasField(TEXT("capacity_by"));
+		if (const FRow* Place = Allocation::BucketOf(BankOf(*C.Root), FString(*Pair.Key))) bPlain &= !Place->HasField(TEXT("claim")) && !Place->HasField(TEXT("capacity_by"));
 	auto Grant = [&]
 	{
 		{
@@ -839,7 +839,7 @@ static bool Lease(FContext& C, const FRow& A)
 	bool bDraining = false;
 	for (const auto& Pair : CostsOf(*T).Values)
 	{
-		const FRow& Place = *Allocation::BucketOf(BankOf(*C.Root), Pair.Key);
+		const FRow& Place = *Allocation::BucketOf(BankOf(*C.Root), FString(*Pair.Key));
 		if (Bool(Place, TEXT("fenced"))) return C.Fail(TEXT("place_closing"));
 		if (Op == TEXT("arrive") && Str(Place, TEXT("geometry")) == TEXT("unknown")) return C.Fail(TEXT("geometry_unknown"));
 		bDraining |= Int(Place, TEXT("used")) > Int(Place, TEXT("capacity"));

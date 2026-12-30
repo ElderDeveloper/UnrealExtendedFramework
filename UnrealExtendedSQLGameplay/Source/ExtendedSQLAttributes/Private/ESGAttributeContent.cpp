@@ -58,7 +58,7 @@ namespace ESG::Content::Attributes
 			// What an author takes out of a set leaves everybody who has it from there.
 			D.SetBoolField(TEXT("only"),true);
 			for (const TCHAR* Column : {TEXT("amounts"),TEXT("by_level")})
-				if (const FRow* List = Obj(*Row,Column)) for (const auto& Pair : List->Values) S.Names(TEXT("attribute"),Pair.Key,FString(Column) + TEXT(".") + Pair.Key);
+				if (const FRow* List = Obj(*Row,Column)) for (const auto& Pair : List->Values) S.Names(TEXT("attribute"),FString(*Pair.Key),FString(Column) + TEXT(".") + FString(*Pair.Key));
 		}
 	}
 
@@ -73,7 +73,7 @@ namespace ESG::Content::Attributes
 		int64 Version = 0;
 		if (const auto* State = Obj(*C.Root,TEXT("attributes")))
 			for (const TCHAR* Family : {TEXT("definitions"),TEXT("sets")})
-				if (const auto* Rows = Obj(*State,Family)) for (const auto& Pair : Rows->Values) Version = FMath::Max(Version,Int(*Obj(*Rows,Pair.Key),TEXT("version")));
+				if (const auto* Rows = Obj(*State,Family)) for (const auto& Pair : Rows->Values) Version = FMath::Max(Version,Int(*Obj(*Rows,FString(*Pair.Key)),TEXT("version")));
 		Next.SetNumberField(TEXT("version"),Version + 1);
 		return Do(C,TEXT("attribute_define"),Next);
 	}

@@ -41,7 +41,7 @@ int32 FEffects::Weight() const
 	const auto& New = Rows();
 	TSet<FString> Names;
 	for (const auto* Module : {Old,&New})
-		if (Module) for (const auto& Pair : Module->Values) if (Pair.Value->Type == EJson::Object) Names.Add(Pair.Key);
+		if (Module) for (const auto& Pair : Module->Values) if (Pair.Value->Type == EJson::Object) Names.Add(FString(*Pair.Key));
 	for (const FString& Name : Names)
 		Steps += WeighRows(Old ? Obj(*Old,Name) : nullptr,Obj(New,Name),[](const FJsonObject*, const FJsonObject* Now) { return Now ? RecordSteps : DropSteps; });
 	auto People = [](const FJsonObject& Root) { const auto* Module = Obj(Root,TEXT("attributes")); return Module ? Obj(*Module,TEXT("owners")) : nullptr; };

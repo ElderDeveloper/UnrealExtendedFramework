@@ -71,7 +71,7 @@ static bool ValidPlan(FContext& C, const FRow& A, TArray<FValue>& Lonely)
 		!Choice(A, TEXT("last_member"), {TEXT("wait"), TEXT("empty"), TEXT("down"), TEXT("fails")}) || !Choice(A, TEXT("fallen"), {TEXT("lost"), TEXT("home")}) || !Choice(A, TEXT("team_short"), {TEXT("wait"), TEXT("forfeit"), TEXT("fail")}) || !Choice(A, TEXT("offline"), {TEXT("run"), TEXT("pause")}) ||
 		!Choice(A, TEXT("roster_visible"), {TEXT("all"), TEXT("team"), TEXT("self")}) || !Choice(A, TEXT("progress_visible"), {TEXT("all"), TEXT("team"), TEXT("self")})) return C.Fail(TEXT("invalid_run"));
 	if (const FRow* Loops = Obj(A, TEXT("loops")))
-		for (const auto& Pair : Loops->Values) if (!Id(Pair.Key) || !Positive(*Loops, Pair.Key, 0, 128)) return C.Fail(TEXT("invalid_loop"));
+		for (const auto& Pair : Loops->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Loops, FString(*Pair.Key), 0, 128)) return C.Fail(TEXT("invalid_loop"));
 	if (const FRow* Exit = Obj(A, TEXT("exit")))
 	{
 		const bool bClosed = Bool(*Exit, TEXT("closed"));
@@ -90,8 +90,8 @@ static bool ValidPlan(FContext& C, const FRow& A, TArray<FValue>& Lonely)
 		{
 			// A number is the most members of a team. A minimum needs {"max":4,"min":2}.
 			const FRow* Team = AsRow(Pair.Value);
-			const int64 Most = Team ? Positive(*Team, TEXT("max"), 0, Seats) : Positive(*Teams, Pair.Key, 0, Seats);
-			if (!Id(Pair.Key) || !Most || (Team && !OptionalIntegers(*Team, {TEXT("min")}, 0, Most))) return C.Fail(TEXT("invalid_team"));
+			const int64 Most = Team ? Positive(*Team, TEXT("max"), 0, Seats) : Positive(*Teams, FString(*Pair.Key), 0, Seats);
+			if (!Id(FString(*Pair.Key)) || !Most || (Team && !OptionalIntegers(*Team, {TEXT("min")}, 0, Most))) return C.Fail(TEXT("invalid_team"));
 			Capacity += Most;
 			Needed += Team ? Int(*Team, TEXT("min")) : 0;
 		}
@@ -103,13 +103,13 @@ static bool ValidPlan(FContext& C, const FRow& A, TArray<FValue>& Lonely)
 	{
 		const FRow* Required = Obj(A, TEXT("providers"));
 		if (!Required || Required->Values.Num() > 32) return C.Fail(TEXT("invalid_provider"));
-		for (const auto& Pair : Required->Values) if (!Id(Pair.Key) || !Positive(*Required, Pair.Key)) return C.Fail(TEXT("invalid_provider"));
+		for (const auto& Pair : Required->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Required, FString(*Pair.Key))) return C.Fail(TEXT("invalid_provider"));
 	}
 	if (A.HasField(TEXT("regenerate")))
 	{
 		const FRow* Allowed = Obj(A, TEXT("regenerate"));
 		if (!Allowed) return C.Fail(TEXT("invalid_regeneration"));
-		for (const auto& Pair : Allowed->Values) if ((Pair.Key != TEXT("scenery") && Pair.Key != TEXT("population")) || !Bool(*Allowed, Pair.Key)) return C.Fail(TEXT("invalid_regeneration"));
+		for (const auto& Pair : Allowed->Values) if ((FString(*Pair.Key) != TEXT("scenery") && FString(*Pair.Key) != TEXT("population")) || !Bool(*Allowed, FString(*Pair.Key))) return C.Fail(TEXT("invalid_regeneration"));
 	}
 	int32 Work = 0;
 	for (const TCHAR* Field : {TEXT("admission"), TEXT("resumed")}) if (!CheckList(C, A, Field) || !CheckNames(C, A.TryGetField(Field), {}, Field)) return false;

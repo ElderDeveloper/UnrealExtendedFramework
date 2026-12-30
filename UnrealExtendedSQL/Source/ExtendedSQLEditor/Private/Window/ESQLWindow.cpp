@@ -346,6 +346,7 @@ void FWindow::Start()
 	bLeftOff = Recall(TEXT("left off")) == TEXT("true");
 	bRightOff = Recall(TEXT("right off")) == TEXT("true");
 	const FString Last = Recall(TEXT("project"));
+	OnWorkbenchPublished().AddSP(AsShared(), &FWindow::Published);
 	if (Options.bRemember) FSlateApplication::Get().OnApplicationActivationStateChanged().AddSP(AsShared(), &FWindow::Activated);
 	Bench = Options.Bench ? Options.Bench.GetValue() : !Last.IsEmpty() && FPaths::FileExists(Last / TEXT("profile.json")) ? FESQLWorkbench::ForSource(Last) : FESQLWorkbench();
 	OpenProject(Bench.GetSourceDirectory());
@@ -363,6 +364,7 @@ void FWindow::OpenProject(const FString& Folder, TFunction<void()> Then)
 
 void FWindow::LoadProject(const FString& Folder)
 {
+	Publication = EPublication::None;
 	Guest.Reset();
 	if (!FPaths::IsSamePath(Folder, Bench.GetSourceDirectory())) Bench = FESQLWorkbench::ForSource(Folder);
 	Project = FProject();
@@ -406,7 +408,12 @@ TSharedPtr<FJsonObject> FWindow::Call(const FString& Action, const TSharedPtr<FJ
 	const auto Data = Request ? MakeShared<FJsonObject>(*Request) : MakeShared<FJsonObject>();
 	const bool bEdit = !OnlyReads(Action);
 	if (bEdit) Data->SetObjectField(TEXT("overview"), OverviewRequest()); // Together they cost little more than one of them.
-	const bool bDone = Bench.Run(Action, Data, Reply, Error);
+	// Our edits already supply their own overview, including a merge during Refresh().
+	bool bDone;
+	{
+		TGuardValue<bool> Guard(bCallingWorkbench, true);
+		bDone = Bench.Run(Action, Data, Reply, Error);
+	}
 	if (bEdit)
 	{
 		bStale = true;
@@ -439,6 +446,7 @@ bool FWindow::Refresh()
 		return false;
 	}
 	if (TakeChanges(*Reply)) return Refresh();
+	if (!Known) Publication = EPublication::None;
 	if (Options.bRemember) Stamp = Properties::FolderStamp(Bench.GetSourceDirectory());
 	const FString OldProblem = Project.Problem;
 	Project = FProject::Read(Reply.ToSharedRef());
@@ -517,9 +525,19 @@ void FWindow::Reload()
 	Redraw();
 }
 
+void FWindow::Published(const FWorkbenchPublication& Event)
+{
+	if (bCallingWorkbench || !FPaths::IsSamePath(Event.Source, Bench.GetSourceDirectory())
+		|| !FPaths::IsSamePath(Event.Work, Bench.GetWorkDirectory())) return;
+	Newest.Reset(); // A cached overview predates the publication.
+	if (Publication == EPublication::None) Publication = EPublication::Queued;
+	if (const auto Pinned = Root.Pin()) Pinned->Wake();
+}
+
 /** The user comes back from another program, which can have changed the files. */
 void FWindow::Activated(bool bActive)
 {
+	if (Publication != EPublication::None) return; // Step respects open dialogs and edits.
 	if (!bActive || !IsOpen() || IsBusy() || Stamp.IsEmpty() || Properties::FolderStamp(Bench.GetSourceDirectory()) == Stamp) return;
 	bStale = true;
 	if (!Guest) Redraw(); // The project behind an opened file is read when it comes back.
@@ -669,6 +687,26 @@ void FWindow::Step(double Time)
 		Pinned->Wait->SetVisibility(EVisibility::Collapsed);
 		TGuardValue<TWeakPtr<IScreen>> Guard(Acting, Worker);
 		Now();
+	}
+	// Deliver after any outstanding page reads. An open file or dialog keeps its own
+	// controls, and an edited row keeps its original cells for the stale-write check.
+	if (Publication != EPublication::None && !Guest && !bHeld && !bModal && !IsBusy() && !IsWaiting() && !bCallingWorkbench)
+	{
+		if (Screen()->HasLocalEdits() || ((Tab == TEXT("query") || Tab == TEXT("bp")) && !Queries.Pending().IsEmpty()))
+		{
+			if (Publication == EPublication::Queued)
+			{
+				Publication = EPublication::WaitingForEdits;
+				RedrawPart(TEXT("status"));
+			}
+		}
+		else
+		{
+			Publication = EPublication::None;
+			Newest.Reset();
+			TGuardValue<bool> KeepInput(bKeepInput, true);
+			Reload();
+		}
 	}
 	if (bIntoView && !bRefocus && !bUnsettled && Postponed.IsEmpty()) ShowFocused();
 }

@@ -49,7 +49,11 @@ namespace ESQL
 	bool FToolHost::Start(FString& OutError)
 	{
 		const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("UnrealExtendedSQL"));
-		const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT("Binaries/ThirdParty/Python3/Win64/python.exe"));
+#if defined(ESQL_ENGINE_PYTHON)
+		const FString Python = FPaths::ConvertRelativePathToFull(FPaths::EngineDir() / TEXT(ESQL_ENGINE_PYTHON));
+#else
+		const FString Python;
+#endif
 		const FString Script = Plugin ? FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("Tools/esql.py")) : FString();
 		const FString Found = Plugin ? ToolVersion(FPaths::GetPath(Script)) : FString();
 		if (Process.IsValid() && FPlatformProcess::IsProcRunning(Process))

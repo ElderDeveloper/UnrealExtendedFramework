@@ -68,7 +68,7 @@ bool FESGSharedRows::RunTest(const FString&)
 	for (const auto& Pair : Owners.Values)
 		if (Pair.Key == TEXT("two"))
 		{
-			auto& Owner = Ensure(Owners,Pair.Key);
+			auto& Owner = Ensure(Owners,FString(*Pair.Key));
 			Owner.SetNumberField(TEXT("changes"),2);
 			auto& Field = Ensure(Ensure(Owner,TEXT("attributes")),TEXT("hp"));
 			for (const auto* Column : {TEXT("amount"),TEXT("rounded")}) Field.SetNumberField(Column,5);

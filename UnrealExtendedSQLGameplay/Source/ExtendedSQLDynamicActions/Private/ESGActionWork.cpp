@@ -120,7 +120,7 @@ namespace ESG::Dynamic
 			{
 				const auto& Branch = *AsRow(Pair.Value);
 				// The waits of a pulse end with the action.
-				if (!bOwed || !Str(Branch, TEXT("run")).StartsWith(TEXT("p"))) Offer(FDue{FDue::EKind::Branch, {}, 0, FCString::Atoi64(*Pair.Key)}, TEXT("wait|") + Pair.Key, bLost ? 0 : Int(Branch, TEXT("due"), -1));
+				if (!bOwed || !Str(Branch, TEXT("run")).StartsWith(TEXT("p"))) Offer(FDue{FDue::EKind::Branch, {}, 0, FCString::Atoi64(*Pair.Key)}, TEXT("wait|") + FString(*Pair.Key), bLost ? 0 : Int(Branch, TEXT("due"), -1));
 			}
 		}
 		const auto* Queue = bAuto ? Obj(S, TEXT("outbox")) : nullptr;
@@ -313,8 +313,8 @@ namespace ESG::Dynamic
 				for (const auto& Pair : Rows->Values)
 				{
 					const int64 At = Int(*AsRow(Pair.Value), TEXT("wake"), -1);
-					if (At < 0 || At > C.Now || (!Only.IsEmpty() && Pair.Key != Only) || Waiting.Contains(Pair.Key)) continue;
-					if (At < Best || (At == Best && Pair.Key.Compare(Key, ESearchCase::CaseSensitive) < 0)) { Best = At; Key = Pair.Key; }
+					if (At < 0 || At > C.Now || (!Only.IsEmpty() && FString(*Pair.Key) != Only) || Waiting.Contains(FString(*Pair.Key))) continue;
+					if (At < Best || (At == Best && FString(*Pair.Key).Compare(Key, ESearchCase::CaseSensitive) < 0)) { Best = At; Key = FString(*Pair.Key); }
 				}
 			if (Key.IsEmpty()) break;
 			if (Settled >= Limit) { bMore = true; break; }
@@ -364,7 +364,7 @@ namespace ESG::Dynamic
 				if (const auto* Pending = Obj(S, TEXT("pending")))
 					for (const auto& Pair : Pending->Values)
 					{
-						auto& Wait = Ensure(Ensure(Row, TEXT("waits")), Pair.Key);
+						auto& Wait = Ensure(Ensure(Row, TEXT("waits")), FString(*Pair.Key));
 						if (const auto* Contract = AsRow(Pair.Value)) for (const TCHAR* Field : {TEXT("provider"), TEXT("generation"), TEXT("target"), TEXT("result")}) if (const auto V = Contract->TryGetField(Field)) Wait.SetField(Field, V);
 					}
 				if (const auto* Branches = Obj(S, TEXT("branches")))
@@ -372,7 +372,7 @@ namespace ESG::Dynamic
 					{
 						const auto& Branch = *AsRow(Pair.Value);
 						if (!Branch.HasField(TEXT("slot")) && !Branch.HasField(TEXT("due"))) continue;
-						auto& Wait = Ensure(Ensure(Row, TEXT("branches")), Pair.Key);
+						auto& Wait = Ensure(Ensure(Row, TEXT("branches")), FString(*Pair.Key));
 						for (const TCHAR* Field : {TEXT("slot"), TEXT("provider"), TEXT("due")}) if (const auto V = Branch.TryGetField(Field)) Wait.SetField(Field, V);
 						const auto& Frames = Arr(Branch, TEXT("frames"));
 						if (Frames.Num()) if (const auto* Aim = Obj(*AsRow(Frames.Last()), TEXT("aim")))

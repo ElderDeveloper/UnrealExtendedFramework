@@ -390,7 +390,7 @@ namespace ESG::Content
 			const auto* Held_ = Held(*C.Root,TEXT("rules"),TEXT("content"),Name);
 			if (!Held_) continue;
 			TArray<FString> Gone;
-			for (const auto& Pair : Held_->Values) if (!Known.FindRef(Name).Contains(Pair.Key)) Gone.Add(Pair.Key);
+			for (const auto& Pair : Held_->Values) if (!Known.FindRef(Name).Contains(FString(*Pair.Key))) Gone.Add(FString(*Pair.Key));
 			Gone.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 			for (const FString& Id : Gone)
 			{

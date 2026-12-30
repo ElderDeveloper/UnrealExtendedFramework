@@ -77,7 +77,7 @@ namespace ESG::Arguments
 	{
 		for (const auto& A : Provider.Arguments)
 		{
-			const auto* Slot = Args.Values.Find(A.Name);
+			const auto* Slot = Args.Values.Find(*A.Name);
 			if (!Slot || !*Slot)
 			{
 				if (!A.bOptional) return TEXT("missing_argument_") + A.Name;
@@ -91,7 +91,7 @@ namespace ESG::Arguments
 	{
 		for (const auto& A : Provider.Outputs)
 		{
-			const auto* Slot = Output.Values.Find(A.Name);
+			const auto* Slot = Output.Values.Find(*A.Name);
 			if (!Slot || !*Slot ? !A.bOptional : !Matches(A,Output,**Slot)) return A.Name;
 		}
 		return {};
@@ -170,8 +170,8 @@ namespace ESG::Arguments
 			}
 			static const TSet<FString> OfMembers = {TEXT("group"),TEXT("members"),TEXT("every"),TEXT("empty"),TEXT("at_least"),TEXT("at_most"),TEXT("is")};
 			for (const auto& Pair : O.Values)
-				if (!IsNote(Pair.Key) && Pair.Key != Operator && !(Operator == TEXT("each") && OfMembers.Contains(Pair.Key)) && !(Operator == TEXT("chance") && Pair.Key == TEXT("slot")))
-					return Unknown(Pair.Key,Path);
+				if (!IsNote(FString(*Pair.Key)) && FString(*Pair.Key) != Operator && !(Operator == TEXT("each") && OfMembers.Contains(FString(*Pair.Key))) && !(Operator == TEXT("chance") && FString(*Pair.Key) == TEXT("slot")))
+					return Unknown(FString(*Pair.Key),Path);
 			const auto Child = O.TryGetField(Operator);
 			const FString Inner = Path + TEXT(".") + Operator;
 			if (Operator == TEXT("chance"))
@@ -250,11 +250,11 @@ namespace ESG::Arguments
 			if (!P->bDeclared) return {};
 			if (!P->bOpen)
 				for (const auto& Pair : O.Values)
-					if (!Common(Pair.Key,bQuestion,At) && !P->Arguments.ContainsByPredicate([&](const FArgument& A){ return A.Name.Equals(Pair.Key,ESearchCase::CaseSensitive); }))
-						return Unknown(Pair.Key,Path);
+					if (!Common(FString(*Pair.Key),bQuestion,At) && !P->Arguments.ContainsByPredicate([&](const FArgument& A){ return A.Name.Equals(FString(*Pair.Key),ESearchCase::CaseSensitive); }))
+						return Unknown(FString(*Pair.Key),Path);
 			for (const auto& A : P->Arguments)
 			{
-				const auto* Slot = O.Values.Find(A.Name);
+				const auto* Slot = O.Values.Find(*A.Name);
 				if (!Slot && bComplete && !A.bOptional) return Bad(TEXT("missing_argument_") + A.Name,Path);
 				if (!Slot || !*Slot) continue;
 				// A job, a trigger or an offer runs its steps as they are, perhaps much later. Another feature may
@@ -279,9 +279,9 @@ namespace ESG::Arguments
 			if (Name.IsEmpty())
 				for (const auto& Pair : O.Values)
 				{
-					const bool bKnown = Pair.Key == TEXT("when") || Pair.Key == TEXT("do") || (O.HasField(TEXT("do")) ? Common(Pair.Key,false,Place) :
+					const bool bKnown = FString(*Pair.Key) == TEXT("when") || FString(*Pair.Key) == TEXT("do") || (O.HasField(TEXT("do")) ? Common(FString(*Pair.Key),false,Place) :
 						Pair.Key == TEXT("then") || Pair.Key == TEXT("else"));
-					if (!bKnown && !IsNote(Pair.Key)) return Unknown(Pair.Key,Path);
+					if (!bKnown && !IsNote(FString(*Pair.Key))) return Unknown(FString(*Pair.Key),Path);
 				}
 			// These two ask by themselves. For every other operation "when" is the condition of a plan.
 			const auto When = Name == TEXT("rule_evaluate") || Name == TEXT("rule_explain") ? nullptr : O.TryGetField(TEXT("when"));

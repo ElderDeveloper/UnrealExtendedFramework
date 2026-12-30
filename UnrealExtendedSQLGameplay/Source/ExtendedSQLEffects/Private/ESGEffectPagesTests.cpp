@@ -31,7 +31,7 @@ namespace ESG::Tests::Effects
 				const auto* Mine = Obj(*Side,Family);
 				if (!Mine || (Side == New && L)) continue;
 				TSet<FString> Keys;
-				for (const auto* Rows : {L,R}) if (Rows) for (const auto& Pair : Rows->Values) Keys.Add(Pair.Key);
+				for (const auto* Rows : {L,R}) if (Rows) for (const auto& Pair : Rows->Values) Keys.Add(FString(*Pair.Key));
 				for (const FString& Key : Keys)
 				{
 					const auto A = L ? L->TryGetField(Key) : nullptr, B = R ? R->TryGetField(Key) : nullptr;
@@ -66,7 +66,7 @@ namespace ESG::Tests::Effects
 			M->SetObjectField(TEXT("program"),Clone(*Program));
 			auto Group = MakeShared<FJsonObject>();
 			for (const TCHAR* Field : {TEXT("cue_group"),TEXT("effect"),TEXT("generation"),TEXT("owner")}) Group->SetField(Field,M->TryGetField(Field));
-			Group->SetArrayField(TEXT("members"),{MakeShared<FJsonValueString>(Pair.Key)});
+			Group->SetArrayField(TEXT("members"),{MakeShared<FJsonValueString>(*Pair.Key)});
 			Ensure(*Old,TEXT("groups")).SetObjectField(Str(*M,TEXT("group")),Group);
 			Ensure(*Old,TEXT("live")).SetObjectField(Pair.Key,M);
 		}

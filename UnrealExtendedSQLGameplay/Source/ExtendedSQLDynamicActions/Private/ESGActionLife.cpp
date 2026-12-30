@@ -204,18 +204,18 @@ namespace ESG::Dynamic
 		for (const auto& Pair : Given->Values)
 		{
 			const auto* Sample = AsRow(Pair.Value);
-			const int64 Generation = Sample ? Positive(*Sample, TEXT("generation")) : Positive(*Given, Pair.Key);
-			if (!Id(Pair.Key) || !Generation || (Sample && (!OptionalFields(*Sample, EJson::Boolean, {TEXT("eligible")}) || !OptionalIntegers(*Sample, {TEXT("at")}, 0) || !OptionalFields(*Sample, EJson::Number, {TEXT("order")}) ||
+			const int64 Generation = Sample ? Positive(*Sample, TEXT("generation")) : Positive(*Given, FString(*Pair.Key));
+			if (!Id(FString(*Pair.Key)) || !Generation || (Sample && (!OptionalFields(*Sample, EJson::Boolean, {TEXT("eligible")}) || !OptionalIntegers(*Sample, {TEXT("at")}, 0) || !OptionalFields(*Sample, EJson::Number, {TEXT("order")}) ||
 				(Sample->HasField(TEXT("point")) && !ValidPoint(Obj(*Sample, TEXT("point"))))))) return C.Fail(TEXT("invalid_target"));
 			const int64 At = Sample ? Int(*Sample, TEXT("at"), C.Now) : C.Now;
 			if (At > C.Now) return C.Fail(TEXT("invalid_target"));
 			if ((Sample && !Bool(*Sample, TEXT("eligible"), true)) || (Age && C.Now - At > Age)) continue;
-			const auto* Last = Obj(*Previous, Pair.Key);
+			const auto* Last = Obj(*Previous, FString(*Pair.Key));
 			const bool bSame = Last && Int(*Last, TEXT("generation")) == Generation &&
 				(!Last->HasField(TEXT("lost")) || C.Now - Int(*Last, TEXT("lost")) <= Grace);
 			// A closed set can only lose members. A recycled actor is somebody else.
 			if (bClosed && !bSame) continue;
-			auto& Lock = Ensure(*Next, Pair.Key);
+			auto& Lock = Ensure(*Next, FString(*Pair.Key));
 			Lock.SetNumberField(TEXT("generation"), Generation);
 			Lock.SetNumberField(TEXT("since"), bSame ? Int(*Last, TEXT("since")) : C.Now);
 			if (bSame && Bool(*Last, TEXT("kept"))) Lock.SetBoolField(TEXT("kept"), true);
@@ -275,7 +275,7 @@ namespace ESG::Dynamic
 		if (Given)
 			for (const auto& Pair : Given->Values)
 			{
-				const auto* Port = Ports ? Obj(*Ports, Pair.Key) : nullptr;
+				const auto* Port = Ports ? Obj(*Ports, FString(*Pair.Key)) : nullptr;
 				if (!Port) return C.Fail(TEXT("unknown_input"));
 				if (bGuest && Bool(*Port, TEXT("host"))) return C.Fail(TEXT("access_denied"));
 			}
@@ -363,7 +363,7 @@ namespace ESG::Dynamic
 			if (const auto* Extra = Obj(A, TEXT("scopes")))
 			{
 				for (const auto& Pair : Extra->Values)
-					if (!SharedScope(Pair.Key) || !AsRow(Pair.Value) || !Id(Str(*AsRow(Pair.Value), TEXT("holder"))) || !Positive(*AsRow(Pair.Value), TEXT("scope_generation"))) return C.Fail(TEXT("invalid_scope"));
+					if (!SharedScope(FString(*Pair.Key)) || !AsRow(Pair.Value) || !Id(Str(*AsRow(Pair.Value), TEXT("holder"))) || !Positive(*AsRow(Pair.Value), TEXT("scope_generation"))) return C.Fail(TEXT("invalid_scope"));
 				S.SetObjectField(TEXT("scopes"), Clone(*Extra));
 			}
 			if (!TakeInputs(C, A, *Build, S, bGuest)) return false;
@@ -707,7 +707,7 @@ namespace ESG::Dynamic
 			if (const auto* Branches = Obj(Row, TEXT("branches")))
 			{
 				TArray<FString> Gone;
-				for (const auto& Pair : Branches->Values) if (Str(*AsRow(Pair.Value), TEXT("run")).StartsWith(TEXT("p"))) Gone.Add(Pair.Key);
+				for (const auto& Pair : Branches->Values) if (Str(*AsRow(Pair.Value), TEXT("run")).StartsWith(TEXT("p"))) Gone.Add(FString(*Pair.Key));
 				auto& Left = Ensure(Row, TEXT("branches"));
 				for (const FString& Number : Gone) { Left.RemoveField(Number); ClearAside(C, Key, TEXT("wait|") + Number); }
 				if (Left.Values.IsEmpty()) Row.RemoveField(TEXT("branches"));

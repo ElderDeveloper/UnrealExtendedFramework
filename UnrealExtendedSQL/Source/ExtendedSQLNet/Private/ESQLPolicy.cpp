@@ -85,7 +85,8 @@ namespace ESQL::Visibility
 		for (const auto& Pair : Obj.Values)
 		{
 			bool bFound = false;
-			for (const TCHAR* Name : Names) if (Pair.Key.Equals(Name)) { bFound = true; break; }
+			const FStringView Key = MakeStringView(Pair.Key);
+			for (const TCHAR* Name : Names) if (Key.Equals(Name)) { bFound = true; break; }
 			if (!bFound) return false;
 		}
 		return true;
@@ -316,14 +317,15 @@ namespace ESQL::Visibility
 					const FPath* Rule = MapItem.Get();
 					if (!Rule)
 					{
-						const auto* Found = Named.Find(Pair.Key);
-						if (Found && (*Found)->Literal.Equals(Pair.Key)) Rule = Found->Get();
+						const FString Key(Pair.Key);
+						const auto* Found = Named.Find(Key);
+						if (Found && (*Found)->Literal.Equals(Key)) Rule = Found->Get();
 					}
 					if (Rule)
 						if (auto Child = Rule->Filter(Pair.Value, Granted)) Obj->SetField(Pair.Key, MoveTemp(Child));
 				}
 				if (Obj->Values.IsEmpty()) return {};
-				Obj->Values.KeySort([](const FString& A, const FString& B){ return A.Compare(B) < 0; });
+				Obj->Values.KeySort([](const auto& A, const auto& B){ return MakeStringView(A).Compare(MakeStringView(B)) < 0; });
 				return MakeShared<FJsonValueObject>(Obj);
 			}
 			return Limit ? Input : FValue();

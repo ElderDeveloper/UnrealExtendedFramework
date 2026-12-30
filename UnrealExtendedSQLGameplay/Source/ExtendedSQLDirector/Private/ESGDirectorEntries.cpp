@@ -76,10 +76,10 @@ bool Candidate(FContext& C, const FRow& A, const FString& Entry, FRow& Answer)
 	{
 		for (const auto& Pair : Stage->Values)
 		{
-			if (Seen.Contains(Pair.Key)) return C.Fail(TEXT("fallback_cycle"));
-			Seen.Add(Pair.Key);
+			if (Seen.Contains(FString(*Pair.Key))) return C.Fail(TEXT("fallback_cycle"));
+			Seen.Add(FString(*Pair.Key));
 			const auto* Facts = AsRow(Pair.Value);
-			if (Seen.Num() > 128 || !Id(Pair.Key) || !Facts || !OptionalIntegers(*Facts,{TEXT("score")}) ||
+			if (Seen.Num() > 128 || !Id(FString(*Pair.Key)) || !Facts || !OptionalIntegers(*Facts,{TEXT("score")}) ||
 				!IdList(*Facts,TEXT("cells")) || Arr(*Facts,TEXT("cells")).Num() > 32 || !OptionalIds(*Facts,{TEXT("kind")}))
 				return C.Fail(TEXT("invalid_query"));
 		}
@@ -162,8 +162,8 @@ static int64 Exchange(FContext& C, const FRow& E, const FString& Receiver, const
 		if (Old->Values.Num() && !Allocation::Matches(Allocation::Lease(Seen,Key),Str(E,TEXT("source")),Int(E,TEXT("fence")))) return 0;
 		for (const auto& Pair : Costs.Values)
 		{
-			const auto* B = Allocation::BucketOf(Seen,Pair.Key);
-			const int64 Units = Positive(Costs,Pair.Key), More = Units-Int(*Old,Pair.Key);
+			const auto* B = Allocation::BucketOf(Seen,FString(*Pair.Key));
+			const int64 Units = Positive(Costs,FString(*Pair.Key)), More = Units-Int(*Old,FString(*Pair.Key));
 			if (!B || !Units || (More > 0 && More > Int(*B,TEXT("capacity"))-Int(*B,TEXT("used")))) { C.Where = Pair.Key; return 0; }
 		}
 	}
@@ -174,8 +174,8 @@ static int64 Exchange(FContext& C, const FRow& E, const FString& Receiver, const
 	{
 		for (const auto& Pair : Part.Values)
 		{
-			auto& B = Ensure(Ensure(All,TEXT("buckets")),Pair.Key);
-			B.SetNumberField(TEXT("used"),Int(B,TEXT("used")) + Sign*Int(Part,Pair.Key));
+			auto& B = Ensure(Ensure(All,TEXT("buckets")),FString(*Pair.Key));
+			B.SetNumberField(TEXT("used"),Int(B,TEXT("used")) + Sign*Int(Part,FString(*Pair.Key)));
 		}
 	};
 	Move(*Old,-1);
@@ -341,7 +341,7 @@ static void Leave(FContext& C, const FString& Entry, const FString& Group, const
 	const auto* Row = Group.IsEmpty() ? nullptr : Find(*C.Root,TEXT("groups"),Group);
 	if (!Row) return;
 	for (const auto& Pair : MembersOf(*Row)->Values)
-		if (const auto* E = Find(*C.Root,TEXT("entries"),Pair.Key); E && !Is(*E,TEXT("retired"))) return;
+		if (const auto* E = Find(*C.Root,TEXT("entries"),FString(*Pair.Key)); E && !Is(*E,TEXT("retired"))) return;
 	if (bForget)
 	{
 		Edit(C,TEXT("groups")).RemoveField(Group);

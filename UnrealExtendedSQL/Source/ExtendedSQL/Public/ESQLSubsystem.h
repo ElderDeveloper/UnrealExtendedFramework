@@ -26,6 +26,10 @@ public:
 	FESQLResult OpenSession(const FESQLProfile& Profile, TSharedPtr<FESQLSession>& Out);
 	/** Trusted UFS files only. Install all bundled contracts before announcing session readiness. */
 	FESQLResult OpenMemoryProfile(const FString& ProfileId);
+	struct FContractSource { FString Sql, Json; };
+	/** Read one published generation without a game instance. Standalone editors can customize the
+	 *  memory profile before FESQLSession::Open, then load the returned contracts before use. */
+	static FESQLResult ReadMemoryBundle(const FString& ProfileId, FESQLProfile& Out, TArray<FContractSource>& Contracts);
 	/** Synchronously inspect resident data and configure the candidate before Ready.
 	 * Do not submit work, retain the session or call back into the subsystem here. */
 	using FBundleCheck = FESQLResult (*)(FESQLSession&);
@@ -64,7 +68,8 @@ private:
 	friend class FESQLBundlesTest;
 	friend class FESQLSetupTest;
 	friend class FESQLWorldRowsTest;
-	struct FContractSource { FString Sql, Json; };
+	static FESQLResult ReadBundle(const FString& ContentRoot, FESQLProfile& Profile,
+		FESQLRelease& Release, TArray<FContractSource>& Sources);
 	FESQLResult OpenBundle(const FString& ProfileId, const FString& SlotId, bool bCreateIfMissing,
 		const FString& ContentRoot, const FString& SaveRoot, bool bSwitch = false, FBundleCheck CheckBundle = nullptr,
 		TConstArrayView<FESQLRelease> History = {});

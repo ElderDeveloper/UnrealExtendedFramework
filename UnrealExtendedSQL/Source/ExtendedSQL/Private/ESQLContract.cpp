@@ -220,9 +220,10 @@ FESQLResult FContract::Load(sqlite3* Db, const FESQLLimits& Limits, bool bAuthor
 		Budget = Object->Get();
 		for (const auto& Pair : Budget->Values)
 		{
-			if (!Pair.Key.Equals(TEXT("class")) && !Pair.Key.Equals(TEXT("max_rows")) &&
-				!Pair.Key.Equals(TEXT("max_steps")) && !Pair.Key.Equals(TEXT("fixtures")))
-				return InvalidContract(TEXT("Unknown budget option: ") + Pair.Key);
+			const FStringView Key = MakeStringView(Pair.Key);
+			if (!Key.Equals(TEXT("class")) && !Key.Equals(TEXT("max_rows")) &&
+				!Key.Equals(TEXT("max_steps")) && !Key.Equals(TEXT("fixtures")))
+				return InvalidContract(TEXT("Unknown budget option: ") + FString(Key));
 		}
 		const FValues* Fixtures = nullptr;
 		if (Budget->HasField(TEXT("fixtures")) &&

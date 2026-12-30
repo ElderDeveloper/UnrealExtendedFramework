@@ -78,7 +78,7 @@ static void LeaveRest(const FString& Holder, const FRow& State, FRow& Records)
 	{
 		const FRow& Type = *AsRow(Pair.Value);
 		if (!Type.HasField(TEXT("travels")) || IsText(Type)) continue;
-		const FString Name = NameIn(Values, State, Pair.Key);
+		const FString Name = NameIn(Values, State, FString(*Pair.Key));
 		if (!Values->HasTypedField<EJson::Number>(Name)) continue;
 		if (const int64 N = Int(*Values, Name); Fit(Type, N) != N) Rest->SetNumberField(Name, double(N - Fit(Type, N)));
 	}

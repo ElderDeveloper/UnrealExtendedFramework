@@ -71,7 +71,7 @@ bool PlanSites(FContext& C,const FString& Run,const FString& ForkId,FRow& Fork,c
 	for (const auto& Pair : Catalog->Values)
 	{
 		const auto* F = AsRow(Pair.Value);
-		if (!F || !Id(Pair.Key) || !OptionalFields(*F,EJson::Boolean,{TEXT("blocked")}) ||
+		if (!F || !Id(FString(*Pair.Key)) || !OptionalFields(*F,EJson::Boolean,{TEXT("blocked")}) ||
 			!Positive(*F,TEXT("capacity"),1,32) || !OptionalIntegers(*F,{TEXT("score")}) ||
 			!IdList(*F,TEXT("tags")) || !IdList(*F,TEXT("cells")) ||
 			Arr(*F,TEXT("tags")).Num()>32 || Arr(*F,TEXT("cells")).Num()>32) return C.Fail(TEXT("invalid_sites"));
@@ -108,7 +108,7 @@ bool PlanSites(FContext& C,const FString& Run,const FString& ForkId,FRow& Fork,c
 			if (Bool(Facts,TEXT("blocked"))) continue;
 			const bool Alternate = !Sites::Match(Facts,*Need,TEXT("tags"));
 			if (Alternate && (!Need->HasField(TEXT("alternate")) || !Sites::Match(Facts,*Need,TEXT("alternate")))) continue;
-			Choices.Add(Sites::FOption{Pair.Key,&Facts,Int(Facts,TEXT("score")),
+			Choices.Add(Sites::FOption{FString(*Pair.Key),&Facts,Int(Facts,TEXT("score")),
 				Bool(*Need,TEXT("shuffle")) ? Draw(Seed+TEXT("|")+Branch+TEXT("|")+Pair.Key) : 0u,Alternate});
 		}
 		Choices.Sort([](const Sites::FOption& L,const Sites::FOption& R)

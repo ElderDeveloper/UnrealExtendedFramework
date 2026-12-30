@@ -21,7 +21,7 @@ namespace ESG::Dialogue
 		if (Held->Type != EJson::Object || !Obj(Map, To)) return Map.SetField(To, Held);
 		auto& Mine = Ensure(Map, To);
 		for (const auto& Part : Held->AsObject()->Values)
-			if (Part.Value->Type == EJson::Number) Mine.SetNumberField(Part.Key, FMath::Max(Int(Mine, Part.Key), Int(*Held->AsObject(), Part.Key)));
+			if (Part.Value->Type == EJson::Number) Mine.SetNumberField(FString(*Part.Key), FMath::Max(Int(Mine, FString(*Part.Key)), Int(*Held->AsObject(), FString(*Part.Key))));
 	}
 
 	void MoveMemory(FESGContext& C, const FString& Dialogue, const FString& Old, const FString& New)
@@ -34,7 +34,7 @@ namespace ESG::Dialogue
 		{
 			TArray<FString> Holders;
 			if (const auto* Rows = Obj(State, Family))
-				for (const auto& Pair : Rows->Values) if (const auto* Row = World::AsRow(Pair.Value); Row && Row->HasField(From)) Holders.Add(Pair.Key);
+				for (const auto& Pair : Rows->Values) if (const auto* Row = World::AsRow(Pair.Value); Row && Row->HasField(From)) Holders.Add(FString(*Pair.Key));
 			for (const FString& Holder : Holders) JoinEntry(Ensure(Ensure(State, Family), Holder), From, To);
 		}
 		// Open talks of an earlier version and questions of other features still use the old name.
@@ -60,10 +60,10 @@ namespace ESG::Dialogue
 			TSet<FString> Used;
 			for (const auto& P : Map->Values)
 			{
-				const FString Dest = Str(*Map, P.Key);
-				if (!Known.Contains(P.Key) || !Id(Dest) || Known.Contains(Dest) || Used.Contains(Dest)) return false;
+				const FString Dest = Str(*Map, FString(*P.Key));
+				if (!Known.Contains(FString(*P.Key)) || !Id(Dest) || Known.Contains(Dest) || Used.Contains(Dest)) return false;
 				Used.Add(Dest);
-				Targets.Add(P.Key, Dest);
+				Targets.Add(FString(*P.Key), Dest);
 			}
 			return true;
 		}
@@ -116,7 +116,7 @@ namespace ESG::Dialogue
 		for (auto& P : Graph.Values)
 		{
 			if (P.Value->Type != EJson::Object) return false;
-			Nodes.Known.Add(P.Key);
+			Nodes.Known.Add(FString(*P.Key));
 			const auto& N = *P.Value->AsObject();
 			Inspected(N);
 			if (const auto* Roles = Obj(N, TEXT("by_role")))
@@ -127,7 +127,7 @@ namespace ESG::Dialogue
 				}
 		}
 		if (const auto* Catalog = GraphPart(*T.C.Root, S, S, TEXT("texts")))
-			for (const auto& P : Catalog->Values) Texts.Known.Add(P.Key);
+			for (const auto& P : Catalog->Values) Texts.Known.Add(FString(*P.Key));
 		if (!Nodes.Read(A, TEXT("node_map")) || !Texts.Read(A, TEXT("text_map")) ||
 			!Speakers.Read(A, TEXT("speaker_map")) || !Memories.Read(A, TEXT("memory_map"))) return false;
 		// Keep the historical counters in place. Earlier saves, ambient cues and
@@ -188,13 +188,13 @@ namespace ESG::Dialogue
 		if (const auto* Previous = Obj(S, TEXT("previous")))
 		{
 			TArray<FString> Keys;
-			Previous->Values.GetKeys(Keys);
+			ESG::JsonKeys(Previous->Values, Keys);
 			for (const auto& K : Keys) Texts.Field(Ensure(S, TEXT("previous")), *K);
 		}
 		if (const auto* Decks = Obj(S, TEXT("decks")))
 		{
 			TArray<FString> Keys;
-			Decks->Values.GetKeys(Keys);
+			ESG::JsonKeys(Decks->Values, Keys);
 			for (const auto& K : Keys) Texts.List(Ensure(S, TEXT("decks")), K);
 		}
 		if (const auto* Rolls = Obj(S, TEXT("rolls")))
@@ -234,7 +234,7 @@ namespace ESG::Dialogue
 		const FString Suffix = TEXT("/") + T.Key, Prefix = T.Key + TEXT("|");
 		TArray<FString> Rows;
 		if (const auto* History = Obj(State, TEXT("history")))
-			for (const auto& P : History->Values) if (P.Key.EndsWith(Suffix, ESearchCase::CaseSensitive)) Rows.Add(P.Key);
+			for (const auto& P : History->Values) if (FString(*P.Key).EndsWith(Suffix, ESearchCase::CaseSensitive)) Rows.Add(FString(*P.Key));
 		for (const FString& Row : Rows)
 		{
 			auto& Lines = Ensure(Ensure(Ensure(State, TEXT("history")), Row), TEXT("lines"));
@@ -247,8 +247,8 @@ namespace ESG::Dialogue
 			{
 				TArray<FString> Own;
 				for (const auto& Q : P.Value->AsObject()->Values)
-					if (Q.Key.StartsWith(Prefix)) Own.Add(Q.Key);
-				for (const FString& Key : Own) Speech(Ensure(Ensure(History, P.Key), Key));
+					if (FString(*Q.Key).StartsWith(Prefix)) Own.Add(FString(*Q.Key));
+				for (const FString& Key : Own) Speech(Ensure(Ensure(History, FString(*P.Key)), Key));
 			}
 		}
 		if (bInline)

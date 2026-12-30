@@ -251,7 +251,7 @@ void ServeAgain(FEffects& E, const FString& Owner)
 		const auto* Set = E.Find(TEXT("sets"),Key);
 		const auto* Refused = Set ? Obj(*Set,TEXT("refused")) : nullptr;
 		TArray<FString> Places;
-		if (Refused) for (const auto& Pair : Refused->Values) if (Pair.Key.StartsWith(Owner + TEXT("/"),ESearchCase::CaseSensitive)) Places.Add(Pair.Key);
+		if (Refused) for (const auto& Pair : Refused->Values) if (FString(*Pair.Key).StartsWith(Owner + TEXT("/"),ESearchCase::CaseSensitive)) Places.Add(FString(*Pair.Key));
 		if (Places.IsEmpty()) continue;
 		auto& Row = Ensure(E.Table(TEXT("sets")),Key);
 		auto& List = Ensure(Row,TEXT("refused"));
@@ -294,7 +294,7 @@ bool Grants(FESGContext& C, const FJsonObject& A)
 			const auto* Row = World::AsRow(V);
 			const FString Name = Row ? Str(*Row,TEXT("grant"),Str(*Row,TEXT("effect"))) : FString();
 			if (!Id(Name) || Names.Contains(Name) || !OptionalFields(*Row,EJson::Object,{TEXT("inputs")}) || !IdList(*Row,TEXT("tags")) || !IdList(*Row,TEXT("labels"))) return C.Fail(TEXT("invalid_set"));
-			for (const auto& Pair : Row->Values) if (!Listed(TEXT("grant effect level copies strength inputs origin tags labels others"),Pair.Key)) return C.Fail(TEXT("unknown_field"));
+			for (const auto& Pair : Row->Values) if (!Listed(TEXT("grant effect level copies strength inputs origin tags labels others"),FString(*Pair.Key))) return C.Fail(TEXT("unknown_field"));
 			if (!E.Definition(Str(*Row,TEXT("effect")))) return C.Fail(TEXT("unknown_effect"));
 			Names.Add(Name);
 			Offers.Add(MakeShared<FJsonValueObject>(Clone(*Row)));

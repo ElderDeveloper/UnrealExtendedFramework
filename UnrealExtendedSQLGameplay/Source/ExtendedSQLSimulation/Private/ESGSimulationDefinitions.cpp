@@ -58,9 +58,9 @@ bool OnlyFields(const FRow& Row, std::initializer_list<const TCHAR*> Names)
 {
 	for (const auto& Pair : Row.Values)
 	{
-		if (Pair.Key.StartsWith(TEXT("_"))) continue;
+		if (FString(*Pair.Key).StartsWith(TEXT("_"))) continue;
 		bool bKnown = false;
-		for (const TCHAR* Name : Names) bKnown |= Pair.Key.Equals(Name, ESearchCase::CaseSensitive);
+		for (const TCHAR* Name : Names) bKnown |= FString(*Pair.Key).Equals(Name, ESearchCase::CaseSensitive);
 		if (!bKnown) return false;
 	}
 	return true;
@@ -106,7 +106,7 @@ FString BadRoutine(const TArray<FValue>& Steps, const TArray<FValue>& Ids)
 		for (const auto& Pair : Group->Values)
 		{
 			const FRow* Candidate = AsRow(Pair.Value);
-			if (!Id(Pair.Key) || !Candidate || !OptionalFields(*Candidate, EJson::Boolean, {TEXT("eligible"), TEXT("again")}) ||
+			if (!Id(FString(*Pair.Key)) || !Candidate || !OptionalFields(*Candidate, EJson::Boolean, {TEXT("eligible"), TEXT("again")}) ||
 				!AreHours(*Candidate, {TEXT("from"), TEXT("until")}) || !AreMinutes(*Candidate) ||
 				!OptionalIntegers(*Candidate, {TEXT("weight"), TEXT("chance")}, 0, 1000000) || !OptionalIntegers(*Candidate, {TEXT("from"), TEXT("until")}, 0) ||
 				!OptionalIntegers(*Candidate, {TEXT("duration")}, 1) || !OptionalIds(*Candidate, {TEXT("post"), TEXT("utility")}) || !IsCondition(*Candidate, TEXT("when")) ||
@@ -184,7 +184,7 @@ static FString BadReferences(FContext& C, const FString& Kind, const FRow& Spec)
 	}
 	if (const FRow* Scenes = Obj(Spec, TEXT("scenes")))
 		for (const auto& Pair : Scenes->Values)
-			if (const FRow* Entry = AsRow(Pair.Value); Entry && !Exists(TEXT("scene"), Str(*Entry, TEXT("use"), Pair.Key))) return TEXT("unknown_definition");
+			if (const FRow* Entry = AsRow(Pair.Value); Entry && !Exists(TEXT("scene"), Str(*Entry, TEXT("use"), FString(*Pair.Key)))) return TEXT("unknown_definition");
 	for (const FValue& Link : Arr(Spec, TEXT("chain")))
 		if (Link->Type != EJson::String || !Exists(TEXT("scene"), TextOf(Link))) return TEXT("unknown_definition");
 	return BadAuthored(C, Spec, TEXT("spec"));
@@ -250,7 +250,7 @@ FString BadAuthored(FContext& C, const FValue& Value, const FString& Path)
 {
 	FReview Review{C};
 	// As soon as one activity is described, a duty that nobody described is a typing error.
-	if (const FRow* All = Rows(*C.Root, TEXT("definitions"))) for (const auto& Pair : All->Values) Review.bStrict |= Pair.Key.StartsWith(TEXT("activity|"));
+	if (const FRow* All = Rows(*C.Root, TEXT("definitions"))) for (const auto& Pair : All->Values) Review.bStrict |= FString(*Pair.Key).StartsWith(TEXT("activity|"));
 	return Review.Look(Value, Path);
 }
 FString BadAuthored(FContext& C, const FRow& Row, const FString& Path)
@@ -417,7 +417,7 @@ static bool Define(FContext& C, const FRow& A)
 		const FRow& Now = Obj(A, TEXT("rename")) ? *Obj(A, TEXT("rename")) : None;
 		auto Every = Clone(Now);
 		for (const auto& Pair : Before.Values)
-			if (const FString To = Str(Before, Pair.Key); !Every->HasField(Pair.Key)) Every->SetStringField(Pair.Key, Str(Now, To, To));
+			if (const FString To = Str(Before, FString(*Pair.Key)); !Every->HasField(FString(*Pair.Key))) Every->SetStringField(FString(*Pair.Key), Str(Now, To, To));
 		Row->SetObjectField(TEXT("renames"), Every);
 	}
 	const auto Bound = BoundVersions(*C.Root);

@@ -14,7 +14,7 @@ Enable `UnrealExtendedSQLGameplay` in a project's plugin list. Add `ExtendedSQLR
 +Features=loot
 ```
 
-Open **Extended Framework → SQL Gameplay → Gameplay Database** to create a blank database or open your own SQLite file. Save your definitions outside the plugin directory. The [editor guide](Docs/Editor.md) covers authoring and the [content guide](Docs/Content.md) explains how definitions are applied when a world opens.
+Open **Extended Framework → SQL Gameplay → Gameplay Database** to edit and rehearse gameplay records. You can [connect the Gameplay editor to Workbench tables and views](Docs/Content.md#use-an-extended-sql-workbench-project) or use a standalone SQLite file outside the plugin directory. The [editor guide](Docs/Editor.md) covers authoring and the [content guide](Docs/Content.md) explains how definitions are applied when a world opens.
 
 For a disposable session, call **Open Gameplay Sandbox** on the host with a profile ID. Leave **Content** empty to begin without definitions or pass the path of your database. Use **Watch Gameplay Scope** to open a scope and settle due work. For a persistent session, stage and open a managed save as described below.
 

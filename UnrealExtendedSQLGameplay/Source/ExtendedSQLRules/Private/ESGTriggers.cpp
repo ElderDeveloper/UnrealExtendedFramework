@@ -72,7 +72,7 @@ static void Crowded(FContext& C, const FString& Key, int32 Rows)
 {
 	if (Rows != C.RowLimit / 4 && Rows != C.RowLimit / 2) return;
 	int32 Own = 0;
-	for (const auto& Pair : Family(*C.Root, TEXT("trigger_progress"))->Values) Own += Pair.Key.StartsWith(Key + TEXT("/"), ESearchCase::CaseSensitive);
+	for (const auto& Pair : Family(*C.Root, TEXT("trigger_progress"))->Values) Own += FString(*Pair.Key).StartsWith(Key + TEXT("/"), ESearchCase::CaseSensitive);
 	FRow Note;
 	Note.SetStringField(TEXT("trigger"), Key);
 	Note.SetNumberField(TEXT("count"), Own);
@@ -149,7 +149,7 @@ static bool Selects(const FString& Key, const FRow& Trigger, const FRow& Event)
 	if (!Filter) return true;
 	for (const auto& Pair : Filter->Values)
 	{
-		const FValue Has = Field(Event, Pair.Key);
+		const FValue Has = Field(Event, FString(*Pair.Key));
 		if (!Has) return false;
 		if (Pair.Value->Type != EJson::Array) { if (!Same(*Pair.Value, *Has)) return false; }
 		else if (!Pair.Value->AsArray().ContainsByPredicate([&](const FValue& V) { return Same(*V, *Has); })) return false;
@@ -369,7 +369,7 @@ static bool Settle(FContext& C, const FString& Name, const FRow& Claim, bool bAl
 		FString Row = Name;
 		int32 Cut = INDEX_NONE, Own = 0;
 		if (Name.FindLastChar(TEXT('/'), Cut)) Row.LeftInline(Cut + 1);
-		for (const auto& Pair : Owed->Values) Own += Pair.Key.StartsWith(Row, ESearchCase::CaseSensitive);
+		for (const auto& Pair : Owed->Values) Own += FString(*Pair.Key).StartsWith(Row, ESearchCase::CaseSensitive);
 		if (Own >= MaxOwed || Owed->Values.Num() >= MaxOwedAll) return Skip(C, Str(Claim, TEXT("trigger")), Event, TEXT("owed_full"));
 	}
 	auto Kept = Clone(Claim);
@@ -570,7 +570,7 @@ static bool Resume(FContext& C, FWakePage& Page)
 	const FRow* Rows = Family(*C.Root, TEXT("trigger_progress"));
 	if (!Rows) return true;
 	TArray<FString> Due;
-	for (const auto& Pair : Rows->Values) if (AsRow(Pair.Value)->HasField(TEXT("retry_at")) && Int(*AsRow(Pair.Value), TEXT("retry_at")) <= C.Now) Due.Add(Pair.Key);
+	for (const auto& Pair : Rows->Values) if (AsRow(Pair.Value)->HasField(TEXT("retry_at")) && Int(*AsRow(Pair.Value), TEXT("retry_at")) <= C.Now) Due.Add(FString(*Pair.Key));
 	Sort(Due);
 	for (const FString& Row : Due)
 	{
@@ -620,10 +620,10 @@ static bool Lapse(FContext& C, FWakePage& Page)
 	for (const auto& Pair : Rows->Values)
 	{
 		const FRow& Known = *AsRow(Pair.Value);
-		const auto Trigger = Hold(*C.Root, TEXT("triggers"), TriggerOf(Pair.Key));
+		const auto Trigger = Hold(*C.Root, TEXT("triggers"), TriggerOf(FString(*Pair.Key)));
 		if (!Trigger || !IsCurrent(Known, *Trigger) || WaitingOf(&Known, *Trigger)) continue;
 		const int64 End = EndOf(Arr(Known, TEXT("hits")), *Trigger);
-		if (End >= 0 && End < C.Now) Over.Add(Pair.Key);
+		if (End >= 0 && End < C.Now) Over.Add(FString(*Pair.Key));
 	}
 	Sort(Over);
 	for (const FString& Row : Over)
@@ -660,7 +660,7 @@ static void Sweep(FContext& C, FWakePage& Page)
 	const FRow* All = Family(*C.Root, TEXT("triggers"));
 	if (!Rows || !Page.Left()) return;
 	TArray<FString> Over;
-	for (const auto& Pair : Rows->Values) if (IsOver(*AsRow(Pair.Value), All ? Obj(*All, TriggerOf(Pair.Key)) : nullptr)) Over.Add(Pair.Key);
+	for (const auto& Pair : Rows->Values) if (IsOver(*AsRow(Pair.Value), All ? Obj(*All, TriggerOf(FString(*Pair.Key))) : nullptr)) Over.Add(FString(*Pair.Key));
 	if (Over.IsEmpty()) return;
 	Sort(Over);
 	const int32 Units = int32(FMath::Min3<int64>(MaxClearings, Page.Budget, FMath::DivideAndRoundUp(Over.Num(), MaxCleared)));
@@ -876,7 +876,7 @@ int64 NextDue(const FJsonObject& Root, int64 Now)
 		for (const auto& Pair : Rows->Values)
 		{
 			const FRow& Known = *AsRow(Pair.Value);
-			const FRow* Trigger = All ? Obj(*All, TriggerOf(Pair.Key)) : nullptr;
+			const FRow* Trigger = All ? Obj(*All, TriggerOf(FString(*Pair.Key))) : nullptr;
 			// Nobody waits for these rows to leave. Everything that is due longer comes first.
 			if (IsOver(Known, Trigger)) { Least(Since(End)); continue; }
 			if (!IsCurrent(Known, *Trigger)) continue;
@@ -890,8 +890,8 @@ int64 NextDue(const FJsonObject& Root, int64 Now)
 	TMap<FString, TArray<FString>> ByName;
 	for (const auto& Pair : All->Values)
 	{
-		if (const int64 Own = Reader(Root, ReaderKey(Pair.Key)); Own >= 0) return Since(Own + 1);
-		ByName.FindOrAdd(Str(*AsRow(Pair.Value), TEXT("event"))).Add(Pair.Key);
+		if (const int64 Own = Reader(Root, ReaderKey(FString(*Pair.Key))); Own >= 0) return Since(Own + 1);
+		ByName.FindOrAdd(Str(*AsRow(Pair.Value), TEXT("event"))).Add(FString(*Pair.Key));
 	}
 	if (History)
 		for (int64 Seq = Cursor + 1; Seq <= End; ++Seq)
@@ -927,7 +927,7 @@ static bool Inspect(FContext& C, const FRow& A)
 	if (C.bResolvedIntent || C.VisibleQuestions) return true;
 	int64 Owed = 0;
 	if (const FRow* Kept = Family(*C.Root, TEXT("trigger_owed")))
-		for (const auto& Pair : Kept->Values) Owed += Pair.Key.StartsWith(Row + TEXT("/"), ESearchCase::CaseSensitive);
+		for (const auto& Pair : Kept->Values) Owed += FString(*Pair.Key).StartsWith(Row + TEXT("/"), ESearchCase::CaseSensitive);
 	C.Output->SetNumberField(TEXT("owed"), Owed);
 	C.Output->SetNumberField(TEXT("waiting"), WaitingOf(Known.Get(), *Trigger));
 	return true;
@@ -952,10 +952,10 @@ static bool Show(FContext& C, const FRow&)
 			for (const FString& Holder : {C.Issuer, FString(TEXT("scope"))})
 			{
 				if (!Rows || (Holder == TEXT("scope") && Audience != TEXT("all"))) continue;
-				const FString Start = Pair.Key + TEXT("/") + Holder;
+				const FString Start = FString(*Pair.Key) + TEXT("/") + Holder;
 				for (const auto& Known : Rows->Values)
 				{
-					if (!Known.Key.StartsWith(Start, ESearchCase::CaseSensitive) || (Known.Key.Len() > Start.Len() && Known.Key[Start.Len()] != TEXT('/')) ||
+					if (!FString(*Known.Key).StartsWith(Start, ESearchCase::CaseSensitive) || (FString(*Known.Key).Len() > Start.Len() && FString(*Known.Key)[Start.Len()] != TEXT('/')) ||
 						IsOver(*AsRow(Known.Value), &Trigger)) continue;
 					auto Hits = HitsOf(AsRow(Known.Value), Trigger);
 					Trim(Hits, Trigger, C.Now);
@@ -963,7 +963,7 @@ static bool Show(FContext& C, const FRow&)
 					Row->SetNumberField(TEXT("count"), Hits.Num());
 					Row->SetNumberField(TEXT("fired"), Int(*AsRow(Known.Value), TEXT("fired")));
 					if (const int64 End = EndOf(Hits, Trigger); End >= 0) Row->SetNumberField(TEXT("until"), End);
-					Progress->SetObjectField(Known.Key.Mid(Start.Len() + 1).IsEmpty() ? FString(TEXT("all")) : Known.Key.Mid(Start.Len() + 1), Row);
+					Progress->SetObjectField(FString(*Known.Key).Mid(Start.Len() + 1).IsEmpty() ? FString(TEXT("all")) : FString(*Known.Key).Mid(Start.Len() + 1), Row);
 				}
 			}
 			Entry->SetObjectField(TEXT("progress"), Progress);

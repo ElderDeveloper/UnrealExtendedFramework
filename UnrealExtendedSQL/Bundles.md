@@ -8,6 +8,8 @@ For a versioned native bundle, pass its immutable release history to `OpenChecke
 
 ## Build a bundle
 
+Standalone tools without a game instance can call `UESQLSubsystem::ReadMemoryBundle` with the profile ID, an output `FESQLProfile` and an array of `FContractSource`. This resolves the active published generation once and reads its memory profile, initialization SQL and named contracts. Call `FESQLSession::Open` after applying any host limits, then load each returned SQL and JSON pair with `LoadContract` before accepting requests. Close the candidate if a contract fails. For an in-memory world that needs a writable copy of the published catalog, use its path as `InitialImagePath` and set `CatalogPath` to a distinct read-only image or clear it. Check any qualified schema references when changing attachments.
+
 - `world.sql` contains the schema. Use DDL only for durable profiles. Use `seed.sql` for optional initial inserts. Memory bundles also support inserts in `world.sql`.
 - Keep managed seeds idempotent. The world preparation path reruns seeds after upgrades and profile imports. Begin each statement with `INSERT INTO` and end it with an `ON CONFLICT` clause, which never changes an existing row.
 - Optional `profile.json` declares a format-1 profile. The ID must equal the directory name. Choose `memory` or `durable` for the `world` database and declare any resident or tracked tables and budgets. If omitted, the open node selects the storage mode.

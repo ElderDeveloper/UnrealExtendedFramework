@@ -87,7 +87,7 @@ ESG_ACTION_TEST(FESGRenamedContentInBuilds, "RenamedContentKeepsItsBuilds")
 	Play.Do(TEXT(R"({"do":"dynamic_define","action":"mine","revision":0,"definition":{"pulses":3,"root":{"id":"g","type":"action","params":{"do":"item_give","item":"ore","count":1,"to":"bag"}}}})"));
 	Play.Do(TEXT(R"({"do":"dynamic_start","action":"mine","activation":"a","immediate":true})"));
 	Play.Do(TEXT(R"({"do":"item_migrate","revision":0,"updates":[{"item":"ore","renamed":"iron_ore"}]})"));
-	for (const auto& Pair : Play.Rows(TEXT("builds"))->Values) TestTrue(TEXT("Still stored under its content"), Dynamic::DigestOf(*Obj(*Pair.Value->AsObject(), TEXT("build"))) == Pair.Key);
+	for (const auto& Pair : Play.Rows(TEXT("builds"))->Values) TestTrue(TEXT("Still stored under its content"), Dynamic::DigestOf(*Obj(*Pair.Value->AsObject(), TEXT("build"))) == FString(*Pair.Key));
 	Play.Do(TEXT(R"({"do":"rule_open","session":"next_release"})"), 10);
 	TestFalse(TEXT("Nothing is damaged"), Json(*Play.Out).Contains(TEXT("activations/a")));
 	Play.Do(TEXT(R"({"do":"dynamic_settle_pulse","activation":"a","ordinal":2})"));

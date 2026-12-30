@@ -221,7 +221,7 @@ static bool Publish(FContext& C, const FRow& A)
 	if (C.bResolvedIntent || !Worker || Bool(*Worker, TEXT("retired")) || Int(A, TEXT("generation"), Int(*Worker, TEXT("generation"))) != Int(*Worker, TEXT("generation")) ||
 		(!Viewers && !A.HasField(TEXT("everyone"))) || (Viewers && Viewers->Values.Num() > 128) || (!Everyone.IsEmpty() && !IsRole(Everyone)) ||
 		!OptionalFields(A, EJson::Boolean, {TEXT("schedule")})) return C.Fail(TEXT("invalid_view"));
-	if (Viewers) for (const auto& Pair : Viewers->Values) if (!Id(Pair.Key) || !IsRole(Str(*Viewers, Pair.Key))) return C.Fail(TEXT("invalid_view"));
+	if (Viewers) for (const auto& Pair : Viewers->Values) if (!Id(FString(*Pair.Key)) || !IsRole(Str(*Viewers, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_view"));
 	const FRow* Known_ = Find(*C.Root, TEXT("audience"), Agent);
 	const int64 Revision = Known_ ? Int(*Known_, TEXT("revision")) : 0;
 	if (Int(A, TEXT("revision"), -1) != Revision) return C.Fail(TEXT("stale_view"));

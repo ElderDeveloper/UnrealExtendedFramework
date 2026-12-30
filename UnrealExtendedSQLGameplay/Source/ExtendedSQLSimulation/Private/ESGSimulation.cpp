@@ -771,7 +771,7 @@ void TellNextDuty(FContext& C, const FString& Agent)
 	C.Output->SetNumberField(TEXT("value"), Due);
 	// Schedules that are over may still lie in an old world.
 	int32 Count = Wakes ? Wakes->Values.Num() : 0;
-	if (Wakes && IsOldWorld(*C.Root)) for (const auto& Pair : Wakes->Values) Count -= !ScheduleOf(*C.Root, Pair.Key);
+	if (Wakes && IsOldWorld(*C.Root)) for (const auto& Pair : Wakes->Values) Count -= !ScheduleOf(*C.Root, FString(*Pair.Key));
 	C.Output->SetNumberField(TEXT("count"), Count);
 	C.Output->SetBoolField(TEXT("more"), Due >= 0 && Due <= C.Now);
 	C.Output->SetNumberField(TEXT("overdue"), Due >= 0 ? FMath::Max<int64>(0, C.Now - Due) : 0);

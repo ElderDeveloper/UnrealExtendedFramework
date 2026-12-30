@@ -6,10 +6,12 @@
 #include "../Script/ESGScript.h"
 #include "Dom/JsonObject.h"
 #include "ESGPageSqlite.h"
+#include "ESGProfileDocument.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Windows/WindowsHWrapper.h"
 
 namespace ESG::Page
@@ -79,6 +81,7 @@ namespace ESG::Page
 		{
 			FString Path;
 			TArray<uint8> Data;
+			TSharedPtr<TArray<uint8>> ProfileImage;
 
 			virtual bool Can(FStr* M) const override { return Is(M, TEXT("write")) || Is(M, TEXT("close")); }
 			virtual FVal Send(FStr* M, const FCall& C) override
@@ -87,6 +90,15 @@ namespace ESG::Page
 				{
 					if (C[0].Is(EKind::Bytes)) Data.Append(C[0].As<FBytes>()->Data);
 					else { const FString Out = ToFString(C[0]); const FTCHARToUTF8 Utf8(*Out); Data.Append((const uint8*)Utf8.Get(), Utf8.Length()); }
+					return FVal();
+				}
+				if (ProfileImage)
+				{
+					FString Error;
+					if (!Now().Outside.Profile->Save(Data, Error))
+						ThrowError(Error.IsEmpty() ? TEXT("The SQL Workbench refused the changes.") : Error);
+					// The page verifies a save by reading it back byte-for-byte before clearing edits.
+					*ProfileImage = MoveTemp(Data);
 					return FVal();
 				}
 				IFileManager& Files = IFileManager::Get();
@@ -108,8 +120,10 @@ namespace ESG::Page
 		struct FHandle final : FHost
 		{
 			FString Path;
+			TSharedPtr<TArray<uint8>> ProfileImage;
 
 			explicit FHandle(const FString& InPath) : Path(FPaths::ConvertRelativePathToFull(InPath)) {}
+			explicit FHandle(const IProfileDocument& Profile) : Path(Profile.Name()), ProfileImage(MakeShared<TArray<uint8>>()) {}
 			virtual FVal Get(FStr* K) override
 			{
 				if (Is(K, TEXT("name"))) return Text(FPaths::GetCleanFilename(Path));
@@ -126,13 +140,27 @@ namespace ESG::Page
 			{
 				if (Is(M, TEXT("getFile")))
 				{
-					if (!FPaths::FileExists(Path)) ThrowNamed(TEXT("NotFoundError"), FString::Printf(TEXT("%s is not there."), *Path));
+					if (ProfileImage)
+					{
+						// Load once from the page's current schema. A stale save is refused by the document.
+						if (ProfileImage->IsEmpty())
+						{
+							if (!C[0].Is(EKind::Bytes)) ThrowError(TEXT("Missing gameplay schema."));
+							FString Error;
+							TArray<uint8> Data;
+							if (!Now().Outside.Profile->Load(C[0].As<FBytes>()->Data, Data, Error) || Data.IsEmpty())
+								ThrowError(Error.IsEmpty() ? TEXT("The SQL Workbench did not supply a gameplay database.") : Error);
+							*ProfileImage = MoveTemp(Data);
+						}
+					}
+					else if (!FPaths::FileExists(Path)) ThrowNamed(TEXT("NotFoundError"), FString::Printf(TEXT("%s is not there."), *Path));
 					FFile* const F = new FFile();
 					F->Name = FPaths::GetCleanFilename(Path);
 					F->Path = Path;
+					if (ProfileImage) F->Bytes = FVal(new FBytes(*ProfileImage));
 					return FVal(F);
 				}
-				if (Is(M, TEXT("createWritable"))) { FWriter* const W_ = new FWriter(); W_->Path = Path; return FVal(W_); }
+				if (Is(M, TEXT("createWritable"))) { FWriter* const W_ = new FWriter(); W_->Path = Path; W_->ProfileImage = ProfileImage; return FVal(W_); }
 				if (Is(M, TEXT("isSameEntry"))) return FVal(C[0].Is(EKind::Host) && FPaths::IsSamePath(ToFString(ESG::Page::Get(C[0], FStr::Intern(TEXT("path")))), Path));
 				return Text(TEXT("granted"));
 			}
@@ -276,6 +304,7 @@ namespace ESG::Page
 			FWindow()
 			{
 				const FOutside& O = Now().Outside;
+				if (O.Profile) Own->Set(Atom(TEXT("esgProfile")), FVal(new FHandle(*O.Profile)));
 				if (O.Engine.IsEmpty()) return;
 				Own->Set(Atom(TEXT("esgHost")), Obj({{Atom(TEXT("name")), Text(O.Engine)}, {Atom(TEXT("project")), Text(O.Project)},
 					{Atom(TEXT("hasAsset")), Function([](const FCall& C) { return FVal(Now().Outside.HasAsset(ToFString(C[0]))); })},
@@ -347,6 +376,31 @@ namespace ESG::Page
 
 	FTarget* MakeWindow() { return new FWindow(); }
 	FTarget* MakeDocument() { return new FDocument(); }
+
+	void TickProfile(FPage& Page)
+	{
+		IProfileDocument& Profile = *Page.Outside.Profile;
+		Page.Guard([&]
+		{
+			if (!Truthy(Do(F_profileReady, {}))) return;
+			const FVal Handle = Page.Window->Get(Atom(TEXT("esgProfile")));
+			if (!Handle.Is(EKind::Host)) return;
+			TArray<uint8> Data;
+			FString Error;
+			if (!Profile.PollRefresh(Data, Error)) return;
+			// A page that failed to read the project must never write an older
+			// image against a revision it has not reviewed.
+			bool bAccepted = false;
+			ON_SCOPE_EXIT { Profile.FinishRefresh(bAccepted); };
+			if (!Error.IsEmpty())
+			{
+				Do(F_toast, {Text(TEXT("Could not update Gameplay. ") + Error), Text(TEXT("bad"))});
+				return;
+			}
+			*Handle.As<FHandle>()->ProfileImage = MoveTemp(Data);
+			bAccepted = Truthy(Do(F_refreshProfile, {}));
+		});
+	}
 
 	FVal DroppedFile(const FString& Path)
 	{
@@ -443,6 +497,7 @@ namespace ESG::Page
 
 	FVal N_recents(const FCall& C)
 	{
+		if (Now().Outside.Profile) return NewArr();
 		const FVal List = ReadRecent();
 		static FStr* const Path = Atom(TEXT("path"));
 		static FStr* const Handle = Atom(TEXT("handle"));

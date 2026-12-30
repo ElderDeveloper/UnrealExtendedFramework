@@ -66,8 +66,8 @@ static bool StepMap(FContext& C, const FRow& D, const TCHAR* Field, const TCHAR*
 	if (Map->Values.Num() > 128) return C.Fail(Reason);
 	for (const auto& Pair : Map->Values)
 	{
-		if (!Id(Pair.Key) || Arr(*Map,Pair.Key).IsEmpty() || Arr(*Map,Pair.Key).Num() > 64) return C.Fail(Reason);
-		if (!KnownSteps(C,Arr(*Map,Pair.Key),FString(Field) + TEXT(".") + Pair.Key)) return false;
+		if (!Id(FString(*Pair.Key)) || Arr(*Map,FString(*Pair.Key)).IsEmpty() || Arr(*Map,FString(*Pair.Key)).Num() > 64) return C.Fail(Reason);
+		if (!KnownSteps(C,Arr(*Map,FString(*Pair.Key)),FString(Field) + TEXT(".") + FString(*Pair.Key))) return false;
 	}
 	return true;
 }
@@ -112,12 +112,12 @@ bool ValidDefinition(FContext& C, const FRow& D)
 	if (const auto* Pool = Obj(D,TEXT("pool")))
 	{
 		if (Pool->Values.IsEmpty() || Pool->Values.Num() > 128) return C.Fail(TEXT("invalid_pool"));
-		for (const auto& Pair : Pool->Values) if (!Id(Pair.Key) || !Positive(*Pool,Pair.Key,0,1000000)) return C.Fail(TEXT("invalid_pool"));
+		for (const auto& Pair : Pool->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Pool,FString(*Pair.Key),0,1000000)) return C.Fail(TEXT("invalid_pool"));
 		if (!Positive(D,TEXT("draws"),1,Pool->Values.Num())) return C.Fail(TEXT("invalid_draw_count"));
 		// A misspelled child would never be drawn, and the right one would wait for a host that does not know of it.
 		if (const auto* Actions = Obj(D,TEXT("actions")))
 			for (const auto& Pair : Actions->Values)
-				if (Pair.Key != TEXT("any") && !Pool->HasField(Pair.Key)) { C.Where = TEXT("actions.") + Pair.Key; return C.Fail(TEXT("unknown_child")); }
+				if (FString(*Pair.Key) != TEXT("any") && !Pool->HasField(FString(*Pair.Key))) { C.Where = TEXT("actions.") + FString(*Pair.Key); return C.Fail(TEXT("unknown_child")); }
 	}
 	return true;
 }
@@ -129,7 +129,7 @@ static bool Resolve(FContext& C, const FRow& A, FRow& D)
 	const auto* Base = A.HasField(TEXT("base")) ? Find(*C.Root,TEXT("definitions"),Str(A,TEXT("base"))) : nullptr;
 	if (A.HasField(TEXT("base")) && !Base) return C.Fail(TEXT("missing_definition"));
 	if (const auto* Shared = Base ? Obj(*Base,TEXT("fields")) : nullptr) for (const auto& Pair : Shared->Values) D.SetField(Pair.Key,Pair.Value);
-	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(Pair.Key)) D.SetField(Pair.Key,Pair.Value);
+	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(FString(*Pair.Key))) D.SetField(FString(*Pair.Key),Pair.Value);
 	const auto* Replace = Obj(A,TEXT("replace"));
 	if (!Replace) return !A.HasField(TEXT("replace")) || C.Fail(TEXT("invalid_replacement"));
 	TMap<FString,FValue> Set;
@@ -139,9 +139,9 @@ static bool Resolve(FContext& C, const FRow& A, FRow& D)
 		if (!Id(Name) || !Fields) return C.Fail(TEXT("invalid_replacement"));
 		for (const auto& Pair : Fields->Values)
 		{
-			if (!DefinitionFields().Contains(Pair.Key)) return C.Fail(TEXT("invalid_replacement"));
-			if (const auto* Other = Set.Find(Pair.Key); Other && !Same(**Other,*Pair.Value)) return C.Fail(TEXT("competing_replacement"));
-			Set.Add(Pair.Key,Pair.Value);
+			if (!DefinitionFields().Contains(FString(*Pair.Key))) return C.Fail(TEXT("invalid_replacement"));
+			if (const auto* Other = Set.Find(FString(*Pair.Key)); Other && !Same(**Other,*Pair.Value)) return C.Fail(TEXT("competing_replacement"));
+			Set.Add(FString(*Pair.Key),Pair.Value);
 			D.SetField(Pair.Key,Pair.Value);
 		}
 	}
@@ -169,7 +169,7 @@ static bool Define(FContext& C, const FRow& A)
 		return true;
 	}
 	auto Fields = MakeShared<FRow>();
-	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(Pair.Key)) Fields->SetField(Pair.Key,Pair.Value);
+	for (const auto& Pair : A.Values) if (DefinitionFields().Contains(FString(*Pair.Key))) Fields->SetField(FString(*Pair.Key),Pair.Value);
 	if (!ValidDefinition(C,*Fields)) return false;
 	const int64 Revision = Int(A,TEXT("revision"))+1;
 	auto Row = MakeShared<FRow>();
@@ -198,7 +198,7 @@ static bool FollowSource(FValue& V, const FString& From, const FString& To)
 	for (const auto& Pair : Row->Values)
 	{
 		FValue Child = Pair.Value;
-		if (Child && Child->Type == EJson::String ? Fields.Contains(Pair.Key) && Child->AsString() == From : FollowSource(Child,From,To))
+		if (Child && Child->Type == EJson::String ? Fields.Contains(FString(*Pair.Key)) && Child->AsString() == From : FollowSource(Child,From,To))
 		{
 			if (!Next) Next = MakeShared<FRow>(*Row);
 			Next->SetField(Pair.Key,Child->Type == EJson::String ? MakeShared<FJsonValueString>(To) : Child);
@@ -322,7 +322,7 @@ FString PickOf(const FRow& S, const TMap<FString,int32>& Weights, const FString&
 static FString PickFrom(const FRow& S, const FRow& Weights, const FString& Stream)
 {
 	TMap<FString,int32> Map;
-	for (const auto& Pair : Weights.Values) Map.Add(Pair.Key,int32(Int(Weights,Pair.Key)));
+	for (const auto& Pair : Weights.Values) Map.Add(FString(*Pair.Key),int32(Int(Weights,FString(*Pair.Key))));
 	return PickOf(S,Map,Stream);
 }
 int64 NextNumber(FContext& C)
@@ -344,7 +344,7 @@ static TSharedPtr<FRow> Carried(const FRow& Old)
 	{
 		auto Fire = Clone(*AsRow(Pair.Value));
 		const int64 Run = Int(*Fire,TEXT("run"),Int(Old,TEXT("run")));
-		const FString Name = Fire->HasField(TEXT("run")) ? Pair.Key : FString::Printf(TEXT("run_%lld_%s"),Run,*Pair.Key);
+		const FString Name = Fire->HasField(TEXT("run")) ? FString(*Pair.Key) : FString::Printf(TEXT("run_%lld_%s"),Run,*Pair.Key);
 		Fire->SetNumberField(TEXT("run"),Run);
 		Fire->SetStringField(TEXT("fire"),Name);
 		Out->SetObjectField(Name,Fire);
@@ -400,7 +400,7 @@ static bool Start(FContext& C, const FRow& A)
 	{
 		Edit(C,TEXT("sources")).RemoveField(Key);
 		TArray<FString> Answers;
-		for (const auto& Pair : Bank(*C.Root,TEXT("decisions")).Values) if (Pair.Key.StartsWith(Key + TEXT("/"),ESearchCase::CaseSensitive)) Answers.Add(Pair.Key);
+		for (const auto& Pair : Bank(*C.Root,TEXT("decisions")).Values) if (FString(*Pair.Key).StartsWith(Key + TEXT("/"),ESearchCase::CaseSensitive)) Answers.Add(FString(*Pair.Key));
 		for (const FString& Answer : Answers) Edit(C,TEXT("decisions")).RemoveField(Answer);
 	}
 	const int64 Run = NextNumber(C);
@@ -668,7 +668,7 @@ static TSharedRef<FRow> Flat(const FRow& Event)
 	auto Out = MakeShared<FRow>();
 	for (const FString& Key : SortedKeys(Event))
 	{
-		const auto& V = Event.Values.FindChecked(Key);
+		const auto& V = Event.Values.FindChecked(*Key);
 		if (Out->Values.Num() >= 32) break;
 		if (V->Type == EJson::Number || V->Type == EJson::Boolean || (V->Type == EJson::String && V->AsString().Len() <= 256)) Out->SetField(Key,V);
 		else if (V->Type == EJson::Array && V->AsArray().Num() <= 32 && !V->AsArray().ContainsByPredicate([](const FValue& E){ return E->Type != EJson::String && E->Type != EJson::Number; })) Out->SetField(Key,V);
@@ -1129,7 +1129,7 @@ bool Shut(FContext& C, const FString& Source, bool bExpireLive, int32 Limit, boo
 	for (const auto& Pair : Bank(*C.Root,TEXT("entries")).Values)
 	{
 		const auto* E = AsRow(Pair.Value);
-		if (E && Says(*E,TEXTVIEW("source"),Source) && (Is(*E,TEXT("pending")) || Is(*E,TEXT("away")) || (bExpired && Is(*E,TEXT("live"))))) Ending.Add(Pair.Key);
+		if (E && Says(*E,TEXTVIEW("source"),Source) && (Is(*E,TEXT("pending")) || Is(*E,TEXT("away")) || (bExpired && Is(*E,TEXT("live"))))) Ending.Add(FString(*Pair.Key));
 	}
 	Ending.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	for (int32 I=0; I<Ending.Num(); ++I)

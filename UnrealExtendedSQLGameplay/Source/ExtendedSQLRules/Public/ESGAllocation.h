@@ -40,8 +40,8 @@ namespace ESG::Allocation
 		if (Costs.Values.IsEmpty() || Costs.Values.Num() > 64) return false;
 		for (const auto& Pair : Costs.Values)
 		{
-			const FJsonObject* B = BucketOf(Bank, Pair.Key);
-			const int64 Units = Int(Costs, Pair.Key);
+			const FJsonObject* B = BucketOf(Bank, FString(*Pair.Key));
+			const int64 Units = Int(Costs, FString(*Pair.Key));
 			if (!B || Units <= 0 || Units > Int(*B, TEXT("capacity")) - Int(*B, TEXT("used"))) return false;
 		}
 		return true;
@@ -60,8 +60,8 @@ namespace ESG::Allocation
 		L.SetObjectField(TEXT("costs"), Clone(Costs));
 		for (const auto& Pair : Costs.Values)
 		{
-			FJsonObject& B = Ensure(Ensure(Bank, TEXT("buckets")), Pair.Key);
-			B.SetNumberField(TEXT("used"), Int(B, TEXT("used")) + Int(Costs, Pair.Key));
+			FJsonObject& B = Ensure(Ensure(Bank, TEXT("buckets")), FString(*Pair.Key));
+			B.SetNumberField(TEXT("used"), Int(B, TEXT("used")) + Int(Costs, FString(*Pair.Key)));
 		}
 		return Fence;
 	}
@@ -85,12 +85,12 @@ namespace ESG::Allocation
 		if (!Costs || Costs->Values.IsEmpty()) return false;
 		for (const auto& Pair : Costs->Values)
 		{
-			if (Int(*Costs, Pair.Key) <= 0 || Int(*Costs, Pair.Key) > Load(Bank, Pair.Key)) return false;
+			if (Int(*Costs, FString(*Pair.Key)) <= 0 || Int(*Costs, FString(*Pair.Key)) > Load(Bank, FString(*Pair.Key))) return false;
 		}
 		for (const auto& Pair : Costs->Values)
 		{
-			FJsonObject& B = Ensure(Ensure(Bank, TEXT("buckets")), Pair.Key);
-			B.SetNumberField(TEXT("used"), Int(B, TEXT("used")) - Int(*Costs, Pair.Key));
+			FJsonObject& B = Ensure(Ensure(Bank, TEXT("buckets")), FString(*Pair.Key));
+			B.SetNumberField(TEXT("used"), Int(B, TEXT("used")) - Int(*Costs, FString(*Pair.Key)));
 		}
 		Ensure(Bank, TEXT("leases")).RemoveField(Key);
 		return true;

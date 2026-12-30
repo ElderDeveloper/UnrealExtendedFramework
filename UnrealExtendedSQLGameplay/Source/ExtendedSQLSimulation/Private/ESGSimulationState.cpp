@@ -142,9 +142,9 @@ void Close(FContext& C, const TCHAR* Family, const FString& Key, std::initialize
 		TArray<TPair<int64,FString>> Oldest;
 		for (const auto& Pair : Past.Values)
 		{
-			if (Pair.Key.StartsWith(TEXT("buckets|"), ESearchCase::CaseSensitive) != bPlaces) continue;
+			if (FString(*Pair.Key).StartsWith(TEXT("buckets|"), ESearchCase::CaseSensitive) != bPlaces) continue;
 			++Count;
-			if (!Keep.Contains(Pair.Key)) Oldest.Emplace(AsRow(Pair.Value) ? Int(*AsRow(Pair.Value), TEXT("ended")) : 0, Pair.Key);
+			if (!Keep.Contains(FString(*Pair.Key))) Oldest.Emplace(AsRow(Pair.Value) ? Int(*AsRow(Pair.Value), TEXT("ended")) : 0, FString(*Pair.Key));
 		}
 		if (bPlaces) State.SetNumberField(TEXT("ended_places"), FMath::Min(Count, Count > Most ? KeepEnded : Count));
 		if (Count <= Most) continue;

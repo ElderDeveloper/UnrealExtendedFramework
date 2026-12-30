@@ -42,7 +42,7 @@ bool OtherRoles(const FJsonObject& A)
 	const auto* Others = Obj(A,TEXT("others"));
 	if (!Others || Others->Values.Num()>16) return false;
 	for (const auto& Pair : Others->Values)
-		if (!Id(Pair.Key) || !Id(Str(*Others,Pair.Key)) || Listed(TEXT("source origin owner target striker"),Pair.Key)) return false;
+		if (!Id(FString(*Pair.Key)) || !Id(Str(*Others,FString(*Pair.Key))) || Listed(TEXT("source origin owner target striker"),FString(*Pair.Key))) return false;
 	return true;
 }
 
@@ -141,13 +141,13 @@ int64 FEffects::Time(const FString& Clock) const
 	return Row ? Int(*Row,TEXT("cursor")) : 0;
 }
 
-struct FAdmitted { const FString* Name; int64 Order; };
+struct FAdmitted { const decltype(FJsonObject::Values)::KeyType* Name; int64 Order; };
 static TArray<FString> BySequence(TArray<FAdmitted,TInlineAllocator<16>>& Entries)
 {
 	Entries.Sort([](const FAdmitted& A, const FAdmitted& B) { return A.Order == B.Order ? *A.Name < *B.Name : A.Order < B.Order; });
 	TArray<FString> Keys;
 	Keys.Reserve(Entries.Num());
-	for (const auto& Entry : Entries) Keys.Add(*Entry.Name);
+	for (const auto& Entry : Entries) Keys.Emplace(**Entry.Name);
 	return Keys;
 }
 TArray<FString> FEffects::Named(const FString& Owner, const TCHAR* Part, bool bOwn) const
@@ -160,7 +160,7 @@ TArray<FString> FEffects::Named(const FString& Owner, const TCHAR* Part, bool bO
 		const auto* Members = Family(Live);
 		for (const auto& Pair : Handles->Values)
 		{
-			const auto* M = Members ? Obj(*Members,Pair.Key) : nullptr;
+			const auto* M = Members ? Obj(*Members,FString(*Pair.Key)) : nullptr;
 			if (M && (!bOwn || Str(*M,Who) == Owner)) Entries.Add(FAdmitted{&Pair.Key,Int(*M,Sequence)});
 			else bTorn = true;
 		}
@@ -207,7 +207,7 @@ static FSight SightOf(const FJsonObject* Owner, const FJsonObject* Reads)
 	Sight.Life = Int(*Owner,Generation);
 	if (Reads && Reads->HasField(Anything)) Sight.Changes = Int(*Owner,Changes);
 	else if (const auto* Values = Reads ? Obj(*Owner,Fields) : nullptr)
-		for (const auto& Pair : Reads->Values) if (const auto* D = Obj(*Values,Pair.Key)) Sight.Changes += Int(*D,Changes) + 1;
+		for (const auto& Pair : Reads->Values) if (const auto* D = Obj(*Values,FString(*Pair.Key))) Sight.Changes += Int(*D,Changes) + 1;
 	if (Owner->HasField(Quarantine)) Sight.Changes = -1 - Sight.Changes;
 	return Sight;
 }
@@ -294,7 +294,7 @@ void EachTimes(const FJsonObject& Owners, TFunctionRef<void(const FString&,const
 			Entries[I].Row = IsSettled(Pair.Value) ? Pair.Value : nullptr;
 			Entries[I].Value = FTimes{Int(Row,TEXT("due"),MAX_int64),Int(Row,TEXT("asks"),MAX_int64),Bool(Row,TEXT("waits")),Row.HasField(TEXT("clocks"))};
 		}
-		Body(Pair.Key,Row,Entries[I].Value);
+		Body(FString(*Pair.Key),Row,Entries[I].Value);
 	}
 }
 
@@ -323,7 +323,7 @@ void EachUnseen(const FJsonObject* Attributes, const FJsonObject& Watches, TFunc
 		const bool bIdle = !Watch.HasField(TEXT("members"));
 		const auto Place = Owners && !bIdle ? Owners->Values.FindId(Pair.Key) : FSetElementId();
 		const TSharedPtr<FJsonValue> Row = Place.IsValidId() ? Owners->Values.Get(Place).Value : nullptr;
-		if (!bIdle && Differs(Watch,Row && Row->Type == EJson::Object ? Row->AsObject().Get() : nullptr)) { Body(Pair.Key); continue; }
+		if (!bIdle && Differs(Watch,Row && Row->Type == EJson::Object ? Row->AsObject().Get() : nullptr)) { Body(FString(*Pair.Key)); continue; }
 		if (!IsSettled(Pair.Value) || (!bIdle && !IsSettled(Row))) continue;
 		Known.Row = Pair.Value;
 		Known.Value = FBeside{Row,Place.AsInteger(),bIdle};
@@ -586,7 +586,7 @@ TSet<FString> FEffects::Parked() const
 			if (const auto* Readers = Obj(*Watch,Part))
 				for (const auto& Reader : Readers->Values)
 				{
-					const auto* M = Member(Reader.Key);
+					const auto* M = Member(FString(*Reader.Key));
 					if (!M || M->HasField(TEXT("paused_at"))) continue;
 					const FString Owner = Str(*M,TEXT("owner"));
 					if (!Waiting.Contains(Owner)) { Waiting.Add(Owner); Front.Add(Owner); }
@@ -647,7 +647,7 @@ void FEffects::Reckon()
 		TSortedMap<FString,int64> Clocks;
 		if (const auto* Members = Row ? Obj(*Row,TEXT("members")) : nullptr)
 			for (const auto& Pair : Members->Values)
-				if (const auto* M = Member(Pair.Key))
+				if (const auto* M = Member(FString(*Pair.Key)))
 				{
 					const int64 At = DueOf(*M,bWaits,Asks);
 					const FString Clock = Str(*M,TEXT("clock"));
@@ -739,7 +739,7 @@ void FEffects::Appoint()
 		EachTimes(*Owners,[&](const FString&, const FJsonObject& Row, const FTimes& Times)
 		{
 			if (const auto* Clocks = Times.bClocks ? Obj(Row,TEXT("clocks")) : nullptr)
-				for (const auto& Entry : Clocks->Values) Merge(Entry.Key,int64(Entry.Value->AsNumber()));
+				for (const auto& Entry : Clocks->Values) Merge(FString(*Entry.Key),int64(Entry.Value->AsNumber()));
 		});
 	if (const auto* Controls = Family(TEXT("controls")))
 		for (const auto& Pair : Controls->Values)
@@ -762,7 +762,7 @@ int64 NextWake(const FJsonObject& Root, int64 Now)
 		const auto* Rules = Obj(Root,TEXT("rules"));
 		const auto* Calendars = Rules ? Obj(*Rules,TEXT("calendars")) : nullptr;
 		for (const auto& Pair : Heads->Values)
-			if (const auto* Row = Calendars ? Obj(*Calendars,Pair.Key) : nullptr; Row && Int(*Row,TEXT("cursor")) >= int64(Pair.Value->AsNumber())) return 0;
+			if (const auto* Row = Calendars ? Obj(*Calendars,FString(*Pair.Key)) : nullptr; Row && Int(*Row,TEXT("cursor")) >= int64(Pair.Value->AsNumber())) return 0;
 	}
 	// Another feature changed somebody whom an effect reads.
 	if (const auto* Watches = Obj(*State,TEXT("watches")))
@@ -784,7 +784,7 @@ void AddFollowers(const FJsonObject& Owners, const FPlace& Place, TArray<FPlace>
 			for (const auto& Pair : Edges->Values)
 			{
 				FString Who, What;
-				if (Pair.Key.Split(TEXT("/"),&Who,&What)) Out.AddUnique(FPlace(Who,What)); else Out.AddUnique(FPlace(Place.Key,Pair.Key));
+				if (FString(*Pair.Key).Split(TEXT("/"),&Who,&What)) Out.AddUnique(FPlace(Who,What)); else Out.AddUnique(FPlace(FString(*Place.Key),FString(*Pair.Key)));
 			}
 		return;
 	}
@@ -840,7 +840,7 @@ int64 FEffects::Following(const TCHAR* Counter) const
 	const auto* Given = Family(Name);
 	if (!Given || !Given->HasField(Prefix + LexToString(Order))) return Order;
 	for (const auto& Pair : Given->Values)
-		if (const FString Number = Pair.Key.Mid(Prefix.Len()); Number.IsNumeric()) Order = FMath::Max(Order,FCString::Atoi64(*Number) + 1);
+		if (const FString Number = FString(*Pair.Key).Mid(Prefix.Len()); Number.IsNumeric()) Order = FMath::Max(Order,FCString::Atoi64(*Number) + 1);
 	return Order;
 }
 
@@ -868,7 +868,7 @@ bool FEffects::Verify(bool bRepair, bool& bChanged, TArray<FString>* Wrong)
 	if (!Wrong) for (const TCHAR* Name : {TEXT("live"),TEXT("queue")})
 		if (const auto* Records = Family(Name))
 			for (const auto& Pair : Records->Values)
-				if (!IsSound(Name,Pair.Key)) return C.Fail(FString(Name) == TEXT("live") ? TEXT("invalid_member") : TEXT("invalid_retry"));
+				if (!IsSound(Name,FString(*Pair.Key))) return C.Fail(FString(Name) == TEXT("live") ? TEXT("invalid_member") : TEXT("invalid_retry"));
 	FESGContext View;
 	View.Root = Share(*C.Root);
 	View.Now = C.Now;
@@ -909,7 +909,7 @@ bool FEffects::Verify(bool bRepair, bool& bChanged, TArray<FString>* Wrong)
 			const auto* Was = Family(Name);
 			const auto* Is = Obj(Expected,Name);
 			TSet<FString> Keys;
-			for (const auto* Part : {Was,Is}) if (Part) for (const auto& Pair : Part->Values) Keys.Add(Pair.Key);
+			for (const auto* Part : {Was,Is}) if (Part) for (const auto& Pair : Part->Values) Keys.Add(FString(*Pair.Key));
 			TArray<FString> Sorted = Keys.Array();
 			Sorted.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 			for (const FString& Key : Sorted)
@@ -1000,7 +1000,7 @@ static void KeepCaptures(FJsonObject& Row)
 		if (Known->HasField(Node.Key)) continue;
 		TArray<TSharedPtr<FJsonValue>> Values;
 		TSharedPtr<FJsonObject> Then;
-		for (const auto& Pair : Taken->Values) if (Decode(Pair.Key,Then) && Nameless(*Then) == Nameless(*Node.Value)) Values.Add(Pair.Value);
+		for (const auto& Pair : Taken->Values) if (Decode(FString(*Pair.Key),Then) && Nameless(*Then) == Nameless(*Node.Value)) Values.Add(Pair.Value);
 		if (Values.Num() == 1) Known->SetField(Node.Key,Values[0]);
 	}
 	for (const auto& Node : Nodes) Node.Value->SetStringField(TEXT("slot"),Node.Key);
@@ -1146,7 +1146,7 @@ bool FEffects::ConvertPage(int64& Budget)
 		const auto* Saved = Family(Name);
 		const TMap<FString,int32> Open = bChains ? ChainsOf(*this) : TMap<FString,int32>();
 		TSet<FString> Known;
-		if (Saved) for (const auto& Pair : Saved->Values) Known.Add(Pair.Key);
+		if (Saved) for (const auto& Pair : Saved->Values) Known.Add(FString(*Pair.Key));
 		for (const auto& Pair : Open) Known.Add(Pair.Key);
 		TArray<FString> Keys = Known.Array();
 		Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });

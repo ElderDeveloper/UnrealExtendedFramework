@@ -36,7 +36,7 @@ namespace ESG::Retention
 		if (!Rows) return;
 		TArray<FString> Old;
 		for (const auto& Pair : Rows->Values)
-			if (Closed(Pair.Key,*Pair.Value)) Old.Add(Pair.Key);
+			if (Closed(FString(*Pair.Key),*Pair.Value)) Old.Add(FString(*Pair.Key));
 		if (Old.IsEmpty()) return;
 		if (Budget.Left <= 0) { Budget.bMore = true; return; }
 		Old.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
@@ -67,7 +67,7 @@ namespace ESG::Retention
 		// The first release kept no time with the things that it had finished. They count as ended when the first cleaning finds them.
 		const int64 Found = Int(*First,TEXT("undated"),-1);
 		TSet<FString> Open;
-		if (const auto* Jobs = Obj(*First,TEXT("jobs"))) for (const auto& Pair : Jobs->Values) Open.Add(Pair.Key);
+		if (const auto* Jobs = Obj(*First,TEXT("jobs"))) for (const auto& Pair : Jobs->Values) Open.Add(FString(*Pair.Key));
 		bool bUndated = false;
 		auto Over = [&](const FJsonObject& Row, const TCHAR* Field, bool bFinished)
 		{
@@ -152,7 +152,7 @@ namespace ESG::Retention
 		if (All)
 			for (const auto& Pair : All->Values)
 			{
-				const int64 Through = Int(*All,Pair.Key);
+				const int64 Through = Int(*All,FString(*Pair.Key));
 				auto Row = MakeShared<FJsonObject>();
 				Row->SetNumberField(TEXT("through"),Through);
 				Row->SetNumberField(TEXT("behind"),Latest-Through);
@@ -206,7 +206,7 @@ namespace ESG::Retention
 						++Rows;
 						for (const TCHAR* Part : {TEXT("attributes"),TEXT("sources")}) if (const auto* Parts = Obj(Holder,Part)) Rows += Parts->Values.Num();
 					}
-				if (Rows) Families->SetNumberField(Module.Key + TEXT("/") + Family.Key,Rows);
+				if (Rows) Families->SetNumberField(FString(*Module.Key) + TEXT("/") + FString(*Family.Key),Rows);
 				Total += Rows;
 			}
 		}

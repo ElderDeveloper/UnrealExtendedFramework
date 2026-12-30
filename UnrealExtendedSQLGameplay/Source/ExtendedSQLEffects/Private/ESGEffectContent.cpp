@@ -86,7 +86,7 @@ namespace ESG::Content::Effects
 		const FString Ask = Str(Row,TEXT("ask"));
 		if (Ask.IsEmpty())
 		{
-			for (const auto& Pair : Row.Values) Out->SetField(Pair.Key,Role(Pair.Key,Own(Pair.Value)));
+			for (const auto& Pair : Row.Values) Out->SetField(FString(*Pair.Key),Role(FString(*Pair.Key),Own(Pair.Value)));
 			return MakeShared<FJsonValueObject>(Out);
 		}
 		if (const auto Of = Row.TryGetField(TEXT("of")); Of && Str(Row,TEXT("of")) != TEXT("me")) Out->SetField(TEXT("of"),Role(TEXT("of"),Of));
@@ -162,11 +162,11 @@ namespace ESG::Content::Effects
 			{
 				if (IsEmpty(*Needs,*Pair.Key)) continue;
 				FRow& Mine = Ensure(D,TEXT("needs"));
-				const FString Name = Pair.Key == TEXT("to_stay") ? FString(TEXT("to_last")) : Pair.Key;
+				const FString Name = FString(*Pair.Key) == TEXT("to_stay") ? FString(TEXT("to_last")) : FString(*Pair.Key);
 				const bool bGate = Name == TEXT("to_start") || Name == TEXT("to_work") || Name == TEXT("to_last");
-				if (Name != Pair.Key) S.Part(TEXT("needs.") + Name,Pair.Key);
+				if (Name != FString(*Pair.Key)) S.Part(TEXT("needs.") + Name,FString(*Pair.Key));
 				if (IsOwn(Pair.Value)) Mine.SetField(Name,bGate ? Gate(Pair.Value) : Own(Pair.Value));
-				else if (Pair.Key != TEXT("to_start")) S.Refuse(TEXT("asks_another_feature"),Pair.Key);
+				else if (FString(*Pair.Key) != TEXT("to_start")) S.Refuse(TEXT("asks_another_feature"),FString(*Pair.Key));
 				else if (const auto When = S.WhenIn(*Needs,TEXT("to_start"),Living))
 				{
 					Mine.SetObjectField(TEXT("asks"),When);

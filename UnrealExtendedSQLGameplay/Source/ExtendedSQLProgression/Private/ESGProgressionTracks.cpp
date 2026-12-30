@@ -26,7 +26,7 @@ namespace ESG::Progression
 	{
 		TArray<FString> Found;
 		if (const auto* All = Rows(C, Family))
-			for (const auto& Pair : All->Values) if (Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive)) Found.Add(Pair.Key);
+			for (const auto& Pair : All->Values) if (FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive)) Found.Add(FString(*Pair.Key));
 		Found.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 		return Found;
 	}
@@ -81,8 +81,8 @@ namespace ESG::Progression
 	{
 		for (const auto& Pair : Row.Values)
 		{
-			bool bKnown = Pair.Key.StartsWith(TEXT("_"));
-			for (const TCHAR* Name : Names) bKnown = bKnown || Pair.Key.Equals(Name, ESearchCase::CaseSensitive);
+			bool bKnown = FString(*Pair.Key).StartsWith(TEXT("_"));
+			for (const TCHAR* Name : Names) bKnown = bKnown || FString(*Pair.Key).Equals(Name, ESearchCase::CaseSensitive);
 			if (!bKnown) return false;
 		}
 		return true;
@@ -146,14 +146,14 @@ namespace ESG::Progression
 	static const FRow* InRows(TConstArrayView<const FRow*> Parts, const FString& Name, uint32 Hash)
 	{
 		for (const FRow* Part : Parts)
-			if (const auto* Def = Part->Values.FindByHash(Hash, Name)) return (*Def)->AsObject().Get();
+			if (const auto* Def = Part->Values.FindByHash(Hash, FStringView(Name))) return (*Def)->AsObject().Get();
 		return nullptr;
 	}
 	static const FRow* InRows(TConstArrayView<const FRow*> Parts, const FString& Name) { return InRows(Parts, Name, GetTypeHash(Name)); }
 	const FRow* FTrack::Node(const FString& Name) const { return Id(Name) ? InRows(NodeRows(), Name) : nullptr; }
 	void FTrack::EachNode(TFunctionRef<void(const FString&, const FRow&)> Visit) const
 	{
-		for (const FRow* Part : NodeRows()) for (const auto& Pair : Part->Values) Visit(Pair.Key, *Pair.Value->AsObject());
+		for (const FRow* Part : NodeRows()) for (const auto& Pair : Part->Values) Visit(FString(*Pair.Key), *Pair.Value->AsObject());
 	}
 	/** Each edition remembers what it and all before it did to names: past {"3":{renames,removed,entries}}. */
 	static const FRow* StepOf(const FRow& Terms, int64 Version, const TCHAR* Family)
@@ -208,7 +208,7 @@ namespace ESG::Progression
 		{
 			auto Marks = MakeShared<FRow>();
 			for (const auto& Pair : Settled->Values)
-				if (const FString To = Moves.HasField(Pair.Key) ? LexToString(Int(Moves, Pair.Key)) : Pair.Key; To != TEXT("0")) Marks->SetField(To, Pair.Value);
+				if (const FString To = Moves.HasField(FString(*Pair.Key)) ? LexToString(Int(Moves, FString(*Pair.Key))) : FString(*Pair.Key); To != TEXT("0")) Marks->SetField(To, Pair.Value);
 			Meter.SetObjectField(TEXT("settled"), Marks);
 		}
 		if (const auto* Pending = Obj(Meter, TEXT("pending")))
@@ -217,11 +217,11 @@ namespace ESG::Progression
 			for (const auto& Pair : Pending->Values)
 			{
 				auto Claim = Clone(*Pair.Value->AsObject());
-				const int64 To = Int(Moves, Pair.Key);
+				const int64 To = Int(Moves, FString(*Pair.Key));
 				if (To) Claim->SetNumberField(TEXT("at"), To);
 				// What was reached is owed, also after the milestone has left. It stands with the claims of earlier lives then, so
 				// that another one can take its threshold.
-				Claims->SetObjectField(To ? LexToString(To) : Moves.HasField(Pair.Key) ? FString::Printf(TEXT("%sg%lld"), *Pair.Key, Int(T.Row(), TEXT("generation"))) : Pair.Key, Claim);
+				Claims->SetObjectField(To ? LexToString(To) : Moves.HasField(FString(*Pair.Key)) ? FString::Printf(TEXT("%sg%lld"), *Pair.Key, Int(T.Row(), TEXT("generation"))) : FString(*Pair.Key), Claim);
 			}
 			Meter.SetObjectField(TEXT("pending"), Claims);
 		}
@@ -377,11 +377,11 @@ namespace ESG::Progression
 			Terms.SetNumberField(TEXT("parts"), Part + 1);
 			Terms.SetStringField(TEXT("status"), TEXT("published"));
 			if (const auto* Metrics = Obj(Old, TEXT("metrics")))
-				for (const auto& Pair : Metrics->Values) Ensure(Ensure(Terms, TEXT("metrics")), Pair.Key).SetField(TEXT("levels"), Pair.Value);
+				for (const auto& Pair : Metrics->Values) Ensure(Ensure(Terms, TEXT("metrics")), FString(*Pair.Key)).SetField(TEXT("levels"), Pair.Value);
 			if (const auto* Collections = Obj(Old, TEXT("collections")))
 				for (const auto& Pair : Collections->Values)
 					if (const auto& Progress = *Pair.Value->AsObject(); Progress.HasField(TEXT("unit"))) // Otherwise never declared, only used.
-						Copy(Progress, Ensure(Ensure(Terms, TEXT("collections")), Pair.Key), {TEXT("unit"),TEXT("thresholds")});
+						Copy(Progress, Ensure(Ensure(Terms, TEXT("collections")), FString(*Pair.Key)), {TEXT("unit"),TEXT("thresholds")});
 			// In that release a track could fill any other guide beside the declared ones.
 			Terms.SetBoolField(TEXT("other_collections"), true);
 		}
@@ -426,7 +426,7 @@ namespace ESG::Progression
 			for (const auto& Pair : Jobs->Values)
 				if (const auto& Job = *Pair.Value->AsObject(); !Bool(Job, TEXT("closed")))
 				{
-					auto& Row = Edit(C, TEXT("jobs"), T.Under(Pair.Key));
+					auto& Row = Edit(C, TEXT("jobs"), T.Under(FString(*Pair.Key)));
 					Copy(Job, Row, {TEXT("node"),TEXT("due"),TEXT("cost")});
 					Row.SetStringField(TEXT("currency"), T.Currency());
 					Row.SetStringField(TEXT("payer"), T.Payer());
@@ -451,7 +451,7 @@ namespace ESG::Progression
 				if (const auto* Seen = Obj(Progress, TEXT("seen"))) KeepRecent(C, T.Under(Name) + Finds, *Seen, Row);
 			}
 		if (const auto* Knowledge = Obj(Old, TEXT("knowledge")))
-			for (const auto& Pair : Knowledge->Values) PutShelf(C, TEXT("knowledge"), T.Under(Pair.Key), Clone(*Pair.Value->AsObject()));
+			for (const auto& Pair : Knowledge->Values) PutShelf(C, TEXT("knowledge"), T.Under(FString(*Pair.Key)), Clone(*Pair.Value->AsObject()));
 	}
 
 	/** Bring a track of an earlier release, and any that is named like one of today's families, into today's rows. */
@@ -466,7 +466,7 @@ namespace ESG::Progression
 		if (!Name.IsEmpty() && Legacy(*State, Name)) Found.AddUnique(Name);
 		if (Found.IsEmpty()) return false;
 		TArray<TSharedPtr<FJsonObject>> Old;
-		for (const FString& Key : Found) Old.Add(State->Values.FindChecked(Key)->AsObject());
+		for (const FString& Key : Found) Old.Add(State->Values.FindChecked(*Key)->AsObject());
 		for (const FString& Key : Found) C.State(Module).RemoveField(Key);
 		for (int32 I = 0; I < Found.Num(); ++I) Convert(C, Found[I], *Old[I]);
 		return true;
@@ -606,7 +606,7 @@ namespace ESG::Progression
 	}
 	void EachHeld(const FTrack& T, TFunctionRef<void(const FString&, const FRow&)> Visit)
 	{
-		EachShelf(T.C, TEXT("owned"), T.Key, [&](const FRow& Row) { for (const auto& Pair : Row.Values) Visit(Pair.Key, *Pair.Value->AsObject()); });
+		EachShelf(T.C, TEXT("owned"), FString(*T.Key), [&](const FRow& Row) { for (const auto& Pair : Row.Values) Visit(FString(*Pair.Key), *Pair.Value->AsObject()); });
 	}
 	FValue SourceOf(const FTrack& T, const FString& Source)
 	{
@@ -639,7 +639,7 @@ namespace ESG::Progression
 	{
 		if (Int(Record, TEXT("paid")) > 0) return true;
 		if (const auto* Also = Obj(Record, TEXT("also")))
-			for (const auto& Pair : Also->Values) if (Int(*Also, Pair.Key) > 0) return true;
+			for (const auto& Pair : Also->Values) if (Int(*Also, FString(*Pair.Key)) > 0) return true;
 		return false;
 	}
 	static void CountPaid(const FTrack& T, FRanks& Paid)
@@ -656,7 +656,7 @@ namespace ESG::Progression
 	{
 		FBuild Build;
 		if (const auto* Prior = Obj(T.Row(), TEXT("paid_before")))
-			for (const auto& Pair : Prior->Values) Build.Paid.Add(Pair.Key, int32(Int(*Prior, Pair.Key)));
+			for (const auto& Pair : Prior->Values) Build.Paid.Add(FString(*Pair.Key), int32(Int(*Prior, FString(*Pair.Key))));
 		CountPaid(T, Build.Paid);
 		if (const auto Scope = T.Term(TEXT("prices")); Scope && Scope->AsString() == TEXT("holder"))
 			for (const FString& Key : SortedKeys(*Rows(T.C, TEXT("tracks"))))
@@ -764,7 +764,7 @@ namespace ESG::Progression
 		const auto* Also = Obj(D, TEXT("also"));
 		if (Also)
 			for (const auto& Pair : Also->Values)
-				if (!Id(Pair.Key) || (Pair.Value->Type == EJson::Number ? Int(*Also, Pair.Key, -1) < 0 || Int(*Also, Pair.Key) > 1000000 : !PriceList(Pair.Value))) return false;
+				if (!Id(FString(*Pair.Key)) || (Pair.Value->Type == EJson::Number ? Int(*Also, FString(*Pair.Key), -1) < 0 || Int(*Also, FString(*Pair.Key)) > 1000000 : !PriceList(Pair.Value))) return false;
 		return Also || !D.HasField(TEXT("also"));
 	}
 	/** The words of attribute_modify, with amounts that it takes up to the last rank. Otherwise the tree would open and this
@@ -816,7 +816,7 @@ namespace ESG::Progression
 		const auto* Needs = Obj(D, TEXT("requires"));
 		if (Needs)
 			for (const auto& Need : Needs->Values)
-				for (const auto& V : Arr(*Nodes[Need.Key], TEXT("excludes"))) if (Needs->HasField(V->AsString()) || V->AsString() == Name) return true;
+				for (const auto& V : Arr(*Nodes[FString(*Need.Key)], TEXT("excludes"))) if (Needs->HasField(V->AsString()) || V->AsString() == Name) return true;
 		return false;
 	}
 	/** Check the nodes of one tree together. Problem receives the node that is wrong. The own tree of a track may hold nodes
@@ -866,8 +866,8 @@ namespace ESG::Progression
 			{
 				for (const auto& Need : Needs.Values)
 				{
-					const auto* Required = Nodes.FindRef(Need.Key);
-					if (!Id(Need.Key) || !Required || Need.Key == Pair.Key || !Positive(Needs, Need.Key, 0, Int(*Required, TEXT("cap"), 1))) return false;
+					const auto* Required = Nodes.FindRef(FString(*Need.Key));
+					if (!Id(FString(*Need.Key)) || !Required || FString(*Need.Key) == FString(*Pair.Key) || !Positive(Needs, FString(*Need.Key), 0, Int(*Required, TEXT("cap"), 1))) return false;
 				}
 				return true;
 			};
@@ -934,7 +934,7 @@ namespace ESG::Progression
 			(A.HasField(TEXT("price_policy")) && !FindPricePolicy(Str(A, TEXT("price_policy")), int32(Int(A, TEXT("price_policy_version"), 1))))) return C.Fail(TEXT("invalid_track"));
 		if (const auto* Weights = Obj(A, TEXT("weights")))
 		{
-			for (const auto& Pair : Weights->Values) if (!Id(Pair.Key) || !Positive(*Weights, Pair.Key, 0, 1000000)) return C.Fail(TEXT("invalid_price"));
+			for (const auto& Pair : Weights->Values) if (!Id(FString(*Pair.Key)) || !Positive(*Weights, FString(*Pair.Key), 0, 1000000)) return C.Fail(TEXT("invalid_price"));
 		}
 		else if (A.HasField(TEXT("weights"))) return C.Fail(TEXT("invalid_price"));
 		Copy(A, Terms, {TEXT("paid_with"),TEXT("holder"),TEXT("currency"),TEXT("when_stranded"),TEXT("prices"),TEXT("price_policy"),TEXT("price_policy_version"),TEXT("weights"),TEXT("wallet_cap"),TEXT("reset_fee"),TEXT("travels"),
@@ -947,8 +947,8 @@ namespace ESG::Progression
 			if (!bMore) Terms.RemoveField(TEXT("metrics"));
 			for (const auto& Pair : Metrics->Values)
 			{
-				const FString Path = TEXT("metrics.") + Pair.Key;
-				if (!Id(Pair.Key) || (Pair.Value->Type != EJson::Array && Pair.Value->Type != EJson::Object)) return C.Fail(TEXT("invalid_metric"));
+				const FString Path = TEXT("metrics.") + FString(*Pair.Key);
+				if (!Id(FString(*Pair.Key)) || (Pair.Value->Type != EJson::Array && Pair.Value->Type != EJson::Object)) return C.Fail(TEXT("invalid_metric"));
 				auto Def = Pair.Value->Type == EJson::Object ? Clone(*Pair.Value->AsObject()) : MakeShared<FRow>();
 				if (Pair.Value->Type == EJson::Array) Def->SetField(TEXT("levels"), Pair.Value);
 				const FString Basis = Str(*Def, TEXT("basis"), TEXT("peak")), Overflow = Str(*Def, TEXT("overflow"), TEXT("refuse"));
@@ -959,7 +959,7 @@ namespace ESG::Progression
 				if (const auto* Repeat = Obj(*Def, TEXT("repeat")))
 					if (!Known(*Repeat, {TEXT("every"),TEXT("times"),TEXT("actions"),TEXT("to")}) || !Positive(*Repeat, TEXT("every"), 0, LastExact) || (Repeat->HasField(TEXT("times")) && !Positive(*Repeat, TEXT("times"))) ||
 						!OptionalFields(*Repeat, EJson::Array, {TEXT("actions")}) || !ValidShare(*Repeat) || !ValidSteps(C, *Repeat, TEXT("actions"), Path + TEXT(".repeat"))) return C.Fail(TEXT("invalid_curve"));
-				if (!Free(TEXT("metrics"), Pair.Key)) return false;
+				if (!Free(TEXT("metrics"), FString(*Pair.Key))) return false;
 				Ensure(Terms, TEXT("metrics")).SetObjectField(Pair.Key, Def);
 			}
 		}
@@ -970,10 +970,10 @@ namespace ESG::Progression
 			if (!bMore) Terms.RemoveField(TEXT("collections"));
 			for (const auto& Pair : Collections->Values)
 			{
-				const FString Path = TEXT("collections.") + Pair.Key;
+				const FString Path = TEXT("collections.") + FString(*Pair.Key);
 				const auto* Def = AsRow(Pair.Value);
 				const FString Unit = Def ? Str(*Def, TEXT("unit"), TEXT("entries")) : FString();
-				if (!Def || !Id(Pair.Key) || !Known(*Def, {TEXT("unit"),TEXT("seed"),TEXT("entries"),TEXT("thresholds"),TEXT("sets"),TEXT("auto"),TEXT("when")}) || !IdList(*Def, TEXT("seed")) || !IdList(*Def, TEXT("entries")) ||
+				if (!Def || !Id(FString(*Pair.Key)) || !Known(*Def, {TEXT("unit"),TEXT("seed"),TEXT("entries"),TEXT("thresholds"),TEXT("sets"),TEXT("auto"),TEXT("when")}) || !IdList(*Def, TEXT("seed")) || !IdList(*Def, TEXT("entries")) ||
 					!OptionalIds(*Def, {TEXT("unit")}) || (Unit != TEXT("entries") && Unit != TEXT("sightings") && Unit != TEXT("variants")) || !OptionalFields(*Def, EJson::Object, {TEXT("sets"),TEXT("when")}) || !OptionalFields(*Def, EJson::Boolean, {TEXT("auto")})) return C.Fail(TEXT("invalid_collection"));
 				if (Def->HasField(TEXT("thresholds")) && !ValidLevels(C, Def->TryGetField(TEXT("thresholds")), true, Path)) return C.Fail(TEXT("invalid_collection_award"));
 				const auto& Members = Arr(*Def, TEXT("entries"));
@@ -983,18 +983,18 @@ namespace ESG::Progression
 					for (const auto& When : Conditions->Values)
 					{
 						const FString Part = Path + TEXT(".when.") + When.Key;
-						if (!Id(When.Key) || !Listed(MakeShared<FJsonValueString>(When.Key)) || !Asks(When.Value)) { C.Where = Part; return C.Fail(TEXT("invalid_condition")); }
+						if (!Id(FString(*When.Key)) || !Listed(MakeShared<FJsonValueString>(FString(*When.Key))) || !Asks(When.Value)) { C.Where = Part; return C.Fail(TEXT("invalid_condition")); }
 						if (const FString Wrong = CheckCondition(C, When.Value, C.Where, Part, true); !Wrong.IsEmpty()) return C.Fail(Wrong);
 					}
 				if (const auto* Sets = Obj(*Def, TEXT("sets")))
 					for (const auto& Set : Sets->Values)
 					{
 						const auto* Row = AsRow(Set.Value);
-						if (!Row || !Id(Set.Key) || !Known(*Row, {TEXT("entries"),TEXT("actions"),TEXT("to")}) || !IdList(*Row, TEXT("entries")) || Arr(*Row, TEXT("entries")).IsEmpty() || Arr(*Row, TEXT("actions")).IsEmpty() ||
+						if (!Row || !Id(FString(*Set.Key)) || !Known(*Row, {TEXT("entries"),TEXT("actions"),TEXT("to")}) || !IdList(*Row, TEXT("entries")) || Arr(*Row, TEXT("entries")).IsEmpty() || Arr(*Row, TEXT("actions")).IsEmpty() ||
 							!ValidShare(*Row) || !ValidSteps(C, *Row, TEXT("actions"), Path + TEXT(".sets.") + Set.Key)) return C.Fail(TEXT("invalid_collection_award"));
 						for (const auto& V : Arr(*Row, TEXT("entries"))) if (!Listed(V)) return C.Fail(TEXT("invalid_collection_award"));
 					}
-				if (!Free(TEXT("collections"), Pair.Key)) return false;
+				if (!Free(TEXT("collections"), FString(*Pair.Key))) return false;
 				Ensure(Terms, TEXT("collections")).SetObjectField(Pair.Key, Clone(*Def));
 			}
 		}
@@ -1005,7 +1005,7 @@ namespace ESG::Progression
 	{
 		TMap<FString,const FRow*> Nodes;
 		for (const FString& Key : Keys(C, TEXT("nodes"), Edition + TEXT("/")))
-			for (const auto& Pair : Find(C, TEXT("nodes"), Key)->Values) Nodes.Add(Pair.Key, Pair.Value->AsObject().Get());
+			for (const auto& Pair : Find(C, TEXT("nodes"), Key)->Values) Nodes.Add(FString(*Pair.Key), Pair.Value->AsObject().Get());
 		return Nodes;
 	}
 	void DropVersion(FESGContext& C, const FString& Tree, int64 Version)
@@ -1019,7 +1019,7 @@ namespace ESG::Progression
 	{
 		const auto Before = AllNodes(C, Edition);
 		for (const auto& Pair : Nodes.Values)
-			if (Before.Contains(Pair.Key) || Pair.Value->Type != EJson::Object) { C.Where = TEXT("nodes.") + Pair.Key; return C.Fail(TEXT("invalid_rank")); }
+			if (Before.Contains(FString(*Pair.Key)) || Pair.Value->Type != EJson::Object) { C.Where = TEXT("nodes.") + FString(*Pair.Key); return C.Fail(TEXT("invalid_rank")); }
 		auto& Terms = Edit(C, TEXT("versions"), Edition);
 		const int64 Part = Int(Terms, TEXT("parts"));
 		if (Before.Num() + Nodes.Values.Num() > 4096 || Part >= 256) return C.Fail(TEXT("invalid_track"));
@@ -1036,8 +1036,8 @@ namespace ESG::Progression
 		for (const FString& Key : Keys(C, TEXT("nodes"), Edition + TEXT("/")))
 			for (const auto& Pair : Find(C, TEXT("nodes"), Key)->Values)
 			{
-				Place.Add(Pair.Key, Key);
-				for (const auto& V : Arr(*Pair.Value->AsObject(), TEXT("excludes"))) Opposite.FindOrAdd(V->AsString()).Add(Pair.Key);
+				Place.Add(FString(*Pair.Key), Key);
+				for (const auto& V : Arr(*Pair.Value->AsObject(), TEXT("excludes"))) Opposite.FindOrAdd(V->AsString()).Add(FString(*Pair.Key));
 			}
 		for (auto& Pair : Opposite)
 		{
@@ -1066,11 +1066,11 @@ namespace ESG::Progression
 				if (Open.Contains(Pair.Key)) continue;
 				bool bGates = !Contradicts(Nodes, Pair.Key, D);
 				for (const TCHAR* Field : {TEXT("requires"),TEXT("effective_requires")})
-					if (const auto* Needs = Obj(D, Field)) for (const auto& Need : Needs->Values) bGates &= Open.Contains(Need.Key);
+					if (const auto* Needs = Obj(D, Field)) for (const auto& Need : Needs->Values) bGates &= Open.Contains(FString(*Need.Key));
 				for (const auto& V : Arr(D, TEXT("gates")))
 				{
 					int32 Met = 0;
-					for (const auto& Need : Obj(*V->AsObject(), TEXT("any"))->Values) Met += Open.Contains(Need.Key);
+					for (const auto& Need : Obj(*V->AsObject(), TEXT("any"))->Values) Met += Open.Contains(FString(*Need.Key));
 					bGates &= Met >= Int(*V->AsObject(), TEXT("count"), 1);
 				}
 				int32 Links = 0;
@@ -1116,9 +1116,9 @@ namespace ESG::Progression
 		}
 		for (const auto& Pair : Obj(A, TEXT("nodes"))->Values)
 		{
-			const auto* Old = Held_.Node(Pair.Key);
+			const auto* Old = Held_.Node(FString(*Pair.Key));
 			const auto* New = AsRow(Pair.Value);
-			C.Where = TEXT("nodes.") + Pair.Key;
+			C.Where = TEXT("nodes.") + FString(*Pair.Key);
 			if (!Old || !New) return C.Fail(TEXT("definition_conflict"));
 			auto Left = Clone(*Old), Right = Clone(*New);
 			Left->RemoveField(TEXT("excludes"));
@@ -1129,7 +1129,7 @@ namespace ESG::Progression
 				const auto Prices = Clone(*Authored);
 				Left->RemoveField(TEXT("authored"));
 				for (const auto& Price : Prices->Values)
-					if (Int(*Prices, Price.Key) < 0) Left->RemoveField(Price.Key);
+					if (Int(*Prices, FString(*Price.Key)) < 0) Left->RemoveField(FString(*Price.Key));
 					else Left->SetField(Price.Key, Price.Value);
 			}
 			bool bSame = Json(*Left).Equals(Json(*Right), ESearchCase::CaseSensitive);
@@ -1207,7 +1207,7 @@ namespace ESG::Progression
 		if (!Old || !New) return;
 		for (const auto& Pair : Old->Values)
 		{
-			const auto* Def = Obj(*New, Pair.Key);
+			const auto* Def = Obj(*New, FString(*Pair.Key));
 			if (!Def) continue;
 			for (const auto& V : Arr(*Pair.Value->AsObject(), TEXT("levels")))
 			{
@@ -1215,7 +1215,7 @@ namespace ESG::Progression
 				if (!Level.HasField(TEXT("id"))) continue;
 				const auto* Now = Arr(*Def, TEXT("levels")).FindByPredicate([&](const FValue& N) { return Str(*N->AsObject(), TEXT("id")) == Str(Level, TEXT("id")); });
 				const int64 From = Int(Level, TEXT("at")), To = Now ? Int(*(*Now)->AsObject(), TEXT("at")) : 0;
-				if (From != To) Ensure(Ensure(Step, TEXT("levels")), Pair.Key).SetNumberField(LexToString(From), To);
+				if (From != To) Ensure(Ensure(Step, TEXT("levels")), FString(*Pair.Key)).SetNumberField(LexToString(From), To);
 			}
 		}
 	}
@@ -1234,7 +1234,7 @@ namespace ESG::Progression
 		if (!V) return;
 		if (V->Type == EJson::String) Words.Add(V->AsString());
 		else if (V->Type == EJson::Array) for (const auto& Item : V->AsArray()) Mentioned(Item, Words);
-		else if (V->Type == EJson::Object) for (const auto& Pair : V->AsObject()->Values) { Words.Add(Pair.Key); Mentioned(Pair.Value, Words); }
+		else if (V->Type == EJson::Object) for (const auto& Pair : V->AsObject()->Values) { Words.Add(FString(*Pair.Key)); Mentioned(Pair.Value, Words); }
 	}
 	/** Triggers and counts that wait for an event about a talent or a page follow its new name. Calls need no help, they
 	 * always name the track, and an old name still leads to the talent there. A name that another tree or guide uses as
@@ -1244,13 +1244,13 @@ namespace ESG::Progression
 		if (!Step.HasField(TEXT("renames")) && !Step.HasField(TEXT("entries"))) return true;
 		// An edition may give hundreds of new names. One look through the scope tells which of them anybody uses.
 		TSet<FString> Words;
-		for (const auto& Feature : C.Root->Values) if (Feature.Key != Module) Mentioned(Feature.Value, Words);
+		for (const auto& Feature : C.Root->Values) if (FString(*Feature.Key) != Module) Mentioned(Feature.Value, Words);
 		TArray<TPair<FString,FString>> Talents, Pages;
 		if (const auto* Names = Obj(Step, TEXT("renames")))
 			for (const FString& Name : SortedKeys(*Names))
 			{
 				bool bElsewhere = !Words.Contains(Name) || New.Contains(Name) || !Old.Contains(Name);
-				for (const auto& Row : Rows(C, TEXT("nodes"))->Values) bElsewhere |= !Row.Key.StartsWith(Tree + TEXT("/"), ESearchCase::CaseSensitive) && Row.Value->AsObject()->HasField(Name);
+				for (const auto& Row : Rows(C, TEXT("nodes"))->Values) bElsewhere |= !FString(*Row.Key).StartsWith(Tree + TEXT("/"), ESearchCase::CaseSensitive) && Row.Value->AsObject()->HasField(Name);
 				if (!bElsewhere) Talents.Emplace(Name, Str(*Names, Name));
 			}
 		if (const auto* Books = Obj(Step, TEXT("entries")))
@@ -1258,9 +1258,9 @@ namespace ESG::Progression
 				for (const FString& Name : SortedKeys(*Obj(*Books, Book)))
 				{
 					bool bElsewhere = !Words.Contains(Name);
-					for (const auto& Pair : Books->Values) bElsewhere |= Pair.Key != Book && Pair.Value->AsObject()->HasField(Name);
+					for (const auto& Pair : Books->Values) bElsewhere |= FString(*Pair.Key) != Book && Pair.Value->AsObject()->HasField(Name);
 					if (const auto* Known_ = Rows(C, TEXT("knowledge")))
-						for (const auto& Row : Known_->Values) bElsewhere |= Row.Value->AsObject()->HasField(Name) && !Row.Key.Contains(TEXT("/") + Book, ESearchCase::CaseSensitive);
+						for (const auto& Row : Known_->Values) bElsewhere |= Row.Value->AsObject()->HasField(Name) && !FString(*Row.Key).Contains(TEXT("/") + Book, ESearchCase::CaseSensitive);
 					if (!bElsewhere) Pages.Emplace(Name, Str(*Obj(*Books, Book), Name));
 				}
 		for (const auto& Pair : Talents) if (!Follow(C, TEXT("talent"), Pair.Key, Pair.Value)) return false;
@@ -1396,7 +1396,7 @@ namespace ESG::Progression
 	bool ValidPrior(const FRow* Paid)
 	{
 		if (Paid)
-			for (const auto& Pair : Paid->Values) if ((!Pair.Key.IsEmpty() && !Id(Pair.Key)) || !OptionalIntegers(*Paid, {*Pair.Key}, 0, 1000000)) return false;
+			for (const auto& Pair : Paid->Values) if ((!FString(*Pair.Key).IsEmpty() && !Id(FString(*Pair.Key))) || !OptionalIntegers(*Paid, {*Pair.Key}, 0, 1000000)) return false;
 		return Paid != nullptr;
 	}
 	static bool OpenTrack(FESGContext& C, const FRow& A)
@@ -1624,7 +1624,7 @@ namespace ESG::Progression
 			const FString To = Mapped[Pair.Key];
 			EditShelf(C, TEXT("owned"), T.Key, To).SetObjectField(To, Pair.Value);
 			if (const auto* Grants = Obj(*Pair.Value, TEXT("granted")))
-				for (const auto& Grant : Grants->Values) Index(T, Grant.Key, MakeShared<FJsonValueString>(To));
+				for (const auto& Grant : Grants->Values) Index(T, FString(*Grant.Key), MakeShared<FJsonValueString>(To));
 		}
 		for (const FString& Key : Jobs)
 			if (const auto* Job = Find(C, TEXT("jobs"), Key))
@@ -1632,7 +1632,7 @@ namespace ESG::Progression
 		// Entries of a field guide can get new names too.
 		if (const auto* Entries = Obj(Policy, TEXT("entries")))
 			for (const auto& Collection : Entries->Values)
-				if (const auto* Map = AsRow(Collection.Value)) RenameEntries(T, Collection.Key, *Map);
+				if (const auto* Map = AsRow(Collection.Value)) RenameEntries(T, FString(*Collection.Key), *Map);
 		if (Into == T.Tree)
 			for (const FString& Place : Keys(C, TEXT("meters"), T.Under({})))
 			{
@@ -1765,7 +1765,7 @@ namespace ESG::Progression
 		if (!AddPart(C, Edition, *Nodes) || !Publish(C, Edition, false)) return false;
 		if (Renames)
 			for (const auto& Pair : Renames->Values)
-				if (!T.Node(Pair.Key) || !Id(Str(*Renames, Pair.Key))) return C.Fail(TEXT("invalid_rename"));
+				if (!T.Node(FString(*Pair.Key)) || !Id(Str(*Renames, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_rename"));
 		auto Given = MakeShared<FRow>();
 		Copy(A, *Given, {TEXT("renames"),TEXT("removed"),TEXT("entries")});
 		const auto Step = NameStep(C, AllNodes(C, EditionOf(T.Tree, Old)), AllNodes(C, Edition), *Given, false);
@@ -1822,8 +1822,8 @@ namespace ESG::Progression
 			const auto& D = *Work[I];
 			for (const auto& V : Arr(D, TEXT("from"))) Include(V->AsString());
 			for (const TCHAR* Field : {TEXT("requires"),TEXT("effective_requires")})
-				if (const auto* Needs = Obj(D, Field)) for (const auto& Need : Needs->Values) Include(Need.Key);
-			for (const auto& V : Arr(D, TEXT("gates"))) for (const auto& Need : Obj(*V->AsObject(), TEXT("any"))->Values) Include(Need.Key);
+				if (const auto* Needs = Obj(D, Field)) for (const auto& Need : Needs->Values) Include(FString(*Need.Key));
+			for (const auto& V : Arr(D, TEXT("gates"))) for (const auto& Need : Obj(*V->AsObject(), TEXT("any"))->Values) Include(FString(*Need.Key));
 			for (const auto& V : Arr(D, TEXT("excludes"))) Inert.Add(V->AsString());
 		}
 		TSet<const FRow*> Asleep;
@@ -1837,7 +1837,7 @@ namespace ESG::Progression
 		P.Nodes.SetNum(Out.Names.Num());
 		TSet<FString> Extra;
 		Out.Currencies = {T.Currency()};
-		for (const auto& Pair : Defs) if (const auto* Also = Obj(*Pair.Value, TEXT("also"))) for (const auto& Price : Also->Values) if (Price.Key != Out.Currencies[0]) Extra.Add(Price.Key);
+		for (const auto& Pair : Defs) if (const auto* Also = Obj(*Pair.Value, TEXT("also"))) for (const auto& Price : Also->Values) if (FString(*Price.Key) != Out.Currencies[0]) Extra.Add(FString(*Price.Key));
 		TArray<FString> Others = Extra.Array();
 		Others.Sort();
 		Out.Currencies.Append(Others);
@@ -1877,9 +1877,9 @@ namespace ESG::Progression
 			if (const auto* Also = Obj(D, TEXT("also")))
 				for (const auto& Pair : Also->Values)
 				{
-					auto& Price = N.Price[Out.Currencies.IndexOfByKey(Pair.Key)];
+					auto& Price = N.Price[Out.Currencies.IndexOfByKey(*Pair.Key)];
 					if (Pair.Value->Type == EJson::Array) for (const auto& V : Pair.Value->AsArray()) Price.ByRank.Add(int64(V->AsNumber()));
-					else Price.Base += Int(*Also, Pair.Key);
+					else Price.Base += Int(*Also, FString(*Pair.Key));
 				}
 			if (Asleep.Contains(&D)) continue;
 			for (const auto& V : Arr(D, TEXT("from"))) N.From.Add(Out.Index[V->AsString()]);

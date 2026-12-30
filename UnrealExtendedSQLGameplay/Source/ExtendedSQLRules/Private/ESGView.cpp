@@ -13,11 +13,11 @@ namespace ESG
 	static TSharedRef<FJsonObject> Tidy(const FJsonObject& O)
 	{
 		TArray<FString> Keys;
-		O.Values.GenerateKeyArray(Keys);
+		ESG::JsonKeys(O.Values, Keys);
 		Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		auto Out = MakeShared<FJsonObject>();
 		for (const FString& Key : Keys)
-			if (const auto& V = O.Values[Key]; V && !V->IsNull()) Out->SetField(Key,Tidy(V));
+			if (const auto& V = O.Values[*Key]; V && !V->IsNull()) Out->SetField(Key,Tidy(V));
 		return Out;
 	}
 	static TSharedPtr<FJsonValue> Tidy(const TSharedPtr<FJsonValue>& V)
@@ -69,7 +69,7 @@ namespace ESG
 		for (const auto& Pair : O->Values)
 		{
 			if (Pair.Key == TEXT("ask")) continue;
-			const auto* A = P->Arguments.FindByPredicate([&](const FArgument& Known) { return Known.Name.Equals(Pair.Key,ESearchCase::CaseSensitive); });
+			const auto* A = P->Arguments.FindByPredicate([&](const FArgument& Known) { return Known.Name.Equals(FString(*Pair.Key),ESearchCase::CaseSensitive); });
 			// Only plain values come from a client, never plans or conditions.
 			if (!A || A->Kind == EArgument::Steps || A->Kind == EArgument::Condition || A->Kind == EArgument::Object || A->Kind == EArgument::Any) return false;
 		}
@@ -177,7 +177,7 @@ TArray<FString> UESGDataLibrary::GetGameplayKeys(const FESGData& Data, const FSt
 	TArray<FString> Out;
 	const auto Part = Path.IsEmpty() ? Data : GetGameplayPart(Data,Path);
 	if (!Part.IsValid()) return Out;
-	Part.Object->Values.GenerateKeyArray(Out);
+	ESG::JsonKeys(Part.Object->Values, Out);
 	Out.Sort();
 	return Out;
 }

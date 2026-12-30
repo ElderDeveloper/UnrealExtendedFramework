@@ -154,7 +154,7 @@ static void InspectStream(FInspection& I, const FString& Key, const FRow& Stream
 {
 	FContext& C = I.C;
 	int64 Pending = 0;
-	if (const FRow* Journal = Obj(Stream, TEXT("journal"))) for (const auto& Pair : Journal->Values) Pending += Int(*Journal, Pair.Key);
+	if (const FRow* Journal = Obj(Stream, TEXT("journal"))) for (const auto& Pair : Journal->Values) Pending += Int(*Journal, FString(*Pair.Key));
 	if (Pending != Int(Stream, TEXT("pending")) || Int(Stream, TEXT("balance"), -1) < 0) I.Report(Key, TEXT("production_total"));
 	if (Stream.HasField(TEXT("receipts"))) { I.bChanged = true; SplitAnswers(C, Key); }
 	if (Bool(Stream, TEXT("retired"))) { I.bChanged = true; return Close(C, TEXT("production"), Key, {TEXT("journal"), TEXT("holds"), TEXT("producers")}); }
@@ -209,9 +209,9 @@ static void SweepMarks(FESGContext& C)
 	if (Committed)
 		for (const auto& Pair : Committed->Values)
 		{
-			const FString To = Str(*Committed, Pair.Key);
+			const FString To = Str(*Committed, FString(*Pair.Key));
 			const bool bTicket = To.StartsWith(TEXT("ticket|"));
-			if (!Find(*C.Root, bTicket ? TEXT("tickets") : TEXT("scenes"), bTicket ? To.Mid(7) : To)) Old.Add(Pair.Key);
+			if (!Find(*C.Root, bTicket ? TEXT("tickets") : TEXT("scenes"), bTicket ? To.Mid(7) : To)) Old.Add(FString(*Pair.Key));
 		}
 	for (const FString& Member : Old) Table(C, TEXT("committed")).RemoveField(Member);
 	Old.Reset();
@@ -224,7 +224,7 @@ static void SweepMarks(FESGContext& C)
 		{
 			const FString Agent = AsRow(Pair.Value) ? Str(*AsRow(Pair.Value), TEXT("agent")) : Pair.Value->Type == EJson::String ? Pair.Value->AsString() : FString();
 			const FRow* W = Find(*C.Root, TEXT("agents"), Agent);
-			if (!W || Str(*W, TEXT("post")) != Pair.Key) Old.Add(Pair.Key);
+			if (!W || Str(*W, TEXT("post")) != FString(*Pair.Key)) Old.Add(FString(*Pair.Key));
 		}
 		for (const FString& Post : Old) Table(C, TEXT("posts")).RemoveField(Post);
 	}
@@ -297,7 +297,7 @@ static void Prune(FESGContext& C, int64 Before, Retention::FBudget& Budget)
 	// The stored answers of a stream go with its record.
 	TSet<FString> Streams;
 	for (const TCHAR* Family : {TEXT("production"), TEXT("ended")})
-		if (const FRow* All = Rows(*C.Root, Family)) for (const auto& Pair : All->Values) if (Family[0] == TEXT('p') || Pair.Key.StartsWith(TEXT("production|"))) Streams.Add(Pair.Key.Replace(TEXT("production|"), TEXT("")));
+		if (const FRow* All = Rows(*C.Root, Family)) for (const auto& Pair : All->Values) if (Family[0] == TEXT('p') || FString(*Pair.Key).StartsWith(TEXT("production|"))) Streams.Add(FString(*Pair.Key).Replace(TEXT("production|"), TEXT("")));
 	Retention::Drop(C, Feature, TEXT("receipts"), Budget, [&](const FString& Key, const FRow&)
 	{
 		FString Stream, Rest;

@@ -23,6 +23,8 @@ namespace ESG::Page
 
 	FTarget* MakeWindow();
 	FTarget* MakeDocument();
+	/** Deliver a publication between input events, never inside the publisher's callback. */
+	void TickProfile(FPage& Page);
 	/** What a drop event brings along. */
 	FVal DroppedFile(const FString& Path);
 }

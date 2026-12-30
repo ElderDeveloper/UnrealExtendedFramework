@@ -114,7 +114,7 @@ namespace ESG::Dialogue
 		for (const auto& Pair : Members->Values)
 		{
 			const auto& Other = *Pair.Value->AsObject();
-			if (!CanDecide(*S, *N, Pair.Key, Other)) continue;
+			if (!CanDecide(*S, *N, FString(*Pair.Key), Other)) continue;
 			// How many have answered is no secret. What somebody else answered, or may answer, is.
 			++Voters;
 			const FString Vote = Str(Other, TEXT("vote"));
@@ -209,7 +209,7 @@ namespace ESG::Dialogue
 			{
 				// Which body speaks. A new generation is another actor, even under the same name.
 				auto Bodies = MakeShared<FJsonObject>();
-				for (const auto& Pair : Speakers->Values) Copy(*Pair.Value->AsObject(), Ensure(*Bodies, Pair.Key), {TEXT("id"), TEXT("generation"), TEXT("lost")});
+				for (const auto& Pair : Speakers->Values) Copy(*Pair.Value->AsObject(), Ensure(*Bodies, FString(*Pair.Key)), {TEXT("id"), TEXT("generation"), TEXT("lost")});
 				Out->SetObjectField(TEXT("speakers"), Bodies);
 			}
 			if (const auto* Said = Obj(S, TEXT("said")))
@@ -260,7 +260,7 @@ namespace ESG::Dialogue
 				const auto* Members = Obj(S, TEXT("members"));
 				const auto* M = Members ? Obj(*Members, C.Issuer) : nullptr;
 				if (!M || IsRevoked(S, C.Issuer) || Str(S, TEXT("phase")) == TEXT("closed")) continue;
-				auto& Row = Ensure(*Out, Pair.Key);
+				auto& Row = Ensure(*Out, FString(*Pair.Key));
 				Copy(S, Row, {TEXT("dialogue"), TEXT("phase"), TEXT("step")});
 				Copy(*M, Row, {TEXT("membership"), TEXT("role"), TEXT("roles")});
 				Row.SetBoolField(TEXT("leads"), Str(S, TEXT("leader")) == C.Issuer);
@@ -297,7 +297,7 @@ namespace ESG::Dialogue
 				Row.SetNumberField(TEXT("graph_version"), Int(S, S.HasField(TEXT("dialogue")) ? TEXT("version") : TEXT("graph_version")));
 				if (EndsAt(S) > 0) Row.SetNumberField(TEXT("ends_at"), EndsAt(S));
 				auto& Seats = Ensure(Row, TEXT("members"));
-				if (Members) for (const auto& Pair : Members->Values) Copy(*Pair.Value->AsObject(), Ensure(Seats, Pair.Key), {TEXT("membership"), TEXT("role"), TEXT("roles"), TEXT("observer"), TEXT("away"), TEXT("vote")});
+				if (Members) for (const auto& Pair : Members->Values) Copy(*Pair.Value->AsObject(), Ensure(Seats, FString(*Pair.Key)), {TEXT("membership"), TEXT("role"), TEXT("roles"), TEXT("observer"), TEXT("away"), TEXT("vote")});
 			}
 		C.Output->SetNumberField(TEXT("count"), Total);
 		C.Output->SetObjectField(TEXT("talks"), Out);

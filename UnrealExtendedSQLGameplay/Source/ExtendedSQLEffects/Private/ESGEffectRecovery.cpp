@@ -422,7 +422,7 @@ static bool FollowName(TSharedPtr<FJsonValue>& Value, const FString& From, const
 	for (const auto& Pair : Value->AsObject()->Values)
 	{
 		auto Child = Pair.Value;
-		if (!FollowName(Child,From,To,Listed(TEXT("effect effects effect_id rest_effect"),Pair.Key))) continue;
+		if (!FollowName(Child,From,To,Listed(TEXT("effect effects effect_id rest_effect"),FString(*Pair.Key)))) continue;
 		if (!Next) Next = MakeShared<FJsonObject>(*Value->AsObject());
 		Next->SetField(Pair.Key,Child);
 	}
@@ -526,7 +526,7 @@ bool Rename(FESGContext& C, const FJsonObject& A)
 					if (!Places) continue;
 					auto Moved = MakeShared<FJsonObject>();
 					for (const auto& Pair : Places->Values)
-						Moved->SetField(Pair.Key.EndsWith(TEXT("/") + From,ESearchCase::CaseSensitive) ? Pair.Key.LeftChop(From.Len()) + To : Pair.Key,Pair.Value);
+						Moved->SetField(FString(*Pair.Key).EndsWith(TEXT("/") + From,ESearchCase::CaseSensitive) ? FString(*Pair.Key).LeftChop(From.Len()) + To : FString(*Pair.Key),Pair.Value);
 					Next->SetObjectField(Part,Moved);
 				}
 			// The effects that it has given carry the name of the grant as well, in the key of their group too.

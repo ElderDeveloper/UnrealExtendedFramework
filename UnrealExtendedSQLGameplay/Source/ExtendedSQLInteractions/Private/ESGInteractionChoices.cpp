@@ -22,11 +22,11 @@ FTerms TermsOf(const FObject& O, const FRow& Use)
 	for (const TCHAR* Field : {TEXT("generation"), TEXT("binding"), TEXT("revision"), TEXT("cycle")}) T.Add(Field, Int(*O, Field));
 	for (const TCHAR* Field : {TEXT("state"), TEXT("definition"), TEXT("owner"), TEXT("support")}) T.Add(Field, Str(*O, Field));
 	if (const FRow* Types = Obj(*O.Shape, TEXT("types")))
-		for (const auto& Pair : Types->Values) if (const FValue V = ValueOf(O, Pair.Key)) T.Values.Add(TEXT("value.") + Pair.Key, V);
+		for (const auto& Pair : Types->Values) if (const FValue V = ValueOf(O, FString(*Pair.Key))) T.Values.Add(TEXT("value.") + FString(*Pair.Key), V);
 	for (const TCHAR* Field : {TEXT("attempt"), TEXT("verb"), TEXT("holder"), TEXT("performer"), TEXT("party"), TEXT("role"), TEXT("slot"), TEXT("part"), TEXT("payer"), TEXT("recipient")}) T.Add(Field, Str(Use, Field));
 	if (!Use.HasField(TEXT("performer"))) T.Add(TEXT("performer"), Str(Use, TEXT("holder")));
 	if (Use.HasField(TEXT("fence"))) T.Add(TEXT("fence"), Int(Use, TEXT("fence")));
-	if (const FRow* Args = Obj(Use, TEXT("args"))) for (const auto& Pair : Args->Values) T.Values.Add(TEXT("args.") + Pair.Key, Pair.Value);
+	if (const FRow* Args = Obj(Use, TEXT("args"))) for (const auto& Pair : Args->Values) T.Values.Add(TEXT("args.") + FString(*Pair.Key), Pair.Value);
 	return T;
 }
 
@@ -373,7 +373,7 @@ void MoveUsage(FContext& C, const FString& Object, const FRow& Row)
 			for (const auto& Pair : Rows->Values)
 			{
 				const FRow* U = AsRow(Pair.Value);
-				const FRow* V = Obj(*Verbs, Pair.Key);
+				const FRow* V = Obj(*Verbs, FString(*Pair.Key));
 				const FString Key = FString::Printf(TEXT("player/%s/object/%s/%s"), *User.Key, *Object, *Pair.Key);
 				const FRow* Known = Family(*C.Root, TEXT("usage"));
 				if (!U || !V || (Known && Known->HasField(Key))) continue;
@@ -381,7 +381,7 @@ void MoveUsage(FContext& C, const FString& Object, const FRow& Row)
 				auto Next = MakeShared<FRow>();
 				if (V->HasField(TEXT("quota")) && !Period)
 				{
-					const FString Entry = TEXT("player/") + User.Key + TEXT("/") + Pair.Key, Page = PageFor(*C.Root, Object, Entry);
+					const FString Entry = TEXT("player/") + FString(*User.Key) + TEXT("/") + FString(*Pair.Key), Page = PageFor(*C.Root, Object, Entry);
 					if (FRow& Shared = Ensure(Table(C, TEXT("usage")), Page); !Shared.HasField(Entry)) Shared.SetField(Entry, U->TryGetField(TEXT("count")));
 				}
 				else if (V->HasField(TEXT("quota")) && C.Now < Until)
@@ -421,18 +421,18 @@ FOccupancy::FOccupancy(const FContext& C, const FString& Holder)
 		// A claim that is over does not count, although the next sweep or the next player still has to settle it.
 		const bool bRuns = T && C.Now < Deadline(*T) && !T->HasField(TEXT("void"));
 		const bool bClaims = bRuns && Claims(*T), bWaits = bRuns && Str(*T, TEXT("status")) == TEXT("waiting");
-		const FRow* Costs = bClaims || bWaits ? CostsOf(*C.Root, Pair.Key, *T) : nullptr;
+		const FRow* Costs = bClaims || bWaits ? CostsOf(*C.Root, FString(*Pair.Key), *T) : nullptr;
 		if (!Costs) continue;
 		const bool bOwn = Str(*T, TEXT("holder")) == Holder;
-		if (bOwn && bClaims) Mine.Add(Str(*T, TEXT("object")) + TEXT("/") + Str(*T, TEXT("verb")), Pair.Key);
+		if (bOwn && bClaims) Mine.Add(Str(*T, TEXT("object")) + TEXT("/") + Str(*T, TEXT("verb")), FString(*Pair.Key));
 		for (const auto& Cost : Costs->Values)
 		{
-			if (bWaits) { ++Line.FindOrAdd(Cost.Key); continue; }
-			int64 Units = Int(*Costs, Cost.Key);
+			if (bWaits) { ++Line.FindOrAdd(FString(*Cost.Key)); continue; }
+			int64 Units = Int(*Costs, FString(*Cost.Key));
 			// Whoever is alone here stays alone when places are added.
-			if (Bool(*T, TEXT("exclusive"))) Units = FMath::Max(Units, PlaceOf(*C.Root, Cost.Key).Capacity);
-			Used.FindOrAdd(Cost.Key) += Units;
-			if (bOwn) Own.FindOrAdd(Cost.Key) += Units;
+			if (Bool(*T, TEXT("exclusive"))) Units = FMath::Max(Units, PlaceOf(*C.Root, FString(*Cost.Key)).Capacity);
+			Used.FindOrAdd(FString(*Cost.Key)) += Units;
+			if (bOwn) Own.FindOrAdd(FString(*Cost.Key)) += Units;
 		}
 	}
 }
@@ -440,7 +440,7 @@ FOccupancy::FOccupancy(const FContext& C, const FString& Holder)
 bool FOccupancy::Fits(const FRow& Root, const FRow& Costs) const
 {
 	for (const auto& Cost : Costs.Values)
-		if (Used.FindRef(Cost.Key) + Int(Costs, Cost.Key) > PlaceOf(Root, Cost.Key).Capacity) return false;
+		if (Used.FindRef(FString(*Cost.Key)) + Int(Costs, FString(*Cost.Key)) > PlaceOf(Root, FString(*Cost.Key)).Capacity) return false;
 	return true;
 }
 
@@ -507,7 +507,7 @@ static FChoice Judge(FContext& C, const FObject& O, const FString& Name, const F
 	FRow Costs;
 	F.Refusal = PriceOf(*C.Root, O, *V, Now, Costs);
 	if (!F.Refusal.IsEmpty()) return F;
-	for (const auto& Cost : Costs.Values) F.Ahead = FMath::Max(F.Ahead, Now.Line.FindRef(Cost.Key));
+	for (const auto& Cost : Costs.Values) F.Ahead = FMath::Max(F.Ahead, Now.Line.FindRef(FString(*Cost.Key)));
 	if (F.Ahead > 0 || !Now.Fits(*C.Root, Costs)) F.Refusal = TEXT("resource_busy");
 	return F;
 }

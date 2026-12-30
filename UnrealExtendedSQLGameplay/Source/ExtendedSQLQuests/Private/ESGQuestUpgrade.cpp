@@ -35,7 +35,7 @@ namespace ESG::Quests
 		const bool bDone = bAny ? Left == TEXT("done") || Right == TEXT("done") : Left == TEXT("done") && Right == TEXT("done");
 		for (const TCHAR* Field : {TEXT("credited"), TEXT("by_subject"), TEXT("contributions")})
 			if (const FRow* More = Obj(Other, Field))
-				for (const auto& Pair : More->Values) Ensure(Into, Field).SetNumberField(Pair.Key, Int(Ensure(Into, Field), Pair.Key) + Int(*More, Pair.Key));
+				for (const auto& Pair : More->Values) Ensure(Into, Field).SetNumberField(FString(*Pair.Key), Int(Ensure(Into, Field), FString(*Pair.Key)) + Int(*More, FString(*Pair.Key)));
 		if (const FRow* Seen = Obj(Other, TEXT("seen")))
 			for (const auto& Pair : Seen->Values) Ensure(Into, TEXT("seen")).SetBoolField(Pair.Key, true);
 		const int64 Sum = Str(Def, TEXT("counts")) == TEXT("different") && Obj(Into, TEXT("seen")) ? Obj(Into, TEXT("seen"))->Values.Num() : Int(Into, TEXT("count")) + Int(Other, TEXT("count"));
@@ -139,12 +139,12 @@ namespace ESG::Quests
 			for (const auto& Pair : Names->Values)
 			{
 				if (!OldProgress.HasField(Pair.Key)) return C.Fail(TEXT("invalid_remap"));
-				for (const FString& To : NewNames(Pair.Key))
+				for (const FString& To : NewNames(FString(*Pair.Key)))
 					if (!Id(To) || !Definitions.HasField(To)) return C.Fail(TEXT("invalid_remap"));
 			}
 		if (Merges)
 			for (const auto& Pair : Merges->Values)
-				if (!Definitions.HasField(Pair.Key) || (Str(*Merges, Pair.Key) != TEXT("any") && Str(*Merges, Pair.Key) != TEXT("all"))) return C.Fail(TEXT("invalid_remap"));
+				if (!Definitions.HasField(FString(*Pair.Key)) || (Str(*Merges, FString(*Pair.Key)) != TEXT("any") && Str(*Merges, FString(*Pair.Key)) != TEXT("all"))) return C.Fail(TEXT("invalid_remap"));
 		for (const TCHAR* List : {TEXT("remove"), TEXT("restart")})
 			for (const auto& V : Arr(A, List))
 				if (!OldProgress.HasField(V->AsString())) return C.Fail(TEXT("invalid_remap"));
@@ -166,7 +166,7 @@ namespace ESG::Quests
 				if (!Def || !Previous || (Progress->HasField(To) && !bMerged)) return C.Fail(TEXT("invalid_remap"));
 				const auto Entry = Carry(C, S, A, Old, *Previous, *Def, bMerged);
 				if (!C.Error.IsEmpty()) return false;
-				if (OldReplacements.HasField(From)) Replacements->SetField(To, OldReplacements.Values[From]);
+				if (OldReplacements.HasField(From)) Replacements->SetField(To, OldReplacements.Values[*From]);
 				if (!Progress->HasField(To))
 				{
 					Progress->SetObjectField(To, Entry);
@@ -190,14 +190,14 @@ namespace ESG::Quests
 		}
 		if (Rewards)
 			for (const auto& Pair : Rewards->Values)
-				if (!OldClaims.HasField(Pair.Key) || !Id(Str(*Rewards, Pair.Key))) return C.Fail(TEXT("invalid_remap"));
+				if (!OldClaims.HasField(FString(*Pair.Key)) || !Id(Str(*Rewards, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_remap"));
 		for (const auto& Pair : OldClaims.Values)
 		{
-			const FString Target = Rewards ? Str(*Rewards, Pair.Key, Pair.Key) : Pair.Key;
+			const FString Target = Rewards ? Str(*Rewards, FString(*Pair.Key), FString(*Pair.Key)) : FString(*Pair.Key);
 			auto Claim = Clone(*AsRow(Pair.Value));
 			const FString Original = Str(*Claim, TEXT("step"));
 			const FString Updated = Original.IsEmpty() ? Original : NewNames(Original)[0];
-			if (Target != Pair.Key && Claim->HasField(TEXT("jobs"))) return C.Fail(TEXT("delivery_bound"));
+			if (Target != FString(*Pair.Key) && Claim->HasField(TEXT("jobs"))) return C.Fail(TEXT("delivery_bound"));
 			const auto* P = Obj(*Progress, Updated);
 			if (Claims->HasField(Target) || (FutureRewards.HasField(Target) &&
 				(!P || Str(*P, TEXT("status")) != TEXT("done") || Str(FutureRewards, Target) != Updated)))
@@ -238,7 +238,7 @@ namespace ESG::Quests
 		for (const auto& V : Arr(S, TEXT("own"))) Own.Add(V->AsString());
 		const bool bOwnEnd = Own.Intersect(Ends).Num() > 0;
 		for (const auto& Pair : Terms->Values)
-			if (!Out.HasField(Pair.Key) && Pair.Key != TEXT("begins") && Pair.Key != TEXT("begins_for") && !Own.Contains(Pair.Key) && !(bOwnEnd && Ends.Contains(Pair.Key))) Out.SetField(Pair.Key, Pair.Value);
+			if (!Out.HasField(FString(*Pair.Key)) && FString(*Pair.Key) != TEXT("begins") && FString(*Pair.Key) != TEXT("begins_for") && !Own.Contains(FString(*Pair.Key)) && !(bOwnEnd && Ends.Contains(FString(*Pair.Key)))) Out.SetField(FString(*Pair.Key), Pair.Value);
 		if (const FRow* All = Obj(*Known, TEXT("upgrades")))
 			if (const FRow* Changes = Obj(*All, LexToString(Int(S, TEXT("version")))))
 				for (const auto& Pair : Changes->Values) Out.SetField(Pair.Key, Pair.Value);

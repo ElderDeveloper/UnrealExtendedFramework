@@ -220,7 +220,7 @@ namespace ESG::Named
 		if (Request.Resolve || !Queries || Queries->Values.IsEmpty() || Queries->Values.Num()>16)
 			return Reader->Fail(TEXT("sql_parameters"));
 		Reader->Queries = Clone(*Queries);
-		Queries->Values.GetKeys(Reader->Keys);
+		ESG::JsonKeys(Queries->Values, Reader->Keys);
 		Reader->Keys.Sort(TGreater<FString>());
 		Reader->Next();
 	}

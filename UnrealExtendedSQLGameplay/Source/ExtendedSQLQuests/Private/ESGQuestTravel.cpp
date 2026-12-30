@@ -70,7 +70,7 @@ namespace ESG::Quests
 			for (const auto& Pair : Progress->Values)
 			{
 				const FRow& P = *AsRow(Pair.Value);
-				auto& Item = Ensure(Ensure(*Out, TEXT("steps")), Pair.Key);
+				auto& Item = Ensure(Ensure(*Out, TEXT("steps")), FString(*Pair.Key));
 				for (const TCHAR* Field : {TEXT("status"), TEXT("reason"), TEXT("count"), TEXT("attempt"), TEXT("remaining"), TEXT("seen"), TEXT("by_subject"), TEXT("seq")})
 					if (P.HasField(Field)) Item.SetField(Field, P.TryGetField(Field));
 				if (Str(P, TEXT("status")) == TEXT("open") && P.HasField(TEXT("due"))) Item.SetNumberField(TEXT("remaining"), FMath::Max<int64>(0, Int(P, TEXT("due")) - Base));
@@ -81,7 +81,7 @@ namespace ESG::Quests
 		if (const FRow* Claims = Obj(S, TEXT("claims")))
 			for (const auto& Pair : Claims->Values)
 			{
-				if (Paid(S, Person, Pair.Key)) Ensure(*Out, TEXT("paid")).SetBoolField(Pair.Key, true);
+				if (Paid(S, Person, FString(*Pair.Key))) Ensure(*Out, TEXT("paid")).SetBoolField(FString(*Pair.Key), true);
 				else if (const FRow* Picked = Obj(*AsRow(Pair.Value), TEXT("selected")); Picked && Picked->HasField(Person)) Ensure(*Out, TEXT("chosen")).SetField(Pair.Key, Picked->TryGetField(Person));
 			}
 		return Out;
@@ -231,7 +231,7 @@ namespace ESG::Quests
 		if (Count) Next.SetNumberField(TEXT("count"), Count);
 		if (const FRow* Used = Obj(From, TEXT("by_subject")); Used && Def.HasField(TEXT("per_subject")))
 			for (const auto& Pair : Used->Values)
-				if (Pair.Key.Len() <= 64 && Used->Values.Num() <= MaxDistinct) Ensure(Next, TEXT("by_subject")).SetNumberField(Pair.Key, Int(*Used, Pair.Key));
+				if (FString(*Pair.Key).Len() <= 64 && Used->Values.Num() <= MaxDistinct) Ensure(Next, TEXT("by_subject")).SetNumberField(FString(*Pair.Key), Int(*Used, FString(*Pair.Key)));
 		// Others may have helped in this world. Their part stays, the own one is replaced.
 		for (const TCHAR* Field : {TEXT("contributions"), TEXT("credited")})
 			if (const FRow* Shares = Obj(P, Field)) Next.SetObjectField(Field, Clone(*Shares));
@@ -305,7 +305,7 @@ namespace ESG::Quests
 		}
 		if (const FRow* Used = Obj(Data, TEXT("recovered")))
 			for (const auto& Pair : Used->Values)
-				if (StepOf(S, Pair.Key) && !Ensure(S, TEXT("recovered")).HasField(Pair.Key)) Ensure(S, TEXT("recovered")).SetStringField(Pair.Key, C.Request);
+				if (StepOf(S, FString(*Pair.Key)) && !Ensure(S, TEXT("recovered")).HasField(FString(*Pair.Key))) Ensure(S, TEXT("recovered")).SetStringField(FString(*Pair.Key), C.Request);
 		if (const FRow* Shown = Obj(Data, TEXT("tracking")))
 		{
 			auto& Pref = Ensure(Ensure(S, TEXT("tracking")), Person);

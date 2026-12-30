@@ -71,8 +71,8 @@ namespace ESG::Tests
 		if (A->Type == EJson::Object)
 		{
 			TSet<FString> Keys;
-			for (const auto& P : A->AsObject()->Values) Keys.Add(P.Key);
-			for (const auto& P : B->AsObject()->Values) Keys.Add(P.Key);
+			for (const auto& P : A->AsObject()->Values) Keys.Add(FString(*P.Key));
+			for (const auto& P : B->AsObject()->Values) Keys.Add(FString(*P.Key));
 			for (const auto& K : Keys) Diff(A->AsObject()->TryGetField(K), B->AsObject()->TryGetField(K), Path + TEXT(".") + K, Out);
 		}
 		else if (A->Type == EJson::Array)
@@ -115,8 +115,8 @@ namespace ESG::Tests
 		{
 			if (bNoSql) return;
 			for (const auto& P : World->Values)
-				UESGWorldFacts::Register(Sql.Db.ToSharedRef(), P.Key, Int(*P.Value->AsObject(), TEXT("version"), 1),
-					[World, Name = P.Key](const FString&, const FString& Issuer, const FString& Target)
+				UESGWorldFacts::Register(Sql.Db.ToSharedRef(), FString(*P.Key), Int(*P.Value->AsObject(), TEXT("version"), 1),
+					[World, Name = FString(*P.Key)](const FString&, const FString& Issuer, const FString& Target)
 					{
 						FESGWorldSample S;
 						const auto* Values = Obj(*Obj(*World, Name), TEXT("values"));

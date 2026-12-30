@@ -85,7 +85,7 @@ namespace ESG::Quests
 	static TSharedPtr<FRow> HeldRow(const FRow& Root, const FString& Run)
 	{
 		const FRow* Family = Rows(Root, TEXT("runs"));
-		const FValue* Slot = Family ? Family->Values.Find(Run) : nullptr;
+		const FValue* Slot = Family ? Family->Values.Find(*Run) : nullptr;
 		return Slot && *Slot && (*Slot)->Type == EJson::Object ? (*Slot)->AsObject() : nullptr;
 	}
 
@@ -153,7 +153,7 @@ namespace ESG::Quests
 		if (const FRow* Rules = Obj(Root, TEXT("rules")))
 			if (const FRow* Readers = Obj(*Rules, TEXT("readers")))
 				for (const auto& Pair : Readers->Values)
-					if (!RunOfReader(Pair.Key).IsEmpty()) return Since(Int(*Readers, Pair.Key) + 1);
+					if (!RunOfReader(FString(*Pair.Key)).IsEmpty()) return Since(Int(*Readers, FString(*Pair.Key)) + 1);
 		// The reader was taken away, or the log is shorter than it should be.
 		if (Place >= 0 ? ReaderAt(Root, TEXT("quests")) != Place || Trimmed(Root) > Place : All.bReads) return Since(FMath::Max(Place, Trimmed(Root)) + 1);
 		if (Place >= 0 && Work && Work->HasField(TEXT("page"))) return Since(Place + 1);

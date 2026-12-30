@@ -47,7 +47,7 @@ namespace
 		for (const auto& Item : Items(Budget, TEXT("fixtures")))
 		{
 			TArray<FString> One;
-			for (const auto& Value : Item->AsObject()->Values) One.Add(Value.Key + TEXT(" = ") + (IsNull(*Value.Value->AsObject()) ? FString(TEXT("NULL")) : Str(*Value.Value->AsObject(), TEXT("value"))));
+			for (const auto& Value : Item->AsObject()->Values) One.Add(FString(Value.Key) + TEXT(" = ") + (IsNull(*Value.Value->AsObject()) ? FString(TEXT("NULL")) : Str(*Value.Value->AsObject(), TEXT("value"))));
 			All.Add(One.IsEmpty() ? FString(TEXT("no values")) : FString::Join(One, TEXT(", ")));
 		}
 		return FString::Join(All, TEXT(" · "));

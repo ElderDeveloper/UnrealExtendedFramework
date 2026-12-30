@@ -213,6 +213,8 @@ struct EXTENDEDSQL_API FESQLProfile
 	int64 MaxResidentBytes = 32 * 1024 * 1024;
 	/** Additional authority tables with row notifications but no in-memory copy. */
 	TArray<FString> Tracked;
+	/** Standalone database to copy into main before InitialSchema. New unmanaged authority memory worlds only. */
+	FString InitialImagePath;
 
 	FESQLResult Validate() const;
 	/** Resolve a named database from a project profile. The caller supplies paths, role and open intent. */

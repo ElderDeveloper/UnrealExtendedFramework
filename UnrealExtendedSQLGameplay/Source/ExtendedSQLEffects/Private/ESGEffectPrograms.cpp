@@ -133,7 +133,7 @@ static bool Compile(FESGContext& C, const FJsonObject& A)
 		const auto* Library=Obj(A,Field);
 		if (!Library) continue;
 		TArray<FString> Names;
-		Library->Values.GetKeys(Names);
+		ESG::JsonKeys(Library->Values, Names);
 		Names.Sort();
 		const bool bCurve=FString(Field)==TEXT("curves");
 		for (const auto& Name : Names)

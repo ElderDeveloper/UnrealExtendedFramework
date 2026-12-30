@@ -30,9 +30,9 @@ namespace ESG::Quests
 		if (!Module) return;
 		if (const FRow* Family = Obj(*Module, TEXT("runs")); Family && !IsOldRun(Family))
 			for (const auto& Pair : Family->Values)
-				if (const FRow* S = AsRow(Pair.Value); S && !Visit(Pair.Key, *S)) return;
+				if (const FRow* S = AsRow(Pair.Value); S && !Visit(FString(*Pair.Key), *S)) return;
 		for (const auto& Pair : Module->Values)
-			if (const FRow* Old = AsRow(Pair.Value); IsOldRun(Old) && Id(Pair.Key) && !Visit(Pair.Key, *Old)) return;
+			if (const FRow* Old = AsRow(Pair.Value); IsOldRun(Old) && Id(FString(*Pair.Key)) && !Visit(FString(*Pair.Key), *Old)) return;
 	}
 
 	TArray<FString> RunNames(const FRow& Root, TFunctionRef<bool(const FRow&)> Wanted)
@@ -338,11 +338,11 @@ namespace ESG::Quests
 		auto& Stored = Ensure(S, TEXT("roles"));
 		for (const auto& Pair : Roles->Values)
 		{
-			if (!Id(Pair.Key) || !Id(Str(*Roles, Pair.Key))) return C.Fail(TEXT("invalid_binding"));
+			if (!Id(FString(*Pair.Key)) || !Id(Str(*Roles, FString(*Pair.Key)))) return C.Fail(TEXT("invalid_binding"));
 			if (!bOpening && (!Stored.HasField(Pair.Key) ||
-				!Arr(S, TEXT("replaceable")).ContainsByPredicate([&](const FValue& V){ return V->AsString() == Pair.Key; })))
+				!Arr(S, TEXT("replaceable")).ContainsByPredicate([&](const FValue& V){ return V->AsString() == FString(*Pair.Key); })))
 				return C.Fail(TEXT("binding_locked"));
-			Stored.SetStringField(Pair.Key, Str(*Roles, Pair.Key));
+			Stored.SetStringField(FString(*Pair.Key), Str(*Roles, FString(*Pair.Key)));
 		}
 		return true;
 	}
@@ -430,7 +430,7 @@ namespace ESG::Quests
 		if (const FRow* Next = Obj(A, TEXT("candidates")))
 		{
 			for (const auto& Pair : Next->Values)
-				if (!Roles.HasField(Pair.Key) || !IdList(*Next, Pair.Key) || Arr(*Next, Pair.Key).Num() > 32) return C.Fail(TEXT("invalid_binding"));
+				if (!Roles.HasField(FString(*Pair.Key)) || !IdList(*Next, FString(*Pair.Key)) || Arr(*Next, FString(*Pair.Key)).Num() > 32) return C.Fail(TEXT("invalid_binding"));
 		}
 		else if (A.HasField(TEXT("candidates"))) return C.Fail(TEXT("invalid_binding"));
 		if (const FRow* Once = Obj(A, TEXT("once_per")))
@@ -622,7 +622,7 @@ namespace ESG::Quests
 		else
 		{
 			Needed = Int(S, TEXT("quorum"));
-			if (const FRow* Crew = Obj(S, TEXT("members"))) Crew->Values.GetKeys(People);
+			if (const FRow* Crew = Obj(S, TEXT("members"))) ESG::JsonKeys(Crew->Values, People);
 			if (!HasGroup(S)) People.AddUnique(Str(S, TEXT("owner")));
 		}
 		TArray<int64> Gone;

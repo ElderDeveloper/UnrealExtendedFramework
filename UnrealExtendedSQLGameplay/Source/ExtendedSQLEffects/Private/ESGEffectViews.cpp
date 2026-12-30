@@ -35,11 +35,11 @@ bool Cues(FESGContext& C, const FJsonObject& A)
 		for (const auto& Pair : Related->Values)
 		{
 			const auto* Grant = World::AsRow(Pair.Value);
-			if (!Id(Pair.Key) || Pair.Key == Owner || !Grant || Int(*Grant,TEXT("generation")) <= 0 || !Grant->HasField(TEXT("fields")) || !IdList(*Grant,TEXT("fields"))) return C.Fail(TEXT("invalid_fields"));
+			if (!Id(FString(*Pair.Key)) || FString(*Pair.Key) == Owner || !Grant || Int(*Grant,TEXT("generation")) <= 0 || !Grant->HasField(TEXT("fields")) || !IdList(*Grant,TEXT("fields"))) return C.Fail(TEXT("invalid_fields"));
 		}
 	if (Inputs)
 		for (const auto& Pair : Inputs->Values)
-			if (!Id(Pair.Key) || !IdList(*Inputs,Pair.Key)) return C.Fail(TEXT("invalid_fields"));
+			if (!Id(FString(*Pair.Key)) || !IdList(*Inputs,FString(*Pair.Key))) return C.Fail(TEXT("invalid_fields"));
 	const auto* Viewer = E.Target(C.Issuer);
 	const int64 ViewerGeneration = Viewer ? Int(*Viewer,TEXT("generation")) : 0;
 	if (A.HasField(TEXT("viewer_generation")) && Int(A,TEXT("viewer_generation"),-1) != ViewerGeneration) return C.Fail(TEXT("stale_viewer"));
@@ -57,21 +57,21 @@ bool Cues(FESGContext& C, const FJsonObject& A)
 			{
 				const auto* Need = World::AsRow(Pair.Value);
 				const auto* Fields = Need ? Obj(*Need,TEXT("fields")) : nullptr;
-				const auto* Subject = E.Target(Pair.Key);
+				const auto* Subject = E.Target(FString(*Pair.Key));
 				const auto* Attributes = Subject ? Obj(*Subject,TEXT("attributes")) : nullptr;
-				const auto* Grant = Pair.Key == Owner ? &A : Related ? Obj(*Related,Pair.Key) : nullptr;
-				if (!Fields || !Grant || !Attributes || E.Away(Pair.Key) || Subject->HasField(TEXT("quarantine")) ||
+				const auto* Grant = FString(*Pair.Key) == Owner ? &A : Related ? Obj(*Related,FString(*Pair.Key)) : nullptr;
+				if (!Fields || !Grant || !Attributes || E.Away(FString(*Pair.Key)) || Subject->HasField(TEXT("quarantine")) ||
 					Int(*Subject,TEXT("generation")) != Int(*Need,TEXT("generation")) || Int(*Grant,TEXT("generation")) != Int(*Need,TEXT("generation"))) return false;
 				for (const auto& Field : Fields->Values)
 				{
-					const auto* D = Obj(*Attributes,Field.Key);
-					if (!D || !Bool(*D,TEXT("available"),true) || !Has(Arr(*Grant,TEXT("fields")),Field.Key)) return false;
+					const auto* D = Obj(*Attributes,FString(*Field.Key));
+					if (!D || !Bool(*D,TEXT("available"),true) || !Has(Arr(*Grant,TEXT("fields")),FString(*Field.Key))) return false;
 					if (const auto* Deltas = Obj(*Need,TEXT("deltas")); Deltas && Deltas->HasField(Field.Key) && !Bool(*D,TEXT("tells"))) return false;
 				}
 			}
 		if (const auto* Names = Obj(Required,TEXT("inputs")))
 			for (const auto& Pair : Names->Values)
-				if (!Inputs || !Has(Arr(*Inputs,Str(Required,TEXT("effect"))),Pair.Key)) return false;
+				if (!Inputs || !Has(Arr(*Inputs,Str(Required,TEXT("effect"))),FString(*Pair.Key))) return false;
 		return true;
 	};
 	auto Attach = [&](FJsonObject& Notice)

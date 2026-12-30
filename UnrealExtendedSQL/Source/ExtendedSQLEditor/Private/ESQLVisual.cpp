@@ -211,8 +211,9 @@ private:
 		FChoices Result;
 		for (const auto& Entry : Tables->Values)
 		{
-			const FString LabelText = Read(*Entry.Value->AsObject(), TEXT("database")) + TEXT(".") + Entry.Key;
-			Result.Add(FChoice{Entry.Key, LabelText});
+			const FString Name(Entry.Key);
+			const FString LabelText = Read(*Entry.Value->AsObject(), TEXT("database")) + TEXT(".") + Name;
+			Result.Add(FChoice{Name, LabelText});
 		}
 		return Result;
 	}
@@ -227,7 +228,8 @@ private:
 			FString Type = Read(*Column.Value->AsObject(), TEXT("type"));
 			if (Type.IsEmpty()) continue;
 			if (Column.Value->AsObject()->GetBoolField(TEXT("nullable"))) Type += TEXT("?");
-			Result.Add(FChoice{Column.Key, Column.Key + TEXT("  ·  ") + Type});
+			const FString Name(Column.Key);
+			Result.Add(FChoice{Name, Name + TEXT("  ·  ") + Type});
 		}
 		return Result;
 	}
@@ -427,7 +429,7 @@ private:
 		if (!bDirty)
 		{
 			FChoices Saved;
-			for (const auto& Pair : Graphs->Values) Saved.Add(FChoice{Pair.Key, Pair.Key});
+			for (const auto& Pair : Graphs->Values) Saved.Add(FChoice{FString(Pair.Key), FString(Pair.Key)});
 			if (!Saved.IsEmpty())
 				Add(Choose(MoveTemp(Saved), {}, [this](const FString& Id){ LoadDesign(Id); }, TEXT("Open a saved graph…")));
 		}

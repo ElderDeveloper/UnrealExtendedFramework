@@ -871,7 +871,7 @@ static bool FillNumbers(FESGContext& C, const FJsonObject& D, const FJsonObject&
 	const auto& Row = *V->AsObject();
 	static const TSet<FString> Numbers = Words(TEXT("state trait field of times plus"));
 	bool bNumber = Row.HasTypedField<EJson::String>(TEXT("state")) || Row.HasTypedField<EJson::String>(TEXT("trait")) || Row.HasTypedField<EJson::String>(TEXT("of"));
-	for (const auto& Pair : Row.Values) bNumber &= Numbers.Contains(Pair.Key);
+	for (const auto& Pair : Row.Values) bNumber &= Numbers.Contains(FString(*Pair.Key));
 	if (bNumber)
 	{
 		double N = 0.;
@@ -1244,8 +1244,8 @@ TArray<FString> DueStacks(FStore& S, int32 Limit)
 {
 	TArray<TPair<int64,FString>> Due;
 	for (const auto& Row : S.Rows(TEXT("containers")).Values)
-		for (const auto& Pair : S.In(Row.Key).Stacks)
-			if (S.Spoiled(Pair.Value) && !Pair.Value.bHeld && Int(*S.Stack(Pair.Key),TEXT("retry_at")) <= S.C.Now) Due.Emplace(Pair.Value.Expires,Pair.Key);
+		for (const auto& Pair : S.In(FString(*Row.Key)).Stacks)
+			if (S.Spoiled(Pair.Value) && !Pair.Value.bHeld && Int(*S.Stack(FString(*Pair.Key)),TEXT("retry_at")) <= S.C.Now) Due.Emplace(Pair.Value.Expires,FString(*Pair.Key));
 	Due.Sort();
 	TArray<FString> Keys;
 	for (const auto& Pair : Due) if (Keys.Num() < Limit) Keys.Add(Pair.Value);

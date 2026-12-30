@@ -131,10 +131,10 @@ namespace ESG::Dialogue
 			int32 Kept = 0;
 			for (const auto& Pair : Rows.Values)
 			{
-				if (!Pair.Key.StartsWith(Own, ESearchCase::CaseSensitive)) continue;
+				if (!FString(*Pair.Key).StartsWith(Own, ESearchCase::CaseSensitive)) continue;
 				++Kept;
 				const int64 At = Int(*Pair.Value->AsObject(), TEXT("at"));
-				if (At >= First || (Open && Open->HasField(Pair.Key.Mid(Own.Len())))) continue;
+				if (At >= First || (Open && Open->HasField(FString(*Pair.Key).Mid(Own.Len())))) continue;
 				Oldest = Pair.Key;
 				First = At;
 			}
@@ -337,7 +337,7 @@ namespace ESG::Dialogue
 			for (const auto& Pair : Player.Value->AsObject()->Values)
 			{
 				const auto& Line = *Pair.Value->AsObject();
-				const int64 Until = Int(Line, TEXT("expires_at")), At = Stale(Root, Player.Key, Pair.Key, Line, -1) ? Int(Line, TEXT("at")) : Until ? Until : -1;
+				const int64 Until = Int(Line, TEXT("expires_at")), At = Stale(Root, FString(*Player.Key), FString(*Pair.Key), Line, -1) ? Int(Line, TEXT("at")) : Until ? Until : -1;
 				if (At >= 0 && (First < 0 || At < First)) First = At;
 			}
 		if (IsInGameThread()) Last = {Queue, Heard, First};
@@ -384,7 +384,7 @@ namespace ESG::Dialogue
 				for (const auto& Pair : Speakers->Values)
 					if (const auto* Bound = World::AsRow(Pair.Value))
 					{
-						auto& Slot = Ensure(Ensure(*S, TEXT("speakers")), Pair.Key);
+						auto& Slot = Ensure(Ensure(*S, TEXT("speakers")), FString(*Pair.Key));
 						for (const auto& Part : Bound->Values) Slot.SetField(Part.Key, Part.Value);
 					}
 		if (const auto V = A.TryGetField(TEXT("args"))) S->SetField(TEXT("locals"), V);
@@ -459,14 +459,14 @@ namespace ESG::Dialogue
 			if (!Languages || !Languages->HasTypedField<EJson::String>(TEXT("en")) || Languages->Values.Num() > 32) return C.Fail(TEXT("missing_text"));
 			// The author has to name every word. Whether each has a value for this listener is another question.
 			TSet<FString> Words;
-			auto Named = [&](const FJsonObject& Row) { if (const auto* List = Obj(Row, TEXT("words"))) for (const auto& Pair : List->Values) Words.Add(Pair.Key); };
+			auto Named = [&](const FJsonObject& Row) { if (const auto* List = Obj(Row, TEXT("words"))) for (const auto& Pair : List->Values) Words.Add(FString(*Pair.Key)); };
 			Named(Line);
 			for (const auto& V : Variants) if (const auto* O = World::AsRow(V)) Named(*O);
 			if (const auto* Roles = Obj(Line, TEXT("by_role"))) for (const auto& Pair : Roles->Values) if (const auto* O = World::AsRow(Pair.Value)) Named(*O);
 			for (const auto& Pair : Languages->Values)
 			{
 				TSet<FString> Names, Numbers;
-				if (!Id(Pair.Key) || Pair.Value->Type != EJson::String || !PatternNames(Pair.Value->AsString(), Names, Numbers)) return C.Fail(TEXT("invalid_translation"));
+				if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::String || !PatternNames(Pair.Value->AsString(), Names, Numbers)) return C.Fail(TEXT("invalid_translation"));
 				for (const FString& Name : Names) if (!Words.Contains(Name)) return C.Fail(TEXT("invalid_translation"));
 			}
 			Record->SetObjectField(TEXT("translations"), Clone(*Languages));
@@ -772,12 +772,12 @@ namespace ESG::Dialogue
 			if (!Counts || !NamesMemory(Key)) return C.Fail(TEXT("invalid_memory"));
 			for (const auto& Pair : Counts->Values)
 			{
-				const int64 Count = Pair.Value->Type == EJson::Number ? Int(*Counts, Pair.Key) : 0;
+				const int64 Count = Pair.Value->Type == EJson::Number ? Int(*Counts, FString(*Pair.Key)) : 0;
 				bool bKnown = false;
 				for (const TCHAR* Event : MemoryEvents) bKnown |= Pair.Key == Event;
 				if (!bKnown || Count < 1 || Count > MAX_int32) return C.Fail(TEXT("invalid_memory"));
-				if (Remembered(*C.Root, Holder, Key, Pair.Key) >= Count) continue;
-				MemoryEntry(C, Holder, Key).SetNumberField(CounterOf(Pair.Key), Count);
+				if (Remembered(*C.Root, Holder, Key, FString(*Pair.Key)) >= Count) continue;
+				MemoryEntry(C, Holder, Key).SetNumberField(CounterOf(FString(*Pair.Key)), Count);
 				++Changed;
 			}
 		}
@@ -823,7 +823,7 @@ namespace ESG::Dialogue
 				const auto* Heard = HeardEntry(*C.Root, Holder, Key);
 				C.bLiveQuestion |= Line.HasField(TEXT("expires_at")) || (Heard && C.Now < Int(*Heard, TEXT("next")));
 				if (const int64 Until = Int(Line, TEXT("expires_at")); Until && C.Now >= Until) continue;
-				if (Spent(C, Holder, Key, Int(Line, TEXT("cap"), MAX_int64), Pair.Key)) continue;
+				if (Spent(C, Holder, Key, Int(Line, TEXT("cap"), MAX_int64), FString(*Pair.Key))) continue;
 				Out->SetObjectField(Pair.Key, ShownLine(C, Line, Str(A, TEXT("culture"), TEXT("en"))));
 			}
 		C.Output->SetObjectField(TEXT("lines"), Out);

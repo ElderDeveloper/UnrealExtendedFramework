@@ -661,7 +661,7 @@ bool FESGEffectWrongValues::RunTest(const FString&)
 			Fields.SetField(TEXT("zzz"),One);
 			Ask(Place + TEXT("+zzz"));
 			Fields.RemoveField(TEXT("zzz"));
-			for (const FString& Key : World::SortedKeys(Fields)) Visit(Fields.Values.FindChecked(Key),Place + TEXT("/") + Key);
+			for (const FString& Key : World::SortedKeys(Fields)) Visit(Fields.Values.FindChecked(*Key),Place + TEXT("/") + Key);
 		}
 		else if (Right->Type == EJson::Array)
 		{
@@ -669,7 +669,7 @@ bool FESGEffectWrongValues::RunTest(const FString&)
 			for (FValue& Entry : const_cast<TArray<FValue>&>(Right->AsArray())) Visit(Entry,Place + TEXT("/") + LexToString(Index++));
 		}
 	};
-	for (const FString& Key : World::SortedKeys(*Plan)) if (Key != TEXT("do")) Visit(Plan->Values.FindChecked(Key),Key);
+	for (const FString& Key : World::SortedKeys(*Plan)) if (Key != TEXT("do")) Visit(Plan->Values.FindChecked(*Key),Key);
 	TestTrue(TEXT("Every place was tried"),Tried > 1000);
 	// An amount may be a plain number, and a loop may say 1 for true. Inputs and extras have names of their own.
 	for (const TCHAR* Place : {TEXT("while_active/0/amount=5"),TEXT("while_active/0/amount=1"),TEXT("while_active/0/amount/at=5"),TEXT("while_active/0/amount/at=1"),TEXT("on_tick/0/amount=5"),TEXT("on_tick/0/amount=1"),

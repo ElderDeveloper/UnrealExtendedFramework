@@ -91,6 +91,15 @@ namespace ESG::Content::Items
 		if (const auto* Traits = Obj(Row,TEXT("traits")))
 			for (const auto& Pair : Traits->Values)
 			{
+				// Optional typed state from the editor catalog. Item definitions
+				// validate these fields in the same way as native item_define.
+				if (Pair.Key == TEXT("copy_fields") && Pair.Value->Type == EJson::Object)
+				{
+					FRow& Fields = Ensure(D,TEXT("fields"));
+					for (const auto& Field : Pair.Value->AsObject()->Values)
+						Fields.SetField(Field.Key,Clone(Field.Value));
+					continue;
+				}
 				if (Pair.Key != TEXT("use")) { Ensure(D,TEXT("data")).SetField(Pair.Key,Clone(Pair.Value)); continue; }
 				FScribe::FInside In(S,TEXT("traits"));
 				if (const FList Steps = S.StepsIn(*Traits,TEXT("use"),Using); Steps.Num()) D.SetArrayField(TEXT("use"),Steps);

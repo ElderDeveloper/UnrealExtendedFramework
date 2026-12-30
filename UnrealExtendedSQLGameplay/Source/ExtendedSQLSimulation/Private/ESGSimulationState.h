@@ -58,7 +58,7 @@ namespace ESG::Simulation
 	{
 		if (!Family) return;
 		for (const auto& Pair : Family->Values)
-			if (const FRow* Row = AsRow(Pair.Value)) Visit(Pair.Key, *Row);
+			if (const FRow* Row = AsRow(Pair.Value)) Visit(FString(*Pair.Key), *Row);
 	}
 
 	/** Whole numbers and texts for loops over thousands of rows: one lookup for each, under a name that stays in memory. */
@@ -67,11 +67,11 @@ namespace ESG::Simulation
 		const double Number = V && *V && (*V)->Type == EJson::Number ? (*V)->AsNumber() : 1.e20;
 		return FMath::Abs(Number) <= 9007199254740991. && static_cast<double>(static_cast<int64>(Number)) == Number ? static_cast<int64>(Number) : Default;
 	}
-	inline int64 Quick(const FRow& Row, const FString& Name, int64 Default = 0) { return Quick(Row.Values.Find(Name), Default); }
+	inline int64 Quick(const FRow& Row, const FString& Name, int64 Default = 0) { return Quick(Row.Values.Find(*Name), Default); }
 	inline bool QuickIs(const FRow& Row, const FString& Name, const TCHAR* Text)
 	{
 		static thread_local FString Buffer;
-		const FValue* V = Row.Values.Find(Name);
+		const FValue* V = Row.Values.Find(*Name);
 		return V && *V && (*V)->Type == EJson::String && (*V)->TryGetString(Buffer) && Buffer.Equals(Text, ESearchCase::CaseSensitive);
 	}
 

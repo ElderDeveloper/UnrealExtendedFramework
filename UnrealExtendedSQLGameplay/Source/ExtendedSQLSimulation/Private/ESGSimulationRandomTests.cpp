@@ -83,7 +83,7 @@ static TArray<FString> Contradictions(const FJsonObject& Root)
 	const FJsonObject& State = *Obj(Root, TEXT("simulation"));
 	auto Each = [&](const TCHAR* Family, TFunctionRef<void(const FString&, const FJsonObject&)> Visit)
 	{
-		if (const FJsonObject* All = Obj(State, Family)) for (const auto& Pair : All->Values) if (Pair.Value->Type == EJson::Object) Visit(Pair.Key, *Pair.Value->AsObject());
+		if (const FJsonObject* All = Obj(State, Family)) for (const auto& Pair : All->Values) if (Pair.Value->Type == EJson::Object) Visit(FString(*Pair.Key), *Pair.Value->AsObject());
 	};
 	auto Row = [&](const TCHAR* Family, const FString& Key) -> const FJsonObject* { return Obj(State, Family) ? Obj(*Obj(State, Family), Key) : nullptr; };
 	auto IsHeld = [](const FJsonObject* T) { return T && (Str(*T, TEXT("state")) == TEXT("reserved") || Str(*T, TEXT("state")) == TEXT("occupied")); };
@@ -92,7 +92,7 @@ static TArray<FString> Contradictions(const FJsonObject& Root)
 	Each(TEXT("leases"), [&](const FString& Key, const FJsonObject& Lease)
 	{
 		if (!IsHeld(Row(TEXT("tickets"), Key))) Out.Add(TEXT("lease without a ticket ") + Key);
-		for (const auto& Cost : Obj(Lease, TEXT("costs"))->Values) Used.FindOrAdd(Cost.Key) += int64(Cost.Value->AsNumber());
+		for (const auto& Cost : Obj(Lease, TEXT("costs"))->Values) Used.FindOrAdd(FString(*Cost.Key)) += int64(Cost.Value->AsNumber());
 	});
 	Each(TEXT("tickets"), [&](const FString& Key, const FJsonObject& T) { if (IsHeld(&T) && !Row(TEXT("leases"), Key)) Out.Add(TEXT("ticket without a lease ") + Key); });
 	Each(TEXT("buckets"), [&](const FString& Key, const FJsonObject& Place)
@@ -100,8 +100,8 @@ static TArray<FString> Contradictions(const FJsonObject& Root)
 	if (const FJsonObject* Marks = Obj(State, TEXT("committed")))
 		for (const auto& Pair : Marks->Values)
 		{
-			const FString To = Str(*Marks, Pair.Key);
-			if (To.StartsWith(TEXT("ticket|")) ? !Row(TEXT("tickets"), To.Mid(7)) : !Row(TEXT("scenes"), To)) Out.Add(TEXT("mark of something that is over ") + Pair.Key);
+			const FString To = Str(*Marks, FString(*Pair.Key));
+			if (To.StartsWith(TEXT("ticket|")) ? !Row(TEXT("tickets"), To.Mid(7)) : !Row(TEXT("scenes"), To)) Out.Add(TEXT("mark of something that is over ") + FString(*Pair.Key));
 		}
 	Each(TEXT("agents"), [&](const FString& Key, const FJsonObject& W)
 	{
@@ -124,13 +124,13 @@ static TArray<FString> Contradictions(const FJsonObject& Root)
 static void Spell(const FJsonObject& Row, FString& Out)
 {
 	TArray<FString> Keys;
-	Row.Values.GetKeys(Keys);
+	ESG::JsonKeys(Row.Values, Keys);
 	Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	Out += TEXT("{");
 	for (const FString& Key : Keys)
 	{
 		if (Key == TEXT("freed_at") || Key == TEXT("closed_at") || Key == TEXT("changed_at")) continue;
-		const auto& Value = Row.Values.FindChecked(Key);
+		const auto& Value = Row.Values.FindChecked(*Key);
 		if (Value->Type == EJson::Object && Value->AsObject()->Values.IsEmpty()) continue;
 		Out += Key + TEXT(":");
 		if (Value->Type == EJson::Object) Spell(*Value->AsObject(), Out);

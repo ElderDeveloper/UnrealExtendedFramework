@@ -97,7 +97,7 @@ static bool Group(FContext& C, const FRow& A)
 	const FRow* Roster = Rosters ? Obj(*Rosters, Key) : nullptr;
 	const FRow* Roles = Roster ? Obj(*Roster, TEXT("roles")) : nullptr;
 	auto List = MakeShared<FRow>();
-	for (const auto& Pair : Members->Values) List->SetStringField(Pair.Key, Roles ? Str(*Roles, Pair.Key) : FString());
+	for (const auto& Pair : Members->Values) List->SetStringField(FString(*Pair.Key), Roles ? Str(*Roles, FString(*Pair.Key)) : FString());
 	C.Output->SetObjectField(TEXT("members"), List);
 	if (Type) C.Output->SetNumberField(TEXT("capacity"), Int(*Type, TEXT("capacity")));
 	return true;
@@ -154,8 +154,8 @@ static bool Totals(FContext& C, const FRow& A)
 	if (const FRow* All = Family(C, TEXT("totals")))
 		for (const auto& Pair : All->Values)
 		{
-			if (!Pair.Key.StartsWith(Prefix, ESearchCase::CaseSensitive)) continue;
-			const FString Select = Pair.Key.Mid(Prefix.Len());
+			if (!FString(*Pair.Key).StartsWith(Prefix, ESearchCase::CaseSensitive)) continue;
+			const FString Select = FString(*Pair.Key).Mid(Prefix.Len());
 			// What was recorded with proof stands in rows of its own, and what was only reported in one for the person.
 			auto AddTo = [](FRow& Sum, const FRow& More)
 			{
@@ -165,7 +165,7 @@ static bool Totals(FContext& C, const FRow& A)
 			if (Select == TEXT("all") || Select == TEXT("~")) AddTo(*C.Output, *AsRow(Pair.Value));
 			else if (Select.StartsWith(TEXT("one/"))) AddTo(Ensure(*Subjects, Select.Mid(4)), *AsRow(Pair.Value));
 			if (const FRow* By = Select == TEXT("~") ? Obj(*AsRow(Pair.Value), TEXT("by")) : nullptr)
-				for (const auto& One : By->Values) AddTo(Ensure(*Subjects, One.Key), *Obj(*By, One.Key));
+				for (const auto& One : By->Values) AddTo(Ensure(*Subjects, FString(*One.Key)), *Obj(*By, FString(*One.Key)));
 		}
 	C.Output->SetObjectField(TEXT("subjects"), Subjects);
 	return true;

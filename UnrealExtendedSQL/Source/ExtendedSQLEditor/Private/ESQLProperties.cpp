@@ -92,14 +92,15 @@ namespace ESQL::Properties
 			for (const auto& Pair : (*Tables)->Values)
 			{
 				const FDocument* Spec;
-				if (!(*Metadata)->TryGetObjectField(Pair.Key, Spec))
+				const FString TableName(Pair.Key);
+				if (!(*Metadata)->TryGetObjectField(TableName, Spec))
 				{
-					Error = TEXT("Missing metadata for ") + Pair.Key;
+					Error = TEXT("Missing metadata for ") + TableName;
 					return false;
 				}
 				const auto Data = MakeShared<FJsonObject>(*Pair.Value->AsObject());
 				Data->SetObjectField(TEXT("metadata"), *Spec);
-				Catalog.Tables.Add(Pair.Key, FTable(Data));
+				Catalog.Tables.Add(TableName, FTable(Data));
 			}
 			return true;
 		}

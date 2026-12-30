@@ -12,7 +12,13 @@ The module `ExtendedSQLGameplayEditor` is of the type Editor and for Win64. Pack
 
 ## Open, change and save
 
-The first launch opens an empty database with the gameplay schema. Create your own records or open an existing file.
+With a [configured Workbench project](Content.md#use-an-extended-sql-workbench-project), this tab opens the project's gameplay records. **Ctrl+S** publishes to Workbench and rebuilds the catalog. The separate **SQL → SQL Workbench** tab edits the underlying tables. File switching and Save As are unavailable while a project is selected.
+
+Leave both tabs open in the same editor. **Changes → Publish** in Workbench brings its published rows into Gameplay automatically. Workbench also refreshes after a Gameplay save. Finish open dialogs or pending form edits to let a waiting update continue.
+
+Gameplay preserves unrelated local changes. If both tabs changed the same record, choose **Mine** or **Theirs** for each conflict and click **Apply choices**. Your choices stay in the draft until you save. After a refresh, Undo treats the remaining local edits as one step so it cannot undo incoming changes.
+
+In standalone mode the first launch opens an empty database with the gameplay schema. Create your own records or open an existing file.
 
 | To | Do |
 | --- | --- |

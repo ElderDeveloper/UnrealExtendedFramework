@@ -141,7 +141,7 @@ namespace ESG::Progression
 	{
 		const FString Payer = Str(Record, TEXT("payer"), T.Usual());
 		Add(Str(Record, TEXT("currency"), T.Currency()), Payer, Int(Record, TEXT("paid")));
-		if (const auto* Also = Obj(Record, TEXT("also"))) for (const auto& Pair : Also->Values) Add(Pair.Key, Payer, Int(*Also, Pair.Key));
+		if (const auto* Also = Obj(Record, TEXT("also"))) for (const auto& Pair : Also->Values) Add(FString(*Pair.Key), Payer, Int(*Also, FString(*Pair.Key)));
 	}
 	int64 FPurse::Of(const FString& Currency, const FString& Payer) const
 	{
@@ -345,7 +345,7 @@ namespace ESG::Progression
 	static TMap<FString,int64> Given(const FTrack& T)
 	{
 		TMap<FString,int64> All;
-		if (const auto* Bodies = Obj(T.Row(), TEXT("given"))) for (const auto& Pair : Bodies->Values) All.Add(Pair.Key, Int(*Bodies, Pair.Key));
+		if (const auto* Bodies = Obj(T.Row(), TEXT("given"))) for (const auto& Pair : Bodies->Values) All.Add(FString(*Pair.Key), Int(*Bodies, FString(*Pair.Key)));
 		else if (T.Row().HasField(TEXT("given"))) All.Add(T.Owner(), Int(T.Row(), TEXT("given")));
 		return All;
 	}
@@ -530,7 +530,7 @@ namespace ESG::Progression
 		if (!State || !State->HasField(TEXT("bodies"))) return true;
 		TMap<FString,int64> Moved;
 		if (const auto* Rosters = Obj(*State, TEXT("rosters")))
-			for (const auto& Pair : Rosters->Values) if (const int64 Now = RosterOf(C, Pair.Key); Now != Int(*Rosters, Pair.Key)) Moved.Add(Pair.Key, Now);
+			for (const auto& Pair : Rosters->Values) if (const int64 Now = RosterOf(C, FString(*Pair.Key)); Now != Int(*Rosters, FString(*Pair.Key))) Moved.Add(FString(*Pair.Key), Now);
 		// Most plans hit somebody and add nobody.
 		if (Moved.IsEmpty() && Int(*State, TEXT("bodies")) == Serial) return true;
 		bool bAll = true;

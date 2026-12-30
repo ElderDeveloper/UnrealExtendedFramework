@@ -72,7 +72,7 @@ namespace ESG::Tests
 				const auto* B = Obj(Rows(TEXT("containers")),Bag);
 				int32 Depth = 0;
 				const FString Top = Root(Bag,Depth);
-				if (!D || !B || Top.IsEmpty()) return Broken(Pair.Key + TEXT(" lies nowhere"));
+				if (!D || !B || Top.IsEmpty()) return Broken(FString(*Pair.Key) + TEXT(" lies nowhere"));
 				const auto& T = *Obj(Rows(TEXT("containers")),Top);
 				const int64 Count = Int(S,TEXT("count"));
 				int64 Sum = 0, Cost = 0, Before = 0;
@@ -81,7 +81,7 @@ namespace ESG::Tests
 				{
 					const auto& L = *V->AsObject();
 					const int64 From = Int(L,TEXT("start")), Until = Int(L,TEXT("end")), Of = Int(L,TEXT("units")), Price = Int(L,TEXT("cost"),-1), Due = Int(L,TEXT("expires"),Int(S,TEXT("expires"),MAX_int64));
-					if (From < 0 || From >= Until || Until > Of || Due < Before) return Broken(Pair.Key + TEXT(" has a wrong lot"));
+					if (From < 0 || From >= Until || Until > Of || Due < Before) return Broken(FString(*Pair.Key) + TEXT(" has a wrong lot"));
 					Before = Due;
 					Sum += Until - From;
 					bKnown &= Price >= 0;
@@ -90,24 +90,24 @@ namespace ESG::Tests
 					{
 						bool bTwice = false;
 						Units.Add(LexToString(Int(L,TEXT("birth"))) + TEXT("/") + LexToString(I),&bTwice);
-						if (bTwice) return Broken(Pair.Key + TEXT(" holds a unit that exists twice"));
+						if (bTwice) return Broken(FString(*Pair.Key) + TEXT(" holds a unit that exists twice"));
 					}
 				}
-				if (Sum != Count || Count < 1) return Broken(Pair.Key + TEXT(" counts wrong"));
-				if (bKnown != S.HasField(TEXT("cost")) || (bKnown && Cost != Int(S,TEXT("cost")))) return Broken(Pair.Key + TEXT(" costs something else"));
-				if (Count > FMath::Min(Int(*D,TEXT("max_stack"),1),Int(*B,TEXT("stack_limit"),1000000))) return Broken(Pair.Key + TEXT(" is too large"));
-				if (S.HasField(TEXT("order"))) return Broken(Pair.Key + TEXT(" kept its order"));
-				if (S.HasField(TEXT("bound")) && Str(S,TEXT("bound")) != Str(T,TEXT("owner"))) return Broken(Pair.Key + TEXT(" is bound to somebody else"));
-				if (S.HasField(TEXT("spawn")) != Bool(*B,TEXT("world"))) return Broken(Pair.Key + TEXT(" has a wrong spawn"));
+				if (Sum != Count || Count < 1) return Broken(FString(*Pair.Key) + TEXT(" counts wrong"));
+				if (bKnown != S.HasField(TEXT("cost")) || (bKnown && Cost != Int(S,TEXT("cost")))) return Broken(FString(*Pair.Key) + TEXT(" costs something else"));
+				if (Count > FMath::Min(Int(*D,TEXT("max_stack"),1),Int(*B,TEXT("stack_limit"),1000000))) return Broken(FString(*Pair.Key) + TEXT(" is too large"));
+				if (S.HasField(TEXT("order"))) return Broken(FString(*Pair.Key) + TEXT(" kept its order"));
+				if (S.HasField(TEXT("bound")) && Str(S,TEXT("bound")) != Str(T,TEXT("owner"))) return Broken(FString(*Pair.Key) + TEXT(" is bound to somebody else"));
+				if (S.HasField(TEXT("spawn")) != Bool(*B,TEXT("world"))) return Broken(FString(*Pair.Key) + TEXT(" has a wrong spawn"));
 				if (S.HasField(TEXT("inner")))
 				{
 					const auto* Inner = Obj(Rows(TEXT("containers")),Str(S,TEXT("inner")));
-					if (!Inner || Str(*Inner,TEXT("parent")) != Pair.Key || Count != 1) return Broken(Pair.Key + TEXT(" lost its interior"));
+					if (!Inner || Str(*Inner,TEXT("parent")) != FString(*Pair.Key) || Count != 1) return Broken(FString(*Pair.Key) + TEXT(" lost its interior"));
 				}
 				if (S.HasField(TEXT("hold")))
 				{
 					const auto* Hold = Obj(Rows(TEXT("holds")),Str(S,TEXT("hold")));
-					if (!Hold || !Arr(*Hold,TEXT("stacks")).ContainsByPredicate([&](const auto& V) { return V->AsString() == Pair.Key; })) return Broken(Pair.Key + TEXT(" is held by nobody"));
+					if (!Hold || !Arr(*Hold,TEXT("stacks")).ContainsByPredicate([&](const auto& V) { return V->AsString() == FString(*Pair.Key); })) return Broken(FString(*Pair.Key) + TEXT(" is held by nobody"));
 				}
 				if (D->HasField(TEXT("most_owned")) && !Bool(T,TEXT("world"))) Limited.FindOrAdd(Str(T,TEXT("owner")) + TEXT("/") + Str(S,TEXT("item"))) += Count;
 				// Its weight counts in every bag around it.
@@ -122,7 +122,7 @@ namespace ESG::Tests
 				const bool bTurn = Bool(S,TEXT("turn"));
 				const int32 W = Cols ? int32(Int(*D,bTurn ? TEXT("height") : TEXT("width"),1)) : 1, H = Cols ? int32(Int(*D,bTurn ? TEXT("width") : TEXT("height"),1)) : 1;
 				const int32 Places = Names ? Names : int32(Int(*B,TEXT("slots"),65536));
-				if (Slot < 0 || (Cols && Slot % Cols + W > Cols)) return Broken(Pair.Key + TEXT(" lies over the edge"));
+				if (Slot < 0 || (Cols && Slot % Cols + W > Cols)) return Broken(FString(*Pair.Key) + TEXT(" lies over the edge"));
 				for (int32 Y=0; Y<H; ++Y)
 					for (int32 X=0; X<W; ++X)
 					{
@@ -137,19 +137,19 @@ namespace ESG::Tests
 			{
 				const auto& B = *Pair.Value->AsObject();
 				const auto* Parent = B.HasField(TEXT("parent")) ? Stack(Str(B,TEXT("parent"))) : nullptr;
-				if (B.HasField(TEXT("parent")) && (!Parent || Str(*Parent,TEXT("inner")) != Pair.Key)) return Broken(Pair.Key + TEXT(" lost its bag"));
-				if (FMath::Abs(Num(B,TEXT("weight")) - Weights.FindRef(Pair.Key)) > 1.e-6 || Weights.FindRef(Pair.Key) > Num(B,TEXT("max_weight"),1.e30) + 1.e-6) return Broken(Pair.Key + TEXT(" weighs something else"));
+				if (B.HasField(TEXT("parent")) && (!Parent || Str(*Parent,TEXT("inner")) != FString(*Pair.Key))) return Broken(FString(*Pair.Key) + TEXT(" lost its bag"));
+				if (FMath::Abs(Num(B,TEXT("weight")) - Weights.FindRef(FString(*Pair.Key))) > 1.e-6 || Weights.FindRef(FString(*Pair.Key)) > Num(B,TEXT("max_weight"),1.e30) + 1.e-6) return Broken(FString(*Pair.Key) + TEXT(" weighs something else"));
 			}
 			for (const auto& Pair : Rows(TEXT("holds")).Values)
 				for (const auto& V : Arr(*Pair.Value->AsObject(),TEXT("stacks")))
-					if (const auto* S = Stack(V->AsString()); !S || Str(*S,TEXT("hold")) != Pair.Key) return Broken(Pair.Key + TEXT(" holds nothing"));
+					if (const auto* S = Stack(V->AsString()); !S || Str(*S,TEXT("hold")) != FString(*Pair.Key)) return Broken(FString(*Pair.Key) + TEXT(" holds nothing"));
 			for (const auto& Pair : Rows(TEXT("pins")).Values)
 			{
 				int32 Depth = 0;
 				const auto& Pin = *Pair.Value->AsObject();
 				const auto* S = Stack(Str(Pin,TEXT("stack")));
 				const auto* Top = S ? Obj(Rows(TEXT("containers")),Root(Str(*S,TEXT("container")),Depth)) : nullptr;
-				if (!Top || Str(*Top,TEXT("owner")) != Str(Pin,TEXT("owner"))) return Broken(Pair.Key + TEXT(" points to nothing"));
+				if (!Top || Str(*Top,TEXT("owner")) != Str(Pin,TEXT("owner"))) return Broken(FString(*Pair.Key) + TEXT(" points to nothing"));
 			}
 			return FString();
 		}
@@ -188,7 +188,7 @@ namespace ESG::Tests
 		FString Pick(const FJsonObject& From)
 		{
 			TArray<FString> Keys;
-			From.Values.GetKeys(Keys);
+			ESG::JsonKeys(From.Values, Keys);
 			Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 			return Keys.Num() ? Keys[Random.RandHelper(Keys.Num())] : FString();
 		}

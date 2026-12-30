@@ -14,8 +14,8 @@ static bool Capacity(FContext& C, const FRow& A)
 	if (const auto* Bonuses = Obj(A,TEXT("bonuses")))
 		for (const auto& Pair : Bonuses->Values)
 		{
-			if (Int(*Bonuses,Pair.Key,-1) < 0 || Int(*Bonuses,Pair.Key) > MAX_int32) return C.Fail(TEXT("invalid_capacity"));
-			Bonus = FMath::Max(Bonus,Int(*Bonuses,Pair.Key));
+			if (Int(*Bonuses,FString(*Pair.Key),-1) < 0 || Int(*Bonuses,FString(*Pair.Key)) > MAX_int32) return C.Fail(TEXT("invalid_capacity"));
+			Bonus = FMath::Max(Bonus,Int(*Bonuses,FString(*Pair.Key)));
 		}
 	if (Limit < 0 || Limit > MAX_int32 || !OptionalIntegers(A,{TEXT("generation")},1,MAX_int32) || !OptionalFields(A,EJson::Boolean,{TEXT("permit")}) ||
 		(A.HasField(TEXT("bonuses")) && !Obj(A,TEXT("bonuses"))) || (A.HasField(TEXT("lifetime")) && !Bool(A,TEXT("permit"))) ||
@@ -71,8 +71,8 @@ static bool Fits(FContext& C, const FRow& A)
 	if (!Costs || Costs->Values.Num() > 64) return C.Fail(TEXT("bad_plan"));
 	for (const auto& Pair : Costs->Values)
 	{
-		const auto* B = Allocation::BucketOf(All,Pair.Key);
-		if (!Positive(*Costs,Pair.Key)) return C.Fail(TEXT("bad_plan"));
+		const auto* B = Allocation::BucketOf(All,FString(*Pair.Key));
+		if (!Positive(*Costs,FString(*Pair.Key))) return C.Fail(TEXT("bad_plan"));
 		if (IsGuest(C) && B && Str(*B,TEXT("visible")) == TEXT("host")) return C.Fail(TEXT("private"));
 	}
 	const FString Tight = TightLimit(All,*Costs);

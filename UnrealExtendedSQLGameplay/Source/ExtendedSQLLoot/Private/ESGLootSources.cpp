@@ -226,10 +226,10 @@ bool Forget(FESGContext& C, const FJsonObject& A)
 	if (const auto* All = Rows(*C.Root,TEXT("counters")))
 		for (const auto& Pair : All->Values)
 		{
-			if (!Pair.Key.StartsWith(Prefix,ESearchCase::CaseSensitive)) continue;
+			if (!FString(*Pair.Key).StartsWith(Prefix,ESearchCase::CaseSensitive)) continue;
 			const FCounter N = ReadCounter(World::AsRow(Pair.Value));
 			if (N.Reserved || N.Open || N.Pending) ++Kept;
-			else Gone.Add(Pair.Key);
+			else Gone.Add(FString(*Pair.Key));
 		}
 	Gone.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	const bool bMore = Gone.Num() > Limit;

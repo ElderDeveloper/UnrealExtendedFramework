@@ -52,7 +52,7 @@ static bool GrantCall(FStore& S, const FJsonObject& D, const FJsonObject& Stack,
 		const auto* Data = Obj(Stack,TEXT("state"));
 		for (const auto& Pair : Bindings->Values)
 		{
-			const auto Property = Str(*Bindings,Pair.Key);
+			const auto Property = Str(*Bindings,FString(*Pair.Key));
 			if (!Data || !Data->HasTypedField<EJson::Number>(Property)) return C.Fail(TEXT("missing_grant_input"));
 			Ensure(Call,TEXT("inputs")).SetNumberField(Pair.Key,Num(*Data,Property));
 		}
@@ -130,9 +130,9 @@ bool Regrant(FStore& S, const TSet<FString>& Stacks, const FRunning* Running)
 	for (const auto& Pair : S.Rows(TEXT("grants")).Values)
 	{
 		FString Source, Rest;
-		if (!Pair.Key.Split(TEXT("/"),&Source,&Rest) || !Own.Contains(Source)) continue;
-		Indexed.Add(Pair.Key);
-		if (!Running) Have.Add(Pair.Key,Str(*Pair.Value->AsObject(),TEXT("handle")));
+		if (!FString(*Pair.Key).Split(TEXT("/"),&Source,&Rest) || !Own.Contains(Source)) continue;
+		Indexed.Add(FString(*Pair.Key));
+		if (!Running) Have.Add(FString(*Pair.Key),Str(*Pair.Value->AsObject(),TEXT("handle")));
 	}
 	if (Have.IsEmpty() && Order.IsEmpty() && Indexed.IsEmpty()) return true;
 	TArray<FString> Entries, Leaving;
@@ -196,12 +196,12 @@ bool GiveLate(FESGContext& C)
 	const auto* Owners = Attributes ? Obj(*Attributes,TEXT("owners")) : nullptr;
 	if (!Waiting || !Owners) return true;
 	TSet<FString> Ready, Stacks;
-	for (const auto& Pair : Waiting->Values) if (Obj(*Owners,Pair.Key)) Ready.Add(Pair.Key);
+	for (const auto& Pair : Waiting->Values) if (Obj(*Owners,FString(*Pair.Key))) Ready.Add(FString(*Pair.Key));
 	if (Ready.IsEmpty()) return true;
 	FStore S(C);
 	for (const auto& Pair : S.Rows(TEXT("containers")).Values)
-		if (!Pair.Value->AsObject()->HasField(TEXT("parent")) && Ready.Contains(S.Player(Pair.Key)))
-			S.Each(Pair.Key,[&](const FString& Key, const FEntry& E, const FString&) { if (const auto* D = S.Definition(E.Item); D && Arr(*D,TEXT("gives")).Num()) Stacks.Add(Key); });
+		if (!Pair.Value->AsObject()->HasField(TEXT("parent")) && Ready.Contains(S.Player(FString(*Pair.Key))))
+			S.Each(FString(*Pair.Key),[&](const FString& Key, const FEntry& E, const FString&) { if (const auto* D = S.Definition(E.Item); D && Arr(*D,TEXT("gives")).Num()) Stacks.Add(Key); });
 	for (const auto& Who : Ready) S.Family(TEXT("ungiven")).RemoveField(Who);
 	TArray<FString> Keys = Stacks.Array();
 	Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
@@ -228,7 +228,7 @@ static bool Follow(FESGContext& C, const TArray<FString>& Handles)
 		Step.SetStringField(TEXT("handle"),Handle);
 		if (!C.Run(TEXT("effect_migrate"),Step)) return false;
 		if (const auto* Refused = Obj(*C.Output,TEXT("refused")))
-			for (const auto& Pair : Refused->Values) return C.Fail(Str(*Refused,Pair.Key));
+			for (const auto& Pair : Refused->Values) return C.Fail(Str(*Refused,FString(*Pair.Key)));
 	}
 	return true;
 }
@@ -251,7 +251,7 @@ static bool ReconcilePage(FESGContext& C, int32 Limit, int32& Done, bool& bMore,
 	FRunning Running;
 	if (const auto* Live = LiveEffects(C))
 		for (const auto& Pair : Live->Values)
-			if (const auto* M = World::AsRow(Pair.Value); M && Bool(*M,TEXT("equipment_grant"))) Running.FindOrAdd(Str(*M,TEXT("source"))).Add(Pair.Key);
+			if (const auto* M = World::AsRow(Pair.Value); M && Bool(*M,TEXT("equipment_grant"))) Running.FindOrAdd(Str(*M,TEXT("source"))).Add(FString(*Pair.Key));
 	TSet<FString> Found;
 	{
 		FStore S(C);
@@ -261,13 +261,13 @@ static bool ReconcilePage(FESGContext& C, int32 Limit, int32& Done, bool& bMore,
 			const FString Item = Str(*Pair.Value->AsObject(),TEXT("item"));
 			bool* Known = Gives.Find(Item);
 			if (!Known) Known = &Gives.Add(Item,S.Definition(Item) && Arr(*S.Definition(Item),TEXT("gives")).Num() > 0);
-			if (*Known) Found.Add(Pair.Key);
+			if (*Known) Found.Add(FString(*Pair.Key));
 		}
 		for (const auto& Pair : Running) Found.Add(Pair.Key);
 		for (const auto& Pair : S.Rows(TEXT("grants")).Values)
 		{
 			FString Source, Rest;
-			if (Pair.Key.Split(TEXT("/"),&Source,&Rest)) Found.Add(Source);
+			if (FString(*Pair.Key).Split(TEXT("/"),&Source,&Rest)) Found.Add(Source);
 		}
 	}
 	TArray<FString> Sources;

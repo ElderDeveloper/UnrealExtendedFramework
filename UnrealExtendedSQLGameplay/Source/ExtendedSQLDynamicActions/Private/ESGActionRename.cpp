@@ -32,7 +32,7 @@ namespace ESG::Dynamic
 		for (const auto& Pair : Row.Values)
 		{
 			FValue Child = Pair.Value;
-			if (Pair.Key == TEXT("memory_key") && Str(Row, Pair.Key).Equals(Name.From, ESearchCase::CaseSensitive)) Child = MakeShared<FJsonValueString>(Name.To);
+			if (FString(*Pair.Key) == TEXT("memory_key") && Str(Row, FString(*Pair.Key)).Equals(Name.From, ESearchCase::CaseSensitive)) Child = MakeShared<FJsonValueString>(Name.To);
 			else if (!FollowCounters(Child, Name)) continue;
 			if (!Next) Next = MakeShared<FRow>(Row);
 			Next->SetField(Pair.Key, Child);

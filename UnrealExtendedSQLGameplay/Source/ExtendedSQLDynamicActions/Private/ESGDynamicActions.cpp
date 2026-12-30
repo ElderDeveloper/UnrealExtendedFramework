@@ -710,7 +710,7 @@ namespace ESG::Dynamic
 			TArray<int64> Found;
 			if (Branches)
 				for (const auto& Pair : Branches->Values)
-					if (const auto& Row = *AsRow(Pair.Value); Str(Row, TEXT("slot")) == Slot && (!A.HasField(TEXT("generation")) || LexToString(Int(A, TEXT("generation"))) == Pair.Key)) Found.Add(FCString::Atoi64(*Pair.Key));
+					if (const auto& Row = *AsRow(Pair.Value); Str(Row, TEXT("slot")) == Slot && (!A.HasField(TEXT("generation")) || LexToString(Int(A, TEXT("generation"))) == FString(*Pair.Key))) Found.Add(FCString::Atoi64(*Pair.Key));
 			if (Found.Num() > 1) return C.Fail(TEXT("ambiguous_slot"));
 			if (Found.IsEmpty()) return C.Fail(TEXT("stale_callback"));
 			const auto& Row = *Obj(*Branches, LexToString(Found[0]));

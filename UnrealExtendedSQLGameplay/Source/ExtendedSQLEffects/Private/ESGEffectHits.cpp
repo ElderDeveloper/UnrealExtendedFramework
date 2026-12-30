@@ -272,7 +272,7 @@ bool FEffects::ShowValue(const FJsonObject& Show, const FJsonObject& M, const FJ
 		for (const auto& Pair : With->Values)
 		{
 			double Value;
-			if (!ShowNumber(*With,Pair.Key,M,Changes,Value)) return false;
+			if (!ShowNumber(*With,FString(*Pair.Key),M,Changes,Value)) return false;
 			Extras.SetNumberField(Pair.Key,Value);
 		}
 	if (Bool(Show,TEXT("absolute"))) Strength = FMath::Abs(Strength);
@@ -294,7 +294,7 @@ void FEffects::Cue(const FString& Moment, const FJsonObject& M, const FJsonObjec
 	const auto SeenBy = Str(D,TEXT("seen_by"),TEXT("everyone"));
 	if (Arr(D,TEXT("shows")).IsEmpty() || SeenBy == TEXT("server")) return;
 	bool bChanged = false;
-	if (Changes) for (const auto& V : Changes->Values) bChanged |= Num(*Changes,V.Key) != 0;
+	if (Changes) for (const auto& V : Changes->Values) bChanged |= Num(*Changes,FString(*V.Key)) != 0;
 	for (const auto& V : Arr(D,TEXT("shows")))
 	{
 		const auto& Show = *V->AsObject();

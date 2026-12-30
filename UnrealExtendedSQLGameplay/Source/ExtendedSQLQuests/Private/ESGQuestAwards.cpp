@@ -38,7 +38,7 @@ namespace ESG::Quests
 		if (!Options || Options->Values.IsEmpty() || Options->Values.Num() > 16 || Reward.HasField(TEXT("actions")) || bShared != Reward.HasField(TEXT("chooser"))) return C.Fail(TEXT("invalid_reward"));
 		for (const auto& Pair : Options->Values)
 		{
-			if (!Id(Pair.Key) || !AsRow(Pair.Value)) return C.Fail(TEXT("invalid_reward"));
+			if (!Id(FString(*Pair.Key)) || !AsRow(Pair.Value)) return C.Fail(TEXT("invalid_reward"));
 			if (!CheckFields(C, *AsRow(Pair.Value), TEXT("actions data"), TEXT("invalid_reward")) || !Fits(*AsRow(Pair.Value))) return false;
 		}
 		return true;
@@ -198,7 +198,7 @@ namespace ESG::Quests
 			else if (Allocation == TEXT("members") || Allocation == TEXT("shared"))
 			{
 				if (const FRow* Crew = Obj(S, TEXT("members")))
-					for (const auto& Person : Crew->Values) Give(Person.Key);
+					for (const auto& Person : Crew->Values) Give(FString(*Person.Key));
 				if (Allocation == TEXT("shared"))
 				{
 					// When nobody took it, because the world has begun it, it is for the one of the crew who collects.
@@ -215,12 +215,12 @@ namespace ESG::Quests
 				if (const FRow* Progress = Obj(S, TEXT("progress")))
 					for (const auto& Item : Progress->Values)
 					{
-						const auto* Contributions = bAll || Item.Key == From ? Obj(*AsRow(Item.Value), TEXT("contributions")) : nullptr;
+						const auto* Contributions = bAll || FString(*Item.Key) == From ? Obj(*AsRow(Item.Value), TEXT("contributions")) : nullptr;
 						if (!Contributions) continue;
 						for (const auto& Contribution : Contributions->Values)
 						{
-							auto& Units = Pool.FindOrAdd(Contribution.Key);
-							Units = FMath::Min(MaxUnits, Units + FMath::Max<int64>(0, Int(*Contributions, Contribution.Key)));
+							auto& Units = Pool.FindOrAdd(FString(*Contribution.Key));
+							Units = FMath::Min(MaxUnits, Units + FMath::Max<int64>(0, Int(*Contributions, FString(*Contribution.Key))));
 						}
 					}
 				for (const auto& Person : Pool)
@@ -299,7 +299,7 @@ namespace ESG::Quests
 			if (!People && (Person.IsEmpty() || Str(Claim, TEXT("recipient")) == Person)) return true;
 			if (People)
 				for (const auto& Who : People->Values)
-					if ((Person.IsEmpty() || Who.Key == Person) && Str(*People, Who.Key).IsEmpty()) return true;
+					if ((Person.IsEmpty() || FString(*Who.Key) == Person) && Str(*People, FString(*Who.Key)).IsEmpty()) return true;
 		}
 		return false;
 	}
@@ -657,8 +657,8 @@ namespace ESG::Quests
 				if (!People) continue;
 				for (const auto& Person : People->Values)
 				{
-					const FString Who = DecisionKey(Claim, Person.Key);
-					if (Str(*People, Person.Key).IsEmpty() && PaysItself(S, Claim, Who) && !PlanOf(Claim, Who) && !HasJob(Root, Claim, Who)) return true;
+					const FString Who = DecisionKey(Claim, FString(*Person.Key));
+					if (Str(*People, FString(*Person.Key)).IsEmpty() && PaysItself(S, Claim, Who) && !PlanOf(Claim, Who) && !HasJob(Root, Claim, Who)) return true;
 				}
 			}
 		return false;

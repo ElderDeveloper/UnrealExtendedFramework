@@ -83,7 +83,7 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 			C.Where = FString::Printf(TEXT("%s[%d]"),Name,I);
 			const bool bTool = FCString::Strcmp(Name,TEXT("tools")) == 0;
 			if (const auto* Wear = bTool ? Obj(*Line,TEXT("wear")) : nullptr)
-				for (const auto& Pair : Wear->Values) if (!Id(Pair.Key) || Pair.Value->Type != EJson::Number || Pair.Value->AsNumber() <= 0) return C.Fail(TEXT("invalid_recipe"));
+				for (const auto& Pair : Wear->Values) if (!Id(FString(*Pair.Key)) || Pair.Value->Type != EJson::Number || Pair.Value->AsNumber() <= 0) return C.Fail(TEXT("invalid_recipe"));
 			if (bTool && (!OptionalFields(*Line,EJson::Object,{TEXT("wear")}) || !OptionalFields(*Line,EJson::Boolean,{TEXT("breaks")}) || Int(*Line,TEXT("count"),1) != 1)) return C.Fail(TEXT("invalid_recipe"));
 			if (bTool) for (const auto& Field : ToolFields) Line->RemoveField(Field);
 			if (!Selector(C,*Line,true)) return C.Fail(TEXT("invalid_recipe"));
@@ -103,7 +103,7 @@ bool Recipe(FESGContext& C, const FJsonObject& A)
 			const auto* Fields = D ? FieldsOf(*D) : nullptr;
 			C.Where = Where;
 			if (!D) return C.Fail(TEXT("not_known"));
-			if (Reads) for (const auto& Pair : Reads->Values) if (!Fields || !Obj(*Fields,Pair.Key)) return C.Fail(TEXT("undeclared_field"));
+			if (Reads) for (const auto& Pair : Reads->Values) if (!Fields || !Obj(*Fields,FString(*Pair.Key))) return C.Fail(TEXT("undeclared_field"));
 		}
 		C.Where.Reset();
 		return true;
@@ -180,7 +180,7 @@ static FRow Scaled(const FJsonObject& Template, int64 Times)
 	Product->SetNumberField(TEXT("count"),Times * Int(Template,TEXT("count"),1));
 	if (Template.HasField(TEXT("cost"))) Product->SetNumberField(TEXT("cost"),Times * Int(Template,TEXT("cost")));
 	if (const auto* Parts = Obj(Template,TEXT("cost_parts")))
-		for (const auto& Pair : Parts->Values) Ensure(*Product,TEXT("cost_parts")).SetNumberField(Pair.Key,Times * Int(*Parts,Pair.Key));
+		for (const auto& Pair : Parts->Values) Ensure(*Product,TEXT("cost_parts")).SetNumberField(FString(*Pair.Key),Times * Int(*Parts,FString(*Pair.Key)));
 	return Product;
 }
 
@@ -725,7 +725,7 @@ static FRow ClaimPart(const FJsonObject& Claim, int64 From, int64 Until)
 	Part->SetNumberField(TEXT("count"),Until - From);
 	if (Claim.HasField(TEXT("cost"))) Part->SetNumberField(TEXT("cost"),Portion(Int(Claim,TEXT("cost"))));
 	if (const auto* Inputs = Obj(Claim,TEXT("cost_parts")))
-		for (const auto& Pair : Inputs->Values) Ensure(*Part,TEXT("cost_parts")).SetNumberField(Pair.Key,Portion(Int(*Inputs,Pair.Key)));
+		for (const auto& Pair : Inputs->Values) Ensure(*Part,TEXT("cost_parts")).SetNumberField(FString(*Pair.Key),Portion(Int(*Inputs,FString(*Pair.Key))));
 	return Part;
 }
 
@@ -948,10 +948,10 @@ static bool FinishUnit(FESGContext& C, const FString& Key, FRow Job)
 			bool bSpent = false;
 			for (const auto& Pair : Wear->Values)
 			{
-				const auto* F = WornField(S.DefinitionOf(*S.Stack(Stack)),Pair.Key);
+				const auto* F = WornField(S.DefinitionOf(*S.Stack(Stack)),FString(*Pair.Key));
 				if (!F) continue;
 				Ensure(*Change,TEXT("add")).SetNumberField(Pair.Key,-Pair.Value->AsNumber());
-				bSpent |= FieldValue(*S.Stack(Stack),F,Pair.Key) - Pair.Value->AsNumber() <= Num(*F,TEXT("min"),0.) + 1.e-9;
+				bSpent |= FieldValue(*S.Stack(Stack),F,FString(*Pair.Key)) - Pair.Value->AsNumber() <= Num(*F,TEXT("min"),0.) + 1.e-9;
 			}
 			FNote Ignored;
 			if (!Patch(S,Stack,*Change,Ignored,true)) return false;
@@ -1026,7 +1026,7 @@ static bool FinishUnit(FESGContext& C, const FString& Key, FRow Job)
 			Row.SetNumberField(TEXT("unit"),U.First);
 			Row.SetNumberField(TEXT("units"),Number + 1 - U.First);
 			if (New.HasField(TEXT("cost"))) Row.SetNumberField(TEXT("cost"),Int(Row,TEXT("cost")) + Int(New,TEXT("cost")));
-			if (const auto* More = Obj(New,TEXT("cost_parts"))) for (const auto& Part : More->Values) { auto& Sum = Ensure(Row,TEXT("cost_parts")); Sum.SetNumberField(Part.Key,Int(Sum,Part.Key) + Int(*More,Part.Key)); }
+			if (const auto* More = Obj(New,TEXT("cost_parts"))) for (const auto& Part : More->Values) { auto& Sum = Ensure(Row,TEXT("cost_parts")); Sum.SetNumberField(FString(*Part.Key),Int(Sum,FString(*Part.Key)) + Int(*More,FString(*Part.Key))); }
 			bJoined = true;
 			break;
 		}
@@ -1272,7 +1272,7 @@ bool StartAttempt(FESGContext& C, const FJsonObject& A)
 		Item->HasField(TEXT("inner")) || Item->HasField(TEXT("spawn")) || Int(A,TEXT("deadline")) <= C.Now) return C.Fail(TEXT("invalid_attempt"));
 	if (const auto* Returns = Obj(A,TEXT("returns")))
 		for (const auto& Pair : Returns->Values)
-			if (!Outcomes.Contains(Pair.Key) || !IdList(*Returns,Pair.Key) || Arr(*Returns,Pair.Key).ContainsByPredicate([](const auto& V) { return V->AsString() != TEXT("fee") && V->AsString() != TEXT("protection"); }))
+			if (!Outcomes.Contains(FString(*Pair.Key)) || !IdList(*Returns,FString(*Pair.Key)) || Arr(*Returns,FString(*Pair.Key)).ContainsByPredicate([](const auto& V) { return V->AsString() != TEXT("fee") && V->AsString() != TEXT("protection"); }))
 				return C.Fail(TEXT("invalid_attempt"));
 	const FString Container = Str(*Item,TEXT("container"));
 	if (!S.Access(Container,A)) return false;

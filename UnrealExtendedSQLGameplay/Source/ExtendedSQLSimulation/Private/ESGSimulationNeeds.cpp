@@ -101,7 +101,7 @@ FString BadNeeds(const FRow& Row, bool bRates)
 	if (Needs->Values.Num() > 16) return TEXT("bad_need");
 	for (const auto& Pair : Needs->Values)
 	{
-		if (!Id(Pair.Key)) return TEXT("bad_need");
+		if (!Id(FString(*Pair.Key))) return TEXT("bad_need");
 		if (bRates != (Pair.Value->Type == EJson::Number)) return TEXT("bad_need");
 		if (bRates)
 		{

@@ -5,6 +5,16 @@
 
 namespace ESG { struct FWorkerDispatch; struct FNoteIndex; }
 
+// UE 5.9 stores shared JSON keys. Keep the gameplay IDs owned by the caller.
+namespace ESG
+{
+	inline void JsonKeys(const decltype(FJsonObject::Values)& Fields, TArray<FString>& Names)
+	{
+		Names.Reset(Fields.Num());
+		for (const auto& Field : Fields) Names.Emplace(*Field.Key);
+	}
+}
+
 /** Every message of the gameplay plugin. */
 EXTENDEDSQLRULES_API DECLARE_LOG_CATEGORY_EXTERN(LogExtendedSQLGameplay, Log, All);
 

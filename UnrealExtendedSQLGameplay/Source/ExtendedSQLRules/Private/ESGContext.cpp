@@ -260,7 +260,7 @@ namespace ESG
 		if (!IsPrivate(Slot)) return;
 		const TSharedPtr<FJsonObject> Row = Slot->AsObject();
 		if (Levels)
-			for (auto& Pair : Row->Values) Seal(Pair.Value,LevelsBelow(Levels,Pair.Key));
+			for (auto& Pair : Row->Values) Seal(Pair.Value,LevelsBelow(Levels,FString(*Pair.Key)));
 		Slot = MakeShared<FSharedRow>(Row,Levels);
 	}
 	void SealRoot(FJsonObject& Root)
@@ -275,14 +275,14 @@ namespace ESG
 		auto Copy = MakeShared<FJsonObject>(Source);
 		for (auto& Pair : Copy->Values)
 			if (IsPrivate(Pair.Value))
-				Pair.Value = MakeShared<FSharedRow>(Pair.Value->AsObject(),LevelsBelow(Row.Levels,Pair.Key));
+				Pair.Value = MakeShared<FSharedRow>(Pair.Value->AsObject(),LevelsBelow(Row.Levels,FString(*Pair.Key)));
 		return Copy;
 	}
 
 	FJsonObject& Ensure(FJsonObject& O, const FString& Key)
 	{
 		// Replace the slot in place. Adding an existing key could move the map under a loop.
-		if (auto* Slot = O.Values.Find(Key))
+		if (auto* Slot = O.Values.Find(*Key))
 		{
 			if (IsPrivate(*Slot)) return *(*Slot)->AsObject();
 			auto Row = IsShared(*Slot) ? CopyRow(static_cast<const FSharedRow&>(**Slot)) : MakeShared<FJsonObject>();
@@ -332,10 +332,10 @@ namespace ESG
 	TSharedRef<FJsonObject> Clone(const FJsonObject& O)
 	{
 		TArray<FString> Keys;
-		O.Values.GetKeys(Keys);
+		ESG::JsonKeys(O.Values, Keys);
 		Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 		auto Copy = MakeShared<FJsonObject>();
-		for (const auto& Key : Keys) Copy->SetField(Key, Clone(O.Values.FindChecked(Key)));
+		for (const auto& Key : Keys) Copy->SetField(Key, Clone(O.Values.FindChecked(*Key)));
 		return Copy;
 	}
 	TSharedPtr<FJsonValue> Clone(const TSharedPtr<FJsonValue>& V)
@@ -357,17 +357,17 @@ namespace ESG
 	static void WriteObject(FCanonicalWriter& Writer, const FJsonObject& Object)
 	{
 		Writer.WriteObjectStart();
-		using FMember = TPair<FString,TSharedPtr<FJsonValue>>;
+		using FMember = TPair<decltype(FJsonObject::Values)::KeyType,TSharedPtr<FJsonValue>>;
 		TArray<const FMember*,TInlineAllocator<16>> Fields;
 		Fields.Reserve(Object.Values.Num());
 		for (const auto& Field : Object.Values) Fields.Add(&Field);
 		Fields.Sort([](const FMember& L, const FMember& R)
 		{
-			return L.Key.Compare(R.Key,ESearchCase::CaseSensitive)<0;
+			return FStringView(*L.Key).Compare(FStringView(*R.Key),ESearchCase::CaseSensitive)<0;
 		});
 		for (const auto* Field : Fields)
 		{
-			Writer.WriteIdentifierPrefix(Field->Key);
+			Writer.WriteIdentifierPrefix(*Field->Key);
 			WriteMember(Writer,Field->Value);
 		}
 		Writer.WriteObjectEnd();

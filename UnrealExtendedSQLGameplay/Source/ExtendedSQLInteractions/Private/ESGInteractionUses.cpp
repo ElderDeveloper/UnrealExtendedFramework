@@ -364,7 +364,7 @@ void Release(FContext& C, const TSet<FString>& Objects, bool bAll)
 	TArray<FString> Names;
 	if (Rows)
 		for (const auto& Pair : Rows->Values)
-			if (const FRow& T = *AsRow(Pair.Value); Objects.Contains(Str(T, TEXT("object"))) && Live(T) && !T.HasField(TEXT("void")) && !Bool(T, TEXT("reserving"))) Names.Add(Pair.Key);
+			if (const FRow& T = *AsRow(Pair.Value); Objects.Contains(Str(T, TEXT("object"))) && Live(T) && !T.HasField(TEXT("void")) && !Bool(T, TEXT("reserving"))) Names.Add(FString(*Pair.Key));
 	if (Names.IsEmpty()) return;
 	Names.Sort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	int32 Page = ReleasePage, Work = ReleaseSteps;
@@ -448,7 +448,7 @@ static bool TakeInputs(FContext& C, const FRow* Specs, const FRow& A, FRow& T, b
 		const FRow& S = *AsRow(Pair.Value);
 		const FValue V = Args ? Args->TryGetField(Pair.Key) : FValue();
 		const FString Type = Str(S, TEXT("type"));
-		const int64 Number = Args ? Int(*Args, Pair.Key, MIN_int64) : MIN_int64;
+		const int64 Number = Args ? Int(*Args, FString(*Pair.Key), MIN_int64) : MIN_int64;
 		if (!V || (Type == TEXT("integer") && (Number < Int(S, TEXT("min")) || Number > Int(S, TEXT("max")))) || (Type == TEXT("boolean") && V->Type != EJson::Boolean) ||
 			(Type == TEXT("id") && (V->Type != EJson::String || !Listed(S, TEXT("of"), V->AsString())))) return C.Fail(TEXT("invalid_input"));
 		Taken->SetField(Pair.Key, V);
@@ -541,7 +541,7 @@ static bool Queue(FContext& C, const FString& Key, const TSharedRef<FRow>& T, co
 {
 	const FRow& W = *Obj(V, TEXT("wait"));
 	int64 Waiting = 0;
-	for (const auto& Cost : Costs.Values) Waiting = FMath::Max(Waiting, Now.Line.FindRef(Cost.Key));
+	for (const auto& Cost : Costs.Values) Waiting = FMath::Max(Waiting, Now.Line.FindRef(FString(*Cost.Key)));
 	if (Waiting >= Int(W, TEXT("limit"), 1024)) return C.Fail(TEXT("queue_full"));
 	if (const FRow* Rows = Family(*C.Root, TEXT("attempts")))
 		for (const auto& Pair : Rows->Values)
@@ -580,7 +580,7 @@ static bool Claim(FContext& C, const FObject& O, const FChoice& F, const FRow& A
 	if (const FString Why = PriceOf(*C.Root, O, V, Now, Costs); !Why.IsEmpty()) return C.Fail(Why);
 	// Whoever stands in line for one of these places comes first.
 	bool bLine = false;
-	for (const auto& Cost : Costs.Values) bLine |= Now.Line.Contains(Cost.Key);
+	for (const auto& Cost : Costs.Values) bLine |= Now.Line.Contains(FString(*Cost.Key));
 	const FString Key = RowKey(C.Issuer, Attempt);
 	if (bLine || !Now.Fits(*C.Root, Costs))
 	{
@@ -677,11 +677,11 @@ void CallNext(FContext& C)
 		if (bPossible)
 		{
 			bool bFree = Now.Fits(*C.Root, Costs);
-			for (const auto& Cost : Costs.Values) bFree &= !Kept.Contains(Cost.Key);
+			for (const auto& Cost : Costs.Values) bFree &= !Kept.Contains(FString(*Cost.Key));
 			if (!bFree)
 			{
 				// Somebody who needs more places is not overtaken by the smaller wishes behind.
-				for (const auto& Cost : Costs.Values) Kept.Add(Cost.Key);
+				for (const auto& Cost : Costs.Values) Kept.Add(FString(*Cost.Key));
 				continue;
 			}
 		}
@@ -695,7 +695,7 @@ void CallNext(FContext& C)
 			if (PageFull(Refusal)) break;
 			// Effects have to be settled first. Nobody behind in the same line goes ahead meanwhile, and other lines go on.
 			++Waiting;
-			for (const auto& Cost : Costs.Values) Kept.Add(Cost.Key);
+			for (const auto& Cost : Costs.Values) Kept.Add(FString(*Cost.Key));
 			continue;
 		}
 		const auto Lost = Clone(*ClaimAt(*C.Root, Key));
@@ -739,7 +739,7 @@ static bool Finish(FContext& C, const FString& Key, const FRow& A)
 		if (const FRow* Changes = Obj(*V, TEXT("set")); bWon && Changes)
 			for (const auto& Pair : Changes->Values)
 			{
-				const FValue Old = ValueOf(O, Pair.Key);
+				const FValue Old = ValueOf(O, FString(*Pair.Key));
 				bChanged |= !Old || !Same(*Old, *Pair.Value);
 				Ensure(Row, TEXT("values")).SetField(Pair.Key, Pair.Value);
 			}
@@ -1288,7 +1288,7 @@ static bool Recover(FContext& C, const FRow& A)
 	if (Outdated(*C.Root)) Modernize(C, Room);
 	for (const TCHAR* Kind : DueKinds)
 		if (const FRow* Rows = Family(*C.Root, Kind))
-			for (const auto& Pair : Rows->Values) if (const FRow* T = AsRow(Pair.Value)) if (const int64 At = DueAt(Kind, *T); At >= 0) Work.Add({At, Kind, Pair.Key});
+			for (const auto& Pair : Rows->Values) if (const FRow* T = AsRow(Pair.Value)) if (const int64 At = DueAt(Kind, *T); At >= 0) Work.Add({At, Kind, FString(*Pair.Key)});
 	Work.Sort([](const FDue& L, const FDue& R)
 	{
 		if (L.At != R.At) return L.At < R.At;
@@ -1488,7 +1488,7 @@ void Prune(FContext& C, int64 Before, Retention::FBudget& Budget)
 	const FString Feature = TEXT("interactions");
 	const FRow* Objects = Family(*C.Root, TEXT("instances"));
 	TSet<FString> Dropped;
-	if (Objects) for (const auto& Pair : Objects->Values) if (Bool(*AsRow(Pair.Value), TEXT("removed")) && Retention::Ended(*AsRow(Pair.Value), Before)) Dropped.Add(Pair.Key);
+	if (Objects) for (const auto& Pair : Objects->Values) if (Bool(*AsRow(Pair.Value), TEXT("removed")) && Retention::Ended(*AsRow(Pair.Value), Before)) Dropped.Add(FString(*Pair.Key));
 	Retention::Drop(C, Feature, TEXT("outcomes"), Budget, [&](const FString&, const FRow& Row) { return Retention::Ended(Row, Before); });
 	Retention::Drop(C, Feature, TEXT("usage"), Budget, [&](const FString& Key, const FRow& Row)
 	{

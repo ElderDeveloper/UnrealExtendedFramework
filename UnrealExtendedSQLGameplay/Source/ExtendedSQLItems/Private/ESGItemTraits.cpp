@@ -31,8 +31,8 @@ int64 LotCost(const FJsonObject& Lot, TMap<FString,int64>* Parts)
 		int64 Total = 0;
 		for (const auto& Part : Inputs->Values)
 		{
-			const int64 Amount = Int(*Inputs,Part.Key), Here = Share(Amount,End,Units) - Share(Amount,Start,Units);
-			if (Parts) Parts->FindOrAdd(Part.Key) += Here;
+			const int64 Amount = Int(*Inputs,FString(*Part.Key)), Here = Share(Amount,End,Units) - Share(Amount,Start,Units);
+			if (Parts) Parts->FindOrAdd(FString(*Part.Key)) += Here;
 			Total += Here;
 		}
 		return Total;
@@ -121,7 +121,7 @@ void Refresh(const FJsonObject& D, FJsonObject& S)
 	if (const auto* Fields = FieldsOf(D))
 		for (const auto& Field : Fields->Values)
 		{
-			if (Mixing(D,Field.Key) != TEXT("origin")) continue;
+			if (Mixing(D,FString(*Field.Key)) != TEXT("origin")) continue;
 			// The stack shows such a field while all its copies agree.
 			TSharedPtr<FJsonValue> Common;
 			bool bAgree = Lots.Num() > 0;
@@ -351,7 +351,7 @@ bool ValidFields(FESGContext& C, const FJsonObject& Fields)
 	for (const auto& Pair : Fields.Values)
 	{
 		const auto* F = World::AsRow(Pair.Value);
-		if (!Id(Pair.Key) || !F) return C.Fail(TEXT("invalid_field"));
+		if (!Id(FString(*Pair.Key)) || !F) return C.Fail(TEXT("invalid_field"));
 		if (!Known(C,*F,Names)) return false;
 		const FString Kind = Str(*F,TEXT("type")), Merge = Str(*F,TEXT("merge"),TEXT("equal")), Audience = Str(*F,TEXT("visible"),TEXT("holder"));
 		const bool bNumber = Kind == TEXT("int") || Kind == TEXT("real"), bOwn = Merge.StartsWith(TEXT("custom_"));
@@ -392,7 +392,7 @@ void FillState(const FJsonObject& D, FJsonObject& S)
 		const auto Shown = State ? State->TryGetField(Pair.Key) : TSharedPtr<FJsonValue>();
 		const auto Value = Shown ? Shown : Pair.Value->AsObject()->TryGetField(TEXT("default"));
 		if (!Value) continue;
-		if (Mixing(D,Pair.Key) != TEXT("origin") || Lots.IsEmpty())
+		if (Mixing(D,FString(*Pair.Key)) != TEXT("origin") || Lots.IsEmpty())
 		{
 			if (!Shown) Ensure(S,TEXT("state")).SetField(Pair.Key,Value);
 			continue;
@@ -444,7 +444,7 @@ bool ValidState(FESGContext& C, const FJsonObject& D, FJsonObject& S)
 	}
 	auto& State = Ensure(S,TEXT("state"));
 	TArray<FString> Given;
-	State.Values.GetKeys(Given);
+	ESG::JsonKeys(State.Values, Given);
 	for (const auto& Key : Given)
 	{
 		const auto* F = Key == TEXT("quality") ? nullptr : Obj(*Fields,Key);
@@ -488,8 +488,8 @@ void SplitState(const FJsonObject& D, FJsonObject& Rest, FJsonObject& Part, int6
 	if (!Fields || !Obj(Rest,TEXT("state"))) return;
 	for (const auto& Pair : Fields->Values)
 	{
-		if (Mixing(D,Pair.Key) != TEXT("sum") || !Obj(Rest,TEXT("state"))->HasField(Pair.Key)) continue;
-		const double Amount = Num(*Obj(Rest,TEXT("state")),Pair.Key);
+		if (Mixing(D,FString(*Pair.Key)) != TEXT("sum") || !Obj(Rest,TEXT("state"))->HasField(FString(*Pair.Key))) continue;
+		const double Amount = Num(*Obj(Rest,TEXT("state")),FString(*Pair.Key));
 		const double Here = Str(*Pair.Value->AsObject(),TEXT("type")) == TEXT("int") ? double(Share(int64(Amount),Units,Total)) : Amount * Units / Total;
 		Ensure(Part,TEXT("state")).SetNumberField(Pair.Key,Here);
 		Ensure(Rest,TEXT("state")).SetNumberField(Pair.Key,Amount - Here);
@@ -505,8 +505,8 @@ bool Mixes(const FJsonObject& D, const FJsonObject& Receiver, const FJsonObject&
 	for (const auto& Pair : Fields->Values)
 	{
 		const auto& F = *Pair.Value->AsObject();
-		const FString Merge = Mixing(D,Pair.Key);
-		if (Merge == TEXT("sum") && Num(*L,Pair.Key) + Num(*R,Pair.Key) * Units / Of > Num(F,TEXT("max"),double(Whole))) return false;
+		const FString Merge = Mixing(D,FString(*Pair.Key));
+		if (Merge == TEXT("sum") && Num(*L,FString(*Pair.Key)) + Num(*R,FString(*Pair.Key)) * Units / Of > Num(F,TEXT("max"),double(Whole))) return false;
 		if (const auto* Mix = ESG::Items::Mixings().Find(Merge))
 		{
 			const auto X = L->TryGetField(Pair.Key), Y = R->TryGetField(Pair.Key);
@@ -543,7 +543,7 @@ bool MixState(FESGContext& C, const FJsonObject& D, FJsonObject& S, int64 Held, 
 	for (const auto& Pair : Fields->Values)
 	{
 		const auto& F = *Pair.Value->AsObject();
-		const FString& Key = Pair.Key;
+		const FString& Key = FString(*Pair.Key);
 		const FString Merge = Mixing(D,Key);
 		const bool bWhole = Str(F,TEXT("type")) == TEXT("int");
 		if (Key == TEXT("quality"))
@@ -593,7 +593,7 @@ bool ValidShape(const FJsonObject& A)
 	const auto* Lines = Obj(A,TEXT("cost_shape"));
 	if (!Lines || Lines->Values.IsEmpty() || Lines->Values.Num() > 64) return false;
 	for (const auto& Line : Lines->Values)
-		if (!Id(Line.Key) || Int(*Lines,Line.Key) < 1 || Int(*Lines,Line.Key) > MaxUnits) return false;
+		if (!Id(FString(*Line.Key)) || Int(*Lines,FString(*Line.Key)) < 1 || Int(*Lines,FString(*Line.Key)) > MaxUnits) return false;
 	return true;
 }
 
@@ -604,8 +604,8 @@ bool ValidIdentity(const FJsonObject& A)
 	const auto* Policy = Obj(A,TEXT("identity"));
 	if (!Policy || Int(*Policy,TEXT("version")) != 1) return false;
 	for (const auto& Row : Policy->Values)
-		if (Row.Key != TEXT("version") && (!Policies.Contains(Row.Key) || !IdList(*Policy,Row.Key) || Arr(*Policy,Row.Key).Num() > 32 ||
-			(Arr(*Policy,Row.Key).IsEmpty() && Row.Key != TEXT("recipe") && Row.Key != TEXT("pin")))) return false;
+		if (FString(*Row.Key) != TEXT("version") && (!Policies.Contains(FString(*Row.Key)) || !IdList(*Policy,FString(*Row.Key)) || Arr(*Policy,FString(*Row.Key)).Num() > 32 ||
+			(Arr(*Policy,FString(*Row.Key)).IsEmpty() && FString(*Row.Key) != TEXT("recipe") && FString(*Row.Key) != TEXT("pin")))) return false;
 	return true;
 }
 
@@ -656,7 +656,7 @@ FString Difference(const FJsonObject& D, const FJsonObject& Left, const FJsonObj
 	const auto* L = Obj(Left,TEXT("state"));
 	const auto* R = Obj(Right,TEXT("state"));
 	TSet<FString> Names;
-	for (const auto* Side : {L,R}) if (Side) for (const auto& Pair : Side->Values) Names.Add(Pair.Key);
+	for (const auto* Side : {L,R}) if (Side) for (const auto& Pair : Side->Values) Names.Add(FString(*Pair.Key));
 	Names.Sort([](const FString& A, const FString& B) { return A < B; });
 	for (const auto& Name : Names)
 		if (Apart(Mixing(D,Name),L ? L->TryGetField(Name) : TSharedPtr<FJsonValue>(),R ? R->TryGetField(Name) : TSharedPtr<FJsonValue>())) return Name;
@@ -675,9 +675,9 @@ FString MatchKey(const FJsonObject& D, const FJsonObject& S)
 	{
 		auto& Own = Ensure(Key,TEXT("state"));
 		for (const auto& Pair : State->Values)
-			if (Counts(Pair.Key))
+			if (Counts(FString(*Pair.Key)))
 			{
-				if (Mixing(D,Pair.Key) == TEXT("equal")) Own.SetField(Pair.Key,Pair.Value);
+				if (Mixing(D,FString(*Pair.Key)) == TEXT("equal")) Own.SetField(FString(*Pair.Key),Pair.Value);
 				else Own.SetBoolField(Pair.Key,true);
 			}
 	}

@@ -36,14 +36,14 @@ static bool AtLevel(const FJsonObject& Row, bool bEntry, int32 Level, bool bExac
 	for (const auto& Pair : ByLevel->Values)
 	{
 		int32 At = 0;
-		if (!LexTryParseString(At,*Pair.Key) || At < 0 || LexToString(At) != Pair.Key || Pair.Value->Type != EJson::Object) return false;
+		if (!LexTryParseString(At,*Pair.Key) || At < 0 || LexToString(At) != FString(*Pair.Key) || Pair.Value->Type != EJson::Object) return false;
 		for (const auto& Override : Pair.Value->AsObject()->Values)
 		{
-			if (!LevelField(Override.Key,bEntry,Row.HasField(TEXT("chance"))) || Override.Value->Type != EJson::Number ||
+			if (!LevelField(FString(*Override.Key),bEntry,Row.HasField(TEXT("chance"))) || Override.Value->Type != EJson::Number ||
 				!FMath::IsFinite(Override.Value->AsNumber()) || Override.Value->AsNumber() < 0) return false;
-			if (At > Level || (bExact && Level != At) || (Best.Contains(Override.Key) && Best[Override.Key] > At)) continue;
+			if (At > Level || (bExact && Level != At) || (Best.Contains(FString(*Override.Key)) && Best[FString(*Override.Key)] > At)) continue;
 			Result.SetField(Override.Key,Override.Value);
-			Best.Add(Override.Key,At);
+			Best.Add(FString(*Override.Key),At);
 		}
 	}
 	return true;
@@ -138,8 +138,8 @@ static bool GradeMap(const FJsonObject& D, const FString& Field, bool bPrice)
 	for (const auto& Pair : Map->Values)
 	{
 		int32 Grade;
-		if (!LexTryParseString(Grade,*Pair.Key) || Grade < 0 || Grade > 255 || LexToString(Grade) != Pair.Key ||
-			Num(*Map,Pair.Key,-1) < 0 || (bPrice && (Int(*Map,Pair.Key,-1) < 0 || Int(*Map,Pair.Key) > 1000000000))) return false;
+		if (!LexTryParseString(Grade,*Pair.Key) || Grade < 0 || Grade > 255 || LexToString(Grade) != FString(*Pair.Key) ||
+			Num(*Map,FString(*Pair.Key),-1) < 0 || (bPrice && (Int(*Map,FString(*Pair.Key),-1) < 0 || Int(*Map,FString(*Pair.Key)) > 1000000000))) return false;
 	}
 	return true;
 }
@@ -350,7 +350,7 @@ bool ValidTable(const FJsonObject& Table, bool bStrict, FString& Reason, FString
 		const auto* Row = Entries[I]->Type == EJson::Object ? Entries[I]->AsObject().Get() : nullptr;
 		const FString Place = FString(TEXT("entries.")) + (Row && Id(Str(*Row,TEXT("id"))) ? Str(*Row,TEXT("id")) : LexToString(I));
 		if (bStrict && Row)
-			for (const auto& Pair : Row->Values) if (!KnownField(Pair.Key,true)) return Bad(TEXT("unknown_field"),Place + TEXT(".") + Pair.Key);
+			for (const auto& Pair : Row->Values) if (!KnownField(FString(*Pair.Key),true)) return Bad(TEXT("unknown_field"),Place + TEXT(".") + FString(*Pair.Key));
 		if (!Row || !LegalEntry(*Row,false)) return Bad(TEXT("invalid_entry"),Place);
 		if (Row->HasField(TEXT("by_level")))
 			for (const auto& Pair : Obj(*Row,TEXT("by_level"))->Values)
@@ -370,7 +370,7 @@ bool ValidTable(const FJsonObject& Table, bool bStrict, FString& Reason, FString
 			int32 Level;
 			FJsonObject Test(Table);
 			if (!LexTryParseString(Level,*Pair.Key) || !AtLevel(Table,false,Level,Bool(Table,TEXT("exact_tier")),Test) || !LegalTable(Test))
-				return Bad(TEXT("invalid_level"),TEXT("by_level.") + Pair.Key);
+				return Bad(TEXT("invalid_level"),TEXT("by_level.") + FString(*Pair.Key));
 		}
 	TArray<FString> Keys;
 	return References(Table,Keys) || Bad(TEXT("invalid_reward"));
@@ -538,7 +538,7 @@ struct FDraft
 	{
 		TArray<FString> All;
 		New.GenerateKeyArray(All);
-		if (Stored) for (const auto& Pair : Stored->Values) if (!Gone.Contains(Pair.Key)) All.AddUnique(Pair.Key);
+		if (Stored) for (const auto& Pair : Stored->Values) if (!Gone.Contains(FString(*Pair.Key))) All.AddUnique(FString(*Pair.Key));
 		All.Sort([](const FString& L, const FString& R){ return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 		return All;
 	}
@@ -819,8 +819,8 @@ private:
 			FJsonObject Mine;
 			for (const auto& Pair : LimitsOf(*Draft.Row(Name),Mine).Values)
 			{
-				const auto* Other = Known.Find(Pair.Key);
-				if (!Other) Known.Add(Pair.Key,{Name,Pair.Value->AsString()});
+				const auto* Other = Known.Find(FString(*Pair.Key));
+				if (!Other) Known.Add(FString(*Pair.Key),{Name,Pair.Value->AsString()});
 				else if (Other->Value != Pair.Value->AsString() && (Changed.Contains(Name) || Changed.Contains(Other->Key)))
 					Bad(Other->Key + TEXT(" and ") + Name + TEXT(": ") + Pair.Key,TEXT("conflicting_policy"));
 			}
@@ -857,7 +857,7 @@ static void Unlimit(FESGContext& C, const FDraft& Draft)
 	{
 		FJsonObject Fresh;
 		FString Scope, Group;
-		if (Table) for (const auto& Pair : LimitsOf(*Table,Fresh).Values) if (Pair.Key.Split(TEXT("/"),&Scope,&Group)) Out.Add(Group);
+		if (Table) for (const auto& Pair : LimitsOf(*Table,Fresh).Values) if (FString(*Pair.Key).Split(TEXT("/"),&Scope,&Group)) Out.Add(Group);
 	};
 	for (const auto& Pair : Draft.New) Collect(Draft.Stored ? Obj(*Draft.Stored,Pair.Key) : nullptr,Before);
 	for (const FString& Name : Draft.Gone) Collect(Draft.Stored ? Obj(*Draft.Stored,Name) : nullptr,Before);
@@ -929,13 +929,13 @@ static bool ReadDraft(FESGContext& C, const FJsonObject& A, FDraft& Draft)
 		for (const auto& Pair : Tables->Values)
 		{
 			const auto* Row = World::AsRow(Pair.Value);
-			if (!Id(Pair.Key) || !Row || (Row->HasField(TEXT("table")) && Str(*Row,TEXT("table")) != Pair.Key)) return C.Fail(TEXT("invalid_table"));
+			if (!Id(FString(*Pair.Key)) || !Row || (Row->HasField(TEXT("table")) && Str(*Row,TEXT("table")) != FString(*Pair.Key))) return C.Fail(TEXT("invalid_table"));
 			// The step of loot_define is a definition too. An earlier release stored it with its "do".
-			const auto Table = Authored(Pair.Key,*Row);
-			for (const auto& Field : Table->Values) if (!KnownField(Field.Key,false)) return C.Fail(TEXT("unknown_field"));
-			Draft.New.Add(Pair.Key,Table);
+			const auto Table = Authored(FString(*Pair.Key),*Row);
+			for (const auto& Field : Table->Values) if (!KnownField(FString(*Field.Key),false)) return C.Fail(TEXT("unknown_field"));
+			Draft.New.Add(FString(*Pair.Key),Table);
 		}
-	if (Bool(A,TEXT("replace")) && Draft.Stored) for (const auto& Pair : Draft.Stored->Values) if (!Draft.New.Contains(Pair.Key)) Draft.Gone.Add(Pair.Key);
+	if (Bool(A,TEXT("replace")) && Draft.Stored) for (const auto& Pair : Draft.Stored->Values) if (!Draft.New.Contains(FString(*Pair.Key))) Draft.Gone.Add(FString(*Pair.Key));
 	for (const auto& V : Arr(A,TEXT("remove"))) if (!Draft.New.Contains(V->AsString()) && Draft.Row(V->AsString())) Draft.Gone.Add(V->AsString());
 	return true;
 }

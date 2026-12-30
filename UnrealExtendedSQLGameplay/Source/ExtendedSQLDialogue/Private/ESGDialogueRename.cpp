@@ -63,7 +63,7 @@ namespace ESG::Dialogue
 	static bool FollowNames(FJsonObject& Map, const FNewId& N)
 	{
 		TArray<FString> Old;
-		for (const auto& Pair : Map.Values) if (Pair.Key.StartsWith(N.From + TEXT("/"), ESearchCase::CaseSensitive)) Old.Add(Pair.Key);
+		for (const auto& Pair : Map.Values) if (FString(*Pair.Key).StartsWith(N.From + TEXT("/"), ESearchCase::CaseSensitive)) Old.Add(FString(*Pair.Key));
 		for (const FString& Key : Old)
 		{
 			// There may be memory of an earlier dialogue with the new name.
@@ -121,7 +121,7 @@ namespace ESG::Dialogue
 		if (New) return C.Fail(TEXT("name_taken"));
 		// Somebody still remembers the words of another dialogue with this name.
 		if (const auto* Rows = Obj(*Obj(*C.Root, TEXT("dialogue")), TEXT("catalog")))
-			for (const auto& Pair : Rows->Values) if (Pair.Key.StartsWith(N.To + TEXT("/"), ESearchCase::CaseSensitive)) return C.Fail(TEXT("name_taken"));
+			for (const auto& Pair : Rows->Values) if (FString(*Pair.Key).StartsWith(N.To + TEXT("/"), ESearchCase::CaseSensitive)) return C.Fail(TEXT("name_taken"));
 		if (const auto* Sessions = Obj(*Obj(*C.Root, TEXT("dialogue")), TEXT("sessions")))
 			for (const auto& Pair : Sessions->Values) if (Str(*Pair.Value->AsObject(), TEXT("phase")) == TEXT("moving")) return C.Fail(TEXT("dialogue_busy"));
 

@@ -20,15 +20,15 @@ TSet<FString> Words(const TCHAR* Text)
 bool Known(FESGContext& C, const FJsonObject& Row, const TSet<FString>& Fields)
 {
 	for (const auto& Pair : Row.Values)
-		if (!Pair.Key.StartsWith(TEXT("_")) && (!Id(Pair.Key) || !Fields.Contains(Pair.Key)))
-			return C.Fail(TEXT("unknown_argument_") + (Id(Pair.Key) ? Pair.Key : FString(TEXT("name"))));
+		if (!FString(*Pair.Key).StartsWith(TEXT("_")) && (!Id(FString(*Pair.Key)) || !Fields.Contains(FString(*Pair.Key))))
+			return C.Fail(TEXT("unknown_argument_") + (Id(FString(*Pair.Key)) ? FString(*Pair.Key) : FString(TEXT("name"))));
 	return true;
 }
 
 TArray<FString> Ordered(const FJsonObject& Rows)
 {
 	TArray<FString> Keys;
-	Rows.Values.GetKeys(Keys);
+	ESG::JsonKeys(Rows.Values, Keys);
 	Keys.Sort([](const FString& L, const FString& R) { return L.Compare(R,ESearchCase::CaseSensitive) < 0; });
 	return Keys;
 }
@@ -154,7 +154,7 @@ static TSharedRef<FIndex> Survey(const TSharedPtr<FJsonObject>& Stacks, const TS
 	if (Stacks)
 		for (const auto& Pair : Stacks->Values)
 			if (const auto* S = World::AsRow(Pair.Value))
-				Insert(I->Own(Str(*S,TEXT("container"))),Pair.Key,Mirror(*S,Catalog ? Obj(*Catalog,Str(*S,TEXT("item"))) : nullptr));
+				Insert(I->Own(Str(*S,TEXT("container"))),FString(*Pair.Key),Mirror(*S,Catalog ? Obj(*Catalog,Str(*S,TEXT("item"))) : nullptr));
 	return I;
 }
 
@@ -282,7 +282,7 @@ void FStore::Remember(const FString& Key)
 			B.Who = Player(B.Root);
 		}
 		if (const auto* Links = Obj(*S,TEXT("links")))
-			for (const auto& Link : Links->Values) B.Links.Add(Str(*Links,Link.Key));
+			for (const auto& Link : Links->Values) B.Links.Add(Str(*Links,FString(*Link.Key)));
 		B.Row = All.TryGetField(Key)->AsObject();
 	}
 	Touched.Add(Key,MoveTemp(B));
@@ -759,7 +759,7 @@ void FStore::FollowMerge(const FString& Key, const FString& Receiver, const FStr
 	for (const auto& Pair : Rows(TEXT("pins")).Values)
 	{
 		const auto& Pin = *Pair.Value->AsObject();
-		if (Str(Pin,TEXT("stack")) == Key && Str(Pin,TEXT("owner")) == Who) Moved.Add(Pair.Key);
+		if (Str(Pin,TEXT("stack")) == Key && Str(Pin,TEXT("owner")) == Who) Moved.Add(FString(*Pair.Key));
 	}
 	for (const auto& Pin : Moved) Ensure(Family(TEXT("pins")),Pin).SetStringField(TEXT("stack"),Receiver);
 	if (Moved.Num()) Review(Receiver);
@@ -852,8 +852,8 @@ bool FStore::Give(const FJsonObject& A, int64 Start, bool Internal, bool Earned)
 		int64 Total = 0;
 		for (const auto& Part : Parts->Values)
 		{
-			const int64 Amount = Int(*Parts,Part.Key,-1);
-			if (!Id(Part.Key) || Amount < 0 || Amount > (Earned ? MaxLotCost : MaxCost) || Parts->Values.Num() > 64) return C.Fail(TEXT("bad_grant"));
+			const int64 Amount = Int(*Parts,FString(*Part.Key),-1);
+			if (!Id(FString(*Part.Key)) || Amount < 0 || Amount > (Earned ? MaxLotCost : MaxCost) || Parts->Values.Num() > 64) return C.Fail(TEXT("bad_grant"));
 			Total += Amount;
 		}
 		Lot->SetObjectField(TEXT("parts"),Clone(*Parts));

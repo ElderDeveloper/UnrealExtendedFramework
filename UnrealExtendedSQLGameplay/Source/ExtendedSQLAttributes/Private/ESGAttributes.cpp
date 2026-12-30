@@ -79,7 +79,7 @@ static bool Fold(FJsonObject& D, const FString& Name, const FJsonObject* Sources
 	{
 		const auto& Set = *Source.Value->AsObject();
 		FString Kind, ID;
-		Source.Key.Split(TEXT("/"), &Kind, &ID);
+		FString(*Source.Key).Split(TEXT("/"), &Kind, &ID);
 		for (const auto& Part : Arr(Set, TEXT("parts")))
 		{
 			const auto& P = *Part->AsObject();
@@ -365,7 +365,7 @@ bool Resolve(FESGContext& C, FJsonObject& Owner, EPass Pass, TSet<FString>* Dirt
 		for (int32 I = 0; Readers && I < Pending.Num(); ++I)
 			if (const auto* Dependents = Obj(*Readers, Pending[I]))
 				for (const auto& V : Dependents->Values)
-					if (!V.Key.Contains(TEXT("/")) && !Dirty->Contains(V.Key)) { Dirty->Add(V.Key); Pending.Add(V.Key); }
+					if (!FString(*V.Key).Contains(TEXT("/")) && !Dirty->Contains(FString(*V.Key))) { Dirty->Add(FString(*V.Key)); Pending.Add(FString(*V.Key)); }
 	}
 	auto& Fields = Ensure(Owner, TEXT("attributes"));
 	const auto* Sources = Obj(Owner, TEXT("sources"));
@@ -535,7 +535,7 @@ bool Resolve(FESGContext& C, FJsonObject& Owner, EPass Pass, TSet<FString>* Dirt
 	{
 		for (const auto& Key : *Dirty) if (!Visit(Key)) return false;
 	}
-	else for (const auto& Field : Fields.Values) if (!Visit(Field.Key)) return false;
+	else for (const auto& Field : Fields.Values) if (!Visit(FString(*Field.Key))) return false;
 	if (!bPlay) IndexReaders(Owner);
 	Owner.SetNumberField(TEXT("changes"), Int(Owner, TEXT("changes")) + 1);
 	return true;
@@ -579,11 +579,11 @@ bool Recalculate(FESGContext& C, const FString& OwnerId, TSet<FString>* Dirty, F
 	TMap<FString,TSet<FString>> Partners;
 	if (const auto* Readers = Obj(Owner, TEXT("readers")))
 		for (const auto& Field : Readers->Values)
-			if (!Dirty || Dirty->Contains(Field.Key))
+			if (!Dirty || Dirty->Contains(FString(*Field.Key)))
 				for (const auto& Reader : Field.Value->AsObject()->Values)
 				{
 					FString Who, What;
-					if (Reader.Key.Split(TEXT("/"), &Who, &What)) Partners.FindOrAdd(Who).Add(What);
+					if (FString(*Reader.Key).Split(TEXT("/"), &Who, &What)) Partners.FindOrAdd(Who).Add(What);
 				}
 	if (Partners.IsEmpty()) return true;
 	if (Depth >= MaxPath) return C.Fail(TEXT("bad_dependency"));
@@ -613,7 +613,7 @@ bool WakeReaders(FESGContext& C, const FString& OwnerId)
 			for (const auto& Edge : Field.Value->AsObject()->Values)
 			{
 				FString Who, What;
-				if (Edge.Key.Split(TEXT("/"), &Who, &What)) Partners.FindOrAdd(Who).Add(What);
+				if (FString(*Edge.Key).Split(TEXT("/"), &Who, &What)) Partners.FindOrAdd(Who).Add(What);
 			}
 	Partners.KeySort([](const FString& L, const FString& R) { return L.Compare(R, ESearchCase::CaseSensitive) < 0; });
 	TArray<TPair<FString,FMoves>> Followers;
@@ -791,7 +791,7 @@ static bool Read(FESGContext& C, const FJsonObject& A)
 		for (auto It = Sources.Values.CreateIterator(); It; ++It)
 		{
 			FString Kind, Source;
-			It.Key().Split(TEXT("/"), &Kind, &Source);
+			FString(*It.Key()).Split(TEXT("/"), &Kind, &Source);
 			if ((A.HasField(TEXT("include_sources")) && !Listed(TEXT("include_sources"), Source)) || Listed(TEXT("exclude_sources"), Source)
 				|| (A.HasField(TEXT("source_kind")) && Str(A, TEXT("source_kind")) != Kind)) It.RemoveCurrent();
 		}

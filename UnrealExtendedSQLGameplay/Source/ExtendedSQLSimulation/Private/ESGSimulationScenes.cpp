@@ -73,7 +73,7 @@ FString BadCast(const FRow& Spec)
 		{
 			// Names such as "@event.actor" are filled in when the scene begins.
 			const FRow* One = AsRow(Pair.Value);
-			bValid = bValid && Id(Pair.Key) && One && OnlyFields(*One, {TEXT("person"), TEXT("people"), TEXT("role"), TEXT("skill"), TEXT("home"), TEXT("when")}) &&
+			bValid = bValid && Id(FString(*Pair.Key)) && One && OnlyFields(*One, {TEXT("person"), TEXT("people"), TEXT("role"), TEXT("skill"), TEXT("home"), TEXT("when")}) &&
 				OptionalFields(*One, EJson::String, {TEXT("person"), TEXT("role"), TEXT("home")}) && OptionalFields(*One, EJson::Array, {TEXT("people")});
 		}
 	return bValid ? TEXT("") : TEXT("bad_cast");

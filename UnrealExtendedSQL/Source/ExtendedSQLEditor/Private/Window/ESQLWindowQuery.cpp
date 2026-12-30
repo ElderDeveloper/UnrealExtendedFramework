@@ -89,10 +89,11 @@ FString Compact(const TSharedPtr<FJsonObject>& Object)
 {
 	if (!Object) return TEXT("null");
 	TArray<FString> Keys;
-	Object->Values.GetKeys(Keys);
+	Keys.Reserve(Object->Values.Num());
+	for (const auto& Pair : Object->Values) Keys.Emplace(Pair.Key);
 	Keys.Sort(ByPoint);
 	FString Result;
-	for (const FString& Key : Keys) Result += (Result.IsEmpty() ? TEXT("\"") : TEXT(",\"")) + Key + TEXT("\":") + Compact(Object->Values[Key]);
+	for (const FString& Key : Keys) Result += (Result.IsEmpty() ? TEXT("\"") : TEXT(",\"")) + Key + TEXT("\":") + Compact(Object->TryGetField(Key));
 	return TEXT("{") + Result + TEXT("}");
 }
 

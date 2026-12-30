@@ -73,7 +73,7 @@ namespace ESG::Evidence
 			Known.RemoveField(Name);
 			auto& Totals=Ensure(State,TEXT("totals"));
 			TArray<FString> Gone;
-			for (const auto& Pair : Totals.Values) if (Pair.Key.StartsWith(Name+TEXT("/"),ESearchCase::CaseSensitive)) Gone.Add(Pair.Key);
+			for (const auto& Pair : Totals.Values) if (FString(*Pair.Key).StartsWith(Name+TEXT("/"),ESearchCase::CaseSensitive)) Gone.Add(FString(*Pair.Key));
 			for (const FString& Key : Gone) Totals.RemoveField(Key);
 			return true;
 		}
@@ -102,8 +102,8 @@ namespace ESG::Evidence
 			return C.Fail(TEXT("invalid_event_type"));
 		for (const auto& Field : Fields->Values)
 		{
-			const auto Kind=Str(*Fields,Field.Key);
-			if (!Id(Field.Key) || (Kind!=TEXT("integer") && Kind!=TEXT("boolean") && Kind!=TEXT("id") && Kind!=TEXT("text")))
+			const auto Kind=Str(*Fields,FString(*Field.Key));
+			if (!Id(FString(*Field.Key)) || (Kind!=TEXT("integer") && Kind!=TEXT("boolean") && Kind!=TEXT("id") && Kind!=TEXT("text")))
 				return C.Fail(TEXT("invalid_event_field"));
 		}
 		if (A.HasField(TEXT("visible")) && Str(A,TEXT("visible"))!=TEXT("holder") && Str(A,TEXT("visible"))!=TEXT("host")) return C.Fail(TEXT("invalid_event_type"));
@@ -128,9 +128,9 @@ namespace ESG::Evidence
 		if (Fields.Values.Num()!=Payload.Values.Num()) return false;
 		for (const auto& Field : Fields.Values)
 		{
-			const auto Kind=Str(Fields,Field.Key);
-			if (Kind==TEXT("id") && Id(Str(Payload,Field.Key))) continue;
-			if (Kind==TEXT("integer") && Int(Payload,Field.Key,MIN_int64)!=MIN_int64) continue;
+			const auto Kind=Str(Fields,FString(*Field.Key));
+			if (Kind==TEXT("id") && Id(Str(Payload,FString(*Field.Key)))) continue;
+			if (Kind==TEXT("integer") && Int(Payload,FString(*Field.Key),MIN_int64)!=MIN_int64) continue;
 			if (Kind==TEXT("boolean") && Payload.HasTypedField<EJson::Boolean>(Field.Key)) continue;
 			if (Kind==TEXT("text") && Payload.HasTypedField<EJson::String>(Field.Key)) continue;
 			return false;
@@ -203,7 +203,7 @@ namespace ESG::Evidence
 			return One ? Int(*One,Field) : 0;
 		}
 		int64 Value=Int(*Row,Field);
-		if (Select==TEXT("none") && By) for (const auto& Pair : By->Values) Value-=Int(*Obj(*By,Pair.Key),Field);
+		if (Select==TEXT("none") && By) for (const auto& Pair : By->Values) Value-=Int(*Obj(*By,FString(*Pair.Key)),Field);
 		return FMath::Max<int64>(0,Value);
 	}
 

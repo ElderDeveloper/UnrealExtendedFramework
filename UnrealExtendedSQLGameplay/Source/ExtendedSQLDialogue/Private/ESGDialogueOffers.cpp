@@ -12,7 +12,7 @@ namespace ESG::Dialogue
 		TArray<FString> Out;
 		const auto* Members = Obj(S, TEXT("members"));
 		if (!Members) return Out;
-		Members->Values.GetKeys(Out);
+		ESG::JsonKeys(Members->Values, Out);
 		Out.Sort([&](const FString& L, const FString& R)
 		{
 			const int64 A = Int(*Obj(*Members, L), TEXT("joined")), B = Int(*Obj(*Members, R), TEXT("joined"));
@@ -104,13 +104,13 @@ namespace ESG::Dialogue
 				for (const auto& Pair : Members->Values)
 				{
 					const auto& M = *Pair.Value->AsObject();
-					if (Bool(M, TEXT("observer")) || IsRevoked(S, Pair.Key)) continue;
+					if (Bool(M, TEXT("observer")) || IsRevoked(S, FString(*Pair.Key))) continue;
 					FString Reason;
-					const bool bFits = Decide(C, S, Everyone, Pair.Key, Reason) == EAnswer::Yes;
+					const bool bFits = Decide(C, S, Everyone, FString(*Pair.Key), Reason) == EAnswer::Yes;
 					++All;
 					Fit += bFits;
 					// Nobody pays for a way and is then left behind.
-					if (Term && Str(*Term, TEXT("payer")) == Pair.Key) bPays = bFits;
+					if (Term && Str(*Term, TEXT("payer")) == FString(*Pair.Key)) bPays = bFits;
 				}
 				if (Bool(*O, TEXT("split")) ? !Fit || !bPays : Fit < All) Out.Closed.Add(Key, TEXT("group"));
 			}
@@ -175,7 +175,7 @@ namespace ESG::Dialogue
 		// also one whose seat is only kept free for a while.
 		const FString Speaker = PartnerOf(S, N);
 		for (const auto& Pair : Obj(S, TEXT("members"))->Values)
-			if (MayDecide(S, N, Pair.Key, *Pair.Value->AsObject()) && WhyClosed(C, S, Terms, Edge, *O, Pair.Key, Speaker).IsEmpty()) return true;
+			if (MayDecide(S, N, FString(*Pair.Key), *Pair.Value->AsObject()) && WhyClosed(C, S, Terms, Edge, *O, FString(*Pair.Key), Speaker).IsEmpty()) return true;
 		return false;
 	}
 
@@ -189,7 +189,7 @@ namespace ESG::Dialogue
 		for (const auto& Pair : Obj(*Here, TEXT("members"))->Values)
 		{
 			const auto& M = *Pair.Value->AsObject();
-			if (bMenu ? ReadOffer(C, *Here, Nodes, N, Terms, Pair.Key, M).Edges.Num() > 0 : CanDecide(*Here, N, Pair.Key, M)) return true;
+			if (bMenu ? ReadOffer(C, *Here, Nodes, N, Terms, FString(*Pair.Key), M).Edges.Num() > 0 : CanDecide(*Here, N, FString(*Pair.Key), M)) return true;
 		}
 		return false;
 	}
@@ -252,7 +252,7 @@ namespace ESG::Dialogue
 			if (bPrice || !SameRow(Buttons ? Obj(*Buttons, Key) : nullptr, Obj(*Now.Buttons, Key))) Out.Edges.Add(Key);
 		}
 		Out.bAny |= Out.Edges.Num() > 0;
-		for (const auto& Lock : Now.Locked->Values) Out.bAny |= !SameRow(Buttons ? Obj(*Buttons, Lock.Key) : nullptr, Obj(*Now.Buttons, Lock.Key));
+		for (const auto& Lock : Now.Locked->Values) Out.bAny |= !SameRow(Buttons ? Obj(*Buttons, FString(*Lock.Key)) : nullptr, Obj(*Now.Buttons, FString(*Lock.Key)));
 		// The words of a question are part of what is agreed to, unless the author names the ones that matter.
 		const bool bListed = N.HasField(TEXT("terms"));
 		const auto* Speech = Obj(M, TEXT("speech"));
@@ -265,7 +265,7 @@ namespace ESG::Dialogue
 				if (From)
 					for (const auto& Pair : From->Values)
 					{
-						if (bListed && !Arr(N, TEXT("terms")).ContainsByPredicate([&](const FValue& V) { return V->AsString() == Pair.Key; })) continue;
+						if (bListed && !Arr(N, TEXT("terms")).ContainsByPredicate([&](const FValue& V) { return V->AsString() == FString(*Pair.Key); })) continue;
 						const auto Value = To ? To->TryGetField(Pair.Key) : nullptr;
 						if (!Value || !Same(*Pair.Value, *Value)) return true;
 					}
@@ -344,7 +344,7 @@ namespace ESG::Dialogue
 						for (const auto& Pair : Obj(S, TEXT("members"))->Values)
 						{
 							const auto& M = *Pair.Value->AsObject();
-							if (Bool(M, TEXT("away")) || !Compared(C, S, *N, Terms, ReadOffer(C, S, *Nodes, *N, Terms, Pair.Key, M), Pair.Key, M).bAny) continue;
+							if (Bool(M, TEXT("away")) || !Compared(C, S, *N, Terms, ReadOffer(C, S, *Nodes, *N, Terms, FString(*Pair.Key), M), FString(*Pair.Key), M).bAny) continue;
 							bNow = true;
 							break;
 						}
@@ -380,7 +380,7 @@ namespace ESG::Dialogue
 		FRowPtr Found;
 		for (const FString& Name : Path)
 		{
-			const auto* Slot = At ? At->Values.Find(Name) : nullptr;
+			const auto* Slot = At ? At->Values.Find(*Name) : nullptr;
 			Found = Slot && *Slot && (*Slot)->Type == EJson::Object ? (*Slot)->AsObject() : FRowPtr();
 			At = Found.Get();
 		}
@@ -455,10 +455,10 @@ namespace ESG::Dialogue
 			for (const auto& Module : Root.Values)
 			{
 				// Every commit writes the event history of Rules. Nothing else of it is that restless.
-				if (Module.Key != TEXT("rules")) Out.Add({Module.Key});
+				if (FString(*Module.Key) != TEXT("rules")) Out.Add({FString(*Module.Key)});
 				else if (Module.Value->Type == EJson::Object)
 					for (const auto& Family : Module.Value->AsObject()->Values)
-						if (Family.Value->Type == EJson::Object && Family.Key != TEXT("history")) Out.Add({Module.Key, Family.Key});
+						if (Family.Value->Type == EJson::Object && FString(*Family.Key) != TEXT("history")) Out.Add({FString(*Module.Key), FString(*Family.Key)});
 			}
 		return Out;
 	}

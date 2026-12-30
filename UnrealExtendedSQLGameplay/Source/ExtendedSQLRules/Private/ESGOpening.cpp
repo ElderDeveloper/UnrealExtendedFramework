@@ -108,7 +108,7 @@ namespace ESG::Opening
 	{
 		TSet<FString> Missing;
 		for (const auto& Module : C.Root->Values)
-			if (Obj(*C.Root,Module.Key) && !Obj(*C.Root,Module.Key)->Values.IsEmpty() && !HasProvider(Module.Key)) Missing.Add(Module.Key);
+			if (Obj(*C.Root,FString(*Module.Key)) && !Obj(*C.Root,FString(*Module.Key))->Values.IsEmpty() && !HasProvider(FString(*Module.Key))) Missing.Add(FString(*Module.Key));
 		const auto* Rules = Obj(*C.Root,TEXT("rules"));
 		TArray<FString> Idle;
 		if (const auto* Readers = Rules ? Obj(*Rules,TEXT("readers")) : nullptr)
@@ -117,9 +117,9 @@ namespace ESG::Opening
 				// "feature/name". Earlier saves name the reader of a quest by its run, without the feature. A name that
 				// tells nothing stays, and rule_readers shows it.
 				FString Owner;
-				if (!Pair.Key.Split(TEXT("/"),&Owner,nullptr) && Pair.Key.StartsWith(TEXT("quest_"),ESearchCase::CaseSensitive)) Owner = TEXT("quests");
+				if (!FString(*Pair.Key).Split(TEXT("/"),&Owner,nullptr) && FString(*Pair.Key).StartsWith(TEXT("quest_"),ESearchCase::CaseSensitive)) Owner = TEXT("quests");
 				if (Owner.IsEmpty() || Owner == TEXT("trigger") || HasProvider(Owner)) continue;
-				Idle.Add(Pair.Key);
+				Idle.Add(FString(*Pair.Key));
 				Missing.Add(Owner);
 			}
 		for (const FString& Reader : Idle) Ensure(C.State(TEXT("rules")),TEXT("readers")).RemoveField(Reader);

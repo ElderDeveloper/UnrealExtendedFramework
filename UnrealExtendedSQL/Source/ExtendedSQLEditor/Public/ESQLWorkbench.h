@@ -6,6 +6,23 @@
 #include "Dom/JsonObject.h"
 #include "Misc/Paths.h"
 
+namespace ESQL
+{
+	/** A completed publication or reconciliation of a Workbench project in this editor.
+	 * Revision is the published source revision if available. No draft contents travel here. */
+	struct FWorkbenchPublication
+	{
+		FString Source;
+		FString Work;
+		FString Revision;
+	};
+
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnWorkbenchPublished, const FWorkbenchPublication&);
+	/** Called on the editor thread after the workspace has been unlocked. Queue reads
+	 * for the next safe editor tick so a publisher can finish updating its own view. */
+	EXTENDEDSQLEDITOR_API FOnWorkbenchPublished& OnWorkbenchPublished();
+}
+
 /** A slow read that runs beside the editor. Ask Poll once a frame until it is true. Dropping the last reference cancels it. */
 class EXTENDEDSQLEDITOR_API FESQLCall
 {

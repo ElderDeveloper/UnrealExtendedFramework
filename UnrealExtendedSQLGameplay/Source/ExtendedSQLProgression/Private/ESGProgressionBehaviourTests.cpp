@@ -384,7 +384,7 @@ ESG_PROGRESSION_TEST(FESGProgressionOutsideMoney, "MoneyOfAnotherServiceGoesBack
 	{
 		int64 Sum = 0;
 		for (const auto& Pair : Obj(*Obj(*T.State, TEXT("rules")), TEXT("outbox"))->Values)
-			if (Pair.Key.StartsWith(TEXT("refund_"))) Sum += Int(*Message(Pair.Key), TEXT("refund"));
+			if (FString(*Pair.Key).StartsWith(TEXT("refund_"))) Sum += Int(*Message(FString(*Pair.Key)), TEXT("refund"));
 		return Sum;
 	};
 	auto Buy = [&](int64 Revision, const TCHAR* Path, int64 Total)

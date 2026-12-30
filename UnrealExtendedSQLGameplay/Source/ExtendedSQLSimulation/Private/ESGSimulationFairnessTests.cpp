@@ -151,11 +151,11 @@ static FPlainGrant PlainWalk(const FJsonObject& Root, int64 Last)
 		if (Str(T, TEXT("state")) != TEXT("waiting")) continue;
 		// Somebody without room has a claim from the arrival on. Whoever has room waits for the last change of the place.
 		const int64 From = FMath::Max3(Int(T, TEXT("enqueued")), Int(T, TEXT("from")), Int(T, TEXT("retry_at")));
-		FOne One{Pair.Key, &T, From, From, true, true};
+		FOne One{FString(*Pair.Key), &T, From, From, true, true};
 		int64 Changed = 0;
 		for (const auto& Cost : Obj(T, TEXT("costs"))->Values)
 		{
-			const FJsonObject& Place = *Obj(Places, Cost.Key);
+			const FJsonObject& Place = *Obj(Places, FString(*Cost.Key));
 			One.bRoom &= int64(Cost.Value->AsNumber()) <= Int(Place, TEXT("capacity")) - Int(Place, TEXT("used"));
 			One.bPossible &= int64(Cost.Value->AsNumber()) <= Int(Place, TEXT("capacity"));
 			Changed = FMath::Max(Changed, Int(Place, TEXT("changed_at")));
@@ -180,11 +180,11 @@ static FPlainGrant PlainWalk(const FJsonObject& Root, int64 Last)
 			if (W.At > Tick)
 			{
 				// There was no room for this one yet. After three others it has kept what there was.
-				if (bKeeps) for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) Kept.Add(Cost.Key);
+				if (bKeeps) for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) Kept.Add(FString(*Cost.Key));
 				continue;
 			}
 			bool bKept = false;
-			for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) bKept |= Kept.Contains(Cost.Key);
+			for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) bKept |= Kept.Contains(FString(*Cost.Key));
 			if (W.bRoom && !bKept)
 			{
 				FPlainGrant Out{Tick, W.Key};
@@ -194,7 +194,7 @@ static FPlainGrant PlainWalk(const FJsonObject& Root, int64 Last)
 			}
 			if (!W.bPossible) continue;
 			Before.Add(&W);
-			if (!W.bRoom && bKeeps) for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) Kept.Add(Cost.Key);
+			if (!W.bRoom && bKeeps) for (const auto& Cost : Obj(*W.T, TEXT("costs"))->Values) Kept.Add(FString(*Cost.Key));
 		}
 	}
 	return {};
@@ -256,7 +256,7 @@ bool FESGSimulationPlainWalk::RunTest(const FString&)
 			FJsonObject& Known = Ensure(*Line, TEXT("simulation"));
 			for (const auto& Cost : Obj(*Obj(*Obj(Known, TEXT("tickets")), One.Key), TEXT("costs"))->Values)
 			{
-				FJsonObject& Place = Ensure(Ensure(Known, TEXT("buckets")), Cost.Key);
+				FJsonObject& Place = Ensure(Ensure(Known, TEXT("buckets")), FString(*Cost.Key));
 				Place.SetNumberField(TEXT("used"), Int(Place, TEXT("used")) + int64(Cost.Value->AsNumber()));
 			}
 			Ensure(Ensure(Known, TEXT("tickets")), One.Key).SetStringField(TEXT("state"), TEXT("reserved"));

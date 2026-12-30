@@ -3,10 +3,12 @@
 #include "ESGDocument.h"
 
 #include "../Host/ESGPageHost.h"
+#include "../Host/ESGProfileDocument.h"
 #include "../Script/ESGPageScript.h"
 #include "../Script/ESGScript.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace ESG::Page
 {
@@ -16,6 +18,8 @@ namespace ESG::Page
 
 	FPage::FPage(FOutside InOutside) : Outside(MoveTemp(InOutside)), Fonts(FFonts::Get()), Layout(Fonts)
 	{
+		if (Outside.Profile)
+			Outside.Folder /= TEXT("Workbench_") + FPaths::MakeValidFileName(Outside.Profile->Name());
 		InitNames();
 		FString Css;
 		FFileHelper::LoadFileToString(Css, *(FFonts::Folder() / TEXT("Editor/page.css")));
@@ -95,6 +99,8 @@ namespace ESG::Page
 	double FPage::NextTimer() const
 	{
 		double Next = Later.Num() || Frames.Num() ? 0 : 1e9;
+		// The page can be behind the Workbench tab while a publication arrives.
+		if (Outside.Profile && Outside.Profile->NeedsRefresh()) Next = FMath::Min(Next, .1);
 		for (const FTimer& T : Timers) Next = FMath::Min(Next, FMath::Max(0., T.Due - Now));
 		return Next;
 	}
@@ -136,6 +142,8 @@ namespace ESG::Page
 	void FPage::Tick(double Seconds)
 	{
 		Now = Seconds;
+		if (Outside.Profile && Outside.Profile->NeedsRefresh() && !IsWaiting()
+			&& !Pressed[0] && !Pressed[1] && !Pressed[2]) TickProfile(*this);
 		TArray<FTimer> Due;
 		for (int32 I = 0; I < Timers.Num();) if (Timers[I].Due <= Now) { Due.Add(Timers[I]); Timers.RemoveAt(I); } else ++I;
 		Due.StableSort([](const FTimer& A, const FTimer& B) { return A.Due < B.Due; });
@@ -1101,6 +1109,9 @@ namespace ESG::Page
 			if (Active == Next) { ScrollIntoView(*Next, EShow::Focus); bSelectAll = Next->IsField(); }
 			return true;
 		}
+		// Submitting a popover can restore focus to its opener. The same keystroke
+		// must not click that button again and leave a new popover blocking updates.
+		if ((Key == TEXT("Enter") || Key == TEXT(" ")) && Active.Get() != &To) return true;
 		if (Active && !Active->IsField() && !Held.bCtrl && !Held.bAlt && (Key == TEXT("Enter") || Key == TEXT(" "))) { if (!bRepeat) Click(*Active, Held); return true; }
 		static const FStr* const Type_ = FStr::Intern(TEXT("type"));
 		if (Active && Active->IsField() && Held.bCtrl && !Held.bAlt && (Key.Equals(TEXT("z"), ESearchCase::IgnoreCase) || Key.Equals(TEXT("y"), ESearchCase::IgnoreCase)))
@@ -1187,6 +1198,7 @@ namespace ESG::Page
 
 	void FPage::DropFile(const FString& Path, FVector2f At)
 	{
+		if (Outside.Profile) return;
 		Pointer = At;
 		Update();
 		FElement* const E = ElementAt(At);

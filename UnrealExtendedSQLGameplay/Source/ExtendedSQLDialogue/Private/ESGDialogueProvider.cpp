@@ -57,7 +57,7 @@ namespace ESG::Dialogue
 		const auto* Handlers=Obj(S,TEXT("handlers"));
 		if (!Handlers) return false;
 		for (const auto& Pair : Handlers->Values)
-			if (!Id(Str(*Handlers,Pair.Key)) || OwnerOf(Pair.Key)!=Str(*Handlers,Pair.Key)) return false;
+			if (!Id(Str(*Handlers,FString(*Pair.Key))) || OwnerOf(FString(*Pair.Key))!=Str(*Handlers,FString(*Pair.Key))) return false;
 		return true;
 	}
 

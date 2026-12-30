@@ -2,6 +2,7 @@
 
 What you make in the [Gameplay editor](Editor.md) reaches a saved world without a plan of yours. The runtime reads the tables of its file, installs the definitions when a world opens, and brings a running save up to date after every change.
 
+- [Use an Extended SQL Workbench project](#use-an-extended-sql-workbench-project)
 - [Attach the file](#attach-the-file)
 - [What happens when a world opens](#what-happens-when-a-world-opens)
 - [The report](#the-report)
@@ -16,6 +17,32 @@ What you make in the [Gameplay editor](Editor.md) reaches a saved world without 
 - [Size and speed](#size-and-speed)
 
 The file is the only place where a definition is written. A scope keeps the definitions that it plays with, as before, and for each of them a short mark of the edition that it has. There is no other copy, no table in between and no step to run by hand.
+
+## Use an Extended SQL Workbench project
+
+Keep definitions alongside the rest of the project's catalog. Declare a table or create a view in `views/` for each Gameplay reader you need. Use a common prefix such as `gameplay_`. For example, a project with a `products` table can expose a basic item definition with a view.
+
+```sql
+CREATE VIEW gameplay_item_def AS
+SELECT id AS item_id, name AS title, price AS value, stack_size AS max_stack
+FROM products;
+```
+
+Keep the reader's key columns unique and non-null, including the whole key of each child row. Use the exact lowercase table and column names in the reader contract. Expose additional properties such as `tags` and `traits` as JSON text. Workbench publishes the view alongside the table. Edit the underlying row once.
+
+To edit the project in **Extended Framework → SQL Gameplay → Gameplay Database**, set `WorkbenchProfile` under `[ExtendedSQLGameplay]` in DefaultGame.ini to the ID declared in its profile.json. List the project folder once under **Extended SQL Cooking → Source Directories**. Set `WorkbenchPrefix` if the project uses a prefix other than `gameplay_`. Leave the profile unset to use standalone files.
+
+The example above is sufficient for the runtime reader. For editing, expose all the columns in the Gameplay editor's corresponding table and provide a writable table or a view with `INSTEAD OF` triggers. The project can map individual editor tables in profile.json, for example `"projections":{"gameplay_":{"sources":{"editor_desk":"editor_records"}}}`. Unmapped tables without a prefixed source start empty. Changes to them cannot be published. Gameplay checks that the saved values can be read back through the same mapping.
+
+The Gameplay tab edits a private image of the selected project. **Ctrl+S** checks the Workbench revision, validates and publishes the changes through Workbench, then rebuilds the catalog. Both editors subscribe to publications for their project and workspace in the same Unreal Editor process. Each tab refreshes automatically when it is safe to update its controls. If checkout or publication fails after the draft is written, review the pending draft in **Extended Framework → SQL → SQL Workbench**. Publishing or discarding it lets Gameplay resume.
+
+In the host module include `ESGWorkbench.h`. Once the Extended SQL session has the Gameplay world schema and tracked scope, select the prefix before the first load or scope. With a `TSharedRef<FESQLSession>` named `Session`, use the following call and handle a false return as a setup error.
+
+```cpp
+const bool bSelected = ESG::Content::UseWorkbench(Session, TEXT("gameplay_"));
+```
+
+The reader uses the attached Workbench catalog when present. A host that initializes its private main database from the published image can use the same call without an attachment. Gameplay reads only matching tables and views, so an unprefixed name cannot override a definition. Selection lasts for the session. Open a new session to read a new publication. If no enabled reader matches, `Content::Load` reports `workbench_sources_missing`. A host that requires definitions should verify `Content::Of` before starting play.
 
 ## Attach the file
 

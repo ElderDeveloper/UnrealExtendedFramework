@@ -117,7 +117,7 @@ namespace ESG::Dialogue
 			{
 				const auto& M = *Pair.Value->AsObject();
 				const bool bOnlyListens = Bool(M, TEXT("observer"));
-				if (!HasRole(M, Name) || IsRevoked(S, Pair.Key) || (bOnlyListens && !bListens) || (bOnlyListens == bListens && Int(M, TEXT("joined")) >= First)) continue;
+				if (!HasRole(M, Name) || IsRevoked(S, FString(*Pair.Key)) || (bOnlyListens && !bListens) || (bOnlyListens == bListens && Int(M, TEXT("joined")) >= First)) continue;
 				Found = Pair.Key;
 				First = Int(M, TEXT("joined"));
 				bListens = bOnlyListens;
@@ -277,7 +277,7 @@ namespace ESG::Dialogue
 		for (auto& Pair : Copy->Values)
 		{
 			const bool bPart = Pair.Key == TEXT("all") || Pair.Key == TEXT("any") || Pair.Key == TEXT("not") || Pair.Key == TEXT("each");
-			if (!BindLocals(C, S, Pair.Value, HoldsCondition(Pair.Key) || (bCondition && bPart))) return false;
+			if (!BindLocals(C, S, Pair.Value, HoldsCondition(FString(*Pair.Key)) || (bCondition && bPart))) return false;
 		}
 		V = MakeShared<FJsonValueObject>(Copy);
 		return true;
@@ -550,8 +550,8 @@ namespace ESG::Dialogue
 		if (!Ports || Ports->Values.Num() > 32) return false;
 		for (const auto& P : Ports->Values)
 		{
-			const FString Type = Str(*Ports, P.Key);
-			if (!Id(P.Key) || (Type != TEXT("integer") && Type != TEXT("id") && Type != TEXT("bool"))) return false;
+			const FString Type = Str(*Ports, FString(*P.Key));
+			if (!Id(FString(*P.Key)) || (Type != TEXT("integer") && Type != TEXT("id") && Type != TEXT("bool"))) return false;
 		}
 		return true;
 	}
@@ -565,10 +565,10 @@ namespace ESG::Dialogue
 				const auto V = Data->TryGetField(P.Key);
 				if (bAllowReference && V)
 				{
-					const auto* Ref = Obj(*Data, P.Key);
+					const auto* Ref = Obj(*Data, FString(*P.Key));
 					if ((Ref && Id(Str(*Ref, TEXT("local")))) || (V->Type == EJson::String && V->AsString().StartsWith(TEXT("@")))) continue;
 				}
-				if (!Typed(Str(*SignatureRow, P.Key), V)) return false;
+				if (!Typed(Str(*SignatureRow, FString(*P.Key)), V)) return false;
 			}
 		return true;
 	}
@@ -578,7 +578,7 @@ namespace ESG::Dialogue
 		const auto* Locals = Obj(State, TEXT("locals"));
 		if (!Locals) return false;
 		for (const auto& P : Locals->Values)
-			if (!Id(P.Key) || (!Typed(TEXT("id"), P.Value) && !Typed(TEXT("integer"), P.Value) &&
+			if (!Id(FString(*P.Key)) || (!Typed(TEXT("id"), P.Value) && !Typed(TEXT("integer"), P.Value) &&
 				!Typed(TEXT("bool"), P.Value))) return false;
 		return true;
 	}
@@ -629,7 +629,7 @@ namespace ESG::Dialogue
 			{
 				if (Types->Values.Num() != Stored->Values.Num()) return false;
 				for (const auto& P : Types->Values)
-					if (Str(*Types, P.Key) != Str(*Stored, P.Key)) return false;
+					if (Str(*Types, FString(*P.Key)) != Str(*Stored, FString(*P.Key))) return false;
 			}
 		}
 		return true;
@@ -773,7 +773,7 @@ namespace ESG::Dialogue
 		// A called scene speaks with its own names. The caller says who stands behind them.
 		auto Bound = MakeShared<FJsonObject>();
 		if (const auto* Names = Obj(Call, TEXT("speakers")))
-			for (const auto& Pair : Names->Values) Bound->SetStringField(Pair.Key, Cast(S, Str(*Names, Pair.Key)));
+			for (const auto& Pair : Names->Values) Bound->SetStringField(FString(*Pair.Key), Cast(S, Str(*Names, FString(*Pair.Key))));
 		FValue Args = Call.TryGetField(TEXT("args"));
 		if (Args && !Bind(T.C, S, Args)) return T.Break(T.C.Error);
 		Frames.Add(MakeShared<FJsonValueObject>(Frame));

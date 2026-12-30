@@ -88,7 +88,7 @@ FAtTick::FAtTick(FContext& C, int64 Tick) : Clock(PresentTick, Present(C)), Stam
 static void WakeOf(const FRow& Root, const FRow* Agents, const FString& Agent, const FRow& Plan, FSink& Sink)
 {
 	const FRow* W = Agents ? Obj(*Agents, Agent) : nullptr;
-	if (W && Plan.Values.Contains(FFields::Get().Token) && !ScheduleOf(Root, Agent)) return;
+	if (W && Plan.HasField(FFields::Get().Token) && !ScheduleOf(Root, Agent)) return;
 	// A schedule without its agent is swept away at once.
 	const int64 At = W ? Later(*W, Quick(*W, FFields::Get().Due)) : 0;
 	if (!Sink.Cares(At) || (W && (IsHeld(*W) || Asleep(Root, Agent, *W)))) return;
@@ -98,13 +98,13 @@ static void WakeOf(const FRow& Root, const FRow* Agents, const FString& Agent, c
 static void AgentWork(const FString& Agent, const FRow& W, FSink& Sink)
 {
 	const FFields& Fields = FFields::Get();
-	const FValue *Needs = W.Values.Find(Fields.Needs), *Way = W.Values.Find(Fields.Route), *Ends = W.Values.Find(Fields.Ends);
+	const FValue *Needs = W.Values.Find(*Fields.Needs), *Way = W.Values.Find(*Fields.Route), *Ends = W.Values.Find(*Fields.Ends);
 	if ((!Needs && !Way && !Ends) || Bool(W, TEXT("retired"))) return;
 	if (Ends && !IsHeld(W)) Sink.Add(Later(W, FMath::Max<int64>(0, Quick(Ends, 0))), EDue::Rest, Agent);
 	if (const FRow* All = Needs ? AsRow(*Needs) : nullptr)
 		for (const auto& Pair : All->Values)
 			if (const FRow* Need = AsRow(Pair.Value))
-				if (const int64 At = Quick(*Need, Fields.Due, -1); At >= 0 && Sink.Cares(At)) Sink.Add(At, EDue::Need, Agent, Pair.Key);
+				if (const int64 At = Quick(*Need, Fields.Due, -1); At >= 0 && Sink.Cares(At)) Sink.Add(At, EDue::Need, Agent, FString(*Pair.Key));
 	const FRow* Route = Way ? AsRow(*Way) : nullptr;
 	if (Route && !IsHeld(W) && (Bool(*Route, TEXT("auto")) || Bool(*Route, TEXT("partial")))) Sink.Add(Later(W, Int(*Route, TEXT("end"))), EDue::Arrival, Agent);
 }
@@ -415,7 +415,7 @@ static bool NeedsCare(const FRow& Root, const FDue& Item)
 	bool bSteps = false;
 	if (const FRow* Costs = Obj(*T, TEXT("costs")))
 		for (const auto& Pair : Costs->Values)
-			if (const FRow* Place = Allocation::BucketOf(BankOf(Root), Pair.Key)) bSteps |= Place->HasField(TEXT("unclaim"));
+			if (const FRow* Place = Allocation::BucketOf(BankOf(Root), FString(*Pair.Key))) bSteps |= Place->HasField(TEXT("unclaim"));
 	return bSteps;
 }
 
