@@ -22,6 +22,10 @@ SUITES = {
         "Preferences Calibration Devices DeviceProfileSave ControlsPerformance EditorValidation InspectorReflection"
     ),
     "UnrealExtendedFramework.AudioMix": "Profile Focus InspectorDevices",
+    "UnrealExtendedFramework.ModularSettings": (
+        "HardwareRuleDisplay OverallQualityAlone HeldValue UnreadableFile WithoutDefault UnconfirmedChange Row "
+        "PlayerOwnership PlayerReplication PlayerSaving PlayerConfirm FieldOfView UIScale Language"
+    ),
     "UnrealExtendedFramework.Subtitle": "Routing Reentry",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"

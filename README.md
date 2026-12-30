@@ -142,7 +142,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 | Plugin | Implementation progress |
 |:--|:--|
-| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
+| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md), [input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
 | [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
 | [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
 
@@ -178,9 +178,9 @@ The core plugin supplies runtime and editor systems for game projects and `Unrea
 
 **Runtime systems**
 
-- Data-driven modular settings with local, world, and player scopes.
+- Data-driven [modular settings](UnrealExtendedFramework/Docs/ModularSettings.md) with local, world, and player scopes, device rules, and ready-made menu rows.
 - Apply, revert, reset, snapshot, synchronous save/load, and asynchronous persistence workflows.
-- Graphics, audio, display, input, accessibility, and upscaler-oriented setting types.
+- Graphics, audio, display, input, accessibility, language, and upscaler-oriented setting types.
 - Optional compile-time integration for NVIDIA DLSS, AMD FSR variants, and Intel XeSS.
 - Async Blueprint actions for delays, loops, timelines, input, gameplay tags, and character movement.
 - Actor, AI, array, condition, conversion, data-table, file, input, math, monitor, perception, trace, variable, and widget libraries.
@@ -527,23 +527,20 @@ PublicDependencyModuleNames.AddRange(new[]
 });
 ```
 
-Then retrieve the modular-settings subsystem from a game instance:
+Then change a modular setting, which is applied and saved at once:
 
 ```cpp
-#include "ModularSettings/EFModularSettingsSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "ModularSettings/EFModularSettingsLibrary.h"
 
-void AMyPlayerController::LoadPlayerSettings()
+void AMyPlayerController::SetMasterVolume(float Volume)
 {
-    if (UGameInstance* GameInstance = GetGameInstance())
-    {
-        if (UEFModularSettingsSubsystem* Settings =
-            GameInstance->GetSubsystem<UEFModularSettingsSubsystem>())
-        {
-            Settings->LoadFromDiskAsync();
-        }
-    }
+    const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(TEXT("Settings.Audio.MasterVolume"));
+    UEFModularSettingsLibrary::SetModularFloat(this, Tag, Volume);
 }
 ```
+
+The saved settings need no call: they load and apply when the game instance starts.
 
 ### Call a web API
 
@@ -588,7 +585,9 @@ void UMyLeaderboardClient::FetchTop(UObject* WorldContext)
 2. Add instanced setting objects to each container.
 3. Open **Project Settings → Extended Framework → Extended Settings**.
 4. Assign containers to the local, world, or player scope.
-5. Use `UEFModularSettingsSubsystem` or its Blueprint nodes to load, apply, revert, and save settings.
+5. Build the settings page from the row widgets, or from the Blueprint nodes of the settings library.
+
+Saved settings load and apply by themselves. The [guide](UnrealExtendedFramework/Docs/ModularSettings.md) covers the confirm flow, device rules, every built-in setting and settings of your own.
 
 ### Start authoring quests
 

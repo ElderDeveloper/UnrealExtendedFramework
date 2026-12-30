@@ -95,7 +95,7 @@ Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unitt
 
 ## Girdi ve ses
 
-[Kurulum ve test adımları](../../UnrealExtendedFramework/Docs/InputAndAudio.md) yerel oyuncu profillerini, miksleri, cihaz iznini ve fiziksel testleri kapsar. Otomasyon listesi artık girdi ve ses testlerini de içerir. Etkin çıkışı kesen `OutputRecovers` varsayılan listeye dahil edilmez.
+[Kurulum ve test adımları](../../UnrealExtendedFramework/Docs/InputAndAudio.md) yerel oyuncu profillerini, miksleri, cihaz iznini ve fiziksel testleri kapsar. Otomasyon listesi artık [ayar sistemi](../../UnrealExtendedFramework/Docs/ModularSettings.md), girdi ve ses testlerini de içerir. Etkin çıkışı kesen `OutputRecovers` varsayılan listeye dahil edilmez.
 
 - `--controls` ayar ve eşleme denetimini çalıştırır. `--require-controls` ayrıca kurulu ses profili ve Extended modifier bekler.
 - Yeni bir `--trial-dir` ile `--controls`, `--require-controls` veya `--package-controls` seçersen dört temel varlığa ek olarak `/Game/Controls` altında `IA_Trial`, `IMC_Trial`, `DA_TrialSettings`, `DA_TrialAudio`, `SC_Trial` ve `Mix_Trial` oluşturulur. Denetleyici bu projede hem Extended modifier hem de ses profili arar.

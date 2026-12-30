@@ -2,6 +2,8 @@
 
 Framework bu özellikler için Foundation **1.10.0** veya uyumlu daha yeni bir 1.x sürümü kullanır. [Extended Settings](../Source/UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h) içindeki yerel ayar kapsayıcıları, cihaz kuralları, kayıt ve geri alma akışı korunur. Kontroller yerel oyuncuda, ses cihazları oyun örneğinde, etkin miksler dünyada yönetilir. EOS isteğe bağlıdır.
 
+Ayar sisteminin kendisi (kapsamlar, onay akışı, kayıt, cihaz kuralları, menü satırları) için [Modular settings](ModularSettings.md) rehberine bak. O rehber İngilizcedir.
+
 ## İlk kurulum
 
 1. **Project Settings → Extended Framework → Extended Settings** altında **Local Settings Containers** listesine projenin ayar kapsayıcısını ekle. **Controls** satırlarını [EFInputSettings.h](../Source/UnrealExtendedFramework/ModularSettings/Settings/Examples/EFInputSettings.h) içindeki sınıflardan seç. Aynı kapsamda her etiketi bir defa kullan.

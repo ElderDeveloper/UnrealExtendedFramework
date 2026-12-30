@@ -105,9 +105,19 @@ its original notice.
   Discord requires 1.11, which added companions and writes to several providers to the platform layer.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
+### Modular settings
+
+The [modular settings guide](UnrealExtendedFramework/Docs/ModularSettings.md) describes the system for a game. In the framework itself:
+
+- Change a setting through `UEFModularSettingsLibrary` or the component that owns it, never by setting its value, so locks, ranges, saving and replication are the same for every caller.
+- Apply a setting from C++ with `RefreshAndApply`. Since UE 5.5, `Apply` alone skips the refresh of a C++ setting.
+- A picture setting changes the views through `AdjustViews`, on top of the game's cameras and post-process volumes.
+- A setting that changes what the whole process shares puts it back in `OnUnregistered`.
+- Keep the saved value of a setting stable. It is what players' files and `DeviceProfiles.ini` contain.
+
 ### Input and audio ownership
 
-[Modular Settings](UnrealExtendedFramework/Docs/InputAndAudio.md) supplies local defaults before device rules and saved values are applied. Each local player owns the applied control preferences, input device detector and binding editor. Enhanced Input persists keys. Device presets reference a key profile and store calibration per platform user. Modifier observations are limited to non-Shipping builds.
+[Modular settings](UnrealExtendedFramework/Docs/ModularSettings.md) supply local defaults before device rules and saved values are applied. Each local player owns the applied [control preferences, input device detector and binding editor](UnrealExtendedFramework/Docs/InputAndAudio.md). Enhanced Input persists keys. Device presets reference a key profile and store calibration per platform user. Modifier observations are limited to non-Shipping builds.
 
 The game instance owns audio device selection. Each game world owns its profile mix and releases its duck requests on teardown. A shared stereo preset processes mono, balance and dynamic range on the render thread. Voice routing uses a Foundation modular feature so the optional EOS adapter operates on its existing user. Microphone metering and bounded local monitoring need explicit consent from the host.
 
