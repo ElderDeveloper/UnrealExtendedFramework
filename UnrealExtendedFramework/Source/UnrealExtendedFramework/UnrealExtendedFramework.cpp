@@ -13,7 +13,7 @@
 #include "Libraries/File/EFFileLibraryPrivate.h"
 
 // 1.1: EFAssets, which the loading screen, subtitles and object pool preload with.
-EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedFramework");
+EF_REQUIRE_FOUNDATION_VERSION(1, 10, "UnrealExtendedFramework");
 
 DEFINE_LOG_CATEGORY(LogExtendedFramework);
 
