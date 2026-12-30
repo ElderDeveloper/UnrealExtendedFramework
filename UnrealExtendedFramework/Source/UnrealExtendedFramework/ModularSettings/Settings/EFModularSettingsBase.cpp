@@ -3,7 +3,10 @@
 #include "EFModularSettingsBase.h"
 
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "UnrealExtendedFramework/ModularSettings/Components/EFPlayerSettingsComponent.h"
 #include "UnrealExtendedFramework/ModularSettings/Components/EFWorldSettingsComponent.h"
@@ -21,10 +24,19 @@ UWorld *UEFModularSettingsBase::GetWorld() const
     return ModularSettingsSubsystem->GetWorld();
   }
 
-  // Replicated rows can belong to simultaneous PIE or split-screen worlds.
-  if (const auto* Component = GetTypedOuter<UActorComponent>())
+  // A player or world setting lives in its component's world: play-in-editor windows and split-screen have several.
+  if (const UActorComponent* Component = GetTypedOuter<UActorComponent>())
   {
     return Component->GetWorld();
+  }
+
+  // Any other one in its outer's.
+  if (const UObject* CurrentOuter = GetOuter())
+  {
+    if (UWorld* OuterWorld = CurrentOuter->GetWorld())
+    {
+      return OuterWorld;
+    }
   }
 
   if (GEngine)
@@ -66,6 +78,55 @@ void UEFModularSettingsBase::NotifyValueChanged()
   {
     ModularSettingsSubsystem->OnSettingsChanged.Broadcast(this);
   }
+}
+
+void UEFModularSettingsBase::HandleReplicatedValue()
+{
+  UEFPlayerSettingsComponent* PlayerComp = GetTypedOuter<UEFPlayerSettingsComponent>();
+  if (PlayerComp && PlayerComp->KeepOwnValue(*this))
+  {
+    return;
+  }
+
+  SaveCurrentValue();
+  NotifyValueChanged();
+}
+
+TArray<APlayerController*> UEFModularSettingsBase::GetAffectedPlayerControllers() const
+{
+  TArray<APlayerController*> Controllers;
+
+  if (const UEFPlayerSettingsComponent* PlayerComp = GetTypedOuter<UEFPlayerSettingsComponent>())
+  {
+    if (APlayerController* Controller = PlayerComp->GetLocalController())
+    {
+      Controllers.Add(Controller);
+    }
+    return Controllers;
+  }
+
+  // A setting a game keeps on a controller itself.
+  if (APlayerController* Controller = GetTypedOuter<APlayerController>())
+  {
+    if (Controller->IsLocalController())
+    {
+      Controllers.Add(Controller);
+    }
+    return Controllers;
+  }
+
+  const UWorld* World = GetWorld();
+  if (const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr)
+  {
+    for (const ULocalPlayer* LocalPlayer : GameInstance->GetLocalPlayers())
+    {
+      if (APlayerController* Controller = LocalPlayer ? LocalPlayer->GetPlayerController(World) : nullptr)
+      {
+        Controllers.Add(Controller);
+      }
+    }
+  }
+  return Controllers;
 }
 
 void UEFModularSettingsBase::ProcessEvent(UFunction* Function, void* Parms)
@@ -114,9 +175,37 @@ void UEFModularSettingsBase::EnsureFresh()
     return;
   }
 
+  RefreshNow();
+}
+
+void UEFModularSettingsBase::RefreshNow()
+{
+  if (bIsRefreshing)
+  {
+    return;
+  }
+
   bIsRefreshing = true;
   RefreshValues();
   bIsRefreshing = false;
+
+  // ProcessEvent stamps this too, but a C++ RefreshValues does not pass there since UE 5.5.
+  LastRefreshFrame = GFrameCounter;
+
+  if (ModularSettingsSubsystem)
+  {
+    ModularSettingsSubsystem->RetryHeldValue(this);
+  }
+  else if (UEFPlayerSettingsComponent* PlayerComp = GetTypedOuter<UEFPlayerSettingsComponent>())
+  {
+    PlayerComp->RetryPendingLoadedValuesNextTick();
+  }
+}
+
+void UEFModularSettingsBase::RefreshAndApply()
+{
+  EnsureFresh();
+  Apply();
 }
 
 bool UEFModularSettingsBase::RequestChange(const FString& NewValue)
@@ -464,7 +553,7 @@ void UEFModularSettingsBool::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 
 void UEFModularSettingsBool::OnRep_Value() 
 {
-  NotifyValueChanged();
+  HandleReplicatedValue();
 }
 
 void UEFModularSettingsFloat::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const 
@@ -475,7 +564,7 @@ void UEFModularSettingsFloat::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 
 void UEFModularSettingsFloat::OnRep_Value() 
 {
-  NotifyValueChanged();
+  HandleReplicatedValue();
 }
 
 void UEFModularSettingsMultiSelect::GetLifetimeReplicatedProps(TArray<FLifetimeProperty> &OutLifetimeProps) const 
@@ -489,7 +578,7 @@ void UEFModularSettingsMultiSelect::GetLifetimeReplicatedProps(TArray<FLifetimeP
 
 void UEFModularSettingsMultiSelect::OnRep_SelectedIndex() 
 {
-  NotifyValueChanged();
+  HandleReplicatedValue();
 }
 
 void UEFModularSettingsMultiSelect::SetOptionLocked(const FString& OptionValue, bool bLocked)
@@ -569,6 +658,12 @@ void UEFModularSettingsMultiSelect::OnOptionLockChanged()
       break;
     }
     CurrentOuter = CurrentOuter->GetOuter();
+  }
+
+  // The same for a local setting.
+  if (ModularSettingsSubsystem)
+  {
+    ModularSettingsSubsystem->RetryHeldValue(this);
   }
 
   NotifyValueChanged();

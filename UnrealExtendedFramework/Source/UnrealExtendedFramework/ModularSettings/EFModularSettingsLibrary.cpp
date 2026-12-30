@@ -135,7 +135,7 @@ namespace
 		if (bApplyImmediately)
 		{
 			Setting->SaveCurrentValue();
-			Setting->Apply();
+			Setting->RefreshAndApply();
 			Setting->ClearDirty();
 		}
 
@@ -334,7 +334,7 @@ void UEFModularSettingsLibrary::ApplyModularSetting(const UObject* WorldContextO
 {
 	if (UEFModularSettingsBase* Setting = GetModularSetting(WorldContextObject, Tag, Source, SpecificPlayer))
 	{
-		Setting->Apply();
+		Setting->RefreshAndApply();
 	}
 }
 

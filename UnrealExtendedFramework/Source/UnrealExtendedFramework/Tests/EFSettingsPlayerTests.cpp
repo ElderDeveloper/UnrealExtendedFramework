@@ -1,0 +1,152 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "EFSettingsTestAccess.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerState.h"
+#include "ModularSettings/Settings/Examples/EFInputSettings.h"
+#include "NativeGameplayTags.h"
+
+namespace EFSettingsPlayerTest
+{
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(Amount, "Extended.Test.PlayerSettings.Amount");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(Toggle, "Extended.Test.PlayerSettings.Toggle");
+
+	/**
+	 * One player's settings on three machines: the server, the player's own client and somebody else's client. A
+	 * component on a controller belongs to a local player when the controller is one, which it always is in a
+	 * standalone world; the copies on the other machines sit on a player state no controller here owns.
+	 */
+	struct FMachines
+	{
+		UEFPlayerSettingsComponent* Server = nullptr;
+		UEFPlayerSettingsComponent* Owner = nullptr;
+		UEFPlayerSettingsComponent* Other = nullptr;
+
+		explicit FMachines(const FEFSettingsFixture& Fixture)
+		{
+			UWorld* World = Fixture.Game.GetWorld();
+			Server = FEFSettingsTestAccess::AddPlayerComponent(*World->SpawnActor<APlayerState>(), /*bBeginPlay*/ false);
+
+			APlayerController* Controller = World->SpawnActor<APlayerController>();
+			Controller->SetRole(ROLE_AutonomousProxy);
+			Owner = FEFSettingsTestAccess::AddPlayerComponent(*Controller, /*bBeginPlay*/ true);
+
+			APlayerState* Copy = World->SpawnActor<APlayerState>();
+			Copy->SetRole(ROLE_SimulatedProxy);
+			Other = FEFSettingsTestAccess::AddPlayerComponent(*Copy, /*bBeginPlay*/ true);
+		}
+
+		void Replicate() const
+		{
+			FEFSettingsTestAccess::Replicate(*Server, *Owner);
+			FEFSettingsTestAccess::Replicate(*Server, *Other);
+		}
+
+		static FString ValueOf(const UEFPlayerSettingsComponent* Component, const FGameplayTag& Tag)
+		{
+			const UEFModularSettingsBase* Setting = Component->GetSettingByTag(Tag);
+			return Setting ? Setting->GetValueAsString() : FString(TEXT("no setting"));
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerOwnershipTest, "UnrealExtendedFramework.ModularSettings.PlayerOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsPlayerOwnershipTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	const FMachines Machines(Fixture);
+
+	TestTrue(TEXT("the owner's copy is the local player's"), Machines.Owner->IsLocalPlayerComponent());
+	TestTrue(TEXT("and knows the controller"), Machines.Owner->GetLocalController() == Machines.Owner->GetOwner());
+	TestFalse(TEXT("the server's copy is nobody's there"), Machines.Server->IsLocalPlayerComponent());
+	TestFalse(TEXT("nor is the other client's"), Machines.Other->IsLocalPlayerComponent());
+
+	// A setting that works on the controller must not touch the machine of another player.
+	const UEFModularSettingsBase* AtOwner = NewObject<UEFMouseSensitivitySetting>(Machines.Owner);
+	const UEFModularSettingsBase* AtServer = NewObject<UEFMouseSensitivitySetting>(Machines.Server);
+	TestEqual(TEXT("one controller to change at the owner's"), AtOwner->GetAffectedPlayerControllers().Num(), 1);
+	TestEqual(TEXT("none at the server"), AtServer->GetAffectedPlayerControllers().Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerSavingTest, "UnrealExtendedFramework.ModularSettings.PlayerSaving",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsPlayerSavingTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	Fixture.WriteFile(FEFSettingsTestAccess::PlayerSlot, Toggle, TEXT("true"));
+	const FMachines Machines(Fixture);
+
+	Machines.Server->AddFloatSetting(Amount, FText(), TEXT("Test"), 0.f, 0.f, 0.f, 1.f);
+	Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+	Machines.Replicate();
+	TestEqual(TEXT("a setting added while playing takes the saved value"), FMachines::ValueOf(Machines.Owner, Toggle), FString(TEXT("true")));
+	TestEqual(TEXT("only at the player's own machine until the server has it"), FMachines::ValueOf(Machines.Other, Toggle), FString(TEXT("false")));
+
+	TestTrue(TEXT("a change is accepted"), Machines.Owner->RequestUpdateSetting(Amount, TEXT("0.75")));
+	FEFSettingsTestAccess::EndPlay(*Machines.Owner);
+	TestTrue(TEXT("and written although the player leaves at once"), FMath::IsNearlyEqual(FCString::Atof(*Fixture.ReadPlayer(Amount)), 0.75f));
+	TestEqual(TEXT("with everything that was in the file"), Fixture.ReadPlayer(Toggle), FString(TEXT("true")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerReplicationTest, "UnrealExtendedFramework.ModularSettings.PlayerReplication",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsPlayerReplicationTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	const FMachines Machines(Fixture);
+	Machines.Server->AddFloatSetting(Amount, FText(), TEXT("Test"), 0.f, 0.f, 0.f, 1.f);
+	Machines.Replicate();
+	const FString Start = FMachines::ValueOf(Machines.Server, Amount);
+
+	// Two quick changes, as a slider makes them. The server has dealt with the first when its answer arrives.
+	Machines.Owner->RequestUpdateSetting(Amount, TEXT("0.25"));
+	const int32 First = FEFSettingsTestAccess::GetLastRequest(*Machines.Owner);
+	Machines.Owner->RequestUpdateSetting(Amount, TEXT("0.5"));
+	const int32 Second = FEFSettingsTestAccess::GetLastRequest(*Machines.Owner);
+	const FString Newest = FMachines::ValueOf(Machines.Owner, Amount);
+
+	FEFSettingsTestAccess::ReceiveChange(*Machines.Server, *Machines.Owner, Amount, TEXT("0.25"), First);
+	Machines.Replicate();
+	TestEqual(TEXT("the player's own value does not jump back"), FMachines::ValueOf(Machines.Owner, Amount), Newest);
+	TestNotEqual(TEXT("the others see the first change"), FMachines::ValueOf(Machines.Other, Amount), Start);
+
+	FEFSettingsTestAccess::ReceiveChange(*Machines.Server, *Machines.Owner, Amount, TEXT("0.5"), Second);
+	Machines.Replicate();
+	TestEqual(TEXT("then the second"), FMachines::ValueOf(Machines.Other, Amount), Newest);
+
+	// Refused: out of range on the server.
+	Machines.Owner->RequestUpdateSetting(Amount, TEXT("1.0"));
+	FEFSettingsTestAccess::ReceiveChange(*Machines.Server, *Machines.Owner, Amount, TEXT("7.0"), FEFSettingsTestAccess::GetLastRequest(*Machines.Owner));
+	Machines.Replicate();
+	TestNotEqual(TEXT("the player keeps a choice the server refuses"), FMachines::ValueOf(Machines.Owner, Amount), Newest);
+	TestEqual(TEXT("which nobody else sees"), FMachines::ValueOf(Machines.Other, Amount), Newest);
+
+	TestTrue(TEXT("a change the server makes itself"), Machines.Server->RequestUpdateSetting(Amount, TEXT("0.125")));
+	Machines.Replicate();
+	TestEqual(TEXT("reaches the player"), FMachines::ValueOf(Machines.Owner, Amount), FMachines::ValueOf(Machines.Server, Amount));
+
+	// One more setting makes the replicated list longer again; what the clients built stays.
+	Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), true, true);
+	Machines.Replicate();
+	TestEqual(TEXT("the new setting arrives"), FMachines::ValueOf(Machines.Other, Toggle), FString(TEXT("true")));
+	TestEqual(TEXT("beside the old one"), FMachines::ValueOf(Machines.Other, Amount), FMachines::ValueOf(Machines.Server, Amount));
+
+	AddExpectedMessage(TEXT("already belongs to a setting of another kind"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	TestNull(TEXT("a tag is not used twice"), Machines.Server->AddBoolSetting(Amount, FText(), TEXT("Test"), true, true));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

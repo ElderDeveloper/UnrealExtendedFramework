@@ -49,8 +49,8 @@ public:
 };
 
 /**
- * Style profile multi-select. Values should match UEFSubtitleStyleProfile::ProfileId
- * entries listed in UEFSubtitleProjectSettings::AvailableStyleProfiles.
+ * Style profile multi-select. Its options are built from the profiles listed in
+ * UEFSubtitleProjectSettings::AvailableStyleProfiles; a value is a UEFSubtitleStyleProfile::ProfileId.
  * Empty / "Default" clears the profile override.
  */
 UCLASS(Blueprintable, DisplayName = "Subtitle Style Profile Setting")
@@ -66,7 +66,14 @@ public:
 	/** Starts loading the style profiles, whose ids and names make up this setting's options. */
 	virtual void OnRegistered() override;
 
+	/** A saved profile waits until the options are known. */
+	virtual bool CanApplyLoadedValue(const FString& Value) const override;
+
 private:
+	void HandleStyleProfilesLoaded();
+
 	/** Keeps the style profiles loaded while the setting exists. */
 	TSharedPtr<FStreamableHandle> StyleProfilesHandle;
+
+	bool bStyleProfilesLoaded = false;
 };

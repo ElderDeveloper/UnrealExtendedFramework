@@ -1079,6 +1079,9 @@ public:
 		Super::SetValueFromString(Value);
 	}
 
+	/** "Custom" is locked against the player only; a saved one is taken like any other value. */
+	virtual bool CanApplyLoadedValue(const FString& Value) const override { return true; }
+
 	void SyncFromCurrentEngineState()
 	{
 		RefreshSubSettingsFromEngine();

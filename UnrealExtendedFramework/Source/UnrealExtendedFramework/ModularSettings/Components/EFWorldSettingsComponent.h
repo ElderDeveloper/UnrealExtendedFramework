@@ -56,8 +56,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Modular Settings")
 	TArray<TObjectPtr<UEFModularSettingsBase>> DefaultSettings;
 
+	// The server fills this list; on a client every update of it replaces what the
+	// client has, so a client adds to LocalSettings.
 	UPROPERTY(ReplicatedUsing = OnRep_Settings)
 	TArray<TObjectPtr<UEFModularSettingsBase>> Settings;
+
+	// Settings a client built itself, from the definitions below.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UEFModularSettingsBase>> LocalSettings;
 
 	UPROPERTY(ReplicatedUsing = OnRep_SettingDefinitions)
 	TArray<FEFWorldSettingDefinition> SettingDefinitions;

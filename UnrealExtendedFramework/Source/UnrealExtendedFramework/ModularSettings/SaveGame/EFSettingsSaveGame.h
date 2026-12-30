@@ -54,3 +54,28 @@ public:
   UPROPERTY(VisibleAnywhere, Category = "Settings")
   TMap<FGameplayTag, FString> PlayerSettings;
 };
+
+/**
+ * Reads the settings files without losing one.
+ *
+ * A file that is there but cannot be read (cut short by a crash or a full disk, damaged by a cloud sync) counts as
+ * no file, and the next save would replace it with the defaults. It is copied to "<slot>_unreadable" first, so the
+ * player's choices can still be recovered from it.
+ */
+namespace EFSettingsSlots
+{
+  /** The settings in a slot. Null when the slot is empty, and when its file cannot be read (which keeps a copy of it). */
+  UNREALEXTENDEDFRAMEWORK_API UEFSettingsSaveGame* Load(const FString& SlotName, int32 UserIndex);
+
+  /**
+   * For a load that came back with nothing, such as an asynchronous one: keeps a copy when there is a file after all.
+   * True when there is one, so the settings start over although the player had saved some.
+   */
+  UNREALEXTENDEDFRAMEWORK_API bool KeepUnreadable(const FString& SlotName, int32 UserIndex);
+
+  /** The slot an unreadable file is copied to. */
+  UNREALEXTENDEDFRAMEWORK_API FString GetUnreadableSlotName(const FString& SlotName);
+
+  /** Copies a file as it is, through the save system, so it works on every platform and a cloud save keeps it too. */
+  UNREALEXTENDEDFRAMEWORK_API bool Copy(const FString& FromSlotName, const FString& ToSlotName, int32 UserIndex);
+}

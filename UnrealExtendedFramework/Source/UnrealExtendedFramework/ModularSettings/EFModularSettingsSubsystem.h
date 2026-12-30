@@ -190,6 +190,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Modular Settings|Device")
 	bool IsDeviceScoped(const UEFModularSettingsBase* Setting) const;
 
+	/**
+	 * Applies the local settings that work on the player's controller (bNeedsPlayerController) again. The plugin
+	 * calls this each time a local player gets a controller: at the start of the game, and after every map change.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
+	void ApplyPlayerControllerSettings();
+
+	/**
+	 * Puts back the value that was saved for a setting, if the setting could not take it when it was loaded and can
+	 * now: its option list has been filled, or the option is no longer locked. Does nothing once the player has
+	 * chosen something else. Refreshing a setting (RefreshNow) and unlocking an option call this.
+	 */
+	void RetryHeldValue(UEFModularSettingsBase* Setting);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UEFAudioMixProfile> InstalledAudioProfile;
 
@@ -209,9 +223,9 @@ public:
 		return Cast<T>(GetSettingByTag(Tag));
 	}
 
-	// Finds the setting in any scope: Player (PlayerState component), World
-	// (GameState component), then Local (this subsystem). Only local settings
-	// are stored here; the other scopes are resolved through the current world.
+	// Finds the setting in any scope: Local (this subsystem) first, then Player
+	// (PlayerState component) and World (GameState component), which are resolved
+	// through the current world.
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	UEFModularSettingsBase* GetSettingByTag(FGameplayTag Tag) const;
 
@@ -226,12 +240,33 @@ public:
 	}
 
 private:
+	friend struct FEFSettingsTestAccess;
+
+	/** The settings file. */
+	FString SaveSlotName = TEXT("ModularSettingsSave");
+
+	/** A saved value its setting could not take, and the value the setting got instead. */
+	struct FHeldValue
+	{
+		FString Value;
+		FString StandIn;
+	};
+
+	/** Keeps a saved value in the save file while the setting holds something else (the value it has now). */
+	void HoldValue(const UEFModularSettingsBase& Setting, const FString& SavedValue);
+
+	/** Remembers a setting's value as the saved one and applies it. */
+	void CommitAndApply(UEFModularSettingsBase& Setting);
+
+	/** Applies one setting. Overall Quality then leaves the settings it manages alone, because they are applied on their own. */
+	void ApplyAlone(UEFModularSettingsBase& Setting);
+
 	/** Takes a save read from disk (or none): migrates version 1, remembers every bucket, applies values. */
 	void ProcessLoadedSave(UEFSettingsSaveGame* LoadedGame);
 	void HandleAsyncSaveComplete(const FString& SlotName, int32 UserIndex, bool bSuccess);
 	void HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, class USaveGame* LoadedGame);
 
-	/** Keeps the version 1 file as ModularSettingsSave_v1, then keeps the user-scoped values that are still valid. */
+	/** Keeps the version 1 file as <slot>_v1, then keeps the user-scoped values that are still valid. */
 	void MigrateVersion1Save(const UEFSettingsSaveGame& LoadedGame);
 	void BackupVersion1Save() const;
 
@@ -267,8 +302,11 @@ private:
 	/** Every device family's device-scoped values as last read from or written to disk. */
 	TMap<FString, TMap<FGameplayTag, FString>> LoadedDeviceBuckets;
 
-	/** Saved values this device cannot apply (Hidden/Locked setting, hidden option); written back unchanged. */
-	TMap<FGameplayTag, FString> HeldValues;
+	/**
+	 * Saved values that cannot be applied: on this device (Hidden/Locked setting, hidden option) or for now (no
+	 * options yet, locked option). Written back unchanged; see RetryHeldValue.
+	 */
+	TMap<FGameplayTag, FHeldValue> HeldValues;
 
 	/** Device-scoped tags from the project settings. */
 	TArray<FGameplayTag> DeviceScopedTags;

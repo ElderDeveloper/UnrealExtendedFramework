@@ -19,11 +19,12 @@ UEFSubtitleEnabledSetting::UEFSubtitleEnabledSetting()
 	ConfigCategory = TEXT("Accessibility");
 	DefaultValue = true;
 	Value = true;
+	bNeedsPlayerController = true;
 }
 
 void UEFSubtitleEnabledSetting::Apply_Implementation()
 {
-	if (UEFSubtitleLocalSubsystem* Local = EFSubtitleSettingsHelpers::ResolveLocalSubsystem(this))
+	for (UEFSubtitleLocalSubsystem* Local : EFSubtitleSettingsHelpers::ResolveLocalSubsystems(*this))
 	{
 		Local->SetSubtitlesEnabled(Value);
 	}
@@ -40,11 +41,12 @@ UEFSubtitleTextSizeSetting::UEFSubtitleTextSizeSetting()
 	Max = 3.0f;
 	DisplayMin = 0.5f;
 	DisplayMax = 3.0f;
+	bNeedsPlayerController = true;
 }
 
 void UEFSubtitleTextSizeSetting::Apply_Implementation()
 {
-	if (UEFSubtitleLocalSubsystem* Local = EFSubtitleSettingsHelpers::ResolveLocalSubsystem(this))
+	for (UEFSubtitleLocalSubsystem* Local : EFSubtitleSettingsHelpers::ResolveLocalSubsystems(*this))
 	{
 		Local->SetSubtitleTextScale(Value);
 	}
@@ -61,11 +63,12 @@ UEFSubtitleBgOpacitySetting::UEFSubtitleBgOpacitySetting()
 	Max = 1.0f;
 	DisplayMin = 0.0f;
 	DisplayMax = 1.0f;
+	bNeedsPlayerController = true;
 }
 
 void UEFSubtitleBgOpacitySetting::Apply_Implementation()
 {
-	if (UEFSubtitleLocalSubsystem* Local = EFSubtitleSettingsHelpers::ResolveLocalSubsystem(this))
+	for (UEFSubtitleLocalSubsystem* Local : EFSubtitleSettingsHelpers::ResolveLocalSubsystems(*this))
 	{
 		Local->SetSubtitleBackgroundOpacity(Value);
 	}
@@ -78,11 +81,12 @@ UEFSubtitleSpeakerLabelsSetting::UEFSubtitleSpeakerLabelsSetting()
 	ConfigCategory = TEXT("Accessibility");
 	DefaultValue = true;
 	Value = true;
+	bNeedsPlayerController = true;
 }
 
 void UEFSubtitleSpeakerLabelsSetting::Apply_Implementation()
 {
-	if (UEFSubtitleLocalSubsystem* Local = EFSubtitleSettingsHelpers::ResolveLocalSubsystem(this))
+	for (UEFSubtitleLocalSubsystem* Local : EFSubtitleSettingsHelpers::ResolveLocalSubsystems(*this))
 	{
 		Local->SetShowSpeakerLabels(Value);
 	}
@@ -97,6 +101,7 @@ UEFSubtitleStyleProfileSetting::UEFSubtitleStyleProfileSetting()
 	Values = { TEXT("Default") };
 	DisplayNames = { LOCTABLE("ExtendedFramework", "Settings.SubtitleStyleDefault") };
 	SelectedIndex = 0;
+	bNeedsPlayerController = true;
 }
 
 void UEFSubtitleStyleProfileSetting::OnRegistered()
@@ -107,12 +112,35 @@ void UEFSubtitleStyleProfileSetting::OnRegistered()
 	// usually in memory already when this setting builds its options.
 	if (!StyleProfilesHandle.IsValid())
 	{
-		StyleProfilesHandle = EFSubtitleSettingsHelpers::PreloadStyleProfiles();
+		TWeakObjectPtr<UEFSubtitleStyleProfileSetting> WeakThis(this);
+		StyleProfilesHandle = EFSubtitleSettingsHelpers::PreloadStyleProfiles([WeakThis]()
+		{
+			if (UEFSubtitleStyleProfileSetting* Setting = WeakThis.Get())
+			{
+				Setting->HandleStyleProfilesLoaded();
+			}
+		});
 	}
+}
+
+void UEFSubtitleStyleProfileSetting::HandleStyleProfilesLoaded()
+{
+	bStyleProfilesLoaded = true;
+
+	// Also takes a saved profile that was waiting for this.
+	RefreshNow();
+	NotifyValueChanged();
+}
+
+bool UEFSubtitleStyleProfileSetting::CanApplyLoadedValue(const FString& Value) const
+{
+	return Super::CanApplyLoadedValue(Value) && (bStyleProfilesLoaded || Values.Contains(Value));
 }
 
 void UEFSubtitleStyleProfileSetting::RefreshValues_Implementation()
 {
+	const FString Current = GetValueAsString();
+
 	Values.Reset();
 	DisplayNames.Reset();
 
@@ -139,25 +167,16 @@ void UEFSubtitleStyleProfileSetting::RefreshValues_Implementation()
 	}
 
 	// Keep selection stable after refresh.
-	const FString Current = GetValueAsString();
 	const int32 Found = Values.Find(Current.IsEmpty() ? DefaultValue : Current);
 	SelectedIndex = Found != INDEX_NONE ? Found : 0;
 }
 
 void UEFSubtitleStyleProfileSetting::Apply_Implementation()
 {
-	UEFSubtitleLocalSubsystem* Local = EFSubtitleSettingsHelpers::ResolveLocalSubsystem(this);
-	if (!Local)
-	{
-		return;
-	}
-
 	const FString Selected = GetValueAsString();
-	if (Selected.IsEmpty() || Selected.Equals(TEXT("Default"), ESearchCase::IgnoreCase))
+	const bool bNoProfile = Selected.IsEmpty() || Selected.Equals(TEXT("Default"), ESearchCase::IgnoreCase);
+	for (UEFSubtitleLocalSubsystem* Local : EFSubtitleSettingsHelpers::ResolveLocalSubsystems(*this))
 	{
-		Local->SetStyleProfileId(NAME_None);
-		return;
+		Local->SetStyleProfileId(bNoProfile ? FName() : FName(*Selected));
 	}
-
-	Local->SetStyleProfileId(FName(*Selected));
 }

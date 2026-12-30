@@ -4,12 +4,8 @@
 #include "EFSubtitleSettingsHelpers.h"
 
 #include "Assets/EFAssetLoading.h"
-#include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/World.h"
-#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
-#include "UnrealExtendedFramework/ModularSettings/Components/EFPlayerSettingsComponent.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "UnrealExtendedFramework/Systems/Subtitle/Data/EFSubtitleProjectSettings.h"
 #include "UnrealExtendedFramework/Systems/Subtitle/Data/EFSubtitleStyleProfile.h"
@@ -17,62 +13,18 @@
 
 namespace EFSubtitleSettingsHelpers
 {
-	UEFSubtitleLocalSubsystem* ResolveLocalSubsystem(const UEFModularSettingsBase* Setting)
+	TArray<UEFSubtitleLocalSubsystem*> ResolveLocalSubsystems(const UEFModularSettingsBase& Setting)
 	{
-		if (!Setting)
+		TArray<UEFSubtitleLocalSubsystem*> Subsystems;
+		for (const APlayerController* PC : Setting.GetAffectedPlayerControllers())
 		{
-			return nullptr;
-		}
-
-		const UObject* Outer = Setting->GetOuter();
-		while (Outer)
-		{
-			if (const APlayerController* PC = Cast<APlayerController>(Outer))
+			const ULocalPlayer* LP = PC->GetLocalPlayer();
+			if (UEFSubtitleLocalSubsystem* Local = LP ? LP->GetSubsystem<UEFSubtitleLocalSubsystem>() : nullptr)
 			{
-				if (ULocalPlayer* LP = PC->GetLocalPlayer())
-				{
-					return LP->GetSubsystem<UEFSubtitleLocalSubsystem>();
-				}
-			}
-
-			if (const UEFPlayerSettingsComponent* PlayerComp = Cast<UEFPlayerSettingsComponent>(Outer))
-			{
-				if (AActor* Owner = PlayerComp->GetOwner())
-				{
-					APlayerController* PC = Cast<APlayerController>(Owner);
-					if (!PC)
-					{
-						if (APawn* Pawn = Cast<APawn>(Owner))
-						{
-							PC = Cast<APlayerController>(Pawn->GetController());
-						}
-					}
-
-					if (PC)
-					{
-						if (ULocalPlayer* LP = PC->GetLocalPlayer())
-						{
-							return LP->GetSubsystem<UEFSubtitleLocalSubsystem>();
-						}
-					}
-				}
-			}
-
-			Outer = Outer->GetOuter();
-		}
-
-		if (UWorld* World = Setting->GetWorld())
-		{
-			if (UGameInstance* GI = World->GetGameInstance())
-			{
-				if (ULocalPlayer* LP = GI->GetFirstGamePlayer())
-				{
-					return LP->GetSubsystem<UEFSubtitleLocalSubsystem>();
-				}
+				Subsystems.Add(Local);
 			}
 		}
-
-		return nullptr;
+		return Subsystems;
 	}
 
 	UEFSubtitleStyleProfile* ResolveStyleProfile(FName ProfileId)
@@ -102,7 +54,7 @@ namespace EFSubtitleSettingsHelpers
 		return nullptr;
 	}
 
-	TSharedPtr<FStreamableHandle> PreloadStyleProfiles()
+	TSharedPtr<FStreamableHandle> PreloadStyleProfiles(TFunction<void()> OnLoaded)
 	{
 		const UEFSubtitleProjectSettings* Settings = GetDefault<UEFSubtitleProjectSettings>();
 		if (!Settings)
@@ -116,6 +68,6 @@ namespace EFSubtitleSettingsHelpers
 		{
 			Paths.Add(SoftProfile.ToSoftObjectPath());
 		}
-		return EFAssets::Preload(MoveTemp(Paths));
+		return EFAssets::Preload(MoveTemp(Paths), MoveTemp(OnLoaded));
 	}
 }

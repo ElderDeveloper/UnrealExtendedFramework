@@ -8,6 +8,7 @@
 #include "UnrealExtendedFramework/ModularSettings/Device/EFModularSettingsDeviceRules.h"
 #include "EFModularSettingsBase.generated.h"
 
+class APlayerController;
 class UEFModularSettingsSubsystem;
 
 UCLASS(Abstract, Blueprintable, EditInlineNew, DefaultToInstanced)
@@ -41,6 +42,22 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Settings|Device")
 	EEFSettingScope Scope = EEFSettingScope::Auto;
+
+	/**
+	 * Apply() works on the local player's controller or something that hangs on it, as the subtitle settings do.
+	 * Local settings load before the first player exists, and every map change makes a new controller, so a
+	 * setting with this set is applied again each time a local player gets one.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Settings")
+	bool bNeedsPlayerController = false;
+
+	/**
+	 * The local controllers Apply() should reach. A player setting reaches its own player and nobody else: the
+	 * copies of it on the server and on other clients get an empty list there. Local and world settings reach
+	 * every local player.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Settings")
+	TArray<APlayerController*> GetAffectedPlayerControllers() const;
 
 	/** ScalabilityGroup, or the group of a plugin quality tag when it is empty. */
 	UFUNCTION(BlueprintPure, Category = "Settings|Device")
@@ -143,10 +160,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void EnsureFresh();
 
-	// Apply() is a BlueprintNativeEvent thunk, so every caller — C++ and
-	// Blueprint alike — funnels through ProcessEvent. Hooked here so
-	// bRefreshBeforeApply covers all Apply call sites, including Blueprint
-	// overrides, and so every RefreshValues() call stamps the frame it ran in.
+	// RefreshValues(), and what follows from it: remembers the frame it ran in, and
+	// takes a saved value that the old option list could not hold.
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void RefreshNow();
+
+	// EnsureFresh(), then Apply(). The way to apply a setting from C++: since UE 5.5 the
+	// Apply() of a C++ setting is called directly rather than through ProcessEvent, so
+	// Apply() alone no longer refreshes it.
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void RefreshAndApply();
+
+	// Covers the calls that do pass here: Apply() and RefreshValues() overridden in
+	// Blueprint, and every call of them from C++ before UE 5.5.
 	virtual void ProcessEvent(UFunction* Function, void* Parms) override;
 
 	UFUNCTION(BlueprintCallable,BlueprintNativeEvent, Category = "Settings")
@@ -174,6 +200,9 @@ public:
 	 */
 	virtual FString GetValueToSave() const { return GetValueAsString(); }
 
+	/** False while there is nothing to write: an option list that has not been filled yet. */
+	virtual bool HasValueToSave() const { return true; }
+
 	virtual void SaveCurrentValue()
 	{
 		PreviousValue = GetValueAsString();
@@ -183,7 +212,7 @@ public:
 	virtual void RevertToSavedValue() 
 	{ 
 		SetValueFromString(PreviousValue);
-		Apply();
+		RefreshAndApply();
 		bIsDirty = false;
 	}
 
@@ -232,6 +261,9 @@ public:
 	void NotifyValueChanged();
 
 protected:
+
+	/** What the value's OnRep does: remembers the server's value and announces it, unless it is older than a change made here. */
+	void HandleReplicatedValue();
 
 	FString PreviousValue;
 
@@ -353,21 +385,25 @@ public:
 	void SetValue(float NewValue);
 	virtual void SetValue_Implementation(float NewValue) 
 	{ 
-		if (NewValue < Min || NewValue > Max)
+		float AcceptedValue = NewValue;
+		if (!(NewValue >= Min && NewValue <= Max))
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[UEFModularSettingsFloat] Loaded value %.2f for %s is out of range [%.2f, %.2f]. Resetting to default: %.2f"), 
-				NewValue, *SettingTag.ToString(), Min, Max, DefaultValue);
-			ResetToDefault();
-			return;
+			// The default is moved into the range and assigned here. Going through ResetToDefault, which sets the
+			// value again, never ended when the default itself lay outside the range.
+			AcceptedValue = GetDefaultInRange();
+			UE_LOG(LogTemp, Warning, TEXT("[UEFModularSettingsFloat] Value %.2f for %s is out of range [%.2f, %.2f]. Resetting to default: %.2f"), 
+				NewValue, *SettingTag.ToString(), Min, Max, AcceptedValue);
 		}
 
-		float ClampedValue = FMath::Clamp(NewValue, Min, Max);
-		if (!FMath::IsNearlyEqual(Value, ClampedValue))
+		if (!FMath::IsNearlyEqual(Value, AcceptedValue))
 		{
-			Value = ClampedValue;
+			Value = AcceptedValue;
 			MarkDirty();
 		}
 	}
+
+	/** DefaultValue, or the end of the range nearest to it. */
+	float GetDefaultInRange() const { return FMath::Clamp(DefaultValue, Min, Max); }
 	
 	UFUNCTION(BlueprintPure, Category = "Settings")
 	float GetDisplayValue() const
@@ -410,7 +446,7 @@ public:
 	
 	virtual void ResetToDefault() override
 	{
-		SetValue(DefaultValue);
+		SetValue(GetDefaultInRange());
 	}
 
 	virtual FString GetDefaultValueAsString() const override
@@ -463,6 +499,13 @@ public:
 	void SetSelectedIndex(int32 Index);
 	virtual void SetSelectedIndex_Implementation(int32 Index) 
 	{ 
+		// No options yet: an inventory or a device list that is filled later. There is nothing to select and no
+		// default to fall back to, so the selection stays; asking for the default here never ended.
+		if (Values.IsEmpty())
+		{
+			return;
+		}
+
 		// Reject invalid indices for safety (important for dynamic option lists)
 		if (!Values.IsValidIndex(Index))
 		{
@@ -531,8 +574,8 @@ public:
 			SetSelectedIndex(SavedValue);
 		}
 
-		Apply();
-		ClearDirty();
+		RefreshAndApply();
+		bIsDirty = false;
 	}
 	
 	virtual FString GetValueAsString() const override
@@ -560,6 +603,8 @@ public:
 		// Return the exact saved string (not value-at-saved-index) to remain stable across refreshes.
 		return SavedValueString;
 	}
+
+	virtual bool HasValueToSave() const override { return !Values.IsEmpty() || !GetValueToSave().IsEmpty(); }
 	
 	virtual void ResetToDefault() override
 	{
@@ -644,11 +689,12 @@ public:
 	}
 
 	// A locked option is held back rather than applied: locks often reflect data this machine has
-	// not finished loading (owned items), and they lift again once it has. An unknown option is
-	// applied as before, so the setting falls back to its default.
+	// not finished loading (owned items), and they lift again once it has. The same goes for a list
+	// that has no options yet. An unknown option is applied as before, so the setting falls back to
+	// its default.
 	virtual bool CanApplyLoadedValue(const FString& Value) const override
 	{
-		return !IsOptionLocked(Value);
+		return !Values.IsEmpty() && !IsOptionLocked(Value);
 	}
 
 	virtual bool Validate_Implementation(const FString& Value) const override

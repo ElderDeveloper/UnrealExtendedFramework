@@ -51,6 +51,7 @@ Settings.Accessibility.SubtitlesEnabled,Settings.Accessibility.SubtitlesEnabled,
 Settings.Accessibility.SubtitleTextSize,Settings.Accessibility.SubtitleTextSize,Settings.Accessibility.SubtitleTextSize
 Settings.Accessibility.SubtitleBgOpacity,Settings.Accessibility.SubtitleBgOpacity,Settings.Accessibility.SubtitleBgOpacity
 Settings.Accessibility.SubtitleSpeakerLabels,Settings.Accessibility.SubtitleSpeakerLabels,Settings.Accessibility.SubtitleSpeakerLabels
+Settings.Accessibility.SubtitleStyleProfile,Settings.Accessibility.SubtitleStyleProfile,Subtitle style profile (UEFSubtitleProjectSettings::AvailableStyleProfiles)
 Settings.Graphics.Upscaler,Settings.Graphics.Upscaler,Active upscaler technology (None/DLSS/FSR/XeSS)
 Settings.Graphics.Upscaler.DLSS.Mode,Settings.Graphics.Upscaler.DLSS.Mode,DLSS quality mode (Auto/DLAA/UltraQuality/.../UltraPerformance)
 Settings.Graphics.Upscaler.DLSS.RayReconstruction,Settings.Graphics.Upscaler.DLSS.RayReconstruction,DLSS Ray Reconstruction on/off

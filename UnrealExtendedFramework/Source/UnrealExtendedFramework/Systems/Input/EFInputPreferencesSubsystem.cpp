@@ -276,6 +276,11 @@ bool UEFInputPreferencesSubsystem::SetInputPreferences(const FEFInputPreferences
 	return true;
 }
 
+void UEFInputPreferencesSubsystem::ApplyToController() const
+{
+	ApplyHardware(GetLocalPlayer()->GetPlayerController(GetWorld()));
+}
+
 void UEFInputPreferencesSubsystem::ApplyHardware(APlayerController* Controller) const
 {
 	if (!IsValid(Controller) || !Controller->IsLocalController()) return;

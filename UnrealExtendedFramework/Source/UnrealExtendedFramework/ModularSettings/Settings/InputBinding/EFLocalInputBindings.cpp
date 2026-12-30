@@ -152,10 +152,11 @@ struct FEFLocalBindingState
             Args.HardwareDeviceId = Row.Target.HardwareDeviceId;
             Args.bCreateMatchingSlotIfNeeded = false;
             Args.bDeferOnSettingsChangedBroadcast = true;
+            // An invalid key leaves the row without one. UnMapPlayerKey would put its default key back, which after an
+            // override is usually the very key that was just taken from it.
             Args.NewKey = Row.Key;
             FGameplayTagContainer Failure;
-            if (Row.Key.IsValid()) User->MapPlayerKey(Args, Failure);
-            else User->UnMapPlayerKey(Args, Failure);
+            User->MapPlayerKey(Args, Failure);
             return Failure.IsEmpty();
         };
         if (!EFInputBinding::Write(Before, After, Store)) return false;

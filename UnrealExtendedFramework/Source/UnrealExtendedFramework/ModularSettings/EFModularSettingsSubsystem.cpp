@@ -20,8 +20,6 @@
 #include "Interfaces/IPluginManager.h"
 #include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
 
-static const FString SettingsSaveSlotName = TEXT("ModularSettingsSave");
-static const FString SettingsVersion1BackupSlotName = TEXT("ModularSettingsSave_v1");
 static const int32 SettingsUserIndex = 0;
 
 namespace EFModularSettingsConsole
@@ -578,27 +576,51 @@ TArray<UEFModularSettingsBase*> UEFModularSettingsSubsystem::GetSettingsInApplyO
 }
 
 
+void UEFModularSettingsSubsystem::ApplyAlone(UEFModularSettingsBase& Setting)
+{
+	if (UEFOverallQualitySetting* Overall = Cast<UEFOverallQualitySetting>(&Setting))
+	{
+		// The quality settings apply their own values right after; syncing them from the engine now
+		// would replace a saved value with the preset's before it is applied.
+		Overall->SetSubSettingSyncSuppressed(true);
+		Overall->RefreshAndApply();
+		Overall->SetSubSettingSyncSuppressed(false);
+	}
+	else
+	{
+		Setting.RefreshAndApply();
+	}
+}
+
+
+void UEFModularSettingsSubsystem::CommitAndApply(UEFModularSettingsBase& Setting)
+{
+	// Refreshed first, so the value that counts as saved is the one that is applied.
+	Setting.EnsureFresh();
+	Setting.SaveCurrentValue();
+	ApplyAlone(Setting);
+	Setting.ClearDirty();
+}
+
+
 void UEFModularSettingsSubsystem::ApplyAllSettingsInOrder()
 {
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		// Ensure the "PreviousValue" matches what we just loaded
-		Setting->SaveCurrentValue();
+		CommitAndApply(*Setting);
+	}
+}
 
-		if (UEFOverallQualitySetting* Overall = Cast<UEFOverallQualitySetting>(Setting))
-		{
-			// The quality settings apply their own values right after; syncing them from the engine now
-			// would replace a saved value with the preset's before it is applied.
-			Overall->SetSubSettingSyncSuppressed(true);
-			Overall->Apply();
-			Overall->SetSubSettingSyncSuppressed(false);
-		}
-		else
-		{
-			Setting->Apply();
-		}
 
-		Setting->ClearDirty();
+void UEFModularSettingsSubsystem::ApplyPlayerControllerSettings()
+{
+	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
+	{
+		// A change that still waits in a menu is applied, or put back, when the player decides on it.
+		if (Setting->bNeedsPlayerController && !Setting->IsDirty())
+		{
+			Setting->RefreshAndApply();
+		}
 	}
 }
 
@@ -638,22 +660,29 @@ void UEFModularSettingsSubsystem::ApplyStoredValues()
 		}
 
 		const FString* Stored = IsDeviceScoped(Setting) ? FamilyValues.Find(Setting->SettingTag) : UserValues.Find(Setting->SettingTag);
+		if (!Stored)
+		{
+			Setting->ResetToDefault();
+			continue;
+		}
 
 		if (!Setting->IsEditableOnThisDevice())
 		{
 			// Locked and Hidden settings hold the device default. The player's own value stays in the
 			// save for a device that allows it.
 			Setting->ResetToDefault();
-			if (Stored)
-			{
-				HeldValues.Add(Setting->SettingTag, *Stored);
-			}
+			HoldValue(*Setting, *Stored);
 			continue;
 		}
 
-		if (!Stored)
+		if (!Setting->CanApplyLoadedValue(*Stored))
 		{
+			// The option is locked for now, or the options are not known yet. RetryHeldValue takes the
+			// player's choice once that changes; until then the save keeps it.
 			Setting->ResetToDefault();
+			HoldValue(*Setting, *Stored);
+			UE_LOG(LogEFDeviceSettings, Log, TEXT("%s: saved value '%s' cannot be used yet; using '%s' for now"),
+				*Setting->SettingTag.ToString(), **Stored, *Setting->GetValueAsString());
 			continue;
 		}
 
@@ -665,7 +694,6 @@ void UEFModularSettingsSubsystem::ApplyStoredValues()
 
 		// A hidden option or a value outside this device's range: keep the player's choice in the save
 		// and use the nearest value this device can take (or its default).
-		HeldValues.Add(Setting->SettingTag, *Stored);
 		const FString Adjusted = Setting->AdjustValueToDevice(*Stored);
 		if (Adjusted.IsEmpty())
 		{
@@ -675,9 +703,48 @@ void UEFModularSettingsSubsystem::ApplyStoredValues()
 		{
 			Setting->SetValueFromString(Adjusted);
 		}
+		HoldValue(*Setting, *Stored);
 		UE_LOG(LogEFDeviceSettings, Log, TEXT("%s: saved value '%s' is not available on this device; using '%s' and keeping the saved value"),
 			*Setting->SettingTag.ToString(), **Stored, *Setting->GetValueAsString());
 	}
+}
+
+
+void UEFModularSettingsSubsystem::HoldValue(const UEFModularSettingsBase& Setting, const FString& SavedValue)
+{
+	HeldValues.Add(Setting.SettingTag, FHeldValue{ SavedValue, Setting.GetValueToSave() });
+}
+
+
+void UEFModularSettingsSubsystem::RetryHeldValue(UEFModularSettingsBase* Setting)
+{
+	// While the saved values go in, every setting gets its turn in ApplyStoredValues.
+	const FHeldValue* Held = Setting && !bApplyingStoredValues ? HeldValues.Find(Setting->SettingTag) : nullptr;
+	if (!Held || Settings.FindRef(Setting->SettingTag) != Setting || !Setting->IsEditableOnThisDevice())
+	{
+		return;
+	}
+
+	// Another choice of the player's goes first, applied or not. A setting that had no options at the
+	// last commit cannot have been chosen on.
+	const bool bHadNoOptions = Setting->GetSavedValueAsString().IsEmpty();
+	if (!bHadNoOptions && !Setting->AreValuesEqual(Setting->GetValueToSave(), Held->StandIn))
+	{
+		return;
+	}
+
+	const FString SavedValue = Held->Value;
+	if (!Setting->CanApplyLoadedValue(SavedValue) || !Setting->CanTakeValueOnThisDevice(SavedValue))
+	{
+		return;
+	}
+
+	// Removed first: applying the value can bring the setting back here.
+	HeldValues.Remove(Setting->SettingTag);
+	Setting->SetValueFromString(SavedValue);
+	CommitAndApply(*Setting);
+	UE_LOG(LogEFDeviceSettings, Log, TEXT("%s: took the saved value '%s', which can be used now"), *Setting->SettingTag.ToString(), *SavedValue);
+	OnSettingsChanged.Broadcast(Setting);
 }
 
 
@@ -805,18 +872,7 @@ void UEFModularSettingsSubsystem::ReapplyDeviceRules(const TCHAR* Reason, bool b
 				continue;
 			}
 
-			Setting->SaveCurrentValue();
-			if (UEFOverallQualitySetting* Overall = Cast<UEFOverallQualitySetting>(Setting))
-			{
-				Overall->SetSubSettingSyncSuppressed(true);
-				Overall->Apply();
-				Overall->SetSubSettingSyncSuppressed(false);
-			}
-			else
-			{
-				Setting->Apply();
-			}
-			Setting->ClearDirty();
+			CommitAndApply(*Setting);
 		}
 	}
 
@@ -1038,7 +1094,7 @@ bool UEFModularSettingsSubsystem::ApplyConsoleSettingValue(FGameplayTag Tag, con
 		return false;
 	}
 
-	Setting->Apply();
+	Setting->RefreshAndApply();
 	Setting->SaveCurrentValue();
 	Setting->ClearDirty();
 	OnSettingsChanged.Broadcast(Setting);
@@ -1106,8 +1162,10 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 	{
 		if (Setting->IsDirty())
 		{
+			// Refreshed first, so the value that counts as saved is the one that is applied.
+			Setting->EnsureFresh();
 			Setting->SaveCurrentValue();
-			Setting->Apply();
+			Setting->RefreshAndApply();
 			Setting->ClearDirty();
 			bAnyChanged = true;
 			bOverallApplied |= Setting->IsA<UEFOverallQualitySetting>();
@@ -1115,7 +1173,7 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 		}
 		else if (bOverallApplied && Setting->GetEffectiveScalabilityGroup() != NAME_None)
 		{
-			Setting->Apply();
+			Setting->RefreshAndApply();
 		}
 	}
     
@@ -1129,11 +1187,11 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 
 void UEFModularSettingsSubsystem::RevertPendingChanges()
 {
+	// In apply order, so Overall Quality's preset never lands on top of a quality setting that was put back.
 	int32 RevertedCount = 0;
-	for (const auto& SettingPair : Settings)
+	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		UEFModularSettingsBase* Setting = SettingPair.Value;
-		if (Setting && Setting->IsDirty())
+		if (Setting->IsDirty())
 		{
 			Setting->RevertToSavedValue();
 			OnSettingsChanged.Broadcast(Setting);
@@ -1159,8 +1217,7 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 		if (const FString* SnapshotValue = PreviousSettingsSnapshot.Find(Setting->SettingTag))
 		{
 			Setting->SetValueFromString(*SnapshotValue);
-			Setting->SaveCurrentValue();
-			Setting->Apply();
+			CommitAndApply(*Setting);
 
 			// Broadcast change so UI updates
 			OnSettingsChanged.Broadcast(Setting);
@@ -1174,10 +1231,9 @@ void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 
 void UEFModularSettingsSubsystem::RefreshAllSettings()
 {
-	for (const auto& SettingPair : Settings)
+	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		UEFModularSettingsBase* Setting = SettingPair.Value;
-		Setting->RefreshValues();
+		Setting->RefreshNow();
 		OnSettingsChanged.Broadcast(Setting);
 	}
 }
@@ -1201,11 +1257,16 @@ bool UEFModularSettingsSubsystem::HasPendingChanges() const
 void UEFModularSettingsSubsystem::ResetToDefaults(FGameplayTag CategoryTag)
 {
 	int32 ResetCount = 0;
-	for (const auto& SettingPair : Settings)
+	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
-		UEFModularSettingsBase* Setting = SettingPair.Value;
-		if (Setting && (!CategoryTag.IsValid() || Setting->SettingTag.MatchesTag(CategoryTag)))
+		if (!CategoryTag.IsValid() || Setting->SettingTag.MatchesTag(CategoryTag))
 		{
+			// A saved value that is waiting for its option goes too, or it would come back later. One this
+			// device does not let the player change stays: the player reset what the page shows.
+			if (Setting->IsEditableOnThisDevice())
+			{
+				HeldValues.Remove(Setting->SettingTag);
+			}
 			Setting->ResetToDefault();
 			OnSettingsChanged.Broadcast(Setting);
 			++ResetCount;
@@ -1240,8 +1301,14 @@ void UEFModularSettingsSubsystem::SaveToDisk()
 
 	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame())
 	{
-		UGameplayStatics::SaveGameToSlot(SaveGameInstance, SettingsSaveSlotName, SettingsUserIndex);
-		UE_LOG(LogTemp, Log, TEXT("Modular settings saved to slot: %s"), *SettingsSaveSlotName);
+		if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, SettingsUserIndex))
+		{
+			UE_LOG(LogTemp, Log, TEXT("Modular settings saved to slot: %s"), *SaveSlotName);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Failed to save modular settings to slot: %s (user %d)"), *SaveSlotName, SettingsUserIndex);
+		}
 	}
 }
 
@@ -1256,13 +1323,15 @@ bool UEFModularSettingsSubsystem::DetermineValueToWrite(const UEFModularSettings
 	const FString Current = Setting->GetValueToSave();
 	const FString Default = Setting->GetDefaultValueAsString();
 
-	if (const FString* Held = HeldValues.Find(Setting->SettingTag))
+	if (const FHeldValue* Held = HeldValues.Find(Setting->SettingTag))
 	{
-		// The player chose something this device cannot honour. Keep it while the setting is fixed here
-		// or still sits on the device default; a different choice made here replaces it.
-		if (!Setting->IsEditableOnThisDevice() || Setting->AreValuesEqual(Current, Default))
+		// The player chose something that cannot be honoured here or now. Keep it while the setting is
+		// fixed here or still has the value it got instead; a different choice made here replaces it.
+		if (!Setting->IsEditableOnThisDevice()
+			|| Setting->AreValuesEqual(Current, Held->StandIn)
+			|| Setting->AreValuesEqual(Setting->GetSavedValueAsString(), Held->StandIn))
 		{
-			OutValue = *Held;
+			OutValue = Held->Value;
 			return true;
 		}
 		HeldValues.Remove(Setting->SettingTag);
@@ -1270,7 +1339,7 @@ bool UEFModularSettingsSubsystem::DetermineValueToWrite(const UEFModularSettings
 
 	// A value equal to the default is not written, so it follows the default from then on, including
 	// after a patch changes it.
-	if (Setting->AreValuesEqual(Current, Default))
+	if (!Setting->HasValueToSave() || Setting->AreValuesEqual(Current, Default))
 	{
 		return false;
 	}
@@ -1365,17 +1434,7 @@ void UEFModularSettingsSubsystem::LoadFromDisk()
 		return;
 	}
 
-	UEFSettingsSaveGame* LoadedGame = nullptr;
-	if (UGameplayStatics::DoesSaveGameExist(SettingsSaveSlotName, SettingsUserIndex))
-	{
-		LoadedGame = Cast<UEFSettingsSaveGame>(UGameplayStatics::LoadGameFromSlot(SettingsSaveSlotName, SettingsUserIndex));
-		if (!LoadedGame)
-		{
-			UE_LOG(LogEFDeviceSettings, Warning, TEXT("Settings save '%s' exists but could not be read; using device defaults"), *SettingsSaveSlotName);
-		}
-	}
-
-	ProcessLoadedSave(LoadedGame);
+	ProcessLoadedSave(EFSettingsSlots::Load(SaveSlotName, SettingsUserIndex));
 }
 
 
@@ -1403,7 +1462,7 @@ void UEFModularSettingsSubsystem::SaveToDiskAsync()
 	UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame();
 	if (!SaveGameInstance)
 	{
-		HandleAsyncSaveComplete(SettingsSaveSlotName, SettingsUserIndex, false);
+		HandleAsyncSaveComplete(SaveSlotName, SettingsUserIndex, false);
 		return;
 	}
 
@@ -1411,7 +1470,7 @@ void UEFModularSettingsSubsystem::SaveToDiskAsync()
 	// then dispatches only the platform file write.
 	UGameplayStatics::AsyncSaveGameToSlot(
 		SaveGameInstance,
-		SettingsSaveSlotName,
+		SaveSlotName,
 		SettingsUserIndex,
 		FAsyncSaveGameToSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncSaveComplete));
 }
@@ -1435,7 +1494,7 @@ void UEFModularSettingsSubsystem::LoadFromDiskAsync()
 	// The engine performs the platform read asynchronously and constructs the
 	// SaveGame UObject on the game thread before invoking this delegate.
 	UGameplayStatics::AsyncLoadGameFromSlot(
-		SettingsSaveSlotName,
+		SaveSlotName,
 		SettingsUserIndex,
 		FAsyncLoadGameFromSlotDelegate::CreateUObject(this, &UEFModularSettingsSubsystem::HandleAsyncLoadComplete));
 }
@@ -1485,27 +1544,25 @@ void UEFModularSettingsSubsystem::ProcessLoadedSave(UEFSettingsSaveGame* LoadedG
 
 	ApplyStoredValues();
 	UE_LOG(LogTemp, Log, TEXT("Modular settings loaded from slot: %s (%d user value(s), %d device famil%s)"),
-		*SettingsSaveSlotName, LoadedUserValues.Num(), LoadedDeviceBuckets.Num(), LoadedDeviceBuckets.Num() == 1 ? TEXT("y") : TEXT("ies"));
+		*SaveSlotName, LoadedUserValues.Num(), LoadedDeviceBuckets.Num(), LoadedDeviceBuckets.Num() == 1 ? TEXT("y") : TEXT("ies"));
 }
 
 
 void UEFModularSettingsSubsystem::BackupVersion1Save() const
 {
-	if (UGameplayStatics::DoesSaveGameExist(SettingsVersion1BackupSlotName, SettingsUserIndex))
+	const FString BackupSlotName = SaveSlotName + TEXT("_v1");
+	if (UGameplayStatics::DoesSaveGameExist(BackupSlotName, SettingsUserIndex))
 	{
 		return;
 	}
 
-	// A byte copy through the save system, so it works on any platform and the cloud keeps it too.
-	TArray<uint8> Bytes;
-	if (UGameplayStatics::LoadDataFromSlot(Bytes, SettingsSaveSlotName, SettingsUserIndex)
-		&& UGameplayStatics::SaveDataToSlot(Bytes, SettingsVersion1BackupSlotName, SettingsUserIndex))
+	if (EFSettingsSlots::Copy(SaveSlotName, BackupSlotName, SettingsUserIndex))
 	{
-		UE_LOG(LogEFDeviceSettings, Log, TEXT("Settings migration: kept the version 1 save as '%s'"), *SettingsVersion1BackupSlotName);
+		UE_LOG(LogEFDeviceSettings, Log, TEXT("Settings migration: kept the version 1 save as '%s'"), *BackupSlotName);
 	}
 	else
 	{
-		UE_LOG(LogEFDeviceSettings, Warning, TEXT("Settings migration: could not back up the version 1 save as '%s'"), *SettingsVersion1BackupSlotName);
+		UE_LOG(LogEFDeviceSettings, Warning, TEXT("Settings migration: could not back up the version 1 save as '%s'"), *BackupSlotName);
 	}
 }
 
@@ -1572,7 +1629,7 @@ void UEFModularSettingsSubsystem::HandleAsyncSaveComplete(const FString& SlotNam
 void UEFModularSettingsSubsystem::HandleAsyncLoadComplete(const FString& SlotName, int32 UserIndex, USaveGame* LoadedGame)
 {
 	UEFSettingsSaveGame* SettingsSave = Cast<UEFSettingsSaveGame>(LoadedGame);
-	if (!SettingsSave)
+	if (!SettingsSave && !EFSettingsSlots::KeepUnreadable(SlotName, UserIndex))
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("No modular settings data loaded from slot '%s' for user %d."), *SlotName, UserIndex);
 	}
@@ -1622,7 +1679,7 @@ TArray<UEFModularSettingsBase*> UEFModularSettingsSubsystem::GetSettingsByCatego
 	
 	for (const auto& SettingPair : Settings)
 	{
-		if (SettingPair.Value->ConfigCategory == Category)
+		if (SettingPair.Value && SettingPair.Value->ConfigCategory == Category)
 		{
 			Result.Add(SettingPair.Value);
 		}
@@ -1877,7 +1934,7 @@ void UEFModularSettingsSubsystem::HandleDisplayTestAspectCommand(const TArray<FS
 
 	if (UEFModularSettingsMultiSelect* ResolutionSetting = Cast<UEFModularSettingsMultiSelect>(GetLocalSettingByTag(EFModularSettingsConsole::MakeTag(TEXT("Settings.Graphics.Resolution")))))
 	{
-		ResolutionSetting->RefreshValues();
+		ResolutionSetting->RefreshNow();
 		if (!ResolutionSetting->Values.Contains(ResolutionString))
 		{
 			ResolutionSetting->Values.Add(ResolutionString);
@@ -1959,9 +2016,9 @@ void UEFModularSettingsSubsystem::HandleDeviceDumpCommand(const TArray<FString>&
 		{
 			Extra += FString::Printf(TEXT(", range %g..%g"), FloatSetting->Min, FloatSetting->Max);
 		}
-		if (const FString* Held = HeldValues.Find(Setting->SettingTag))
+		if (const FHeldValue* Held = HeldValues.Find(Setting->SettingTag))
 		{
-			Extra += FString::Printf(TEXT(", holding saved '%s'"), **Held);
+			Extra += FString::Printf(TEXT(", holding saved '%s'"), *Held->Value);
 		}
 		if (const FName Group = Setting->GetEffectiveScalabilityGroup(); !Group.IsNone())
 		{

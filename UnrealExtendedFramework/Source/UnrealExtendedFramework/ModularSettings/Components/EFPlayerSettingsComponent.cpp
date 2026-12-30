@@ -3,8 +3,12 @@
 
 #include "EFPlayerSettingsComponent.h"
 
+#include "EFSettingsList.h"
 #include "Engine/ActorChannel.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,6 +20,22 @@
 const FString UEFPlayerSettingsComponent::OldSaveSlotName = TEXT("PlayerSettingsSave");
 const FString UEFPlayerSettingsComponent::NewSaveSlotName = TEXT("EFPlayerSettings");
 const int32 UEFPlayerSettingsComponent::SaveUserIndex = 0;
+
+namespace EFPlayerSettingsPrivate
+{
+  // The replicated definition of a setting, in either of the component's lists.
+  template <typename DefinitionType>
+  static DefinitionType* FindDefinition(TArray<DefinitionType>& Definitions, const FGameplayTag& Tag)
+  {
+    return Definitions.FindByPredicate([&Tag](const DefinitionType& Def) { return Def.Tag == Tag; });
+  }
+
+  template <typename DefinitionType>
+  static const DefinitionType* FindDefinition(const TArray<DefinitionType>& Definitions, const FGameplayTag& Tag)
+  {
+    return Definitions.FindByPredicate([&Tag](const DefinitionType& Def) { return Def.Tag == Tag; });
+  }
+}
 
 UEFPlayerSettingsComponent::UEFPlayerSettingsComponent() 
 {
@@ -55,21 +75,39 @@ UEFModularSettingsBase* UEFPlayerSettingsComponent::AddSettingFromTemplate_Local
     return nullptr;
   }
 
-  Settings.Add(NewSetting);
+  AddNewSetting(*NewSetting);
+  return NewSetting;
+}
 
-  // Only register as replicated subobject on server
+void UEFPlayerSettingsComponent::AddNewSetting(UEFModularSettingsBase& NewSetting)
+{
+  // Only the server's list replicates. A client keeps what it builds in a list of its own: every update of the
+  // replicated one makes it as long as the server's again, and what the client had added to it was lost.
   if (GetOwnerRole() == ROLE_Authority)
   {
-    AddReplicatedSubObject(NewSetting);
+    Settings.Add(&NewSetting);
+    AddReplicatedSubObject(&NewSetting);
+  }
+  else
+  {
+    LocalSettings.Add(&NewSetting);
   }
 
   // Same contract as UEFModularSettingsSubsystem::RegisterSetting - this is where a
   // setting builds its option list and binds its delegates. Callers apply the saved /
   // replicated value after this returns, so a dynamic list is populated in time.
-  NewSetting->OnRegistered();
+  NewSetting.OnRegistered();
 
-  OnSettingChanged.Broadcast(NewSetting);
-  return NewSetting;
+  // What it starts with is what a revert goes back to.
+  NewSetting.SaveCurrentValue();
+
+  // On a client the player's controller is there before the settings are.
+  if (NewSetting.bNeedsPlayerController && IsLocalPlayerComponent())
+  {
+    NewSetting.RefreshAndApply();
+  }
+
+  OnSettingChanged.Broadcast(&NewSetting);
 }
 
 void UEFPlayerSettingsComponent::BeginPlay() 
@@ -143,56 +181,94 @@ void UEFPlayerSettingsComponent::BeginPlay()
   }
 
   // --- Deferred load: check if we can identify the local player now ---
-  if (IsLocalPlayerComponent())
+  ReadSavedValuesOnce();
+  if (bReadSavedValues)
   {
-    RefreshLocalPlayerSettings();
-    LoadState = EPlayerSettingsLoadState::LoadingFromDisk;
-    LoadPlayerSettings();
+    // Read earlier when a setting changed another one while they were being created; the rest exist now.
+    TryApplyPendingValues();
+    return;
   }
-  else
+
+  // A dedicated server has no local player.
+  if (GetNetMode() == NM_DedicatedServer)
   {
-    // PlayerState may not have replicated yet. Retry on a timer.
-    LoadState = EPlayerSettingsLoadState::WaitingForOwner;
-    OwnerRetryCount = 0;
-    
-    if (UWorld* World = GetWorld())
-    {
-      World->GetTimerManager().SetTimer(
-        OwnerRetryTimer, this, &UEFPlayerSettingsComponent::RetryIdentifyOwner,
-        0.1f, true); // Every 100ms
-    }
+    LoadState = EPlayerSettingsLoadState::Ready;
+    return;
   }
+
+  // PlayerState may not have replicated yet. Retry on a timer.
+  LoadState = EPlayerSettingsLoadState::WaitingForOwner;
+  OwnerRetryCount = 0;
+
+  if (UWorld* World = GetWorld())
+  {
+    World->GetTimerManager().SetTimer(
+      OwnerRetryTimer, this, &UEFPlayerSettingsComponent::RetryIdentifyOwner,
+      0.1f, true); // Every 100ms
+  }
+}
+
+void UEFPlayerSettingsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+  // RequestSave only ever marks the settings of a local player, so there is nothing to ask here. The player's
+  // controller, which would tell, is already gone after a map change.
+  if (bSavePending)
+  {
+    WritePlayerSettings();
+  }
+
+  if (UWorld* World = GetWorld())
+  {
+    World->GetTimerManager().ClearTimer(OwnerRetryTimer);
+    World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
+  }
+
+  Super::EndPlay(EndPlayReason);
 }
 
 void UEFPlayerSettingsComponent::RetryIdentifyOwner()
 {
   OwnerRetryCount++;
-  
-  if (IsLocalPlayerComponent())
-  {
-    // Found the local player — stop retrying and load
-    if (UWorld* World = GetWorld())
-    {
-      World->GetTimerManager().ClearTimer(OwnerRetryTimer);
-    }
 
-    RefreshLocalPlayerSettings();
-    LoadState = EPlayerSettingsLoadState::LoadingFromDisk;
-    LoadPlayerSettings();
+  // Found the local player: stops retrying and loads
+  ReadSavedValuesOnce();
+  if (bReadSavedValues)
+  {
     return;
   }
-  
-  if (OwnerRetryCount >= MaxOwnerRetries)
+
+  if (OwnerRetryCount == MaxOwnerRetries)
   {
-    // Give up — this component is not for the local player
+    // Most likely another player's component, so nothing waits for a saved value any longer. The player this
+    // machine belongs to can still turn up late (a long loading screen), hence a slow look from here on.
+    LoadState = EPlayerSettingsLoadState::Ready;
     if (UWorld* World = GetWorld())
     {
-      World->GetTimerManager().ClearTimer(OwnerRetryTimer);
+      World->GetTimerManager().SetTimer(
+        OwnerRetryTimer, this, &UEFPlayerSettingsComponent::RetryIdentifyOwner,
+        SlowOwnerRetrySeconds, true);
     }
-    
-    LoadState = EPlayerSettingsLoadState::Ready;
     UE_LOG(LogTemp, Log, TEXT("[UEFPlayerSettingsComponent] Not local player component after %d retries. Skipping load."), OwnerRetryCount);
   }
+}
+
+void UEFPlayerSettingsComponent::ReadSavedValuesOnce()
+{
+  if (bReadSavedValues || !HasBegunPlay() || !IsLocalPlayerComponent())
+  {
+    return;
+  }
+
+  if (UWorld* World = GetWorld())
+  {
+    World->GetTimerManager().ClearTimer(OwnerRetryTimer);
+  }
+
+  RefreshLocalPlayerSettings();
+  LoadPlayerSettings();
+
+  // A saved value has been applied by now; a default that works on the controller has not.
+  ApplyPlayerControllerSettings();
 }
 
 void UEFPlayerSettingsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const 
@@ -205,31 +281,29 @@ void UEFPlayerSettingsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 
 UEFModularSettingsBase* UEFPlayerSettingsComponent::GetSettingByTag(FGameplayTag Tag) const 
 {
-  for (auto Setting : Settings) 
-  {
-    if (Setting && Setting->SettingTag == Tag) 
-    {
-      return Setting;
-    }
-  }
-  return nullptr;
+  return EFSettingsList::Find(Settings, LocalSettings, Tag);
+}
+
+TArray<UEFModularSettingsBase*> UEFPlayerSettingsComponent::GetAllSettings() const
+{
+  return EFSettingsList::GetAll(Settings, LocalSettings);
 }
 
 TArray<UEFModularSettingsBase*> UEFPlayerSettingsComponent::GetSettingsByCategory(FName Category) const 
 {
-  TArray<UEFModularSettingsBase*> FoundSettings;
-  for (auto Setting : Settings) 
-  {
-    if (Setting && Setting->ConfigCategory == Category) 
-    {
-      FoundSettings.Add(Setting);
-    }
-  }
-  return FoundSettings;
+  return EFSettingsList::GetByCategory(Settings, LocalSettings, Category);
 }
 
-bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FString &NewValue, bool bFromLoad)
+bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FString &InValue, bool bFromLoad)
 {
+  // A copy, because the caller may hand over an entry of the option list, which RequestChange can rebuild.
+  const FString NewValue = InValue;
+
+  if (!bFromLoad)
+  {
+    ReadSavedValuesOnce();
+  }
+
   UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
 
   if (GetOwnerRole() == ROLE_Authority)
@@ -240,23 +314,7 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
       return false;
     }
 
-    if (!bFromLoad)
-    {
-      DropPendingLoadedValue(Tag);
-    }
-
-    Setting->Apply();
-    OnSettingChanged.Broadcast(Setting);
-
-    // Keep the definition's CurrentValue in sync so late-joiners get it.
-    UpdateDefinitionCurrentValue(Tag, Setting->GetValueAsString());
-
-    // Only save on explicit user changes, NOT during load
-    if (!bFromLoad)
-    {
-      RequestSave();
-    }
-
+    FinishChange(*Setting, bFromLoad);
     return true;
   }
 
@@ -265,63 +323,121 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
   // server (ServerSetOptionLocked) BEFORE the update below. Both RPCs are
   // reliable on the same channel, so the server validates against the
   // updated lock state.
-  if (Setting)
+  if (Setting && !Setting->RequestChange(NewValue))
   {
-    if (!Setting->RequestChange(NewValue))
-    {
-      // Rejected locally (locked / unknown / out of range). Do not push a value
-      // the server might accept against stale lock state.
-      return false;
-    }
+    // Rejected locally (locked / unknown / out of range). Do not push a value
+    // the server might accept against stale lock state.
+    return false;
+  }
 
-    if (!bFromLoad)
-    {
-      DropPendingLoadedValue(Tag);
-    }
+  // Numbered, so the owner can tell the answer to this change from the answer
+  // to an earlier one (ShouldTakeServerValue).
+  const int32 Request = ++LastRequest;
+  if (Setting && IsLocalPlayerComponent())
+  {
+    OwnChanges.Add(Tag, FOwnChange{ Request, Setting->GetValueAsString() });
 
-    Setting->Apply();
-    OnSettingChanged.Broadcast(Setting);
-
-    // Only save on explicit user changes, NOT during load
-    if (!bFromLoad)
+    if (!LastServerValues.Contains(Tag))
     {
-      RequestSave();
+      if (const FEFPlayerSettingDefinition* Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag))
+      {
+        LastServerValues.Add(Tag, Def->CurrentValue);
+      }
     }
   }
 
   // Send to server. When the setting does not exist locally yet, the server
-  // still validates on its side, as before.
-  ServerUpdateSetting(Tag, NewValue);
+  // still validates on its side, as before. Sent before anything here hears of
+  // the change: a listener that answers it with another one has to arrive second.
+  ServerUpdateSetting(Tag, NewValue, Request);
+
+  if (Setting)
+  {
+    FinishChange(*Setting, bFromLoad);
+  }
   return Setting != nullptr;
 }
 
-bool UEFPlayerSettingsComponent::ServerUpdateSetting_Validate(FGameplayTag Tag, const FString &NewValue) 
+void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, bool bFromLoad)
+{
+  if (!bFromLoad)
+  {
+    DropPendingLoadedValue(Setting.SettingTag);
+  }
+
+  Setting.RefreshAndApply();
+  Setting.SaveCurrentValue();
+  OnSettingChanged.Broadcast(&Setting);
+
+  // Keep the definition's CurrentValue in sync so late-joiners get it.
+  if (GetOwnerRole() == ROLE_Authority)
+  {
+    UpdateDefinitionCurrentValue(Setting.SettingTag, Setting.GetValueAsString());
+  }
+
+  // Only save on explicit user changes, NOT during load
+  if (!bFromLoad)
+  {
+    RequestSave();
+  }
+}
+
+bool UEFPlayerSettingsComponent::ServerUpdateSetting_Validate(FGameplayTag Tag, const FString &NewValue, int32 Request) 
 {
   // Reject obviously invalid tags; value validation is done against the
   // setting.
   return Tag.IsValid();
 }
 
-void UEFPlayerSettingsComponent::ServerUpdateSetting_Implementation(FGameplayTag Tag, const FString &NewValue)
+void UEFPlayerSettingsComponent::ServerUpdateSetting_Implementation(FGameplayTag Tag, const FString &NewValue, int32 Request)
 {
-  if (UEFModularSettingsBase *Setting = GetSettingByTag(Tag))
+  // RequestChange refreshes only when this machine owns the player's data
+  // (never for a remote client), then validates against the replicated lock
+  // state the owning client pushed up.
+  UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
+  if (Setting && Setting->RequestChange(NewValue))
   {
-    // RequestChange refreshes only when this machine owns the player's data
-    // (never for a remote client), then validates against the replicated lock
-    // state the owning client pushed up.
-    if (Setting->RequestChange(NewValue))
-    {
-      Setting->Apply();
-      OnSettingChanged.Broadcast(Setting);
-
-      // Keep the definition's CurrentValue in sync so late-joiners get it.
-      UpdateDefinitionCurrentValue(Tag, Setting->GetValueAsString());
-
-      // For server/listen-server player: OnRep doesn't fire, so save here.
-      // Uses coalescing to batch multiple updates.
-      RequestSave();
-    }
+    FinishChange(*Setting, /*bFromLoad=*/false);
   }
+
+  // Refused or not, the client need not wait for this one any longer.
+  AcknowledgeRequest(Tag, Request);
+}
+
+int32 UEFPlayerSettingsComponent::GetAckedRequest(FGameplayTag Tag) const
+{
+  if (const FEFPlayerSettingDefinition* Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag))
+  {
+    return Def->AckedRequest;
+  }
+  const FEFRuntimeSettingDefinition* RuntimeDef = EFPlayerSettingsPrivate::FindDefinition(RuntimeSettingDefinitions, Tag);
+  return RuntimeDef ? RuntimeDef->AckedRequest : 0;
+}
+
+bool UEFPlayerSettingsComponent::ShouldTakeServerValue(FGameplayTag Tag, const FString &ServerValue, int32 AckedRequest)
+{
+  const FString* Previous = LastServerValues.Find(Tag);
+  const bool bServerChangedIt = !Previous || *Previous != ServerValue;
+  LastServerValues.Add(Tag, ServerValue);
+
+  // A value this machine never changed is the server's to decide. One it did change is its own until the server
+  // has dealt with the newest change, and stays so when the server refused it: the player's choice is still what
+  // the file should hold. After that a different value is a change the server made itself.
+  const FOwnChange* Own = OwnChanges.Find(Tag);
+  return !Own || (Own->Request <= AckedRequest && bServerChangedIt);
+}
+
+bool UEFPlayerSettingsComponent::KeepOwnValue(UEFModularSettingsBase &Setting)
+{
+  const FOwnChange* Own = OwnChanges.Find(Setting.SettingTag);
+  if (!Own || Own->Request <= GetAckedRequest(Setting.SettingTag) || Setting.GetValueAsString() == Own->Value)
+  {
+    return false;
+  }
+
+  Setting.SetValueFromString(Own->Value);
+  Setting.ClearDirty();
+  return true;
 }
 
 void UEFPlayerSettingsComponent::RequestSetOptionLocked(FGameplayTag Tag, const FString &OptionValue, bool bLocked)
@@ -355,13 +471,13 @@ void UEFPlayerSettingsComponent::UpdateDefinitionLockedOptions(FGameplayTag Tag,
     return;
   }
 
-  for (FEFPlayerSettingDefinition &Def : SettingDefinitions)
+  if (FEFPlayerSettingDefinition *Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag))
   {
-    if (Def.Tag == Tag)
-    {
-      Def.LockedOptions = InLockedOptions;
-      return;
-    }
+    Def->LockedOptions = InLockedOptions;
+  }
+  else if (FEFRuntimeSettingDefinition *RuntimeDef = EFPlayerSettingsPrivate::FindDefinition(RuntimeSettingDefinitions, Tag))
+  {
+    RuntimeDef->LockedOptions = InLockedOptions;
   }
 }
 
@@ -374,10 +490,12 @@ void UEFPlayerSettingsComponent::OnRep_Settings()
     return;
   }
 
-  for (auto Setting : Settings) 
+  for (UEFModularSettingsBase* Setting : Settings) 
   {
-    if (Setting) 
+    // One that took its tag from an asset has none here; the setting built from its definition stands for it.
+    if (Setting && Setting->SettingTag.IsValid()) 
     {
+      KeepOwnValue(*Setting);
       OnSettingChanged.Broadcast(Setting);
     }
   }
@@ -421,41 +539,13 @@ void UEFPlayerSettingsComponent::OnRep_SettingDefinitions()
     AddSettingFromTemplate_Local(Template);
   }
 
-  // Apply the server's current values from the replicated definitions.
-  // This ensures late-joiners see the correct state even if subobject
-  // property replication hasn't delivered the values yet.
+  // Apply the server's current values and lock state from the replicated
+  // definitions. This ensures late-joiners see the correct state even if
+  // subobject property replication hasn't delivered the values yet, and covers
+  // instances built locally from definitions, which it never reaches.
   for (const FEFPlayerSettingDefinition &Def : SettingDefinitions) 
   {
-    if (!Def.Tag.IsValid() || Def.CurrentValue.IsEmpty()) 
-    {
-      continue;
-    }
-
-    if (UEFModularSettingsBase* Setting = GetSettingByTag(Def.Tag))
-    {
-      if (Setting->GetValueAsString() != Def.CurrentValue)
-      {
-        Setting->SetValueFromString(Def.CurrentValue);
-        Setting->Apply();
-        OnSettingChanged.Broadcast(Setting);
-      }
-    }
-  }
-
-  // Apply the server's lock state. Like CurrentValue above, this covers
-  // instances built locally from definitions, which subobject property
-  // replication of LockedOptions never reaches.
-  for (const FEFPlayerSettingDefinition &Def : SettingDefinitions)
-  {
-    if (!Def.Tag.IsValid())
-    {
-      continue;
-    }
-
-    if (UEFModularSettingsMultiSelect* MultiSetting = Cast<UEFModularSettingsMultiSelect>(GetSettingByTag(Def.Tag)))
-    {
-      MultiSetting->SetLockedOptions(Def.LockedOptions);
-    }
+    TakeDefinitionState(Def.Tag, Def.CurrentValue, Def.LockedOptions, Def.AckedRequest);
   }
 
   // Try to apply pending values to any newly created settings
@@ -466,28 +556,80 @@ void UEFPlayerSettingsComponent::OnRep_SettingDefinitions()
   RefreshLocalPlayerSettings();
 }
 
-UEFModularSettingsBool *UEFPlayerSettingsComponent::AddBoolSetting(FGameplayTag Tag, FText DisplayName, FName ConfigCategory,bool DefaultValue, bool InitialValue) 
+void UEFPlayerSettingsComponent::TakeDefinitionState(FGameplayTag Tag, const FString &CurrentValue, const TArray<FString> &LockedOptions, int32 AckedRequest)
 {
+  if (!Tag.IsValid())
+  {
+    return;
+  }
+
+  const bool bTakeValue = ShouldTakeServerValue(Tag, CurrentValue, AckedRequest);
+  UEFModularSettingsBase* Setting = GetSettingByTag(Tag);
+  if (Setting && EFSettingsList::TakeDefinitionState(*Setting, bTakeValue ? CurrentValue : FString(), LockedOptions))
+  {
+    OnSettingChanged.Broadcast(Setting);
+  }
+}
+
+bool UEFPlayerSettingsComponent::CanAddRuntimeSetting(FGameplayTag Tag, const UClass *SettingClass, const TCHAR *FunctionName, UEFModularSettingsBase *&OutExisting) const
+{
+  OutExisting = nullptr;
   if (!Tag.IsValid()) 
   {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddBoolSetting] Invalid tag ""provided."));
-    return nullptr;
+    UE_LOG(LogTemp, Warning, TEXT("[UEFPlayerSettingsComponent::%s] Invalid tag provided."), FunctionName);
+    return false;
   }
 
   // Check if setting already exists
-  if (UEFModularSettingsBool*Existing = Cast<UEFModularSettingsBool>(GetSettingByTag(Tag))) 
+  if (UEFModularSettingsBase* Existing = GetSettingByTag(Tag))
   {
-    return Existing;
+    if (Existing->IsA(SettingClass))
+    {
+      OutExisting = Existing;
+    }
+    else
+    {
+      UE_LOG(LogTemp, Warning, TEXT("[UEFPlayerSettingsComponent::%s] '%s' already belongs to a setting of another kind (%s)."),
+        FunctionName, *Tag.ToString(), *GetNameSafe(Existing->GetClass()));
+    }
+    return false;
   }
 
   // Only server can create new settings
   if (GetOwnerRole() != ROLE_Authority) 
   {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddBoolSetting] Only server can ""create settings."));
-    return nullptr;
+    UE_LOG(LogTemp, Warning, TEXT("[UEFPlayerSettingsComponent::%s] Only server can create settings."), FunctionName);
+    return false;
+  }
+  return true;
+}
+
+UEFModularSettingsBase* UEFPlayerSettingsComponent::AddRuntimeSetting(FEFRuntimeSettingDefinition Def)
+{
+  // The runtime definition is replicated to clients. It goes in first: the new
+  // setting may change its value as it registers.
+  RuntimeSettingDefinitions.Add(Def);
+
+  // Create the setting locally on server
+  UEFModularSettingsBase* NewSetting = CreateSettingFromRuntimeDefinition(Def);
+  if (NewSetting)
+  {
+    UpdateDefinitionCurrentValue(Def.Tag, NewSetting->GetValueAsString());
   }
 
-  // Create the runtime definition that will be replicated to clients
+  // On the host, the player's saved value for it has been waiting since the load
+  TryApplyPendingValues();
+  return NewSetting;
+}
+
+UEFModularSettingsBool *UEFPlayerSettingsComponent::AddBoolSetting(FGameplayTag Tag, FText DisplayName, FName ConfigCategory,bool DefaultValue, bool InitialValue) 
+{
+  UEFModularSettingsBase* Existing = nullptr;
+  if (!CanAddRuntimeSetting(Tag, UEFModularSettingsBool::StaticClass(), TEXT("AddBoolSetting"), Existing))
+  {
+    return Cast<UEFModularSettingsBool>(Existing);
+  }
+
   FEFRuntimeSettingDefinition Def;
   Def.Tag = Tag;
   Def.DisplayName = DisplayName;
@@ -495,36 +637,17 @@ UEFModularSettingsBool *UEFPlayerSettingsComponent::AddBoolSetting(FGameplayTag 
   Def.SettingType = 0; // Bool
   Def.BoolDefaultValue = DefaultValue;
   Def.BoolValue = InitialValue;
-  RuntimeSettingDefinitions.Add(Def);
-
-  // Create the setting locally on server
-  UEFModularSettingsBool* NewSetting = Cast<UEFModularSettingsBool>(CreateSettingFromRuntimeDefinition(Def));
-
-  return NewSetting;
+  return Cast<UEFModularSettingsBool>(AddRuntimeSetting(MoveTemp(Def)));
 }
 
 UEFModularSettingsFloat *UEFPlayerSettingsComponent::AddFloatSetting(FGameplayTag Tag, FText DisplayName, FName ConfigCategory,float DefaultValue, float InitialValue, float Min, float Max) 
 {
-  if (!Tag.IsValid()) 
+  UEFModularSettingsBase* Existing = nullptr;
+  if (!CanAddRuntimeSetting(Tag, UEFModularSettingsFloat::StaticClass(), TEXT("AddFloatSetting"), Existing))
   {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddFloatSetting] Invalid tag ""provided."));
-    return nullptr;
+    return Cast<UEFModularSettingsFloat>(Existing);
   }
 
-  // Check if setting already exists
-  if (UEFModularSettingsFloat*Existing = Cast<UEFModularSettingsFloat>(GetSettingByTag(Tag))) 
-  {
-    return Existing;
-  }
-
-  // Only server can create new settings
-  if (GetOwnerRole() != ROLE_Authority) 
-  {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddFloatSetting] Only server can ""create settings."));
-    return nullptr;
-  }
-
-  // Create the runtime definition that will be replicated to clients
   FEFRuntimeSettingDefinition Def;
   Def.Tag = Tag;
   Def.DisplayName = DisplayName;
@@ -534,36 +657,17 @@ UEFModularSettingsFloat *UEFPlayerSettingsComponent::AddFloatSetting(FGameplayTa
   Def.FloatMin = Min;
   Def.FloatMax = Max;
   Def.FloatValue = FMath::Clamp(InitialValue, Min, Max);
-  RuntimeSettingDefinitions.Add(Def);
-
-  // Create the setting locally on server
-  UEFModularSettingsFloat*NewSetting = Cast<UEFModularSettingsFloat>(CreateSettingFromRuntimeDefinition(Def));
-
-  return NewSetting;
+  return Cast<UEFModularSettingsFloat>(AddRuntimeSetting(MoveTemp(Def)));
 }
 
 UEFModularSettingsMultiSelect* UEFPlayerSettingsComponent::AddMultiSelectSetting(FGameplayTag Tag, FText DisplayName, FName ConfigCategory,const TArray<FString> &Values, const TArray<FText> &ValueDisplayNames,int32 DefaultIndex, int32 InitialIndex) 
 {
-  if (!Tag.IsValid()) 
+  UEFModularSettingsBase* Existing = nullptr;
+  if (!CanAddRuntimeSetting(Tag, UEFModularSettingsMultiSelect::StaticClass(), TEXT("AddMultiSelectSetting"), Existing))
   {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddMultiSelectSetting] Invalid ""tag provided."));
-    return nullptr;
+    return Cast<UEFModularSettingsMultiSelect>(Existing);
   }
 
-  // Check if setting already exists
-  if (UEFModularSettingsMultiSelect *Existing = Cast<UEFModularSettingsMultiSelect>(GetSettingByTag(Tag))) 
-  {
-    return Existing;
-  }
-
-  // Only server can create new settings
-  if (GetOwnerRole() != ROLE_Authority) 
-  {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent::AddMultiSelectSetting] Only ""server can create settings."));
-    return nullptr;
-  }
-
-  // Create the runtime definition that will be replicated to clients
   FEFRuntimeSettingDefinition Def;
   Def.Tag = Tag;
   Def.DisplayName = DisplayName;
@@ -573,12 +677,7 @@ UEFModularSettingsMultiSelect* UEFPlayerSettingsComponent::AddMultiSelectSetting
   Def.MultiSelectDisplayNames = ValueDisplayNames;
   Def.MultiSelectDefaultValue = Values.IsValidIndex(DefaultIndex) ? Values[DefaultIndex] : TEXT("");
   Def.MultiSelectIndex = Values.IsValidIndex(InitialIndex) ? InitialIndex : 0;
-  RuntimeSettingDefinitions.Add(Def);
-
-  // Create the setting locally on server
-  UEFModularSettingsMultiSelect* NewSetting = Cast<UEFModularSettingsMultiSelect>(CreateSettingFromRuntimeDefinition(Def));
-
-  return NewSetting;
+  return Cast<UEFModularSettingsMultiSelect>(AddRuntimeSetting(MoveTemp(Def)));
 }
 
 UEFModularSettingsBase* UEFPlayerSettingsComponent::CreateSettingFromRuntimeDefinition(const FEFRuntimeSettingDefinition &Def) 
@@ -638,17 +737,7 @@ UEFModularSettingsBase* UEFPlayerSettingsComponent::CreateSettingFromRuntimeDefi
 
   if (NewSetting) 
   {
-    Settings.Add(NewSetting);
-
-    // Only register as replicated subobject on server
-    if (GetOwnerRole() == ROLE_Authority)
-    {
-      AddReplicatedSubObject(NewSetting);
-    }
-
-    NewSetting->OnRegistered();
-
-    OnSettingChanged.Broadcast(NewSetting);
+    AddNewSetting(*NewSetting);
   }
 
   return NewSetting;
@@ -672,6 +761,13 @@ void UEFPlayerSettingsComponent::OnRep_RuntimeSettingDefinitions()
     CreateSettingFromRuntimeDefinition(Def);
   }
 
+  // The values and locks as the server has them now, for new settings and for
+  // those that changed since.
+  for (const FEFRuntimeSettingDefinition& Def : RuntimeSettingDefinitions)
+  {
+    TakeDefinitionState(Def.Tag, Def.CurrentValue, Def.LockedOptions, Def.AckedRequest);
+  }
+
   // Try to apply pending values to any newly created settings
   TryApplyPendingValues();
 
@@ -686,49 +782,67 @@ void UEFPlayerSettingsComponent::OnRep_RuntimeSettingDefinitions()
 
 bool UEFPlayerSettingsComponent::IsLocalPlayerComponent() const 
 {
-  // Check if this component is attached to the local player's PlayerState
+  return GetLocalController() != nullptr;
+}
+
+APlayerController* UEFPlayerSettingsComponent::GetLocalController() const
+{
   AActor* Owner = GetOwner();
   if (!Owner) 
   {
-    return false;
+    return nullptr;
   }
 
-  // Check if owner is a PlayerState
-  if (APlayerState* PS = Cast<APlayerState>(Owner)) 
+  // Attached to a PlayerState: look for the local player it belongs to. The world's first controller is not enough,
+  // because on a dedicated server that is whoever joined first, and in split screen there is more than one.
+  if (const APlayerState* PS = Cast<APlayerState>(Owner)) 
   {
-    // Get the local player controller
-    if (UWorld* World = GetWorld()) 
+    if (const UWorld* World = GetWorld()) 
     {
-      APlayerController* LocalPC = World->GetFirstPlayerController();
-      if (LocalPC && LocalPC->PlayerState == PS) 
+      for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
       {
-        return true;
+        APlayerController* PC = It->Get();
+        if (PC && PC->PlayerState == PS && PC->IsLocalController())
+        {
+          return PC;
+        }
       }
     }
+    return nullptr;
   }
 
-  // Check if owner is a PlayerController
-  if (APlayerController* PC = Cast<APlayerController>(Owner)) 
+  // Attached to a PlayerController, or to a Pawn that one controls
+  APlayerController* PC = Cast<APlayerController>(Owner);
+  if (const APawn* Pawn = Cast<APawn>(Owner)) 
   {
-    return PC->IsLocalController();
+    PC = Cast<APlayerController>(Pawn->GetController());
+  }
+  return PC && PC->IsLocalController() ? PC : nullptr;
+}
+
+void UEFPlayerSettingsComponent::ApplyPlayerControllerSettings()
+{
+  if (!IsLocalPlayerComponent())
+  {
+    return;
   }
 
-  // Check if owner is a Pawn with a local controller
-  if (APawn* Pawn = Cast<APawn>(Owner)) 
+  for (UEFModularSettingsBase* Setting : GetAllSettings())
   {
-    AController* Controller = Pawn->GetController();
-    if (APlayerController* PC = Cast<APlayerController>(Controller)) 
+    if (Setting->bNeedsPlayerController)
     {
-      return PC->IsLocalController();
+      Setting->RefreshAndApply();
     }
   }
-
-  return false;
 }
 
 FString UEFPlayerSettingsComponent::GetPlayerSettingsSaveSlotName() const 
 {
-  return NewSaveSlotName;
+  const APlayerController* PC = GetLocalController();
+  const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+  const UGameInstance* GameInstance = LocalPlayer ? LocalPlayer->GetGameInstance() : nullptr;
+  const int32 PlayerIndex = GameInstance ? GameInstance->GetLocalPlayers().IndexOfByKey(LocalPlayer) : INDEX_NONE;
+  return PlayerIndex > 0 ? FString::Printf(TEXT("%s_%d"), *FirstSaveSlotName, PlayerIndex + 1) : FirstSaveSlotName;
 }
 
 // ============================================================================
@@ -762,7 +876,6 @@ void UEFPlayerSettingsComponent::ExecutePendingSave()
     return;
   }
 
-  bSavePending = false;
   SavePlayerSettings();
 }
 
@@ -770,6 +883,24 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
 {
   // Only save for local player
   if (!IsLocalPlayerComponent()) 
+  {
+    return;
+  }
+
+  ReadSavedValuesOnce();
+  WritePlayerSettings();
+}
+
+void UEFPlayerSettingsComponent::WritePlayerSettings()
+{
+  bSavePending = false;
+  if (UWorld* World = GetWorld())
+  {
+    World->GetTimerManager().ClearTimer(SaveCoalesceTimer);
+  }
+
+  // Nothing to write before the settings exist, and never over a file nobody read
+  if (!bReadSavedValues)
   {
     return;
   }
@@ -784,9 +915,9 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
 
   // Write ONLY player settings — no read-modify-write of other data
   SaveGameInstance->PlayerSettings.Empty();
-  for (UEFModularSettingsBase* Setting : Settings)
+  for (UEFModularSettingsBase* Setting : GetAllSettings())
   {
-    if (Setting && Setting->SettingTag.IsValid())
+    if (Setting->HasValueToSave())
     {
       SaveGameInstance->PlayerSettings.Add(Setting->SettingTag,Setting->GetValueToSave());
     }
@@ -800,13 +931,13 @@ void UEFPlayerSettingsComponent::SavePlayerSettings()
   }
 
   // Write to disk using the dedicated player settings slot
-  if (UGameplayStatics::SaveGameToSlot(SaveGameInstance,GetPlayerSettingsSaveSlotName(),SaveUserIndex)) 
+  if (UGameplayStatics::SaveGameToSlot(SaveGameInstance,SaveSlotName,SaveUserIndex)) 
   {
-    UE_LOG(LogTemp, Log,TEXT("[UEFPlayerSettingsComponent] Saved %d player settings to ""slot: %s"),SaveGameInstance->PlayerSettings.Num(),*GetPlayerSettingsSaveSlotName());
+    UE_LOG(LogTemp, Log,TEXT("[UEFPlayerSettingsComponent] Saved %d player settings to ""slot: %s"),SaveGameInstance->PlayerSettings.Num(),*SaveSlotName);
   } 
   else 
   {
-    UE_LOG(LogTemp, Warning,TEXT("[UEFPlayerSettingsComponent] Failed to save player settings."));
+    UE_LOG(LogTemp, Error,TEXT("[UEFPlayerSettingsComponent] Failed to save player settings to slot: %s"),*SaveSlotName);
   }
 }
 
@@ -848,26 +979,22 @@ void UEFPlayerSettingsComponent::LoadPlayerSettings()
   }
 
   LoadState = EPlayerSettingsLoadState::LoadingFromDisk;
+  bReadSavedValues = true;
+  SaveSlotName = GetPlayerSettingsSaveSlotName();
 
   // Try new save slot first
-  if (UGameplayStatics::DoesSaveGameExist(GetPlayerSettingsSaveSlotName(), SaveUserIndex))
+  if (UGameplayStatics::DoesSaveGameExist(SaveSlotName, SaveUserIndex))
   {
-    UEFSettingsSaveGame* LoadedGame = Cast<UEFSettingsSaveGame>(
-      UGameplayStatics::LoadGameFromSlot(GetPlayerSettingsSaveSlotName(), SaveUserIndex));
-
-    if (LoadedGame)
+    // Keeps a copy of a file it cannot read, before the next save replaces it
+    if (const UEFSettingsSaveGame* LoadedGame = EFSettingsSlots::Load(SaveSlotName, SaveUserIndex))
     {
       PendingLoadedValues = LoadedGame->PlayerSettings;
       UE_LOG(LogTemp, Log, TEXT("[UEFPlayerSettingsComponent] Loaded %d pending values from slot: %s"),
-        PendingLoadedValues.Num(), *GetPlayerSettingsSaveSlotName());
-    }
-    else
-    {
-      UE_LOG(LogTemp, Warning, TEXT("[UEFPlayerSettingsComponent] Failed to load player settings from slot: %s"),
-        *GetPlayerSettingsSaveSlotName());
+        PendingLoadedValues.Num(), *SaveSlotName);
     }
   }
-  else if (!TryMigrateFromOldSaveFormat())
+  // The old file belongs to the first player: there was no other
+  else if (SaveSlotName != NewSaveSlotName || !TryMigrateFromOldSaveFormat())
   {
     UE_LOG(LogTemp, Log, TEXT("[UEFPlayerSettingsComponent] No saved player settings found. Using defaults."));
   }
@@ -996,23 +1123,32 @@ void UEFPlayerSettingsComponent::RefreshLocalPlayerSettings()
     return;
   }
 
-  for (UEFModularSettingsBase* Setting : Settings)
+  for (UEFModularSettingsBase* Setting : GetAllSettings())
   {
-    if (Setting)
-    {
-      Setting->RefreshValues();
-    }
+    Setting->RefreshNow();
   }
 }
 
 void UEFPlayerSettingsComponent::UpdateDefinitionCurrentValue(FGameplayTag Tag, const FString& NewValue)
 {
-  for (FEFPlayerSettingDefinition& Def : SettingDefinitions)
+  if (FEFPlayerSettingDefinition* Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag))
   {
-    if (Def.Tag == Tag)
-    {
-      Def.CurrentValue = NewValue;
-      return;
-    }
+    Def->CurrentValue = NewValue;
+  }
+  else if (FEFRuntimeSettingDefinition* RuntimeDef = EFPlayerSettingsPrivate::FindDefinition(RuntimeSettingDefinitions, Tag))
+  {
+    RuntimeDef->CurrentValue = NewValue;
+  }
+}
+
+void UEFPlayerSettingsComponent::AcknowledgeRequest(FGameplayTag Tag, int32 Request)
+{
+  if (FEFPlayerSettingDefinition* Def = EFPlayerSettingsPrivate::FindDefinition(SettingDefinitions, Tag))
+  {
+    Def->AckedRequest = Request;
+  }
+  else if (FEFRuntimeSettingDefinition* RuntimeDef = EFPlayerSettingsPrivate::FindDefinition(RuntimeSettingDefinitions, Tag))
+  {
+    RuntimeDef->AckedRequest = Request;
   }
 }

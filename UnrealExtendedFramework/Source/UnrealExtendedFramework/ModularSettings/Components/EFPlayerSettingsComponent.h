@@ -8,6 +8,7 @@
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "EFPlayerSettingsComponent.generated.h"
 
+class APlayerController;
 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerSettingChanged,UEFModularSettingsBase *, Setting);
@@ -39,6 +40,12 @@ struct FEFPlayerSettingDefinition {
   // definition never receive the subobject's LockedOptions property.
   UPROPERTY()
   TArray<FString> LockedOptions;
+
+  // The owning client's newest change of this setting that the server has dealt
+  // with, taken or refused. While a newer one is on its way, that client keeps
+  // its own value: the one in this definition is older.
+  UPROPERTY()
+  int32 AckedRequest = 0;
 };
 
 // For runtime-created settings (created via AddBoolSetting, etc.)
@@ -91,6 +98,18 @@ struct FEFRuntimeSettingDefinition {
 
   UPROPERTY()
   int32 MultiSelectIndex = 0;
+
+  // The value and the locked options now, and the newest change dealt with, as
+  // in FEFPlayerSettingDefinition. The values above are the ones the setting was
+  // created with.
+  UPROPERTY()
+  FString CurrentValue;
+
+  UPROPERTY()
+  TArray<FString> LockedOptions;
+
+  UPROPERTY()
+  int32 AckedRequest = 0;
 };
 
 // Load lifecycle state machine for the player settings component.
@@ -126,7 +145,8 @@ public:
   TArray<UEFModularSettingsBase *> GetSettingsByCategory(FName Category) const;
 
   // Creates and adds a new Bool setting at runtime.
-  // Returns the created setting, or existing setting if Tag already exists.
+  // Returns the created setting, or existing setting if Tag already exists
+  // (null when that one is not a Bool; the same goes for the two below).
   UFUNCTION(BlueprintCallable, Category = "Modular Settings")
   UEFModularSettingsBool *AddBoolSetting(FGameplayTag Tag, FText DisplayName,
                                          FName ConfigCategory,
@@ -151,13 +171,22 @@ public:
 protected:
   virtual void BeginPlay() override;
 
+  // Writes a change that is still waiting for its half second (RequestSave):
+  // the player may have changed it on the way out of the map or the game.
+  virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
   UPROPERTY(EditDefaultsOnly, Instanced, Category = "Modular Settings")
   TArray<TObjectPtr<UEFModularSettingsBase>> DefaultSettings;
 
   // Instanced settings (created via DuplicateObject). Values replicate via
-  // subobject replication.
+  // subobject replication. The server fills this list; on a client every update
+  // of it replaces what the client has, so a client adds to LocalSettings.
   UPROPERTY(ReplicatedUsing = OnRep_Settings)
   TArray<TObjectPtr<UEFModularSettingsBase>> Settings;
+
+  // Settings a client built itself, from the definitions below.
+  UPROPERTY(Transient)
+  TArray<TObjectPtr<UEFModularSettingsBase>> LocalSettings;
 
   // Replicated "what exists" list for asset-based settings (from
   // containers/data assets).
@@ -195,7 +224,7 @@ public:
   UFUNCTION(BlueprintCallable, Category = "Modular Settings")
   void RequestSetOptionLocked(FGameplayTag Tag, const FString &OptionValue, bool bLocked);
 
-  // Keeps SettingDefinitions[].LockedOptions in sync on the server. Called by
+  // Keeps a definition's LockedOptions in sync on the server. Called by
   // UEFModularSettingsMultiSelect::OnOptionLockChanged; no-op off-authority.
   void UpdateDefinitionLockedOptions(FGameplayTag Tag, const TArray<FString> &InLockedOptions);
 
@@ -220,9 +249,15 @@ public:
   // and a value sent now would reach the server ahead of the unlock that makes it valid.
   void RetryPendingLoadedValuesNextTick();
 
+  // The server's value of a setting has just replicated. While a newer change of
+  // this player's is on its way, puts that one back and returns true: the server
+  // is still answering an older one. Called by the setting classes.
+  bool KeepOwnValue(UEFModularSettingsBase &Setting);
+
 protected:
+  // Request numbers the owning client's changes; see AckedRequest.
   UFUNCTION(Server, Reliable, WithValidation)
-  void ServerUpdateSetting(FGameplayTag Tag, const FString &NewValue);
+  void ServerUpdateSetting(FGameplayTag Tag, const FString &NewValue, int32 Request);
 
 public:
   // Called by UEFModularSettingsMultiSelect::SetOptionLocked to forward
@@ -232,12 +267,22 @@ public:
 
 protected:
 
-  // Get the save slot name for player settings
+  // Get the save slot name for player settings. The first local player has
+  // "EFPlayerSettings"; a second one in split screen has "EFPlayerSettings_2".
   FString GetPlayerSettingsSaveSlotName() const;
 
 public:
-  // Check if this component belongs to the local player
+  // Check if this component belongs to a local player (never true on a
+  // dedicated server)
   bool IsLocalPlayerComponent() const;
+
+  // The controller of the local player this component belongs to; null for a
+  // player on another machine.
+  APlayerController *GetLocalController() const;
+
+  // Applies this player's settings that work on the controller
+  // (bNeedsPlayerController) again. Called when the player gets a new one.
+  void ApplyPlayerControllerSettings();
 
   // Runs RefreshValues() on every setting when this is the local player's
   // component. Settings whose RefreshValues reads machine-local data (PlayFab
@@ -250,6 +295,8 @@ public:
 protected:
 
 private:
+  friend struct FEFSettingsTestAccess;
+
   UFUNCTION()
   void OnRep_Settings();
 
@@ -275,8 +322,57 @@ private:
   // Timer for retrying IsLocalPlayerComponent() when PlayerState isn't ready yet.
   FTimerHandle OwnerRetryTimer;
   int32 OwnerRetryCount = 0;
-  static constexpr int32 MaxOwnerRetries = 50; // 50 * 0.1s = 5 seconds max
+  static constexpr int32 MaxOwnerRetries = 50; // 50 * 0.1s = 5 seconds, then
+  static constexpr float SlowOwnerRetrySeconds = 1.0f; // a look every second
   void RetryIdentifyOwner();
+
+  // Loads the saved values once, as soon as the component is known to belong to
+  // a local player. Called before the player's first change and before a save
+  // too: a value loaded later would replace the change, and a save that never
+  // read the file would replace the file with defaults.
+  void ReadSavedValuesOnce();
+  bool bReadSavedValues = false;
+
+  // ---- Changes of the owning client on their way to the server ----
+  struct FOwnChange
+  {
+    int32 Request = 0;
+    FString Value;
+  };
+
+  // Each setting's newest change made on this machine.
+  TMap<FGameplayTag, FOwnChange> OwnChanges;
+  int32 LastRequest = 0;
+
+  // The server's value for each setting when it last replicated.
+  TMap<FGameplayTag, FString> LastServerValues;
+
+  // The newest change of a setting the server has dealt with.
+  int32 GetAckedRequest(FGameplayTag Tag) const;
+
+  // Whether a replicated value is news to this machine: not on the owning
+  // client while a newer change of its own is on its way, nor when the server
+  // has refused one, which leaves the server's value as it was.
+  bool ShouldTakeServerValue(FGameplayTag Tag, const FString &ServerValue, int32 AckedRequest);
+
+  // Brings a setting to the state its definition arrived with.
+  void TakeDefinitionState(FGameplayTag Tag, const FString &CurrentValue, const TArray<FString> &LockedOptions, int32 AckedRequest);
+
+  // What follows an accepted change on the machine that made it.
+  void FinishChange(UEFModularSettingsBase &Setting, bool bFromLoad);
+
+  // ---- Settings lists ----
+  TArray<UEFModularSettingsBase *> GetAllSettings() const;
+
+  // Takes a new setting into the list this machine may add to.
+  void AddNewSetting(UEFModularSettingsBase &NewSetting);
+
+  // Whether a runtime setting may be created with this tag here. When the tag is
+  // taken, OutExisting is the setting that has it.
+  bool CanAddRuntimeSetting(FGameplayTag Tag, const UClass *SettingClass, const TCHAR *FunctionName, UEFModularSettingsBase *&OutExisting) const;
+
+  // Creates a runtime setting on the server and announces it to the clients.
+  UEFModularSettingsBase *AddRuntimeSetting(FEFRuntimeSettingDefinition Def);
 
   // ---- Save coalescing ----
   FTimerHandle SaveCoalesceTimer;
@@ -284,12 +380,25 @@ private:
   void RequestSave();       // Starts/restarts a 0.5s coalescing timer
   void ExecutePendingSave(); // Actually writes to disk
 
+  // Writes the file without asking whose settings these are: at the end of play
+  // the controller that would tell can be gone.
+  void WritePlayerSettings();
+
+  // The first local player's slot; the others add a number to it.
+  FString FirstSaveSlotName = NewSaveSlotName;
+
+  // The slot the values were read from.
+  FString SaveSlotName;
+
   // ---- Migration ----
   // Attempts to migrate from old shared save slot if new slot doesn't exist
   bool TryMigrateFromOldSaveFormat();
 
-  // Keeps SettingDefinitions[].CurrentValue in sync on the server.
+  // Keeps a definition's CurrentValue in sync on the server.
   void UpdateDefinitionCurrentValue(FGameplayTag Tag, const FString& NewValue);
+
+  // Tells the owning client that its change has been dealt with.
+  void AcknowledgeRequest(FGameplayTag Tag, int32 Request);
 
   static const FString OldSaveSlotName;     // "PlayerSettingsSave"
   static const FString NewSaveSlotName;     // "EFPlayerSettings"

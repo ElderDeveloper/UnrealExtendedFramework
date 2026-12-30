@@ -68,6 +68,10 @@ public:
 	static void ApplySetting(const UEFModularSettingsBase& Row);
 	const FEFInputPreferences& GetPreferences() const { return Preferences; }
 
+	/** Gives the player's controller the vibration and older mouse sensitivity again. UEFLocalPlayerSettingsSubsystem calls
+	 *  this a frame after a controller arrived, once it is fully set up. */
+	void ApplyToController() const;
+
 	UFUNCTION(BlueprintPure, Category = "Controls")
 	FEFInputPreferences GetInputPreferences() const { return Preferences; }
 

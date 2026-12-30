@@ -3,6 +3,7 @@
 
 #include "EFWorldSettingsComponent.h"
 
+#include "EFSettingsList.h"
 #include "Engine/ActorChannel.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
@@ -43,17 +44,24 @@ UEFModularSettingsBase* UEFWorldSettingsComponent::AddSettingFromTemplate_Local(
 		return nullptr;
 	}
 
-	Settings.Add(NewSetting);
-
+	// Only the server's list replicates; see UEFPlayerSettingsComponent::AddNewSetting.
 	if (GetOwnerRole() == ROLE_Authority)
 	{
+		Settings.Add(NewSetting);
 		AddReplicatedSubObject(NewSetting);
+	}
+	else
+	{
+		LocalSettings.Add(NewSetting);
 	}
 
 	// Same contract as UEFModularSettingsSubsystem::RegisterSetting - this is where a
 	// setting builds its option list and binds its delegates. Callers apply the saved /
 	// replicated value after this returns, so a dynamic list is populated in time.
 	NewSetting->OnRegistered();
+
+	// What it starts with is what a revert goes back to.
+	NewSetting->SaveCurrentValue();
 
 	return NewSetting;
 }
@@ -133,28 +141,13 @@ void UEFWorldSettingsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 
 UEFModularSettingsBase* UEFWorldSettingsComponent::GetSettingByTag(FGameplayTag Tag) const
 {
-	for (auto Setting : Settings)
-	{
-		if (Setting && Setting->SettingTag == Tag)
-		{
-			return Setting;
-		}
-	}
-	return nullptr;
+	return EFSettingsList::Find(Settings, LocalSettings, Tag);
 }
 
 
 TArray<UEFModularSettingsBase*> UEFWorldSettingsComponent::GetSettingsByCategory(FName Category) const
 {
-	TArray<UEFModularSettingsBase*> FoundSettings;
-	for (auto Setting : Settings)
-	{
-		if (Setting && Setting->ConfigCategory == Category)
-		{
-			FoundSettings.Add(Setting);
-		}
-	}
-	return FoundSettings;
+	return EFSettingsList::GetByCategory(Settings, LocalSettings, Category);
 }
 
 
@@ -181,7 +174,8 @@ bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FStri
 		return false;
 	}
 
-	Setting->Apply();
+	Setting->RefreshAndApply();
+	Setting->SaveCurrentValue();
 	UpdateDefinitionCurrentValue(Tag, Setting->GetValueAsString());
 	OnSettingChanged.Broadcast(Setting);
 	return true;
@@ -190,9 +184,10 @@ bool UEFWorldSettingsComponent::UpdateSettingValue(FGameplayTag Tag, const FStri
 
 void UEFWorldSettingsComponent::OnRep_Settings()
 {
-	for (auto Setting : Settings)
+	for (UEFModularSettingsBase* Setting : Settings)
 	{
-		if (Setting)
+		// One that took its tag from an asset has none here; the setting built from its definition stands for it.
+		if (Setting && Setting->SettingTag.IsValid())
 		{
 			OnSettingChanged.Broadcast(Setting);
 		}
@@ -232,20 +227,9 @@ void UEFWorldSettingsComponent::OnRep_SettingDefinitions()
 
 		if (UEFModularSettingsBase* Setting = GetSettingByTag(Def.Tag))
 		{
-			if (!Def.CurrentValue.IsEmpty() && Setting->GetValueAsString() != Def.CurrentValue)
-			{
-				Setting->SetValueFromString(Def.CurrentValue);
-				Setting->Apply();
-			}
-
-			// Apply the server's lock state. Like CurrentValue, this covers instances
-			// built locally from definitions, which subobject property replication of
-			// LockedOptions never reaches.
-			if (UEFModularSettingsMultiSelect* MultiSetting = Cast<UEFModularSettingsMultiSelect>(Setting))
-			{
-				MultiSetting->SetLockedOptions(Def.LockedOptions);
-			}
-
+			// Covers instances built locally from definitions, which subobject
+			// property replication never reaches.
+			EFSettingsList::TakeDefinitionState(*Setting, Def.CurrentValue, Def.LockedOptions);
 			OnSettingChanged.Broadcast(Setting);
 		}
 	}
