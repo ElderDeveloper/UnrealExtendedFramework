@@ -298,7 +298,8 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Regression")
 	bool bCompareAgainstBaseline = true;
 
-	UPROPERTY(EditAnywhere, Config, Category = "Regression")
+	/** Explicit promotion outside CI. A CI candidate always leaves the reference intact. */
+	UPROPERTY(EditAnywhere, Config, Category = "Regression", meta = (EditCondition = "!bCiMode"))
 	bool bUpdateBaselineAfterSuccessfulAnalysis = false;
 
 	UPROPERTY(EditAnywhere, Config, Category = "Regression | CI")

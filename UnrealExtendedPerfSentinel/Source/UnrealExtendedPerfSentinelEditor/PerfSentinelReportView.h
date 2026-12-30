@@ -33,6 +33,7 @@ private:
 	void SessionSelected(FChoice Item, ESelectInfo::Type Selection);
 	void TableSelected(FChoice Item, ESelectInfo::Type Selection);
 	void ListSessions(int32 Offset);
+	void ResetReport();
 	void ReadSession();
 	void ReadTable(const FString& Table, const FObject& Filter = nullptr);
 	void Submit(const FString& Operation, const TSharedRef<FJsonObject>& Request);
@@ -58,6 +59,7 @@ private:
 	FString PageOperation;
 	FString ReportPath;
 	FString Session;
+	FString ListingId;
 	FString Table;
 	FString Generation;
 	FString RequestId;

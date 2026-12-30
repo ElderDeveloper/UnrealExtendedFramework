@@ -16,10 +16,10 @@ class UPerfSentinelAgentToolset : public UToolsetDefinition
 {
 	GENERATED_BODY()
 public:
-	virtual FString GetToolsetVersion() const override { return TEXT("1.0.0"); }
-	/** List report-directory session keys and compact context. Maximum page size is 200. */
+	virtual FString GetToolsetVersion() const override { return TEXT("1.1.0"); }
+	/** List report-directory session keys and compact context. Maximum page size is 200. Reuse listing_id as ExpectedListingId on subsequent pages. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
-	static FPerfSentinelAgentResponse ListSessions(const FString& NameFilter = TEXT(""), int32 Offset = 0, int32 Limit = 50);
+	static FPerfSentinelAgentResponse ListSessions(const FString& NameFilter = TEXT(""), int32 Offset = 0, int32 Limit = 50, const FString& ExpectedListingId = TEXT(""));
 	/** Read compact overview, evidence levels, and highest-impact findings. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
 	static FPerfSentinelAgentResponse GetOverview(const FString& SessionId);
@@ -38,9 +38,9 @@ public:
 	/** Recommend the smallest capture that closes current evidence gaps; does not start a capture. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
 	static FPerfSentinelAgentResponse RecommendCapture(const FString& SessionId, const FString& Question = TEXT(""));
-	/** Correlate occurrence stages across supplied run IDs; unsynchronized clocks never yield cross-process durations. */
+	/** Correlate occurrence stages by run ID. Reuse report_generation_id as ExpectedGenerationId on subsequent pages. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
-	static FPerfSentinelAgentResponse QueryRunTimeline(const FString& RunId, const FString& OccurrenceId = TEXT(""), int32 Offset = 0, int32 Limit = 100);
+	static FPerfSentinelAgentResponse QueryRunTimeline(const FString& RunId, const FString& OccurrenceId = TEXT(""), int32 Offset = 0, int32 Limit = 100, const FString& ExpectedGenerationId = TEXT(""));
 	/** Immediate read-only status from the active runtime capture controller. */
 	UFUNCTION(meta=(AICallable), Category="PerfSentinel Agent")
 	static FPerfSentinelAgentResponse GetCaptureStatus();

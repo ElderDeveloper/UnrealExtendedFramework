@@ -47,10 +47,11 @@ void ApplyFilter(const FPerfSentinelAgentFilter& Filter, const TSharedRef<FJsonO
 }
 }
 
-FPerfSentinelAgentResponse UPerfSentinelAgentToolset::ListSessions(const FString& NameFilter, int32 Offset, int32 Limit)
+FPerfSentinelAgentResponse UPerfSentinelAgentToolset::ListSessions(const FString& NameFilter, int32 Offset, int32 Limit, const FString& ExpectedListingId)
 {
 	TSharedRef<FJsonObject> Parameters = MakeShared<FJsonObject>();
 	Parameters->SetStringField(TEXT("name_filter"), NameFilter); Parameters->SetNumberField(TEXT("offset"), Offset); Parameters->SetNumberField(TEXT("limit"), Limit);
+	Parameters->SetStringField(TEXT("expected_listing_id"), ExpectedListingId);
 	return FPerfSentinelAgentService::Submit(TEXT("list_sessions"), Parameters);
 }
 FPerfSentinelAgentResponse UPerfSentinelAgentToolset::GetOverview(const FString& SessionId) { return FPerfSentinelAgentService::Submit(TEXT("overview"), SessionParameters(SessionId)); }
@@ -78,11 +79,12 @@ FPerfSentinelAgentResponse UPerfSentinelAgentToolset::RecommendCapture(const FSt
 	TSharedRef<FJsonObject> Parameters = SessionParameters(SessionId); Parameters->SetStringField(TEXT("question"), Question);
 	return FPerfSentinelAgentService::Submit(TEXT("recommend"), Parameters);
 }
-FPerfSentinelAgentResponse UPerfSentinelAgentToolset::QueryRunTimeline(const FString& RunId, const FString& OccurrenceId, int32 Offset, int32 Limit)
+FPerfSentinelAgentResponse UPerfSentinelAgentToolset::QueryRunTimeline(const FString& RunId, const FString& OccurrenceId, int32 Offset, int32 Limit, const FString& ExpectedGenerationId)
 {
 	TSharedRef<FJsonObject> Parameters = MakeShared<FJsonObject>();
 	Parameters->SetStringField(TEXT("run_id"), RunId); Parameters->SetStringField(TEXT("occurrence_id"), OccurrenceId);
 	Parameters->SetNumberField(TEXT("offset"), Offset); Parameters->SetNumberField(TEXT("limit"), Limit);
+	Parameters->SetStringField(TEXT("expected_generation_id"), ExpectedGenerationId);
 	return FPerfSentinelAgentService::Submit(TEXT("run_timeline"), Parameters);
 }
 FPerfSentinelAgentResponse UPerfSentinelAgentToolset::GetCaptureStatus() { return FPerfSentinelAgentService::CaptureStatus(); }

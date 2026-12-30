@@ -130,10 +130,14 @@ def list_sessions(root: Path, request: dict[str, Any]) -> dict[str, Any]:
             except OSError:
                 return -1
         directories.sort(key=modified, reverse=True)
+    directories = [path for path in directories if name_filter in path.name.casefold()]
+    # A new analysis can insert an entry at the front between two selection pages.
+    listing = hashlib.sha256(json.dumps([path.name for path in directories]).encode()).hexdigest()
+    expected = text(request.get("expected_listing_id", ""))
+    if expected and listing != expected:
+        raise PublicationChanged("analysis_in_progress: report list changed, refresh sessions")
     rows: list[dict[str, Any]] = []
     for directory in directories:
-        if name_filter and name_filter not in directory.name.casefold():
-            continue
         if len(rows) < offset:
             rows.append({})
             continue
@@ -151,10 +155,10 @@ def list_sessions(root: Path, request: dict[str, Any]) -> dict[str, Any]:
                          "status": overview.get("status", "legacy_report" if not overview else "available")})
         except PublicationChanged as error:
             rows.append({"session_id": directory.name, "status": "analysis_in_progress", "retryable": True, "error": str(error)[:1024]})
-        except (QueryError, json.JSONDecodeError, OSError) as error:
+        except (ValueError, OSError, RecursionError) as error:
             rows.append({"session_id": directory.name, "status": "unavailable", "error": str(error)[:1024]})
     has_more = len(rows) > offset + limit
-    return {"rows": rows[offset:offset + limit], "offset": offset, "limit": limit,
+    return {"rows": rows[offset:offset + limit], "offset": offset, "limit": limit, "listing_id": listing,
             "has_more": has_more, "next_offset": offset + limit if has_more else None,
             "directory_scan_truncated": truncated, "directory_scan_limit": MAX_SESSIONS}
 
@@ -563,6 +567,11 @@ def run_timeline(root: Path, request: dict[str, Any]) -> dict[str, Any]:
     if not run_id:
         raise QueryError("A supplied run_id is required")
     offset, limit = page(request)
+    # The initial timeline opened from a dashboard row must still describe that dashboard.
+    origin_generation = text(request.get("origin_generation_id", ""))
+    origin = session_path(root, request.get("session_id", "")) if origin_generation else None
+    if origin and manifest_generation(origin) != origin_generation:
+        raise PublicationChanged("analysis_in_progress: selected report changed before the timeline query")
     directories, directory_truncated = report_dirs(root)
     sources, events = [], []
     unknown_run_rows = 0
@@ -578,13 +587,16 @@ def run_timeline(root: Path, request: dict[str, Any]) -> dict[str, Any]:
         scanned_sessions += 1
         try:
             overview = load_json(directory, "agent_overview.json")
-        except (OSError, QueryError, ValueError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             sources.append({"session_id": directory.name, "status": "unavailable", "error": str(error)[:1024]})
             continue
         run_context = context(overview)
         source = {"session_id": directory.name, "capture_context": run_context, "capture_run_matches": run_context.get("run_id") == run_id,
                   "matching_evidence_rows": 0, "status": "no_matching_events"}
-        catalog = overview.get("collectors", overview.get("coverage", {}).get("collectors", []))
+        coverage = overview.get("coverage") if isinstance(overview.get("coverage"), dict) else {}
+        catalog = overview.get("collectors", coverage.get("collectors", []))
+        if not isinstance(catalog, list):
+            catalog = []
         telemetry_collector = next((item for item in catalog if isinstance(item, dict) and item.get("collector_id") == "runtime.telemetry"), {})
         source["collector_status"] = telemetry_collector.get("status", "unavailable")
         clauses, values = ["run_id=?", "table_name='telemetry_events'"], [run_id]
@@ -593,39 +605,42 @@ def run_timeline(root: Path, request: dict[str, Any]) -> dict[str, Any]:
             values.append(occurrence_id)
         try:
             with consistent_database(directory, overview.get("report_generation_id", "")) as (connection, generation):
-                remaining = min(offset + limit + 1, MAX_RUN_ROWS_PER_SESSION, MAX_RUN_ROWS - scanned_rows)
+                # Scan the same bounded population on every page. Varying the per-session cap
+                # with offset shifted both the merged events and the set of participating reports.
+                remaining = min(MAX_RUN_ROWS_PER_SESSION, MAX_RUN_ROWS - scanned_rows)
                 if remaining <= 0:
                     scan_truncated = True
                     break
                 rows = connection.execute("SELECT " + bounded_row_select("evidence_items", "row_json") + " FROM evidence_items WHERE " + " AND ".join(clauses)
-                                          + " ORDER BY occurrence_id,start_seconds,evidence_id LIMIT ?", [*values, remaining + 1]).fetchall()
-            if len(rows) > remaining:
-                scan_truncated = True
-                source["matching_rows_truncated"] = True
-            source["report_generation_id"] = generation
-            scanned_rows += min(len(rows), remaining)
-            for row in rows[:remaining]:
-                scanned_bytes += min(row["_payload_bytes"] or 0, MAX_ROW_JSON_BYTES)
-                if scanned_bytes > MAX_RUN_BYTES:
-                    scan_truncated = True
-                    source["matching_rows_truncated"] = True
-                    break
-                event = decode_row(row, "row_json")
-                payload = event.get("record", {})
-                payload = payload if isinstance(payload, dict) else {}
-                # A captured pre-history event retains its own occurrence/run identity.
-                # Empty legacy IDs remain unknown; metadata never fabricates membership.
-                event_run_id = payload.get("run_id")
-                if not event_run_id:
-                    unknown_run_rows += 1
-                if event_run_id != run_id:
-                    continue
-                event["report_session_id"] = directory.name
-                event["clock"] = event_clock(payload)
-                source["matching_evidence_rows"] += 1
-                source["status"] = "observed"
-                # Preserve local order/clock; do not sort uncertain endpoints into a fake elapsed chain.
-                events.append(event)
+                                          + " ORDER BY occurrence_id,start_seconds,evidence_id LIMIT ?", [*values, remaining + 1])
+                source["report_generation_id"] = generation
+                for index, row in enumerate(rows):
+                    if index >= remaining:
+                        scan_truncated = True
+                        source["matching_rows_truncated"] = True
+                        break
+                    scanned_rows += 1
+                    scanned_bytes += min(row["_payload_bytes"] or 0, MAX_ROW_JSON_BYTES)
+                    if scanned_bytes > MAX_RUN_BYTES:
+                        scan_truncated = True
+                        source["matching_rows_truncated"] = True
+                        break
+                    event = decode_row(row, "row_json")
+                    payload = event.get("record", {})
+                    payload = payload if isinstance(payload, dict) else {}
+                    # A captured pre-history event retains its own occurrence/run identity.
+                    # Empty legacy IDs remain unknown; metadata never fabricates membership.
+                    event_run_id = payload.get("run_id")
+                    if not event_run_id:
+                        unknown_run_rows += 1
+                    if event_run_id != run_id:
+                        continue
+                    event["report_session_id"] = directory.name
+                    event["clock"] = event_clock(payload)
+                    source["matching_evidence_rows"] += 1
+                    source["status"] = "observed"
+                    # Preserve local order/clock; do not sort uncertain endpoints into a fake elapsed chain.
+                    events.append(event)
             if source["matching_evidence_rows"] == 0 and source["collector_status"] != "measured":
                 source["status"] = source["collector_status"]
             sources.append(source)
@@ -669,8 +684,11 @@ def run_timeline(root: Path, request: dict[str, Any]) -> dict[str, Any]:
                 event["local_delta_ms"] = round(1000 * (observed - last), 4)
             previous[key] = observed
     output = events[offset:offset + limit]
-    source_generations = [(item["session_id"], item.get("report_generation_id")) for item in sources]
-    generation = hashlib.sha256(json.dumps(source_generations).encode()).hexdigest()
+    if origin and manifest_generation(origin) != origin_generation:
+        raise PublicationChanged("analysis_in_progress: selected report changed during the timeline query")
+    source_generations = [(item["session_id"], item.get("report_generation_id"), item.get("matching_evidence_rows"),
+                           item.get("status"), item.get("matching_rows_truncated")) for item in sources]
+    generation = hashlib.sha256(json.dumps([run_id, occurrence_id, source_generations]).encode()).hexdigest()
     expected = text(request.get("expected_generation_id", ""))
     if expected and generation != expected:
         raise PublicationChanged("analysis_in_progress: timeline inputs changed, refresh sessions")
@@ -756,8 +774,8 @@ def bounded_response(response: dict[str, Any]) -> bytes:
         data["payload_truncated"] = True
         data["has_more"] = True
         data["next_offset"] = data.get("offset", 0) + len(rows)
-        if isinstance(data.get("next_cursor"), dict):
-            data["next_cursor"]["offset"] = data["next_offset"]
+        if "next_cursor" in data:
+            data["next_cursor"] = {"offset": data["next_offset"], "report_generation_id": data["report_generation_id"]}
 
 
 def main() -> int:
