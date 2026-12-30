@@ -43,6 +43,8 @@ namespace EFGameplayTrace
 	EXTENDEDFOUNDATION_API void Record(const UObject* Context, uint64 TraceId, const TCHAR* Stage,
 		EEFTraceOutcome Outcome, const FString& Detail, const UObject* Source = nullptr, const UObject* Asset = nullptr);
 	EXTENDEDFOUNDATION_API void SetPlaytest(const UGameInstance* Owner, const FString& RunId, int32 Attempt, int32 Step);
+	/** Read only the run attached to this instance, even when gameplay capture is disabled. */
+	EXTENDEDFOUNDATION_API void GetPlaytest(const UGameInstance* Owner, FString& RunId, int32& Attempt, int32& Step);
 	EXTENDEDFOUNDATION_API void ClearPlaytest(const UGameInstance* Owner);
 	EXTENDEDFOUNDATION_API const TCHAR* Label(EEFTraceOutcome Outcome);
 	EXTENDEDFOUNDATION_API FString ToJson(const TArray<FEFGameplayTraceEntry>& Entries, int32 Dropped);

@@ -6,6 +6,8 @@
 
 #include "Assets/EFAsyncLoadAssetGroup.h"
 #include "EFTestAsyncAction.h"
+#include "Messages/EFGameplayTrace.h"
+#include "Status/EFServiceStatus.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -359,5 +361,60 @@ bool FEFAssetNodeTest::RunTest(const FString&)
 		F.Loader->GetAssetSnapshot().PendingRequests == 0 && F.Loader->GetAssetSnapshot().ActiveLeases == 0);
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFAssetDiagnosticsTest, "ExtendedFoundation.Assets.Diagnostics",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFAssetDiagnosticsTest::RunTest(const FString&)
+{
+	TArray<FEFAssetLoadEvent> Calls;
+	FEFAssetLoadTestAccess F;
+	if (!TestNotNull(TEXT("Service"), F.Loader)) return false;
+	const FDelegateHandle Listen = EFAssets::OnAssetEvent().AddLambda(
+		[&](const UGameInstance* GI, const FEFAssetLoadEvent& Event)
+		{
+			if (GI == F.Game.Get()) Calls.Add(Event);
+		});
+	EFGameplayTrace::SetPlaytest(F.Game.Get(), TEXT("LoadTest"), 4, 2);
+	FEFAssetRequestOptions Options;
+	Options.Group = TEXT("Test.Asset");
+	Options.TransitionId = 9007199254740993LL;
+	FEFAssetLease Lease;
+	TArray<FEFAssetItem> Items;
+	Items.Init(F.ResidentClass(), FEFAssetLoadEvent::MaxRows + 2);
+	const auto Id = F.Loader->RequestAssets(F.Game.Get(), Items, Options,
+		[&Lease](const FEFAssetBatchResult& Batch) { Lease = Batch.Lease; });
+	const auto HasLive = [Id](const TCHAR* Stage)
+	{
+		return EFAssets::GetLiveAssets().ContainsByPredicate([&](const FEFAssetLoadEvent& E)
+		{
+			return E.Session == Id.Session && E.RequestId == Id.Id && E.Stage == Stage;
+		});
+	};
+	TestTrue(TEXT("Live pending request"), HasLive(TEXT("Pending")));
+	EFGameplayTrace::SetPlaytest(F.Game.Get(), TEXT("OtherRun"), 1, 1);
+	F.Now += .25;
+	F.Tick();
+	TestTrue(TEXT("Live lease replaces request"), HasLive(TEXT("LiveLease")) && !HasLive(TEXT("Pending")));
+	F.Loader->ReleaseLease(Lease);
+	TestFalse(TEXT("Inspector cannot extend retention"), HasLive(TEXT("LiveLease")));
+	EFGameplayTrace::ClearPlaytest(F.Game.Get());
+	EFAssets::OnAssetEvent().Remove(Listen);
+	if (!TestEqual(TEXT("One request, completion and release"), Calls.Num(), 3)) return false;
+	const auto& Done = Calls[1];
+	TestTrue(TEXT("Attribution follows acceptance"), Done.Stage == TEXT("Completed") && Done.Playtest == TEXT("LoadTest") &&
+		Done.Step == 2 && Done.Attempt == 4 && Done.DurationMs == 250.0 && Calls[2].LeaseId == Lease.Id);
+	TestTrue(TEXT("Only diagnostic payload truncated"), Done.Items.Num() == Done.MaxRows && Done.TotalItems == Items.Num());
+	const auto Json = EFAssets::ToJson(Calls, 3);
+	TestTrue(TEXT("Export retains exact IDs, drops and truncation, no synthetic queue time"),
+		Json.Contains(TEXT("\"9007199254740993\"")) && Json.Contains(TEXT("\"droppedEvents\":3")) &&
+		Json.Contains(TEXT("\"omittedItems\":2")) && !Json.Contains(TEXT("queueMs")));
+	const FString Status = FEFServiceStatusRegistry::FormatReport();
+	TestTrue(TEXT("Process and instance scopes"), Status.Contains(TEXT("Assets.Process")) &&
+		Status.Contains(Id.Session.ToString().Left(8)));
+	return true;
+}
+#endif
 
 #endif // WITH_DEV_AUTOMATION_TESTS

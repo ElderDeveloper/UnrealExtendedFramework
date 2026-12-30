@@ -78,6 +78,14 @@ namespace EFGameplayTrace
 		Private::Runs.Add(Owner, Private::FRun{RunId.Left(256), Attempt, Step});
 	}
 
+	void GetPlaytest(const UGameInstance* Owner, FString& RunId, int32& Attempt, int32& Step)
+	{
+		const Private::FRun* Run = IsInGameThread() && Owner ? Private::Runs.Find(Owner) : nullptr;
+		RunId = Run ? Run->Name : FString();
+		Attempt = Run ? Run->Attempt : 0;
+		Step = Run ? Run->Step : 0;
+	}
+
 	void ClearPlaytest(const UGameInstance* Owner)
 	{
 		if (IsInGameThread() && Owner) Private::Runs.Remove(Owner);
@@ -131,15 +139,7 @@ namespace EFGameplayTrace
 			while (Class && !Class->HasAnyClassFlags(CLASS_Native)) Class = Class->GetSuperClass();
 			if (Class) E.NativeClass = Class->GetPathName();
 		}
-		if (Owner)
-		{
-			if (const Private::FRun* Run = Private::Runs.Find(Owner))
-			{
-				E.Playtest = Run->Name;
-				E.Attempt = Run->Attempt;
-				E.Step = Run->Step;
-			}
-		}
+		GetPlaytest(Owner, E.Playtest, E.Attempt, E.Step);
 		OnRecord().Broadcast(Owner, E);
 	}
 

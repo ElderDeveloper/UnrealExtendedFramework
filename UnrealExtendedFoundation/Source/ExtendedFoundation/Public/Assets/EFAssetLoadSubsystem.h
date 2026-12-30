@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Assets/EFAssetLoadTypes.h"
+#include "Assets/EFAssetDiagnostics.h"
 #include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "EFAssetLoadSubsystem.generated.h"
@@ -51,10 +52,14 @@ private:
 	bool TickAssets(float DeltaSeconds);
 	void Signal(int64 Id, bool bCancelled);
 	void Finish(int64 Id, bool bAbandon);
-	void DropLease(int64 Id);
+	void DropLease(int64 Id, const TCHAR* Reason);
 	FGuid Session;
 	int64 NextId = 0;
 	int32 TimeoutCount = 0;
+#if !UE_BUILD_SHIPPING
+	friend TArray<FEFAssetLoadEvent> EFAssets::GetLiveAssets();
+	int32 StatusHandle = 0;
+#endif
 	bool bClosing = true;
 	bool bPumping = false;
 	FTSTicker::FDelegateHandle Ticker;
