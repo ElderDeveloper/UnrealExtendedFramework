@@ -20,6 +20,11 @@ public:
 	virtual void NativeDestruct() override;
 	virtual void OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting) override;
 
+	/** Call after the player opts into a microphone test and platform permission is granted.
+	 * Disable on permission loss or when hiding the panel. Destruction always releases this consumer. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	bool SetInputMeterEnabled(bool bEnabled, bool bMicrophonePermissionGranted);
+
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget), Category = "Settings")
 	UProgressBar* AudioLevelProgressBar;
 
@@ -53,5 +58,7 @@ protected:
 	void UpdateMeterVisuals(float RawTargetLevel);
 
 	FTimerHandle AudioMeterTimerHandle;
+	TWeakObjectPtr<UEFAudioDeviceSubsystem> MeterOwner;
+	bool bMeterWidgetOpen = false;
 	float DisplayedAudioLevel = 0.0f;
 };

@@ -146,6 +146,7 @@ struct FEFAudioOutputStatus
 	}
 };
 
+DECLARE_MULTICAST_DELEGATE(FEFDeviceCacheChanged);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAudioDevicesChanged, const TArray<FEFAudioDeviceInfo>&, AudioDevices);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAudioOutputStatusChanged, const FEFAudioOutputStatus&, Status);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDeviceDisconnected, const FEFAudioDeviceInfo&, DisconnectedDevice);
@@ -250,6 +251,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
 	bool IsOutputDeviceSelectionSupported() const;
 
+	/**
+	 * Enable metering after explicit user action and platform permission. The caller supplies the
+	 * current permission result and must end on revocation. No OS prompt or capture is started here.
+	 * Weak consumers are local to this game and its current world. Repeated calls are idempotent.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	bool BeginInputMeter(UObject* Consumer, bool bMicrophonePermissionGranted);
+
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	void EndInputMeter(UObject* Consumer);
+
+	/** Input reads (including Windows endpoint peaks) return zero without an authorized meter. */
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
 	float GetCurrentInputLevel();
 
@@ -270,6 +283,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
 	FString ResolvePreferredDeviceID(EEFAudioDeviceType DeviceType, const FString& DeviceID) const;
+
+	/** Settings rebuild their cached options before widgets receive OnAudioDevicesChanged. */
+	FEFDeviceCacheChanged OnDeviceCacheChanged;
 
 	UPROPERTY(BlueprintAssignable, Category = "Audio|Devices|Events")
 	FOnAudioDevicesChanged OnAudioDevicesChanged;
@@ -299,7 +315,10 @@ private:
 
 	void AcquireVoiceChatUser();
 	void ReleaseVoiceChatUser();
-	void RestartInputLevelCapture();
+	void PruneInputMeters(UWorld* Closing = nullptr);
+	void OnMeterWorldCleanup(UWorld* World, bool, bool);
+	bool EnsureInputLevelCapture();
+	void ResetInputMeter();
 	void StopInputLevelCapture();
 	void EnsureOutputAnalysisStarted();
 	void StopOutputAnalysis();
@@ -309,11 +328,6 @@ private:
 
 	EEFAudioDeviceSelectionResult SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
 	bool TrySelectVoiceChatDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
-	void ScheduleInputLevelCaptureRetry();
-	void StopInputLevelCaptureRetry();
-	void HandleInputLevelCaptureRetry();
-	bool IsInputLevelCaptureUsable() const;
-
 	void AddOrUpdateDevice(const FEFAudioDeviceInfo& DeviceInfo);
 	const FEFAudioDeviceInfo* FindDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType) const;
 	FEFAudioDeviceInfo FindDefaultDevice(EEFAudioDeviceType DeviceType) const;
@@ -354,12 +368,17 @@ private:
 
 	/** Real time, not the world's: a device unplugged in a paused game or behind a loading screen is noticed all the same. */
 	FTSTicker::FDelegateHandle DeviceMonitorHandle;
-	FTimerHandle InputLevelCaptureRetryTimerHandle;
+	TMap<TWeakObjectPtr<UObject>, TWeakObjectPtr<UWorld>> InputMeters;
+	FDelegateHandle MeterCleanup;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FEFAudioMeterDemandTest;
+	friend class FEFAudioDeviceOptionsTest;
+#endif
 	IVoiceChatUser* VoiceChatUser = nullptr;
 	bool bOwnsVoiceChatUser = false;
 	bool bIsInitialized = false;
 	TSharedPtr<class IVoiceCapture> InputLevelCapture;
-	FString PendingInputLevelCaptureDeviceID;
+	double NextCaptureAttempt = 0.;
 	int32 InputLevelCaptureRetryAttempts = 0;
 	TArray<float> OutputAnalysisFrequencies;
 	bool bIsOutputAnalysisActive = false;

@@ -14,7 +14,7 @@
 #include "AudioThread.h"
 #include "Async/Async.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
-#include "TimerManager.h"
+#include "HAL/PlatformTime.h"
 #include "UnrealExtendedFramework.h"
 #include "Voice.h"
 #include "VoiceChat.h"
@@ -497,8 +497,7 @@ void UEFAudioDeviceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	AcquireVoiceChatUser();
 	RefreshDeviceCache(false);
-	RestartInputLevelCapture();
-	ScheduleInputLevelCaptureRetry();
+	MeterCleanup = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::OnMeterWorldCleanup);
 	BindDeviceEvents();
 	StartDeviceMonitoring();
 }
@@ -524,9 +523,11 @@ void UEFAudioDeviceSubsystem::Deinitialize()
 #endif
 	UnbindDeviceEvents();
 	StopDeviceMonitoring();
-	StopInputLevelCaptureRetry();
+	FWorldDelegates::OnWorldCleanup.Remove(MeterCleanup);
+	InputMeters.Reset();
+	ResetInputMeter();
 	StopOutputAnalysis();
-	StopInputLevelCapture();
+	OnDeviceCacheChanged.Clear();
 	ReleaseVoiceChatUser();
 	OutputDevices.Empty();
 	InputDevices.Empty();
@@ -553,6 +554,11 @@ UEFAudioDeviceSubsystem* UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(const 
 		return GameInstance->GetSubsystem<UEFAudioDeviceSubsystem>();
 	}
 
+	// Local settings can register before their game instance has a playable world.
+	if (const auto* Game = WorldContextObject->GetTypedOuter<UGameInstance>())
+	{
+		return Game->GetSubsystem<UEFAudioDeviceSubsystem>();
+	}
 	if (!GEngine)
 	{
 		return nullptr;
@@ -698,6 +704,46 @@ bool UEFAudioDeviceSubsystem::IsOutputDeviceSelectionSupported() const
 	return HasSelectableDevice(EEFAudioDeviceType::Output);
 }
 
+bool UEFAudioDeviceSubsystem::BeginInputMeter(UObject* Consumer, bool bMicrophonePermissionGranted)
+{
+	check(IsInGameThread());
+	UWorld* World = ResolveWorld();
+	if (!bIsInitialized || !bMicrophonePermissionGranted || !IsValid(Consumer) || !World || World->bIsTearingDown
+		|| World->GetNetMode() == NM_DedicatedServer || GetAudioDeviceSubsystem(Consumer) != this)
+	{
+		EndInputMeter(Consumer);
+		return false;
+	}
+
+	PruneInputMeters();
+	InputMeters.Add(Consumer, World);
+	return true;
+}
+
+void UEFAudioDeviceSubsystem::EndInputMeter(UObject* Consumer)
+{
+	check(IsInGameThread());
+	if (Consumer) InputMeters.Remove(Consumer);
+	if (InputMeters.IsEmpty()) ResetInputMeter();
+}
+
+void UEFAudioDeviceSubsystem::OnMeterWorldCleanup(UWorld* World, bool, bool)
+{
+	PruneInputMeters(World);
+}
+
+void UEFAudioDeviceSubsystem::PruneInputMeters(UWorld* Closing)
+{
+	if (InputMeters.IsEmpty()) return;
+	UWorld* Current = ResolveWorld();
+	for (auto It = InputMeters.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid() || !Current || It.Value().Get() != Current || Current == Closing ||
+			Current->bIsTearingDown || GetAudioDeviceSubsystem(It.Key().Get()) != this) It.RemoveCurrent();
+	}
+	if (InputMeters.IsEmpty()) ResetInputMeter();
+}
+
 float UEFAudioDeviceSubsystem::GetCurrentInputLevel()
 {
 	return FMath::Clamp(GetCurrentInputLevelRaw(), 0.0f, 1.0f);
@@ -726,16 +772,16 @@ float UEFAudioDeviceSubsystem::GetDeviceLevel(EEFAudioDeviceType DeviceType, con
 float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, const FString& DeviceID)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(EFAudioDevices_QueryLevel);
+	if (DeviceType == EEFAudioDeviceType::Input)
+	{
+		PruneInputMeters();
+		if (InputMeters.IsEmpty()) return 0.f;
+	}
 	const FString PreferredDeviceID = ResolvePreferredDeviceID(DeviceType, DeviceID);
 	const FEFAudioDeviceInfo* DeviceInfo = FindDevice(PreferredDeviceID, DeviceType);
 	if (!DeviceInfo)
 	{
 		return 0.0f;
-	}
-
-	if (DeviceType == EEFAudioDeviceType::Input && PreferredDeviceID == ActiveInputDeviceID && !IsInputLevelCaptureUsable())
-	{
-		ScheduleInputLevelCaptureRetry();
 	}
 
 #if PLATFORM_WINDOWS
@@ -747,6 +793,7 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 	float PeakLevel = 0.f;
 	if (MeterCache->TryReadPeak(MeterDevice, DeviceType, PeakLevel))
 	{
+		if (DeviceType == EEFAudioDeviceType::Input && PreferredDeviceID == ActiveInputDeviceID) ResetInputMeter();
 		return PeakLevel >= 0.0f ? PeakLevel : 0.0f;
 	}
 #endif
@@ -781,23 +828,17 @@ float UEFAudioDeviceSubsystem::GetDeviceLevelRaw(EEFAudioDeviceType DeviceType, 
 		return CombinedMagnitude * OutputLevelBoost;
 	}
 
-	if (!InputLevelCapture.IsValid())
-	{
-		RestartInputLevelCapture();
-	}
-
-	if (!InputLevelCapture.IsValid())
-	{
-		return 0.0f;
-	}
+	// A Voice capture stream measures only the active device. Do not label it as a preview of another.
+	if (PreferredDeviceID != ActiveInputDeviceID || !EnsureInputLevelCapture()) return 0.f;
 
 	uint32 AvailableVoiceData = 0;
 	const EVoiceCaptureState::Type VoiceState = InputLevelCapture->GetCaptureState(AvailableVoiceData);
-	if (VoiceState == EVoiceCaptureState::NotCapturing)
+	if (VoiceState == EVoiceCaptureState::NotCapturing || VoiceState == EVoiceCaptureState::Error)
 	{
-		InputLevelCapture->Start();
-		return 0.0f;
+		StopInputLevelCapture();
+		return 0.f;
 	}
+	if (VoiceState == EVoiceCaptureState::Ok) InputLevelCaptureRetryAttempts = 0;
 
 	if (VoiceState != EVoiceCaptureState::Ok || AvailableVoiceData == 0)
 	{
@@ -913,6 +954,7 @@ void UEFAudioDeviceSubsystem::RefreshDeviceCache(bool bBroadcastChanges)
 	if (bBroadcastChanges)
 	{
 		BroadcastDisconnectedDevices(PreviousDevices, CurrentDevices);
+		OnDeviceCacheChanged.Broadcast();
 		OnAudioDevicesChanged.Broadcast(CurrentDevices);
 	}
 }
@@ -937,6 +979,7 @@ void UEFAudioDeviceSubsystem::StopDeviceMonitoring()
 
 bool UEFAudioDeviceSubsystem::TickDeviceMonitor(float)
 {
+	PruneInputMeters();
 	CheckDeviceConnectivity();
 	return true;
 }
@@ -1018,6 +1061,7 @@ void UEFAudioDeviceSubsystem::ApplyMonitoredDeviceSnapshot(const TArray<FEFAudio
 
 	OutputDevices.Empty();
 	InputDevices.Empty();
+	PreferredDeviceIdAliases.Empty();
 	AcquireVoiceChatUser();
 	EnumerateVoiceChatDevices();
 #if PLATFORM_WINDOWS
@@ -1035,13 +1079,13 @@ void UEFAudioDeviceSubsystem::ApplyMonitoredDeviceSnapshot(const TArray<FEFAudio
 #endif
 		RememberDeviceNames();
 		BroadcastDisconnectedDevices(PreviousDevices, CurrentDevices);
+		OnDeviceCacheChanged.Broadcast();
 		OnAudioDevicesChanged.Broadcast(CurrentDevices);
 	}
 
 	if (bHadChosenInput != (FindDevice(ActiveInputDeviceID, EEFAudioDeviceType::Input) != nullptr))
 	{
-		RestartInputLevelCapture();
-		ScheduleInputLevelCaptureRetry();
+		ResetInputMeter();
 	}
 	VerifyOutput();
 }
@@ -1265,25 +1309,29 @@ void UEFAudioDeviceSubsystem::ReleaseVoiceChatUser()
 	bOwnsVoiceChatUser = false;
 }
 
-void UEFAudioDeviceSubsystem::RestartInputLevelCapture()
+void UEFAudioDeviceSubsystem::ResetInputMeter()
 {
 	StopInputLevelCapture();
+	NextCaptureAttempt = 0.;
+	InputLevelCaptureRetryAttempts = 0;
+}
 
-	if (!FVoiceModule::IsAvailable())
-	{
-		return;
-	}
+bool UEFAudioDeviceSubsystem::EnsureInputLevelCapture()
+{
+	if (InputMeters.IsEmpty() || !bIsInitialized) return false;
+	if (InputLevelCapture.IsValid()) return true;
+	// Retry only while the authorized UI polls. No timer survives closing, travel or permission loss.
+	const double Now = FPlatformTime::Seconds();
+	if (Now < NextCaptureAttempt || InputLevelCaptureRetryAttempts >= InputLevelCaptureMaxRetryAttempts ||
+		!FVoiceModule::IsAvailable()) return false;
+	NextCaptureAttempt = Now + InputLevelCaptureRetryIntervalSeconds;
+	++InputLevelCaptureRetryAttempts;
 
-	const FEFAudioDeviceInfo ActiveInputDevice = GetActiveInputDevice();
-	const FString CaptureDeviceName = ActiveInputDevice.bIsDefaultDevice || IsDefaultDeviceId(ActiveInputDevice.DeviceID)
-		? FString()
-		: ActiveInputDevice.DeviceName;
-
-	InputLevelCapture = FVoiceModule::Get().CreateVoiceCapture(CaptureDeviceName);
-	if (InputLevelCapture.IsValid())
-	{
-		InputLevelCapture->Start();
-	}
+	const FEFAudioDeviceInfo Active = GetActiveInputDevice();
+	const FString CaptureName = IsDefaultDeviceId(ActiveInputDeviceID) ? FString() : Active.DeviceName;
+	InputLevelCapture = FVoiceModule::Get().CreateVoiceCapture(CaptureName);
+	if (InputLevelCapture.IsValid() && !InputLevelCapture->Start()) InputLevelCapture.Reset();
+	return InputLevelCapture.IsValid();
 }
 
 void UEFAudioDeviceSubsystem::StopInputLevelCapture()
@@ -1293,75 +1341,6 @@ void UEFAudioDeviceSubsystem::StopInputLevelCapture()
 		InputLevelCapture->Stop();
 		InputLevelCapture.Reset();
 	}
-}
-
-void UEFAudioDeviceSubsystem::ScheduleInputLevelCaptureRetry()
-{
-	UWorld* World = ResolveWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	FTimerManager& TimerManager = World->GetTimerManager();
-	if (TimerManager.IsTimerActive(InputLevelCaptureRetryTimerHandle)
-		&& PendingInputLevelCaptureDeviceID == ActiveInputDeviceID)
-	{
-		return;
-	}
-
-	PendingInputLevelCaptureDeviceID = ActiveInputDeviceID;
-	InputLevelCaptureRetryAttempts = 0;
-
-	TimerManager.ClearTimer(InputLevelCaptureRetryTimerHandle);
-	TimerManager.SetTimer(
-		InputLevelCaptureRetryTimerHandle,
-		this,
-		&UEFAudioDeviceSubsystem::HandleInputLevelCaptureRetry,
-		InputLevelCaptureRetryIntervalSeconds,
-		true);
-}
-
-void UEFAudioDeviceSubsystem::StopInputLevelCaptureRetry()
-{
-	if (UWorld* World = ResolveWorld())
-	{
-		World->GetTimerManager().ClearTimer(InputLevelCaptureRetryTimerHandle);
-	}
-
-	PendingInputLevelCaptureDeviceID.Reset();
-	InputLevelCaptureRetryAttempts = 0;
-}
-
-void UEFAudioDeviceSubsystem::HandleInputLevelCaptureRetry()
-{
-	if (PendingInputLevelCaptureDeviceID != ActiveInputDeviceID
-		|| (InputLevelCaptureRetryAttempts > 0 && IsInputLevelCaptureUsable()))
-	{
-		StopInputLevelCaptureRetry();
-		return;
-	}
-
-	if (InputLevelCaptureRetryAttempts >= InputLevelCaptureMaxRetryAttempts)
-	{
-		StopInputLevelCaptureRetry();
-		return;
-	}
-
-	++InputLevelCaptureRetryAttempts;
-	RestartInputLevelCapture();
-}
-
-bool UEFAudioDeviceSubsystem::IsInputLevelCaptureUsable() const
-{
-	if (!InputLevelCapture.IsValid())
-	{
-		return false;
-	}
-
-	uint32 AvailableVoiceData = 0;
-	const EVoiceCaptureState::Type VoiceState = InputLevelCapture->GetCaptureState(AvailableVoiceData);
-	return VoiceState == EVoiceCaptureState::Ok || VoiceState == EVoiceCaptureState::NoData;
 }
 
 void UEFAudioDeviceSubsystem::EnsureOutputAnalysisStarted()
@@ -1499,8 +1478,7 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 		&& (DeviceInfo->Backend == EEFAudioDeviceBackend::WindowsCoreAudio || DeviceInfo->Backend == EEFAudioDeviceBackend::PlatformDefault))
 	{
 		ActiveInputDeviceID = NormalizedDeviceID;
-		RestartInputLevelCapture();
-		ScheduleInputLevelCaptureRetry();
+		ResetInputMeter();
 		OnActiveAudioDeviceChanged.Broadcast(DeviceType, *DeviceInfo);
 		StartDeviceMonitoring();
 		return EEFAudioDeviceSelectionResult::Success;
@@ -1531,8 +1509,7 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 		if (DeviceType == EEFAudioDeviceType::Input)
 		{
 			ActiveInputDeviceID = NormalizedDeviceID;
-			RestartInputLevelCapture();
-			ScheduleInputLevelCaptureRetry();
+			ResetInputMeter();
 		}
 		else
 		{
@@ -1563,8 +1540,7 @@ EEFAudioDeviceSelectionResult UEFAudioDeviceSubsystem::SelectDevice(const FStrin
 	if (DeviceType == EEFAudioDeviceType::Input)
 	{
 		ActiveInputDeviceID = NormalizedDeviceID;
-		RestartInputLevelCapture();
-		ScheduleInputLevelCaptureRetry();
+		ResetInputMeter();
 	}
 	else
 	{
@@ -1715,7 +1691,8 @@ bool UEFAudioDeviceSubsystem::HasSelectableDevice(EEFAudioDeviceType DeviceType)
 	const TArray<FEFAudioDeviceInfo>& Devices = DeviceType == EEFAudioDeviceType::Input ? InputDevices : OutputDevices;
 	return Devices.ContainsByPredicate([](const FEFAudioDeviceInfo& DeviceInfo)
 	{
-		return DeviceInfo.bCanBeSelected;
+		return DeviceInfo.bIsConnected && DeviceInfo.bCanBeSelected && DeviceInfo.Backend != EEFAudioDeviceBackend::PlatformDefault
+			&& !DeviceInfo.DeviceID.Equals(DefaultDeviceId, ESearchCase::IgnoreCase);
 	});
 }
 
@@ -1724,7 +1701,8 @@ bool UEFAudioDeviceSubsystem::HasRealDevice(EEFAudioDeviceType DeviceType) const
 	const TArray<FEFAudioDeviceInfo>& Devices = DeviceType == EEFAudioDeviceType::Input ? InputDevices : OutputDevices;
 	return Devices.ContainsByPredicate([](const FEFAudioDeviceInfo& DeviceInfo)
 	{
-		return DeviceInfo.Backend != EEFAudioDeviceBackend::PlatformDefault;
+		return DeviceInfo.Backend != EEFAudioDeviceBackend::PlatformDefault
+			&& !DeviceInfo.DeviceID.Equals(DefaultDeviceId, ESearchCase::IgnoreCase);
 	});
 }
 
@@ -1740,6 +1718,8 @@ bool UEFAudioDeviceSubsystem::AreDeviceListsEquivalent(const TArray<FEFAudioDevi
 		if (!CurrentDevices.ContainsByPredicate([&PreviousDevice](const FEFAudioDeviceInfo& CurrentDevice)
 		{
 			return IsSameDeviceIdentity(PreviousDevice, CurrentDevice)
+				&& PreviousDevice.DeviceName == CurrentDevice.DeviceName
+				&& PreviousDevice.bIsDefaultDevice == CurrentDevice.bIsDefaultDevice
 				&& PreviousDevice.bIsConnected == CurrentDevice.bIsConnected
 				&& PreviousDevice.bCanBeSelected == CurrentDevice.bCanBeSelected;
 		}))

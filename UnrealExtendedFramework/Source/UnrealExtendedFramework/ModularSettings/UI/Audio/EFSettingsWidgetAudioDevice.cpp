@@ -10,6 +10,7 @@
 void UEFSettingsWidgetAudioDevice::NativeConstruct()
 {
 	RefreshDeviceTypeFromSettingsTag();
+	bMeterWidgetOpen = true;
 	Super::NativeConstruct();
 
 	if (UEFAudioDeviceSubsystem* AudioDeviceSubsystem = GetAudioDeviceSubsystem())
@@ -28,6 +29,8 @@ void UEFSettingsWidgetAudioDevice::NativeConstruct()
 
 void UEFSettingsWidgetAudioDevice::NativeDestruct()
 {
+	bMeterWidgetOpen = false;
+	SetInputMeterEnabled(false, false);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(AudioMeterTimerHandle);
@@ -48,8 +51,29 @@ void UEFSettingsWidgetAudioDevice::OnTrackedSettingsChanged_Implementation(UEFMo
 	UpdateAudioMeter();
 }
 
+bool UEFSettingsWidgetAudioDevice::SetInputMeterEnabled(bool bEnabled, bool bMicrophonePermissionGranted)
+{
+	auto* Devices = GetAudioDeviceSubsystem();
+	if (bEnabled && bMeterWidgetOpen && DeviceType == EEFAudioDeviceType::Input && Devices &&
+		Devices->BeginInputMeter(this, bMicrophonePermissionGranted))
+	{
+		if (MeterOwner.IsValid() && MeterOwner.Get() != Devices) MeterOwner->EndInputMeter(this);
+		MeterOwner = Devices;
+		return true;
+	}
+	if (MeterOwner.IsValid()) MeterOwner->EndInputMeter(this);
+	MeterOwner.Reset();
+	if (DeviceType == EEFAudioDeviceType::Input)
+	{
+		DisplayedAudioLevel = 0.f;
+		UpdateMeterVisuals(0.f);
+	}
+	return !bEnabled;
+}
+
 void UEFSettingsWidgetAudioDevice::UpdateAudioMeter()
 {
+	if (DeviceType == EEFAudioDeviceType::Input && !MeterOwner.IsValid()) return;
 	UpdateMeterVisuals(QueryRawTargetLevel());
 }
 

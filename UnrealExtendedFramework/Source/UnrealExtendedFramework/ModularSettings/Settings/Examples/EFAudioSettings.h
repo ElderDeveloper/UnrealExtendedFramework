@@ -26,10 +26,21 @@ public:
 	virtual void OnRegistered() override
 	{
 		Super::OnRegistered();
+		if (UEFAudioDeviceSubsystem* Devices = UEFAudioDeviceSubsystem::GetAudioDeviceSubsystem(this))
+		{
+			Devices->OnDeviceCacheChanged.RemoveAll(this);
+			Devices->OnDeviceCacheChanged.AddUObject(this, &UEFModularAudioDeviceSettingBase::RebuildDeviceOptions);
+		}
 		RefreshValues();
 	}
 
 	virtual void RefreshValues_Implementation() override
+	{
+		RebuildDeviceOptions();
+	}
+
+	/** Never enumerate or notify here. The subsystem publishes a fresh cache before the widget refreshes. */
+	void RebuildDeviceOptions()
 	{
 		const FString PreviouslySelectedValue = GetValueAsString();
 		Values.Reset();
@@ -50,12 +61,16 @@ public:
 			return;
 		}
 
-		AudioDeviceSubsystem->RefreshDeviceList();
-
-		const TArray<FEFAudioDeviceInfo> Devices = GetDeviceType() == EEFAudioDeviceType::Input
+		TArray<FEFAudioDeviceInfo> Devices = GetDeviceType() == EEFAudioDeviceType::Input
 			? AudioDeviceSubsystem->GetInputDevices()
 			: AudioDeviceSubsystem->GetOutputDevices();
 
+		// Equal friendly names are common on identical headsets. Stable identity order keeps suffixes
+		// deterministic even when the OS changes enumeration order.
+		Devices.Sort([](const FEFAudioDeviceInfo& A, const FEFAudioDeviceInfo& B)
+		{
+			return A.DeviceName == B.DeviceName ? A.DeviceID < B.DeviceID : A.DeviceName < B.DeviceName;
+		});
 		for (const FEFAudioDeviceInfo& DeviceInfo : Devices)
 		{
 			if (IsDefaultDeviceValue(DeviceInfo.DeviceID) || DeviceInfo.Backend == EEFAudioDeviceBackend::PlatformDefault)
@@ -63,7 +78,7 @@ public:
 				continue;
 			}
 			Values.Add(DeviceInfo.DeviceID);
-			DisplayNames.Add(FText::FromString(DeviceInfo.DeviceName));
+			AddDeviceLabel(FText::FromString(DeviceInfo.DeviceName));
 		}
 
 		// Nothing saved yet (fresh install) -> the system default. A saved device keeps its place while it is
@@ -146,6 +161,21 @@ protected:
 		return LOCTABLE("ExtendedFramework", "Settings.DefaultAudioDevice");
 	}
 
+	/** ComboBoxString looks up the first label match. Keep every label unique, even literal numbered names. */
+	void AddDeviceLabel(const FText& Name)
+	{
+		FText Label = Name;
+		int32 Index = 1;
+		while (DisplayNames.ContainsByPredicate([&Label](const FText& Existing)
+		{
+			return Existing.ToString() == Label.ToString();
+		}))
+		{
+			Label = FText::Format(NSLOCTEXT("ExtendedFramework", "AudioDeviceOrdinal", "{0} ({1})"), Name, FText::AsNumber(++Index));
+		}
+		DisplayNames.Add(Label);
+	}
+
 	/** Lists a device that is not connected, so the selection can rest on it. One already listed stays as it is. */
 	void ListKnownDevice(const UEFAudioDeviceSubsystem& AudioDeviceSubsystem, const FString& DeviceID)
 	{
@@ -153,7 +183,7 @@ protected:
 		if (!Values.Contains(DeviceID) && AudioDeviceSubsystem.FindKnownDevice(GetDeviceType(), DeviceID, KnownDevice))
 		{
 			Values.Add(DeviceID);
-			DisplayNames.Add(KnownDevice.bIsConnected
+			AddDeviceLabel(KnownDevice.bIsConnected
 				? FText::FromString(KnownDevice.DeviceName)
 				: FText::Format(LOCTABLE("ExtendedFramework", "Settings.AudioDeviceNotConnected"), FText::FromString(KnownDevice.DeviceName)));
 		}
