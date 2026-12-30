@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFEditorMenu.h"
+#include "Assets/EFAssetInspector.h"
 #include "EFGameplayInspector.h"
 
 #include "Framework/Commands/UIAction.h"
@@ -30,11 +31,18 @@ public:
 	{
 		if (!GIsEditor || IsRunningCommandlet()) return;
 		EFGameplayInspector::RegisterTab();
+#if !UE_BUILD_SHIPPING
+		EFAssetInspector::RegisterTab();
+#endif
 		Plugins.Add(TEXT("Foundation"), FSubMenu{this, LOCTEXT("Foundation", "Foundation"),
-			LOCTEXT("FoundationHint", "Inspect gameplay messages and their consequences."),
+			LOCTEXT("FoundationHint", "Inspect gameplay messages and asset loads."),
 			FNewToolMenuDelegate::CreateLambda([](UToolMenu* Menu)
 			{
-				FEFEditorMenu::AddTab(Menu->AddSection(TEXT("Diagnostics")), EFGameplayInspector::TabId);
+				auto& Section = Menu->AddSection(TEXT("Diagnostics"));
+				FEFEditorMenu::AddTab(Section, EFGameplayInspector::TabId);
+#if !UE_BUILD_SHIPPING
+				FEFEditorMenu::AddTab(Section, EFAssetInspector::TabId);
+#endif
 			})});
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(
 			this, &FExtendedFoundationEditorModule::RegisterRoot));
@@ -70,7 +78,13 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-		if (Plugins.Contains(TEXT("Foundation"))) EFGameplayInspector::UnregisterTab();
+		if (Plugins.Contains(TEXT("Foundation")))
+		{
+#if !UE_BUILD_SHIPPING
+			EFAssetInspector::UnregisterTab();
+#endif
+			EFGameplayInspector::UnregisterTab();
+		}
 		if (!Plugins.IsEmpty())
 		{
 			UnregisterRoot();
