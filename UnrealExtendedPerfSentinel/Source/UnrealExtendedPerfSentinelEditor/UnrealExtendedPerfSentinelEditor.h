@@ -17,6 +17,7 @@ public:
 
 private:
 	TSharedRef<SDockTab> SpawnReportTab(const FSpawnTabArgs& Args);
+	bool OpenPlaytestReport(const FString& RunId);
 	void HandleAnalysisCompleted(bool bSucceeded, const FPerfSentinelProcessResult& Result, const FString& Error);
 	/** Switches the editor's "Use Less CPU when in Background" off for a capture and back afterwards (in memory only). */
 	void HandleCaptureActiveChanged(bool bCapturing);

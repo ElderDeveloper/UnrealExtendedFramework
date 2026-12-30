@@ -15,6 +15,7 @@
 #include "Misc/Parse.h"
 
 #if PLAN_TRIAL_SENTINEL
+#include "PerfSentinelSettings.h"
 #include "PerfSentinelTraceController.h"
 #include "ProfilingDebugging/MiscTrace.h"
 #include "UnrealExtendedPerfSentinel.h"
@@ -60,7 +61,35 @@ private:
 				|| Loading->IsLoadingScreenVisible() || Loading->HasLoadingScreenHolds())) continue;
 
 			ExtendedInventoryTest::FBookmark Bookmark;
+			ExtendedInventoryTest::FCaptureControl Control;
 #if PLAN_TRIAL_SENTINEL
+			if (FParse::Param(FCommandLine::Get(), TEXT("PlanInventoryCapture")))
+			{
+				Control = [Session = FString()](const FEDbgActionContext& Action, bool bStart) mutable
+				{
+					auto* Recorder = FUnrealExtendedPerfSentinelModule::GetTraceController();
+					if (!Recorder || !EDbgScenario::IsIdentifier(Action.RunId)) return false;
+					auto* Settings = GetMutableDefault<UPerfSentinelSettings>();
+					if (Settings->SharedRunId != Action.RunId || Settings->ProcessRole != TEXT("standalone")) return false;
+					// Keep metadata consistent with the destination, even when the game is reused manually.
+					TGuardValue<FString> Directory(Settings->TraceOutputDirectory, FString(TEXT("PerfSentinel/")) + Action.RunId);
+					TGuardValue<FString> Prefix(Settings->TraceFilePrefix, FString(TEXT("Trial")));
+					TGuardValue<bool> AutoStop(Settings->bAutoStopCapture, false);
+					if (!bStart)
+					{
+						return !Session.IsEmpty() && Recorder->IsCapturing()
+							&& Recorder->GetCurrentSession().SessionId == Session && Recorder->StopCapture();
+					}
+					FString Scenario;
+					if (!Recorder->IsIdle() || Action.Attempt != 1
+						|| !FParse::Value(FCommandLine::Get(), TEXT("EDbgScenario="), Scenario)
+						|| (Scenario != TEXT("InventoryHarbor") && Scenario != TEXT("InventoryMenu")
+							&& Scenario != TEXT("InventorySameMap"))) return false;
+					if (!Recorder->StartCapture(Scenario)) return false;
+					Session = Recorder->GetCurrentSession().SessionId;
+					return true;
+				};
+			}
 			Bookmark = [](const FString& Label)
 			{
 				const FPerfSentinelTraceController* Capture = FUnrealExtendedPerfSentinelModule::GetTraceController();
@@ -71,7 +100,7 @@ private:
 				}
 			};
 #endif
-			if (Loading && ExtendedInventoryTest::Install(Game, FName(TEXT("/Game/Maps/L_Harbor")), 1, MoveTemp(Bookmark)))
+			if (Loading && ExtendedInventoryTest::Install(Game, FName(TEXT("/Game/Maps/L_Harbor")), 1, MoveTemp(Bookmark), MoveTemp(Control)))
 			{
 				UE_LOG(LogPlanTrial, Display, TEXT("Inventory test bindings installed on L_Menu."));
 			}

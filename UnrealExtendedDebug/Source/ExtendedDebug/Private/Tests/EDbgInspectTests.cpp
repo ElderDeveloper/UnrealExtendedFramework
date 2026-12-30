@@ -43,6 +43,11 @@ bool FEDbgInspectTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Snapshot A"), Inspector->AddSaveSample({1, TEXT("L_Menu"), 4}));
 	TestTrue(TEXT("Snapshot B"), Inspector->AddSaveSample({2, TEXT("L_Harbor"), 7}));
 	TestTrue(TEXT("Sequence delta"), Inspector->Describe().Contains(TEXT("sequence change 3")));
+	TestFalse(TEXT("Invalid format"), Inspector->AddSaveSample({2, TEXT("L_Menu"), 8, -2}));
+	TestTrue(TEXT("Known legacy format"), Inspector->AddSaveSample({2, TEXT("L_Harbor"), 8, 0}));
+	TestTrue(TEXT("Missing version is not reported as a change"), Inspector->Describe().Contains(TEXT("format unknown")));
+	TestTrue(TEXT("Container version changes without schema migration"), Inspector->AddSaveSample({2, TEXT("L_Harbor"), 9, 1}));
+	TestTrue(TEXT("Format delta"), Inspector->Describe().Contains(TEXT("Schema unchanged   |   format changed")));
 
 	const FGuid First = FGuid::NewGuid(), Second = FGuid::NewGuid(), Third = FGuid::NewGuid();
 	using EStage = EEDbgRequestStage;
@@ -55,6 +60,9 @@ bool FEDbgInspectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("No apply after rejection"), Inspector->ObserveRequest(Second, EStage::Applied, 7.0));
 	TestTrue(TEXT("Another request disconnected"), Inspector->ObserveRequest(Third, EStage::Disconnected, 5.0));
 	TestFalse(TEXT("No apply after disconnect"), Inspector->ObserveRequest(Third, EStage::Applied, 8.0));
+	TestFalse(TEXT("No conflicting rejection after disconnect"), Inspector->ObserveRequest(Third, EStage::Rejected, 8.0));
+	TestFalse(TEXT("Disconnect cannot predate local send"), Inspector->ObserveRequest(Third, EStage::Sent, 6.0));
+	TestTrue(TEXT("Out-of-order local observation within time range"), Inspector->ObserveRequest(Third, EStage::Sent, 4.0));
 	return true;
 }
 
@@ -80,8 +88,10 @@ bool FEDbgVisualTest::RunTest(const FString& Parameters)
 	Config.AllowedFraction = 0.49;
 	TestTrue(TEXT("Comparison is valid but fails"), FEDbgImageComparison::Compare(Config, Reference, Frame, Result) && !Result.bPassed);
 	TestFalse(TEXT("Missing reference never passes"), FEDbgImageComparison::Compare(Config, {}, Frame, Result));
-	Config.Masks.Add(FIntRect(0, 0, 3, 1));
+	Config.Masks.Add(FIntRect(1, 0, 3, 1));
 	TestFalse(TEXT("An entirely masked image has no evidence"), FEDbgImageComparison::Compare(Config, Reference, Frame, Result));
+	const auto Inspector = MakeShared<FEDbgInspect>();
+	TestFalse(TEXT("Cannot accept a fully masked initial baseline"), Inspector->ConfigureVisual(Config, TArray<FColor>(), []() { return true; }));
 	Config.Masks.Add(FIntRect(0, 0, 4, 1));
 	TestFalse(TEXT("Off-image mask"), Config.IsValid());
 	return true;

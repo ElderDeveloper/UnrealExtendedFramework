@@ -6,12 +6,33 @@
 #include "ESaveFile.h"
 #include "ESaveTypes.h"
 #include "Result/EFResult.h"
+#if !UE_BUILD_SHIPPING
+#include "Messages/EFGameplayTrace.h"
+#endif
 
 /** Shared by the save subsystem's source files and its tests. */
 namespace ESavePrivate
 {
 	/** The Source of the plugin's results. */
 	inline const TCHAR* const Source = TEXT("Save");
+
+#if !UE_BUILD_SHIPPING
+	/** Provider codes and messages can contain paths, account data or other free text. */
+	inline const TCHAR* OutcomeLabel(const FEFResult& Result)
+	{
+		if (Result.IsSuccess()) return TEXT("Success");
+		if (Result.IsCancelled()) return TEXT("Cancelled");
+		if (Result.IsTimedOut()) return TEXT("TimedOut");
+		if (Result.HasCode(EFResultCodes::NotAvailable)) return TEXT("Unavailable");
+		if (Result.HasCode(EFResultCodes::InvalidArgument)) return TEXT("InvalidArgument");
+		if (Result.HasCode(ESaveResultCodes::CloudConflict)) return TEXT("Conflict");
+		if (Result.HasCode(ESaveResultCodes::NewerVersion)) return TEXT("NewerVersion");
+		if (Result.HasCode(ESaveResultCodes::Corrupt)) return TEXT("Corrupt");
+		if (Result.HasCode(ESaveResultCodes::NotFound)) return TEXT("NotFound");
+		if (Result.HasCode(ESaveResultCodes::WriteFailed)) return TEXT("WriteFailed");
+		return TEXT("Failed");
+	}
+#endif
 
 	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work);
@@ -72,6 +93,9 @@ namespace ESaveSync
 /** One slot being compared with the cloud and brought in line. */
 struct FESaveSlotSync
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FContinuation Trace;
+#endif
 	FString SlotName;
 
 	/** Leaves this machine's files alone: only an upload may come of it. */
@@ -102,6 +126,9 @@ struct FESaveSlotSync
 /** A pass over every slot. */
 struct FESaveSteamSync
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FContinuation Trace;
+#endif
 	TArray<FString> SlotNames;
 	int32 Next = 0;
 	int32 Downloaded = 0;

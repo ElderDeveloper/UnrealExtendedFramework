@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "UObject/Object.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Session/EGPlacementSessionTypes.h"
 
@@ -70,6 +71,17 @@ public:
 
 	/** Soft assets the session loads before Begin. */
 	virtual void GatherPreload(const FEGPlacementSelection& Selection, TArray<FSoftObjectPath>& OutPaths) const;
+
+	/** Adds typed, optional visual rows and keeps custom GatherPreload paths. */
+	virtual void GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const;
+	/** Built-in renderers require at least one usable mesh. Custom renderers decide their own policy. */
+	virtual bool CanBeginTracked(const FEGPlacementSelection& Selection) const { return true; }
+
+	/** Preserve the Blueprint Begin event while restricting built-in lookups for this invocation. */
+	void BeginWithPolicy(AActor* Owner, const FEGPlacementSelection& Selection, bool bLoadedOnly);
+
+protected:
+	bool bUseLoadedAssetsOnly = false;
 };
 
 /**
@@ -88,7 +100,11 @@ public:
 	virtual void Begin_Implementation(AActor* Owner, const FEGPlacementSelection& Selection) override;
 	virtual void Update_Implementation(const FEGPlacementEvaluation& Evaluation, bool bHasPose) override;
 	virtual void End_Implementation() override;
+	/** Native teardown for a surviving owner. Never dispatches the Blueprint End event. */
+	void DiscardVisual();
 	virtual void GatherPreload(const FEGPlacementSelection& Selection, TArray<FSoftObjectPath>& OutPaths) const override;
+	virtual void GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const override;
+	virtual bool CanBeginTracked(const FEGPlacementSelection& Selection) const override;
 
 protected:
 	/** Builds the components for Visual. */
@@ -121,4 +137,6 @@ class UNREALEXTENDEDGAMEPLAY_API UEGPlacementPreview_ActorClass : public UEGPlac
 public:
 	virtual void Begin_Implementation(AActor* Owner, const FEGPlacementSelection& Selection) override;
 	virtual void GatherPreload(const FEGPlacementSelection& Selection, TArray<FSoftObjectPath>& OutPaths) const override;
+	virtual void GatherTrackedAssets(const FEGPlacementSelection& Selection, TArray<FEFAssetItem>& Out) const override;
+	virtual bool CanBeginTracked(const FEGPlacementSelection& Selection) const override;
 };

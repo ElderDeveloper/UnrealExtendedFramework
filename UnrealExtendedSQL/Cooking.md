@@ -32,6 +32,12 @@ The same property checks used for publication verify declared paths, classes and
 
 The default behavior registers Unreal asset packages. To also build and stage matching SQL bundles on startup and cook, run **Configure SQL Catalog Staging** from an Editor Utility. See [generated runtime bundles](Studio.md#build-a-runtime-bundle). Projects using their own packaging workflow can leave automatic generation disabled. World saves, user content and runtime packs require their own asset policies.
 
+## Foundation asset audit
+
+With Foundation 1.9 or newer, explicitly including dynamic sources in the editor audit runs **Validate SQL Cook Profiles**. Each discovered package appears as a root labelled `SQL`. The audit reads published source files in a temporary workspace, even when automatic catalog builds are enabled. It leaves staged bundles, packaging settings and cook lists unchanged.
+
+No configured profiles, a failed catalog check or disabled **Scan Text** are reported as coverage gaps. A failed profile suppresses the whole SQL result. Text matches are hints for existing packages. Supply paths assembled at runtime separately.
+
 ## Preview in Blueprint or C++
 
 Use **Discover SQL Cook Packages** in an Editor Utility Blueprint to inspect one source directory. **Validate SQL Cook Profiles** checks the configured set. Both return a success flag, sorted package names, notes and an error message. These synchronous editor operations run on the game thread. They never load the referenced assets or publish changes.

@@ -846,8 +846,9 @@ def render_brief_markdown(brief: dict[str, Any]) -> str:
     gc = memory.get("gc") or {}
     if gc.get("count"):
         add(f"- GC: {gc['count']} collections, longest {gc.get('max_ms')} ms, at t = {', '.join(str(value) for value in gc.get('at_seconds', []))}")
-    if memory.get("class_growth"):
-        add("- Growing UObject classes: " + ", ".join(f"{row.get('class')} +{row.get('delta')}" for row in memory["class_growth"] if isinstance(row, dict)))
+    growing = [row for row in memory.get("class_growth", []) if isinstance(row, dict) and (_num(row.get("delta")) or 0) > 0]
+    if growing:
+        add("- Growing UObject classes: " + ", ".join(f"{row.get('class')} +{row.get('delta')}" for row in growing))
     add("")
 
     loading = brief["loading_and_streaming"]

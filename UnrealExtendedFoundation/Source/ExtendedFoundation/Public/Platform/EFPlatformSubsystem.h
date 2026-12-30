@@ -114,13 +114,13 @@ public:
 	/** Writes waiting for a provider. */
 	int32 GetQueuedWriteCount() const { return QueuedWrites.Num(); }
 
-	/** Sends queued writes whose feature has a provider now. Runs on its own when a provider registers and periodically. */
+	/** Retries queued writes. An account-bound write waits for its own provider. */
 	void FlushQueuedWrites();
 
-	/**
-	 * Discards queued writes tagged with UserId (answering their callbacks with Cancelled).
-	 * Call when a player signs out or switches accounts so pending writes cannot land in another user's account (Foundation 1.4).
-	 */
+	/** Cancels one store account's writes on sign-out. NAME_None matches all providers. */
+	int32 DiscardQueuedWritesForProvider(FName ProviderName, const FString& UserId);
+
+	/** Discards writes tagged with UserId across all providers. For a store sign-out use DiscardQueuedWritesForProvider. */
 	int32 DiscardQueuedWritesForUser(const FString& UserId);
 
 	/** Discards all queued writes (answering their callbacks with Cancelled, Foundation 1.4). */
@@ -148,6 +148,8 @@ private:
 	struct FQueuedWrite
 	{
 		EEFPlatformFeature Feature = EEFPlatformFeature::Achievements;
+		/** User ids belong to one store. Both fields stay empty for writes made before sign-in. */
+		FName ProviderName;
 		FString UserId;
 		FString Description;
 		TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)> Send;

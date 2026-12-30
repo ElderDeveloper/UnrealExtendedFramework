@@ -11,6 +11,12 @@ void UEGQuestTestReentrySink::Configure(UEGQuestComponent* InComponent, FGuid In
 
 void UEGQuestTestReentrySink::HandleAcceptedEvent(const FEGQuestGameplayEvent& Event)
 {
+	if (PublishOnce)
+	{
+		TFunction<void()> Publish = MoveTemp(PublishOnce);
+		Publish();
+		return;
+	}
 	FEGQuestViewSnapshot Projection;
 	if (Component && Component->FindQuestSnapshot(RunId, Projection))
 	{

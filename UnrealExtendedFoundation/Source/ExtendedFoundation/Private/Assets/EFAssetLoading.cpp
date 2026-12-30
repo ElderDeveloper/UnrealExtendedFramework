@@ -3,6 +3,7 @@
 #include "Assets/EFAssetLoading.h"
 
 #include "ExtendedFoundationModule.h"
+#include "Assets/EFAssetDiagnosticsInternal.h"
 
 namespace EFAssetLoadingPrivate
 {
@@ -20,6 +21,30 @@ TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, T
 }
 
 TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, TFunction<void()> OnLoaded, TAsyncLoadPriority Priority)
+{
+#if !UE_BUILD_SHIPPING
+	if (EFAssetLoadingPrivate::Observed())
+	{
+		FEFAssetLoadEvent E;
+		E.Scope = TEXT("Process");
+		E.Owner = TEXT("Unknown");
+		E.Stage = TEXT("Preload");
+		E.Code = TEXT("Submitted");
+		E.Priority = Priority;
+		for (const FSoftObjectPath& Path : Paths)
+		{
+			if (Path.IsNull()) continue;
+			++E.TotalItems;
+			if (E.Items.Num() < E.MaxRows) E.Items.AddDefaulted_GetRef().Path = Path.ToString().Left(1024);
+		}
+		if (E.TotalItems) EFAssetLoadingPrivate::Emit(nullptr, MoveTemp(E));
+	}
+#endif
+	return EFAssetLoadingPrivate::Submit(MoveTemp(Paths), MoveTemp(OnLoaded), Priority);
+}
+
+TSharedPtr<FStreamableHandle> EFAssetLoadingPrivate::Submit(TArray<FSoftObjectPath> Paths,
+	TFunction<void()> OnLoaded, TAsyncLoadPriority Priority)
 {
 	Paths.RemoveAll([](const FSoftObjectPath& Path) { return Path.IsNull(); });
 	if (Paths.Num() == 0)
@@ -39,6 +64,56 @@ TSharedPtr<FStreamableHandle> EFAssets::Preload(TArray<FSoftObjectPath> Paths, T
 	return EFAssetLoadingPrivate::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths), MoveTemp(Delegate), Priority);
 }
 
+#if !UE_BUILD_SHIPPING
+namespace EFAssetLoadingPrivate
+{
+	FEFAssetSyncStats Stats;
+}
+
+EFAssets::FOnSyncLoad& EFAssets::OnSyncLoad()
+{
+	static FOnSyncLoad Observers;
+	return Observers;
+}
+
+FEFAssetSyncStats EFAssets::GetSyncStats()
+{
+	check(IsInGameThread());
+	return EFAssetLoadingPrivate::Stats;
+}
+
+void EFAssets::RecordSyncLoad(const FSoftObjectPath& Path, const TCHAR* Context, bool bSuccess, double Ms)
+{
+	if (!IsInGameThread()) return;
+	auto& Stats = EFAssetLoadingPrivate::Stats;
+	++Stats.Attempts;
+	if (bSuccess) ++Stats.Successes;
+	else ++Stats.Failures;
+	Stats.TotalMs += Ms;
+	if (EFAssetLoadingPrivate::Observed())
+	{
+		FEFAssetLoadEvent E;
+		E.Scope = TEXT("Process");
+		E.Owner = TEXT("Unknown");
+		E.Stage = TEXT("Sync");
+		E.Group = Context ? FString(Context).Left(256) : FString();
+		E.DurationMs = Ms;
+		E.Code = bSuccess ? TEXT("Ready") : TEXT("NotFound");
+		E.TotalItems = 1;
+		auto& Row = E.Items.AddDefaulted_GetRef();
+		Row.Code = E.Code;
+		Row.Path = Path.ToString().Left(1024);
+		EFAssetLoadingPrivate::Emit(nullptr, MoveTemp(E));
+	}
+	static bool bNotifying = false;
+	if (!bNotifying && OnSyncLoad().IsBound())
+	{
+		TGuardValue<bool> Guard(bNotifying, true);
+		OnSyncLoad().Broadcast(FEFAssetSyncEvent{Path, Context ? Context : TEXT("Unknown"), bSuccess, Ms});
+	}
+}
+#endif
+
 void EFAssets::ReportSynchronousLoad(const FSoftObjectPath& Path, const TCHAR* Context)
 {
 #if !UE_BUILD_SHIPPING
@@ -46,7 +121,8 @@ void EFAssets::ReportSynchronousLoad(const FSoftObjectPath& Path, const TCHAR* C
 	if (IsInGameThread() && !Reported.Contains(Path))
 	{
 		Reported.Add(Path);
-		UE_LOG(LogExtendedFoundation, Log, TEXT("%s loaded %s synchronously. Preload it (EFAssets::Preload) to avoid a hitch."),
+		++EFAssetLoadingPrivate::Stats.ReportedPaths;
+		UE_LOG(LogExtendedFoundation, Log, TEXT("%s requested %s synchronously. Preload it (EFAssets::Preload) to avoid a hitch."),
 			Context ? Context : TEXT("Unknown"), *Path.ToString());
 	}
 #endif

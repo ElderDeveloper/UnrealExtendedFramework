@@ -33,21 +33,42 @@ TArray<FText> EFTransitionValidation::Check(const UEFLoadingTransitionProfile& P
 			CheckReference(Profile.OptionalVisuals[Index], FString::Printf(TEXT("OptionalVisuals[%d]"), Index));
 		}
 	}
-	if (!Profile.BackgroundImage.IsNull()) CheckReference(Profile.BackgroundImage, TEXT("BackgroundImage"));
-	if (!Profile.LoadingTipFont.IsNull()) CheckReference(Profile.LoadingTipFont, TEXT("LoadingTipFont"));
+	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
+	if (!Profile.BackgroundImage.IsNull())
+	{
+		CheckReference(Profile.BackgroundImage, TEXT("BackgroundImage"));
+	}
+	else if (!Profile.bHighContrast)
+	{
+		if (!Settings->BackgroundImage.IsNull())
+			CheckReference(Settings->BackgroundImage, TEXT("Project Settings.BackgroundImage"));
+		for (int32 Index = 0; Index < Settings->BackgroundImages.Num(); ++Index)
+		{
+			if (!Settings->BackgroundImages[Index].IsNull())
+				CheckReference(Settings->BackgroundImages[Index], FString::Printf(TEXT("Project Settings.BackgroundImages[%d]"), Index));
+		}
+	}
+	if (!Profile.LoadingTipFont.IsNull())
+	{
+		CheckReference(Profile.LoadingTipFont, TEXT("LoadingTipFont"));
+	}
+	else if (!Settings->LoadingTipFont.IsNull())
+	{
+		CheckReference(Settings->LoadingTipFont, TEXT("Project Settings.LoadingTipFont"));
+	}
 
-	const auto& Layers = Profile.MaterialLayers.IsEmpty()
-		? GetDefault<UEFLoadingScreenSettings>()->MaterialLayers : Profile.MaterialLayers;
+	if (Profile.MaterialLayers.IsEmpty() && (Profile.bHighContrast || Profile.bReduceMotion)) return Errors;
+	const auto& Layers = Profile.MaterialLayers.IsEmpty() ? Settings->MaterialLayers : Profile.MaterialLayers;
 	for (int32 Index = 0; Index < Layers.Num(); ++Index)
 	{
 		const auto& Row = Layers[Index];
 		const FString Field = FString::Printf(TEXT("%sMaterialLayers[%d]"),
 			Profile.MaterialLayers.IsEmpty() ? TEXT("Project Settings.") : TEXT(""), Index);
+		if (Row.Material.IsNull()) continue; // An intentional empty slot preserves layer ordering.
 		if (Row.Size.ContainsNaN() || Row.Size.X <= 0 || Row.Size.Y <= 0 || Row.Offset.ContainsNaN())
 		{
 			Errors.Add(FText::FromString(Field + TEXT(" needs finite offsets and positive dimensions.")));
 		}
-		if (Row.Material.IsNull()) continue; // An intentional empty slot preserves layer ordering.
 		if (UMaterialInterface* Material = CheckReference(Row.Material, Field))
 		{
 			if (!Material->IsUIMaterial())

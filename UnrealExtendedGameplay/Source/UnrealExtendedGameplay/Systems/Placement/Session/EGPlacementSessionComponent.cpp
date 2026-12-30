@@ -3,6 +3,7 @@
 #include "EGPlacementSessionComponent.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "Assets/EFAssetLoadSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -11,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/App.h"
+#include "Subsystems/EFSubsystems.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementTags.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Spatial/EGPlacementAnchorComponent.h"
@@ -36,9 +38,17 @@ UEGPlacementSessionComponent::UEGPlacementSessionComponent()
 
 bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InSelection)
 {
+	if (bFinishing || bEndingPlay)
+	{
+		return false;
+	}
 	if (State != EEGPlacementSessionState::Idle)
 	{
 		FinishSession(true);
+		if (State != EEGPlacementSessionState::Idle)
+		{
+			return false; // OnSessionEnded started a newer selection.
+		}
 	}
 	const TArray<FEGPlacementMode>& Modes = InSelection.Modes.Num() > 0 ? InSelection.Modes : DefaultModes;
 	if (Modes.Num() == 0)
@@ -54,7 +64,7 @@ bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InS
 	}
 	Selection.Scale = FMath::Max(Selection.Scale, 0.01f);
 	ActiveModes = Modes;
-	++Generation;
+	const uint32 ForGeneration = ++Generation;
 	++FEGPlacementStats::ActiveSessions;
 	SpinDegrees = 0.0f;
 	ClearModifiers();
@@ -75,6 +85,14 @@ bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InS
 		CommitHandler->OnSessionBegin(this, Selection);
 	}
 	SetState(EEGPlacementSessionState::Preparing);
+	if (Generation != ForGeneration)
+	{
+		return false;
+	}
+	if (bTrackPreviewAssets)
+	{
+		return RequestPreviewAssets();
+	}
 
 	TArray<FSoftObjectPath> Paths = Selection.Preload;
 	Selection.Visual.GetSoftPaths(Paths);
@@ -88,7 +106,6 @@ bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InS
 		StartPreviewing();
 		return true;
 	}
-	const uint32 ForGeneration = Generation;
 	TWeakObjectPtr<UEGPlacementSessionComponent> WeakThis(this);
 	PreloadHandle = EFAssets::Preload(MoveTemp(Paths), [WeakThis, ForGeneration]()
 	{
@@ -101,16 +118,139 @@ bool UEGPlacementSessionComponent::BeginSession(const FEGPlacementSelection& InS
 	return true;
 }
 
-void UEGPlacementSessionComponent::StartPreviewing()
+bool UEGPlacementSessionComponent::RequestPreviewAssets()
 {
+	UEFAssetLoadSubsystem* Loader = EF::GetGameInstanceSubsystem<UEFAssetLoadSubsystem>(this);
+	if (!Loader)
+	{
+		FailPreview(FEFResult::NotAvailable(TEXT("Placement"), TEXT("Asset load subsystem")));
+		return false;
+	}
+
+	// A controller can survive seamless travel without EndPlay. Remember the original
+	// world through preparation and preview, even after GetWorld() starts returning another.
+	const uint32 ForGeneration = Generation;
+	PreviewWorld = GetWorld();
+	PreviewCleanupHandle = FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::OnPreviewWorldCleanup);
+	TArray<FEFAssetItem> Items;
+	for (const FSoftObjectPath& Path : Selection.Preload)
+	{
+		Items.AddDefaulted_GetRef().Path = Path;
+	}
 	if (PreviewRenderer)
 	{
-		PreviewRenderer->Begin(GetOwner(), Selection);
+		PreviewRenderer->GatherTrackedAssets(Selection, Items);
+		if (Generation != ForGeneration) return false;
+	}
+	else
+	{
+		TArray<FSoftObjectPath> Paths;
+		Selection.Visual.GetSoftPaths(Paths);
+		for (const FSoftObjectPath& Path : Paths)
+		{
+			FEFAssetItem& Item = Items.AddDefaulted_GetRef();
+			Item.Path = Path;
+			Item.bRequired = false;
+		}
+	}
+
+	FEFAssetRequestOptions Options;
+	Options.Group = TEXT("Placement.Preview");
+	Options.TimeoutSeconds = PreviewTimeoutSeconds;
+	AssetLoader = Loader;
+	const TWeakObjectPtr<UEGPlacementPreviewRenderer> Renderer(PreviewRenderer.Get());
+	const TWeakObjectPtr<UEGPlacementSessionComponent> WeakThis(this);
+	const TWeakObjectPtr<UEFAssetLoadSubsystem> WeakLoader(Loader);
+	const FEFAssetRequestId Request = Loader->RequestAssets(this, Items, Options,
+		[WeakThis, WeakLoader, ForGeneration, Renderer](const FEFAssetBatchResult& Batch)
+	{
+		auto* Session = WeakThis.Get();
+		if (!Session || Session->Generation != ForGeneration || Session->State != EEGPlacementSessionState::Preparing ||
+			Session->PreviewRequest != Batch.RequestId)
+		{
+			if (WeakLoader.IsValid() && Batch.Lease.IsValid())
+			{
+				WeakLoader->ReleaseLease(Batch.Lease);
+			}
+			return;
+		}
+		Session->PreviewRequest = {};
+		if (!Batch.Result.IsSuccess())
+		{
+			Session->FailPreview(Batch.Result);
+			return;
+		}
+		const bool bUsable = !Renderer.IsStale() && Renderer.Get() == Session->PreviewRenderer.Get()
+			&& (!Renderer.IsValid() || Renderer->CanBeginTracked(Session->Selection));
+		if (!bUsable || Session->Generation != ForGeneration)
+		{
+			if (WeakLoader.IsValid() && Batch.Lease.IsValid())
+			{
+				WeakLoader->ReleaseLease(Batch.Lease);
+			}
+			if (Session->Generation != ForGeneration) return;
+			Session->FailPreview(FEFResult::Failure(TEXT("Placement"), TEXT("MissingPreviewGeometry"),
+				TEXT("No usable geometry for the selected preview renderer.")));
+			return;
+		}
+		Session->PreviewLease = Batch.Lease;
+		Session->StartPreviewing(true);
+	},
+	[WeakThis, ForGeneration]()
+	{
+		// Foundation may abandon the request before the world cleanup delegate runs.
+		auto* Session = WeakThis.Get();
+		if (Session && Session->Generation == ForGeneration && Session->State == EEGPlacementSessionState::Preparing)
+		{
+			Session->FinishSession(true, true);
+		}
+	});
+	if (Generation != ForGeneration)
+	{
+		if (Request.IsValid() && WeakLoader.IsValid()) WeakLoader->CancelRequest(Request);
+		return false;
+	}
+	PreviewRequest = Request;
+	if (!PreviewRequest.IsValid())
+	{
+		FailPreview(FEFResult::NotAvailable(TEXT("Placement"), TEXT("Preview asset request")));
+		return false;
+	}
+	return true;
+}
+
+void UEGPlacementSessionComponent::FailPreview(const FEFResult& Failure)
+{
+	const uint32 ForGeneration = Generation;
+	OnPreviewLoadFailed.Broadcast(Failure);
+	if (Generation == ForGeneration)
+	{
+		FinishSession(true);
+	}
+}
+
+void UEGPlacementSessionComponent::StartPreviewing(bool bLoadedOnly)
+{
+	const uint32 ForGeneration = Generation;
+	if (PreviewRenderer)
+	{
+		PreviewRenderer->BeginWithPolicy(GetOwner(), Selection, bLoadedOnly);
+		if (Generation != ForGeneration)
+		{
+			return;
+		}
 	}
 	SetState(EEGPlacementSessionState::Previewing);
+	if (Generation != ForGeneration)
+	{
+		return;
+	}
 	SetComponentTickEnabled(true);
 	Announce(TAG_EGPlacement_Event_SessionStarted, FGameplayTag(), FTransform::Identity);
-	UpdatePreview(true);
+	if (Generation == ForGeneration)
+	{
+		UpdatePreview(true);
+	}
 }
 
 void UEGPlacementSessionComponent::EndSession()
@@ -118,20 +258,51 @@ void UEGPlacementSessionComponent::EndSession()
 	FinishSession(false);
 }
 
-void UEGPlacementSessionComponent::FinishSession(bool bCancelled)
+void UEGPlacementSessionComponent::OnPreviewWorldCleanup(UWorld* World, bool, bool)
 {
-	if (State == EEGPlacementSessionState::Idle)
+	if (World && PreviewWorld.Get() == World)
+	{
+		FinishSession(true, true);
+	}
+}
+
+void UEGPlacementSessionComponent::FinishSession(bool bCancelled, bool bSilent)
+{
+	if (bFinishing || State == EEGPlacementSessionState::Idle)
 	{
 		return;
 	}
+	bFinishing = true;
 	++Generation;
+	if (PreviewCleanupHandle.IsValid())
+	{
+		FWorldDelegates::OnWorldCleanup.Remove(PreviewCleanupHandle);
+		PreviewCleanupHandle.Reset();
+		PreviewWorld.Reset();
+	}
+	if (AssetLoader.IsValid() && PreviewRequest.IsValid())
+	{
+		AssetLoader->CancelRequest(PreviewRequest);
+	}
+	PreviewRequest = {};
 	PreloadHandle.Reset();
 	SetComponentTickEnabled(false);
-	if (PreviewRenderer)
+	if (bSilent)
+	{
+		// No Blueprint renderer hooks, commit hooks, messages or UI listeners during world teardown.
+		if (auto* Mesh = Cast<UEGPlacementPreview_Mesh>(PreviewRenderer.Get())) Mesh->DiscardVisual();
+	}
+	else if (PreviewRenderer)
 	{
 		PreviewRenderer->End();
 	}
-	if (CommitHandler)
+	if (AssetLoader.IsValid() && PreviewLease.IsValid())
+	{
+		AssetLoader->ReleaseLease(PreviewLease);
+	}
+	PreviewLease = {};
+	AssetLoader.Reset();
+	if (!bSilent && CommitHandler)
 	{
 		CommitHandler->OnSessionEnd(this, bCancelled);
 	}
@@ -144,21 +315,27 @@ void UEGPlacementSessionComponent::FinishSession(bool bCancelled)
 	CurrentModeIndex = INDEX_NONE;
 	bHasPose = false;
 	FEGPlacementStats::ActiveSessions = FMath::Max(0, FEGPlacementStats::ActiveSessions - 1);
-	SetState(EEGPlacementSessionState::Idle);
-
-	if (bCancelled)
+	if (bSilent)
 	{
-		Announce(TAG_EGPlacement_Event_Cancelled, ModeTag, Pose);
+		State = EEGPlacementSessionState::Idle;
 	}
-	Announce(TAG_EGPlacement_Event_SessionEnded, ModeTag, Pose);
+	else
+	{
+		SetState(EEGPlacementSessionState::Idle);
+		if (bCancelled) Announce(TAG_EGPlacement_Event_Cancelled, ModeTag, Pose);
+		Announce(TAG_EGPlacement_Event_SessionEnded, ModeTag, Pose);
+	}
 	Selection = FEGPlacementSelection();
 	ActiveModes.Reset();
-	OnSessionEnded.Broadcast(bCancelled);
+	bFinishing = false;
+	if (!bSilent) OnSessionEnded.Broadcast(bCancelled);
 }
 
 void UEGPlacementSessionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	FinishSession(true);
+	TGuardValue<bool> Guard(bEndingPlay, true);
+	const bool bTearingDown = PreviewCleanupHandle.IsValid() && (!PreviewWorld.IsValid() || PreviewWorld->bIsTearingDown);
+	FinishSession(true, bTearingDown);
 	Super::EndPlay(EndPlayReason);
 }
 

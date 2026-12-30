@@ -3,6 +3,8 @@
 #include "Messages/EFMessageSubsystem.h"
 
 #include "ExtendedFoundationModule.h"
+#include "Messages/EFGameplayAction.h"
+#include "Messages/EFGameplayTraceInternal.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/ScopeExit.h"
@@ -68,6 +70,18 @@ bool UEFMessageSubsystem::Hears(const FListenerEntry& Entry, bool bExactLevel, c
 
 void UEFMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const FInstancedStruct& Payload)
 {
+	BroadcastInternal(Channel, Payload, nullptr);
+}
+
+void UEFMessageSubsystem::BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source)
+{
+#if !UE_BUILD_SHIPPING
+	TOptional<EFGameplayTrace::FDispatch> Dispatch;
+	if (EFGameplayTrace::IsEnabled())
+	{
+		Dispatch.Emplace(this, Channel == EFGameplayActions::Channel ? Payload.GetPtr<FEFGameplayAction>() : nullptr, Source);
+	}
+#endif
 	if (!Channel.IsValid())
 	{
 		UE_LOG(LogExtendedFoundation, Warning, TEXT("BroadcastMessage: the channel is empty; the message was not sent."));
@@ -75,6 +89,10 @@ void UEFMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const FInstance
 	}
 	if (BroadcastDepth >= EFMessagesPrivate::MaxBroadcastDepth)
 	{
+#if !UE_BUILD_SHIPPING
+		if (Dispatch.IsSet() && Dispatch->Id)
+			EFGameplayTrace::Record(this, Dispatch->Id, TEXT("Bus"), EEFTraceOutcome::Rejected, TEXT("BroadcastDepthLimit"));
+#endif
 		UE_LOG(LogExtendedFoundation, Error, TEXT("BroadcastMessage: %s was sent from listeners nested %d deep; it was dropped to stop a loop."),
 			*Channel.ToString(), BroadcastDepth);
 		return;
@@ -138,6 +156,13 @@ void UEFMessageSubsystem::BroadcastMessage(FGameplayTag Channel, const FInstance
 		++Delivered;
 	}
 
+#if !UE_BUILD_SHIPPING
+	if (Dispatch.IsSet() && Dispatch->Id)
+	{
+		EFGameplayTrace::Record(this, Dispatch->Id, TEXT("Bus"), Delivered ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Skipped,
+			Delivered ? FString::Printf(TEXT("Delivered to %d listener(s)"), Delivered) : FString(TEXT("NoListeners")));
+	}
+#endif
 	RecordMessage(Channel, PayloadStruct, Delivered);
 	OnAnyMessage.Broadcast(Channel, Payload);
 

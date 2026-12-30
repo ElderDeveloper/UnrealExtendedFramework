@@ -9,6 +9,9 @@
 #include "Engine/EngineBaseTypes.h"
 #include "GameplayTagContainer.h"
 #include "Result/EFResult.h"
+#if !UE_BUILD_SHIPPING
+#include "Messages/EFGameplayTrace.h"
+#endif
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ESaveSubsystem.generated.h"
 
@@ -19,6 +22,7 @@ class UEFPlatformProviderSubsystem;
 class UESaveableComponent;
 class UWorld;
 struct FESaveCopy;
+struct FESaveWriteRequest;
 struct FESaveSeal;
 struct FESaveSlotSync;
 struct FESaveSteamSync;
@@ -304,10 +308,10 @@ private:
 	/** Whether the slot counts as gone already, though its delete still waits. */
 	bool IsAboutToBeDeleted(const FString& SlotName) const;
 
-	void DoSave(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone);
+	void DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
 	/** Captures the world into the active save and writes it, together with the list of slots. */
-	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone);
-	void FinishSave(const FString& SlotName, const FEFResult& Result, const FOnSaved& OnDone);
+	void CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request);
+	void FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request);
 	/** bRepaired: the slot was just fetched from Steam because no copy here could be read; that is tried once. */
 	void DoLoad(const FString& SlotName, EESaveLoadMode Mode, FOnLoaded OnDone, bool bRepaired = false);
 	void FinishLoad(const FString& SlotName, EESaveLoadMode Mode, UESaveGameData* Data, bool bRestoredFromBackup, FOnLoaded OnDone);
@@ -493,7 +497,14 @@ private:
 	/** Slots waiting for ResolveCloudConflict -> the cloud save that was offered. */
 	TMap<FString, FESaveSlotInfo> CloudConflicts;
 	/** Slots UploadInBackground is sending -> whether they were saved again meanwhile. */
-	TMap<FString, bool> BackgroundUploads;
+	struct FBackgroundUpload
+	{
+		bool bAgain = false;
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FContinuation NextTrace;
+#endif
+	};
+	TMap<FString, FBackgroundUpload> BackgroundUploads;
 	FTSTicker::FDelegateHandle CloudTickerHandle;
 	double NextCloudAttemptSeconds = 0.0;
 	/** The player's own choice; unset follows the project settings. */

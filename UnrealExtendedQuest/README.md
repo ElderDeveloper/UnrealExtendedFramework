@@ -1,6 +1,6 @@
 # Saving and resuming active quests
 
-For interaction, placement, ability, kill and pickup objectives, see [Routing gameplay actions](Actions.md).
+Requires UnrealExtendedFoundation 1.8 or later in the 1.x series. For interaction, placement, ability, kill and pickup objectives, see [Routing gameplay actions](Actions.md).
 
 A checkpoint belongs to one authority-side `UEGQuestComponent`. Use a shared save for a GameState
 and a separate save keyed by player identity for each PlayerState. The game chooses the slot,
@@ -92,3 +92,12 @@ their own transient quest graphs.
 ```sh
 UnrealEditor-Cmd YourProject.uproject -ExecCmds="Automation RunTests QuestPlugin.Save" -unattended -nop4 -NullRHI -TestExit="Automation Test Queue Empty"
 ```
+
+## Importing quest JSON safely
+
+When JSON text sync is enabled, `ImportFromFile()` reads the sidecar into a temporary graph.
+It returns `false` if the file is missing, malformed or contains invalid nodes, duplicate node
+identifiers or out-of-range links. The existing quest and its index survive a failed read.
+Correct the file and call `InitialSyncWithTextFile()` again. Only a successful initial sync
+is cached. Run `QuestPlugin.IO.AtomicGraphImport` and `QuestPlugin.IO.RejectMalformedEdge`
+in a Development Editor to check rejection and retry.

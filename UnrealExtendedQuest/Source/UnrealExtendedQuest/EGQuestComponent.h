@@ -7,6 +7,7 @@
 #include "EGQuestTypes.h"
 #include "EGQuestActionRoutes.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Messages/EFGameplayTrace.h"
 #include "EGQuestClock.h"
 #include "EGQuestDirective.h"
 #include "Templates/Function.h"
@@ -367,8 +368,9 @@ private:
 	FEGQuestOperationResult FailActiveObjectiveNow(FGuid QuestInstanceGuid, FGuid ObjectiveGuid);
 	FEGQuestOperationResult AbandonQuestNow(FGuid QuestInstanceGuid);
 	FEGQuestOperationResult FailQuestNow(FGuid QuestInstanceGuid);
+	FEGQuestOperationResult EnqueueGameplayEvent(const FEGQuestGameplayEvent& Event, TOptional<EEGQuestActionAudience> Audience);
 	FEGQuestOperationResult NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event,
-		TOptional<EEGQuestActionAudience> Audience = {});
+		TOptional<EEGQuestActionAudience> Audience, uint64 TraceId = 0);
 	FEGQuestOperationResult PulseActiveTrackersNow();
 	FEGQuestOperationResult RefreshRoleBindingsNow();
 	FEGQuestOperationResult SetTrackedQuestNow(FGuid QuestInstanceGuid);
@@ -376,7 +378,7 @@ private:
 	FEGQuestOperationResult SetObjectiveRequiredCountNow(FGuid QuestInstanceGuid, FGuid ObjectiveGuid, int32 RequiredCount);
 	FEGQuestOperationResult SetObjectiveCountNow(FGuid QuestInstanceGuid, FGuid ObjectiveGuid, int32 NewCount);
 	FEGQuestOperationResult SetObjectiveRequiredCountByEventTagNow(FGuid QuestInstanceGuid, FGameplayTag EventTag, int32 RequiredCount);
-	FEGQuestOperationResult ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId = {});
+	FEGQuestOperationResult ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId = {}, uint64 TraceId = 0);
 	void QueuePostCommit(TFunction<void()>&& Callback);
 
 	/**
@@ -497,7 +499,14 @@ private:
 	FName LastRejectReason;
 
 	/** Inputs requested by post-commit callbacks; drained iteratively on the game thread. */
-	TArray<TFunction<FEGQuestOperationResult()>> QueuedInputs;
+	struct FQueuedInput
+	{
+		TFunction<FEGQuestOperationResult()> Execute;
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FContinuation Origin;
+#endif
+	};
+	TArray<FQueuedInput> QueuedInputs;
 	/** Notifications and extension callbacks released only after authority commit + projection rebuild. */
 	TArray<TFunction<void()>> PostCommitCallbacks;
 	/** Transaction-local authority copy. No public input mutates RunRecords in place. */

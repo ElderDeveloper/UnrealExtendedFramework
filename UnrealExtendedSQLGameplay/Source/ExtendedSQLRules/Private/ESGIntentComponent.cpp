@@ -802,6 +802,9 @@ void UESGIntentComponent::DecideIntent(FGuid Binding, const FESGIntent& Intent, 
 	const auto Db = BoundSession.Pin();
 	if (!Db || !Db->IsOpen()) { --Window->Pending; return; }
 	FESGRequest R;
+#if !UE_BUILD_SHIPPING
+	R.TraceContext = this;
+#endif
 	R.Scope = StateScope;
 	R.Issuer = Issuer;
 	R.Request = GameplayGuestKey(Intent.Epoch,Intent.RequestId);

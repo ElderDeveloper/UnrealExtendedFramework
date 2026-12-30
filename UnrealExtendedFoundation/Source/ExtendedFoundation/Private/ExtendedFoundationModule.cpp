@@ -2,6 +2,7 @@
 
 #include "ExtendedFoundationModule.h"
 
+#include "Assets/EFAssetLoading.h"
 #include "Http/EFHttpClient.h"
 #include "Modules/ModuleManager.h"
 #include "Status/EFServiceStatus.h"
@@ -11,6 +12,17 @@ DEFINE_LOG_CATEGORY(LogExtendedFoundation);
 
 void FExtendedFoundationModule::StartupModule()
 {
+#if !UE_BUILD_SHIPPING
+	AssetStatusHandle = FEFServiceStatusRegistry::Register(TEXT("Assets.Process"), []
+	{
+		const FEFAssetSyncStats Stats = EFAssets::GetSyncStats();
+		FEFServiceStatus Status;
+		Status.State = EEFServiceState::Ready;
+		Status.Summary = FString::Printf(TEXT("%lld synchronous fallbacks (%lld succeeded, %lld failed), %.3f ms"),
+			Stats.Attempts, Stats.Successes, Stats.Failures, Stats.TotalMs);
+		return Status;
+	});
+#endif
 	HttpStatusHandle = FEFServiceStatusRegistry::Register(TEXT("Http"), []
 	{
 		FEFServiceStatus Status;
@@ -29,6 +41,10 @@ void FExtendedFoundationModule::StartupModule()
 void FExtendedFoundationModule::ShutdownModule()
 {
 	EFStatusOverlay::Shutdown();
+#if !UE_BUILD_SHIPPING
+	FEFServiceStatusRegistry::Unregister(AssetStatusHandle);
+	AssetStatusHandle = 0;
+#endif
 	FEFServiceStatusRegistry::Unregister(HttpStatusHandle);
 	HttpStatusHandle = 0;
 }

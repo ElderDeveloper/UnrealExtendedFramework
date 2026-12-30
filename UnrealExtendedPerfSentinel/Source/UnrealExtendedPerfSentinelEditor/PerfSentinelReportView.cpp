@@ -42,12 +42,20 @@ namespace
 bool IsReportSessionKey(const FString& Id)
 {
 	return !Id.IsEmpty() && Id != TEXT(".") && Id != TEXT("..")
+		&& !Id.Contains(TEXT("\r")) && !Id.Contains(TEXT("\n"))
 		&& !Id.Contains(TEXT("/")) && !Id.Contains(TEXT("\\")) && !Id.Contains(TEXT(":"));
 }
 
 bool IsPinnedPage(const FString& Expected, const FString& Returned)
 {
 	return !Returned.IsEmpty() && (Expected.IsEmpty() || Expected == Returned);
+}
+
+bool MatchesPlaytest(const TSharedPtr<FJsonObject>& Data, const FString& Requested)
+{
+	FString Id;
+	return !Requested.IsEmpty() && Data && Data->HasTypedField<EJson::String>(TEXT("run_id"))
+		&& Data->TryGetStringField(TEXT("run_id"), Id) && Id.Equals(Requested, ESearchCase::CaseSensitive);
 }
 
 bool IsProjectAsset(const FString& AssetPath)
@@ -293,9 +301,26 @@ FReply SPerfSentinelReportView::HandleHome()
 	return FReply::Handled();
 }
 
+bool SPerfSentinelReportView::OpenPlaytest(const FString& RunId)
+{
+	if (RunId.IsEmpty() || RunId.Len() > 64) return false;
+	RequestedPlaytest = RunId;
+	Session.Reset();
+	// A freshly spawned tab already has its first catalog page in flight.
+	if (Sessions.IsEmpty() && ListingId.IsEmpty() && !RequestId.IsEmpty()) return true;
+	RefreshReport();
+	return !RequestId.IsEmpty();
+}
+
 void SPerfSentinelReportView::RefreshReport()
 {
+	ResetReport();
+	TGuardValue<bool> Guard(bChangingOptions, true);
 	Sessions.Reset();
+	PlaytestMatches.Reset();
+	SessionPicker->ClearSelection();
+	SessionPicker->RefreshOptions();
+	ListingId.Reset();
 	SessionGenerations.Reset();
 	ListSessions(0);
 }
@@ -306,6 +331,7 @@ void SPerfSentinelReportView::ListSessions(int32 Offset)
 	Params->SetNumberField(TEXT("offset"), Offset);
 	Params->SetNumberField(TEXT("limit"), 100);
 	Params->SetBoolField(TEXT("newest_first"), true);
+	Params->SetStringField(TEXT("expected_listing_id"), ListingId);
 	Submit(TEXT("list_sessions"), Params);
 }
 
@@ -313,6 +339,7 @@ void SPerfSentinelReportView::SessionSelected(FChoice Item, ESelectInfo::Type Se
 {
 	if (Item && !bChangingOptions)
 	{
+		RequestedPlaytest.Reset();
 		Session = *Item;
 		ReadSession();
 	}
@@ -326,15 +353,24 @@ void SPerfSentinelReportView::TableSelected(FChoice Item, ESelectInfo::Type Sele
 	}
 }
 
-void SPerfSentinelReportView::ReadSession()
+void SPerfSentinelReportView::ResetReport()
 {
+	TGuardValue<bool> Guard(bChangingOptions, true);
 	Dashboard.Reset();
+	Generation.Reset();
+	PreviousOffsets.Reset();
+	NextOffset = INDEX_NONE;
 	ReportPath.Reset();
 	PageRequest.Reset();
 	Table.Reset();
 	Tables.Reset();
 	TablePicker->ClearSelection();
 	TablePicker->RefreshOptions();
+}
+
+void SPerfSentinelReportView::ReadSession()
+{
+	ResetReport();
 	Generation = SessionGenerations.FindRef(Session);
 	const TSharedRef<FJsonObject> Params = MakeShared<FJsonObject>();
 	Params->SetStringField(TEXT("session_id"), Session);
@@ -387,10 +423,7 @@ EActiveTimerReturnType SPerfSentinelReportView::Poll(double Time, float DeltaTim
 			const bool bStale = Response.Error.Contains(TEXT("analysis_in_progress"));
 			if (bStale)
 			{
-				Dashboard.Reset();
-				PageRequest.Reset();
-				Tables.Reset();
-				TablePicker->RefreshOptions();
+				ResetReport();
 			}
 			StatusText->SetText(FText::FromString(bStale ? TEXT("Analysis changed. Refresh sessions before continuing.")
 				: FString::Printf(TEXT("Unable to load report. %s  Refresh or analyze the trace again."), *Response.Error)));
@@ -408,6 +441,7 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 {
 	if (Operation == TEXT("list_sessions"))
 	{
+		ListingId = ReadString(Data, TEXT("listing_id"), TEXT(""));
 		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 		if (Data->TryGetArrayField(TEXT("rows"), Rows))
 		{
@@ -415,12 +449,18 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 			{
 				const FObject Row = Value->AsObject();
 				const FString Id = ReadString(Row, TEXT("session_id"), TEXT(""));
-				if (!IsReportSessionKey(Id) || SessionGenerations.Contains(Id))
+				if (!IsReportSessionKey(Id))
 				{
 					continue;
 				}
+				const FChoice Candidate = MakeShared<FString>(Id);
+				if (MatchesPlaytest(Row, RequestedPlaytest))
+				{
+					PlaytestMatches.Add(Candidate);
+				}
+				if (SessionGenerations.Contains(Id)) continue;
 				SessionGenerations.Add(Id, ReadString(Row, TEXT("report_generation_id"), TEXT("")));
-				Sessions.Add(MakeShared<FString>(Id));
+				Sessions.Add(Candidate);
 			}
 		}
 		const int32 Next = static_cast<int32>(ReadNumber(Data, TEXT("next_offset"), INDEX_NONE));
@@ -431,6 +471,33 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 		}
 		TGuardValue<bool> Guard(bChangingOptions, true);
 		SessionPicker->RefreshOptions();
+		if (!RequestedPlaytest.IsEmpty())
+		{
+			// Only the directory key returned by the bounded catalog can select a session.
+			// A partial listing cannot establish that a run uniquely identifies a report.
+			bool bTruncated = false;
+			Data->TryGetBoolField(TEXT("directory_scan_truncated"), bTruncated);
+			if (bTruncated || Next > 0 || PlaytestMatches.Num() != 1)
+			{
+				Session.Reset();
+				SessionPicker->ClearSelection();
+				StatusText->SetText(bTruncated || Next > 0
+					? LOCTEXT("PlaytestTruncated", "The report catalog is incomplete. Select a session manually.")
+					: PlaytestMatches.IsEmpty()
+						? LOCTEXT("PlaytestMissing", "No report matches this playtest. Analyze its trace and refresh.")
+						: LOCTEXT("PlaytestAmbiguous", "Multiple reports match this playtest. Select a session manually."));
+				return;
+			}
+			if (SessionGenerations.FindRef(*PlaytestMatches[0]).IsEmpty())
+			{
+				StatusText->SetText(LOCTEXT("PlaytestNoGeneration", "The matching report has no analysis generation. Reanalyze its trace and refresh."));
+				return;
+			}
+			Session = *PlaytestMatches[0];
+			SessionPicker->SetSelectedItem(PlaytestMatches[0]);
+			ReadSession();
+			return;
+		}
 		if (Sessions.IsEmpty())
 		{
 			Session.Reset();
@@ -451,8 +518,17 @@ void SPerfSentinelReportView::Receive(const FString& Operation, const FObject& D
 	}
 	if (Operation == TEXT("dashboard"))
 	{
+		const FString Incoming = ReadString(Data, TEXT("report_generation_id"), TEXT(""));
+		if (!ReadString(Data, TEXT("session_id"), TEXT("")).Equals(Session, ESearchCase::CaseSensitive)
+			|| (!Generation.IsEmpty() && !IsPinnedPage(Generation, Incoming))
+			|| (!RequestedPlaytest.IsEmpty() && !MatchesPlaytest(Data, RequestedPlaytest)))
+		{
+			ResetReport();
+			StatusText->SetText(LOCTEXT("RefreshDashboard", "The selected report changed. Refresh before continuing."));
+			return;
+		}
 		Dashboard = Data;
-		Generation = ReadString(Data, TEXT("report_generation_id"), TEXT(""));
+		Generation = Incoming;
 		ReportPath = FPaths::Combine(UPerfSentinelSettings::Get()->GetResolvedReportOutputDirectory(), Session, TEXT("findings.json"));
 		bool bIndexed = false;
 		Data->TryGetBoolField(TEXT("indexed"), bIndexed);
@@ -520,6 +596,7 @@ void SPerfSentinelReportView::ReadTable(const FString& Name, const FObject& Filt
 	if (Name == TEXT("Run timeline"))
 	{
 		PageOperation = TEXT("run_timeline");
+		PageRequest->SetStringField(TEXT("origin_generation_id"), Generation);
 		PageRequest->SetStringField(TEXT("run_id"), ReadString(Filter, TEXT("run_id"), ReadString(Dashboard, TEXT("run_id"), TEXT(""))));
 	}
 	else
@@ -605,8 +682,7 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 	const FString Expected = ReadString(PageRequest, TEXT("expected_generation_id"), TEXT(""));
 	if (!IsPinnedPage(Expected, Returned))
 	{
-		Dashboard.Reset();
-		PageRequest.Reset();
+		ResetReport();
 		StatusText->SetText(LOCTEXT("RefreshRequired", "The report changed. Refresh before continuing."));
 		return;
 	}
@@ -669,6 +745,11 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 				*FormatReportMetric(Record, TEXT("bytes"), TEXT(" B")), *FormatReportMetric(Record, TEXT("delta_bytes"), TEXT(" B"), true),
 				*FormatReportMetric(Record, TEXT("compressed_bytes"), TEXT(" B")));
 		}
+		else if (Table == TEXT("game_frames"))
+		{
+			Label = FString::Printf(TEXT("Frame %.0f   %s   at %s"), ReadNumber(Record, TEXT("index")),
+				*FormatReportMetric(Record, TEXT("duration_ms"), TEXT(" ms")), *FormatReportMetric(Record, TEXT("start_seconds"), TEXT(" s")));
+		}
 		else if (Table == TEXT("timing_events"))
 		{
 			Label = FString::Printf(TEXT("%s   %s   inclusive %s   depth %.0f"), *ReadString(Record, TEXT("thread")),
@@ -705,6 +786,16 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 			.HeaderContent()[SNew(STextBlock).Text(FText::FromString(Label)).Font(FAppStyle::GetFontStyle(TEXT("BoldFont"))).AutoWrapText(true)]
 			.BodyContent()[SNew(STextBlock).Text(FText::FromString(JsonText)).AutoWrapText(true)]
 		];
+		if (Table == TEXT("game_frames") && Record->HasTypedField<EJson::Number>(TEXT("index")))
+		{
+			const FObject Budgets = ReportObject(ReportObject(Dashboard, TEXT("report")), TEXT("budgets"));
+			if (ReadNumber(Record, TEXT("duration_ms"), -1.0) >= ReadNumber(Budgets, TEXT("hitch_threshold_ms"), DBL_MAX))
+			{
+				FObject Filter = MakeShared<FJsonObject>();
+				Filter->SetNumberField(TEXT("frame_index"), ReadNumber(Record, TEXT("index")));
+				AddLink(TEXT("Inspect hitch and thread costs"), TEXT("hitch_details"), Filter);
+			}
+		}
 		if (Table == TEXT("hitch_details") || Table == TEXT("transition_phases"))
 		{
 			if (Table == TEXT("transition_phases"))
@@ -769,6 +860,10 @@ void SPerfSentinelReportView::DisplayPage(const FObject& Data)
 		{
 			const FString Source = ReadString(Record, TEXT("table_name"));
 			AddLink(FString::Printf(TEXT("Inspect %s"), *Source), Source);
+			if (Source == TEXT("game_frames") && ReadNumber(ReportObject(Dashboard, TEXT("tables")), TEXT("hitch_details")) > 0)
+			{
+				AddLink(TEXT("Slowest frames first"), TEXT("hitch_details"));
+			}
 		}
 		const FString Asset = ReadString(Record, TEXT("asset_path"), TEXT(""));
 		const FString Attribution = ReadString(Record, TEXT("attribution"));
@@ -877,6 +972,7 @@ void SPerfSentinelReportView::DisplayReport(const FObject& Root)
 		{
 			const FString Name(Key);
 			const int32 Count = static_cast<int32>(ReadNumber(Counts, Key));
+			if (Name == TEXT("Run timeline") && ReadString(Dashboard, TEXT("run_id"), TEXT("")).IsEmpty()) { continue; }
 			if (Count <= 0 && Name != TEXT("Metrics") && Name != TEXT("Run timeline")) { continue; }
 			const FString Title = Name.Replace(TEXT("_"), TEXT(" ")) + (Count > 0 ? FString::Printf(TEXT(" (%d)"), Count) : FString());
 			Links->AddSlot().Padding(2)
@@ -896,6 +992,11 @@ void SPerfSentinelReportView::DisplayReport(const FObject& Root)
 				*ReadString(Build, TEXT("platform")), *ReadString(Build, TEXT("packaging")), *ReadString(Build, TEXT("compression")),
 				*FormatReportMetric(Inventory, TEXT("total_bytes"), TEXT(" B")), *FormatReportMetric(Inventory, TEXT("delta_bytes"), TEXT(" B"), true),
 				*FormatReportMetric(Inventory, TEXT("compressed_bytes"), TEXT(" B")))));
+		}
+		bool bThresholdMismatch = false;
+		if (Studies && Studies->TryGetBoolField(TEXT("hitch_threshold_mismatch"), bThresholdMismatch) && bThresholdMismatch)
+		{
+			AddMessage(LOCTEXT("ThresholdMismatch", "Native scope extraction used a different hitch threshold. Re-extract the trace with matching budgets for full coverage."));
 		}
 		const FObject ScopeStatus = ReportObject(Studies, TEXT("scope_status_counts"));
 		if (ReadNumber(Metrics, TEXT("hitch_count")) > 0 && ReadNumber(Counts, TEXT("hitch_details")) == 0)
@@ -1083,13 +1184,24 @@ bool FPerfSentinelDashboardNavigationTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	TestTrue(TEXT("Use a short session key"), IsReportSessionKey(TEXT("Harbor_2026")));
-	for (const TCHAR* Key : { TEXT(".."), TEXT(""), TEXT("../run"), TEXT("other\\run"), TEXT("C:trace") })
+	for (const TCHAR* Key : { TEXT(".."), TEXT(""), TEXT("../run"), TEXT("other\\run"), TEXT("C:trace"), TEXT("trace\n") })
 	{
 		TestFalse(TEXT("Never treat a path as a session key"), IsReportSessionKey(Key));
 	}
 	TestTrue(TEXT("Page from pinned generation"), IsPinnedPage(TEXT("abc"), TEXT("abc")));
 	TestFalse(TEXT("Reject missing generation"), IsPinnedPage(TEXT("abc"), TEXT("")));
 	TestFalse(TEXT("Reject stale cursor"), IsPinnedPage(TEXT("abc"), TEXT("def")));
+	const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+	Row->SetStringField(TEXT("session_id"), TEXT("Run_Test"));
+	TestFalse(TEXT("Session name is not a playtest ID"), MatchesPlaytest(Row, TEXT("Run_Test")));
+	Row->SetStringField(TEXT("run_id"), TEXT("Run_Test"));
+	TestTrue(TEXT("Exact run matches"), MatchesPlaytest(Row, TEXT("Run_Test")));
+	TestFalse(TEXT("Run ID is case-sensitive"), MatchesPlaytest(Row, TEXT("run_test")));
+	TestFalse(TEXT("Run prefix is not a match"), MatchesPlaytest(Row, TEXT("Run")));
+	Row->SetNumberField(TEXT("run_id"), 42);
+	TestFalse(TEXT("Run ID must be a string"), MatchesPlaytest(Row, TEXT("42")));
+	Row->SetStringField(TEXT("run_id"), TEXT(""));
+	TestFalse(TEXT("A missing playtest cannot match legacy reports"), MatchesPlaytest(Row, TEXT("")));
 	TestTrue(TEXT("Project asset"), IsProjectAsset(TEXT("/Game/Maps/BP_Harbor.BP_Harbor")));
 	TestFalse(TEXT("World subobject"), IsProjectAsset(TEXT("/Game/Harbor.Harbor:PersistentLevel.Actor")));
 	TestFalse(TEXT("Class name alone"), IsProjectAsset(TEXT("BP_Harbor_C")));

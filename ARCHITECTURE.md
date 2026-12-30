@@ -49,7 +49,8 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | Answering each caller with its own result | `TEFPendingCalls`, `EFCallContext` | `Async/EFPendingCalls.h`, `Async/EFCallContext.h` |
 | A Project Settings page | `UEFDeveloperSettings` | `Settings/EFDeveloperSettings.h` |
 | Storing a developer's token or password | `FEFCredentialStore` | `Credentials/EFCredentialStore.h` |
-| Loading soft references without hitches | `EFAssets::Preload`, `EFAssets::Resolve` | `Assets/EFAssetLoading.h` |
+| Loading soft references | `EFAssets::Preload`, `EFAssets::TryResolve`, `EFAssets::Resolve` | `Assets/EFAssetLoading.h` |
+| [Tracked requests and leases](UnrealExtendedFoundation/Docs/AssetManagement.md) | `UEFAssetLoadSubsystem`, `UEFAsyncLoadAssetGroup` | `Assets/EFAssetLoadSubsystem.h`, `Assets/EFAsyncLoadAssetGroup.h` |
 | Finding a subsystem from any object | `EF::GetGameInstanceSubsystem<T>(Context)` | `Subsystems/EFSubsystems.h` |
 | Reporting state to `Extended.Status` (console and `Extended.Status.Overlay 1`) | `FEFServiceStatusRegistry::Register` | `Status/EFServiceStatus.h` |
 | Test game instance, waiting, fixtures | `EFTest::FScopedGameInstance`, `FEFWaitUntilCommand` | `Testing/EFTestHelpers.h` |
@@ -93,9 +94,13 @@ its original notice.
 - Keep editor dependencies in `Editor` or `UncookedOnly` modules. Runtime modules must build
   for packaged games without linking editor tools.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
-  [Foundation 1.5.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
-  provides the [action message contract](UnrealExtendedQuest/Actions.md) required by Gameplay, GAS and Quest.
-  Animation and SQL runtime modules still support 1.3. Editor modules that contribute menus require 1.6.
+  [Foundation 1.8.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
+  introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
+  Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require 1.8. GAS uses the
+  [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
+  Foundation 1.9 adds tracked loading for Gameplay and Framework, and asset events for Debug.
+  SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
+  Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Level Editor menus
 
@@ -109,6 +114,19 @@ with the same owner before releasing commands and spawners. The first plugin cre
 Register global tabs with `ETabSpawnerMenuType::Hidden` and use `FEFEditorMenu::AddTab` in the
 submenu to reuse their titles, tooltips and icons. Keep asset-specific actions in their own editors.
 Run `UnrealExtendedFoundation.Editor.Menu` in a live Level Editor to check the menu hierarchy.
+
+### Gameplay Event Inspector
+
+The [inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) lives in the Foundation editor module.
+The runtime publishes local game-thread observations through [EFGameplayTrace](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/Messages/EFGameplayTrace.h)
+only in non-Shipping builds with a listener. Dispatch scopes restore the outer ID after nested delivery.
+Quest carries the ID into its input queue by value and reports each host separately. A client receipt is
+a separate observation identified by quest instance and revision. No new field travels over the network
+or into a save. Debug scopes its opt-in trace to the playtest's game instance. The editor reads the same
+versioned JSON without depending on the producers. SQL Gameplay and Save capture the game instance
+weakly and restore the initiating step around their callbacks. Operation IDs distinguish parallel work
+inside a chain. The PerfSentinel editor binds the optional report lookup delegate and checks the
+analyzed session against the playtest ID. None of these integrations requires another gameplay plugin.
 
 ### Loading phases and targets
 
@@ -180,6 +198,9 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   and mark the old one `DeprecatedFunction` instead.
 - Assets a node or component needs are preloaded with `EFAssets::Preload` when it starts and read
   with `EFAssets::Resolve` (blocking fallback, reported) or `EFAssets::TryResolve` (never blocks).
+- Use tracked groups for owner-scoped work. Cancel the pending request or release its lease when
+  the consumer closes. Keep required and optional work separate when their readiness deadlines differ.
+  Asset Registry scans and dynamic cook roots belong in the editor. SQL retains its cache and pins.
 - Report outcomes as `FEFResult` or convert to it (`ToEFResult()`), so UI and retry logic work the
   same for every service.
 

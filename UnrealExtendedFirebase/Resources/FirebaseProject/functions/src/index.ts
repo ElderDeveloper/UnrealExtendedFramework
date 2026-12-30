@@ -438,26 +438,40 @@ export const updatePlayerStats = onCall(
       throw new HttpsError("invalid-argument", "updates must be a non-empty array of up to 50 stat updates.");
     }
 
-    const payload: Record<string, unknown> = {};
+    // Other clients can send repeated stat IDs too. Reduce each key in request order
+    // before creating the single atomic merge, keeping pure increments server-side.
+    const writes = new Map<string, { mode: "increment" | "set"; value: number }>();
     for (const entry of updates) {
       const statId = assertSafeIdentifier(entry?.statId, "statId");
       const value = entry?.value;
       const mode = entry?.mode;
-      if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
+      if (/^__.*__$/.test(statId)) {
+        throw new HttpsError("invalid-argument", "Reserved Firestore stat ID.");
+      }
+      if (!Number.isSafeInteger(value)) {
         throw new HttpsError("invalid-argument", `Invalid integer value for stat ${statId}.`);
       }
       if (mode === "increment") {
-        payload[statId] = FieldValue.increment(value);
+        const previous = writes.get(statId);
+        const sum = (previous?.value ?? 0) + value;
+        if (!Number.isSafeInteger(sum)) {
+          throw new HttpsError("invalid-argument", `Combined update for ${statId} exceeds the safe integer range.`);
+        }
+        writes.set(statId, { mode: previous?.mode ?? "increment", value: sum });
       } else if (mode === "set") {
-        payload[statId] = value;
+        writes.set(statId, { mode, value });
       } else {
         throw new HttpsError("invalid-argument", `Unsupported stat update mode for ${statId}.`);
       }
     }
 
+    const payload: Record<string, unknown> = {};
+    for (const [statId, write] of writes) {
+      payload[statId] = write.mode === "increment" ? FieldValue.increment(write.value) : write.value;
+    }
     const docRef = getFirestore().collection("stats").doc(request.auth.uid);
     await docRef.set(payload, { merge: true });
-    return { updated: Object.keys(payload).length };
+    return { updated: writes.size };
   }
 );
 

@@ -40,7 +40,7 @@ Projede [FEFGameplayAction](../../UnrealExtendedFoundation/Source/ExtendedFounda
 
 ### CI ve sonuçların güvenilirliği
 
-[Dosya katmanı](../Source/ExtendedDebug/Private/EDbgRunFiles.cpp) kimliği sabit `Saved/ExtendedDebug/Scenarios/` dizininde çözer. Okuma, geçici dosya ve nihai dosya için tam yolları `EFJson::IsFileAccessAllowed` ile denetler. Her çalışma `Saved/ExtendedDebug/Runs/<RunId>/result.json` üretir. Rapor geçici dosya tamamlanınca yayımlanır. Platform, derleme, motor sürümü, doğrulanmış senaryo, tohum, sonuçlar ve zaman çizelgesi yer alır. Her olayda yerel sıra, deneme, blok, kare, geçen süre ve ağ rolü bulunur.
+[Dosya katmanı](../Source/ExtendedDebug/Private/EDbgRunFiles.cpp) kimliği sabit `Saved/ExtendedDebug/Scenarios/` dizininde çözer. Okuma, geçici dosya ve nihai dosya için tam yolları `EFJson::IsFileAccessAllowed` ile denetler. Her çalışma `Saved/ExtendedDebug/Runs/<RunId>/result.json` üretir. Rapor geçici dosya tamamlanınca yayımlanır. Platform, derleme, motor sürümü, doğrulanmış senaryo, tohum, sonuçlar ve zaman çizelgesi yer alır. Her olayda yerel sıra, deneme, blok, kare, geçen süre ve ağ rolü bulunur. Her denemenin ilk sapması ayrıca `attempts[].first_mismatch` alanına yazılır. Üst düzey `first_mismatch` tüm çalıştırmadaki ilk sapmayı saklar.
 
 [CI aracı](../Scripts/run_playtest.py) oyun sürecine benzersiz kimlik verir ve dış süre sınırı uygular. Örnek komutu depo kökünden, gerçek çalıştırılabilir dosya ve o örneğin Saved diziniyle kullan.
 
@@ -50,11 +50,11 @@ python3 UnrealExtendedDebug/Scripts/run_playtest.py \
   --map L_DepotTest --scenario DepotDoor --depot-example --timeout 120
 ```
 
-Çıkış kodu 0 aynı kimlik ve senaryoyla eksiksiz başarı, 1 koşul hatası, ret veya zaman aşımı, 2 altyapı hatasıdır. Kasıtlı hata için `--inject-door-fault` ekle. Kullanıcıların paylaştığı yazılabilir dizinler yerine ayrı bir test profili kullan.
+Çıkış kodu 0 aynı kimlik ve senaryoyla eksiksiz başarı, 1 koşul hatası, ret veya zaman aşımı, 2 altyapı hatasıdır. Kasıtlı hata için `--inject-door-fault` ekle. Kod 1 için ikinci denemenin ikinci bloğunda anahtar tükenirken kapının kapalı kalması ve diğer denemelerin geçmesi gerekir. Örnek kimliğiyle kaydedilmiş farklı bir senaryo varsa araç dosyayı değiştirmeden durur. Kullanıcıların paylaştığı yazılabilir dizinler yerine ayrı bir test profili kullan.
 
 ## Aşama 2 · Girdi kaydı ve senaryo düzenleyicisi
 
-[Scenarios panelinde](../Source/ExtendedDebug/Private/EDbgScenarioPanel.cpp) **Load** ile kayıtlı sürümü aç veya yeni kimlikle **New** seç. Proje eylemini ekle, **Set check** ile gözlem ve beklenen değeri gir. Blokları taşı, zaman aşımını ayarla ve **Wait on/off** ile tek kontrolü koşul bekleyişine dönüştür. **Validate** mevcut proje bağlarını kontrol eder. **Save copy** farklı ve kullanılmamış bir kimlikle yeni sürüm yazar.
+[Scenarios panelinde](../Source/ExtendedDebug/Private/EDbgScenarioPanel.cpp) **Load** ile kayıtlı sürümü aç veya yeni kimlikle **New** seç. Proje eylemini ekle, **Set check** ile gözlem ve beklenen değeri gir. Blokları taşı, izinli hedef haritayı seç, zaman aşımını ayarla ve **Wait on/off** ile tek kontrolü koşul bekleyişine dönüştür. **Validate** mevcut proje bağlarını kontrol eder. **Save copy** farklı ve kullanılmamış bir kimlikle yeni sürüm yazar.
 
 [Girdi köprüsü](../Source/ExtendedDebug/Private/EDbgRecording.cpp) projenin `RouteInput` ile sunduğu eylemi, yerel oyuncuyu, basma veya bırakma evresini ve eksen değerini işler. Sohbet, parola veya sistem tuşları bu köprüye verilmemelidir. **Player** ile oyuncuyu seç, **Record** ile başlat. Menü, metin alanı veya odak kaybı kaydı duraklatır. **Stop**, **Trim first**, **Trim last**, **Save clip**, **Load clip** ve **Replay** ile kaydı düzenle ve aynı oyuncuda tekrarla. Sınırlar 2.048 örnek, beş dakika ve 512 KiB. Harita, profil ve eylem eşleme sürümü denetlenir. Basılı eylemler iptalde ve odak kaybında bırakılır.
 
@@ -68,12 +68,12 @@ Kumanda kısayolunun iki düğmesi aynı Slate kullanıcısına ait olmalıdır.
 |---|---|---|
 | [Aktör inceleyici](../Source/ExtendedDebug/Private/EDbgInspect.cpp) | Onaylı aktörlerden seçim, zayıf başvuru, 5 Hz örnekleme ve değişim sayısı | Aktör yok edildiğinde satır geçersiz görünür ve ek okuma yapılmaz. |
 | Çok oyunculu gözlem | Son 64 isteği kimlikle eşleştirme, sunucu kararı ve istemcideki sonuç | Gecikme, ret ve kopma iki istemcide ayrı görünür. Farklı süreçlerin saatleri birbirinden çıkarılmaz. |
-| Kayıt karşılaştırması | İki anlık özette şema, harita ve kayıt sırası | [Save](../../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveSubsystem.cpp) kullanan proje dizin bilgisini sunar. Yükleme, silme ve bulut işlemi başlamaz. |
+| Kayıt karşılaştırması | İki anlık özette şema, isteğe bağlı dosya biçimi, harita ve kayıt sırası | [Save](../../UnrealExtendedSave/Source/ExtendedSave/Private/ESaveSubsystem.cpp) kullanan proje dizin bilgisini sunar. Yükleme, silme ve bulut işlemi başlamaz. |
 | [Görüntü karşılaştırması](../Source/ExtendedDebug/Private/EDbgVisual.cpp) | Maske, RGB toleransı, farklı piksel oranı ve yerel inceleme | Sabit kamera, çözünürlük, platform ve grafik ayarlarını proje doğrular. Başka bir çekim veya performans kaydıyla çakışma önlenir. Yeni referans incelemeden sonra onaylanır. |
 
 ## Diğer eklentilerle çalışma
 
-[Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) örnekleri [proje bağlayıcısıyla](../Tests/Integration/ExtendedInventoryTest.h) sına. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json) aynı dünyadaki `InventorySync` bekleyişini, [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) menünün açılıp kapanmasının beklemeyi bozmadığını kontrol eder. [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) 0,4 saniye sonra `L_Menu → L_Harbor` geçişini başlatır. `arrival_map` ve `OnArrival` eşleşen oyun örneğinin yükleme olayını bekler. Bir saniyelik süre burada varıştan itibaren ölçülür. Erken kapanışı, son engel adını ve Framework zaman aşımı sonucunu ayrı doğrula.
+[Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) örnekleri [proje bağlayıcısıyla](../Tests/Integration/ExtendedInventoryTest.h) sına. [InventorySameMap](../Tests/Fixtures/InventorySameMap.json) aynı dünyadaki `InventorySync` bekleyişini, [InventoryMenu](../Tests/Fixtures/InventoryMenu.json) menünün açılıp kapanmasının beklemeyi bozmadığını kontrol eder. [InventoryHarbor](../Tests/Fixtures/InventoryHarbor.json) 0,4 saniye sonra `L_Menu → L_Harbor` geçişini başlatır. `arrival_map` ve `OnArrival` eşleşen oyun örneğinin yükleme olayını bekler. Bir saniyelik süre burada varıştan itibaren Framework’ün kendi `ReadinessStartedAtSeconds` değeriyle ölçülür. [PlanTrial komutu](../../Tests/PluginPlans/README.md) bu denemeyi isteğe bağlı olarak aynı `RunId` ile kaydeder. Erken kapanışı, son engel adını ve Framework zaman aşımı sonucunu ayrı doğrula.
 
 [PerfSentinel](../../UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) kullanan proje aynı `RunId` ve gerektiğinde `OccurrenceId` değerlerini sağlayabilir. Örnek işaret `I1_A1_T7_HarborMapLoaded` birinci oyun örneği, ilk deneme ve 7 numaralı geçişi tanımlar. Performans kaydını görsel karşılaştırmadan ayrı çalıştır.
 

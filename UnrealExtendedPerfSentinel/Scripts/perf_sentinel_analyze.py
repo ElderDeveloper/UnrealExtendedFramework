@@ -738,28 +738,25 @@ def series_stats(points: list[tuple[float, float]]) -> dict[str, Any] | None:
 
 
 def class_breakdown_delta(counters: list[dict[str, Any]], field: str, top: int = 15) -> list[dict[str, Any]]:
-    heavy = [row for row in counters if isinstance(row.get(field), list) and row.get(field)]
-    if len(heavy) < 1:
+    # Each row lists only the largest classes. Falling off the list is not a measured zero.
+    snapshots = [row for row in counters if row.get("has_class_breakdown") is True or isinstance(row.get(field), list)]
+    if len(snapshots) < 2:
         return []
-    first_row, last_row = heavy[0], heavy[-1]
-
-    def to_map(row: dict[str, Any]) -> dict[str, int]:
-        result: dict[str, int] = {}
-        for entry in row.get(field, []):
-            class_name = str(entry.get("class") or "").strip()
-            if class_name:
-                result[class_name] = int_or_zero(entry.get("count"))
-        return result
-
-    start_map = to_map(first_row)
-    end_map = to_map(last_row)
-    deltas = []
-    for class_name in set(start_map) | set(end_map):
-        start_count = start_map.get(class_name, 0)
-        end_count = end_map.get(class_name, 0)
-        deltas.append({"class": class_name, "start": start_count, "end": end_count, "delta": end_count - start_count})
-    deltas.sort(key=lambda item: item["delta"], reverse=True)
-    return deltas[:top]
+    observed = []
+    for row in snapshots:
+        counts = {}
+        for entry in row.get(field) or []:
+            if not isinstance(entry, dict):
+                continue
+            name = str(entry.get("class") or "").strip()
+            count = float_or_none(entry.get("count"))
+            if name and count is not None and count >= 0 and count.is_integer():
+                counts[name] = int(count)
+        observed.append(counts)
+    common = set(observed[0]).intersection(*observed[1:])
+    deltas = [{"class": name, "start": observed[0][name], "end": observed[-1][name],
+               "delta": observed[-1][name] - observed[0][name]} for name in common]
+    return sorted(deltas, key=lambda item: (-item["delta"], item["class"]))[:top]
 
 
 def summarize_counters(counters: list[dict[str, Any]]) -> dict[str, Any]:
@@ -2033,8 +2030,9 @@ def build_report(
     spike_screenshots = screenshot_list(normalized_spikes)
 
     budgets = dict(metadata.get("budgets") or {})
-    budgets.setdefault("frame_budget_ms", args.frame_budget_ms)
-    budgets.setdefault("hitch_threshold_ms", args.hitch_threshold_ms)
+    # Re-opened traces may carry older settings. Report the thresholds used for this analysis.
+    budgets["frame_budget_ms"] = args.frame_budget_ms
+    budgets["hitch_threshold_ms"] = args.hitch_threshold_ms
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -2522,7 +2520,8 @@ def main() -> int:
         metrics["frame_source"] = "regular_fallback_samples"
         metrics["hitches_per_minute"] = None
         metrics["hitch_rate_unavailable_reason"] = "Regular fallback rows sample frames; they do not count all hitches in a complete frame population."
-        metrics["duration_seconds"] = float_or_none(native.get("duration_seconds")) if (float_or_none(native.get("duration_seconds")) or 0) > 0 else None
+        # Sparse intervals do not measure frame time. Native duration_seconds is process uptime.
+        metrics["duration_seconds"] = None
     network = build_network_report(native, network_samples, metadata)
     if network.get("status") == "not_applicable":
         coverage["providers"]["network"]["status"] = "not_applicable"
@@ -2690,8 +2689,8 @@ def main() -> int:
     # never replace a reference that the comparison itself rejected.
     if args.update_baseline:
         regression["baseline_updated"] = False
-        if args.ci and not ci_gates.get("passed"):
-            log.write("baseline update skipped because CI gates failed")
+        if args.ci:
+            log.write("baseline update skipped because CI comparisons are read-only")
         elif not baseline_path or regression["status"] not in {"missing", "compared"}:
             log.write("baseline update skipped because comparison is disabled or the capture context is incompatible")
         elif "scenario" in report["comparison_readiness"]["unknown_required_fields"]:

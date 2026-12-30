@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "PerfSentinelTypes.h"
 
 class FArchive;
@@ -229,8 +230,10 @@ private:
 	TMap<FString, FAggregatedScope> AggregatedScopes;
 	bool bStatHarvestEnabled = false;
 
-	/** FIFO of screenshot target paths awaiting the next OnScreenshotCaptured broadcast. */
-	TArray<FString> PendingScreenshotPaths;
+	/** One engine readback at a time. Encoding retains its slot until the file is written. */
+	void ReapScreenshotWrites(bool bWait);
+	FString PendingScreenshotPath;
+	TArray<TFuture<bool>> ScreenshotWrites;
 	FDelegateHandle ScreenshotCapturedHandle;
 
 	/** Garbage-collection tracking for leak analysis. */

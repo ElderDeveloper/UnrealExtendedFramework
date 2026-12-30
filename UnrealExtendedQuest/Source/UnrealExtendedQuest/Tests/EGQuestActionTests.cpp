@@ -6,6 +6,9 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "Messages/EFGameplayAction.h"
+#include "Messages/EFGameplayTrace.h"
+#include "Misc/ScopeExit.h"
+#include "EGQuestIOTesterTypes.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Messages/EFMessageLibrary.h"
 #include "Misc/AutomationTest.h"
@@ -207,5 +210,114 @@ bool FEGQuestActionRestoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("The next sequence progresses normally"), ActionTestCount(Resumed, RunId), 2);
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEGQuestActionTraceTest, "QuestPlugin.Actions.Trace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEGQuestActionTraceTest::RunTest(const FString& Parameters)
+{
+	EFTest::FScopedGameInstance Game;
+	UWorld* World = Game.GetWorld();
+	if (!TestNotNull(TEXT("Trace world"), World)) return false;
+	World->SetGameInstance(Game.Get());
+	APlayerState* Player = World->SpawnActor<APlayerState>();
+	APlayerState* OtherPlayer = World->SpawnActor<APlayerState>();
+	if (!TestTrue(TEXT("Trace players"), Player && OtherPlayer)) return false;
+	UEGQuestComponent* Host = NewObject<UEGQuestComponent>(Player);
+	UEGQuestComponent* Other = NewObject<UEGQuestComponent>(OtherPlayer);
+	UEGQuestActionRoutes* Routes = NewObject<UEGQuestActionRoutes>();
+	AddActionTestRoute(Routes, EFGameplayActions::ItemCollected, EEGQuestActionAudience::Instigator, TAG_EGQuestActionOre);
+	AddActionTestRoute(Routes, EFGameplayActions::ItemCollected, EEGQuestActionAudience::Instigator);
+	Host->SetGameplayActionRoutes(Routes);
+	Other->SetGameplayActionRoutes(Routes);
+
+	TArray<FEFGameplayTraceEntry> Entries;
+	const FDelegateHandle Handle = EFGameplayTrace::OnRecord().AddLambda(
+		[&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
+		{
+			if (Owner == Game.Get()) Entries.Add(Entry);
+		});
+	ON_SCOPE_EXIT { EFGameplayTrace::OnRecord().Remove(Handle); };
+	const auto FindId = [&](const TCHAR* Stage, EEFTraceOutcome Outcome, const FString& Detail) -> uint64
+	{
+		for (const FEFGameplayTraceEntry& Entry : Entries)
+			if (Entry.Stage == Stage && Entry.Outcome == Outcome && Entry.Detail.Contains(Detail)) return Entry.Id;
+		return 0;
+	};
+
+	FEFGameplayAction Action;
+	Action.Instigator = Player;
+	Action.ActionTag = EFGameplayActions::EnemyKilled;
+	Action.SourceTags.AddTag(TAG_EGQuestActionOre);
+	Action.PublisherId = TEXT("Tests.Inspector");
+	Action.Sequence = 1;
+	Action.Publish();
+	TestTrue(TEXT("No matching rule"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Rejected, TEXT("NoMatchingRoute")) != 0);
+	Entries.Reset();
+	Action.ActionTag = EFGameplayActions::ItemCollected;
+	Action.Publish();
+	TestTrue(TEXT("No active run"), FindId(TEXT("Quest.Result"), EEFTraceOutcome::Skipped, TEXT("NoEligibleRuns")) != 0);
+	TestFalse(TEXT("No run means no cursor comparison"), Entries.ContainsByPredicate(
+		[](const FEFGameplayTraceEntry& Entry) { return Entry.Outcome == EEFTraceOutcome::Duplicate; }));
+
+	const FGuid RunId = Host->StartPrivateQuest(MakeActionTestGraph()).RunId;
+	if (!TestTrue(TEXT("Trace quest started"), RunId.IsValid())) return false;
+	UEGQuestTestReentrySink* Sink = NewObject<UEGQuestTestReentrySink>();
+	uint64 FirstCallback = 0, QueuedCallback = 0;
+	Sink->PublishOnce = [Action, Sink, &FirstCallback, &QueuedCallback]() mutable
+	{
+		FirstCallback = EFGameplayTrace::Capture().Id;
+		Sink->PublishOnce = [&QueuedCallback]() { QueuedCallback = EFGameplayTrace::Capture().Id; };
+		Action.Sequence = 2;
+		Action.Publish();
+	};
+	Host->OnGameplayEventAccepted.AddDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
+	Entries.Reset();
+	Action.Publish();
+	Host->OnGameplayEventAccepted.RemoveDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
+	TestEqual(TEXT("Both dispatches count exactly once"), ActionTestCount(Host, RunId), 2);
+	const uint64 First = FindId(TEXT("Quest.Event"), EEFTraceOutcome::Info, TEXT("Sequence=1"));
+	const uint64 Second = FindId(TEXT("Quest.Queue"), EEFTraceOutcome::Info, TEXT("Sequence=2"));
+	TestTrue(TEXT("Nested publish has a distinct queue ID"), First && Second && First != Second);
+	TestEqual(TEXT("Post-commit work inherits the first action"), FirstCallback, First);
+	TestEqual(TEXT("Queued post-commit work inherits the nested action"), QueuedCallback, Second);
+	TestEqual(TEXT("Dispatch context restored after draining"), EFGameplayTrace::CurrentId(), uint64(0));
+	TestEqual(TEXT("Specific row wins"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Info, TEXT("Routes[0]")), First);
+	TestEqual(TEXT("Competing row explained"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Info, TEXT("shadowed Routes[1]")), First);
+	TestTrue(TEXT("Wrong owner cannot count"), FindId(TEXT("Quest.Route"), EEFTraceOutcome::Rejected, TEXT("WrongPlayer")) != 0);
+	TestEqual(TEXT("First progress"), FindId(TEXT("Quest.Objective"), EEFTraceOutcome::Changed, TEXT("Count=0 -> 1 / 10")), First);
+	TestEqual(TEXT("Queued progress keeps original ID"), FindId(TEXT("Quest.Objective"), EEFTraceOutcome::Changed, TEXT("Count=1 -> 2 / 10")), Second);
+	TestEqual(TEXT("Run identity"), FindId(TEXT("Quest.Run"), EEFTraceOutcome::Accepted, RunId.ToString()), First);
+
+	Entries.Reset();
+	Action.Publish();
+	TestTrue(TEXT("Stale event shows publisher cursor"), FindId(TEXT("Quest.Run"), EEFTraceOutcome::Duplicate, TEXT("Sequence=1 Cursor=2")) != 0);
+	TestEqual(TEXT("Replay leaves progress alone"), ActionTestCount(Host, RunId), 2);
+	Entries.Reset();
+	FEGQuestGameplayEvent Unrelated;
+	Unrelated.EventTag = TAG_EGQuestActionRare;
+	uint64 DirectCallback = 0;
+	Sink->PublishOnce = [&DirectCallback]() { DirectCallback = EFGameplayTrace::Capture().Id; };
+	Host->OnGameplayEventAccepted.AddDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
+	Host->NotifyGameplayEvent(Unrelated);
+	Host->OnGameplayEventAccepted.RemoveDynamic(Sink, &UEGQuestTestReentrySink::HandleAcceptedEvent);
+	TestTrue(TEXT("Direct post-commit work inherits its explicit event ID"), DirectCallback &&
+		DirectCallback == FindId(TEXT("Quest.Event"), EEFTraceOutcome::Info, TEXT("Evaluate")));
+	TestTrue(TEXT("Direct event has its own no-op trace"), FindId(TEXT("Quest.Run"), EEFTraceOutcome::Skipped, TEXT("NoMatchingObjective")) != 0);
+
+	Entries.Reset();
+	Action.Sequence = 3;
+	Action.Magnitude = 8;
+	Action.Publish();
+	const uint64 Final = FindId(TEXT("Quest.Objective"), EEFTraceOutcome::Changed, TEXT("Count=2 -> 10 / 10"));
+	TestTrue(TEXT("Final tick survives settlement"), Final != 0);
+	TestEqual(TEXT("Completion shares final dispatch ID"), FindId(TEXT("Quest.Run"), EEFTraceOutcome::Accepted, TEXT("State=Completed")), Final);
+	TestFalse(TEXT("Authority removal is not a client receipt"), Entries.ContainsByPredicate(
+		[](const FEFGameplayTraceEntry& Entry) { return Entry.Stage == TEXT("Quest.Replication"); }));
+	return true;
+}
+
+#endif // !UE_BUILD_SHIPPING
 
 #endif // WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR

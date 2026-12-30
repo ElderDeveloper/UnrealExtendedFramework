@@ -26,7 +26,7 @@ void RegisterDepotDoor(AActor* Door)
 
 **Next actor** bu dünyaya ait en fazla 16 onaylı aktör arasından seçim yapar. Seçim için saniyede en fazla beş kez, en çok 32 alan okunur. **Clear actor** okumaları durdurur. Zayıf başvuru geçersiz olunca satır işaretlenir. Okuyucular hedefi güçlü başvuruyla saklamamalı, değerleri değiştirmemeli ve sonucu olmayan bir okuma için boş `TOptional` dönmelidir.
 
-Kayıt incelemesinde oyun daha önce edindiği dizin özetini `Inspector->AddSaveSample({2, TEXT("L_Harbor"), 17})` biçiminde iletir. Son iki örneğin şema, kısa harita adı ve kayıt sırası karşılaştırılır. Bu işlem Save çağrısı yapmaz, dosya bütünlüğünü doğrulamaz. Slot adı, ekran görüntüsü ve serbest açıklama arayüze girmez.
+Kayıt incelemesinde oyun daha önce edindiği dizin özetini `Inspector->AddSaveSample({2, TEXT("L_Harbor"), 17})` biçiminde iletir. Son iki örneğin şema, kısa harita adı ve kayıt sırası karşılaştırılır. [FESaveSlotInfo](../../UnrealExtendedSave/Source/ExtendedSave/Public/ESaveTypes.h) kullanan projede dördüncü alan olarak `FileFormat` verilebilir. Dosya biçimi ile oyun şeması ayrı karşılaştırılır. Önceki sağlayıcılar biçim vermediğinde sonuç `unknown` olur. Sıfır geçerli bir sürümdür. Bu işlem Save çağrısı yapmaz, dosya bütünlüğünü doğrulamaz. Slot adı, ekran görüntüsü ve serbest açıklama arayüze girmez.
 
 ## Çok oyunculu istek
 
@@ -52,7 +52,7 @@ Inspector->ConfigureVisual(Visual, MoveTemp(ApprovedPixels), Ready);
 ```
 
 3. F10 → **Inspect → Capture** menüyü ve izleme katmanını gizler. Boyut ve koşullar eşleşince bekleme başlar. Bekleyen ekran görüntüsü isteği, yüksek çözünürlüklü çekim veya kapalı screenshot delegate işlemi erteler. Üst süre 20 saniyedir. Aynı süreçte birden fazla oyun örneği varsa ayrı süreç kullan. Başka bir isteğin kareleri kabul edilmez.
-4. Her pikselin en yüksek mutlak RGB kanal farkı toleransı aştığında piksel farklı sayılır. Maskeler sağ ve alt sınırı içermez. Örtüşen maskeler iki kez düşülmez. Tümü maskelenmiş bir görüntü başarı üretemez. Örnekte kalan piksellerin en çok %0,2’si farklı olabilir.
+4. Her pikselin en yüksek mutlak RGB kanal farkı toleransı aştığında piksel farklı sayılır. Maskeler sağ ve alt sınırı içermez. Örtüşen maskeler iki kez düşülmez. Maskeler tüm görüntüyü kapladığında ilk referans da dahil olmak üzere `ConfigureVisual` isteği reddeder. Kesilen veya başka bir istekle değişen çekimden referans oluşturulmaz. Örnekte kalan piksellerin en çok %0,2’si farklı olabilir.
 5. **Save & review locally** izin verilen `Saved/ExtendedDebug/Visual/<GUID>/` dizininde `review.html`, `scenario.json` ve PNG dosyalarını üretir. Kırmızı-turuncu pikseller değişimleri, mavi alanlar maskeleri gösterir. Dosyalar yereldir ve görüntüler hassas bilgi içerebilir. Referans eksikse yalnızca aday gösterilir. **Accept for session** inceleme açıldıktan sonra, o oturumdaki referansı değiştirir. Kalıcı referans için incelemeden geçirilen `Current.png` dosyasını test projesinin onaylı veri kümesine al.
 
 ## InventorySync entegrasyonu
@@ -69,6 +69,8 @@ Inspector->ConfigureVisual(Visual, MoveTemp(ApprovedPixels), Ready);
 python Scripts/run_playtest.py --executable /build/TestGame --saved /build/Saved --scenario InventoryHarbor --map L_Menu --timeout 90
 ```
 
-İlk test tek haritada bekleyişi, ikincisi F10 menüsü açılıp kapandığında isteğin korunmasını, üçüncüsü 0,4 saniye sonra başlayan tek harita değişimini sınar. Harita geçişinde bir saniyelik süre limana varıştan itibaren ölçülür. Ekran erken kapanırsa, açık bir istek gözlenemezse, zaman aşımı kaydı yoksa veya son engellerde `InventorySync` bulunmazsa test geçemez. İki saniyelik denetim yalnızca bekleyiş içindir. Harita yükü olan senaryonun tüm adımı için üst sınır 30 saniyedir.
+İlk test tek haritada bekleyişi, ikincisi F10 menüsü açılıp kapandığında isteğin korunmasını, üçüncüsü 0,4 saniye sonra başlayan tek harita değişimini sınar. Harita geçişinde süre Framework’ün yeni dünya için belirlediği `ReadinessStartedAtSeconds` değerinden itibaren ölçülür. Deneme aynı bekleme isteğinin kimliğini ve adını arar. Yükleme sonrası ilk saniyede gerçek bir gözlem gereklidir. Ekran erken kapanırsa, açık bir istek gözlenemezse, zaman aşımı kaydı yoksa veya son engellerde `InventorySync` bulunmazsa test geçemez. İki saniyelik denetim yalnızca bekleyiş içindir. Harita yükü olan senaryonun tüm adımı için üst sınır 30 saniyedir.
+
+PlanTrial ile `--inventory-example --capture` kullanıldığında çalıştırıcı Debug ve PerfSentinel’a aynı kimliği verir. Aktif başka bir kayıt varsa örnek onu durdurmaz. Kayıt açılamazsa, tamamlanamazsa ya da sonuçla eşleşmezse deneme başarısız olur.
 
 İsteğe bağlı dördüncü parametre olan işaret işlevini projenin PerfSentinel kayıt çağrısına bağla. Örnek `I1_A1_T7_HarborMapLoaded` gibi işaretler üretir. Aynı süreçteki oyun örneği, deneme ve geçiş numarası eşleşmelidir. Test raporunun `RunId` değerini performans kaydı başlamadan önce ortak bağlama ver. Görsel testleri bu kaydın dışında çalıştır.

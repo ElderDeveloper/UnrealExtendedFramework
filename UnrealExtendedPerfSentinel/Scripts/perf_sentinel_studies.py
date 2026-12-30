@@ -87,7 +87,7 @@ def transition_phases(native: Row, capture: Row, hitches: list[Row], threshold: 
         common = {"transition": key, "route": next(iter(routes[key])) if len(routes[key]) == 1 else None,
                   "framework_timeout_reported": single("FrameworkTimeout") is not None,
                   "marker_times": {stage: values[:3] for stage, values in stages.items()}}
-        ordered = [t for t in (begin, loaded, hidden) if t is not None]
+        ordered = [t for t in (begin, loaded, single("FrameworkTimeout"), hidden) if t is not None]
         if (any(len(values) != 1 for values in stages.values()) or len(routes[key]) > 1 or ordered != sorted(ordered)
                 or (hold is not None and release is not None and release < hold)):
             result.append({**common, "status": "conflicting_markers", "label": f"{key}   conflicting markers, no phase assigned"})
@@ -117,10 +117,12 @@ def transition_phases(native: Row, capture: Row, hitches: list[Row], threshold: 
             overlap = None
             if hold is not None and release is not None:
                 overlap = round(1000 * max(0, min(end, release) - max(left, hold)), 4)
-            status = "complete" if right is not None else "missing_end"
+            status = "missing_end" if right is None else "missing_map_loaded" if phase == "transition" else "complete"
             duration, observed = elapsed_ms(left, right), elapsed_ms(left, end)
             p95, p99 = quantile(.95), quantile(.99)
             issues = [] if stop is not None else ["missing_capture_stop"]
+            if phase == "transition":
+                issues.append("missing_map_loaded")
             if (hold is None) != (release is None):
                 issues.append("incomplete_inventory_pair")
             if len(retained) != len(slow) or any(frame["status"] != "retained_scopes" for frame in retained):
@@ -311,13 +313,15 @@ def pipeline_activity(native: Row, hitches: list[Row], counters: list[Row], tele
             start = end - (duration or 0) / 1000 if end is not None else None
             matches = []
             if start is not None:
-                for i in range(max(0, bisect_right(starts, start) - 1), bisect_right(starts, end)):
+                # A duration ending at a frame boundary does not overlap the following frame.
+                stop = bisect_left(starts, end) if end > start else bisect_right(starts, end)
+                for i in range(max(0, bisect_right(starts, start) - 1), stop):
                     if ordered[i]["end_seconds"] > start:
                         matches.append(ordered[i]["frame_index"])
             state = row.get("cache_state") or cache_state
             result.append({"source": source, "start_seconds": start, "end_seconds": end, "duration_ms": duration,
                            "shader_jobs_remaining": depth if depth is not None and depth >= 0 else None,
-                           "precache_active": precache, "cache_state": state, "asset_path": row.get("material_asset_path"),
+                           "precache_active": precache if precache is not None and precache >= 0 else None, "cache_state": state, "asset_path": row.get("material_asset_path"),
                            "attribution": "explicit_provider" if row.get("material_asset_path") else "unknown",
                            "hitch_frames": matches[:20], "hitch_frames_truncated": len(matches) > 20,
                            "alignment": alignment.get("status"), "uncertainty_ms": alignment.get("uncertainty_ms"),
@@ -363,7 +367,10 @@ def build_studies(native: Row, capture: Row, hitches: list[Row], threshold: floa
               "pipeline_activity": pipeline_activity(native, details, counters, current, alignment, cache_state),
               "runtime_engine_events": events, "cook_packages": (cook or {}).get("rows", []),
               "cook_chunks": (cook or {}).get("chunks", [])}
-    summary = {"table_counts": {key: len(value) for key, value in tables.items()}, "cache_state": cache_state,
+    native_threshold = number(native.get("hitch_threshold_ms"))
+    summary = {"native_hitch_threshold_ms": native_threshold,
+               "hitch_threshold_mismatch": native_threshold is not None and abs(native_threshold - threshold) > 1e-4,
+               "table_counts": {key: len(value) for key, value in tables.items()}, "cache_state": cache_state,
                "capture_has_start": capture.get("capture_start_seconds") is not None,
                "capture_has_stop": capture.get("capture_stop_seconds") is not None,
                "scope_status_counts": dict(Counter(row["status"] for row in details)),
@@ -394,6 +401,8 @@ def dashboard_projection(report: Row) -> Row:
     result["findings"] = []
     for row in rows(report, "findings")[:24]:
         entry = {key: row.get(key) for key in ("severity", "title", "category", "evidence_level", "rule_id", "suggested_next_step")}
+        if number(row.get("confidence")) is not None:
+            entry["confidence"] = number(row["confidence"])
         entry["evidence"] = [str(item)[:256] for item in (row.get("evidence") or [])[:4]]
         entry["evidence_ids"] = (row.get("evidence_ids") or [])[:4]
         result["findings"].append(entry)

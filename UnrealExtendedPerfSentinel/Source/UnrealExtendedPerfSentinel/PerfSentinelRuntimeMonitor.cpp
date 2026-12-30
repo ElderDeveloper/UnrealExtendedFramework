@@ -926,7 +926,7 @@ void FPerfSentinelRuntimeMonitor::Activate(const FString& InSessionBaseName, con
 	FrameSampleBuffer.Reset();
 	PendingSpikeWindows.Reset();
 	AggregatedScopes.Reset();
-	PendingScreenshotPaths.Reset();
+	PendingScreenshotPath.Reset();
 	LastScreenshotTimeSeconds = -TNumericLimits<double>::Max();
 	LastSpikeEventTimeSeconds = -TNumericLimits<double>::Max();
 	SuppressedSpikeCount = 0;
@@ -1001,7 +1001,15 @@ void FPerfSentinelRuntimeMonitor::Deactivate()
 	{
 		UGameViewportClient::OnScreenshotCaptured().Remove(ScreenshotCapturedHandle);
 		ScreenshotCapturedHandle.Reset();
+		if (!GIsHighResScreenshot && FScreenshotRequest::IsScreenshotRequested()
+			&& !PendingScreenshotPath.IsEmpty() && FScreenshotRequest::GetFilename() == PendingScreenshotPath)
+		{
+			FScreenshotRequest::Reset();
+			++DroppedScreenshotCount;
+		}
 	}
+	// A worker must not outlive the module or the capture report that refers to its output.
+	ReapScreenshotWrites(true);
 
 	if (PostGarbageCollectHandle.IsValid())
 	{
@@ -1031,7 +1039,7 @@ void FPerfSentinelRuntimeMonitor::Deactivate()
 		UE_LOG(LogPerfSentinel, Log, TEXT("RuntimeMonitor: Deactivated with %d spike event(s)."), SpikeSnapshots.Num());
 	}
 
-	PendingScreenshotPaths.Reset();
+	PendingScreenshotPath.Reset();
 	FrameSamplesWriter.Reset();
 	RuntimeCountersWriter.Reset();
 	NetworkSamplesWriter.Reset();
@@ -1060,7 +1068,7 @@ void FPerfSentinelRuntimeMonitor::HandleEndFrame()
 	{
 		UGameViewportClient::OnScreenshotCaptured().Remove(ScreenshotCapturedHandle);
 		ScreenshotCapturedHandle.Reset();
-		PendingScreenshotPaths.Reset();
+		PendingScreenshotPath.Reset();
 	}
 	if (!bActive)
 	{
@@ -1277,18 +1285,28 @@ void FPerfSentinelRuntimeMonitor::StepWorldCensus(const UPerfSentinelSettings& S
 
 	FWorldCensus& State = *Census;
 	UWorld* World = GetPerfSentinelWorld();
+	// Do not re-label the previous world's completed pass with the destination map.
+	if (!World || State.World.Get() != World)
+	{
+		if (State.Phase != FWorldCensus::EPhase::Idle || !State.bLatestBreakdownWritten)
+		{
+			++State.AbandonedPasses;
+		}
+		State.bLatestValid = false;
+		State.bLatestBreakdownWritten = true;
+		State.Phase = FWorldCensus::EPhase::Idle;
+		State.NextPassSeconds = NowSeconds;
+		State.World = World;
+	}
 	if (State.Phase == FWorldCensus::EPhase::Idle)
 	{
-		if (!World || NowSeconds < State.NextPassSeconds)
+		// Allow the next counter row to consume a completed class census before another pass replaces it.
+		if (!World || !State.bLatestBreakdownWritten || NowSeconds < State.NextPassSeconds)
 		{
 			return;
 		}
 		const double LeakIntervalSeconds = FMath::Max(0.5, static_cast<double>(Settings.LeakSnapshotIntervalSeconds));
 		const bool bClassBreakdown = !bUnbounded && Settings.bCollectPerClassBreakdown && NowSeconds - LastLeakSnapshotTimeSeconds >= LeakIntervalSeconds;
-		if (bClassBreakdown)
-		{
-			LastLeakSnapshotTimeSeconds = NowSeconds;
-		}
 		State.Pending.Restart(bClassBreakdown, NowSeconds);
 		State.World = World;
 		State.Phase = FWorldCensus::EPhase::Actors;
@@ -1296,13 +1314,6 @@ void FPerfSentinelRuntimeMonitor::StepWorldCensus(const UPerfSentinelSettings& S
 		State.ActorIndex = 0;
 		State.ObjectIndex = 0;
 		State.NextPassSeconds = NowSeconds + FMath::Max(0.1, static_cast<double>(Settings.RuntimeCounterIntervalSeconds));
-	}
-	else if (!World || State.World.Get() != World)
-	{
-		// The game world changed under the pass (travel, end of play); its partial counts would mix two worlds.
-		State.Phase = FWorldCensus::EPhase::Idle;
-		++State.AbandonedPasses;
-		return;
 	}
 
 	TRACE_CPUPROFILER_EVENT_SCOPE(PerfSentinel_WorldCensus);
@@ -1408,7 +1419,7 @@ void FPerfSentinelRuntimeMonitor::StepWorldCensus(const UPerfSentinelSettings& S
 	++Counts.Frames;
 	if (State.Phase == FWorldCensus::EPhase::Idle)
 	{
-		Counts.CompletedSeconds = NowSeconds;
+		Counts.CompletedSeconds = FPlatformTime::Seconds();
 		Swap(State.Latest, State.Pending);
 		State.bLatestValid = true;
 		State.bLatestBreakdownWritten = !State.Latest.bClassBreakdown;
@@ -1449,7 +1460,7 @@ void FPerfSentinelRuntimeMonitor::AddWorldCensusFields(const UWorld* World, cons
 	Root->SetNumberField(TEXT("visible_streaming_level_count"), VisibleStreamingLevelCount);
 
 	FWorldCensus& State = *Census;
-	if (!State.bLatestValid)
+	if (!World || !State.bLatestValid || State.World.Get() != World)
 	{
 		Root->SetStringField(TEXT("world_inventory_status"), TEXT("pending_first_pass"));
 		return;
@@ -1475,6 +1486,7 @@ void FPerfSentinelRuntimeMonitor::AddWorldCensusFields(const UWorld* World, cons
 		return;
 	}
 	State.bLatestBreakdownWritten = true;
+	LastLeakSnapshotTimeSeconds = Latest.StartedSeconds;
 	Root->SetBoolField(TEXT("has_class_breakdown"), true);
 	// Streaming-level contents (names), to detect load/unload churn.
 	if (World)
@@ -1753,14 +1765,27 @@ void FPerfSentinelRuntimeMonitor::HarvestSpikeStats()
 	}
 }
 
+void FPerfSentinelRuntimeMonitor::ReapScreenshotWrites(bool bWait)
+{
+	for (int32 Index = ScreenshotWrites.Num() - 1; Index >= 0; --Index)
+	{
+		TFuture<bool>& Write = ScreenshotWrites[Index];
+		if (!bWait && !Write.IsReady()) { continue; }
+		if (!Write.Get()) { ++DroppedScreenshotCount; }
+		ScreenshotWrites.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+	}
+}
+
 bool FPerfSentinelRuntimeMonitor::RequestSpikeScreenshot(const FString& TargetPath, bool bAsync)
 {
-	if (TargetPath.IsEmpty() || FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot || ScreenshotCapturedHandle.IsValid())
+	ReapScreenshotWrites(false);
+	if (TargetPath.IsEmpty() || !FApp::CanEverRender() || !GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport
+		|| FScreenshotRequest::IsScreenshotRequested() || GIsHighResScreenshot || ScreenshotCapturedHandle.IsValid())
 	{
 		return false;
 	}
 
-	if (!bAsync || !GEngine || !GEngine->GameViewport)
+	if (!bAsync)
 	{
 		// Synchronous engine path (writes the PNG on the game thread). Used when async is disabled.
 		FScreenshotRequest::RequestScreenshot(TargetPath, false, false);
@@ -1769,15 +1794,15 @@ bool FPerfSentinelRuntimeMonitor::RequestSpikeScreenshot(const FString& TargetPa
 
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
 	const int32 MaxInFlight = Settings ? FMath::Max(1, Settings->MaxInFlightScreenshots) : 4;
-	if (PendingScreenshotPaths.Num() >= MaxInFlight)
+	if (ScreenshotWrites.Num() >= MaxInFlight)
 	{
-		UE_LOG(LogPerfSentinel, Verbose, TEXT("RequestSpikeScreenshot: Dropping screenshot, %d already in flight."), PendingScreenshotPaths.Num());
+		UE_LOG(LogPerfSentinel, Verbose, TEXT("RequestSpikeScreenshot: Dropping screenshot, %d already in flight."), ScreenshotWrites.Num());
 		return false;
 	}
 
 	// Binding this global delegate suppresses the engine's normal save. Bind only for our own request.
 	ScreenshotCapturedHandle = UGameViewportClient::OnScreenshotCaptured().AddRaw(this, &FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured);
-	PendingScreenshotPaths.Add(TargetPath);
+	PendingScreenshotPath = TargetPath;
 	FScreenshotRequest::RequestScreenshot(TargetPath, false, false);
 	return true;
 }
@@ -1786,16 +1811,15 @@ void FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured(int32 Width, int32 He
 {
 	UGameViewportClient::OnScreenshotCaptured().Remove(ScreenshotCapturedHandle);
 	ScreenshotCapturedHandle.Reset();
-	if (PendingScreenshotPaths.IsEmpty() || FScreenshotRequest::GetFilename() != PendingScreenshotPaths[0]
+	if (PendingScreenshotPath.IsEmpty() || FScreenshotRequest::GetFilename() != PendingScreenshotPath
 		|| Width <= 0 || Height <= 0 || int64(Width) * int64(Height) != Bitmap.Num())
 	{
-		PendingScreenshotPaths.Reset();
+		PendingScreenshotPath.Reset();
 		++DroppedScreenshotCount;
 		return;
 	}
 
-	const FString TargetPath = PendingScreenshotPaths[0];
-	PendingScreenshotPaths.RemoveAt(0, 1, EAllowShrinking::No);
+	const FString TargetPath = MoveTemp(PendingScreenshotPath);
 
 	const UPerfSentinelSettings* Settings = UPerfSentinelSettings::Get();
 	const int32 MaxDimension = Settings ? FMath::Max(0, Settings->ScreenshotMaxDimension) : 0;
@@ -1803,7 +1827,7 @@ void FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured(int32 Width, int32 He
 	// Copy the bitmap; the source reference is only valid for the duration of this broadcast.
 	TArray<FColor> BitmapCopy = Bitmap;
 
-	AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask, [BitmapCopy = MoveTemp(BitmapCopy), Width, Height, TargetPath, MaxDimension]() mutable
+	ScreenshotWrites.Add(Async(EAsyncExecution::ThreadPool, [BitmapCopy = MoveTemp(BitmapCopy), Width, Height, TargetPath, MaxDimension]() mutable
 	{
 		int32 OutWidth = Width;
 		int32 OutHeight = Height;
@@ -1825,11 +1849,13 @@ void FPerfSentinelRuntimeMonitor::HandleScreenshotCaptured(int32 Width, int32 He
 		FImageUtils::PNGCompressImageArray(OutWidth, OutHeight, TArrayView64<const FColor>(PixelsPtr->GetData(), PixelsPtr->Num()), PngData);
 
 		FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*FPaths::GetPath(TargetPath));
-		if (!FFileHelper::SaveArrayToFile(PngData, *TargetPath))
+		if (PngData.IsEmpty() || !FFileHelper::SaveArrayToFile(PngData, *TargetPath))
 		{
 			UE_LOG(LogPerfSentinel, Warning, TEXT("PerfSentinel: Failed to write async spike screenshot: %s"), *TargetPath);
+			return false;
 		}
-	});
+		return true;
+	}));
 }
 
 void FPerfSentinelRuntimeMonitor::HandlePostGarbageCollect()

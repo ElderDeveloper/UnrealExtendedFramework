@@ -1,4 +1,4 @@
-"""Run the Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
+"""Run Foundation, Framework, Debug and PerfSentinel checks in a project or isolated Unreal trial."""
 import argparse
 import json
 import os
@@ -14,19 +14,23 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
+    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics Inspector Audit Scheduling Estimates",
+    "ExtendedFoundation.Platform": "QueuedWrites QueuedWriteAccounts",
+    "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Continuation Json History",
     "UnrealExtendedFramework.LoadingScreen": (
-        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation"
+        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
     "UnrealExtendedDebug": (
-        "Disabled Cheats Watches Input Scenario Runner Recording Inspection VisualComparison"
+        "Disabled Cheats Watches Input Scenario Runner GameplayTrace AssetTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
-        "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
+        "Telemetry.FoundationAssets Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
         "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs"
     ),
 }
 EXPECTED = {f"{group}.{name}" for group, names in SUITES.items() for name in names.split()}
 MANUAL = [
+    "In a host with Gameplay and SQL, run UnrealExtendedGameplay.Placement.TrackedPreview, UnrealExtendedSQL.Assets, UnrealExtendedSQL.Stress.Assets and UnrealExtendedSQL.Editor.CookPackages",
     "Single and multi-client PIE, seamless and server travel, streaming and World Partition",
     "MoviePlayer, viewport, split-screen focus, audio and real RHI screenshot comparisons",
     "Cook, package and launch Development and Shipping, verify Shipping Debug exclusions",
@@ -34,8 +38,13 @@ MANUAL = [
 ]
 
 
-def prepare_trial(root, directory):
-    """Copy the host and four plugins into a fresh directory. Never build inside the source tree."""
+CHEST_PLUGINS = ("UnrealExtendedQuest", "UnrealExtendedSQL", "UnrealExtendedSQLGameplay", "UnrealExtendedSave")
+CHEST_TESTS = ("PlanTrial.Chest.SingleReward", "UnrealExtendedSave.GameplayTrace", "UnrealExtendedSQLGameplay.Rules.Inspector",
+               "QuestPlugin.Actions.Trace", "QuestPlugin.IO.AtomicGraphImport", "QuestPlugin.IO.RejectMalformedEdge")
+
+
+def prepare_trial(root, directory, chest=False):
+    """Copy the host and selected plugins into a fresh directory. Never build inside the source tree."""
     template = root / "Tests" / "PluginPlans" / "Trial"
     plugins = ("UnrealExtendedFoundation", "UnrealExtendedFramework", "UnrealExtendedDebug", "UnrealExtendedPerfSentinel")
     if directory == root or root in directory.parents:
@@ -46,11 +55,44 @@ def prepare_trial(root, directory):
         shutil.copytree(template / name, directory / name, ignore=ignore)
     shutil.copy2(template / "PlanTrial.uproject", directory)
     (directory / "Content").mkdir()
+    if chest:
+        plugins += CHEST_PLUGINS
+        project = directory / "PlanTrial.uproject"
+        descriptor = json.loads(project.read_text(encoding="utf-8"))
+        descriptor["Plugins"].extend({"Name": name, "Enabled": True} for name in CHEST_PLUGINS)
+        project.write_text(json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")
+        shutil.copy2(template.parent / "Chest" / "PlanTrialChest.cpp", directory / "Source" / "PlanTrialEditor")
+        with (directory / "Config" / "DefaultGame.ini").open("a", encoding="utf-8") as settings:
+            settings.write("\n[ExtendedSQLGameplay]\n+Features=items\n+Features=loot\n"
+                           "\n[/Script/ExtendedFoundation.EFPlatformSettings]\nbLocalProviderCloudStorage=True\n")
     for plugin in plugins:
         shutil.copytree(root / plugin, directory / "Plugins" / plugin, ignore=ignore)
 
 
-def check_report(path):
+def check_chest_trace(path):
+    """Require one complete winning action in the exported trace, even if the editor reported success."""
+    if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Missing or oversized ChestTrial.json")
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (not isinstance(data, dict) or data.get("version") != 1 or data.get("dropped") != 0 or
+            not isinstance(data.get("events"), list) or not all(isinstance(e, dict) for e in data["events"])):
+        raise ValueError("Invalid or truncated chest trace")
+    events = data["events"]
+    winners = [e.get("id") for e in events if e.get("stage") == "SQL.Reward" and e.get("outcome") == "Changed"]
+    if len(winners) != 1 or not isinstance(winners[0], str) or not re.fullmatch("[1-9][0-9]{0,19}", winners[0]):
+        raise ValueError("Expected one committed chest reward")
+    chain = [e for e in events if e.get("id") == winners[0]]
+    if any((e.get("playtest"), e.get("attempt"), e.get("step")) != ("ChestTrial", 1, 2) for e in chain):
+        raise ValueError("Chest callbacks lost their originating step")
+    for stage, outcome in (("Quest.Objective", "Changed"), ("SQL.Result", "Changed"), ("SQL.Result", "Duplicate"),
+                           ("SQL.Inventory", "Changed"), ("Save.Local", "Changed"), ("Cloud.Result", "Changed")):
+        matches = [e for e in chain if e.get("stage") == stage and e.get("outcome") == outcome]
+        if not matches or (stage != "SQL.Inventory" and len(matches) != 1):
+            raise ValueError(f"Unexpected chest trace count for {stage} {outcome}")
+    return winners[0]
+
+
+def check_report(path, extra=()):
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or not isinstance(data.get("tests"), list) or not data["tests"]:
         raise ValueError("Automation report has no test records")
@@ -59,6 +101,8 @@ def check_report(path):
         if not isinstance(row, dict) or not isinstance(row.get("fullTestPath"), str):
             raise ValueError("Automation report has an invalid test record")
         name = row["fullTestPath"]
+        if not name.strip() or name in passed:
+            raise ValueError(f"Empty or duplicate test name {name!r}")
         if row.get("state") not in ("Success", "SuccessWithWarnings") or row.get("errors", 0) != 0:
             raise ValueError(f"{name} did not pass ({row.get('state')}, {row.get('errors', 0)} errors)")
         passed.add(name)
@@ -68,8 +112,9 @@ def check_report(path):
         counts = (data["succeeded"], data.get("succeededWithWarnings", 0))
         if any(type(c) is not int or c < 0 for c in counts) or sum(counts) != len(data["tests"]):
             raise ValueError("Automation totals do not match the successful records")
-    if EXPECTED - passed:
-        raise ValueError("Missing required tests: " + ", ".join(sorted(EXPECTED - passed)))
+    missing = (EXPECTED | set(extra)) - passed
+    if missing:
+        raise ValueError("Missing required tests: " + ", ".join(sorted(missing)))
     return sorted(passed)
 
 
@@ -97,6 +142,23 @@ def windows_editor_command(command):
     return " ".join(tokens)
 
 
+def trial_games(project, engine, host, timeout, capture):
+    # Standalone game processes need a real RHI. Keep them separate from NullRHI automation.
+    binary = {"Win64": "UnrealEditor.exe", "Linux": "UnrealEditor",
+              "Mac": "UnrealEditor.app/Contents/MacOS/UnrealEditor"}[host]
+    runner = project.parent / "Plugins/UnrealExtendedDebug/Scripts/run_playtest.py"
+    base = [sys.executable, "-B", str(runner), "--executable", str(engine / "Binaries" / host / binary),
+            "--editor-project", str(project), "--saved", str(project.parent / "Saved"), "--timeout", str(timeout)]
+    depot = base + ["--map", "L_DepotTest", "--scenario", "DepotDoor", "--depot-example"]
+    inventory = base + ["--map", "L_Menu", "--inventory-example", "--scenario"]
+    yield ("door-fault", depot + ["--inject-door-fault"])
+    yield ("door", depot)
+    for scenario in ("InventorySameMap", "InventoryMenu", "InventoryHarbor"):
+        yield (scenario, inventory + [scenario])
+    if capture:
+        yield ("InventoryHarbor-trace", inventory + ["InventoryHarbor", "--capture"])
+
+
 def execute(step, folder, timeout):
     log = folder / (step["name"] + ".log")
     step.update(status="running", log=str(log), timeout_seconds=timeout)
@@ -122,14 +184,24 @@ def execute(step, folder, timeout):
                         child.kill()
                     child.wait(timeout=10)
                 raise
-        if step["exit_code"]:
+        if step["exit_code"] != step.get("expected_exit", 0):
             raise ValueError(f"Exit code {step['exit_code']}")
+        if step.get("game"):
+            # In particular, a Python crash also exits with code 1. Require verified result evidence.
+            outcome = "mismatch" if step["expected_exit"] else "passed"
+            with log.open(encoding="utf-8", errors="replace") as stream:
+                found = [line.strip() for line in stream if line.rstrip().endswith("result.json " + outcome)]
+            if len(found) != 1:
+                raise ValueError("Missing verified game result")
+            step["result"] = found[0]
         if step["name"] == "assets":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 if not any("PlanTrialAssets complete. Created 4, preserved 0." in line for line in stream):
                     raise ValueError("Missing fresh PlanTrial maps or transition profile")
         if step["name"] == "automation":
-            step["passed_tests"] = check_report(folder / "automation" / "index.json")
+            step["passed_tests"] = check_report(folder / "automation" / "index.json", step.get("extra_tests", ()))
+            if "chest_trace" in step:
+                step["chest_chain"] = check_chest_trace(Path(step["chest_trace"]))
         if step["name"] == "profiles":
             with log.open(encoding="utf-8", errors="replace") as stream:
                 count = next((m[1] for line in stream
@@ -167,7 +239,23 @@ def main(argv=None):
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--require-profiles", action="store_true")
+    parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
+    parser.add_argument("--asset-trace", action="store_true", help="Record instance-scoped asset activity for each standalone playtest")
+    parser.add_argument("--gameplay-trace", action="store_true", help="Save local Gameplay Event Inspector traces for each standalone playtest")
+    parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
+    parser.add_argument("--chest", action="store_true", help="Add Win64 two-player Quest, SQL reward, Save and local cloud automation")
+    parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.asset_trace and not args.playtests:
+        parser.error("--asset-trace requires --playtests")
+    if args.chest and not args.trial_dir:
+        parser.error("--chest needs a fresh --trial-dir")
+    if args.gameplay_trace and not args.playtests:
+        parser.error("--gameplay-trace requires --playtests")
+    if args.capture_inventory and not args.playtests:
+        parser.error("--capture-inventory requires --playtests")
+    if args.playtests and not args.trial_dir:
+        parser.error("--playtests needs an isolated --trial-dir")
     if args.trial_dir:
         if args.skip_build or args.editor_target or args.game_target:
             parser.error("--trial-dir creates a new project with fixed targets and needs a build")
@@ -199,6 +287,8 @@ def main(argv=None):
             raise ValueError("Use target names only, without extensions or build arguments")
         host, build, editor = host_tools(engine)
         report["host"] = host
+        if args.chest and host != "Win64":
+            raise ValueError("--chest requires Win64 for SQL Gameplay")
         if host == "Win64" and re.search(r'[&|<>^%!"]', str(build) + str(project)):
             raise ValueError("Windows batch build paths cannot contain shell metacharacters")
         for step in steps[:3]:
@@ -209,26 +299,42 @@ def main(argv=None):
                 "-NoSaveConfig", "-stdout", "-FullStdOutLogOutput"]
         if args.trial_dir:
             if not args.dry_run:
-                prepare_trial(Path(__file__).resolve().parents[2], project.parent)
+                prepare_trial(Path(__file__).resolve().parents[2], project.parent, args.chest)
             steps[3]["command"] = base + ["-run=PlanTrialAssets"]
-        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join(SUITES),
+        extra = CHEST_TESTS if args.chest else ()
+        if args.chest:
+            steps[-2]["extra_tests"] = extra
+            steps[-2]["chest_trace"] = str(project.parent / "Saved" / "ChestTrial.json")
+        steps[-2]["command"] = base + ["-ExecCmds=Automation RunTests " + "+".join((*SUITES, *extra)),
                                      "-TestExit=Automation Test Queue Empty",
                                      f"-ReportExportPath={folder / 'automation'}"]
         steps[-1]["command"] = base + ["-run=EFValidateTransitions"]
         if args.require_profiles:
             steps[-1]["command"].append("-RequireProfiles")
+        if args.playtests:
+            report["rendering"] = "NullRHI automation and standalone game viewport"
+            for name, command in trial_games(project, engine, host, args.game_timeout, args.capture_inventory):
+                if args.asset_trace:
+                    command.append("--asset-trace")
+                if args.gameplay_trace:
+                    command.append("--gameplay-trace")
+                steps.append(dict(name=name, status="skipped", reason="earlier interruption", command=command,
+                                  game=True, expected_exit=int(name == "door-fault")))
         for index, step in enumerate(steps):
             if index < 3 and args.skip_build:
                 step["reason"] = "--skip-build"
             elif index >= 3 and steps[0]["status"] == "failed":
                 step["reason"] = "Editor build failed"
+            elif step.get("game") and steps[3]["status"] == "failed":
+                step["reason"] = "Trial asset generation failed"
             else:
                 del step["reason"]
                 if args.dry_run:
                     step["status"] = "planned"
                     print(json.dumps(step["command"]))
                 else:
-                    execute(step, folder, args.build_timeout if index < 3 else args.editor_timeout)
+                    timeout = args.build_timeout if index < 3 else args.editor_timeout
+                    execute(step, folder, args.game_timeout + 30 if step.get("game") else timeout)
             print(step["name"], step["status"], step.get("reason", ""), flush=True)
         if not any(step["status"] == "failed" for step in steps):
             report["status"] = "planned" if args.dry_run else "passed"

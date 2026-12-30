@@ -6,6 +6,7 @@
 #include "Systems/Input/EFPlayerMappableKeySettings.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Subsystems/LocalPlayerSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputMappingContext.h"
@@ -224,6 +225,12 @@ void UEFInputMappingComponent::ClearInputMappings()
 
 int32 UEFInputMappingComponent::FindWinningEntryIndex() const
 {
+	const auto* Subsystem = GetEnhancedInputSubsystem();
+	return FindWinnerForPlayer(Subsystem ? Subsystem->GetLocalPlayer() : nullptr);
+}
+
+int32 UEFInputMappingComponent::FindWinnerForPlayer(const ULocalPlayer* LocalPlayer) const
+{
 	int32 WinningIndex = INDEX_NONE;
 
 	for (int32 EntryIndex = 0; EntryIndex < InputMappingStack.Num(); ++EntryIndex)
@@ -232,6 +239,13 @@ int32 UEFInputMappingComponent::FindWinningEntryIndex() const
 		if (!Entry.Spec.IsValid())
 		{
 			continue;
+		}
+		// A pawn can change hands while its old player's modal is still open. The handle stays
+		// with its source and must never supply a context to the new local player.
+		if (!Entry.bManaged)
+		{
+			const ULocalPlayerSubsystem* OwnerSubsystem = Cast<ULocalPlayerSubsystem>(Entry.Source.Get());
+			if (OwnerSubsystem && OwnerSubsystem->GetLocalPlayer() != LocalPlayer) continue;
 		}
 
 		if (WinningIndex == INDEX_NONE)
@@ -272,7 +286,8 @@ void UEFInputMappingComponent::RefreshInputMappings()
 {
 	PruneStaleEntries();
 
-	const int32 WinningIndex = FindWinningEntryIndex();
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetEnhancedInputSubsystem();
+	const int32 WinningIndex = FindWinnerForPlayer(InputSubsystem ? InputSubsystem->GetLocalPlayer() : nullptr);
 	UInputMappingContext* DesiredMappingContext = InputMappingStack.IsValidIndex(WinningIndex)
 		? InputMappingStack[WinningIndex].Spec.MappingContext
 		: nullptr;
@@ -280,7 +295,6 @@ void UEFInputMappingComponent::RefreshInputMappings()
 		? InputMappingStack[WinningIndex].Spec.Priority
 		: 0;
 
-	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetEnhancedInputSubsystem();
 	if (!InputSubsystem)
 	{
 		// No local input surface. Give back anything still applied to the local
@@ -458,6 +472,15 @@ bool UEFInputMappingComponent::HasInputMapping(UInputMappingContext* MappingCont
 		{
 			return Entry.Spec.MappingContext == MappingContext;
 		});
+}
+
+bool UEFInputMappingComponent::IsInputMappingOverrideApplied(const FEFInputMappingHandle& Handle) const
+{
+	if (!Handle.IsValid() || !InputMappingStack.IsValidIndex(ActiveInputMappingIndex)
+		|| !AppliedInputSubsystem.IsValid() || !AppliedMappingContext) return false;
+	const FEFInputMappingEntry& Winner = InputMappingStack[ActiveInputMappingIndex];
+	return !Winner.bManaged && Winner.Handle == Handle && Winner.Source.IsValid()
+		&& Winner.Spec.MappingContext == AppliedMappingContext && Winner.Spec.Priority == AppliedPriority;
 }
 
 bool UEFInputMappingComponent::IsInputMappingHandleActive(const FEFInputMappingHandle& Handle) const

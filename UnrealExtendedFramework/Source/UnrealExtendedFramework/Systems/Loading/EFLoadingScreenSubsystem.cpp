@@ -19,6 +19,7 @@
 #include "UObject/Package.h"
 #include "UnrealExtendedFramework/Systems/Loading/Data/EFLoadingScreenSettings.h"
 #include "UnrealExtendedFramework/Systems/Loading/Widget/SEFLoadingScreenWidget.h"
+#include "Widgets/SNullWidget.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 
 #if WITH_EDITOR
@@ -148,9 +149,16 @@ void UEFLoadingScreenSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
+bool UEFLoadingScreenSubsystem::CanPresent() const
+{
+	// A dedicated PIE server shares the editor process with clients. It must not take MoviePlayer.
+	UGameInstance* GameInstance = GetGameInstance();
+	return !bShuttingDown && GameInstance && !IsRunningDedicatedServer() && !GameInstance->IsDedicatedServerInstance();
+}
+
 bool UEFLoadingScreenSubsystem::ShowLoadingScreen()
 {
-	if (bShuttingDown || IsRunningDedicatedServer())
+	if (!CanPresent())
 	{
 		return false;
 	}
@@ -163,19 +171,26 @@ bool UEFLoadingScreenSubsystem::ShowLoadingScreen()
 		ClearPolling();
 	}
 	PrepareLoadingSession();
+	if (!IsCurrent(Id)) return false;
 
 	const bool bShowingViewportLoadingScreen = ShowViewportLoadingScreen();
+	if (!IsCurrent(Id)) return false;
 	EnsureHoldWait();
 	if (!IsCurrent(Id))
 	{
 		return false;
 	}
 	const bool bMoviePlayerPrepared = SetupMoviePlayerLoadingScreen();
-	if (IsCurrent(Id))
+	if (!IsCurrent(Id)) return false;
+	if (!bShowingViewportLoadingScreen && !bMoviePlayerPrepared && !bExplicitTransition
+		&& !bAwaitingPostLoadMap && !HasLoadingScreenHolds())
 	{
-		SetPhase(ActiveTransition.Phase == EEFLoadingPhase::None ? EEFLoadingPhase::ReadyForTravel : ActiveTransition.Phase);
+		// A failed manual show otherwise leaves the player UI waiting for a transition that cannot close.
+		FinishTransition(FEFResult::NotAvailable(TEXT("Loading"), TEXT("Viewport or MoviePlayer")));
+		return false;
 	}
-	return bShowingViewportLoadingScreen || bMoviePlayerPrepared;
+	SetPhase(ActiveTransition.Phase == EEFLoadingPhase::None ? EEFLoadingPhase::ReadyForTravel : ActiveTransition.Phase);
+	return IsCurrent(Id) && (bShowingViewportLoadingScreen || bMoviePlayerPrepared);
 }
 
 void UEFLoadingScreenSubsystem::HideLoadingScreen()
@@ -187,9 +202,9 @@ void UEFLoadingScreenSubsystem::StopPresentation()
 {
 	UE_LOG(LogEFLoadingScreen, Verbose, TEXT("HideLoadingScreen: stopping loading screen."));
 	ClearPolling();
-	StopMoviePlayerLoadingScreen();
-	HideViewportLoadingScreen();
-
+	// Releasing a custom surface may invoke project code. Detach every old field before doing so.
+	const TSharedPtr<SWidget> PreviousWidget = MoveTemp(ViewportLoadingScreenWidget);
+	DefaultViewportWidget.Reset();
 	ActiveBackgroundTexture.Reset();
 	bBackgroundResolved = false;
 	ActiveLoadingTip = FText::GetEmpty();
@@ -197,6 +212,8 @@ void UEFLoadingScreenSubsystem::StopPresentation()
 	ActiveLayerMaterials.Reset();
 	bMaterialLayersResolved = false;
 	bLoadingScreenRequested = false;
+	StopMoviePlayerLoadingScreen();
+	RemoveViewportLoadingScreen(PreviousWidget);
 }
 
 void UEFLoadingScreenSubsystem::HideAllLoadingScreens()
@@ -243,13 +260,13 @@ int32 UEFLoadingScreenSubsystem::RequestLoadingScreenHold(FName Reason)
 
 	// A hold happens while the world is ticking, so only the viewport overlay applies; MoviePlayer
 	// is for blocking loads and a travel that follows prepares it through ShowLoadingScreen.
-	if (!IsLoadingScreenVisible())
+	if (!IsLoadingScreenVisible() && !bCallingWidgetFactory)
 	{
 		UGameInstance* GameInstance = GetGameInstance();
-		if (!IsRunningDedicatedServer() && GameInstance && GameInstance->GetGameViewportClient())
+		if (CanPresent() && GameInstance->GetGameViewportClient())
 		{
 			PrepareLoadingSession();
-			ShowViewportLoadingScreen();
+			if (IsCurrent(Id)) ShowViewportLoadingScreen();
 		}
 		else
 		{
@@ -263,7 +280,7 @@ int32 UEFLoadingScreenSubsystem::RequestLoadingScreenHold(FName Reason)
 	{
 		EnsureHoldWait();
 	}
-	return HoldId;
+	return ActiveHolds.Contains(HoldId) ? HoldId : 0;
 }
 
 void UEFLoadingScreenSubsystem::ReleaseLoadingScreenHold(int32 HoldId)
@@ -339,7 +356,7 @@ void UEFLoadingScreenSubsystem::UnregisterReadinessQuery(FDelegateHandle Handle)
 void UEFLoadingScreenSubsystem::PreloadLoadingScreenAssets()
 {
 	// A dedicated server never draws the screen, so it does not need the textures in memory.
-	if (IsRunningDedicatedServer())
+	if (!CanPresent())
 	{
 		return;
 	}
@@ -410,15 +427,17 @@ TSharedRef<SWidget> UEFLoadingScreenSubsystem::CreateLoadingScreenWidget(bool bF
 {
 	const double Start = FPlatformTime::Seconds();
 	const int64 Id = ActiveTransition.TransitionId;
-	if (WidgetFactory)
+	if (WidgetFactory && !bCallingWidgetFactory)
 	{
-		TSharedPtr<SWidget> Custom = WidgetFactory(ActiveBackgroundTexture.Get(), ActiveLoadingTip, bForMoviePlayer);
+		TGuardValue<bool> CallingFactory(bCallingWidgetFactory, true);
+		const TSharedPtr<FWidgetFactory> Factory = WidgetFactory;
+		const TStrongObjectPtr<UTexture2D> Background(ActiveBackgroundTexture.Get());
+		const FText Tip = ActiveLoadingTip;
+		TSharedPtr<SWidget> Custom = (*Factory)(Background.Get(), Tip, bForMoviePlayer);
+		if (!IsCurrent(Id)) return SNullWidget::NullWidget;
 		if (Custom.IsValid())
 		{
-			if (IsCurrent(Id))
-			{
-				ActiveTransition.WidgetCreationSeconds += FPlatformTime::Seconds() - Start;
-			}
+			ActiveTransition.WidgetCreationSeconds += FPlatformTime::Seconds() - Start;
 			return Custom.ToSharedRef();
 		}
 	}
@@ -631,10 +650,11 @@ bool UEFLoadingScreenSubsystem::ShowViewportLoadingScreen()
 	{
 		return false;
 	}
+	if (ViewportLoadingScreenWidget.IsValid()) return true;
 	ViewportLoadingScreenWidget = Widget;
-	GameViewportClient->AddViewportWidgetContent(ViewportLoadingScreenWidget.ToSharedRef(), 10000);
 	bLoadingScreenRequested = true;
-	return true;
+	GameViewportClient->AddViewportWidgetContent(Widget, 10000);
+	return ActiveTransition.TransitionId == Id && ViewportLoadingScreenWidget.IsValid();
 }
 
 bool UEFLoadingScreenSubsystem::SetupMoviePlayerLoadingScreen()
@@ -651,22 +671,10 @@ bool UEFLoadingScreenSubsystem::SetupMoviePlayerLoadingScreen()
 		return false;
 	}
 
-	// Already handed over for this session and MoviePlayer still holds it: nothing to redo. The
-	// second half of the test matters — MoviePlayer drops its attributes when a movie finishes,
-	// so a flag left over from the last travel must not stop the next one being prepared.
-	if (bUsingMoviePlayerLoadingScreen && MoviePlayer->LoadingScreenIsPrepared())
+	// Reuse our prepared surface. Leave an unrelated startup movie or another provider alone.
+	if (MoviePlayer->IsMovieCurrentlyPlaying() || MoviePlayer->LoadingScreenIsPrepared())
 	{
-		return true;
-	}
-
-	if (MoviePlayer->IsMovieCurrentlyPlaying())
-	{
-		if (bUsingMoviePlayerLoadingScreen)
-		{
-			return true;
-		}
-
-		MoviePlayer->StopMovie();
+		return bUsingMoviePlayerLoadingScreen;
 	}
 
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
@@ -683,7 +691,8 @@ bool UEFLoadingScreenSubsystem::SetupMoviePlayerLoadingScreen()
 	FLoadingScreenAttributes LoadingScreenAttributes;
 	const int64 Id = ActiveTransition.TransitionId;
 	LoadingScreenAttributes.WidgetLoadingScreen = CreateLoadingScreenWidget(true);
-	if (ActiveTransition.TransitionId != Id)
+	if (ActiveTransition.TransitionId != Id || (EFLoadingScreenPrivate::MovieOwner.IsValid()
+		&& EFLoadingScreenPrivate::MovieOwner.Get() != this))
 	{
 		return false;
 	}
@@ -693,16 +702,18 @@ bool UEFLoadingScreenSubsystem::SetupMoviePlayerLoadingScreen()
 	LoadingScreenAttributes.bMoviesAreSkippable = false;
 	LoadingScreenAttributes.bAllowEngineTick = bAllowEngineTick;
 
-	MoviePlayer->SetupLoadingScreen(LoadingScreenAttributes);
 	EFLoadingScreenPrivate::MovieOwner = this;
 	bLoadingScreenRequested = true;
 	bUsingMoviePlayerLoadingScreen = true;
-	return true;
+	MoviePlayer->SetupLoadingScreen(LoadingScreenAttributes);
+	return IsCurrent(Id) && bUsingMoviePlayerLoadingScreen;
 }
 
 void UEFLoadingScreenSubsystem::StopMoviePlayerLoadingScreen()
 {
-	if (bUsingMoviePlayerLoadingScreen && EFLoadingScreenPrivate::MovieOwner.Get() == this)
+	const bool bOwnsMovie = bUsingMoviePlayerLoadingScreen && EFLoadingScreenPrivate::MovieOwner.Get() == this;
+	bUsingMoviePlayerLoadingScreen = false;
+	if (bOwnsMovie)
 	{
 		EFLoadingScreenPrivate::MovieOwner.Reset();
 		if (IsMoviePlayerEnabled())
@@ -719,13 +730,11 @@ void UEFLoadingScreenSubsystem::StopMoviePlayerLoadingScreen()
 			}
 		}
 	}
-
-	bUsingMoviePlayerLoadingScreen = false;
 }
 
-void UEFLoadingScreenSubsystem::HideViewportLoadingScreen()
+void UEFLoadingScreenSubsystem::RemoveViewportLoadingScreen(const TSharedPtr<SWidget>& Widget)
 {
-	if (!ViewportLoadingScreenWidget.IsValid())
+	if (!Widget.IsValid())
 	{
 		return;
 	}
@@ -734,12 +743,9 @@ void UEFLoadingScreenSubsystem::HideViewportLoadingScreen()
 	{
 		if (UGameViewportClient* GameViewportClient = GameInstance->GetGameViewportClient())
 		{
-			GameViewportClient->RemoveViewportWidgetContent(ViewportLoadingScreenWidget.ToSharedRef());
+			GameViewportClient->RemoveViewportWidgetContent(Widget.ToSharedRef());
 		}
 	}
-
-	ViewportLoadingScreenWidget.Reset();
-	DefaultViewportWidget.Reset();
 }
 
 void UEFLoadingScreenSubsystem::HandlePreLoadMap(const FWorldContext& WorldContext, const FString& MapName)
@@ -774,6 +780,7 @@ void UEFLoadingScreenSubsystem::HandlePreLoadMap(const FWorldContext& WorldConte
 	const int64 Id = ActiveTransition.TransitionId;
 	ActiveTransition.TargetMap = Target;
 	ActiveTransition.bWorldReady = false;
+	ActiveTransition.ReadinessStartedAtSeconds = 0.0;
 	ActiveTransition.Blockers.Reset();
 	ActiveTransition.Queries.Reset();
 	ClearPolling();
@@ -785,7 +792,7 @@ void UEFLoadingScreenSubsystem::HandlePreLoadMap(const FWorldContext& WorldConte
 	SetPhase(EEFLoadingPhase::LoadingMap);
 
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
-	if (IsCurrent(Id) && !IsRunningDedicatedServer()
+	if (IsCurrent(Id) && bAwaitingPostLoadMap && CanPresent()
 		&& ((bExplicitTransition && GetGameInstance()->GetGameViewportClient()) || (Settings && Settings->bShowAutomaticallyOnMapTravel)))
 	{
 		ShowLoadingScreen();
@@ -845,7 +852,8 @@ void UEFLoadingScreenSubsystem::AbortPendingTravel()
 
 void UEFLoadingScreenSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 {
-	if (!bAwaitingPostLoadMap || (LoadedWorld && LoadedWorld->GetGameInstance() != GetGameInstance()))
+	if (!bAwaitingPostLoadMap || HandlingPostLoadId == ActiveTransition.TransitionId
+		|| (LoadedWorld && LoadedWorld->GetGameInstance() != GetGameInstance()))
 	{
 		return;
 	}
@@ -867,6 +875,7 @@ void UEFLoadingScreenSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 		return;
 	}
 	const int64 Id = ActiveTransition.TransitionId;
+	TGuardValue<int64> Handling(HandlingPostLoadId, Id);
 	if (MapStartedAtSeconds >= 0.0)
 	{
 		ActiveTransition.MapLoadingSeconds = FPlatformTime::Seconds() - MapStartedAtSeconds;
@@ -894,7 +903,13 @@ void UEFLoadingScreenSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 		// MoviePlayer has done its part (or is about to auto-complete); the overlay carries the
 		// rest. Re-created rather than reused so it is a fresh, fully constructed widget on top.
 		StopMoviePlayerLoadingScreen();
-		HideViewportLoadingScreen();
+		if (!IsCurrent(Id)) return;
+		DefaultViewportWidget.Reset();
+		{
+			const TSharedPtr<SWidget> PreviousWidget = MoveTemp(ViewportLoadingScreenWidget);
+			RemoveViewportLoadingScreen(PreviousWidget);
+		}
+		if (!IsCurrent(Id)) return;
 		ShowViewportLoadingScreen();
 		if (!IsCurrent(Id))
 		{
@@ -969,6 +984,7 @@ void UEFLoadingScreenSubsystem::BeginWorldReadinessWait(UWorld* World)
 
 	PendingLoadedWorld = World;
 	StartPolling(EWaitPhase::World);
+	if (bReady) WorldReadySinceSeconds = WaitStartedAtSeconds;
 
 	UE_LOG(LogEFLoadingScreen, Log, TEXT("Loading screen: waiting for world '%s' readiness (%s)."),
 		*World->GetName(), bReady ? TEXT("hide delay") : *FString::Join(Blockers, TEXT(", ")));
@@ -981,6 +997,10 @@ void UEFLoadingScreenSubsystem::StartPolling(EWaitPhase Phase)
 	++WaitGeneration;
 	WaitPhase = Phase;
 	WaitStartedAtSeconds = FPlatformTime::Seconds();
+	if (Phase == EWaitPhase::Holds || Phase == EWaitPhase::World)
+	{
+		ActiveTransition.ReadinessStartedAtSeconds = WaitStartedAtSeconds;
+	}
 
 	// The core ticker rather than the world's timer manager: it runs on real time, so a paused
 	// world can neither freeze the poll nor keep the timeout from ever firing.
@@ -1039,15 +1059,13 @@ bool UEFLoadingScreenSubsystem::PollWait(double Now)
 	if (WaitPhase == EWaitPhase::World)
 	{
 		SetReadiness(bWorldReady, Blockers, MoveTemp(Checks));
-		if (bWorldReady && HasLoadingScreenHolds())
+		if (Generation != WaitGeneration) return false;
+		if (bWorldReady && !ActiveTransition.bWorldReady)
 		{
+			// A settling listener acquired a hold, possibly releasing it before it returned.
 			bWorldReady = false;
-			AppendHoldReasons(Blockers);
+			Blockers = ActiveTransition.Blockers;
 		}
-	}
-	if (Generation != WaitGeneration)
-	{
-		return false;
 	}
 
 	if (bWorldReady)
@@ -1146,11 +1164,18 @@ bool UEFLoadingScreenSubsystem::CheckWorldReadiness(const UWorld* World, TArray<
 
 	// A callback may trigger a travel that tears down the current world's registrations.
 	const uint64 Generation = WaitGeneration;
-	const TArray<FEFLoadingScreenReadinessQuery> Queries = ReadinessQueries;
+	// Preserve the registration handle separately from the delegate copy. A prior callback may
+	// unregister the next owner and destroy it while the snapshot is still in scope.
+	TArray<TPair<FDelegateHandle, FEFLoadingScreenReadinessQuery>> Queries;
+	Queries.Reserve(ReadinessQueries.Num());
+	for (const FEFLoadingScreenReadinessQuery& Query : ReadinessQueries)
+	{
+		Queries.Emplace(Query.GetHandle(), Query);
+	}
 	for (int32 Index = 0; Index < Queries.Num(); ++Index)
 	{
-		const FEFLoadingScreenReadinessQuery& Query = Queries[Index];
-		if (!Query.IsBound())
+		const FEFLoadingScreenReadinessQuery& Query = Queries[Index].Value;
+		if (!QueryNames.Contains(Queries[Index].Key) || !Query.IsBound())
 		{
 			continue;
 		}

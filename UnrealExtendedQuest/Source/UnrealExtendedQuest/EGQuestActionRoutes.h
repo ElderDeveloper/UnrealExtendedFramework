@@ -37,6 +37,13 @@ struct UNREALEXTENDEDQUEST_API FEGQuestActionRoute
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quest")
 	EEGQuestActionAudience Audience = EEGQuestActionAudience::Instigator;
+
+	/** The runtime, inspector and pre-PIE preview must agree on exact source membership. */
+	bool Matches(FGameplayTag InAction, const FGameplayTagContainer& InSources) const
+	{
+		return ActionTag.MatchesTagExact(InAction) && QuestEventTag.IsValid() &&
+			(!SourceTag.IsValid() || InSources.HasTagExact(SourceTag));
+	}
 };
 
 /** Share this asset between player and world hosts. The first matching route determines the audience. */

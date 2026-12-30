@@ -278,7 +278,7 @@ void UEFBAuthSubsystem::ApplyNewSession(const FEFBAuthSessionData& Session, EEFB
 	const bool bSwitchingUser = bSignedIn
 		&& !CurrentUser.Uid.IsEmpty()
 		&& !Session.User.Uid.IsEmpty()
-		&& CurrentUser.Uid != Session.User.Uid;
+		&& !CurrentUser.Uid.Equals(Session.User.Uid, ESearchCase::CaseSensitive);
 
 	if (bSwitchingUser)
 	{
@@ -293,7 +293,7 @@ void UEFBAuthSubsystem::ApplyNewSession(const FEFBAuthSessionData& Session, EEFB
 		{
 			if (UEFPlatformSubsystem* Platform = GI->GetSubsystem<UEFPlatformSubsystem>())
 			{
-				Platform->DiscardQueuedWritesForUser(CurrentUser.Uid);
+				Platform->DiscardQueuedWritesForProvider(TEXT("Firebase"), CurrentUser.Uid);
 			}
 		}
 		CurrentRefreshToken.Empty();
@@ -363,14 +363,14 @@ void UEFBAuthSubsystem::EndSessionInternal(EEFBAuthStateReason Reason, bool bDel
 		App->NotifyBeforeSignOut(bClearCache);
 	}
 
-	// 2. Discard queued platform writes for the outgoing user (Foundation 1.4, §10.1, D18)
+	// 2. Other providers can have a user with the same ID.
 	if (!PreviousUid.IsEmpty())
 	{
 		if (UGameInstance* GI = GetGameInstance())
 		{
 			if (UEFPlatformSubsystem* Platform = GI->GetSubsystem<UEFPlatformSubsystem>())
 			{
-				Platform->DiscardQueuedWritesForUser(PreviousUid);
+				Platform->DiscardQueuedWritesForProvider(TEXT("Firebase"), PreviousUid);
 			}
 		}
 	}

@@ -69,6 +69,10 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry")
 	bool bEnableTelemetryHistory = true;
 
+	/** Opt into Foundation 1.9+ asset counters and timings. Non-Shipping only. Restart to apply. */
+	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ConfigRestartRequired = true))
+	bool bEnableFoundationAssetMetrics = false;
+
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ClampMin = "1", ClampMax = "16384"))
 	int32 TelemetryHistoryCapacity = 2048;
 
@@ -298,7 +302,8 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Regression")
 	bool bCompareAgainstBaseline = true;
 
-	UPROPERTY(EditAnywhere, Config, Category = "Regression")
+	/** Explicit promotion outside CI. A CI candidate always leaves the reference intact. */
+	UPROPERTY(EditAnywhere, Config, Category = "Regression", meta = (EditCondition = "!bCiMode"))
 	bool bUpdateBaselineAfterSuccessfulAnalysis = false;
 
 	UPROPERTY(EditAnywhere, Config, Category = "Regression | CI")

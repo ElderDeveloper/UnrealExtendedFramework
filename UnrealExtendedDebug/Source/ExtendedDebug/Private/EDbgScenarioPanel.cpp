@@ -8,6 +8,7 @@
 #include "EDbgSubsystem.h"
 #include "HAL/PlatformTime.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -19,7 +20,7 @@ namespace EDbgScenarioPanel
 	enum class ECommand
 	{
 		Load, Save, New, Run, Validate, Cancel, Back, Next, Up, Down, Remove, Add, Wait, Set, Clear, Timeout, Repeat,
-		Record, Replay, Stop, TrimStart, TrimEnd, LoadClip, SaveClip
+		SetArrival, ClearArrival, Record, Replay, Stop, TrimStart, TrimEnd, LoadClip, SaveClip
 	};
 
 	class SScenarioEditor : public SCompoundWidget
@@ -58,6 +59,34 @@ namespace EDbgScenarioPanel
 			Button(Bar, TEXT("Validate"), ECommand::Validate);
 			Button(Bar, TEXT("Run"), ECommand::Run);
 			Button(Bar, TEXT("Cancel"), ECommand::Cancel);
+			auto TraceOption = [this, &Body](const TCHAR* Label, const TCHAR* File, auto Getter, auto Setter)
+			{
+				Body->AddSlot().AutoHeight().Padding(0, 3)
+				[
+					SNew(SCheckBox)
+					.IsEnabled_Lambda([Weak = Session]()
+					{
+						const auto Test = Weak.Pin();
+						return Test && Test->IsConfigured() && !Test->IsRunning();
+					})
+					.IsChecked_Lambda([Weak = Session, Getter]()
+					{
+						const auto Test = Weak.Pin();
+						return Test && (Test.Get()->*Getter)() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([Weak = Session, Setter](ECheckBoxState State)
+					{
+						if (const auto Test = Weak.Pin()) (Test.Get()->*Setter)(State == ECheckBoxState::Checked);
+					})
+					.ToolTipText(FText::FromString(FString::Printf(
+						TEXT("Save %s with this profile's run reports. Review actor and asset names before sharing."), File)))
+					[SNew(STextBlock).Text(FText::FromString(Label))]
+				];
+			};
+			TraceOption(TEXT("Save Gameplay Event Inspector trace locally"), TEXT("gameplay-trace.json"),
+				&FEDbgPlaytest::IsGameplayTraceEnabled, &FEDbgPlaytest::SetGameplayTraceEnabled);
+			TraceOption(TEXT("Save asset trace locally"), TEXT("asset-trace.json"),
+				&FEDbgPlaytest::IsAssetTraceEnabled, &FEDbgPlaytest::SetAssetTraceEnabled);
 			Body->AddSlot().AutoHeight().Padding(0, 4)[SNew(STextBlock).AutoWrapText(true).Text(this, &SScenarioEditor::Preview)];
 			Bar = Row();
 			Button(Bar, TEXT("Previous"), ECommand::Back);
@@ -72,6 +101,10 @@ namespace EDbgScenarioPanel
 			Button(Bar, TEXT("Append action"), ECommand::Add);
 			Input(Bar, TimeoutBox, TEXT("Deadline in ms"));
 			Button(Bar, TEXT("Set timeout"), ECommand::Timeout);
+			Bar = Row();
+			Input(Bar, ArrivalBox, TEXT("Approved arrival map ID"));
+			Button(Bar, TEXT("Set arrival"), ECommand::SetArrival);
+			Button(Bar, TEXT("Clear arrival"), ECommand::ClearArrival);
 			Bar = Row();
 			Input(Bar, ProbeBox, TEXT("Observation ID"));
 			Input(Bar, ExpectedBox, TEXT("true, false or integer"));
@@ -211,10 +244,21 @@ namespace EDbgScenarioPanel
 				Selected = FMath::Max(0, Selected - 1);
 			}
 			else if (Command == ECommand::Wait) Step.bWait = !Step.bWait;
+			else if (Command == ECommand::ClearArrival) Step.ArrivalMap.Reset();
+			else if (Command == ECommand::SetArrival)
+			{
+				const FString Destination = ArrivalBox->GetText().ToString().TrimStartAndEnd();
+				const FString* Allowed = Policy.ArrivalMaps.Find(Destination);
+				if (Allowed && Allowed->Equals(Destination, ESearchCase::CaseSensitive))
+					Step.ArrivalMap = Destination;
+				else Message = TEXT("Choose the exact map ID registered by the project.");
+			}
 			else if (Command == ECommand::Timeout)
 			{
 				int32 Milliseconds = 0;
-				if (LexTryParseString(Milliseconds, *TimeoutBox->GetText().ToString()) && Milliseconds >= 1 && Milliseconds <= 30000)
+				const FString Value = TimeoutBox->GetText().ToString().TrimStartAndEnd();
+				if (LexTryParseString(Milliseconds, *Value) && Milliseconds >= 1 && Milliseconds <= 30000
+					&& FString::FromInt(Milliseconds) == Value)
 					Step.TimeoutMs = Milliseconds;
 				else Message = TEXT("Use 1 to 30000 milliseconds.");
 			}
@@ -236,7 +280,7 @@ namespace EDbgScenarioPanel
 
 		TWeakObjectPtr<UEDbgSubsystem> Debug;
 		TWeakPtr<FEDbgPlaytest> Session;
-		TSharedPtr<SEditableTextBox> IdBox, ActionBox, ProbeBox, ExpectedBox, TimeoutBox;
+		TSharedPtr<SEditableTextBox> IdBox, ActionBox, ProbeBox, ExpectedBox, TimeoutBox, ArrivalBox;
 		int32 Selected = 0;
 		FString Message;
 		mutable FText Cached;

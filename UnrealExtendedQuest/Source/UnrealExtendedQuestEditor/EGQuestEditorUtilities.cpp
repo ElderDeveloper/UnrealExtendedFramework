@@ -292,22 +292,25 @@ bool FEGQuestEditorUtilities::CheckAndTryToFixQuest(UEGQuestGraph* Quest, bool b
 	return bIsDataValid;
 }
 
-void FEGQuestEditorUtilities::TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool bPrompt)
+bool FEGQuestEditorUtilities::TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool bPrompt)
 {
 	// Clear the graph if the number of nodes differ
 	if (AreQuestNodesInSyncWithGraphNodes(Quest))
 	{
-		return;
+		return true;
 	}
 
 	// Simply do the operations without any consent
 	if (!bPrompt)
 	{
 		// Always keep in sync with the .quest text file.
-		Quest->InitialSyncWithTextFile();
+		if (!Quest->InitialSyncWithTextFile())
+		{
+			return false;
+		}
 		CheckAndTryToFixQuest(Quest);
 		Quest->ClearGraph();
-		return;
+		return true;
 	}
 
 	// Prompt to the user to initial sync with the text file
@@ -316,9 +319,9 @@ void FEGQuestEditorUtilities::TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool
 			FString::Printf(TEXT("Initial sync the Quests nodes of `%s` from the text file with the same name?"), *Quest->GetName()),
 			TEXT("Get Quest nodes from the text file"));
 
-		if (Response == EAppReturnType::Yes)
+		if (Response == EAppReturnType::Yes && !Quest->InitialSyncWithTextFile())
 		{
-			Quest->InitialSyncWithTextFile();
+			return false;
 		}
 	}
 	CheckAndTryToFixQuest(Quest);
@@ -339,6 +342,7 @@ void FEGQuestEditorUtilities::TryToCreateDefaultGraph(UEGQuestGraph* Quest, bool
 			Quest->ClearGraph();
 		}
 	}
+	return true;
 }
 
 bool FEGQuestEditorUtilities::AreQuestNodesInSyncWithGraphNodes(const UEGQuestGraph* Quest)

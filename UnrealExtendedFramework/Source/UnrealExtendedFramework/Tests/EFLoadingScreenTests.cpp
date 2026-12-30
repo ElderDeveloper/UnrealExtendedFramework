@@ -62,6 +62,8 @@ bool FEFLoadingScreenWaitTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a hold on an existing overlay starts the ticker"),
 		Screen->WaitPhase == EPhase::Holds && Screen->WaitTickerHandle.IsValid() && Screen->IsLoadingScreenVisible());
 	const double Start = Screen->WaitStartedAtSeconds;
+	TestTrue(TEXT("a standalone hold reports its own timeout origin"),
+		Screen->GetActiveLoadingTransition().ReadinessStartedAtSeconds == Start && Start > 0.0);
 	TestTrue(TEXT("still waiting after 0.6 s"), Screen->PollWait(Start + 0.6));
 	const int32 Second = Screen->RequestLoadingScreenHold(TEXT("ProfileReady"));
 	Screen->ReleaseLoadingScreenHold(First);
@@ -106,16 +108,22 @@ bool FEFLoadingScreenWaitTest::RunTest(const FString& Parameters)
 	Screen->RequestLoadingScreenHold(TEXT("InventorySync"));
 	Screen->HandlePreLoadMap(*Context, TEXT("L_Harbor"));
 	TestTrue(TEXT("travel suspends the hold deadline"), IsIdle() && Screen->HasLoadingScreenHolds());
+	TestTrue(TEXT("the hold deadline is not reused during travel"),
+		Screen->GetActiveLoadingTransition().ReadinessStartedAtSeconds == 0.0);
 	const int32 DuringTravel = Screen->RequestLoadingScreenHold(TEXT("Travel"));
 	TestTrue(TEXT("a second request during travel cannot arm a timer"), IsIdle());
 	Screen->HandlePostLoadMap(World);
 	TestTrue(TEXT("the map starts one world wait"), Screen->WaitPhase == EPhase::World && Screen->WaitTickerHandle.IsValid());
 	const double LoadedAt = Screen->WaitStartedAtSeconds;
+	const int64 TravelId = Screen->GetActiveLoadingTransition().TransitionId;
 	Screen->ReleaseLoadingScreenHold(DuringTravel);
 	TestTrue(TEXT("full post-load budget"), Screen->PollWait(LoadedAt + 0.9));
 	Screen->RequestLoadingScreenHold(TEXT("Late"));
 	AddExpectedMessage(TEXT("readiness wait timed out"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
 	TestFalse(TEXT("new hold cannot extend world deadline"), Screen->PollWait(LoadedAt + 1.0));
+	FEFLoadingTransition TimedOut;
+	TestTrue(TEXT("the terminal record uses the exact post-load timeout origin"),
+		Screen->FindLoadingTransition(TravelId, TimedOut) && TimedOut.ReadinessStartedAtSeconds == LoadedAt && LoadedAt > 0.0);
 	TestTrue(TEXT("post-load timeout removed every hold"), IsIdle() && !Screen->HasLoadingScreenHolds());
 
 	AttachOverlay();
@@ -136,6 +144,24 @@ bool FEFLoadingScreenWaitTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a short hold restarts the delay"), Screen->PollWait(ReleasedAt + 0.375));
 	TestFalse(TEXT("a continuous ready period closes the screen"), Screen->PollWait(ReleasedAt + 0.625));
 	Screen->UnregisterReadinessQuery(Query);
+
+	// A ready world starts its delay at the initial observation, even with no intervening poll.
+	AttachOverlay();
+	Screen->BeginWorldReadinessWait(World);
+	TestFalse(TEXT("initial readiness does not cost an extra ticker interval"),
+		Screen->PollWait(Screen->WaitStartedAtSeconds + 0.25));
+
+	// One callback can unregister a sibling before it runs, e.g. when the sibling's owner is torn down.
+	FDelegateHandle Removed;
+	int32 RemovedCalls = 0;
+	const FDelegateHandle Remover = Screen->RegisterReadinessQuery(FEFLoadingScreenReadinessQuery::CreateLambda(
+		[&](const UWorld*) { Screen->UnregisterReadinessQuery(Removed); return true; }));
+	Removed = Screen->RegisterReadinessQuery(FEFLoadingScreenReadinessQuery::CreateLambda(
+		[&](const UWorld*) { ++RemovedCalls; return false; }));
+	TestTrue(TEXT("removed readiness callback is not invoked from a stale snapshot"),
+		Screen->IsWorldReadyToHideLoadingScreen(World) && RemovedCalls == 0);
+	Screen->UnregisterReadinessQuery(Remover);
+	Screen->UnregisterReadinessQuery(Removed);
 
 	Settings->HideDelayAfterWorldReady = 0.f;
 	AttachOverlay();

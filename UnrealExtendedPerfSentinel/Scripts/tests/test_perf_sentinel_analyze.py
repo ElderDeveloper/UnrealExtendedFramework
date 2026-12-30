@@ -210,6 +210,21 @@ class PerfSentinelAnalyzerTests(unittest.TestCase):
             self.assertEqual(overview["regression"]["network_deltas"], report["regression"]["network_deltas"])
             self.assertNotIn("baseline_path", overview["regression"])
 
+    def test_passing_ci_candidate_cannot_overwrite_its_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            args = ("--baseline-dir", str(root / "baselines"), "--baseline-key", "fixed", "--update-baseline")
+            seed = self.run_analyzer(root, native_evidence(.5), *args, comparable=True)
+            self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
+            reference = root / "baselines" / "fixed.json"
+            before = reference.read_bytes()
+            candidate = self.run_analyzer(root, native_evidence(.4), *args, "--ci", comparable=True)
+            self.assertEqual(candidate.returncode, 0, candidate.stdout + candidate.stderr)
+            self.assertEqual(reference.read_bytes(), before)
+            overview = QUERY.overview_or_coverage(root / "report", False)["overview"]
+            self.assertFalse(overview["regression"]["baseline_updated"])
+            self.assertTrue(overview["ci"]["passed"])
+
     def test_zero_baseline_preserves_absolute_delta_and_fails_only_relative_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

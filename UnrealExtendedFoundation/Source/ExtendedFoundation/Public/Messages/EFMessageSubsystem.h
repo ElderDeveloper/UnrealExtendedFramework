@@ -158,6 +158,9 @@ public:
 	FOnAnyMessage OnAnyMessage;
 
 private:
+	friend struct FEFGameplayAction;
+	void BroadcastInternal(FGameplayTag Channel, const FInstancedStruct& Payload, const UObject* Source);
+
 	struct FListenerEntry
 	{
 		int64 Id = 0;

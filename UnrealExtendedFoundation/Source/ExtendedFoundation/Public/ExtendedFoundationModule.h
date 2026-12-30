@@ -15,4 +15,7 @@ public:
 
 private:
 	int32 HttpStatusHandle = 0;
+#if !UE_BUILD_SHIPPING
+	int32 AssetStatusHandle = 0;
+#endif
 };

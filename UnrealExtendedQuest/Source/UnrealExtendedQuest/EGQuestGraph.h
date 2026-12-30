@@ -418,22 +418,20 @@ public:
 	// Is the Node at NodeIndex (if it exists) an end node?
 	bool IsEndNode(int32 NodeIndex) const;
 
-	// Check if a text file in the same folder with the same name (Name) exists and loads the data from that file.
-	void ImportFromFile();
+	/** Read the sidecar into a candidate. Failure leaves this graph intact. */
+	bool ImportFromFile();
 
 	// Method to handle when this asset is going to be saved. Compiles the quest and saves to the text file.
 	void OnPreAssetSaved();
 
 	// Useful for initially reloading the data from the text file so that the quest is always in sync.
-	void InitialSyncWithTextFile()
+	bool InitialSyncWithTextFile()
 	{
-		if (bIsSyncedWithTextFile)
+		if (!bIsSyncedWithTextFile)
 		{
-			return;
+			bIsSyncedWithTextFile = ImportFromFile();
 		}
-
-		ImportFromFile();
-		bIsSyncedWithTextFile = true;
+		return bIsSyncedWithTextFile;
 	}
 
 	// Exports this quest data into its corresponding ".quest" text file with the same name.
@@ -477,7 +475,8 @@ private:
 	// Rebuild & Update and node and its edges
 	void RebuildAndUpdateNode(UEGQuestNode* Node, const UEGQuestPluginSettings& Settings, bool bUpdateTextsNamespacesAndKeys);
 
-	void ImportFromFileFormat(EEGQuestGraphTextFormat TextFormat);
+	bool ImportFromFileFormat(EEGQuestGraphTextFormat TextFormat);
+	bool TryImportJson(const FString& TextFileName);
 	void ExportToFileFormat(EEGQuestGraphTextFormat TextFormat) const;
 
 	// Updates NodesGUIDToIndexMap with Node

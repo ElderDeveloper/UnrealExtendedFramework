@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/EFAsyncActionBase.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "EFTestAsyncAction.generated.h"
 
 /** Records what UEFAsyncActionBase does, for the foundation's automation tests. Not for use in games. */
@@ -24,6 +25,16 @@ public:
 		return MakeWeakCallback<>([this]() { ++CallbackRuns; });
 	}
 
+	/** Listener for verifying deferred and cancelled asset node pins. */
+	UFUNCTION()
+	void ReceiveAssetGroup(const FEFAssetBatchResult& Batch)
+	{
+		++AssetReplies;
+		LastBatch = Batch;
+	}
+
+	int32 AssetReplies = 0;
+	FEFAssetBatchResult LastBatch;
 	int32 ExecuteCount = 0;
 	int32 FailureCount = 0;
 	int32 CancelWorkCount = 0;

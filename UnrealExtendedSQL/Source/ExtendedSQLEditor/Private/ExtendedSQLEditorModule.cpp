@@ -19,6 +19,9 @@
 #include "Window/ESQLWindow.h"
 #include "EFEditorMenu.h"
 #include "ToolMenu.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+#include "Assets/EFAssetAuditSources.h"
+#endif
 
 EF_REQUIRE_FOUNDATION_VERSION(1, 6, "UnrealExtendedSQL");
 DEFINE_LOG_CATEGORY_STATIC(LogESQLCook, Log, All);
@@ -107,6 +110,9 @@ public:
 	{
 		ESQL::Bindings::SetDirectorySource([]{ return GetDefault<UESQLCookSettings>()->SourceDirectories; });
 		CookHandle = FGameDelegates::Get().GetModifyCookDelegate().AddStatic(&FExtendedSQLEditorModule::AddPackages);
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+		AuditHandle = EFAssetAudit::OnGatherSources().AddStatic(&FExtendedSQLEditorModule::GatherAuditSources);
+#endif
 		if (IsRunningCommandlet()) return;
 		StartupHandle = FCoreDelegates::OnFEngineLoopInitComplete.AddStatic(&FExtendedSQLEditorModule::RefreshCatalogs);
 		ESQL::RegisterProperties();
@@ -135,6 +141,9 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+		EFAssetAudit::OnGatherSources().Remove(AuditHandle);
+#endif
 		FEFEditorMenu::Unregister(this);
 		ESQL::FToolHost::Get().Stop();
 		ESQL::Bindings::SetDirectorySource({});
@@ -150,6 +159,42 @@ public:
 private:
 	FDelegateHandle CookHandle;
 	FDelegateHandle StartupHandle;
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
+	FDelegateHandle AuditHandle;
+
+	// Invoked only by an explicit source scan. Even when automatic builds are enabled, inspect the
+	// published inputs in a temporary workspace without staging or touching the cooker lists.
+	static void GatherAuditSources(EFAssetAudit::FSources& Sources)
+	{
+		const UESQLCookSettings* Settings = GetDefault<UESQLCookSettings>();
+		if (Settings->SourceDirectories.IsEmpty())
+		{
+			Sources.Gaps.Add(TEXT("SQL has no source profiles configured in Extended SQL Cooking."));
+			return;
+		}
+
+		TArray<FName> Packages;
+		TArray<FString> Notes;
+		FString Error;
+		if (!UESQLCookLibrary::ValidateCookProfiles(Packages, Notes, Error))
+		{
+			Sources.Gaps.Add(TEXT("SQL catalog validation failed. No SQL roots were added. ") + Error.Left(512));
+			return;
+		}
+		for (FName Package : Packages) Sources.Add(Package, TEXT("SQL"));
+		Sources.Notes.Add(FString::Printf(TEXT("SQL validated %d configured profiles and found %d packages. Runtime-generated paths and unpublished edits are outside this scan."),
+			Settings->SourceDirectories.Num(), Packages.Num()));
+		if (Settings->bScanText)
+		{
+			Sources.Notes.Add(FString::Printf(TEXT("SQL found %d references outside declared asset and class columns. Text and JSON matches are hints for existing packages only."), Notes.Num()));
+		}
+		else
+		{
+			Sources.Gaps.Add(TEXT("SQL Scan Text is disabled. Only declared asset and class columns were checked."));
+		}
+	}
+#endif
 
 	static void RefreshCatalogs()
 	{

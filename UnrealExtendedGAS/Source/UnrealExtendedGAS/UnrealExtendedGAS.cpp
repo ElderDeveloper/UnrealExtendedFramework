@@ -10,7 +10,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Modules/ModuleManager.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 5, "UnrealExtendedGAS");
+EF_REQUIRE_FOUNDATION_VERSION(1, 7, "UnrealExtendedGAS");
 
 DEFINE_LOG_CATEGORY_STATIC(LogUnrealExtendedGAS, Log, All);
 

@@ -6,7 +6,7 @@
 #include "Modules/ModuleManager.h"
 
 // Fails the build with a readable message if this copy is paired with an older foundation.
-EF_REQUIRE_FOUNDATION_VERSION(1, 2, "UnrealExtendedSave");
+EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedSave");
 
 DEFINE_LOG_CATEGORY(LogExtendedSave);
 

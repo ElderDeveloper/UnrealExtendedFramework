@@ -3,6 +3,7 @@
 #include "UnrealExtendedPerfSentinel.h"
 
 #include "PerfSentinelConsoleCommands.h"
+#include "PerfSentinelAssetMetrics.h"
 #include "PerfSentinelAnalysisManager.h"
 #include "PerfSentinelSettings.h"
 #include "PerfSentinelTraceController.h"
@@ -22,6 +23,7 @@ void FUnrealExtendedPerfSentinelModule::StartupModule()
 	Instance = this;
 	UPerfSentinelSettings::ApplyCommandLineOverrides();
 	FPerfSentinelTelemetry::Get().Initialize();
+	PerfSentinelAssetMetrics::Start();
 	TraceController = MakeUnique<FPerfSentinelTraceController>();
 	AnalysisManager = MakeShared<FPerfSentinelAnalysisManager>();
 
@@ -38,6 +40,7 @@ void FUnrealExtendedPerfSentinelModule::StartupModule()
 
 void FUnrealExtendedPerfSentinelModule::ShutdownModule()
 {
+	PerfSentinelAssetMetrics::Stop();
 	ConsoleCommands.Reset();
 	if (AnalysisManager)
 	{

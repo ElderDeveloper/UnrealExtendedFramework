@@ -50,7 +50,7 @@ Ana menüden limana geçiş son sürümde yavaşladı mı? Hangi kareler takıld
 | Çalıştırma | Beklenen sonuç |
 | --- | --- |
 | Onaylanmış referans | Bağlamı ve örnekleri doğrulayıp `--update-baseline` ile kaydet. İlk kayıtta `--ci` kapalı kalsın çünkü denetim mevcut bir referans gerektirir. |
-| Aday | `--ci` ile karşılaştır. Aday referansı güncellemesin. Başarıda çıkış kodu `0`, başarısız denetimde `10` bekle. Kod `10` olduğunda üretilen raporu da sakla. |
+| Aday | `--ci` ile karşılaştır. CI çalıştırmasında tüm denetimler geçse ve `--update-baseline` verilse bile referans korunur. Başarıda çıkış kodu `0`, başarısız denetimde `10` bekle. Kod `10` olduğunda üretilen raporu da sakla. |
 | Etkileşimli inceleme | CI kapalıyken `advisory_all_passed` ve tekil denetimleri kullan. Bu durumda `ci.passed` her zaman doğrudur. |
 | Çakışan anahtar | `Harbor Entry` ve `Harbor_Entry` aynı dosya adına dönüşür. İkinci kayıtta güncelleme açık olsa bile uyumsuz bağlam ilk referansı değiştirmez. Özette `regression.baseline_updated` değeri `false` kalır. |
 
@@ -84,7 +84,7 @@ Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal 
 
 [Framework planındaki](../../UnrealExtendedFramework/Docs/DevelopmentPlan.md) liman geçişinde proje, `InventorySync` isteğini başlatırken ve bırakırken aynı `I1_A1_T7` önekiyle işaret versin. Yerleşik profiller `bookmark` kanalını ister. Özel profilde kanalı ayrıca seç ve kayıtta etkinliğini doğrula. Örnek işaret izde `PerfSentinel: I1_A1_T7_HarborMapLoaded` olarak saklanır. `findings.json` ilk 200 işareti içerdiğinden eşleştirmede `evidence.sqlite` içindeki `bookmarks` tablosunu kullan.
 
-**transition_phases**. Harita 1,2 saniyede yüklenip ekran 4,2 saniyede kapanırsa yükleme sonrası 3 saniyeyi ayrıca göster. Envanter bekleyişinin bu aralıkla kesişimini hesapla. Eşzamanlı başka engeller olabilir. [Debug planındaki](../../UnrealExtendedDebug/Docs/DevelopmentPlan.md) tek haritalı denemede harita yükleme alanını boş bırak. Bitiş işareti eksikse yalnızca gözlenen süreyi ver. Yalnızca Framework zaman aşımı bildirdiğinde `I1_A1_T7_FrameworkTimeout` işaretini gönder. Tek haritalı denemede seyahat ve harita işaretlerini atla. Bu durumda `same_map` süresi `InventorySyncStart` ile başlar. Açık kalan bekleyişin kesişimi ve gözlenmeyen harita süresi boş kalır. Çakışan işaretler `conflicting_markers` olarak görünür.
+**transition_phases**. Harita 1,2 saniyede yüklenip ekran 4,2 saniyede kapanırsa yükleme sonrası 3 saniyeyi ayrıca göster. Envanter bekleyişinin bu aralıkla kesişimini hesapla. Eşzamanlı başka engeller olabilir. [Debug planındaki](../../UnrealExtendedDebug/Docs/DevelopmentPlan.md) tek haritalı denemede harita yükleme alanını boş bırak. Bitiş işareti eksikse yalnızca gözlenen süreyi ver. Yalnızca Framework zaman aşımı bildirdiğinde `I1_A1_T7_FrameworkTimeout` işaretini gönder. Tek haritalı denemede seyahat ve harita işaretlerini atla. Bu durumda `same_map` süresi `InventorySyncStart` ile başlar. Açık kalan bekleyişin kesişimi ve gözlenmeyen harita süresi boş kalır. Çakışan işaretler `conflicting_markers` olarak görünür. Seyahat başladıktan sonra harita yükleme işareti gelmezse `missing_map_loaded` bekle.
 
 ### Kare süresi ve varlık yükleme
 
@@ -97,7 +97,7 @@ Her rol, platform ve motor sürümü için ayrı referans dizini kullan. Normal 
 
 ### Bellek ve nesne ömrü
 
-**phase_memory** süreleri ortak saate dönüştürülen fiziksel bellek örneklerini gösterir. **class_trends** için sınıf sayımlarını ve motor olaylarını aç. Aynı seviyeye giriş ve çıkışı üç kez tekrarla. Her çıkıştan sonra GC tamamlanıp yeni sınıf sayımı bitene kadar bekle. Örneğin sayım aralığını 5 saniye, `Post GC Window Seconds` değerini 30 saniye seç. Komut satırında aynı pencere `--post-gc-window-seconds 30` ile ayarlanır. Sayaç takibinde `investigate_growth` ayrıntılı inceleme önerir. Eksik sayımda sonuç `inconclusive` olur.
+**phase_memory** süreleri ortak saate dönüştürülen fiziksel bellek örneklerini gösterir. **class_trends** için sınıf sayımlarını ve motor olaylarını aç. Aynı seviyeye giriş ve çıkışı üç kez tekrarla. Her çıkıştan sonra GC tamamlanıp yeni sınıf sayımı bitene kadar bekle. Örneğin sayım aralığını 5 saniye, `Post GC Window Seconds` değerini 30 saniye seç. Komut satırında aynı pencere `--post-gc-window-seconds 30` ile ayarlanır. Sayaç takibinde `investigate_growth` ayrıntılı inceleme önerir. Eksik sayımda sonuç `inconclusive` olur. En sık görülen sınıflar listesinden düşen bir sınıfı sıfır sayma. Büyüme karşılaştırmasında yalnızca her sayımda görülen sınıfları kullan. Harita değiştiğinde önceki dünyanın sayımını bırak.
 
 Panoda önce `allocation_summary.growth_bytes`, bu yoksa en az iki fiziksel süreç belleği örneğinin son ve ilk değer farkı kullanılsın. Tahsis özeti iz genelini kapsar. Aşama bazlı eğri için zaman damgalı ölçümler gerekir. Tahsis ayrıntısı için `MemoryLeak` profilinin başlangıç parametreleriyle süreci yeniden başlat.
 

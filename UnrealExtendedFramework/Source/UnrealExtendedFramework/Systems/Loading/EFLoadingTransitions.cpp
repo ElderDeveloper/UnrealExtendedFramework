@@ -3,6 +3,7 @@
 #include "Systems/Loading/EFLoadingScreenSubsystem.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/Font.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
@@ -211,14 +212,18 @@ int64 UEFLoadingScreenSubsystem::StartTransition(FName TargetMap, UEFLoadingTran
 
 void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 {
+	const bool bTracked = ActiveProfile && ActiveProfile->bUseTrackedAssetLoading;
 	TSet<FSoftObjectPath> Seen;
 	if (ActiveProfile)
 	{
 		for (int32 Index = 0; Index < ActiveProfile->RequiredAssets.Num(); ++Index)
 		{
 			const FSoftObjectPath Path = ActiveProfile->RequiredAssets[Index].ToSoftObjectPath();
-			if (!EFLoadingTransitions::ValidAssetPath(Path))
+			if (!EFLoadingTransitions::ValidAssetPath(Path)
+				|| (bTracked && (Path.GetAssetPath().GetAssetName().IsNone() || Path.IsSubobject()
+					|| !FPackageName::IsValidObjectPath(Path.ToString()))))
 			{
+				ActiveTransition.Blockers = { Path.ToString() };
 				FinishTransition(FEFResult::InvalidArgument(TEXT("Loading"),
 					FString::Printf(TEXT("Invalid required asset at index %d (%s)."), Index, *Path.ToString())));
 				return;
@@ -229,7 +234,7 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 				RequiredPaths.Add(Path);
 			}
 		}
-		if (!IsRunningDedicatedServer())
+		if (CanPresent())
 		{
 			TArray<FSoftObjectPath> Visuals;
 			auto AddVisual = [&](const FSoftObjectPath& Path)
@@ -256,33 +261,54 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 					}
 				}
 			}
-			VisualHandle = EFAssets::Preload(MoveTemp(Visuals));
+			if (bTracked)
+			{
+				if (!Visuals.IsEmpty()) StartTrackedGroup(Id, Visuals, false);
+				if (!IsCurrent(Id)) return;
+			}
+			else
+			{
+				TSharedPtr<FStreamableHandle> Visual = EFAssets::Preload(MoveTemp(Visuals));
+				if (!IsCurrent(Id)) return;
+				VisualHandle = MoveTemp(Visual);
+			}
 		}
 	}
 
-	// Empty batches call back inline. The callback can complete this transition and install a new one.
-	const TWeakObjectPtr<UEFLoadingScreenSubsystem> WeakThis(this);
-	TSharedPtr<FStreamableHandle> Handle = EFAssets::Preload(RequiredPaths, [WeakThis, Id]()
-	{
-		if (UEFLoadingScreenSubsystem* Screen = WeakThis.Get())
-		{
-			Screen->RequiredAssetsLoaded(Id);
-		}
-	});
-	if (!IsCurrent(Id))
-	{
-		return;
-	}
-	RequiredHandle = MoveTemp(Handle);
-	if (!RequiredHandle && !ActiveTransition.bAssetsPrepared)
+	// Preserve inline readiness even though the tracked loader always defers delivery.
+	// A preparation listener can replace this transition before returning.
+	if (RequiredPaths.IsEmpty())
 	{
 		RequiredAssetsLoaded(Id);
+		return;
 	}
-	else if (!ActiveTransition.bAssetsPrepared && IsFastPresentation() && !IsRunningDedicatedServer()
+	if (bTracked)
+	{
+		StartTrackedGroup(Id, RequiredPaths, true);
+	}
+	else
+	{
+		const TWeakObjectPtr<UEFLoadingScreenSubsystem> WeakThis(this);
+		TSharedPtr<FStreamableHandle> Handle = EFAssets::Preload(RequiredPaths, [WeakThis, Id]()
+		{
+			if (UEFLoadingScreenSubsystem* Screen = WeakThis.Get())
+			{
+				Screen->RequiredAssetsLoaded(Id);
+			}
+		});
+		if (!IsCurrent(Id)) return;
+		RequiredHandle = MoveTemp(Handle);
+		if (!RequiredHandle && !ActiveTransition.bAssetsPrepared)
+		{
+			RequiredAssetsLoaded(Id);
+			return;
+		}
+	}
+	if (IsCurrent(Id) && !ActiveTransition.bAssetsPrepared && IsFastPresentation() && CanPresent()
 		&& GetGameInstance()->GetGameViewportClient())
 	{
 		PrepareLoadingSession();
-		ShowViewportLoadingScreen();
+		if (IsCurrent(Id)) ShowViewportLoadingScreen();
 		if (IsCurrent(Id))
 		{
 			SetPhase(EEFLoadingPhase::Preparing);
@@ -290,16 +316,88 @@ void UEFLoadingScreenSubsystem::PrepareTransitionAssets(int64 Id)
 	}
 }
 
-void UEFLoadingScreenSubsystem::RequiredAssetsLoaded(int64 Id)
+void UEFLoadingScreenSubsystem::FTrackedAssetGroup::Retire() const
+{
+	if (UEFAssetLoadSubsystem* Assets = Loader.Get())
+	{
+		if (Request.IsValid()) Assets->CancelRequest(Request);
+		if (Lease.IsValid()) Assets->ReleaseLease(Lease);
+	}
+}
+
+void UEFLoadingScreenSubsystem::StartTrackedGroup(int64 Id, const TArray<FSoftObjectPath>& Paths, bool bRequired)
+{
+	UEFAssetLoadSubsystem* Assets = GetGameInstance()->GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!Assets)
+	{
+		if (bRequired) FinishTransition(FEFResult::NotAvailable(TEXT("Loading"), TEXT("Asset loader")));
+		return;
+	}
+
+	TArray<FEFAssetItem> Items;
+	Items.Reserve(Paths.Num());
+	for (const FSoftObjectPath& Path : Paths)
+	{
+		FEFAssetItem& Item = Items.AddDefaulted_GetRef();
+		Item.Path = Path;
+		Item.bRequired = bRequired;
+	}
+	FEFAssetRequestOptions Options;
+	Options.Group = bRequired ? TEXT("Loading.Required") : TEXT("Loading.Visuals");
+	Options.Scope = EEFAssetLoadScope::GameInstance;
+	Options.Lane = bRequired ? EEFAssetLoadLane::Critical : EEFAssetLoadLane::Background;
+	Options.TransitionId = Id;
+	const TWeakObjectPtr<UEFLoadingScreenSubsystem> WeakThis(this);
+	const TWeakObjectPtr<UEFAssetLoadSubsystem> WeakLoader(Assets);
+	const FEFAssetRequestId Request = Assets->RequestAssets(this, Items, Options,
+		[WeakThis, WeakLoader, Id, bRequired](const FEFAssetBatchResult& Batch)
+		{
+			UEFLoadingScreenSubsystem* Screen = WeakThis.Get();
+			if (Screen && Screen->IsCurrent(Id))
+			{
+				FTrackedAssetGroup& Group = bRequired ? Screen->TrackedRequired : Screen->TrackedVisuals;
+				if (Group.Request == Batch.RequestId)
+				{
+					Group.Request = {};
+					Group.Lease = Batch.Lease;
+					if (bRequired) Screen->RequiredAssetsLoaded(Id, &Batch);
+					return;
+				}
+			}
+			if (Batch.Lease.IsValid() && WeakLoader.IsValid()) WeakLoader->ReleaseLease(Batch.Lease);
+		});
+	if (!IsCurrent(Id))
+	{
+		if (Request.IsValid() && WeakLoader.IsValid()) WeakLoader->CancelRequest(Request);
+		return;
+	}
+	if (!Request.IsValid())
+	{
+		if (bRequired) FinishTransition(FEFResult::NotAvailable(TEXT("Loading"), TEXT("Asset request")));
+		return;
+	}
+	FTrackedAssetGroup& Group = bRequired ? TrackedRequired : TrackedVisuals;
+	Group.Loader = WeakLoader;
+	Group.Request = Request;
+}
+
+void UEFLoadingScreenSubsystem::RequiredAssetsLoaded(int64 Id, const FEFAssetBatchResult* Batch)
 {
 	if (!IsCurrent(Id) || ActiveTransition.bAssetsPrepared)
 	{
 		return;
 	}
 	ActiveTransition.PreparationSeconds = FPlatformTime::Seconds() - ActiveTransition.StartedAtSeconds;
-	for (const FSoftObjectPath& Path : RequiredPaths)
+	if (Batch && Batch->Result.IsCancelled())
 	{
-		if (!IsValid(Path.ResolveObject()))
+		FinishTransition(FEFResult::Cancelled(TEXT("Loading")));
+		return;
+	}
+	for (int32 Index = 0; Index < RequiredPaths.Num(); ++Index)
+	{
+		const FSoftObjectPath& Path = RequiredPaths[Index];
+		if ((Batch && (!Batch->Items.IsValidIndex(Index) || !Batch->Items[Index].Result.IsSuccess()))
+			|| !IsValid(Path.ResolveObject()))
 		{
 			ActiveTransition.Blockers = { Path.ToString() };
 			FinishTransition(FEFResult::Failure(TEXT("Loading"), TEXT("MissingRequiredAsset"),
@@ -308,10 +406,10 @@ void UEFLoadingScreenSubsystem::RequiredAssetsLoaded(int64 Id)
 		}
 	}
 	ActiveTransition.bAssetsPrepared = true;
-	if (!IsRunningDedicatedServer() && GetGameInstance()->GetGameViewportClient() && !bLoadingScreenRequested)
+	if (CanPresent() && GetGameInstance()->GetGameViewportClient() && !bLoadingScreenRequested)
 	{
 		PrepareLoadingSession();
-		ShowViewportLoadingScreen();
+		if (IsCurrent(Id)) ShowViewportLoadingScreen();
 	}
 	if (IsCurrent(Id) && WaitPhase == EWaitPhase::Preparation)
 	{
@@ -350,7 +448,8 @@ bool UEFLoadingScreenSubsystem::PollPreparation(double Now)
 			bAwaitingPostLoadMap = true;
 			bOtherInstanceFailedDuringTravel = false;
 			SetPhase(EEFLoadingPhase::LoadingMap);
-			if (IsCurrent(Id))
+			// A phase listener may have performed the hand-off, even while the same id remains active.
+			if (IsCurrent(Id) && bAwaitingPostLoadMap && MapStartedAtSeconds < 0.0)
 			{
 				bOpenDispatched = true;
 				UGameplayStatics::OpenLevel(GetWorld(), FName(*ActiveTransition.TargetMap));
@@ -372,7 +471,7 @@ bool UEFLoadingScreenSubsystem::PollPreparation(double Now)
 bool UEFLoadingScreenSubsystem::CompleteLoadingTravel(int64 TransitionId)
 {
 	UWorld* World = GetWorld();
-	if (!IsCurrent(TransitionId) || !World || !ActiveTransition.bAssetsPrepared
+	if (!IsCurrent(TransitionId) || HandlingPostLoadId == TransitionId || !World || !ActiveTransition.bAssetsPrepared
 		|| (WaitPhase != EWaitPhase::Preparation && !bAwaitingPostLoadMap)
 		|| (!ActiveTransition.TargetMap.IsEmpty() && !MatchesMap(ActiveTransition.TargetMap, World->GetOutermost()->GetName())))
 	{
@@ -419,7 +518,8 @@ void UEFLoadingScreenSubsystem::SetPhase(EEFLoadingPhase Phase)
 	}
 	const FEFLoadingTransition Snapshot = ActiveTransition;
 	OnLoadingPhaseChangedNative.Broadcast(Snapshot);
-	if (IsCurrent(Snapshot.TransitionId) && ActiveTransition.Phase == Phase)
+	if (IsCurrent(Snapshot.TransitionId) && ActiveTransition.Phase == Phase
+		&& ActiveTransition.bScreenVisible == Snapshot.bScreenVisible)
 	{
 		OnLoadingPhaseChanged.Broadcast(Snapshot);
 	}
@@ -463,11 +563,18 @@ void UEFLoadingScreenSubsystem::FinishTransition(const FEFResult& Result, bool b
 			}
 		}
 	}
-	StopPresentation();
 	ActiveProfile = nullptr;
 	RequiredPaths.Reset();
 	RequiredHandle.Reset();
 	VisualHandle.Reset();
+	// StopPresentation can run project code. Retire only the groups we detached.
+	const FTrackedAssetGroup OldRequired = TrackedRequired;
+	const FTrackedAssetGroup OldVisuals = TrackedVisuals;
+	TrackedRequired = {};
+	TrackedVisuals = {};
+	StopPresentation();
+	OldRequired.Retire();
+	OldVisuals.Retire();
 
 	if (!Done.TransitionId)
 	{

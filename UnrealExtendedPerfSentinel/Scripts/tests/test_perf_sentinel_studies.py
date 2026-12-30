@@ -88,6 +88,38 @@ class StudyTests(unittest.TestCase):
         native["bookmarks"].pop(2)
         self.assertFalse(self.phases(native)[0]["framework_timeout_reported"])
 
+    def test_incomplete_travel_and_out_of_order_timeout(self):
+        native = transitions()
+        native["bookmarks"] = [event for event in native["bookmarks"] if "MapLoaded" not in event["text"]]
+        phase, = self.phases(native)
+        self.assertEqual(phase["status"], "missing_map_loaded")
+        self.assertIsNone(phase["map_loaded_seconds"])
+        self.assertEqual(phase["duration_ms"], 4200)
+        native["bookmarks"].append(mark(5.7, "I1_A1_T7_FrameworkTimeout"))
+        conflict, = self.phases(native)
+        self.assertEqual(conflict["status"], "conflicting_markers")
+        self.assertNotIn("hitch_count", conflict)
+
+    def test_pipeline_duration_uses_half_open_frame_intervals(self):
+        frames = [{"frame_index": 1, "start_seconds": 1.0, "end_seconds": 2.0},
+                  {"frame_index": 2, "start_seconds": 2.0, "end_seconds": 3.0}]
+        counter = {"platform_seconds": 2.0, "shader_jobs_remaining": 3, "pso_precache_requests_active": -1}
+        event = {"platform_seconds": 2.0, "event_type": "pipeline_state_created", "duration_ms": 50}
+        point, span = studies.pipeline_activity({}, frames, [counter], [event], {"offset_seconds": 0}, "cold")
+        self.assertEqual(point["hitch_frames"], [2])
+        self.assertEqual(span["hitch_frames"], [1])
+        self.assertIsNone(point["precache_active"])
+
+    def test_top_classes_missing_from_any_census_are_not_zero(self):
+        def census(**classes):
+            return {"has_class_breakdown": True, "uobject_classes": [
+                {"class": name, "count": count} for name, count in classes.items()]}
+        rows = [census(Gone=5, Rare=3, Seen=1), census(Seen=1), census(Rare=30, New=99, Seen=4)]
+        self.assertEqual(MODULE.class_breakdown_delta(rows, "uobject_classes"),
+                         [{"class": "Seen", "start": 1, "end": 4, "delta": 3}])
+        self.assertEqual(MODULE.class_breakdown_delta(rows[:1], "uobject_classes"), [])
+        self.assertEqual(MODULE.class_breakdown_delta(rows + [census()], "uobject_classes"), [])
+
     def test_hitches_distinguish_dropped_windows_from_truncated_scopes(self):
         native = transitions()
         native["hitch_windows"] = [{"frame_index": 2, "events_truncated": True}]
@@ -175,6 +207,7 @@ class DashboardTests(unittest.TestCase):
     def analyze(self, name="capture", role="standalone", telemetry=None):
         base = self.root
         native = transitions()
+        native["hitch_threshold_ms"] = 70
         native["timing_scope_totals"] = [{"timer": "BP_Boss", "instance_count": 20, "exclusive_ms": 100, "kind": "cpu"},
                                          {"timer": "Other", "instance_count": 40, "exclusive_ms": 1, "kind": "cpu"}]
         if telemetry is None:
@@ -185,7 +218,7 @@ class DashboardTests(unittest.TestCase):
         sidecar.write_text("".join(json.dumps(item) + "\n" for item in records))
         manifest = {"version": 1, "platform": "Windows", "packaging": "IoStore", "compression": "Oodle",
                     "packages": [{"package": "/Game/Boat", "bytes": 150, "chunks": [1, 2]}]}
-        meta = {"scenario": "SecretAccountID", "trace_file": "/home/user/secret", "auth_token": "password",
+        meta = {"budgets": {"hitch_threshold_ms": 80}, "scenario": "SecretAccountID", "trace_file": "/home/user/secret", "auth_token": "password",
                 "payload": "PrivateBody", "channels": ["frame", "bookmark", "cpu"], "session_id": name,
                 "run_id": "Route42", "process_role": role, "telemetry_events_file": str(sidecar)}
         for file, data in (("trace.metadata.json", meta), ("native.json", native), ("cook.json", manifest)):
@@ -206,6 +239,9 @@ class DashboardTests(unittest.TestCase):
         dashboard = self.query("dashboard")
         self.assertFalse(dashboard["legacy"])
         self.assertTrue(dashboard["indexed"])
+        self.assertEqual(dashboard["report"]["budgets"]["hitch_threshold_ms"], 50)
+        self.assertTrue(dashboard["report"]["studies"]["hitch_threshold_mismatch"])
+        self.assertEqual(self.query("evidence", table="hitch_details", frame_index=2)["rows"][0]["record"]["frame_index"], 2)
         self.assertEqual(dashboard["report"]["studies"]["cook"]["summary"]["total_bytes"], 150)
         self.assertEqual(dashboard["tables"]["cook_chunks"], 2)
         self.assertEqual(self.query("evidence", table="cook_packages")["rows"][0]["record"]["bytes"], 150)
@@ -250,15 +286,73 @@ class DashboardTests(unittest.TestCase):
         legacy = self.root / "legacy"
         legacy.mkdir()
         findings = legacy / "findings.json"
-        findings.write_text(json.dumps({"summary": {"p99_frame_ms": 20}, "scenario": "Legacy", "findings": []}))
+        findings.write_text(json.dumps({"summary": {"p99_frame_ms": 20}, "scenario": "Legacy", "findings": [{"confidence": .7}]}))
         old = self.query("dashboard", session_id="legacy")
         self.assertTrue(old["legacy"])
+        self.assertEqual(old["report"]["findings"][0]["confidence"], .7)
         self.assertFalse(old["indexed"])
         findings.write_text("{")
         with self.assertRaises(json.JSONDecodeError):
             self.query("dashboard", session_id="legacy")
         with self.assertRaises(QUERY.QueryError):
             self.query("dashboard", session_id="../legacy")
+
+    def test_session_listing_detects_insertion_and_isolates_bad_utf8(self):
+        self.analyze()
+        legacy = self.root / "BadCase"
+        legacy.mkdir()
+        (legacy / "agent_overview.json").write_bytes(b"\xff")
+        sessions = self.query("list_sessions")
+        self.assertEqual({row["session_id"]: row["status"] for row in sessions["rows"]},
+                         {"capture": "available", "BadCase": "unavailable"})
+        self.analyze("NewCapture")
+        with self.assertRaises(QUERY.PublicationChanged):
+            self.query("list_sessions", expected_listing_id=sessions["listing_id"], offset=1)
+
+    def test_inspector_run_identity_survives_paging_and_dashboard_lookup(self):
+        self.analyze("capture")
+        self.analyze("peer", role="server")
+        # Even a directory named exactly after the run is not evidence of a match.
+        legacy = self.root / "Route42"
+        legacy.mkdir()
+        (legacy / "findings.json").write_text(json.dumps({"summary": {}}))
+        matches = []
+        page = self.query("list_sessions", limit=1)
+        while True:
+            for row in page["rows"]:
+                if row["run_id"] == "Route42":
+                    matches.append(row["session_id"])
+                    dashboard = self.query("dashboard", session_id=row["session_id"],
+                                           expected_generation_id=row["report_generation_id"])
+                    self.assertEqual(dashboard["run_id"], "Route42")
+                    self.assertEqual(dashboard["session_id"], row["session_id"])
+            if not page["has_more"]:
+                break
+            page = self.query("list_sessions", limit=1, offset=page["next_offset"],
+                              expected_listing_id=page["listing_id"])
+        self.assertCountEqual(matches, ["capture", "peer"])
+
+    def test_timeline_cursor_and_origin_survive_only_unchanged_inputs(self):
+        events = [{"event_type": "gameplay_operation", "operation": "Door", "process_id": 7,
+                   "occurrence_id": "door", "platform_seconds": n, "stage": f"stage{n}"} for n in range(8)]
+        self.analyze(telemetry=events)
+        generation = self.query("dashboard")["report_generation_id"]
+        first = self.query("run_timeline", run_id="Route42", limit=1, origin_generation_id=generation)
+        self.assertFalse(first["event_scan_truncated"])
+        self.assertEqual(first["events_scanned"], 8)
+        second = self.query("run_timeline", run_id="Route42", limit=1, offset=first["next_offset"],
+                            origin_generation_id=generation, expected_generation_id=first["report_generation_id"])
+        self.assertEqual(second["rows"][0]["local_delta_ms"], 1000)
+        self.analyze(telemetry=events)
+        with self.assertRaises(QUERY.PublicationChanged):
+            self.query("run_timeline", run_id="Route42", origin_generation_id=generation)
+
+    def test_payload_trimming_retains_generation_even_on_a_formerly_last_page(self):
+        response = {"ok": True, "data": {"rows": [{"label": "X" * 16000}] * 40, "next_cursor": None,
+                                        "offset": 50, "report_generation_id": "pinned", "has_more": False}}
+        result = json.loads(QUERY.bounded_response(response))["data"]
+        self.assertTrue(result["has_more"])
+        self.assertEqual(result["next_cursor"], {"offset": 50 + len(result["rows"]), "report_generation_id": "pinned"})
 
     def test_shared_occurrence_only_has_local_durations_and_pinned_run_pages(self):
         def step(pid, t, stage):

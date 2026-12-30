@@ -18,6 +18,8 @@ struct FEDbgSaveSummary
 	int32 SchemaVersion = 0;
 	FString Map;
 	int64 Sequence = 0;
+	/** Optional container version, independent of the game's schema. Older providers omit it. */
+	int32 FileFormat = INDEX_NONE;
 };
 
 /** Keep one of these alongside the project's approved visual test scenario. Rectangles are half-open. */

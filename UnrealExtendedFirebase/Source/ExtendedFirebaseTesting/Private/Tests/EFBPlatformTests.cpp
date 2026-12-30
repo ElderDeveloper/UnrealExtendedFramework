@@ -4,6 +4,7 @@
 
 #include "EFBAppSubsystem.h"
 #include "EFBAuthSubsystem.h"
+#include "EFBCodecs.h"
 #include "EFBPlatformProvider.h"
 #include "EFBSettings.h"
 #include "EFBTestHarness.h"
@@ -194,7 +195,7 @@ bool FEFBPlatformGatingTest::RunTest(const FString&)
 	TestEqual(TEXT("GetLocalUser DisplayName"), Provider->GetLocalUser().DisplayName, TEXT("GateHero"));
 	TestTrue(TEXT("Queued stat write flushed after sign-in"), bQueuedDone && QueuedRes.IsSuccess());
 
-	// Queue a write while signed-in user exists but feature temporarily unavailable, then SignOut -> Foundation 1.4 discards queued writes for that user!
+	// Sign-out cancels queued writes owned by this Firebase user.
 	Env.Get<UEFBAppSubsystem>()->SetStateForTesting(EEFServiceState::Starting);
 	bool bDiscardedDone = false;
 	FEFResult DiscardedRes;
@@ -289,6 +290,89 @@ bool FEFBPlatformCloudStorageTest::RunTest(const FString&)
 	Env.PumpTicks(10);
 	TestTrue(TEXT("DeleteCloudFile succeeds on missing file"), bDelDone && DelRes.IsSuccess());
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEFBPlatformRepeatedStatsTest,
+	"UnrealExtendedFirebase.Platform.RepeatedStats",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFBPlatformRepeatedStatsTest::RunTest(const FString&)
+{
+	EFBPlatformTestPrivate::FScopedPlatformSettings Settings;
+	Settings.EnableAll();
+	FEFScopedHttpMock Mock;
+	FEFBTestGameInstance Env;
+	EFBPlatformTestPrivate::SignInMockUser(Env, Mock);
+	UEFBPlatformProvider* Provider = Env.Get<UEFBPlatformProvider>();
+	if (!TestNotNull(TEXT("Firebase provider"), Provider)) return false;
+
+	using Mode = EEFStatUpdateMode;
+	auto Stat = [](const TCHAR* Key, Mode Operation, int64 Value)
+	{
+		FEFStatUpdate Update;
+		Update.ProviderId = Key;
+		Update.Mode = Operation;
+		Update.Value = Value;
+		return Update;
+	};
+	const TArray<FEFStatUpdate> Updates = {
+		Stat(TEXT("player.xp"), Mode::Increment, 10), Stat(TEXT("level"), Mode::Set, 50), Stat(TEXT("coins"), Mode::Increment, 5),
+		Stat(TEXT("player.xp"), Mode::Increment, 20), Stat(TEXT("level"), Mode::Increment, 5), Stat(TEXT("coins"), Mode::Set, 50)
+	};
+	auto Submit = [&](const TArray<FEFStatUpdate>& Batch, bool bExpectSuccess)
+	{
+		const TSharedRef<TArray<FEFResult>> Results = MakeShared<TArray<FEFResult>>();
+		Provider->UpdateStats(Batch, [Results](const FEFResult& Result) { Results->Add(Result); });
+		Env.PumpTicks(10);
+		TestTrue(TEXT("One expected update result"), Results->Num() == 1 && (bExpectSuccess
+			? (*Results)[0].IsSuccess() : (*Results)[0].HasCode(EFBResultCodes::InvalidArgument)));
+	};
+	auto Body = [&](const TCHAR* Url)
+	{
+		const FEFHttpMockRecordedRequest* Request = Mock->GetRequests().FindByPredicate(
+			[Url](const FEFHttpMockRecordedRequest& R) { return R.Url.Contains(Url); });
+		FEFBValue Root;
+		TestTrue(TEXT("One JSON request"), Mock->CountRequests(Url) == 1 && Request
+			&& EFBCodecs::DatabaseJsonStringToValue(Request->Body, Root));
+		return Root;
+	};
+
+	Mock->AddResponse(EEFHttpVerb::Post, TEXT(":commit"), 200, TEXT("{\"writeResults\":[{}]}"), {}, true);
+	Submit(Updates, true);
+	Submit({Stat(TEXT("level"), Mode::Set, MAX_int64), Stat(TEXT("level"), Mode::Increment, 1)}, false);
+	Submit({Stat(TEXT("level"), Mode::Increment, MIN_int64), Stat(TEXT("level"), Mode::Increment, -1)}, false);
+	const FEFBValue Writes = Body(TEXT(":commit")).AsMap().FindRef(TEXT("writes"));
+	if (!TestEqual(TEXT("One direct write"), Writes.AsArray().Num(), 1)) return false;
+	const auto& Write = Writes.AsArray()[0].AsMap();
+	const FEFBValue Fields = Write.FindRef(TEXT("update")).AsMap().FindRef(TEXT("fields"));
+	TestEqual(TEXT("Direct set then increment"), Fields.AsMap().FindRef(TEXT("level")).AsMap().FindRef(TEXT("integerValue")).AsString(), TEXT("55"));
+	TestEqual(TEXT("Direct increment then set"), Fields.AsMap().FindRef(TEXT("coins")).AsMap().FindRef(TEXT("integerValue")).AsString(), TEXT("50"));
+	const FEFBValue Transforms = Write.FindRef(TEXT("updateTransforms"));
+	if (!TestEqual(TEXT("One increment transform"), Transforms.AsArray().Num(), 1)) return false;
+	const auto& Transform = Transforms.AsArray()[0].AsMap();
+	TestEqual(TEXT("Literal field name"), Transform.FindRef(TEXT("fieldPath")).AsString(), TEXT("`player.xp`"));
+	TestEqual(TEXT("Direct increments combine"), Transform.FindRef(TEXT("increment")).AsMap().FindRef(TEXT("integerValue")).AsString(), TEXT("30"));
+
+	GetMutableDefault<UEFBSettings>()->StatsWritePath = EEFBLeaderboardWritePath::Callable;
+	Mock->AddResponse(EEFHttpVerb::Post, TEXT("updatePlayerStats"), 200, TEXT("{\"result\":{\"updated\":3}}"), {}, true);
+	Submit(Updates, true);
+	Submit({Stat(TEXT("level"), Mode::Set, 9007199254740991LL), Stat(TEXT("level"), Mode::Increment, 1)}, false);
+	const FEFBValue Items = Body(TEXT("updatePlayerStats")).AsMap().FindRef(TEXT("data")).AsMap().FindRef(TEXT("updates"));
+	TestEqual(TEXT("One callable update per key"), Items.AsArray().Num(), 3);
+	auto HasUpdate = [&](const TCHAR* Key, const TCHAR* Operation, int64 Value)
+	{
+		return Items.AsArray().ContainsByPredicate([&](const FEFBValue& Item)
+		{
+			return Item.AsMap().FindRef(TEXT("statId")).AsString() == Key
+				&& Item.AsMap().FindRef(TEXT("mode")).AsString() == Operation
+				&& Item.AsMap().FindRef(TEXT("value")).AsInt64() == Value;
+		});
+	};
+	TestTrue(TEXT("Callable increments combine"), HasUpdate(TEXT("player.xp"), TEXT("increment"), 30));
+	TestTrue(TEXT("Callable set then increment"), HasUpdate(TEXT("level"), TEXT("set"), 55));
+	TestTrue(TEXT("Callable increment then set"), HasUpdate(TEXT("coins"), TEXT("set"), 50));
 	return true;
 }
 

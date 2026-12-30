@@ -20,6 +20,63 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
+#if !UE_BUILD_SHIPPING
+#include "Messages/EFGameplayTrace.h"
+#include "UObject/Class.h"
+
+namespace EGQuestTrace
+{
+	template<typename T>
+	FString Identity(const T& Run)
+	{
+		return FString::Printf(TEXT("Quest=%s Run=%s Revision=%d"), *Run.DefinitionId.ToString(),
+			*Run.QuestInstanceGuid.ToString(), Run.Revision);
+	}
+
+	void Received(const UEGQuestComponent& Component, const FEGQuestViewSnapshot& Snapshot, const TCHAR* Change)
+	{
+		// Authority also calls NotifySnapshotReplicatedRemove for terminal runs. Only a client
+		// callback is receipt evidence. A new trace (Run + Revision) avoids guessing the sender.
+		if (!EFGameplayTrace::IsEnabled() || !Component.GetWorld() || Component.GetWorld()->GetNetMode() != NM_Client) return;
+		EFGameplayTrace::Record(Component.GetOwner(), EFGameplayTrace::NewId(), TEXT("Quest.Replication"),
+			EEFTraceOutcome::Info, FString::Printf(TEXT("%s %s"), Change, *Identity(Snapshot)),
+			&Component, Snapshot.QuestGraph.Get());
+	}
+
+	// Only copy diagnostic scalars. Never retain an evaluator, its payload, or the old journal.
+	struct FProgress
+	{
+		int32 Count;
+		int32 FailCount;
+		int32 SequenceIndex;
+		int32 Distinct;
+		EEGQuestObjectiveOutcome Outcome;
+
+		explicit FProgress(const FEGQuestSnapshotObjective& Line)
+			: Count(Line.Count), FailCount(Line.FailCount), SequenceIndex(Line.SequenceIndex),
+			  Distinct(Line.DistinctKeys.Num()), Outcome(Line.Outcome) {}
+
+		void Report(const UEGQuestComponent& Component, uint64 Id, const FEGQuestRunRecord& Run, FName Track,
+			const UEGQuestNode_Objective& Objective, const FEGQuestSnapshotObjective& After) const
+		{
+			if (Count == After.Count && FailCount == After.FailCount && SequenceIndex == After.SequenceIndex &&
+				Distinct == After.DistinctKeys.Num() && Outcome == After.Outcome) return;
+			FString Detail = FString::Printf(TEXT("Quest=%s Run=%s Track=%s Objective=%s Count=%d -> %d / %d"),
+				*Run.DefinitionId.ToString(), *Run.QuestInstanceGuid.ToString(), *Track.ToString(), *After.Guid.ToString(),
+				Count, After.Count, After.RequiredCount);
+			if (!After.bHidden && !After.Text.IsEmpty()) Detail += TEXT(" Label=") + After.Text.ToString().Left(160);
+			if (!After.UITag.IsNone()) Detail += TEXT(" UITag=") + After.UITag.ToString();
+			if (FailCount != After.FailCount) Detail += FString::Printf(TEXT(" FailCount=%d -> %d"), FailCount, After.FailCount);
+			if (SequenceIndex != After.SequenceIndex) Detail += FString::Printf(TEXT(" SequenceIndex=%d -> %d"), SequenceIndex, After.SequenceIndex);
+			if (Distinct != After.DistinctKeys.Num()) Detail += FString::Printf(TEXT(" Distinct=%d -> %d"), Distinct, After.DistinctKeys.Num());
+			if (Outcome != After.Outcome) Detail += TEXT(" Outcome=") +
+				StaticEnum<EEGQuestObjectiveOutcome>()->GetNameStringByValue(static_cast<int64>(After.Outcome));
+			EFGameplayTrace::Record(Component.GetOwner(), Id, TEXT("Quest.Objective"), EEFTraceOutcome::Changed,
+				Detail, &Objective, Run.QuestGraph.Get());
+		}
+	};
+}
+#endif
 
 //
 // FEGQuestSnapshotArray replication callbacks (fire on clients only)
@@ -111,11 +168,20 @@ void UEGQuestComponent::PostInitProperties()
 	PrivateQuestSnapshots.SetOwnerComponent(this);
 }
 
-FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId)
+FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId, uint64 TraceId)
 {
+	FQueuedInput& Queued = QueuedInputs.AddDefaulted_GetRef();
+	Queued.Execute = MoveTemp(Input);
+#if !UE_BUILD_SHIPPING
+	// A nested dispatch can end before we drain its inputs. Direct gameplay events supply
+	// their own ID. Other mutations inherit the caller's active chain, if any.
+	if (TraceId || EFGameplayTrace::CurrentId())
+	{
+		Queued.Origin = EFGameplayTrace::Capture(GetOwner(), TraceId);
+	}
+#endif
 	if (bProcessingInputQueue)
 	{
-		QueuedInputs.Add(MoveTemp(Input));
 		FEGQuestOperationResult Deferred;
 		Deferred.Status = EEGQuestOperationStatus::Deferred;
 		Deferred.Diagnostic = TEXT("QueuedAfterCurrentTransaction");
@@ -126,21 +192,26 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 	}
 
 	bProcessingInputQueue = true;
-	QueuedInputs.Add(MoveTemp(Input));
 	FEGQuestOperationResult PrimaryResult;
 	bool bHavePrimaryResult = false;
 
 	while (QueuedInputs.Num() > 0)
 	{
-		TFunction<FEGQuestOperationResult()> Current = MoveTemp(QueuedInputs[0]);
+		FQueuedInput Current = MoveTemp(QueuedInputs[0]);
 		QueuedInputs.RemoveAt(0, 1, EAllowShrinking::No);
+#if !UE_BUILD_SHIPPING
+		// Projection and post-commit delegates can start SQL or save operations too.
+		// Keep the input's scope until every callback has run, then restore the caller.
+		TOptional<EFGameplayTrace::FScope> Scope;
+		if (Current.Origin.Id || EFGameplayTrace::CurrentId()) Scope.Emplace(Current.Origin);
+#endif
 
 		TransactionRunRecords = RunRecords;
 		DirtyRunIds.Reset();
 		PostCommitCallbacks.Reset();
 		bTransactionStateChanged = false;
 		bTransactionActive = true;
-		FEGQuestOperationResult Result = Current();
+		FEGQuestOperationResult Result = Current.Execute();
 		bTransactionActive = false;
 
 		if (Result.Status == EEGQuestOperationStatus::Applied)
@@ -1863,7 +1934,36 @@ FEGQuestOperationResult UEGQuestComponent::FailActiveObjectiveNow(FGuid Instance
 
 FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEvent(const FEGQuestGameplayEvent& Event)
 {
-	return ExecuteOrQueue([this, Event]() { return NotifyGameplayEventNow(Event); });
+	return EnqueueGameplayEvent(Event, {});
+}
+
+FEGQuestOperationResult UEGQuestComponent::EnqueueGameplayEvent(const FEGQuestGameplayEvent& Event,
+	TOptional<EEGQuestActionAudience> Audience)
+{
+#if !UE_BUILD_SHIPPING
+	// Only routed actions inherit a bus ID. A direct call from a callback is its own input.
+	const uint64 TraceId = Audience.IsSet() ? EFGameplayTrace::CurrentId() : EFGameplayTrace::NewId();
+	if (TraceId)
+	{
+		EFGameplayTrace::Record(GetOwner(), TraceId, bProcessingInputQueue ? TEXT("Quest.Queue") : TEXT("Quest.Event"),
+			EEFTraceOutcome::Info, FString::Printf(TEXT("%s Event=%s Magnitude=%g Publisher=%s Sequence=%s"),
+				bProcessingInputQueue ? TEXT("QueuedAfterCurrentTransaction") : TEXT("Evaluate"), *Event.EventTag.ToString(),
+				Event.Magnitude, *Event.PublisherId.ToString(), *LexToString(Event.Sequence)), this);
+		return ExecuteOrQueue([this, Event, Audience, TraceId]()
+		{
+			FEGQuestOperationResult Result = NotifyGameplayEventNow(Event, Audience, TraceId);
+			const EEFTraceOutcome Outcome = Result.WasApplied() ? EEFTraceOutcome::Accepted :
+				(Result.IsSuccess() ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Rejected);
+			// The operation result uses DuplicateEvent for any sequenced action with zero eligible
+			// runs. Only a real cursor comparison below can prove a duplicate.
+			const FString Detail = Result.WasApplied() ? FString::Printf(TEXT("Applied Runs=%d"), Result.AffectedElementGuids.Num()) :
+				(Result.Diagnostic == TEXT("DuplicateEvent") ? FString(TEXT("NoEligibleRuns")) : Result.Diagnostic.ToString());
+			EFGameplayTrace::Record(GetOwner(), TraceId, TEXT("Quest.Result"), Outcome, Detail, this);
+			return Result;
+		}, {}, TraceId);
+	}
+#endif
+	return ExecuteOrQueue([this, Event, Audience]() { return NotifyGameplayEventNow(Event, Audience); });
 }
 
 FEGQuestOperationResult UEGQuestComponent::PulseActiveTrackers()
@@ -1944,7 +2044,7 @@ FEGQuestOperationResult UEGQuestComponent::PulseActiveTrackersNow()
 }
 
 FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuestGameplayEvent& Event,
-	TOptional<EEGQuestActionAudience> Audience)
+	TOptional<EEGQuestActionAudience> Audience, uint64 TraceId)
 {
 	if (!HasQuestAuthority()) return MakeRejectedResult({}, TEXT("NoAuthority"));
 	if (!Event.EventTag.IsValid()) return MakeRejectedResult({}, TEXT("InvalidEventTag"));
@@ -1964,12 +2064,38 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 	for (const FGuid& Instance : Instances)
 	{
 		FEGQuestRunRecord* Snapshot = FindMutableRunRecord(Instance);
-		if (!Snapshot || Snapshot->IsTerminal() || !GetActiveStage(Instance)) continue;
+#if !UE_BUILD_SHIPPING
+		const auto TraceRun = [&](EEFTraceOutcome Outcome, const FString& Reason)
+		{
+			if (TraceId && Snapshot)
+				EFGameplayTrace::Record(GetOwner(), TraceId, TEXT("Quest.Run"), Outcome,
+					Reason + TEXT(" ") + EGQuestTrace::Identity(*Snapshot), this, Snapshot->QuestGraph.Get());
+		};
+#endif
+		if (!Snapshot || Snapshot->IsTerminal() || !GetActiveStage(Instance))
+		{
+#if !UE_BUILD_SHIPPING
+			if (TraceId) TraceRun(EEFTraceOutcome::Skipped, TEXT("NoActiveStage"));
+#endif
+			continue;
+		}
 		// Custom hosts may support both audiences. Direct NotifyGameplayEvent calls retain full fan-out.
-		if (Audience.IsSet() && Snapshot->bPrivate != (Audience.GetValue() == EEGQuestActionAudience::Instigator)) continue;
+		if (Audience.IsSet() && Snapshot->bPrivate != (Audience.GetValue() == EEGQuestActionAudience::Instigator))
+		{
+#if !UE_BUILD_SHIPPING
+			if (TraceId) TraceRun(EEFTraceOutcome::Skipped, TEXT("AudienceMismatch"));
+#endif
+			continue;
+		}
 		ApplyRoleLossPolicies(Instance);
 		Snapshot = FindMutableRunRecord(Instance);
-		if (!Snapshot || Snapshot->bSuspendedByRoleLoss) continue;
+		if (!Snapshot || Snapshot->bSuspendedByRoleLoss)
+		{
+#if !UE_BUILD_SHIPPING
+			if (TraceId) TraceRun(EEFTraceOutcome::Skipped, TEXT("SuspendedByRoleLoss"));
+#endif
+			continue;
+		}
 		const int32 BeforeRevision = Snapshot->Revision;
 		bool bCursorAdvancedForRun = false;
 
@@ -1978,7 +2104,14 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 		{
 			FEGQuestPublisherCursor* Cursor = Snapshot->PublisherCursors.FindByPredicate(
 				[PublisherId](const FEGQuestPublisherCursor& Item){ return Item.PublisherId == PublisherId; });
-			if (Cursor && Event.Sequence <= Cursor->Sequence) continue;
+			if (Cursor && Event.Sequence <= Cursor->Sequence)
+			{
+#if !UE_BUILD_SHIPPING
+				if (TraceId) TraceRun(EEFTraceOutcome::Duplicate, FString::Printf(TEXT("DuplicateEvent Publisher=%s Sequence=%s Cursor=%s"),
+					*PublisherId.ToString(), *LexToString(Event.Sequence), *LexToString(Cursor->Sequence)));
+#endif
+				continue;
+			}
 			if (!Cursor)
 			{
 				Cursor = &Snapshot->PublisherCursors.AddDefaulted_GetRef();
@@ -2005,10 +2138,34 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 			bCollectingTrackerProposals = true;
 			for (const auto& Track : TrackEvaluators)
 				for (UEGQuestNode_Objective* Evaluator : Track.Value)
-					if (IsValid(Evaluator)) Evaluator->HandleGameplayEvent(Event, ProgressDelta);
+				{
+					if (!IsValid(Evaluator)) continue;
+#if !UE_BUILD_SHIPPING
+					TOptional<EGQuestTrace::FProgress> Before;
+					if (TraceId)
+					{
+						if (const auto* Line = FindObjectiveState(Instance, Evaluator->GetGUID()))
+							Before.Emplace(*Line);
+					}
+#endif
+					Evaluator->HandleGameplayEvent(Event, ProgressDelta);
+#if !UE_BUILD_SHIPPING
+					// Final rows disappear during settlement. Observe the last tick here.
+					if (Before.IsSet() && IsValid(Evaluator))
+					{
+						if (const auto* Line = FindObjectiveState(Instance, Evaluator->GetGUID()))
+							Before->Report(*this, TraceId, *Snapshot, Track.Key, *Evaluator, *Line);
+					}
+#endif
+				}
 			bCollectingTrackerProposals = false;
 		}
 		const bool bRunChanged = Snapshot->Revision != BeforeRevision || bCursorAdvancedForRun;
+#if !UE_BUILD_SHIPPING
+		if (TraceId && Snapshot->Revision == BeforeRevision)
+			TraceRun(bCursorAdvancedForRun ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Skipped,
+				bCursorAdvancedForRun ? TEXT("CursorAdvanced NoMatchingObjective") : TEXT("NoMatchingObjective"));
+#endif
 		if (!bRunChanged) continue;
 
 		// SettleQuest may leave this stage, which rebuilds the checklist - so nothing above may
@@ -2025,6 +2182,13 @@ FEGQuestOperationResult UEGQuestComponent::NotifyGameplayEventNow(const FEGQuest
 		{
 			Committed->Revision = BeforeRevision + 1;
 			MarkRunDirty(Instance);
+#if !UE_BUILD_SHIPPING
+			if (TraceId)
+				EFGameplayTrace::Record(GetOwner(), TraceId, TEXT("Quest.Run"), EEFTraceOutcome::Accepted,
+					EGQuestTrace::Identity(*Committed) + TEXT(" State=") +
+					StaticEnum<EEGQuestLifecycleState>()->GetNameStringByValue(static_cast<int64>(Committed->LifecycleState)),
+					this, Committed->QuestGraph.Get());
+#endif
 		}
 		UpdatedInstances.Add(Instance);
 	}
@@ -2711,16 +2875,25 @@ void UEGQuestComponent::BroadcastUpdated(FGuid Instance)
 // for the whole run.
 void UEGQuestComponent::NotifySnapshotReplicatedAdd(const FEGQuestViewSnapshot& Snapshot)
 {
+#if !UE_BUILD_SHIPPING
+	EGQuestTrace::Received(*this, Snapshot, TEXT("Add"));
+#endif
 	OnQuestStarted.Broadcast(Snapshot.QuestInstanceGuid);
 	OnQuestSnapshotsChanged.Broadcast();
 }
 void UEGQuestComponent::NotifySnapshotReplicatedChange(const FEGQuestViewSnapshot& Snapshot)
 {
+#if !UE_BUILD_SHIPPING
+	EGQuestTrace::Received(*this, Snapshot, TEXT("Change"));
+#endif
 	OnQuestUpdated.Broadcast(Snapshot.QuestInstanceGuid);
 	OnQuestSnapshotsChanged.Broadcast();
 }
 void UEGQuestComponent::NotifySnapshotReplicatedRemove(const FEGQuestViewSnapshot& Snapshot)
 {
+#if !UE_BUILD_SHIPPING
+	EGQuestTrace::Received(*this, Snapshot, TEXT("Remove"));
+#endif
 	OnQuestRemoved.Broadcast(Snapshot.QuestInstanceGuid);
 	OnQuestSnapshotsChanged.Broadcast();
 }

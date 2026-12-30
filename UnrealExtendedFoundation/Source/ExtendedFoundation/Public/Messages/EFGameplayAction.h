@@ -63,4 +63,7 @@ struct EXTENDEDFOUNDATION_API FEFGameplayAction
 
 	/** Dispatch synchronously in the instigator's game instance. No network request is made. */
 	bool Publish() const;
+
+	/** As Publish, with an optional Blueprint/native producer for local development tools. */
+	bool PublishFrom(const UObject* Source) const;
 };

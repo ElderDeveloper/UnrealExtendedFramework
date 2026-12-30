@@ -1,6 +1,7 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGBlueprint.h"
 #include "ESGPlan.h"
+#include "Messages/EFGameplayTrace.h"
 #include "ESQLSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -144,9 +145,17 @@ void UESGTransaction::Activate()
 	{
 		FESGReceipt Missing;
 		Missing.Reason = TEXT("authority_unavailable");
+#if !UE_BUILD_SHIPPING
+		const auto Trace = Context.IsStale() ? EFGameplayTrace::FContinuation{} : EFGameplayTrace::Capture(Context.Get());
+		EFGameplayTrace::FScope Scope(Trace);
+		if (Trace.Id) Trace.Emit(TEXT("SQL.Result"), EEFTraceOutcome::Rejected, TEXT("authority_unavailable"), this);
+#endif
 		return Deliver(Missing);
 	}
 	FESGRequest R;
+#if !UE_BUILD_SHIPPING
+	R.TraceContext = Context.Get();
+#endif
 	R.Scope = StateScope;
 	R.Issuer = ActorId;
 	R.Request = Key;

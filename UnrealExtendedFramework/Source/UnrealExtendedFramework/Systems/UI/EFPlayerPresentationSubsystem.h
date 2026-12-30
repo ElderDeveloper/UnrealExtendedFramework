@@ -105,6 +105,7 @@ private:
 	bool Deliver(float Delta);
 	int64 PushLayer(const TSharedRef<SWidget>& Content, int64 RetryId);
 	void CloseWindows();
+	void DismissObsoleteRetry();
 	bool IsLoading() const;
 
 	UPROPERTY(Transient)

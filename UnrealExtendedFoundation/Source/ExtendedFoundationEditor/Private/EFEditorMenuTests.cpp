@@ -43,6 +43,11 @@ bool FEFEditorMenuTest::RunTest(const FString& Parameters)
 		TArray<FName> Tabs;
 	};
 	const FExpectedPlugin Expected[] = {
+		{ "ExtendedFoundationEditor", "Foundation", { "ExtendedGameplayEventInspector"
+#if !UE_BUILD_SHIPPING
+			, "ExtendedAssetInspector"
+#endif
+		} },
 		{ "ExtendedAnimationEditor", "Animation", { "ExtendedAnimation.Studio", "ExtendedAnimation.Validation" } },
 		{ "UnrealExtendedAtlassianEditor", "Atlassian", { "ExtendedAtlassianBacklot", "ExtendedAtlassianIssueBrowser", "ExtendedAtlassianConfluenceBrowser" } },
 		{ "ExtendedEOSEditor", "EOS", {} },

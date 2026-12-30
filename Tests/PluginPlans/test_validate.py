@@ -16,7 +16,12 @@ TOOL = """
 import json, pathlib, sys, time
 mode = pathlib.Path(__file__).with_name("mode").read_text()
 args = sys.argv[1:]
-if "-run=PlanTrialAssets" in args:
+if "--scenario" in args:
+    fault = "--inject-door-fault" in args
+    if not fault or mode != "door-crash":
+        print("Saved/ExtendedDebug/Runs/Run_Test/result.json", "mismatch" if fault else "passed")
+    sys.exit(int(fault))
+elif "-run=PlanTrialAssets" in args:
     if mode != "no-assets":
         print("PlanTrialAssets complete. Created 4, preserved 0.")
 elif "-run=EFValidateTransitions" in args:
@@ -32,6 +37,8 @@ elif any(a.startswith("-ReportExportPath=") for a in args):
     tests = [{"fullTestPath": name, "state": "Success", "errors": 0} for name in NAMES]
     if mode == "partial":
         tests.pop()
+    if mode == "duplicate":
+        tests.append(tests[0])
     if mode == "skipped":
         tests[-1]["state"] = "Skipped"
     if mode == "errors":
@@ -115,16 +122,84 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertEqual((trial / "Config/DefaultGame.ini").read_text(), "preserve")
 
+    def test_chest_adds_isolated_host_and_requires_real_results(self):
+        trial = self.use_trial()
+        with patch.object(validate, "host_tools", return_value=("Win64", Path("Build.bat"), Path("UnrealEditor-Cmd.exe"))):
+            report, _ = self.invoke("success", "--chest", failed=True)
+        self.assertIn("PlanTrial.Chest.SingleReward", report["steps"][4]["reason"])
+        self.assertIn("UnrealExtendedSQLGameplay.Rules.Inspector", report["steps"][4]["reason"])
+        descriptor = json.loads((trial / "PlanTrial.uproject").read_text())
+        names = {plugin["Name"] for plugin in descriptor["Plugins"] if plugin["Enabled"]}
+        self.assertTrue(set(validate.CHEST_PLUGINS) <= names)
+        self.assertTrue((trial / "Source/PlanTrialEditor/PlanTrialChest.cpp").is_file())
+        self.assertIn("bLocalProviderCloudStorage=True", (trial / "Config/DefaultGame.ini").read_text())
+        self.assertFalse({"UnrealExtendedSteam", "UnrealExtendedEOS", "UnrealExtendedFirebase"} & names)
+
+    def test_chest_proof_rejects_split_chains_and_repeated_payout(self):
+        path = self.base / "ChestTrial.json"
+        with self.assertRaises(ValueError):
+            validate.check_chest_trace(path)
+        rows = [dict(id="9007199254740993", stage=stage, playtest="ChestTrial", attempt=1, step=2, outcome="Changed")
+                for stage in ("Quest.Objective", "SQL.Result", "SQL.Reward", "SQL.Inventory", "Save.Local", "Cloud.Result")]
+        rows.append(dict(rows[1], outcome="Duplicate"))
+
+        def check(events, dropped=0):
+            path.write_text(json.dumps(dict(version=1, dropped=dropped, events=events)))
+            return validate.check_chest_trace(path)
+
+        self.assertEqual(check(rows), "9007199254740993")
+        for broken in (rows[:-1], rows + [rows[2]], rows[:-1] + [dict(rows[-1], id="3")],
+                       rows[:-1] + [dict(rows[-1], step=3)]):
+            with self.assertRaises(ValueError):
+                check(broken)
+        with self.assertRaises(ValueError):
+            check(rows, dropped=1)
+
     def test_trial_requires_generated_maps(self):
         trial = self.use_trial()
         self.invoke("success", "--dry-run")
         self.assertFalse(trial.exists())
-        report, _ = self.invoke("no-assets", failed=True)
+        report, count = self.invoke("no-assets", "--playtests", failed=True)
+        self.assertEqual(count, 6)
+        self.assertEqual(report["steps"][-1]["status"], "skipped")
         self.assertEqual(report["steps"][3]["status"], "failed")
+
+    def test_asset_trace_is_independent_of_gameplay_trace(self):
+        self.use_trial()
+        report, _ = self.invoke("success", "--playtests", "--asset-trace")
+        for step in report["steps"]:
+            self.assertEqual("--asset-trace" in step["command"], bool(step.get("game")))
+            self.assertNotIn("--gameplay-trace", step["command"])
+
+    def test_gameplay_trace_uses_each_standalone_run(self):
+        self.use_trial()
+        report, _ = self.invoke("success", "--playtests", "--capture-inventory", "--gameplay-trace")
+        for step in report["steps"]:
+            self.assertEqual("--gameplay-trace" in step["command"], bool(step.get("game")))
+        self.assertIn("--capture", report["steps"][-1]["command"])
+
+    def test_trial_games_with_separate_capture(self):
+        self.use_trial()
+        report, count = self.invoke("success", "--playtests", "--capture-inventory")
+        self.assertEqual(count, 12)
+        games = report["steps"][6:]
+        self.assertEqual([s["name"] for s in games], ["door-fault", "door", "InventorySameMap", "InventoryMenu",
+                                                    "InventoryHarbor", "InventoryHarbor-trace"])
+        self.assertEqual(games[0]["exit_code"], 1)
+        self.assertIn("mismatch", games[0]["result"])
+        self.assertTrue(all("-NullRHI" not in s["command"] for s in games))
+        self.assertTrue(all("--gameplay-trace" not in s["command"] for s in games))
+        self.assertEqual([s["name"] for s in games if "--capture" in s["command"]], ["InventoryHarbor-trace"])
+
+    def test_door_crash_cannot_impersonate_the_expected_mismatch(self):
+        self.use_trial()
+        report, _ = self.invoke("door-crash", "--playtests", failed=True)
+        self.assertEqual(report["steps"][6]["exit_code"], 1)
+        self.assertEqual(report["steps"][6]["status"], "failed")
 
     def test_suite_floor_matches_declared_automation(self):
         root = Path(__file__).resolve().parents[2]
-        files = [path for plugin in ("Framework", "PerfSentinel", "Debug")
+        files = [path for plugin in ("Foundation", "Framework", "PerfSentinel", "Debug")
                  for path in (root / ("UnrealExtended" + plugin) / "Source").rglob("*.cpp")]
         source = "\n".join(path.read_text(encoding="utf-8-sig") for path in files)
         for name in validate.EXPECTED:
@@ -174,7 +249,7 @@ class DriverTest(unittest.TestCase):
 
     def test_zero_exit_does_not_hide_missing_evidence(self):
         self.invoke("success", "--skip-build")
-        for mode in ("no-report", "partial", "broken", "skipped", "errors", "failed", "mismatch", "no-commandlet"):
+        for mode in ("no-report", "partial", "duplicate", "broken", "skipped", "errors", "failed", "mismatch", "no-commandlet"):
             with self.subTest(mode=mode):
                 report, _ = self.invoke(mode, "--skip-build", failed=True)
                 step = report["steps"][4 if mode == "no-commandlet" else 3]
