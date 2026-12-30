@@ -68,6 +68,8 @@ struct FEFAssetWork
 	TFunction<void()> Abandoned;
 	TArray<FSoftObjectPath> Missing;
 	bool bQueued = false;
+	bool bQueueFull = false;
+	double QueuedAt = 0;
 	int32 SubmittedLane = INDEX_NONE;
 	bool bOptional = true;
 	double QueueMs = -1;
@@ -120,7 +122,7 @@ namespace EFAssetLoadPrivate
 		E.Stage = Batch ? TEXT("Completed") : TEXT("Pending");
 		E.DurationMs = (Current - Work.Owner.Started) * 1000.0;
 		E.Time = FDateTime::UtcNow().ToIso8601();
-		E.QueueMs = Work.bQueued ? E.DurationMs : Work.QueueMs;
+		E.QueueMs = Work.bQueued ? (Current - Work.QueuedAt) * 1000.0 : Work.QueueMs;
 		E.Code = Batch ? (Batch->Result.IsSuccess() ? FString(TEXT("Ready")) : Batch->Result.Code) :
 			FString(Work.bCancelled ? TEXT("Cancelling") : Work.bQueued ? TEXT("Queued") : TEXT("Pending"));
 		E.TotalItems = Work.Items.Num();
@@ -280,8 +282,23 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 	if (Work->Missing.IsEmpty()) Work->bReady = true;
 	else if (Limits.Enabled())
 	{
+		Work->QueuedAt = Now();
 		Work->bQueued = true;
 		DrainQueue();
+		// Check after admission so that a full background backlog cannot block a reserved slot.
+		if (Work->bQueued)
+		{
+			int32 Waiting = 0;
+			for (const auto& Pair : Pending)
+				if (Pair.Value->bQueued && !Pair.Value->bCancelled) ++Waiting;
+			if (Waiting > Limits.MaxQueued)
+			{
+				Work->bQueued = false;
+				Work->bQueueFull = Work->bNoHandle = true;
+				Work->QueueMs = (Now() - Work->QueuedAt) * 1000.0;
+				Work->Missing.Empty();
+			}
+		}
 	}
 	else StartIO(Ticket.Id, Work);
 	Work->bStarting = false;
@@ -293,11 +310,11 @@ FEFAssetRequestId UEFAssetLoadSubsystem::RequestAssets(UObject* Owner, const TAr
 bool UEFAssetLoadSubsystem::ConfigureLoadLimits(const FEFAssetLoadLimits& NewLimits)
 {
 	const int64 Reserved = int64(NewLimits.ReservedNormal) + NewLimits.ReservedCritical;
-	if (!IsInGameThread() || bClosing || !Pending.IsEmpty() || NewLimits.MaxConcurrent < 0 ||
+	if (!IsInGameThread() || bClosing || !Pending.IsEmpty() || NewLimits.MaxConcurrent < 0 || NewLimits.MaxQueued < 0 ||
 		NewLimits.ReservedCritical < 0 || NewLimits.ReservedNormal < 0 ||
 		(Reserved && Reserved >= NewLimits.MaxConcurrent) || NewLimits.BudgetBytes < 0 ||
 		!FMath::IsFinite(NewLimits.AgeSeconds) || NewLimits.AgeSeconds < 0 ||
-		(NewLimits.Enabled() && NewLimits.AgeSeconds == 0)) return false;
+		(NewLimits.Enabled() && (NewLimits.AgeSeconds == 0 || NewLimits.MaxQueued == 0))) return false;
 	Limits = NewLimits;
 	CheckBudget();
 	return true;
@@ -382,7 +399,7 @@ void UEFAssetLoadSubsystem::StartIO(int64 Id, TSharedPtr<FEFAssetWork> Work)
 	if (Work->bQueued)
 	{
 		Work->bQueued = false;
-		Work->QueueMs = (Now() - Work->Owner.Started) * 1000.0;
+		Work->QueueMs = (Now() - Work->QueuedAt) * 1000.0;
 		// Another request could have satisfied this one while it was waiting.
 		Work->Missing.RemoveAll([&](const FSoftObjectPath& Path)
 		{
@@ -562,7 +579,7 @@ void UEFAssetLoadSubsystem::Finish(int64 Id, bool bAbandon)
 			const UClass* Class = Item.bClassReference ? Cast<UClass>(Object) : nullptr;
 			if (!IsValid(Object))
 			{
-				Row.Result = Work->bNoHandle ? FEFResult::NotAvailable(Source, TEXT("Streamable handle")) :
+				Row.Result = Work->bNoHandle ? FEFResult::NotAvailable(Source, Work->bQueueFull ? TEXT("Asset queue capacity") : TEXT("Streamable handle")) :
 					FEFResult::Failure(Source, TEXT("NotFound"), TEXT("Asset did not resolve."));
 			}
 			else if (Item.bClassReference ? (!Class || (Expected && !Class->IsChildOf(Expected))) :

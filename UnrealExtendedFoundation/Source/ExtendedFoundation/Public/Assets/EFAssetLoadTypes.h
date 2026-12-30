@@ -80,6 +80,8 @@ struct EXTENDEDFOUNDATION_API FEFAssetLoadLimits
 
 	/** Submitted groups with outstanding I/O. Zero disables the concurrency cap. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 MaxConcurrent = 0;
+	/** Maximum waiting groups when scheduling is enabled. Overflow resolves without starting I/O. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 MaxQueued = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 ReservedCritical = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Assets") int32 ReservedNormal = 0;
 	/** Positive promotion interval required when enabling either limit. */

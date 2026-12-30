@@ -307,6 +307,14 @@ bool FEFAssetScopeTest::RunTest(const FString&)
 	for (auto& Late : Other.Replies) Late(false);
 	Other.Tick();
 	TestTrue(TEXT("Lost owner receives no late reply"), Deliveries == 1 && Abandoned == 2);
+
+	UObject* Moved = NewObject<UObject>(Other.Game.Get());
+	Other.Loader->RequestAssets(Moved, { Actor }, Travel, Reply, Abandon);
+	if (!TestTrue(TEXT("Move the owner into a different instance"), Moved->Rename(nullptr, F.Game.Get(),
+		REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty))) return false;
+	Other.Tick();
+	TestTrue(TEXT("Instance scope never crosses into another game"), Deliveries == 1 && Abandoned == 3 &&
+		Other.Loader->GetAssetSnapshot().ActiveLeases == 0);
 	return true;
 }
 
@@ -441,6 +449,7 @@ bool FEFAssetSchedulingTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
 	FEFAssetLoadLimits Limits;
 	Limits.MaxConcurrent = 3;
+	Limits.MaxQueued = 2;
 	Limits.ReservedCritical = Limits.ReservedNormal = 1;
 	Limits.AgeSeconds = 1.f;
 	if (!TestTrue(TEXT("Enable reservations"), Loader->ConfigureLoadLimits(Limits))) return false;
@@ -466,6 +475,12 @@ bool FEFAssetSchedulingTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Lower lanes leave room for normal and critical work"), F.Replies.Num() == 3 &&
 		Started(0, Background) && Started(1, Normal) && Started(2, Critical) && Loader->GetAssetSnapshot().QueuedRequests == 2)) return false;
 	TestFalse(TEXT("No live reconfiguration"), Loader->ConfigureLoadLimits({}));
+	const auto Overflow = Submit(F.PendingObject(), ELane::Normal);
+	F.Tick();
+	if (!TestTrue(TEXT("Overflow terminates without starting transport"), Results.Num() == 1 &&
+		Results[0].RequestId == Overflow && Results[0].Result.HasCode(EFResultCodes::NotAvailable) &&
+		F.Starts.Num() == 3 && Loader->GetAssetSnapshot().QueuedRequests == 2)) return false;
+	Results.Reset();
 	TestTrue(TEXT("Cancel waiting request"), Loader->CancelRequest(Cancelled));
 	F.Now += .5;
 	F.Tick();
@@ -487,6 +502,7 @@ bool FEFAssetSchedulingTest::RunTest(const FString&)
 	F.Tick();
 
 	Limits.MaxConcurrent = 1;
+	Limits.MaxQueued = 8;
 	Limits.ReservedCritical = Limits.ReservedNormal = 0;
 	if (!TestTrue(TEXT("Single-slot policy"), Loader->ConfigureLoadLimits(Limits))) return false;
 	Submit(F.PendingObject(), ELane::Critical);
@@ -523,6 +539,7 @@ bool FEFAssetEstimatesTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("Asset load subsystem"), Loader)) return false;
 	FEFAssetLoadLimits Limits;
 	Limits.BudgetBytes = 100;
+	Limits.MaxQueued = 2;
 	Limits.AgeSeconds = 1.f;
 	if (!TestTrue(TEXT("Enable estimate budget independently of concurrency"), Loader->ConfigureLoadLimits(Limits))) return false;
 	auto Collect = [&Leases](const FEFAssetBatchResult& Batch){ if (Batch.Lease.IsValid()) Leases.Add(Batch.Lease); };
