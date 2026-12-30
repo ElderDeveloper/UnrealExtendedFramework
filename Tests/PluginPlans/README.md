@@ -92,3 +92,11 @@ Editör `NullRHI` ile `ExtendedFoundation.GameplayTrace`, `UnrealExtendedFramewo
 **Elle doğrulanacaklar** arasında tek ve çift PIE, kesintisiz sunucu geçişi, seviye akışı ve World Partition, gerçek viewport ve MoviePlayer, bölünmüş ekranda odak ve ses, GPU ile ekran karşılaştırması, performans izleri ve ağ ölçümleri bulunur. Development ve Shipping için ayrıca paketle, oyunu aç ve Shipping’de Debug araçlarının kapalı kaldığını doğrula.
 
 Sürücünün kendi çevrimdışı testlerini motor kurmadan `python -B -m unittest discover -s Tests/PluginPlans -v` ile çalıştırabilirsin. Geçici Python süreçleri motor ve UBT çıktılarını taklit eder.
+
+## Girdi ve ses
+
+[Kurulum ve test adımları](../../UnrealExtendedFramework/Docs/InputAndAudio.md) yerel oyuncu profillerini, miksleri, cihaz iznini ve fiziksel testleri kapsar. Otomasyon listesi artık girdi ve ses testlerini de içerir. Etkin çıkışı kesen `OutputRecovers` varsayılan listeye dahil edilmez.
+
+- `--controls` ayar ve eşleme denetimini çalıştırır. `--require-controls` ayrıca kurulu ses profili ve Extended modifier bekler.
+- `--input-budget-us` ve `--audio-budget-us` hedef donanımın ölçümlerinden türetilen p95 sınırlarını uygular.
+- `--package-controls` yeni bir `--trial-dir` ile Development ve Shipping arşivleri üretir. Pakette oyun dosyası ve içerik aranır. Deneme projesi kendi oyun varlıklarını içermez.

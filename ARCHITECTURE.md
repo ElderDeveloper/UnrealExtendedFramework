@@ -100,7 +100,14 @@ its original notice.
   [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
+  Framework now requires Foundation 1.10 for the optional voice routing provider contract.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
+
+### Input and audio ownership
+
+[Modular Settings](UnrealExtendedFramework/Docs/InputAndAudio.md) supplies local defaults before device rules and saved values are applied. Each local player owns the applied control preferences, input device detector and binding editor. Enhanced Input persists keys. Device presets reference a key profile and store calibration per platform user. Modifier observations are limited to non-Shipping builds.
+
+The game instance owns audio device selection. Each game world owns its profile mix and releases its duck requests on teardown. A shared stereo preset processes mono, balance and dynamic range on the render thread. Voice routing uses a Foundation modular feature so the optional EOS adapter operates on its existing user. Microphone metering and bounded local monitoring need explicit consent from the host.
 
 ### Level Editor menus
 

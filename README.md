@@ -61,7 +61,7 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector | `1.9.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.10.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -81,7 +81,7 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.9 or later in the 1.x series for Framework, Gameplay, Debug and Meta. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.10 or later in the 1.x series for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -90,7 +90,7 @@ Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins w
 | EOS | Open Dev Auth Tool, Sync PIE Logins from Dev Auth Tool, Show PIE Sign-In Plan |
 | Firebase | Firebase Doctor |
 | Foundation | [Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md), [Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md) |
-| Framework | Localization Workbench, Extended Log |
+| Framework | Localization Workbench, Extended Log, [Input Inspector and Audio Inspector](UnrealExtendedFramework/Docs/InputAndAudio.md) |
 | Meta | Meta Doctor for phone and Quest targets, project settings |
 | PerfSentinel | Capture profiles, trace recording, analysis, reports and settings |
 | Quest | Quest Browser, Quest Data Display, Find in Quests 1–4, Save All Quests, Delete All Quests Text Files |
@@ -140,7 +140,7 @@ Use the [UE 5.6 and 5.8 validation script](Tests/PluginPlans/README.md) with the
 
 | Plugin | Implementation progress |
 |:--|:--|
-| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
+| [Framework](UnrealExtendedFramework/Docs/DevelopmentPlan.md) | [Input, audio, profiles and PIE inspectors](UnrealExtendedFramework/Docs/InputAndAudio.md), [transition profiles and Blueprint waits](UnrealExtendedFramework/Docs/LoadingTransitions.md), [local player modals, notices, audio and validation](UnrealExtendedFramework/Docs/PlayerPresentation.md). |
 | [Debug](UnrealExtendedDebug/Docs/DevelopmentPlan.md) | [Scenario execution, input replay and local reports](UnrealExtendedDebug/Docs/Playtests.md) and [inspection tools](UnrealExtendedDebug/Docs/Inspection.md). |
 | [PerfSentinel](UnrealExtendedPerfSentinel/Docs/DevelopmentPlan.md) | Session selection, frame and loading analysis, memory and network evidence, [cook size comparisons](UnrealExtendedPerfSentinel/Docs/CookManifest.md). |
 
@@ -475,7 +475,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | Plugin | Extended dependencies | Other plugin dependencies |
 |:--|:--|:--|
 | UnrealExtendedFoundation | — | — *(engine modules only)* |
-| UnrealExtendedFramework | Foundation | EnhancedInput. Optional plugins include VoiceChat, Cascade, DLSS, StreamlineDLSSG and FSR (Win64). |
+| UnrealExtendedFramework | Foundation | EnhancedInput. Optional plugins include Cascade, DLSS, StreamlineDLSSG and FSR (Win64). |
 | UnrealExtendedGameplay | Foundation, Framework | Niagara, MotionWarping, ProceduralMeshComponent, Cascade *(optional)* |
 | UnrealExtendedAnimation | Foundation | — |
 | UnrealExtendedGAS | Foundation | GameplayAbilities, EnhancedInput |
