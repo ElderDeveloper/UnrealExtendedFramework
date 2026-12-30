@@ -149,4 +149,47 @@ bool FEFSettingsPlayerReplicationTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFSettingsPlayerConfirmTest, "UnrealExtendedFramework.ModularSettings.PlayerConfirm",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFSettingsPlayerConfirmTest::RunTest(const FString&)
+{
+	using namespace EFSettingsPlayerTest;
+	FEFSettingsFixture Fixture;
+	const FMachines Machines(Fixture);
+	UEFPlayerSettingsComponent& Owner = *Machines.Owner;
+	Machines.Server->AddFloatSetting(Amount, FText(), TEXT("Test"), 0.f, 0.f, 0.f, 1.f);
+	Machines.Server->AddBoolSetting(Toggle, FText(), TEXT("Test"), false, false);
+	Machines.Replicate();
+	const FString Start = FMachines::ValueOf(&Owner, Amount);
+
+	// A change that waits is only shown: the value replicates and gameplay reads it.
+	TestTrue(TEXT("a change can wait"), Owner.RequestPendingChange(Amount, TEXT("0.5")));
+	TestTrue(TEXT("and is known to"), Owner.HasPendingChanges());
+	TestEqual(TEXT("the value in effect stays"), FMachines::ValueOf(&Owner, Amount), Start);
+	TestTrue(TEXT("a row shows the new one"), FMath::IsNearlyEqual(FCString::Atof(*Owner.GetSettingByTag(Amount)->GetShownValue()), 0.5f));
+	TestEqual(TEXT("nothing has been sent"), FEFSettingsTestAccess::GetLastRequest(Owner), 0);
+	TestFalse(TEXT("a value out of range is refused at once"), Owner.RequestPendingChange(Amount, TEXT("7.0")));
+
+	Owner.RevertPendingChanges();
+	TestFalse(TEXT("a cancelled change is gone"), Owner.HasPendingChanges());
+	TestEqual(TEXT("from the row too"), Owner.GetSettingByTag(Amount)->GetShownValue(), Start);
+
+	Owner.RequestPendingChange(Amount, TEXT("0.5"));
+	Owner.RequestPendingChange(Toggle, TEXT("true"));
+	Owner.RequestPendingChange(Toggle, TEXT("false"));
+	Owner.ApplyPendingChanges();
+	TestTrue(TEXT("a confirmed one takes effect"), FMath::IsNearlyEqual(FCString::Atof(*FMachines::ValueOf(&Owner, Amount)), 0.5f));
+	TestFalse(TEXT("and no longer waits"), Owner.HasPendingChanges());
+	TestEqual(TEXT("one change was sent, not the one that was set back"), FEFSettingsTestAccess::GetLastRequest(Owner), 1);
+
+	Owner.RevertToPreviousSettings();
+	TestEqual(TEXT("the last confirmation can be undone"), FMachines::ValueOf(&Owner, Amount), Start);
+
+	Owner.RequestPendingChange(Amount, TEXT("0.5"));
+	Owner.RequestUpdateSetting(Amount, TEXT("0.25"));
+	TestFalse(TEXT("a change made at once replaces one that waits"), Owner.HasPendingChanges());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

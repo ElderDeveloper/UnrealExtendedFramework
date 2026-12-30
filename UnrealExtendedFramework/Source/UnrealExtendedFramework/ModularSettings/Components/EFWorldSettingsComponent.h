@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "UnrealExtendedFramework/ModularSettings/Components/EFSettingsList.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "EFWorldSettingsComponent.generated.h"
 
@@ -78,11 +79,39 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings", BlueprintAuthorityOnly)
 	bool UpdateSettingValue(FGameplayTag Tag, const FString& NewValue);
 
+	// ---- Changes that wait for a confirmation ("Apply On Confirm") ----
+	// As in UEFPlayerSettingsComponent, on the server only. The subsystem's
+	// ApplyAllChanges, RevertPendingChanges, HasPendingChanges and
+	// RevertToPreviousSettings include these.
+
+	// Lets a change wait for ApplyPendingChanges; the clients hear of it then.
+	// Returns false off-authority, and when the setting would refuse the value.
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+	bool RequestPendingChange(FGameplayTag Tag, const FString& NewValue);
+
+	UFUNCTION(BlueprintPure, Category = "Modular Settings|Confirm")
+	bool HasPendingChanges() const { return !PendingChanges.IsEmpty(); }
+
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+	void ApplyPendingChanges();
+
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+	void RevertPendingChanges();
+
+	// Puts back what the last ApplyPendingChanges replaced.
+	UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+	void RevertToPreviousSettings();
+
+	// The value waiting for a setting, or null.
+	const FString* FindPendingValue(FGameplayTag Tag) const { return PendingChanges.Find(Tag); }
+
 	// Keeps SettingDefinitions[].LockedOptions in sync on the server. Called by
 	// UEFModularSettingsMultiSelect::OnOptionLockChanged; no-op off-authority.
 	void UpdateDefinitionLockedOptions(FGameplayTag Tag, const TArray<FString>& InLockedOptions);
 
 private:
+	FEFPendingSettingChanges PendingChanges;
+
 	UFUNCTION()
 	void OnRep_Settings();
 

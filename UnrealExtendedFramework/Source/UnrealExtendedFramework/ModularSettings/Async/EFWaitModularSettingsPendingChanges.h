@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "EFWaitModularSettingsPendingChanges.generated.h"
 
@@ -11,7 +12,8 @@ class UEFModularSettingsBase;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPendingSettingsStateChanged, bool, bHasPendingChanges);
 
 /**
- * Async blueprint node to listen for changes to the global "Pending Changes" state.
+ * Async blueprint node to listen for changes to the global "Pending Changes" state, see
+ * UEFModularSettingsSubsystem::HasPendingChanges.
  * Useful for showing/hiding a global "Apply" button as safely as possible.
  */
 UCLASS()
@@ -42,4 +44,8 @@ protected:
 	
 	UFUNCTION()
 	void CheckPendingState();
+
+	void Listen();
+
+	FTimerHandle RetryTimer;
 };

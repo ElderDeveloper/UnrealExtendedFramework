@@ -5,6 +5,7 @@
 #include "Components/ActorComponent.h"
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "UnrealExtendedFramework/ModularSettings/Components/EFSettingsList.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "EFPlayerSettingsComponent.generated.h"
 
@@ -218,6 +219,32 @@ public:
   UFUNCTION(BlueprintCallable, Category = "Modular Settings")
   bool RequestUpdateSetting(FGameplayTag Tag, const FString &NewValue, bool bFromLoad = false);
 
+  // ---- Changes that wait for a confirmation ("Apply On Confirm") ----
+  // The subsystem's ApplyAllChanges, RevertPendingChanges, HasPendingChanges and
+  // RevertToPreviousSettings include every local player's; these are one player's.
+
+  // Lets a change wait for ApplyPendingChanges. The setting keeps its value until
+  // then, here and on the server; a settings row shows GetShownValue. Returns
+  // false when the setting would refuse the value.
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+  bool RequestPendingChange(FGameplayTag Tag, const FString &NewValue);
+
+  UFUNCTION(BlueprintPure, Category = "Modular Settings|Confirm")
+  bool HasPendingChanges() const { return !PendingChanges.IsEmpty(); }
+
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+  void ApplyPendingChanges();
+
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+  void RevertPendingChanges();
+
+  // Puts back what the last ApplyPendingChanges replaced.
+  UFUNCTION(BlueprintCallable, Category = "Modular Settings|Confirm")
+  void RevertToPreviousSettings();
+
+  // The value waiting for a setting, or null.
+  const FString *FindPendingValue(FGameplayTag Tag) const { return PendingChanges.Find(Tag); }
+
   // Lock/unlock a MultiSelect option. Applies locally for responsiveness and
   // routes to the server off-authority; the server's LockedOptions then
   // replicates to every client.
@@ -296,6 +323,8 @@ protected:
 
 private:
   friend struct FEFSettingsTestAccess;
+
+  FEFPendingSettingChanges PendingChanges;
 
   UFUNCTION()
   void OnRep_Settings();

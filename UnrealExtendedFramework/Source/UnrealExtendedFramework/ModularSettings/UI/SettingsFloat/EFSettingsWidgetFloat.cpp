@@ -12,15 +12,6 @@ void UEFSettingsWidgetFloat::NativeConstruct()
 
 	if (SpinBox)
 	{
-		if (UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource)))
-		{
-			SpinBox->SetMinValue(FloatSetting->Min);
-			SpinBox->SetMaxValue(FloatSetting->Max);
-			SpinBox->SetMinSliderValue(FloatSetting->Min);
-			SpinBox->SetMaxSliderValue(FloatSetting->Max);
-			SpinBox->SetValue(FloatSetting->Value);
-		}
-		
 		SpinBox->OnValueChanged.AddUniqueDynamic(this, &UEFSettingsWidgetFloat::OnValueChanged);
 	}
 }
@@ -31,12 +22,25 @@ void UEFSettingsWidgetFloat::OnTrackedSettingsChanged_Implementation(UEFModularS
 	{
 		if (const auto FloatSetting = Cast<UEFModularSettingsFloat>(ChangedSetting))
 		{
-			SpinBox->SetValue(FloatSetting->Value);
+			// The range first: a device rule can move it, and the box keeps its value inside.
+			SpinBox->SetMinValue(FloatSetting->Min);
+			SpinBox->SetMaxValue(FloatSetting->Max);
+			SpinBox->SetMinSliderValue(FloatSetting->Min);
+			SpinBox->SetMaxSliderValue(FloatSetting->Max);
+
+			const float Shown = FCString::Atof(*FloatSetting->GetShownValue());
+			if (!FMath::IsNearlyEqual(SpinBox->GetValue(), Shown, UE_KINDA_SMALL_NUMBER))
+			{
+				SpinBox->SetValue(Shown);
+			}
 		}
 	}
 }
 
 void UEFSettingsWidgetFloat::OnValueChanged(float NewValue)
 {
-	UEFModularSettingsLibrary::SetModularFloat(this, SettingsTag, NewValue, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	ChangeSetting([this, NewValue](bool bApplyImmediately)
+	{
+		UEFModularSettingsLibrary::SetModularFloat(this, SettingsTag, NewValue, SettingsSource, nullptr, bApplyImmediately);
+	});
 }

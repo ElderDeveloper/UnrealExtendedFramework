@@ -3,11 +3,18 @@
 #include "EFModularSettingsSubsystem.h"
 #include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
+#include "Components/EFPlayerSettingsComponent.h"
+#include "Components/EFWorldSettingsComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/DefaultValueHelper.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "SaveGame/EFSettingsSaveGame.h"
 #include "Settings/AudioDevice/EFAudioDeviceSubsystem.h"
@@ -1175,7 +1182,43 @@ void UEFModularSettingsSubsystem::LogUpscalerStatus() const
 
 
 
+/** Runs Function on every settings component this machine confirms changes for: each local player's, and the world's. */
+template <typename FunctionType>
+static void ForEachSettingsComponent(const UEFModularSettingsSubsystem& Subsystem, FunctionType&& Function)
+{
+	const UWorld* World = Subsystem.GetWorld();
+	const UGameInstance* GameInstance = Subsystem.GetGameInstance();
+	if (!World || !GameInstance)
+	{
+		return;
+	}
+
+	for (const ULocalPlayer* LocalPlayer : GameInstance->GetLocalPlayers())
+	{
+		const APlayerController* Controller = LocalPlayer ? LocalPlayer->GetPlayerController(World) : nullptr;
+		const APlayerState* PlayerState = Controller ? Controller->GetPlayerState<APlayerState>() : nullptr;
+		if (UEFPlayerSettingsComponent* Component = PlayerState ? PlayerState->FindComponentByClass<UEFPlayerSettingsComponent>() : nullptr)
+		{
+			Function(*Component);
+		}
+	}
+
+	const AGameStateBase* GameState = World->GetGameState();
+	if (UEFWorldSettingsComponent* Component = GameState ? GameState->FindComponentByClass<UEFWorldSettingsComponent>() : nullptr)
+	{
+		Function(*Component);
+	}
+}
+
+
 void UEFModularSettingsSubsystem::ApplyAllChanges()
+{
+	ApplyLocalChanges();
+	ForEachSettingsComponent(*this, [](auto& Component) { Component.ApplyPendingChanges(); });
+}
+
+
+void UEFModularSettingsSubsystem::ApplyLocalChanges()
 {
 	bool bAnyChanged = false;
 
@@ -1233,11 +1276,15 @@ void UEFModularSettingsSubsystem::RevertPendingChanges()
 	}
     
 	UE_LOG(LogTemp, Log, TEXT("Reverted %d unapplied setting(s) to saved values."), RevertedCount);
+
+	ForEachSettingsComponent(*this, [](auto& Component) { Component.RevertPendingChanges(); });
 }
 
 
 void UEFModularSettingsSubsystem::RevertToPreviousSettings()
 {
+	ForEachSettingsComponent(*this, [](auto& Component) { Component.RevertToPreviousSettings(); });
+
 	if (PreviousSettingsSnapshot.IsEmpty())
 	{
 		UE_LOG(LogTemp, Warning, TEXT("No previous settings snapshot exists to revert to."));
@@ -1277,13 +1324,15 @@ bool UEFModularSettingsSubsystem::HasPendingChanges() const
 	for (const auto& SettingPair : Settings)
 	{
 		const UEFModularSettingsBase* Setting = SettingPair.Value;
-		// A value changed and then restored to its saved selection no longer needs Apply.
-		if (Setting && Setting->IsDirty() && Setting->GetValueAsString() != Setting->GetSavedValueAsString())
+		if (Setting && Setting->HasUnappliedChange())
 		{
 			return true;
 		}
 	}
-	return false;
+
+	bool bPending = false;
+	ForEachSettingsComponent(*this, [&bPending](const auto& Component) { bPending |= Component.HasPendingChanges(); });
+	return bPending;
 }
 
 
@@ -1306,7 +1355,7 @@ void UEFModularSettingsSubsystem::ResetToDefaults(FGameplayTag CategoryTag)
 		}
 	}
 	
-	ApplyAllChanges(); // Apply and save
+	ApplyLocalChanges(); // Apply and save
 	UE_LOG(LogTemp, Log, TEXT("Reset %d setting(s) in category '%s' to defaults."), ResetCount, *CategoryTag.ToString());
 }
 
@@ -1332,7 +1381,7 @@ void UEFModularSettingsSubsystem::SaveToDisk()
 		return;
 	}
 
-	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame())
+	if (UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(/*bConfirmedOnly*/ false))
 	{
 		if (UGameplayStatics::SaveGameToSlot(SaveGameInstance, SaveSlotName, SettingsUserIndex))
 		{
@@ -1382,7 +1431,7 @@ bool UEFModularSettingsSubsystem::DetermineValueToWrite(const UEFModularSettings
 }
 
 
-UEFSettingsSaveGame* UEFModularSettingsSubsystem::BuildSaveGame()
+UEFSettingsSaveGame* UEFModularSettingsSubsystem::BuildSaveGame(bool bConfirmedOnly)
 {
 	UEFSettingsSaveGame* SaveGameInstance = Cast<UEFSettingsSaveGame>(UGameplayStatics::CreateSaveGameObject(UEFSettingsSaveGame::StaticClass()));
 	if (!SaveGameInstance)
@@ -1418,19 +1467,28 @@ UEFSettingsSaveGame* UEFModularSettingsSubsystem::BuildSaveGame()
 	for (const auto& SettingPair : Settings)
 	{
 		const UEFModularSettingsBase* Setting = SettingPair.Value;
-		FString Value;
-		if (!Setting || !DetermineValueToWrite(Setting, Value))
+		if (!Setting)
 		{
 			continue;
 		}
 
-		if (IsDeviceScoped(Setting))
+		TMap<FGameplayTag, FString>& Values = IsDeviceScoped(Setting) ? FamilyValues : UserValues;
+
+		// A change that still waits stays out of the file, which keeps what it has for the setting: the player
+		// may yet cancel it, and it would be back at the next start.
+		if (bConfirmedOnly && Setting->HasUnappliedChange())
 		{
-			FamilyValues.Add(Setting->SettingTag, Value);
+			if (const FString* Kept = FindStoredValue(Setting))
+			{
+				Values.Add(Setting->SettingTag, *Kept);
+			}
+			continue;
 		}
-		else
+
+		FString Value;
+		if (DetermineValueToWrite(Setting, Value))
 		{
-			UserValues.Add(Setting->SettingTag, Value);
+			Values.Add(Setting->SettingTag, Value);
 		}
 	}
 
@@ -1473,14 +1531,26 @@ void UEFModularSettingsSubsystem::LoadFromDisk()
 
 void UEFModularSettingsSubsystem::SaveToDiskAsync()
 {
+	StartAsyncSave(/*bConfirmedOnly*/ false);
+}
+
+
+void UEFModularSettingsSubsystem::SaveConfirmedToDiskAsync()
+{
+	StartAsyncSave(/*bConfirmedOnly*/ true);
+}
+
+
+void UEFModularSettingsSubsystem::StartAsyncSave(bool bConfirmedOnly)
+{
 	if (!IsInGameThread())
 	{
 		TWeakObjectPtr<UEFModularSettingsSubsystem> WeakThis(this);
-		AsyncTask(ENamedThreads::GameThread, [WeakThis]()
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, bConfirmedOnly]()
 		{
 			if (UEFModularSettingsSubsystem* Subsystem = WeakThis.Get())
 			{
-				Subsystem->SaveToDiskAsync();
+				Subsystem->StartAsyncSave(bConfirmedOnly);
 			}
 		});
 		return;
@@ -1492,7 +1562,7 @@ void UEFModularSettingsSubsystem::SaveToDiskAsync()
 		return;
 	}
 
-	UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame();
+	UEFSettingsSaveGame* SaveGameInstance = BuildSaveGame(bConfirmedOnly);
 	if (!SaveGameInstance)
 	{
 		HandleAsyncSaveComplete(SaveSlotName, SettingsUserIndex, false);

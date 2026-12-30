@@ -88,16 +88,19 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase&) override;
 	virtual void Deinitialize() override;
 
-	// Basic getters/setters
-	// New method to apply all pending changes
+	// ---- Confirming changes ----
+	// These four cover the changes that were requested without applying them, in every scope: the local settings, the
+	// local players' and, on the server, the world's.
+
+	// Applies and saves every change that waits
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void ApplyAllChanges();
 
-	// New method to revert pending (unapplied) changes
+	// Drops every change that waits
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void RevertPendingChanges();
 
-	// New method to restore from the last applied snapshot
+	// Puts back what the last ApplyAllChanges replaced
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void RevertToPreviousSettings();
 	
@@ -108,11 +111,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	bool HasPendingChanges() const;
 
-	// Default system
+	// Resets the local settings under a tag (an invalid one means all of them), then applies and saves them
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void ResetToDefaults(FGameplayTag CategoryTag);
 	
-	// Persistence
+	// Persistence of the local settings. The subsystem loads and saves by itself; these are for a game that needs more.
+	// Both saves write every value as it is now, with a change that waits for a confirmation.
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void SaveToDisk();
 	
@@ -121,6 +125,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void SaveToDiskAsync();
+
+	// SaveToDiskAsync without the changes that wait: the save that follows a setting applied at once.
+	void SaveConfirmedToDiskAsync();
 
 	UFUNCTION(BlueprintCallable, Category = "Modular Settings")
 	void LoadFromDiskAsync();
@@ -260,6 +267,9 @@ private:
 	/** Keeps a saved value in the save file while the setting holds something else (the value it has now). */
 	void HoldValue(const UEFModularSettingsBase& Setting, const FString& SavedValue);
 
+	/** Applies and saves the local settings that have changed. */
+	void ApplyLocalChanges();
+
 	/** Remembers a setting's value as the saved one and applies it. */
 	void CommitAndApply(UEFModularSettingsBase& Setting);
 
@@ -276,7 +286,9 @@ private:
 	void BackupVersion1Save() const;
 
 	/** A version 2 save of the current state: sparse, user values plus every device family's bucket. */
-	UEFSettingsSaveGame* BuildSaveGame();
+	UEFSettingsSaveGame* BuildSaveGame(bool bConfirmedOnly);
+
+	void StartAsyncSave(bool bConfirmedOnly);
 
 	/** What to write for a setting: false when nothing should be written (the value is the default). */
 	bool DetermineValueToWrite(const UEFModularSettingsBase* Setting, FString& OutValue);

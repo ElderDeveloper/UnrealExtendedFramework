@@ -12,6 +12,7 @@
 #include "ModularSettings/Components/EFPlayerSettingsComponent.h"
 #include "ModularSettings/EFModularSettingsSubsystem.h"
 #include "ModularSettings/SaveGame/EFSettingsSaveGame.h"
+#include "ModularSettings/UI/EFSettingsWidgetBase.h"
 #include "Testing/EFTestHelpers.h"
 
 /** The private steps of the settings classes, for tests that take them one at a time. */
@@ -51,6 +52,9 @@ struct FEFSettingsTestAccess
 		Subsystem.ApplyAllSettingsInOrder();
 	}
 
+	/** What the save that follows a setting applied at once writes. */
+	static const UEFSettingsSaveGame* BuildConfirmedSave(UEFModularSettingsSubsystem& Subsystem) { return Subsystem.BuildSaveGame(/*bConfirmedOnly*/ true); }
+
 	// ---- UEFPlayerSettingsComponent ----
 
 	static UEFPlayerSettingsComponent* AddPlayerComponent(AActor& Owner, bool bBeginPlay)
@@ -83,6 +87,14 @@ struct FEFSettingsTestAccess
 		Client.OnRep_Settings();
 		Client.RuntimeSettingDefinitions = Server.RuntimeSettingDefinitions;
 		Client.OnRep_RuntimeSettingDefinitions();
+	}
+
+	// ---- UEFSettingsWidgetBase ----
+
+	static void SetUpRow(UEFSettingsWidgetBase& Row, const FGameplayTag& Tag, EEFSettingConfirmationType ConfirmationType)
+	{
+		Row.SettingsTag = Tag;
+		Row.ConfirmationType = ConfirmationType;
 	}
 };
 

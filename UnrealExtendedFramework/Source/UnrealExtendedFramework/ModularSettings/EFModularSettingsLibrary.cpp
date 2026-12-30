@@ -104,8 +104,12 @@ namespace
 	// Routes a change through the scope that owns the setting. Player and World
 	// settings go through their component so the value replicates; Local
 	// settings are changed in place and persisted by the subsystem. Every path
-	// ends in UEFModularSettingsBase::RequestChange (refresh -> validate -> set),
-	// so lock and range checks behave identically across scopes.
+	// checks the value as UEFModularSettingsBase::RequestChange does (refresh ->
+	// validate), so lock and range checks behave identically across scopes.
+	//
+	// Without bApplyImmediately the change waits for the subsystem's
+	// ApplyAllChanges: a Local setting has the new value already and is dirty, a
+	// Player or World one keeps the old value until then (GetShownValue).
 	bool ChangeModularSetting(const UObject* WorldContextObject, UEFModularSettingsBase* Setting, const FString& NewValue, bool bApplyImmediately)
 	{
 		if (!Setting)
@@ -117,14 +121,14 @@ namespace
 		{
 			return bApplyImmediately
 				? PlayerComp->RequestUpdateSetting(Setting->SettingTag, NewValue)
-				: Setting->RequestChange(NewValue);
+				: PlayerComp->RequestPendingChange(Setting->SettingTag, NewValue);
 		}
 
 		if (UEFWorldSettingsComponent* WorldComp = Cast<UEFWorldSettingsComponent>(Setting->GetOuter()))
 		{
 			return bApplyImmediately
 				? WorldComp->UpdateSettingValue(Setting->SettingTag, NewValue)
-				: Setting->RequestChange(NewValue);
+				: WorldComp->RequestPendingChange(Setting->SettingTag, NewValue);
 		}
 
 		if (!Setting->RequestChange(NewValue))
@@ -148,7 +152,7 @@ namespace
 
 				if (bApplyImmediately)
 				{
-					Subsystem->SaveToDiskAsync();
+					Subsystem->SaveConfirmedToDiskAsync();
 				}
 			}
 		}
@@ -204,7 +208,8 @@ bool UEFModularSettingsLibrary::SetModularSelectedIndex(const UObject* WorldCont
 		return false;
 	}
 
-	if (Setting->SelectedIndex == Index)
+	// Already there, and no other choice waits to be confirmed.
+	if (Setting->SelectedIndex == Index && Setting->GetShownValue() == Setting->Values[Index])
 	{
 		return true;
 	}
@@ -232,7 +237,9 @@ void UEFModularSettingsLibrary::AdjustModularIndex(const UObject* WorldContextOb
 		int32 NumOptions = MultiSelectSetting->Values.Num();
 		if (NumOptions <= 0) return;
 
-		int32 CurrentIndex = MultiSelectSetting->SelectedIndex;
+		// From the option on screen, which may still wait to be confirmed.
+		const int32 ShownIndex = MultiSelectSetting->GetShownIndex();
+		const int32 CurrentIndex = ShownIndex != INDEX_NONE ? ShownIndex : MultiSelectSetting->SelectedIndex;
 		int32 NewIndex = CurrentIndex;
 		
 		int32 Step = Amount > 0 ? 1 : -1;
@@ -302,7 +309,7 @@ TArray<FText> UEFModularSettingsLibrary::GetModularOfferedOptions(const UObject*
 		for (const int32 Index : Setting->GetOfferedIndices())
 		{
 			OutIndices.Add(Index);
-			Options.Add(Setting->DisplayNames.IsValidIndex(Index) ? Setting->DisplayNames[Index] : FText::FromString(Setting->Values[Index]));
+			Options.Add(Setting->GetOptionText(Index));
 		}
 	}
 	return Options;

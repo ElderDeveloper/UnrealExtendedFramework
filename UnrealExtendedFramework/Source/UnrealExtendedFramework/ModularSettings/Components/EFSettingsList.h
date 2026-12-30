@@ -36,3 +36,34 @@ namespace EFSettingsList
 	 */
 	bool TakeDefinitionState(UEFModularSettingsBase& Setting, const FString& CurrentValue, const TArray<FString>& LockedOptions);
 }
+
+/**
+ * Changes that wait until the player confirms them, as a settings row makes them that is set to "Apply On Confirm".
+ *
+ * They wait here and not on the setting. Its value replicates, is saved and is read by gameplay, so it stays the one in
+ * effect until the change is applied. A row shows UEFModularSettingsBase::GetShownValue.
+ */
+struct FEFPendingSettingChanges
+{
+	/** Takes a change the setting accepts. Asking for the value in effect again takes the waiting change back. */
+	bool Request(UEFModularSettingsBase& Setting, FString NewValue);
+
+	/** A change that is made at once replaces one that waits. */
+	void Forget(const FGameplayTag& Tag) { Waiting.Remove(Tag); }
+
+	const FString* Find(const FGameplayTag& Tag) const { return Waiting.Find(Tag); }
+	bool IsEmpty() const { return Waiting.IsEmpty(); }
+
+	/** Makes every waiting change with Update, and remembers what it replaced for RevertToPrevious. */
+	void Apply(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting, TFunctionRef<bool(const FGameplayTag&, const FString&)> Update);
+
+	/** Drops every waiting change. Returns the settings that had one. */
+	TArray<FGameplayTag> Revert();
+
+	/** Undoes the last Apply with Update. */
+	void RevertToPrevious(TFunctionRef<bool(const FGameplayTag&, const FString&)> Update);
+
+private:
+	TMap<FGameplayTag, FString> Waiting;
+	TMap<FGameplayTag, FString> Previous;
+};

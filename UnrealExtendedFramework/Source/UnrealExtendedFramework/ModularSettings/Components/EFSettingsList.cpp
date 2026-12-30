@@ -76,3 +76,59 @@ bool EFSettingsList::TakeDefinitionState(UEFModularSettingsBase& Setting, const 
 	}
 	return bChanged;
 }
+
+bool FEFPendingSettingChanges::Request(UEFModularSettingsBase& Setting, FString NewValue)
+{
+	// By value: the caller may hand over an entry of the option list, which CanChangeTo can rebuild.
+	if (!Setting.CanChangeTo(NewValue))
+	{
+		return false;
+	}
+
+	if (Setting.AreValuesEqual(Setting.GetValueAsString(), NewValue))
+	{
+		Waiting.Remove(Setting.SettingTag);
+	}
+	else
+	{
+		Waiting.Add(Setting.SettingTag, MoveTemp(NewValue));
+	}
+	return true;
+}
+
+void FEFPendingSettingChanges::Apply(TFunctionRef<UEFModularSettingsBase*(const FGameplayTag&)> FindSetting, TFunctionRef<bool(const FGameplayTag&, const FString&)> Update)
+{
+	// Moved out first: a listener that hears of one change may ask for another.
+	const TMap<FGameplayTag, FString> Changes = MoveTemp(Waiting);
+	Waiting.Reset();
+
+	TMap<FGameplayTag, FString> Replaced;
+	for (const TPair<FGameplayTag, FString>& Change : Changes)
+	{
+		const UEFModularSettingsBase* Setting = FindSetting(Change.Key);
+		const FString Before = Setting ? Setting->GetValueAsString() : FString();
+		if (Setting && Update(Change.Key, Change.Value))
+		{
+			Replaced.Add(Change.Key, Before);
+		}
+	}
+	Previous = MoveTemp(Replaced);
+}
+
+TArray<FGameplayTag> FEFPendingSettingChanges::Revert()
+{
+	TArray<FGameplayTag> Tags;
+	Waiting.GenerateKeyArray(Tags);
+	Waiting.Reset();
+	return Tags;
+}
+
+void FEFPendingSettingChanges::RevertToPrevious(TFunctionRef<bool(const FGameplayTag&, const FString&)> Update)
+{
+	const TMap<FGameplayTag, FString> Values = MoveTemp(Previous);
+	Previous.Reset();
+	for (const TPair<FGameplayTag, FString>& Value : Values)
+	{
+		Update(Value.Key, Value.Value);
+	}
+}

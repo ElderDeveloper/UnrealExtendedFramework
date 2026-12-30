@@ -23,9 +23,8 @@ public:
 	virtual void OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting) override;
 
 protected:
+	/** Lists the options this device offers, and selects the one the setting is on. */
 	void RefreshOptions();
-
-	bool bIsRefreshingOptions = false;
 
 	// Stable option values for the displayed rows, independent of hidden and reordered entries.
 	TArray<FString> VisibleValues;

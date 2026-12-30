@@ -155,6 +155,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	bool RequestChange(const FString& NewValue);
 
+	// Whether RequestChange would take a value now. Refreshes the setting first, as
+	// RequestChange does.
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	bool CanChangeTo(const FString& NewValue);
+
+	// The value a settings row shows. That is the one in effect, unless a change of a
+	// player or world setting waits for the player to confirm it ("Apply On Confirm").
+	UFUNCTION(BlueprintPure, Category = "Settings")
+	FString GetShownValue() const;
+
 	// Runs RefreshValues() if bRefreshBeforeApply is set, this setting has not
 	// already refreshed this frame, and this machine owns the data the refresh
 	// reads (see CanRefreshLocally). Safe to call from anywhere; no-op otherwise.
@@ -243,6 +253,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	bool IsDirty() const { return bIsDirty; }
+
+	/** Whether a change waits to be applied or reverted. A value that was changed and then set back has none. */
+	bool HasUnappliedChange() const { return bIsDirty && GetValueAsString() != GetSavedValueAsString(); }
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	void MarkDirty() { bIsDirty = true; }
@@ -413,9 +426,12 @@ public:
 	float GetDefaultInRange() const { return FMath::Clamp(DefaultValue, Min, Max); }
 	
 	UFUNCTION(BlueprintPure, Category = "Settings")
-	float GetDisplayValue() const
+	float GetDisplayValue() const { return ToDisplayValue(Value); }
+
+	/** A value of this setting on the scale the player sees (DisplayMin to DisplayMax). */
+	float ToDisplayValue(float InValue) const
 	{
-		return FMath::GetMappedRangeValueClamped(FVector2D(Min, Max), FVector2D(DisplayMin, DisplayMax), Value);
+		return FMath::GetMappedRangeValueClamped(FVector2D(Min, Max), FVector2D(DisplayMin, DisplayMax), InValue);
 	}
 
 	// A requested change must be numeric and inside [Min, Max]. Without this,
@@ -660,6 +676,14 @@ public:
 
 	/** Options a device rule hides here. */
 	const TArray<FString>& GetDeviceHiddenOptions() const { return DeviceHiddenOptions; }
+
+	/** What the player reads for an option: its display name, or the value itself when it has none. */
+	UFUNCTION(BlueprintPure, Category = "Settings")
+	FText GetOptionText(int32 Index) const;
+
+	/** The option a settings row shows; see GetShownValue. INDEX_NONE when there is none. */
+	UFUNCTION(BlueprintPure, Category = "Settings")
+	int32 GetShownIndex() const;
 
 	UFUNCTION(BlueprintCallable, Category = "Settings")
 	bool IsOptionLocked(const FString& OptionValue) const

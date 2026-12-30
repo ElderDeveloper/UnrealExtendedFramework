@@ -12,36 +12,70 @@ void UEFSettingsWidgetMultiSelect::NativeConstruct()
 
 	if (ComboBox)
 	{
-		RefreshOptions();
 		ComboBox->OnSelectionChanged.AddUniqueDynamic(this, &UEFSettingsWidgetMultiSelect::OnSelectionChanged);
 	}
 }
 
 void UEFSettingsWidgetMultiSelect::RefreshOptions()
 {
-	if (!ComboBox || bIsRefreshingOptions) return;
-	TGuardValue<bool> Refreshing(bIsRefreshingOptions, true);
-	VisibleValues.Reset();
-	ComboBox->ClearOptions();
-	const auto* Setting = Cast<UEFModularSettingsMultiSelect>(
-		UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource));
-	if (!Setting) return;
+	if (!ComboBox) return;
 
+	// The box reports the selection it is given as a change of the player's.
+	TGuardValue<bool> Refreshing(bIsRefreshing, true);
+	VisibleValues.Reset();
+
+	const auto* Setting = Cast<UEFModularSettingsMultiSelect>(GetTrackedSetting());
+	TArray<int32> Indices;
 	int32 VisibleSelection = INDEX_NONE;
-	for (int32 Index : Setting->GetOfferedIndices())
+	if (Setting)
 	{
-		FString Label = Setting->DisplayNames.IsValidIndex(Index)
-			? Setting->DisplayNames[Index].ToString() : Setting->Values[Index];
-		if (Setting->IsIndexLocked(Index))
-			Label = FText::Format(NSLOCTEXT("EFSettings", "LockedOption", "{0} (Locked)"), FText::FromString(Label)).ToString();
-		const FString Base = Label;
-		for (int32 Ordinal = 2; ComboBox->FindOptionIndex(Label) != INDEX_NONE; ++Ordinal)
-			Label = FString::Printf(TEXT("%s (%d)"), *Base, Ordinal);
-		if (Index == Setting->SelectedIndex) VisibleSelection = VisibleValues.Num();
-		VisibleValues.Add(Setting->Values[Index]);
-		ComboBox->AddOption(Label);
+		// The option in effect is listed even when this device hides it, or the box would be blank.
+		const int32 ShownIndex = Setting->GetShownIndex();
+		Indices = Setting->GetOfferedIndices();
+		if (ShownIndex != INDEX_NONE && !Indices.Contains(ShownIndex))
+		{
+			Indices.Add(ShownIndex);
+			Indices.Sort();
+		}
+		VisibleSelection = Indices.Find(ShownIndex);
 	}
-	if (VisibleSelection != INDEX_NONE) ComboBox->SetSelectedIndex(VisibleSelection);
+
+	TArray<FString> Labels;
+	for (const int32 Index : Indices)
+	{
+		// Two options can read the same (two equal audio devices), and the box finds an option by its text.
+		const FString Base = GetOptionLabel(*Setting, Index).ToString();
+		FString Label = Base;
+		for (int32 Ordinal = 2; Labels.Contains(Label); ++Ordinal)
+		{
+			Label = FString::Printf(TEXT("%s (%d)"), *Base, Ordinal);
+		}
+		Labels.Add(Label);
+		VisibleValues.Add(Setting->Values[Index]);
+	}
+
+	// An open list stays as it is when nothing in it has changed.
+	bool bKeepList = VisibleSelection != INDEX_NONE && ComboBox->GetOptionCount() == Labels.Num();
+	for (int32 Position = 0; bKeepList && Position < Labels.Num(); ++Position)
+	{
+		bKeepList = ComboBox->GetOptionAtIndex(Position).Equals(Labels[Position], ESearchCase::CaseSensitive);
+	}
+	if (!bKeepList)
+	{
+		// Even once cleared, the box does not draw an option that reads the same as the last one it had, and stays
+		// blank. An empty one in between makes it forget.
+		ComboBox->ClearOptions();
+		ComboBox->AddOption(FString());
+		ComboBox->SetSelectedIndex(0);
+		ComboBox->RemoveOption(FString());
+
+		for (const FString& Label : Labels)
+		{
+			ComboBox->AddOption(Label);
+		}
+	}
+
+	ComboBox->SetSelectedIndex(VisibleSelection);
 }
 
 void UEFSettingsWidgetMultiSelect::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
@@ -58,23 +92,22 @@ void UEFSettingsWidgetMultiSelect::OnTrackedSettingsChanged_Implementation(UEFMo
 
 void UEFSettingsWidgetMultiSelect::OnSelectionChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
 {
-	if (bIsRefreshingOptions || !ComboBox)
+	const int32 Position = ComboBox ? ComboBox->FindOptionIndex(SelectedItem) : INDEX_NONE;
+	if (!VisibleValues.IsValidIndex(Position))
 	{
 		return;
 	}
 
-	const int32 VisibleIndex = ComboBox->FindOptionIndex(SelectedItem);
-	const auto* Setting = Cast<UEFModularSettingsMultiSelect>(
-		UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource));
-	if (!Setting || !VisibleValues.IsValidIndex(VisibleIndex)) { RefreshOptions(); return; }
-	const int32 Index = Setting->Values.IndexOfByPredicate([&](const FString& Value)
+	const FString Chosen = VisibleValues[Position];
+	ChangeSetting([this, &Chosen](bool bApplyImmediately)
 	{
-		return Value.Equals(VisibleValues[VisibleIndex], ESearchCase::CaseSensitive);
+		if (const auto* Setting = Cast<UEFModularSettingsMultiSelect>(GetTrackedSetting()))
+		{
+			const int32 Index = Setting->Values.IndexOfByPredicate([&Chosen](const FString& Value)
+			{
+				return Value.Equals(Chosen, ESearchCase::CaseSensitive);
+			});
+			UEFModularSettingsLibrary::SetModularSelectedIndex(this, SettingsTag, Index, SettingsSource, nullptr, bApplyImmediately);
+		}
 	});
-	if (!Setting->IsIndexOffered(Index) || Setting->IsIndexLocked(Index) ||
-		!UEFModularSettingsLibrary::SetModularSelectedIndex(this, SettingsTag, Index, SettingsSource, nullptr,
-			ConfirmationType == EEFSettingConfirmationType::Instant))
-	{
-		RefreshOptions();
-	}
 }

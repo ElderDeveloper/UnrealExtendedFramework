@@ -302,6 +302,7 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
   if (!bFromLoad)
   {
     ReadSavedValuesOnce();
+    PendingChanges.Forget(Tag);
   }
 
   UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
@@ -356,6 +357,51 @@ bool UEFPlayerSettingsComponent::RequestUpdateSetting(FGameplayTag Tag, const FS
     FinishChange(*Setting, bFromLoad);
   }
   return Setting != nullptr;
+}
+
+bool UEFPlayerSettingsComponent::RequestPendingChange(FGameplayTag Tag, const FString &NewValue)
+{
+  UEFModularSettingsBase *Setting = GetSettingByTag(Tag);
+  if (!Setting || !PendingChanges.Request(*Setting, NewValue))
+  {
+    return false;
+  }
+
+  // The value in effect has not changed, but what a row shows has.
+  OnSettingChanged.Broadcast(Setting);
+  return true;
+}
+
+void UEFPlayerSettingsComponent::ApplyPendingChanges()
+{
+  PendingChanges.Apply(
+    [this](const FGameplayTag &Tag) { return GetSettingByTag(Tag); },
+    [this](const FGameplayTag &Tag, const FString &Value)
+    {
+      if (RequestUpdateSetting(Tag, Value))
+      {
+        return true;
+      }
+      // Refused by now (an option that has been locked since): the row goes back to the value in effect.
+      OnSettingChanged.Broadcast(GetSettingByTag(Tag));
+      return false;
+    });
+}
+
+void UEFPlayerSettingsComponent::RevertPendingChanges()
+{
+  for (const FGameplayTag &Tag : PendingChanges.Revert())
+  {
+    if (UEFModularSettingsBase *Setting = GetSettingByTag(Tag))
+    {
+      OnSettingChanged.Broadcast(Setting);
+    }
+  }
+}
+
+void UEFPlayerSettingsComponent::RevertToPreviousSettings()
+{
+  PendingChanges.RevertToPrevious([this](const FGameplayTag &Tag, const FString &Value) { return RequestUpdateSetting(Tag, Value); });
 }
 
 void UEFPlayerSettingsComponent::FinishChange(UEFModularSettingsBase &Setting, bool bFromLoad)

@@ -13,7 +13,6 @@ void UEFSettingsWidgetBool::NativeConstruct()
 
 	if (CheckBox)
 	{
-		CheckBox->SetIsChecked(UEFModularSettingsLibrary::GetModularBool(this, SettingsTag, SettingsSource));
 		CheckBox->OnCheckStateChanged.AddUniqueDynamic(this, &UEFSettingsWidgetBool::OnCheckStateChanged);
 	}
 }
@@ -24,12 +23,15 @@ void UEFSettingsWidgetBool::OnTrackedSettingsChanged_Implementation(UEFModularSe
 	{
 		if (const auto BoolSetting = Cast<UEFModularSettingsBool>(ChangedSetting))
 		{
-			CheckBox->SetIsChecked(BoolSetting->Value);
+			CheckBox->SetIsChecked(BoolSetting->GetShownValue().ToBool());
 		}
 	}
 }
 
 void UEFSettingsWidgetBool::OnCheckStateChanged(bool bIsChecked)
 {
-	UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, bIsChecked, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	ChangeSetting([this, bIsChecked](bool bApplyImmediately)
+	{
+		UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, bIsChecked, SettingsSource, nullptr, bApplyImmediately);
+	});
 }

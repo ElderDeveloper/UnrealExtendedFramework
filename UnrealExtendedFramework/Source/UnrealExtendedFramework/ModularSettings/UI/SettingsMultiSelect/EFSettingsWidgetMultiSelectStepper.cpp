@@ -2,7 +2,6 @@
 
 
 #include "EFSettingsWidgetMultiSelectStepper.h"
-#include "Internationalization/StringTableRegistry.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
@@ -20,11 +19,6 @@ void UEFSettingsWidgetMultiSelectStepper::NativeConstruct()
 	if (NextButton)
 	{
 		NextButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetMultiSelectStepper::OnNextClicked);
-	}
-
-	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
-	{
-		UpdateText(Setting);
 	}
 }
 
@@ -49,12 +43,20 @@ void UEFSettingsWidgetMultiSelectStepper::SettingsPreConstruct_Implementation()
 
 void UEFSettingsWidgetMultiSelectStepper::OnPreviousClicked()
 {
-	UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, -1, true, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	Step(-1);
 }
 
 void UEFSettingsWidgetMultiSelectStepper::OnNextClicked()
 {
-	UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, 1, true, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	Step(1);
+}
+
+void UEFSettingsWidgetMultiSelectStepper::Step(int32 Amount)
+{
+	ChangeSetting([this, Amount](bool bApplyImmediately)
+	{
+		UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, Amount, true, SettingsSource, nullptr, bApplyImmediately);
+	});
 }
 
 void UEFSettingsWidgetMultiSelectStepper::UpdateText(const UEFModularSettingsBase* Setting)
@@ -63,20 +65,9 @@ void UEFSettingsWidgetMultiSelectStepper::UpdateText(const UEFModularSettingsBas
 	{
 		if (const auto MultiSelectSetting = Cast<UEFModularSettingsMultiSelect>(Setting))
 		{
-			FText DisplayText = FText::GetEmpty();
-			
-			if (MultiSelectSetting->DisplayNames.IsValidIndex(MultiSelectSetting->SelectedIndex))
+			const int32 ShownIndex = MultiSelectSetting->GetShownIndex();
+			if (MultiSelectSetting->IsIndexLocked(ShownIndex))
 			{
-				DisplayText = MultiSelectSetting->DisplayNames[MultiSelectSetting->SelectedIndex];
-			}
-			else if (MultiSelectSetting->Values.IsValidIndex(MultiSelectSetting->SelectedIndex))
-			{
-				DisplayText = FText::FromString(MultiSelectSetting->Values[MultiSelectSetting->SelectedIndex]);
-			}
-			
-			if (MultiSelectSetting->IsIndexLocked(MultiSelectSetting->SelectedIndex))
-			{
-				DisplayText = FText::Format(LOCTABLE("ExtendedFramework", "Settings.LockedFormat"), DisplayText);
 				ValueText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.5f))); // Dimmed
 			}
 			else
@@ -84,7 +75,7 @@ void UEFSettingsWidgetMultiSelectStepper::UpdateText(const UEFModularSettingsBas
 				ValueText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 			}
 
-			ValueText->SetText(DisplayText);
+			ValueText->SetText(GetOptionLabel(*MultiSelectSetting, ShownIndex));
 		}
 	}
 }

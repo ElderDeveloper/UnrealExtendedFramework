@@ -40,5 +40,7 @@ protected:
 	UFUNCTION()
 	void OnNextClicked();
 
+	void Step(int32 Amount);
+
 	void UpdateText(const UEFModularSettingsBase* Setting);
 };

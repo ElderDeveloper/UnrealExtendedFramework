@@ -2,15 +2,13 @@
 
 
 #include "EFWaitModularSettingsChange.h"
-#include "Kismet/GameplayStatics.h"
-#include "Engine/World.h"
-#include "UnrealExtendedFramework/ModularSettings/EFModularSettingsSubsystem.h"
-#include "UnrealExtendedFramework/ModularSettings/Components/EFWorldSettingsComponent.h"
-#include "UnrealExtendedFramework/ModularSettings/Components/EFPlayerSettingsComponent.h"
-#include "GameFramework/GameStateBase.h"
-#include "GameFramework/PlayerState.h"
+#include "Blueprint/UserWidget.h"
+#include "Engine/Engine.h"
+#include "TimerManager.h"
+#include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
+#include "UnrealExtendedFramework/ModularSettings/EFSettingsSources.h"
+#include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 
- 
 
 UEFWaitModularSettingsChange* UEFWaitModularSettingsChange::WaitForModularSettingsChange(UObject* WorldContextObject,FGameplayTag SettingTag)
 {
@@ -25,35 +23,35 @@ void UEFWaitModularSettingsChange::Activate()
 {
 	Super::Activate();
 
-	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull);
-	if (!World)
+	if (!GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull))
 	{
 		UE_LOG(LogTemp, Error, TEXT("UEFWaitModularSettingsChange: Invalid WorldContextObject provided."));
 		return;
 	}
 
-	if (World->GetGameInstance())
+	Listen();
+}
+
+void UEFWaitModularSettingsChange::Listen()
+{
+	const UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull);
+	if (!World)
 	{
-		if (const auto SettingsSubsystem = World->GetGameInstance()->GetSubsystem<UEFModularSettingsSubsystem>())
-		{
-			SettingsSubsystem->OnSettingsChanged.AddDynamic(this, &UEFWaitModularSettingsChange::OnSettingChanged);
-		}
+		return;
 	}
 
-	if (AGameStateBase* GS = World->GetGameState())
+	// A widget's own player, as in UEFModularSettingsLibrary::GetModularSetting.
+	const UUserWidget* Widget = Cast<UUserWidget>(WorldContextObject);
+	const APlayerController* Controller = Widget ? Widget->GetOwningPlayer() : World->GetFirstPlayerController();
+	const bool bFoundComponents = EFSettingsSources::ForEachDelegate(*World, Controller ? Controller->PlayerState : nullptr, [this](auto& OnChanged)
 	{
-		if (UEFWorldSettingsComponent* WorldComp = GS->FindComponentByClass<UEFWorldSettingsComponent>())
-		{
-			WorldComp->OnSettingChanged.AddDynamic(this, &UEFWaitModularSettingsChange::OnSettingChanged);
-		}
-	}
+		OnChanged.AddUniqueDynamic(this, &UEFWaitModularSettingsChange::OnSettingChanged);
+	});
 
-	if (World->GetFirstPlayerController() && World->GetFirstPlayerController()->PlayerState)
+	// On a client the world's and the player's settings can arrive after the node has started.
+	if (!bFoundComponents && !UEFModularSettingsLibrary::HasModularSetting(WorldContextObject, SettingTag))
 	{
-		if (UEFPlayerSettingsComponent* PlayerComp = World->GetFirstPlayerController()->PlayerState->FindComponentByClass<UEFPlayerSettingsComponent>())
-		{
-			PlayerComp->OnSettingChanged.AddDynamic(this, &UEFWaitModularSettingsChange::OnSettingChanged);
-		}
+		World->GetTimerManager().SetTimer(RetryTimer, this, &UEFWaitModularSettingsChange::Listen, EFSettingsSources::RetrySeconds, false);
 	}
 }
 
@@ -64,4 +62,3 @@ void UEFWaitModularSettingsChange::OnSettingChanged(UEFModularSettingsBase* Chan
 		OnTriggered.Broadcast(ChangedSetting);
 	}
 }
-

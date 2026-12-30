@@ -1398,7 +1398,7 @@ private:
 		return GetGraphicsSettingTags().ContainsByPredicate([this](const FGameplayTag& Tag)
 		{
 			const UEFModularSettingsMultiSelect* Setting = FindSubSetting(Tag);
-			return Setting && Setting->IsDirty() && Setting->GetValueAsString() != Setting->GetSavedValueAsString();
+			return Setting && Setting->HasUnappliedChange();
 		});
 	}
 

@@ -33,6 +33,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Modular Settings", meta = (WorldContext = "WorldContextObject"))
 	static bool HasModularSetting(const UObject* WorldContextObject, FGameplayTag Tag, EEFSettingsSource Source = EEFSettingsSource::Auto, APlayerState* SpecificPlayer = nullptr);
 	
+	// The getters give the value in effect. The setters take a change that waits for the subsystem's ApplyAllChanges when
+	// bApplyImmediately is off; a settings row shows it with the setting's GetShownValue.
+
 	UFUNCTION(BlueprintPure, Category = "Modular Settings", meta = (WorldContext = "WorldContextObject"))
 	static bool GetModularBool(const UObject* WorldContextObject, FGameplayTag Tag, EEFSettingsSource Source = EEFSettingsSource::Auto, APlayerState* SpecificPlayer = nullptr);
 

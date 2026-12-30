@@ -230,8 +230,24 @@ void UEFModularSettingsBase::RefreshAndApply()
   Apply();
 }
 
-bool UEFModularSettingsBase::RequestChange(const FString& NewValue)
+bool UEFModularSettingsBase::RequestChange(const FString& InValue)
 {
+  // Callers can pass Values[Index]. The refresh in here may reorder or replace that very array, hence a copy.
+  const FString NewValue = InValue;
+  if (!CanChangeTo(NewValue))
+  {
+    return false;
+  }
+
+  SetValueFromString(NewValue);
+  return true;
+}
+
+bool UEFModularSettingsBase::CanChangeTo(const FString& InValue)
+{
+  // A copy, as in RequestChange.
+  const FString NewValue = InValue;
+
   // A Locked or Hidden setting holds its device default; nothing may change it at runtime.
   if (!IsEditableOnThisDevice())
   {
@@ -239,21 +255,32 @@ bool UEFModularSettingsBase::RequestChange(const FString& NewValue)
     return false;
   }
 
-  // Refresh -> validate -> set. Validation runs against fresh state, so a lock
-  // or option list that went stale since the player last looked cannot reject
-  // (or accept) a change it should not.
-  // Callers can pass Values[Index]. Refresh may reorder or replace that very array.
-  const FString Requested = NewValue;
+  // Refresh -> validate. Validation runs against fresh state, so a lock or
+  // option list that went stale since the player last looked cannot reject (or
+  // accept) a change it should not.
   EnsureFresh();
 
-  if (!Validate(Requested))
+  if (!Validate(NewValue))
   {
-    UE_LOG(LogTemp, Verbose, TEXT("[UEFModularSettingsBase] Rejected change of %s to '%s'"), *SettingTag.ToString(), *Requested);
+    UE_LOG(LogTemp, Verbose, TEXT("[UEFModularSettingsBase] Rejected change of %s to '%s'"), *SettingTag.ToString(), *NewValue);
     return false;
   }
 
-  SetValueFromString(Requested);
   return true;
+}
+
+FString UEFModularSettingsBase::GetShownValue() const
+{
+  const FString* Pending = nullptr;
+  if (const UEFPlayerSettingsComponent* PlayerComp = GetTypedOuter<UEFPlayerSettingsComponent>())
+  {
+    Pending = PlayerComp->FindPendingValue(SettingTag);
+  }
+  else if (const UEFWorldSettingsComponent* WorldComp = GetTypedOuter<UEFWorldSettingsComponent>())
+  {
+    Pending = WorldComp->FindPendingValue(SettingTag);
+  }
+  return Pending ? *Pending : GetValueAsString();
 }
 
 FName UEFModularSettingsBase::GetEffectiveScalabilityGroup() const
@@ -452,6 +479,21 @@ TArray<int32> UEFModularSettingsMultiSelect::GetOfferedIndices() const
     }
   }
   return Offered;
+}
+
+FText UEFModularSettingsMultiSelect::GetOptionText(int32 Index) const
+{
+  if (DisplayNames.IsValidIndex(Index))
+  {
+    return DisplayNames[Index];
+  }
+  return Values.IsValidIndex(Index) ? FText::FromString(Values[Index]) : FText::GetEmpty();
+}
+
+int32 UEFModularSettingsMultiSelect::GetShownIndex() const
+{
+  const FString Shown = GetShownValue();
+  return Values.IsValidIndex(SelectedIndex) && Values[SelectedIndex] == Shown ? SelectedIndex : Values.Find(Shown);
 }
 
 int32 UEFModularSettingsMultiSelect::FindNearestOfferedIndex(int32 Index) const

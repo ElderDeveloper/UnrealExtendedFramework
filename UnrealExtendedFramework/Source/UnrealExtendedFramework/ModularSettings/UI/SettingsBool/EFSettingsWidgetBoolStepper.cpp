@@ -21,14 +21,17 @@ void UEFSettingsWidgetBoolStepper::NativeConstruct()
 		NextButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetBoolStepper::OnButtonClicked);
 	}
 
-	UpdateText(UEFModularSettingsLibrary::GetModularBool(this, SettingsTag, SettingsSource));
+	if (!GetTrackedSetting())
+	{
+		UpdateText(false);
+	}
 }
 
 void UEFSettingsWidgetBoolStepper::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
 {
 	if (const auto BoolSetting = Cast<UEFModularSettingsBool>(ChangedSetting))
 	{
-		UpdateText(BoolSetting->Value);
+		UpdateText(BoolSetting->GetShownValue().ToBool());
 	}
 }
 
@@ -48,9 +51,18 @@ void UEFSettingsWidgetBoolStepper::SettingsPreConstruct_Implementation()
 
 void UEFSettingsWidgetBoolStepper::OnButtonClicked()
 {
-	// Toggle value
-	bool bCurrentValue = UEFModularSettingsLibrary::GetModularBool(this, SettingsTag, SettingsSource);
-	UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, !bCurrentValue, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+	const UEFModularSettingsBase* Setting = GetTrackedSetting();
+	if (!Setting)
+	{
+		return;
+	}
+
+	// Toggle the value on screen
+	const bool bNewValue = !Setting->GetShownValue().ToBool();
+	ChangeSetting([this, bNewValue](bool bApplyImmediately)
+	{
+		UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, bNewValue, SettingsSource, nullptr, bApplyImmediately);
+	});
 }
 
 void UEFSettingsWidgetBoolStepper::UpdateText(bool bValue)

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineTypes.h"
 #include "GameplayTagContainer.h"
 #include "Kismet/BlueprintAsyncActionBase.h"
 #include "EFWaitModularSettingsChange.generated.h"
@@ -21,8 +22,9 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FOnModularSettingsChangeTriggered OnTriggered;
 
-	// Factory function for Blueprint
-	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true"), Category = "Modular Settings|Async")
+	// Fires each time a setting changes, in whichever scope has it: local, the world's or the player's (a widget's own
+	// player, otherwise the first). That includes a change that still waits for a confirmation, see GetShownValue.
+	UFUNCTION(BlueprintCallable, meta = (BlueprintInternalUseOnly = "true", WorldContext = "WorldContextObject"), Category = "Modular Settings|Async")
 	static UEFWaitModularSettingsChange* WaitForModularSettingsChange(UObject* WorldContextObject, FGameplayTag SettingTag);
 
 	virtual void Activate() override;
@@ -37,5 +39,8 @@ protected:
 
 	UFUNCTION()
 	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting);
-	
+
+	void Listen();
+
+	FTimerHandle RetryTimer;
 };

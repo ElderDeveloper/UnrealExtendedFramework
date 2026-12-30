@@ -18,11 +18,6 @@ void UEFSettingsWidgetStepper::NativeConstruct()
 	{
 		NextButton->OnClicked.AddUniqueDynamic(this, &UEFSettingsWidgetStepper::OnNextClicked);
 	}
-
-	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
-	{
-		UpdateText(Setting);
-	}
 }
 
 void UEFSettingsWidgetStepper::OnTrackedSettingsChanged_Implementation(UEFModularSettingsBase* ChangedSetting)
@@ -46,31 +41,31 @@ void UEFSettingsWidgetStepper::SettingsPreConstruct_Implementation()
 
 void UEFSettingsWidgetStepper::OnPreviousClicked()
 {
-	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
-	{
-		if (const auto BoolSetting = Cast<UEFModularSettingsBool>(Setting))
-		{
-			UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, !BoolSetting->Value, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
-		}
-		else if (const auto MultiSelectSetting = Cast<UEFModularSettingsMultiSelect>(Setting))
-		{
-			UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, -1, true, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
-		}
-	}
+	Step(-1);
 }
 
 void UEFSettingsWidgetStepper::OnNextClicked()
 {
-	if (const auto Setting = UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource))
+	Step(1);
+}
+
+void UEFSettingsWidgetStepper::Step(int32 Amount)
+{
+	const UEFModularSettingsBase* Setting = GetTrackedSetting();
+	if (Setting && Setting->IsA<UEFModularSettingsBool>())
 	{
-		if (const auto BoolSetting = Cast<UEFModularSettingsBool>(Setting))
+		const bool bNewValue = !Setting->GetShownValue().ToBool();
+		ChangeSetting([this, bNewValue](bool bApplyImmediately)
 		{
-			UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, !BoolSetting->Value, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
-		}
-		else if (const auto MultiSelectSetting = Cast<UEFModularSettingsMultiSelect>(Setting))
+			UEFModularSettingsLibrary::SetModularBool(this, SettingsTag, bNewValue, SettingsSource, nullptr, bApplyImmediately);
+		});
+	}
+	else if (Setting && Setting->IsA<UEFModularSettingsMultiSelect>())
+	{
+		ChangeSetting([this, Amount](bool bApplyImmediately)
 		{
-			UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, 1, true, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
-		}
+			UEFModularSettingsLibrary::AdjustModularIndex(this, SettingsTag, Amount, true, SettingsSource, nullptr, bApplyImmediately);
+		});
 	}
 }
 
@@ -84,17 +79,10 @@ void UEFSettingsWidgetStepper::UpdateText(const UEFModularSettingsBase* Setting)
 
 	if (const auto BoolSetting = Cast<UEFModularSettingsBool>(Setting))
 	{
-		ValueText->SetText(BoolSetting->Value ? EnabledText : DisabledText);
+		ValueText->SetText(BoolSetting->GetShownValue().ToBool() ? EnabledText : DisabledText);
 	}
 	else if (const auto MultiSelectSetting = Cast<UEFModularSettingsMultiSelect>(Setting))
 	{
-		if (MultiSelectSetting->DisplayNames.IsValidIndex(MultiSelectSetting->SelectedIndex))
-		{
-			ValueText->SetText(MultiSelectSetting->DisplayNames[MultiSelectSetting->SelectedIndex]);
-		}
-		else if (MultiSelectSetting->Values.IsValidIndex(MultiSelectSetting->SelectedIndex))
-		{
-			ValueText->SetText(FText::FromString(MultiSelectSetting->Values[MultiSelectSetting->SelectedIndex]));
-		}
+		ValueText->SetText(MultiSelectSetting->GetOptionText(MultiSelectSetting->GetShownIndex()));
 	}
 }

@@ -13,15 +13,8 @@ void UEFSettingsWidgetFloatSlider::NativeConstruct()
 
 	if (Slider)
 	{
-		if (UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource)))
-		{
-			Slider->SetMinValue(FloatSetting->DisplayMin);
-			Slider->SetMaxValue(FloatSetting->DisplayMax);
-		}
 		Slider->OnValueChanged.AddUniqueDynamic(this, &UEFSettingsWidgetFloatSlider::OnValueChanged);
 	}
-	
-	UpdateSliderBar();
 }
 
 
@@ -47,16 +40,18 @@ void UEFSettingsWidgetFloatSlider::SettingsPreConstruct_Implementation()
 void UEFSettingsWidgetFloatSlider::OnValueChanged(float NewValue)
 {
 	SetValue(NewValue);
-	UpdateSliderBar();
 }
 
 
 void UEFSettingsWidgetFloatSlider::SetValue(float NewValue)
 {
-	if (UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource)))
+	if (const UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(GetTrackedSetting()))
 	{
-		float TargetValue = FMath::GetMappedRangeValueClamped(FVector2D(FloatSetting->DisplayMin, FloatSetting->DisplayMax), FVector2D(FloatSetting->Min, FloatSetting->Max), NewValue);
-		UEFModularSettingsLibrary::SetModularFloat(this, SettingsTag, TargetValue, SettingsSource, nullptr, ConfirmationType == EEFSettingConfirmationType::Instant);
+		const float TargetValue = FMath::GetMappedRangeValueClamped(FVector2D(FloatSetting->DisplayMin, FloatSetting->DisplayMax), FVector2D(FloatSetting->Min, FloatSetting->Max), NewValue);
+		ChangeSetting([this, TargetValue](bool bApplyImmediately)
+		{
+			UEFModularSettingsLibrary::SetModularFloat(this, SettingsTag, TargetValue, SettingsSource, nullptr, bApplyImmediately);
+		});
 	}
 }
 
@@ -65,16 +60,22 @@ void UEFSettingsWidgetFloatSlider::UpdateSliderBar()
 {
 	if (Slider)
 	{
-		if (UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(UEFModularSettingsLibrary::GetModularSetting(this, SettingsTag, SettingsSource)))
+		if (const UEFModularSettingsFloat* FloatSetting = Cast<UEFModularSettingsFloat>(GetTrackedSetting()))
 		{
-			Slider->SetValue(FloatSetting->GetDisplayValue());
+			TGuardValue<bool> Refreshing(bIsRefreshing, true);
+
+			// The range first: a device rule can move it.
 			Slider->SetMinValue(FloatSetting->DisplayMin);
 			Slider->SetMaxValue(FloatSetting->DisplayMax);
 
+			const float DisplayValue = FloatSetting->ToDisplayValue(FCString::Atof(*FloatSetting->GetShownValue()));
+			if (!FMath::IsNearlyEqual(Slider->GetValue(), DisplayValue, UE_KINDA_SMALL_NUMBER))
+			{
+				Slider->SetValue(DisplayValue);
+			}
+
 			if (ValueText)
 			{
-				const float DisplayValue = FloatSetting->GetDisplayValue();
-
 				if (bRemoveValueFractions)
 				{
 					ValueText->SetText(FText::AsNumber(FMath::RoundToInt(DisplayValue)));
