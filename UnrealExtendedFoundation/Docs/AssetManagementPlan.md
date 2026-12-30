@@ -1,10 +1,10 @@
 # Unreal Extended Foundation · Asset yönetimi geliştirme planı
 
-**Durum** Foundation 1.8 için tasarım geçmişi · **İncelenen sürüm** [main / 6e1f620][base] · **Hedef** UE 5.6 ve 5.8
+**Durum** Foundation 1.9 için tasarım geçmişi · **İncelenen sürüm** [main / 6e1f620][base] · **Hedef** UE 5.6 ve 5.8
 
 > **Öneri** Mevcut `EFAssets` yardımcılarını koruyalım. Yükleme sonucunu, iptali ve kullanım süresini takip etmesi gereken sistemlere Foundation içinde isteğe bağlı bir API ekleyelim. İlk kullanım alanı Gameplay Placement olsun. SQL kendi veri ve önbellek kurallarını yönetmeye devam etsin.
 
-**Güncel uygulama** P0–P4 kodu, bağımsız pilot ayarları ve isteğe bağlı sınırlar için [Foundation 1.8 kullanım kılavuzuna](AssetManagement.md) bak. Aşağıdaki “bugün” ifadeleri ve kaynak bağlantıları tasarımın hazırlandığı 6e1f620 sürümüne aittir. Kodun eklenmesi motor, paketleme ve performans kabulü anlamına gelmez. Gerçek koşuların ölçüm ve kabul ölçütleri 8. bölümdedir.
+**Güncel uygulama** P0–P4 kodu, bağımsız pilot ayarları ve isteğe bağlı sınırlar için [Foundation 1.9 kullanım kılavuzuna](AssetManagement.md) bak. Aşağıdaki “bugün” ifadeleri ve kaynak bağlantıları tasarımın hazırlandığı 6e1f620 sürümüne aittir. Kodun eklenmesi motor, paketleme ve performans kabulü anlamına gelmez. Gerçek koşuların ölçüm ve kabul ölçütleri 8. bölümdedir.
 
 ## 1. Hangi sorunu çözüyoruz?
 
@@ -276,7 +276,7 @@ UnrealExtendedFoundation/Source/
     └── Assets/                             Slate, geçmiş ve bağımlılık analizi
 ```
 
-[Yeni API ekleme kuralına][version] göre ilk eklemeler için **Foundation 1.8.0** önerilir. Uygulama geldiğinde sürüm başlığını ve `.uplugin` tanımını birlikte güncelle. Yalnız yeni API’yi kullanan tüketicilerin minimum sürümünü yükselt. Bu taslak mevcut 1.7.0 sürümünü değiştirmez.
+[Yeni API ekleme kuralına][version] göre ilk hedef 1.8.0 idi. Platform kuyruğu ve asenkron olay izleme değişiklikleri bu sürümü kullandığı için takipli varlık yönetimi **1.9.0** ile gelir.
 
 ## 8. Kabul testleri ve yayın kararı
 

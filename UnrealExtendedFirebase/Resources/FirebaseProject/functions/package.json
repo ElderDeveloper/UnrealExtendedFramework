@@ -9,7 +9,8 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
-    "build:watch": "tsc --watch"
+    "build:watch": "tsc --watch",
+    "test": "npm run build && node test/stats.test.cjs"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

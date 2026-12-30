@@ -1,6 +1,6 @@
 # Unreal Extended Firebase
 
-Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` (1.4 or later for runtime, 1.6 or later for the editor).
+Modular Firebase integration for **Unreal Engine 5.6 and 5.8**, built on `UnrealExtendedFoundation` 1.8.0 or later in the 1.x series. Sign-out discards queued writes only for the outgoing Firebase account.
 
 - **SDK-free REST client by default on desktop** (Win64, macOS, Linux) — compiles and ships without downloading the Firebase C++ SDK, keeps executable size small, and uses Foundation's HTTP pipeline with retries, write ordering, circuit breakers, and Server-Sent Events (SSE) streaming.
 - **Native Firebase C++ SDK (`14.2.0`)** on mobile (Android, iOS) and opt-in on desktop for development workflows, offline Firestore persistence, and native Realtime Database `OnDisconnect`.
@@ -98,6 +98,12 @@ When `UEFBSettings::bEnablePlatformProvider` is enabled, `UEFBPlatformProvider` 
 | **Achievements** | Firestore: `achievements/{uid}/items/{id}` | Monotonic progress and permanent unlock (atomic Native transaction or REST `updateTime` precondition retry loop) |
 | **Presence** | Realtime Database: `presence/{uid}` | Native backend uses `.info/connected` + `OnDisconnect`; REST backend uses periodic heartbeat + server-clock staleness (`IsPresenceEntryOnline`) |
 
+### Batched stats
+
+`UpdateStats` combines updates for each mapped Firebase ID in input order, then sends one atomic merge. Two increments of 10 and 20 add 30 to the stored value. Setting 50 then adding 5 writes 55, while adding 5 then setting 50 writes 50. Other stats stay unchanged. The Direct path checks each combined value against the signed 64-bit range. Callable accepts at most 50 entries and checks JavaScript safe integers (±9,007,199,254,740,991). An invalid value rejects the entire batch before the write.
+
+Update the reference `updatePlayerStats` Cloud Function to support clients that send repeated IDs without combining them first. The offline tests below intercept the Firestore write locally.
+
 ### Account & Data Erasure
 
 Call `UEFBPlatformProvider::DeleteUserAndData` (or the **Delete Firebase User And Data** Blueprint node) to erase a signed-in user's platform data in safe order (Cloud Storage saves → Stats → Achievements → Leaderboard entries → Presence → Firebase Installations ID → Firebase Auth account) while the user's credentials are still valid. It returns a per-item `FEFBBatchResult` reporting any item that failed (e.g., `RequiresRecentLogin` on Auth deletion). For out-of-band erasure requests received by email, use `FEFBAdminClient` or the reference `deleteUserAndData` Cloud Function.
@@ -185,8 +191,8 @@ firebase emulators:exec --only firestore,database,storage --project demo-efb-tes
 
 ```powershell
 cd Plugins/UnrealExtendedFramework/UnrealExtendedFirebase/Resources/FirebaseProject/functions
-npm install
-npm run build
+npm ci
+npm test
 ```
 
 ### 4. End-to-End C++ Emulator Suite (REST, Functions & Native SDK)

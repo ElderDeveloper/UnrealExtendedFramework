@@ -35,6 +35,40 @@ namespace ESaveCloudPrivate
 	constexpr double DeletedMarkDays = 60.0;
 
 	const TCHAR* const FileExtension = TEXT(".sav");
+
+#if !UE_BUILD_SHIPPING
+	const TCHAR* ActionName(EESaveSyncAction Action)
+	{
+		switch (Action)
+		{
+		case EESaveSyncAction::Upload: return TEXT("Upload");
+		case EESaveSyncAction::Download: return TEXT("Download");
+		case EESaveSyncAction::DeleteLocal: return TEXT("DeleteLocal");
+		case EESaveSyncAction::DeleteCloud: return TEXT("DeleteCloud");
+		case EESaveSyncAction::Conflict: return TEXT("Conflict");
+		default: return TEXT("NoChange");
+		}
+	}
+
+	// Intercept the storage result before any caller translates it into local-save success.
+	// Capture only the value snapshot and callback, never the sync that owns the callback.
+	void ObserveSlot(FESaveSlotSync& Sync, const UObject* Owner, const TCHAR* Reason, bool bQueued = false)
+	{
+		Sync.Trace = EFGameplayTrace::Capture(Owner);
+		if (!Sync.Trace.Id) return;
+		Sync.Trace.Emit(TEXT("Cloud.Request"), EEFTraceOutcome::Info, Reason, Owner);
+		if (bQueued) Sync.Trace.Emit(TEXT("Cloud.Queued"), EEFTraceOutcome::Info, TEXT("Waiting for another operation"), Owner);
+		Sync.OnDone = [Trace = Sync.Trace, Complete = MoveTemp(Sync.OnDone)](const FEFResult& Result, EESaveSyncAction Done)
+		{
+			EFGameplayTrace::FScope Scope(Trace);
+			const EEFTraceOutcome Outcome = !Result.IsSuccess() ? EEFTraceOutcome::Rejected
+				: Done == EESaveSyncAction::None ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Changed;
+			Trace.Emit(TEXT("Cloud.Result"), Outcome,
+				FString::Printf(TEXT("%s %s"), ActionName(Done), ESavePrivate::OutcomeLabel(Result)));
+			Complete(Result, Done);
+		};
+	}
+#endif
 }
 
 FName ESaveSync::SteamProviderName(TEXT("Steam"));
@@ -310,6 +344,20 @@ void UESaveSubsystem::SyncWithSteam(FOnSteamSynced OnDone)
 {
 	const TSharedRef<FESaveSteamSync> Sync = MakeShared<FESaveSteamSync>();
 	Sync->OnDone = MoveTemp(OnDone);
+#if !UE_BUILD_SHIPPING
+	Sync->Trace = EFGameplayTrace::Capture(this);
+	if (Sync->Trace.Id)
+	{
+		Sync->Trace.Emit(TEXT("Cloud.SteamRequest"), EEFTraceOutcome::Info, TEXT("All slots"), this);
+		Sync->OnDone = [Trace = Sync->Trace, Complete = MoveTemp(Sync->OnDone)](const FEFResult& Result, int32 Downloaded, int32 Uploaded)
+		{
+			EFGameplayTrace::FScope Scope(Trace);
+			Trace.Emit(TEXT("Cloud.SteamResult"), Result.IsSuccess() ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected,
+				FString::Printf(TEXT("%s downloaded=%d uploaded=%d"), ESavePrivate::OutcomeLabel(Result), Downloaded, Uploaded));
+			if (Complete) Complete(Result, Downloaded, Uploaded);
+		};
+	}
+#endif
 	if (!IsSteamSaveEnabled())
 	{
 		ESavePrivate::NextTick([Sync]()
@@ -410,6 +458,9 @@ void UESaveSubsystem::DoSteamSync(const TSharedRef<FESaveSteamSync>& Sync)
 
 void UESaveSubsystem::SyncNextSlot(const TSharedRef<FESaveSteamSync>& Sync)
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope SteamScope(Sync->Trace);
+#endif
 	if (!Sync->SlotNames.IsValidIndex(Sync->Next))
 	{
 		bSteamSynced = !Sync->Failure.IsSet();
@@ -445,6 +496,9 @@ void UESaveSubsystem::SyncNextSlot(const TSharedRef<FESaveSteamSync>& Sync)
 			}
 		});
 	};
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*SlotSync, this, TEXT("Steam pass"));
+#endif
 	StartSlotSync(SlotSync);
 }
 
@@ -499,6 +553,16 @@ void UESaveSubsystem::QueueSlotSync(const FString& SlotName, TOptional<bool> Kee
 	};
 
 	FOperation Operation;
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, KeepLocal.IsSet() ? TEXT("Resolve conflict") : TEXT("Reconcile"), bOperationRunning);
+	if (Sync->Trace.Id)
+	{
+		Operation.Cancel = [Trace = Sync->Trace](const FEFResult& Result)
+		{
+			Trace.Emit(TEXT("Cloud.Result"), EEFTraceOutcome::Rejected, ESavePrivate::OutcomeLabel(Result));
+		};
+	}
+#endif
 	Operation.Description = FString::Printf(TEXT("Cloud sync %s"), *SlotName);
 	Operation.Run = [WeakThis, Sync]()
 	{
@@ -512,6 +576,10 @@ void UESaveSubsystem::QueueSlotSync(const FString& SlotName, TOptional<bool> Kee
 
 void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope StartScope(Sync->Trace);
+	if (Sync->Trace.Id) Sync->Trace.Emit(TEXT("Cloud.Start"), EEFTraceOutcome::Info, TEXT("Checking provider"), this);
+#endif
 	UEFPlatformProviderSubsystem* Cloud = GetCloudProvider();
 	if (!Cloud)
 	{
@@ -583,6 +651,9 @@ void UESaveSubsystem::StartSlotSync(const TSharedRef<FESaveSlotSync>& Sync)
 
 void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope CompareScope(Sync->Trace);
+#endif
 	const FString SlotName = Sync->SlotName;
 	const FESaveSlotInfo* Listed = SlotIndex->FindSlot(SlotName);
 	const FESaveSlotInfo Local = Listed ? *Listed : FESaveSlotInfo();
@@ -605,6 +676,9 @@ void UESaveSubsystem::CompareSlot(const TSharedRef<FESaveSlotSync>& Sync)
 	}
 
 	EESaveSyncAction Action = ESaveSync::Decide(State);
+#if !UE_BUILD_SHIPPING
+	if (Sync->Trace.Id) Sync->Trace.Emit(TEXT("Cloud.Compare"), EEFTraceOutcome::Info, ESaveCloudPrivate::ActionName(Action), this);
+#endif
 	FEFResult Result = FEFResult::Success(ESavePrivate::Source);
 	if (Action == EESaveSyncAction::Download || Action == EESaveSyncAction::Conflict)
 	{
@@ -841,6 +915,9 @@ void UESaveSubsystem::DownloadSlot(const TSharedRef<FESaveSlotSync>& Sync)
 		This->SlotIndex->UploadsDue.Remove(Info.SlotName);
 		This->WriteIndex([WeakThis, Sync, SlotName = Info.SlotName](bool)
 		{
+#if !UE_BUILD_SHIPPING
+			EFGameplayTrace::FScope DownloadScope(Sync->Trace);
+#endif
 			UE_LOG(LogExtendedSave, Log, TEXT("Downloaded %s from the cloud."), *SlotName);
 			if (UESaveSubsystem* Self = WeakThis.Get())
 			{
@@ -884,6 +961,11 @@ void UESaveSubsystem::SyncAfterSave(const FString& SlotName, const TSharedRef<TA
 	const UEFPlatformProviderSubsystem* Cloud = bSteam || UESaveSettings::Get()->bUploadToCloud ? GetCloudProvider() : nullptr;
 	if (!Cloud || (bSteam && MakeUserPrefix(Cloud->GetLocalUser().UserId) != UserPrefix))
 	{
+#if !UE_BUILD_SHIPPING
+		const auto Trace = EFGameplayTrace::Capture(this);
+		if (Trace.Id) Trace.Emit(TEXT("Cloud.Deferred"), EEFTraceOutcome::Skipped,
+			bSteam || UESaveSettings::Get()->bUploadToCloud ? TEXT("Provider or account unavailable") : TEXT("Cloud disabled"), this);
+#endif
 		Then();  // TickCloud catches up once Steam, and the user whose slots these are, is there
 		return;
 	}
@@ -921,6 +1003,9 @@ void UESaveSubsystem::SyncAfterSave(const FString& SlotName, const TSharedRef<TA
 		}
 		GoOn();
 	};
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("After save, waiting for Steam"));
+#endif
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Sync, GoOn](float)
 	{
 		Sync->bAbandoned = true;
@@ -966,12 +1051,17 @@ void UESaveSubsystem::RetryUploads()
 
 void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedPtr<TArray<uint8>>& Bytes)
 {
-	if (bool* bAgain = BackgroundUploads.Find(SlotName))
+	if (FBackgroundUpload* Pending = BackgroundUploads.Find(SlotName))
 	{
-		*bAgain = true;  // the save before it is still on its way; this one follows
+#if !UE_BUILD_SHIPPING
+		if (Pending->NextTrace.Id) Pending->NextTrace.Emit(TEXT("Cloud.Result"), EEFTraceOutcome::Skipped, TEXT("Superseded"), this);
+		Pending->NextTrace = EFGameplayTrace::Capture(this);
+		if (Pending->NextTrace.Id) Pending->NextTrace.Emit(TEXT("Cloud.Queued"), EEFTraceOutcome::Info, TEXT("Waiting for background upload"), this);
+#endif
+		Pending->bAgain = true;  // the save before it is still on its way; this one follows
 		return;
 	}
-	BackgroundUploads.Add(SlotName, false);
+	BackgroundUploads.Add(SlotName, FBackgroundUpload{});
 
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	const TSharedRef<FESaveSlotSync> Sync = MakeShared<FESaveSlotSync>();
@@ -986,10 +1076,14 @@ void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedP
 		{
 			return;
 		}
-		bool bAgain = false;
-		This->BackgroundUploads.RemoveAndCopyValue(SlotName, bAgain);
-		if (bAgain)
+		FBackgroundUpload Pending;
+		This->BackgroundUploads.RemoveAndCopyValue(SlotName, Pending);
+		if (Pending.bAgain)
 		{
+#if !UE_BUILD_SHIPPING
+			// This is a later save, not a retry of the upload that just completed.
+			EFGameplayTrace::FScope NextScope(Pending.NextTrace);
+#endif
 			This->UploadInBackground(SlotName, nullptr);
 			return;
 		}
@@ -1009,6 +1103,9 @@ void UESaveSubsystem::UploadInBackground(const FString& SlotName, const TSharedP
 			This->ReportCloudProblem(FString::Printf(TEXT("Cloud upload of %s: %s"), *SlotName, *Result.ToString()));
 		}
 	};
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("Background upload"));
+#endif
 	StartSlotSync(Sync);
 }
 
@@ -1027,6 +1124,9 @@ void UESaveSubsystem::FetchUnreadableSlot(const FString& SlotName, TFunction<voi
 	{
 		Then(Result.IsSuccess() && Done == EESaveSyncAction::Download);
 	};
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("Recover unreadable slot"));
+#endif
 	StartSlotSync(Sync);
 }
 
@@ -1046,6 +1146,9 @@ void UESaveSubsystem::UploadSlotToCloud(const FString& SlotName, FOnSaved OnDone
 		}
 	};
 
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("Explicit upload"));
+#endif
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
 	ESavePrivate::NextTick([WeakThis, Sync]()
 	{
@@ -1074,6 +1177,19 @@ void UESaveSubsystem::SyncSlotFromCloud(const FString& SlotName, FOnCloudSynced 
 {
 	if (!IsValidSlotName(SlotName))
 	{
+#if !UE_BUILD_SHIPPING
+		const auto Trace = EFGameplayTrace::Capture(this);
+		if (Trace.Id)
+		{
+			Trace.Emit(TEXT("Cloud.Request"), EEFTraceOutcome::Info, TEXT("Explicit sync"), this);
+			OnDone = [Trace, Complete = MoveTemp(OnDone)](const FEFResult& Result, bool bDownloaded)
+			{
+				EFGameplayTrace::FScope Scope(Trace);
+				Trace.Emit(TEXT("Cloud.Result"), EEFTraceOutcome::Rejected, ESavePrivate::OutcomeLabel(Result));
+				if (Complete) Complete(Result, bDownloaded);
+			};
+		}
+#endif
 		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
 		{
 			if (OnDone)
@@ -1103,6 +1219,9 @@ void UESaveSubsystem::SyncSlotFromCloud(const FString& SlotName, FOnCloudSynced 
 		}
 	};
 
+#if !UE_BUILD_SHIPPING
+	ESaveCloudPrivate::ObserveSlot(*Sync, this, TEXT("Explicit sync"), bOperationRunning);
+#endif
 	FOperation Operation;
 	Operation.Description = FString::Printf(TEXT("Cloud sync %s"), *SlotName);
 	Operation.Run = [WeakThis, Sync]()
@@ -1120,8 +1239,12 @@ void UESaveSubsystem::SyncSlotFromCloud(const FString& SlotName, FOnCloudSynced 
 			}
 		});
 	};
-	Operation.Cancel = [Callback](const FEFResult& Result)
+	Operation.Cancel = [Callback, Sync](const FEFResult& Result)
 	{
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FScope CancelScope(Sync->Trace);
+		if (Sync->Trace.Id) Sync->Trace.Emit(TEXT("Cloud.Result"), EEFTraceOutcome::Rejected, ESavePrivate::OutcomeLabel(Result));
+#endif
 		if (*Callback)
 		{
 			(*Callback)(Result, false);

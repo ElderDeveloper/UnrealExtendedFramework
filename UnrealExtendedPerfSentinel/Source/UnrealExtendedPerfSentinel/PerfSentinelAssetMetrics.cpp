@@ -3,7 +3,7 @@
 #include "PerfSentinelAssetMetrics.h"
 #include "EFFoundationVersion.h"
 
-#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if !UE_BUILD_SHIPPING && EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 
 #include "Assets/EFAssetDiagnostics.h"
 #include "Assets/EFAssetLoadSubsystem.h"

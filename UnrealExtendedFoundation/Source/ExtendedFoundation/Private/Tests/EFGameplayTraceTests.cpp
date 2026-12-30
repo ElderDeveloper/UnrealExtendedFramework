@@ -132,6 +132,53 @@ bool FEFGameplayTracePlaytestTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFGameplayContinuationTest, "ExtendedFoundation.GameplayTrace.Continuation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFGameplayContinuationTest::RunTest(const FString& Parameters)
+{
+	using namespace EFGameplayTrace;
+	EFTest::FScopedGameInstance Game, Other;
+	if (!Game.GetWorld() || !Other.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	Other.GetWorld()->SetGameInstance(Other.Get());
+	TArray<FEFGameplayTraceEntry> Rows;
+	const auto Handle = OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
+	{
+		if (Owner == Game.Get()) Rows.Add(Entry);
+	});
+	ON_SCOPE_EXIT { OnRecord().Remove(Handle); ClearPlaytest(Game.Get()); };
+	SetPlaytest(Game.Get(), TEXT("FirstRun"), 1, 2);
+	const FContinuation First = Capture(Game.Get());
+	TestTrue(TEXT("Scoped capture needs an owning game"), First.Id && !Capture().Id);
+	FContinuation Pending;
+	{
+		FScope FromAction(First);
+		Pending = Capture();
+		TestEqual(TEXT("Deferred child keeps chain"), Pending.Id, First.Id);
+		TestTrue(TEXT("Concurrent requests get distinct operations"), Pending.Operation && Pending.Operation != First.Operation);
+		TestTrue(TEXT("Different PIE games cannot inherit"), Capture(Other.Get()).Id != First.Id);
+	}
+	SetPlaytest(Game.Get(), TEXT("NextRun"), 4, 5);
+	const FContinuation Next = Capture(Game.Get());
+	{
+		FScope Unrelated(Next);
+		Pending.Emit(TEXT("SQL.Result"), EEFTraceOutcome::Accepted, TEXT("Complete"));
+		{
+			FScope Reply(Pending);
+			Capture(Game.Get()).Emit(TEXT("Save.Request"), EEFTraceOutcome::Info, TEXT("Queued"));
+		}
+		TestEqual(TEXT("Outer chain restored"), CurrentId(), Next.Id);
+	}
+	TestEqual(TEXT("No leaked context"), CurrentId(), uint64(0));
+	if (!TestEqual(TEXT("Two completions observed"), Rows.Num(), 2)) return false;
+	for (const auto& Row : Rows)
+		TestTrue(TEXT("Late work belongs to original run and step"), Row.Id == First.Id && Row.Operation &&
+			Row.ElapsedMs >= 0 && Row.Playtest == TEXT("FirstRun") && Row.Attempt == 1 && Row.Step == 2);
+	TestTrue(TEXT("Save has a separate duration"), Rows[0].Operation != Rows[1].Operation);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFGameplayTraceJsonTest, "ExtendedFoundation.GameplayTrace.Json",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -160,6 +207,16 @@ bool FEFGameplayTraceJsonTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Invalid import refused"), EFGameplayTrace::FromJson(Input, Loaded, Dropped));
 		TestEqual(TEXT("Failed import preserves rows and drop count"), EFGameplayTrace::ToJson(Loaded, Dropped), Json);
 	};
+	FEFGameplayTraceEntry Timed = Example;
+	Timed.Operation = Example.Id + 1;
+	Timed.ElapsedMs = 37.25;
+	TArray<FEFGameplayTraceEntry> TimedRows;
+	int32 TimedDrops = 0;
+	TestTrue(TEXT("Read old and new rows together"), EFGameplayTrace::FromJson(EFGameplayTrace::ToJson({Example, Timed}, 0), TimedRows, TimedDrops)
+		&& TimedRows.Num() == 2 && !TimedRows[0].Operation && TimedRows[1].Operation == Timed.Operation && TimedRows[1].ElapsedMs == 37.25);
+	Timed.ElapsedMs = -1;
+	Reject(EFGameplayTrace::ToJson({Timed}, 0));
+	Reject(Json.Replace(TEXT("\"id\":"), TEXT("\"elapsedMs\":1,\"id\":")));
 	Reject(TEXT("{"));
 	Reject(TEXT("{\"version\":2,\"events\":[],\"dropped\":0}"));
 	Reject(EFGameplayTrace::ToJson({Example}, -1));

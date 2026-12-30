@@ -94,10 +94,12 @@ its original notice.
   for packaged games without linking editor tools.
 - Declare the oldest supported Foundation version with `EF_REQUIRE_FOUNDATION_VERSION`.
   [Foundation 1.8.0](UnrealExtendedFoundation/Source/ExtendedFoundation/Public/EFFoundationVersion.h)
-  supplies tracked loading to Gameplay and Framework, and asset events to Debug. Quest and GAS use
-  the [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7. SQL and PerfSentinel
-  opt into asset audit and telemetry when the new headers are available.
-  Animation and SQL runtime modules still support 1.3. Editor modules that contribute menus require 1.6.
+  introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
+  Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require 1.8. GAS uses the
+  [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
+  Foundation 1.9 adds tracked loading for Gameplay and Framework, and asset events for Debug.
+  SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
+  Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Level Editor menus
 
@@ -120,7 +122,10 @@ only in non-Shipping builds with a listener. Dispatch scopes restore the outer I
 Quest carries the ID into its input queue by value and reports each host separately. A client receipt is
 a separate observation identified by quest instance and revision. No new field travels over the network
 or into a save. Debug scopes its opt-in trace to the playtest's game instance. The editor reads the same
-versioned JSON without depending on Debug, Quest, Gameplay or GAS.
+versioned JSON without depending on the producers. SQL Gameplay and Save capture the game instance
+weakly and restore the initiating step around their callbacks. Operation IDs distinguish parallel work
+inside a chain. The PerfSentinel editor binds the optional report lookup delegate and checks the
+analyzed session against the playtest ID. None of these integrations requires another gameplay plugin.
 
 ### Loading phases and targets
 

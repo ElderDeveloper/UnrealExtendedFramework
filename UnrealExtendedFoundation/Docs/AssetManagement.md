@@ -1,4 +1,4 @@
-# Foundation 1.8 · Varlık yönetimi
+# Foundation 1.9 · Varlık yönetimi
 
 Bir önizleme kapandığında yüklemeyi iptal etmek veya aynı simgeyi kullanan iki panelden yalnız birinin referansını bırakmak için **takipli yükleme** kullan. Bu API mevcut `ExtendedFoundation` modülünde. Yeni bir proje Asset Manager sınıfı, SQL bağlantısı veya eklenti gerektirmez.
 

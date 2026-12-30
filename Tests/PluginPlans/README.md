@@ -49,6 +49,25 @@ Aynı akışı 5.8 yollarıyla yinele. Paketli Development testi için üç hari
 
 [Gameplay Event Inspector](../../UnrealExtendedFoundation/Docs/GameplayEventInspector.md) için `validate.py --playtests` veya tek bir `run_playtest.py` komutuna `--gameplay-trace` ekle. `--capture-inventory` ile birlikte kullanırsan ayrı liman denemesinin performans kaydı ve oyun olayları aynı koşu kimliğini taşır. **Extended Framework → Foundation → Gameplay Event Inspector → Open trace** ile koşu dizinindeki `gameplay-trace.json` dosyasını aç. Kapı senaryosundaki bellek içi eylemler Playtest işaretleri üretir. Quest yönlendirmesini sınamak için Quest etkin bir projede `QuestPlugin.Actions.Trace` ve `QuestPlugin.Editor.ActionRoutes` testlerini de çalıştır.
 
+## Sandık denemesi
+
+`--chest` seçeneği Win64 üzerinde yeni bir PlanTrial dizinine Quest, SQL, SQL Gameplay ve Save ekler.
+İki oyuncunun PlayerState nesneleri aynı sunucu dünyasında oluşturulur. İki talep aynı sandık sürümünü
+kullandığı için yalnızca birinin kabul edilmesi gerekir. Test, SQL oturumunu ödülden önce ve sonra
+yeniden açar. Kazananın özel görevinin ilerlediğini, aynı anahtarla yeniden denendiğinde ikinci ödül
+verilmediğini, çantada tek eşya kaldığını ve yerel kayıt ile Local sağlayıcısına yüklemenin tamamlandığını
+denetler. Gerçek bulut hesabına bağlanmaz. Ayrı ağ istemcilerini veya işletim sistemi düzeyinde yeniden
+başlatmayı sınamak için ayrıca çok oyunculu oyun testi gerekir.
+
+```sh
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.6" --trial-dir "D:/Trials/Chest56" --chest
+python Tests/PluginPlans/validate.py --engine-root "D:/UE_5.8" --trial-dir "D:/Trials/Chest58" --chest
+```
+
+**Gameplay Event Inspector → Open trace** ile deneme projesindeki `Saved/ChestTrial.json` dosyasını aç.
+`playtest:ChestTrial step:1.2` aramasıyla kazananın ödül, envanter, kayıt ve bulut adımlarını bul.
+`SQL.Result` satırlarında ilk işlem ve yinelenen yanıt ayrı görünür.
+
 ## Mevcut projede doğrulama
 
 Mevcut C++ projesinde **UnrealExtendedFoundation**, **UnrealExtendedFramework**, **UnrealExtendedDebug** ve **UnrealExtendedPerfSentinel** etkin olmalı. Debug testleri için `bEnabled=true` gerekir. Araç proje tanımını ve ayarlarını düzenlemez. Unreal kendi olağan derleme çıktılarını ve geçici dosyalarını oluşturur.

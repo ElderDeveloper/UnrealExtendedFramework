@@ -146,6 +146,137 @@ bool FESaveSyncRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+#if !UE_BUILD_SHIPPING
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveGameplayTraceTest, "UnrealExtendedSave.GameplayTrace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveGameplayTraceTest::RunTest(const FString& Parameters)
+{
+	struct FProof
+	{
+		TArray<FEFGameplayTraceEntry> Rows;
+		FDelegateHandle Listener;
+		uint64 First = 0;
+		uint64 Second = 0;
+		uint64 Invalid = 0;
+		uint64 Explicit = 0;
+		int32 Answers = 0;
+		int32 ExpectedAnswers = 0;
+	};
+	const auto State = MakeShared<ESaveTest::FSteamState>();
+	const auto Proof = MakeShared<FProof>();
+	UESaveSubsystem* Save = State->GetSave();
+	UGameInstance* Game = State->Game->Get();
+	Proof->Listener = EFGameplayTrace::OnRecord().AddLambda([Proof, Game](const UGameInstance* Owner, const FEFGameplayTraceEntry& Entry)
+	{
+		if (Owner == Game) Proof->Rows.Add(Entry);
+	});
+	const auto CheckAnswer = [Proof](uint64 ExpectedId, bool bExpected)
+	{
+		++Proof->Answers;
+		if (bExpected && EFGameplayTrace::CurrentId() == ExpectedId) ++Proof->ExpectedAnswers;
+	};
+
+	// Start a second operation before the first returns. Clear the playtest before
+	// any async work finishes so a late event cannot borrow a later step.
+	EFGameplayTrace::SetPlaytest(Game, TEXT("SaveTrial"), 2, 3);
+	{
+		const auto Trace = EFGameplayTrace::Capture(Save);
+		Proof->First = Trace.Id;
+		EFGameplayTrace::FScope Scope(Trace);
+		Save->SetValue(TEXT("Test"), TEXT("SecretPayload"));
+		Save->SaveSlot(State->Slot, [Proof, CheckAnswer](const FEFResult& R)
+		{
+			CheckAnswer(Proof->First, R.IsSuccess());
+		}, TEXT("SecretTitle"));
+	}
+	EFGameplayTrace::SetPlaytest(Game, TEXT("SaveTrial"), 2, 4);
+	{
+		const auto Trace = EFGameplayTrace::Capture(Save);
+		Proof->Second = Trace.Id;
+		EFGameplayTrace::FScope Scope(Trace);
+		Save->SaveSlot(State->Slot, [Proof, CheckAnswer](const FEFResult& R)
+		{
+			CheckAnswer(Proof->Second, R.IsSuccess());
+		});
+	}
+	{
+		const auto Trace = EFGameplayTrace::Capture(Save);
+		Proof->Explicit = Trace.Id;
+		EFGameplayTrace::FScope Scope(Trace);
+		Save->SyncSlotFromCloud(State->Slot, [Proof, CheckAnswer](const FEFResult& R, bool bDownloaded)
+		{
+			CheckAnswer(Proof->Explicit, R.IsSuccess() && !bDownloaded);
+		});
+	}
+	{
+		const auto Trace = EFGameplayTrace::Capture(Save);
+		Proof->Invalid = Trace.Id;
+		EFGameplayTrace::FScope Scope(Trace);
+		Save->SaveSlot(TEXT("Secret/Invalid"), [Proof, CheckAnswer](const FEFResult& R)
+		{
+			CheckAnswer(Proof->Invalid, R.HasCode(EFResultCodes::InvalidArgument));
+		});
+		Save->UploadSlotToCloud(TEXT("Secret/Invalid"), [Proof, CheckAnswer](const FEFResult& R)
+		{
+			CheckAnswer(Proof->Invalid, R.HasCode(EFResultCodes::InvalidArgument));
+		});
+	}
+	EFGameplayTrace::ClearPlaytest(Game);
+	TestEqual(TEXT("callbacks remain asynchronous"), Proof->Answers, 0);
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("save and cloud callbacks"), [Proof]() { return Proof->Answers >= 5; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State, Proof]()
+	{
+		EFGameplayTrace::OnRecord().Remove(Proof->Listener);
+		TestEqual(TEXT("each callback answered once"), Proof->Answers, 5);
+		TestEqual(TEXT("caller context survives completion"), Proof->ExpectedAnswers, 5);
+		TestTrue(TEXT("separate requests have distinct chains"), Proof->First && Proof->Second && Proof->First != Proof->Second);
+		const auto Find = [Proof](uint64 Id, const TCHAR* Stage)
+		{
+			return Proof->Rows.IndexOfByPredicate([Id, Stage](const FEFGameplayTraceEntry& Row)
+			{
+				return Row.Id == Id && Row.Stage == Stage;
+			});
+		};
+		for (const FEFGameplayTraceEntry& Row : Proof->Rows)
+		{
+			if (Row.Id != Proof->First && Row.Id != Proof->Second && Row.Id != Proof->Invalid && Row.Id != Proof->Explicit) continue;
+			TestTrue(TEXT("the submitting playtest step is preserved"),
+				Row.Playtest == TEXT("SaveTrial") && Row.Attempt == 2 && Row.Step == (Row.Id == Proof->First ? 3 : 4));
+			TestTrue(TEXT("no slot, data, display name or error text in the observation"),
+				!Row.Detail.Contains(TEXT("Secret")) && !Row.Detail.Contains(State->Slot));
+		}
+		for (uint64 Id : {Proof->First, Proof->Second})
+		{
+			const int32 Start = Find(Id, TEXT("Save.Request"));
+			const int32 Local = Find(Id, TEXT("Save.Local"));
+			const int32 Cloud = Find(Id, TEXT("Cloud.Request"));
+			const int32 End = Find(Id, TEXT("Cloud.Result"));
+			if (TestTrue(TEXT("local write precedes the cloud operation"), Start >= 0 && Local > Start && Cloud > Local && End > Cloud))
+			{
+				const FEFGameplayTraceEntry& Written = Proof->Rows[Local];
+				const FEFGameplayTraceEntry& Sent = Proof->Rows[End];
+				TestTrue(TEXT("save and cloud have their own clocks"), Written.Operation && Written.Operation == Proof->Rows[Start].Operation &&
+					Sent.Operation && Sent.Operation != Written.Operation && Sent.Operation == Proof->Rows[Cloud].Operation &&
+					Written.ElapsedMs >= 0 && Sent.ElapsedMs >= 0);
+				TestTrue(TEXT("the upload completed"), Sent.Outcome == EEFTraceOutcome::Changed && Sent.Detail == TEXT("Upload Success"));
+			}
+		}
+		TestTrue(TEXT("the later save queued"), Find(Proof->Second, TEXT("Save.Queued")) != INDEX_NONE);
+		TestTrue(TEXT("the explicit sync retained its own chain"), Find(Proof->Explicit, TEXT("Cloud.Queued")) != INDEX_NONE &&
+			Find(Proof->Explicit, TEXT("Cloud.Result")) != INDEX_NONE);
+		const int32 Rejected = Find(Proof->Invalid, TEXT("Save.Result"));
+		const int32 FailedCloud = Find(Proof->Invalid, TEXT("Cloud.Result"));
+		TestTrue(TEXT("invalid requests rejected before disk or cloud access"),
+			Rejected >= 0 && Proof->Rows[Rejected].Outcome == EEFTraceOutcome::Rejected &&
+			FailedCloud >= 0 && Proof->Rows[FailedCloud].Outcome == EEFTraceOutcome::Rejected &&
+			Find(Proof->Invalid, TEXT("Save.Local")) == INDEX_NONE && Find(Proof->Invalid, TEXT("Cloud.Start")) == INDEX_NONE);
+		State->Finish();
+	}));
+	return true;
+}
+#endif
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamSyncTest, "UnrealExtendedSave.SteamSync",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

@@ -354,15 +354,30 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 	UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: no provider can serve %s now; queued %s."), EFPlatform::FeatureToString(Feature), *Description);
 	FQueuedWrite& Queued = QueuedWrites.AddDefaulted_GetRef();
 	Queued.Feature = Feature;
-	// Tag with the active non-fallback store user if one is signed in; never tag pre-sign-in writes with the Local OS user.
-	for (const UEFPlatformProviderSubsystem* Candidate : GetProviders())
+	// Only a store that handles this feature can own the write. A PlayFab login, for
+	// example, says nothing about the account waiting for an EOS achievement.
+	const auto TryBindAccount = [&Queued](const UEFPlatformProviderSubsystem* Candidate)
 	{
-		if (Candidate && !Candidate->IsFallbackProvider())
+		if (!Candidate || Candidate->IsFallbackProvider() || !Candidate->SupportsFeature(Queued.Feature))
 		{
-			const FEFPlatformUser StoreUser = Candidate->GetLocalUser();
-			if (StoreUser.bSignedIn && !StoreUser.UserId.IsEmpty())
+			return false;
+		}
+		const FEFPlatformUser User = Candidate->GetLocalUser();
+		if (!User.bSignedIn || User.UserId.IsEmpty())
+		{
+			return false;
+		}
+		Queued.ProviderName = Candidate->GetProviderName();
+		Queued.UserId = User.UserId;
+		return true;
+	};
+	const FName* Preferred = Settings->FeatureProviders.Find(Feature);
+	if (!Preferred || !TryBindAccount(FindProvider(*Preferred)))
+	{
+		for (const UEFPlatformProviderSubsystem* Candidate : GetProviders())
+		{
+			if (TryBindAccount(Candidate))
 			{
-				Queued.UserId = StoreUser.UserId;
 				break;
 			}
 		}
@@ -375,6 +390,11 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 
 int32 UEFPlatformSubsystem::DiscardQueuedWritesForUser(const FString& UserId)
 {
+	return DiscardQueuedWritesForProvider(NAME_None, UserId);
+}
+
+int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, const FString& UserId)
+{
 	if (QueuedWrites.Num() == 0)
 	{
 		return 0;
@@ -384,7 +404,7 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForUser(const FString& UserId)
 	TArray<FQueuedWrite> Remaining;
 	for (FQueuedWrite& Write : QueuedWrites)
 	{
-		if (Write.UserId == UserId)
+		if ((ProviderName.IsNone() || Write.ProviderName == ProviderName) && Write.UserId.Equals(UserId, ESearchCase::CaseSensitive))
 		{
 			Discarded.Add(MoveTemp(Write));
 		}
@@ -435,29 +455,48 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		return;
 	}
 
+	// Pre-login writes use the usual feature routing. Never move an account-bound
+	// write to another store, even if it happens to report the same user id.
+	const auto ResolveProvider = [this](const FQueuedWrite& Write) -> UEFPlatformProviderSubsystem*
+	{
+		if (Write.ProviderName.IsNone())
+		{
+			return GetProvider(Write.Feature);
+		}
+		UEFPlatformProviderSubsystem* Provider = FindProvider(Write.ProviderName);
+		return Provider && Provider->IsFeatureAvailable(Write.Feature) ? Provider : nullptr;
+	};
 	TArray<FQueuedWrite> Ready;
 	TArray<FQueuedWrite> Waiting;
 	for (FQueuedWrite& Write : QueuedWrites)
 	{
-		(GetProvider(Write.Feature) ? Ready : Waiting).Add(MoveTemp(Write));
+		(ResolveProvider(Write) ? Ready : Waiting).Add(MoveTemp(Write));
 	}
 	QueuedWrites = MoveTemp(Waiting);
 
 	for (FQueuedWrite& Write : Ready)
 	{
-		UEFPlatformProviderSubsystem* Provider = GetProvider(Write.Feature);
+		UEFPlatformProviderSubsystem* Provider = ResolveProvider(Write);
 		if (!Provider)
 		{
 			QueuedWrites.Add(MoveTemp(Write));
 			continue;
 		}
-		// Never flush a write tagged for an earlier signed-in user into a different user's account (Foundation 1.4).
-		const FEFPlatformUser CurrentUser = Provider->GetLocalUser();
-		if (!Write.UserId.IsEmpty() && CurrentUser.bSignedIn && !CurrentUser.UserId.IsEmpty() && CurrentUser.UserId != Write.UserId)
+		if (!Write.UserId.IsEmpty())
 		{
-			UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: discarding queued %s because the active user changed."), *Write.Description);
-			AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
-			continue;
+			const FEFPlatformUser CurrentUser = Provider->GetLocalUser();
+			if (!CurrentUser.bSignedIn || CurrentUser.UserId.IsEmpty())
+			{
+				QueuedWrites.Add(MoveTemp(Write));
+				continue;
+			}
+			// Account ids are opaque and can differ only in case.
+			if (!CurrentUser.UserId.Equals(Write.UserId, ESearchCase::CaseSensitive))
+			{
+				UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: discarding queued %s because the active user changed."), *Write.Description);
+				AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
+				continue;
+			}
 		}
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: sending queued %s to %s."), *Write.Description, *Provider->GetProviderName().ToString());
 		const TSharedRef<bool> bReturned = MakeShared<bool>(false);

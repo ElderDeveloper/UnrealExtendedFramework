@@ -6,11 +6,13 @@ The native investigation skill is discoverable through Unreal's `AgentSkillTools
 
 ## Engine versions
 
+The editor requires UnrealExtendedFoundation 1.8.0 or later in the 1.x series. In [Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md), select a recorded playtest to open its analyzed performance report. The report viewer searches the configured report directory for an exact, case-sensitive run ID across all catalog pages. A missing report, multiple matching captures or a truncated catalog leaves the dashboard empty. Analyze the corresponding trace and refresh, or select a session manually. The viewer rechecks the run ID and analysis generation before displaying a match.
+
 The plugin targets UE 5.6 and 5.8. Some pieces need 5.8: the agent toolset and skill (Unreal's ToolsetRegistry), the `raw_ping_ms` network field, and the analyzer's object snapshots and stack samples (TraceServices' object provider and stack frames). On older engines those are left out: the agent toolset is not built, and the report marks `objects` and `stack_samples` coverage `not_applicable` rather than empty.
 
 ## Foundation asset metrics
 
-With Foundation 1.8 or newer, enable **Project Settings → Extended Perf Sentinel → Telemetry → Enable Foundation Asset Metrics** and restart the editor or game. This observer defaults to off and is excluded from Shipping. It uses the standard telemetry history and capture settings.
+With Foundation 1.9 or newer, enable **Project Settings → Extended Perf Sentinel → Telemetry → Enable Foundation Asset Metrics** and restart the editor or game. This observer defaults to off and is excluded from Shipping. It uses the standard telemetry history and capture settings.
 
 In the `FoundationAssets` domain, process-wide `SyncFallbackCount` counts every synchronous attempt. `SyncFallbackMs`, `SyncFallbackSuccessMs` and `SyncFallbackFailureMs` record total and outcome-specific samples. `LegacyPreloadCount` measures submissions only. Tracked requests have an opaque game-instance identifier. They report request and outcome counts, `RequestMs`, and `QueueMs` only when measured. `PendingRequests`, `QueuedRequests`, `ActiveLeases`, `HeldPaths`, `EstimatedHeldBytes`, `UnknownSizePaths`, `OldestLeaseMs` and `OldestWaitMs` sample the live subsystem at event time. Counters are increments, gauges are current values. Metric names come from a fixed list. Asset paths, owner names and group labels stay out of the metrics.
 

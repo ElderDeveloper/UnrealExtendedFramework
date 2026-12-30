@@ -1,5 +1,6 @@
 // Copyright Kemal Erdem YILMAZ. All Rights Reserved.
 #include "ESGPlan.h"
+#include "ESGInspection.h"
 #include "ESGStorage.h"
 #include "ESGOccurrences.h"
 #include "ESGOpening.h"
@@ -530,6 +531,9 @@ namespace ESG
 		TWeakPtr<FESQLSession> Database;
 		TSharedPtr<FLane> Lane;
 		FESGRequest R;
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FContinuation Inspection;
+#endif
 		TFunction<void(FESGResult)> Reply;
 		TSharedPtr<FJsonObject> Input;
 		FString Canonical;
@@ -601,6 +605,12 @@ namespace ESG
 				Cost.ElapsedMs = (FPlatformTime::Seconds()-Started)*1000.;
 				Result.Cost = Cost;
 			}
+#if !UE_BUILD_SHIPPING
+			// Record only the final, disclosure-filtered reply. Internal retries and rolled-back plans
+			// must never look like awarded items. A save started in the callback inherits this chain.
+			EFGameplayTrace::FScope Scope(Inspection);
+			if (Inspection.Id && EFGameplayTrace::IsEnabled()) InspectionResult(Inspection, R, Result);
+#endif
 			Reply(MoveTemp(Result));
 		}
 		void Stop(FString Reason)
@@ -1100,6 +1110,15 @@ namespace ESG
 		Op->R = MoveTemp(Request);
 		Op->Reply = MoveTemp(Reply);
 		const auto& R = Op->R;
+#if !UE_BUILD_SHIPPING
+		if (!R.TraceContext.IsStale())
+		{
+			Op->Inspection = EFGameplayTrace::Capture(R.TraceContext.Get());
+			if (Op->Inspection.Id)
+				Op->Inspection.Emit(TEXT("SQL.Request"), EEFTraceOutcome::Info,
+					R.bPreview ? TEXT("Preview") : R.bReceiptOnly ? TEXT("Receipt lookup") : TEXT("Submit plan"), R.TraceContext.Get());
+		}
+#endif
 		if (R.bTrace) Op->Started = FPlatformTime::Seconds();
 		if (!Id(R.Scope) || !Id(R.Issuer) || R.Request.IsEmpty() || R.Request.Len() > 128 ||
 			R.Request.Len() != FCString::Strlen(*R.Request) || R.Now < 0 || R.Now > 9007199254740991LL ||

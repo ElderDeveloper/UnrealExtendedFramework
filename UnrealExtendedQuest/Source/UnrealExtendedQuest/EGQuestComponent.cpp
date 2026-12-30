@@ -168,11 +168,20 @@ void UEGQuestComponent::PostInitProperties()
 	PrivateQuestSnapshots.SetOwnerComponent(this);
 }
 
-FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId)
+FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOperationResult()>&& Input, FGuid RequestedRunId, uint64 TraceId)
 {
+	FQueuedInput& Queued = QueuedInputs.AddDefaulted_GetRef();
+	Queued.Execute = MoveTemp(Input);
+#if !UE_BUILD_SHIPPING
+	// A nested dispatch can end before we drain its inputs. Direct gameplay events supply
+	// their own ID. Other mutations inherit the caller's active chain, if any.
+	if (TraceId || EFGameplayTrace::CurrentId())
+	{
+		Queued.Origin = EFGameplayTrace::Capture(GetOwner(), TraceId);
+	}
+#endif
 	if (bProcessingInputQueue)
 	{
-		QueuedInputs.Add(MoveTemp(Input));
 		FEGQuestOperationResult Deferred;
 		Deferred.Status = EEGQuestOperationStatus::Deferred;
 		Deferred.Diagnostic = TEXT("QueuedAfterCurrentTransaction");
@@ -183,21 +192,26 @@ FEGQuestOperationResult UEGQuestComponent::ExecuteOrQueue(TFunction<FEGQuestOper
 	}
 
 	bProcessingInputQueue = true;
-	QueuedInputs.Add(MoveTemp(Input));
 	FEGQuestOperationResult PrimaryResult;
 	bool bHavePrimaryResult = false;
 
 	while (QueuedInputs.Num() > 0)
 	{
-		TFunction<FEGQuestOperationResult()> Current = MoveTemp(QueuedInputs[0]);
+		FQueuedInput Current = MoveTemp(QueuedInputs[0]);
 		QueuedInputs.RemoveAt(0, 1, EAllowShrinking::No);
+#if !UE_BUILD_SHIPPING
+		// Projection and post-commit delegates can start SQL or save operations too.
+		// Keep the input's scope until every callback has run, then restore the caller.
+		TOptional<EFGameplayTrace::FScope> Scope;
+		if (Current.Origin.Id || EFGameplayTrace::CurrentId()) Scope.Emplace(Current.Origin);
+#endif
 
 		TransactionRunRecords = RunRecords;
 		DirtyRunIds.Reset();
 		PostCommitCallbacks.Reset();
 		bTransactionStateChanged = false;
 		bTransactionActive = true;
-		FEGQuestOperationResult Result = Current();
+		FEGQuestOperationResult Result = Current.Execute();
 		bTransactionActive = false;
 
 		if (Result.Status == EEGQuestOperationStatus::Applied)
@@ -1935,8 +1949,6 @@ FEGQuestOperationResult UEGQuestComponent::EnqueueGameplayEvent(const FEGQuestGa
 			EEFTraceOutcome::Info, FString::Printf(TEXT("%s Event=%s Magnitude=%g Publisher=%s Sequence=%s"),
 				bProcessingInputQueue ? TEXT("QueuedAfterCurrentTransaction") : TEXT("Evaluate"), *Event.EventTag.ToString(),
 				Event.Magnitude, *Event.PublisherId.ToString(), *LexToString(Event.Sequence)), this);
-		// A post-commit callback can enqueue another action. By the time it executes,
-		// the nested broadcast is over and CurrentId() may belong to the outer action.
 		return ExecuteOrQueue([this, Event, Audience, TraceId]()
 		{
 			FEGQuestOperationResult Result = NotifyGameplayEventNow(Event, Audience, TraceId);
@@ -1948,7 +1960,7 @@ FEGQuestOperationResult UEGQuestComponent::EnqueueGameplayEvent(const FEGQuestGa
 				(Result.Diagnostic == TEXT("DuplicateEvent") ? FString(TEXT("NoEligibleRuns")) : Result.Diagnostic.ToString());
 			EFGameplayTrace::Record(GetOwner(), TraceId, TEXT("Quest.Result"), Outcome, Detail, this);
 			return Result;
-		});
+		}, {}, TraceId);
 	}
 #endif
 	return ExecuteOrQueue([this, Event, Audience]() { return NotifyGameplayEventNow(Event, Audience); });

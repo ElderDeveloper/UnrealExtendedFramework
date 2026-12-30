@@ -17,6 +17,9 @@ namespace EFGameplayInspector
 	{
 		TArray<FRow> Steps;
 		FRow Highlight;
+		int32 LastStep = 0;
+		bool bDownstreamFailure = false;
+		bool bAwaitingResult = false;
 	};
 	using FItem = TSharedPtr<FChain>;
 
@@ -27,7 +30,7 @@ namespace EFGameplayInspector
 		void Append(const FEFGameplayTraceEntry& Entry);
 		void Reset(int32 PreviousDrops = 0);
 		TArray<FEFGameplayTraceEntry> Snapshot() const;
-		TArray<FItem> Filter(const FString& Query, const FString& Mode, const FString& Outcome) const;
+		TArray<FItem> Filter(const FString& Query, const FString& Mode, const FString& Outcome, const FString& Stage = FString()) const;
 		int32 Num() const { return Entries.Num(); }
 		int32 Dropped() const { return Discarded; }
 

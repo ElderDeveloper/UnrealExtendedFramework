@@ -61,7 +61,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector | `1.8.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector | `1.9.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -80,7 +80,7 @@ The **16 plugins** in this repository declare **61 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.8 or later in the 1.x series for Framework, Gameplay and Debug. GAS and Quest require at least Foundation 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.9 or later in the 1.x series for Framework, Gameplay and Debug. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -150,7 +150,7 @@ The [Save plan](UnrealExtendedSave/Docs/DevelopmentPlan.md) is in English. It ha
 
 The small shared base every plugin builds on. It uses only engine modules that every install has.
 
-[Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) follows actions from Gameplay and GAS through Quest routing, progress and duplicate checks. Open a Debug playtest trace to inspect a recorded run.
+[Gameplay Event Inspector](UnrealExtendedFoundation/Docs/GameplayEventInspector.md) follows actions from Gameplay and GAS through Quest progress, SQL rewards, inventory changes, local saves and cloud sync. Open a Debug trace to find the originating step, compare retries and jump to a matching PerfSentinel report.
 
 - **HTTP**: `FEFHttpOperation` (all common verbs plus custom ones, headers, query parameters, JSON, form or binary request bodies, text or binary response bodies (each response keeps only the form it needs), tags, timeouts, retries with capped backoff that honors `Retry-After`, no automatic retry of POST/PATCH, cancellation, URLs logged without query strings or credentials), `UEFHttpSubsystem` with a base URL, default headers and cancelling by tag, and the **Http Request** async node.
 - **HTTP mock**: `FEFScopedHttpMock` answers requests from canned rules and records them, so any client built on `FEFHttpOperation` can be tested offline.

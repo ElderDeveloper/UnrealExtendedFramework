@@ -9,7 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Testing/EFTestHelpers.h"
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/World.h"
 #endif
@@ -154,7 +154,7 @@ bool FESQLAssetPolicyTest::RunTest(const FString&)
 	return true;
 }
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetLeaseTest, "UnrealExtendedSQL.Assets.FoundationLease",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -216,6 +216,6 @@ bool FESQLAssetLeaseTest::RunTest(const FString&)
 	return true;
 }
 
-#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 
 #endif // WITH_DEV_AUTOMATION_TESTS

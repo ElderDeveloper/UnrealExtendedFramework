@@ -2,6 +2,8 @@
 #include "EGQuestGraph.h"
 
 #include "UObject/DevObjectVersion.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Misc/ScopeExit.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Misc/PackageName.h"
@@ -18,6 +20,7 @@
 #include "IO/EGQuestJsonParser.h"
 #include "Nodes/EGQuestNode_Objective.h"
 #include "Nodes/EGQuestNode_End.h"
+#include "Nodes/EGQuestNode_Stage.h"
 #include "Nodes/EGQuestNode_Start.h"
 #include "EGQuestManager.h"
 #include "Logging/EGQuestLogger.h"
@@ -47,14 +50,18 @@ static int32 GetQuestLinkerVersion(const UEGQuestGraph* Quest)
 }
 
 // Update quest up to the ConvertedNodesToUObject version
-void UpdateQuestToVersion_ConvertedNodesToUObject(UEGQuestGraph* Quest)
+bool UpdateQuestToVersion_ConvertedNodesToUObject(UEGQuestGraph* Quest)
 {
 	// No Longer supported, get data from text file, and reconstruct everything
-	Quest->InitialSyncWithTextFile();
+	if (!Quest->InitialSyncWithTextFile())
+	{
+		return false;
+	}
 #if WITH_EDITOR
 	// Force clear the old graph
 	Quest->ClearGraph();
 #endif
+	return true;
 }
 
 // Update quest up to the UseOnlyOneOutputAndInputPin version
@@ -126,7 +133,10 @@ void UEGQuestGraph::PostLoad()
 	// Old files, UEGQuestNode used to be a FEGQuestNode
 	if (QuestVersion < FEGQuestGraphObjectVersion::ConvertedNodesToUObject)
 	{
-		UpdateQuestToVersion_ConvertedNodesToUObject(this);
+		if (!UpdateQuestToVersion_ConvertedNodesToUObject(this))
+		{
+			return;
+		}
 	}
 
 	// Simplified and reduced the number of pins (only one input/output pin), used for the new visualization
@@ -520,112 +530,180 @@ void UEGQuestGraph::CompileQuestNodesFromGraphNodes()
 }
 #endif // #if WITH_EDITOR
 
-void UEGQuestGraph::ImportFromFile()
+bool UEGQuestGraph::ImportFromFile()
 {
-	// Simply ignore reloading
 	const EEGQuestGraphTextFormat TextFormat = GetDefault<UEGQuestPluginSettings>()->QuestTextFormat;
 	if (TextFormat == EEGQuestGraphTextFormat::None)
 	{
 		UpdateAndRefreshData();
-		return;
+		return true;
 	}
 
-	ImportFromFileFormat(TextFormat);
+	return ImportFromFileFormat(TextFormat);
 }
 
-void UEGQuestGraph::ImportFromFileFormat(EEGQuestGraphTextFormat TextFormat)
+bool UEGQuestGraph::ImportFromFileFormat(EEGQuestGraphTextFormat TextFormat)
 {
-	const bool bHasExtension = UEGQuestPluginSettings::HasTextFileExtension(TextFormat);
-	const FString& TextFileName = GetTextFilePathName(TextFormat);
-
-	// Nothing to do
-	IFileManager& FileManager = IFileManager::Get();
-	if (!bHasExtension)
+	// JSON is currently the only sidecar. All must take the same transactional path.
+	if (TextFormat != EEGQuestGraphTextFormat::JSON && TextFormat != EEGQuestGraphTextFormat::All)
 	{
-		// Useful For debugging
-		if (TextFormat == EEGQuestGraphTextFormat::All)
+		return false;
+	}
+	const FString TextFileName = GetTextFilePathName(EEGQuestGraphTextFormat::JSON);
+	if (!TryImportJson(TextFileName))
+	{
+		UE_LOG(LogEGQuestPlugin, Error, TEXT("Could not import %s. Quest %s was left unchanged."), *TextFileName, *GetPathName());
+		return false;
+	}
+	return true;
+}
+
+bool UEGQuestGraph::TryImportJson(const FString& TextFileName)
+{
+	FEGQuestJsonParser Parser(TextFileName);
+	if (!Parser.IsValidFile())
+	{
+		return false;
+	}
+
+	// The candidate holds the new references until commit. Give new nodes their final
+	// outer now so neither duplication (which remints GUIDs) nor renaming is needed.
+	TStrongObjectPtr<UEGQuestGraph> Candidate(NewObject<UEGQuestGraph>(GetTransientPackage(), GetClass(), NAME_None, RF_Transient));
+	ON_SCOPE_EXIT
+	{
+		// Do not leave a second discoverable quest with the imported GUID until GC.
+		Candidate->MarkAsGarbage();
+	};
+	Candidate->StartNodes.Reset();
+	Candidate->GUID.Invalidate();
+	Candidate->Version = INDEX_NONE;
+	Parser.ReadAllProperty(GetClass(), Candidate.Get(), this);
+	if (!Parser.IsValidFile() || Candidate->Version < 0 || Candidate->Version > FEGQuestGraphObjectVersion::LatestVersion ||
+		(Candidate->Version >= FEGQuestGraphObjectVersion::AddGUID && !Candidate->HasGUID()) ||
+		!Parser.GetReadProperties().ContainsByPredicate([](const FProperty* Field)
 		{
-			// Import from all
-			const int32 TextFormatsNum = static_cast<int32>(EEGQuestGraphTextFormat::NumTextFormats);
-			for (int32 TextFormatIndex = static_cast<int32>(EEGQuestGraphTextFormat::StartTextFormats);
-					   TextFormatIndex < TextFormatsNum; TextFormatIndex++)
+			return Field->GetFName() == GET_MEMBER_NAME_CHECKED(UEGQuestGraph, Nodes);
+		}))
+	{
+		return false;
+	}
+
+	if (Candidate->StartNodes.IsEmpty())
+	{
+		if (Candidate->Nodes.IsEmpty() || Candidate->Version >= FEGQuestGraphObjectVersion::AddSupportForMultipleStartNodes)
+		{
+			return false;
+		}
+		// Before multiple roots the importer supplied a default start.
+		Candidate->StartNodes.Add(ConstructQuestNode<UEGQuestNode_Start>());
+	}
+
+	TSet<FGuid> Seen;
+	TSet<int32> OwnedObjectives;
+	const auto ValidNode = [&](const UEGQuestNode* Node, bool bStart)
+	{
+		if (!IsValid(Node) || Node->GetOuter() != this || Node->IsA<UEGQuestNode_Start>() != bStart)
+		{
+			return false;
+		}
+		if (Node->HasGUID())
+		{
+			if (Seen.Contains(Node->GetGUID()))
 			{
-				const EEGQuestGraphTextFormat CurrentTextFormat = static_cast<EEGQuestGraphTextFormat>(TextFormatIndex);
-				const FString& CurrentTextFileName = GetTextFilePathName(CurrentTextFormat);
-				if (FileManager.FileExists(*CurrentTextFileName))
+				return false;
+			}
+			Seen.Add(Node->GetGUID());
+		}
+		else if (Candidate->Version >= FEGQuestGraphObjectVersion::AddGUIDToNodes &&
+			(!bStart || Candidate->Version >= FEGQuestGraphObjectVersion::AddSupportForMultipleStartNodes))
+		{
+			return false;
+		}
+		const bool bStage = Node->IsA<UEGQuestNode_Stage>();
+		for (const FEGQuestEdge& Edge : Node->GetNodeChildren())
+		{
+			if (!Candidate->Nodes.IsValidIndex(Edge.TargetIndex))
+			{
+				return false;
+			}
+			const UEGQuestNode* Target = Candidate->Nodes[Edge.TargetIndex];
+			if (!IsValid(Target) || Target->IsA<UEGQuestNode_Objective>() != bStage)
+			{
+				return false;
+			}
+			if (bStage)
+			{
+				bool bAlreadyOwned;
+				OwnedObjectives.Add(Edge.TargetIndex, &bAlreadyOwned);
+				if (bAlreadyOwned)
 				{
-					ImportFromFileFormat(CurrentTextFormat);
+					return false;
 				}
 			}
 		}
-		return;
-	}
-
-	// File does not exist abort
-	if (!FileManager.FileExists(*TextFileName))
+		return true;
+	};
+	for (const UEGQuestNode* Root : Candidate->StartNodes)
 	{
-		FEGQuestLogger::Get().Errorf(TEXT("Reloading data for Quest = `%s` FROM file = `%s` FAILED, because the file does not exist"), *GetPathName(), *TextFileName);
-		return;
-	}
-
-	// Clear data first
-	Nodes.Empty();
-	StartNodes.Empty();
-
-	// TODO handle Name == NAME_None or invalid filename
-	FEGQuestLogger::Get().Infof(TEXT("Reloading data for Quest = `%s` FROM file = `%s`"), *GetPathName(), *TextFileName);
-
-	// TODO(vampy): Check for errors
-	check(TextFormat != EEGQuestGraphTextFormat::None);
-	switch (TextFormat)
-	{
-		case EEGQuestGraphTextFormat::JSON:
+		if (!ValidNode(Root, true))
 		{
-			FEGQuestJsonParser JsonParser;
-			JsonParser.InitializeParser(TextFileName);
-			JsonParser.ReadAllProperty(GetClass(), this, this);
-			break;
+			return false;
 		}
-		default:
-			checkNoEntry();
-			break;
 	}
-
-	if (StartNodes.Num() == 0)
+	int32 ObjectiveCount = 0;
+	for (const UEGQuestNode* Node : Candidate->Nodes)
 	{
-		StartNodes.Add(ConstructQuestNode<UEGQuestNode_Start>());
-	}
-
-	// TODO(vampy): validate if data is legit, indicies exist and that sort.
-	// Check if Guid is not a duplicate
-	const TArray<UEGQuestGraph*> DuplicateQuests = UEGQuestManager::GetQuestsWithDuplicateGUIDs();
-	if (DuplicateQuests.Num() > 0)
-	{
-		if (DuplicateQuests.Contains(this))
+		if (!ValidNode(Node, false))
 		{
-			// found duplicate of this Quest
-			RegenerateGUID();
-			FEGQuestLogger::Get().Warningf(
-				TEXT("Creating new GUID = `%s` for Quest = `%s` because the input file contained a duplicate GUID."),
-				*GUID.ToString(), *GetPathName()
-			);
+			return false;
 		}
-		else
+		ObjectiveCount += Node->IsA<UEGQuestNode_Objective>() ? 1 : 0;
+	}
+	// The editor drops ownerless objective rows when it reconstructs the graph.
+	if (ObjectiveCount != OwnedObjectives.Num())
+	{
+		return false;
+	}
+
+	// Compare against real assets only. The iterator also sees the candidate, and
+	// transient graphs created during tests or editor previews can have no GUID.
+	if (IsAsset() && Candidate->HasGUID())
+	{
+		for (const UEGQuestGraph* Other : UEGQuestManager::GetAllQuestsFromMemory())
 		{
-			// We have bigger problems on our hands
-			FEGQuestLogger::Get().Errorf(
-				TEXT("Found Duplicate Quest that does not belong to this Quest = `%s`, DuplicateQuests.Num = %d"),
-				*GetPathName(),  DuplicateQuests.Num()
-			);
+			if (Other != this && Other != Candidate.Get() && Other->IsAsset() && Other->GUID == Candidate->GUID)
+			{
+				Candidate->RegenerateGUID();
+				UE_LOG(LogEGQuestPlugin, Warning, TEXT("Assigned a new GUID to %s because its imported GUID is in use."), *GetPathName());
+				break;
+			}
 		}
 	}
 
+	// Apply only the fields the file actually supplied. Editor links and fields added
+	// since an old file was written stay untouched. Rebuild the derived GUID index.
+	for (const FProperty* Field : Parser.GetReadProperties())
+	{
+		if (Field->GetFName() != GET_MEMBER_NAME_CHECKED(UEGQuestGraph, StartNodes) &&
+			Field->GetFName() != GET_MEMBER_NAME_CHECKED(UEGQuestGraph, NodesGUIDToIndexMap))
+		{
+			Field->CopyCompleteValue_InContainer(this, Candidate.Get());
+		}
+	}
+	StartNodes = MoveTemp(Candidate->StartNodes);
+	NodesGUIDToIndexMap.Reset();
+	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+	{
+		UpdateGUIDToIndexMap(Nodes[Index], Index);
+	}
+	if (!HasGUID())
+	{
+		RegenerateGUID();
+	}
 	Name = GetQuestFName();
 
 	if (DefinitionId.IsNone())
 	{
-		// A text file written before DefinitionId existed carries no id, and this asset's own id (if it
-		// had one) was just wiped along with everything else the parser overwrote.
 		DefinitionId = MakeSeededQuestDefinitionId(this);
 	}
 
@@ -645,6 +723,7 @@ void UEGQuestGraph::ImportFromFileFormat(EEGQuestGraphTextFormat TextFormat)
 #endif
 
 	UpdateAndRefreshData(true);
+	return true;
 }
 
 void UEGQuestGraph::OnPreAssetSaved()

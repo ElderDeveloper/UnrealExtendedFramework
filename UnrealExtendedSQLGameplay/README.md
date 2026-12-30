@@ -1,8 +1,12 @@
 # Unreal Extended SQL Gameplay
 
-Experimental Win64 runtime for Unreal Engine 5.6. This plugin is opt-in. It requires the sibling UnrealExtendedFoundation and UnrealExtendedSQL plugins. The runtime modules have no Slate dependencies. An [editor window](Docs/Editor.md) for gameplay databases is a separate module of the Unreal Editor. The game supplies its own content, actor queries, identity, clock, disclosure and presentation.
+Experimental Win64 runtime for Unreal Engine 5.6. This plugin is opt-in. It requires the sibling UnrealExtendedFoundation (1.8 or later in the 1.x series) and UnrealExtendedSQL plugins. The runtime modules have no Slate dependencies. An [editor window](Docs/Editor.md) for gameplay databases is a separate module of the Unreal Editor. The game supplies its own content, actor queries, identity, clock, disclosure and presentation.
 
 The [release and storage guide](Docs/Storage.md) covers all three earlier save versions. [Project SQL rules](Docs/SQLRules.md) describes how to generate a named question and a checked action for a project-owned profile. The [attribute guide](Docs/Attributes.md) includes committed Blueprint reads and host visibility changes.
+
+## Inspect a plan
+
+[Gameplay Event Inspector](../UnrealExtendedFoundation/Docs/GameplayEventInspector.md) shows requests and final results in non-Shipping builds. Submit from an action listener or set `Request.TraceContext` to the local owner for a standalone native request. Blueprint and host intent submissions supply their owner automatically. A save submitted in the reply inherits the originating action. Only a fresh commit emits reward and inventory summaries. Receipts, previews and private replies never repeat those changes.
 
 ## First run
 

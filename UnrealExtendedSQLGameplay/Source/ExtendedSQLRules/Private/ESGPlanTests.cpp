@@ -4,6 +4,66 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "ESGSQLFixture.h"
 
+#if !UE_BUILD_SHIPPING
+#include "ESGInspection.h"
+#include "Misc/ScopeExit.h"
+#include "Testing/EFTestHelpers.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGInspectionTest, "UnrealExtendedSQLGameplay.Rules.Inspector",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESGInspectionTest::RunTest(const FString&)
+{
+	EFTest::FScopedGameInstance Game;
+	ESG::Tests::FSQLFixture Fixture(*this);
+	if (!Game.Get() || !Fixture.Open()) return false;
+	TArray<FEFGameplayTraceEntry> Rows;
+	const auto Handle = EFGameplayTrace::OnRecord().AddLambda([&](const UGameInstance* Owner, const FEFGameplayTraceEntry& Row)
+	{
+		if (Owner == Game.Get() && Row.Stage.StartsWith(TEXT("SQL."))) Rows.Add(Row);
+	});
+	ON_SCOPE_EXIT { EFGameplayTrace::OnRecord().Remove(Handle); };
+	FESGRequest R;
+	R.TraceContext = Game.Get();
+	R.Scope = TEXT("test_world");
+	R.Issuer = TEXT("private_player");
+	R.Request = TEXT("private_request");
+	R.Input = TEXT(R"({"do":"rule_change","key":"private_coins","amount":1})");
+	R.bPreview = true;
+	R.bExplain = true;
+	TestTrue(TEXT("Preview succeeds"), Fixture.Run(R).bAccepted);
+	TestTrue(TEXT("Preview has no committed changes"), Rows.Num() == 2 && Rows.Last().Outcome == EEFTraceOutcome::Accepted);
+	R.bPreview = false;
+	const auto Claim = EFGameplayTrace::Capture(Game.Get());
+	const auto CallbackId = MakeShared<uint64>(0);
+	{
+		EFGameplayTrace::FScope Scope(Claim);
+		ESG::Submit(Fixture.Db.ToSharedRef(), R, [CallbackId](FESGResult) { *CallbackId = EFGameplayTrace::CurrentId(); });
+	}
+	Fixture.Drain();
+	TestEqual(TEXT("Async reply continues the action"), *CallbackId, Claim.Id);
+	TestTrue(TEXT("Final commit has elapsed time"), Rows.Num() == 4 && Rows.Last().Id == Claim.Id &&
+		Rows.Last().Outcome == EEFTraceOutcome::Changed && Rows.Last().ElapsedMs >= 0. && Rows.Last().Operation == Rows[2].Operation);
+	if (!Fixture.Reopen()) return false;
+	TestTrue(TEXT("Stored receipt after restart"), Fixture.Run(R).bReplay);
+	TestTrue(TEXT("A replay is not a second commit"), !Rows.IsEmpty() && Rows.Last().Outcome == EEFTraceOutcome::Duplicate);
+	R.Disclose = [] { return false; };
+	Fixture.Run(R);
+	TestTrue(TEXT("Undisclosed receipt is hidden"), !Rows.IsEmpty() && Rows.Last().Outcome == EEFTraceOutcome::Skipped &&
+		!Rows.Last().Detail.Contains(TEXT("Revision")));
+	R.Disclose = nullptr;
+	R.Input = TEXT("{}");
+	Fixture.Run(R);
+	TestTrue(TEXT("Conflicting retry"), !Rows.IsEmpty() && Rows.Last().Outcome == EEFTraceOutcome::Rejected &&
+		Rows.Last().Detail.Contains(TEXT("request_conflict")));
+	FESGResult Custom;
+	Custom.Reason = TEXT("private_error");
+	ESG::InspectionResult(Claim, R, Custom);
+	TestFalse(TEXT("No issuer, request, input or custom reason in the trace"), EFGameplayTrace::ToJson(Rows, 0).Contains(TEXT("private_")));
+	return true;
+}
+#endif
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESGDurabilityTest, "UnrealExtendedSQLGameplay.Rules.DurableTransactions",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 bool FESGDurabilityTest::RunTest(const FString&)

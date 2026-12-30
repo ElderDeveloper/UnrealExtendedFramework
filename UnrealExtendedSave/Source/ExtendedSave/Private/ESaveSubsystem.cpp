@@ -349,6 +349,10 @@ void UESaveSubsystem::FinishOperation()
 		FOperation Next = MoveTemp(PendingOperations[0]);
 		PendingOperations.RemoveAt(0);
 		bOperationRunning = true;
+#if !UE_BUILD_SHIPPING
+		// The next operation belongs to its own caller, even when launched inline.
+		EFGameplayTrace::FScope ClearCompletedTrace(EFGameplayTrace::FContinuation{});
+#endif
 		Next.Run();
 	}
 }
@@ -970,70 +974,96 @@ double UESaveSubsystem::GetPlayTimeSeconds() const
 
 // Save
 
+/** The original caller and observation live together through queueing, local writes and any Steam wait. */
+struct FESaveWriteRequest
+{
+	UESaveSubsystem::FOnSaved OnDone;
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FContinuation Trace;
+
+	void Observe(const UESaveSubsystem* Save, bool bQueued, bool bAuto)
+	{
+		Trace = EFGameplayTrace::Capture(Save);
+		if (!Trace.Id) return;
+		Trace.Emit(TEXT("Save.Request"), EEFTraceOutcome::Info, bAuto ? TEXT("Autosave") : TEXT("Manual"), Save);
+		if (bQueued) Trace.Emit(TEXT("Save.Queued"), EEFTraceOutcome::Info, TEXT("Waiting for another operation"), Save);
+	}
+#endif
+
+	void Complete(const FEFResult& Result) const
+	{
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FScope Scope(Trace);
+		if (Trace.Id) Trace.Emit(TEXT("Save.Result"), Result.IsSuccess() ? EEFTraceOutcome::Accepted : EEFTraceOutcome::Rejected,
+			ESavePrivate::OutcomeLabel(Result));
+#endif
+		if (OnDone) OnDone(Result);
+	}
+};
+
 void UESaveSubsystem::SaveSlot(const FString& SlotName, FOnSaved OnDone, const FString& DisplayName)
 {
-	if (!IsValidSlotName(SlotName))
+	const bool bValid = IsValidSlotName(SlotName);
+	const TSharedRef<FESaveWriteRequest> Request = MakeShared<FESaveWriteRequest>();
+	Request->OnDone = MoveTemp(OnDone);
+#if !UE_BUILD_SHIPPING
+	Request->Observe(this, bValid && bOperationRunning, false);
+#endif
+	if (!bValid)
 	{
-		ESavePrivate::NextTick([OnDone = MoveTemp(OnDone), SlotName]()
+		ESavePrivate::NextTick([Request, SlotName]()
 		{
-			if (OnDone)
-			{
-				OnDone(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName)));
-			}
+			Request->Complete(FEFResult::InvalidArgument(ESavePrivate::Source, FString::Printf(TEXT("'%s' is not a valid slot name"), *SlotName)));
 		});
 		return;
 	}
 
-	const TSharedRef<FOnSaved> Callback = MakeShared<FOnSaved>(MoveTemp(OnDone));
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-
 	FOperation Operation;
 	Operation.Description = FString::Printf(TEXT("Save %s"), *SlotName);
 	Operation.ChangedSlot = SlotName;
-	Operation.Run = [WeakThis, SlotName, DisplayName, Callback]()
+	Operation.Run = [WeakThis, SlotName, DisplayName, Request]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
-			This->DoSave(SlotName, DisplayName, *Callback);
+			This->DoSave(SlotName, DisplayName, *Request);
 		}
 	};
-	Operation.Cancel = [Callback](const FEFResult& Result)
-	{
-		if (*Callback)
-		{
-			(*Callback)(Result);
-		}
-	};
+	Operation.Cancel = [Request](const FEFResult& Result) { Request->Complete(Result); };
 	RunOrQueue(MoveTemp(Operation));
 }
 
-void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone)
+void UESaveSubsystem::DoSave(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request)
 {
 	SavingSlot = SlotName;
 	// Which copy is the older one must be certain before it is written over.
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	WithKnownSlot(SlotName, /*bNeedsRevision*/ false, [WeakThis, SlotName, DisplayName, OnDone]()
+	WithKnownSlot(SlotName, /*bNeedsRevision*/ false, [WeakThis, SlotName, DisplayName, Request]()
 	{
 		if (UESaveSubsystem* This = WeakThis.Get())
 		{
-			This->CaptureAndWrite(SlotName, DisplayName, OnDone);
+			This->CaptureAndWrite(SlotName, DisplayName, Request);
 		}
-		else if (OnDone)
+		else
 		{
-			OnDone(FEFResult::Cancelled(ESavePrivate::Source));
+			Request.Complete(FEFResult::Cancelled(ESavePrivate::Source));
 		}
 	});
 }
 
-void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, FOnSaved OnDone)
+void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& DisplayName, const FESaveWriteRequest& Request)
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope CaptureScope(Request.Trace);
+	if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Capture"), EEFTraceOutcome::Info, TEXT("Checking local copy"), this);
+#endif
 	const FESaveSlotInfo* Held = SlotIndex->FindSlot(SlotName);
 	if (Held && IsFromNewerVersion(*Held) && DoFilesExist(SlotName))
 	{
 		// Progress that this build cannot even show. Going over it is for the player to decide, by deleting the slot.
 		const FEFResult Failure = ESavePrivate::MakeNewerVersionResult(FString::Printf(TEXT("the save in %s"), *SlotName), *Held);
 		UE_LOG(LogExtendedSave, Warning, TEXT("Saving %s failed: %s. Delete the slot to use it again."), *SlotName, *Failure.ToString());
-		FinishSave(SlotName, Failure, OnDone);
+		FinishSave(SlotName, Failure, Request);
 		return;
 	}
 
@@ -1078,7 +1108,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 	const TSharedRef<FWrites> Writes = MakeShared<FWrites>();
 	if (!UGameplayStatics::SaveGameToMemory(ActiveData, *Writes->Bytes))
 	{
-		FinishSave(SlotName, FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be put into a file"), *SlotName)), OnDone);
+		FinishSave(SlotName, FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be put into a file"), *SlotName)), Request);
 		return;
 	}
 	FESaveSeal Seal;
@@ -1094,22 +1124,27 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 	NoteUploadDue(SlotName);
 
 	TWeakObjectPtr<UESaveSubsystem> WeakThis(this);
-	const TFunction<void()> HandleWritten = [WeakThis, Writes, SlotName, Previous, PreviousCopy, OnDone]()
+	const TFunction<void()> HandleWritten = [WeakThis, Writes, SlotName, Previous, PreviousCopy, Request]()
 	{
 		if (--Writes->Remaining > 0)
 		{
 			return;
 		}
+#if !UE_BUILD_SHIPPING
+		EFGameplayTrace::FScope WriteScope(Request.Trace);
+		if (Request.Trace.Id)
+		{
+			Request.Trace.Emit(TEXT("Save.Local"), Writes->bSlotWritten ? EEFTraceOutcome::Changed : EEFTraceOutcome::Rejected,
+				!Writes->bSlotWritten ? TEXT("WriteFailed") : Writes->bIndexWritten ? TEXT("Slot and index written") : TEXT("Slot written, index failed"), WeakThis.Get());
+		}
+#endif
 		const FEFResult Result = Writes->bSlotWritten
 			? FEFResult::Success(ESavePrivate::Source)
 			: FEFResult::Failure(ESavePrivate::Source, ESaveResultCodes::WriteFailed, FString::Printf(TEXT("%s could not be written"), *SlotName));
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This)
 		{
-			if (OnDone)
-			{
-				OnDone(Result);
-			}
+			Request.Complete(Result);
 			return;
 		}
 
@@ -1126,7 +1161,7 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 				This->SlotIndex->RemoveSlot(SlotName);
 			}
 			This->WriteIndex();
-			This->FinishSave(SlotName, Result, OnDone);
+			This->FinishSave(SlotName, Result, Request);
 			return;
 		}
 
@@ -1138,15 +1173,15 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 		UE_LOG(LogExtendedSave, Log, TEXT("Saved %s."), *SlotName);
 		This->ActiveSlotName = SlotName;
 		This->bGameInProgress = true;
-		This->SyncAfterSave(SlotName, Writes->Bytes, [WeakThis, SlotName, Result, OnDone]()
+		This->SyncAfterSave(SlotName, Writes->Bytes, [WeakThis, SlotName, Result, Request]()
 		{
 			if (UESaveSubsystem* Self = WeakThis.Get())
 			{
-				Self->FinishSave(SlotName, Result, OnDone);
+				Self->FinishSave(SlotName, Result, Request);
 			}
-			else if (OnDone)
+			else
 			{
-				OnDone(Result);
+				Request.Complete(Result);
 			}
 		});
 	};
@@ -1166,13 +1201,13 @@ void UESaveSubsystem::CaptureAndWrite(const FString& SlotName, const FString& Di
 	});
 }
 
-void UESaveSubsystem::FinishSave(const FString& SlotName, const FEFResult& Result, const FOnSaved& OnDone)
+void UESaveSubsystem::FinishSave(const FString& SlotName, const FEFResult& Result, const FESaveWriteRequest& Request)
 {
+#if !UE_BUILD_SHIPPING
+	EFGameplayTrace::FScope CompletionScope(Request.Trace);
+#endif
 	SavingSlot.Reset();
-	if (OnDone)
-	{
-		OnDone(Result);
-	}
+	Request.Complete(Result);
 	OnSlotSaved.Broadcast(SlotName, Result.IsSuccess());
 	Broadcast(ESaveMessages::Saved, SlotName, Result.IsSuccess(), false);
 	if (Result.IsSuccess())
@@ -2075,14 +2110,25 @@ void UESaveSubsystem::SetSlotExtra(const FString& Key, const FString& Value)
 
 void UESaveSubsystem::RequestAutosave()
 {
+	FESaveWriteRequest Request;
+#if !UE_BUILD_SHIPPING
+	Request.Observe(this, bOperationRunning && !IsAutosaveBlocked() && !bAutosaveQueued, true);
+#endif
 	if (IsAutosaveBlocked() || bAutosaveQueued)
 	{
+#if !UE_BUILD_SHIPPING
+		if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Result"), IsAutosaveBlocked() ? EEFTraceOutcome::Skipped : EEFTraceOutcome::Duplicate,
+			IsAutosaveBlocked() ? TEXT("Blocked") : TEXT("Already queued"), this);
+#endif
 		UE_LOG(LogExtendedSave, Verbose, TEXT("Autosave skipped: %s."), IsAutosaveBlocked() ? TEXT("blocked") : TEXT("one is waiting already"));
 		return;
 	}
 	const FString SlotName = UESaveSettings::Get()->AutosaveSlotName;
 	if (!IsValidSlotName(SlotName))
 	{
+#if !UE_BUILD_SHIPPING
+		if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Result"), EEFTraceOutcome::Rejected, TEXT("InvalidArgument"), this);
+#endif
 		UE_LOG(LogExtendedSave, Warning, TEXT("Autosave skipped: '%s' (AutosaveSlotName) is not a valid slot name."), *SlotName);
 		return;
 	}
@@ -2092,7 +2138,10 @@ void UESaveSubsystem::RequestAutosave()
 	FOperation Operation;
 	Operation.Description = TEXT("Autosave");
 	Operation.ChangedSlot = SlotName;
-	Operation.Run = [WeakThis, SlotName]()
+#if !UE_BUILD_SHIPPING
+	if (Request.Trace.Id) Operation.Cancel = [Request](const FEFResult& Result) { Request.Complete(Result); };
+#endif
+	Operation.Run = [WeakThis, SlotName, Request]()
 	{
 		UESaveSubsystem* This = WeakThis.Get();
 		if (!This)
@@ -2102,10 +2151,13 @@ void UESaveSubsystem::RequestAutosave()
 		This->bAutosaveQueued = false;
 		if (This->IsAutosaveBlocked())
 		{
+#if !UE_BUILD_SHIPPING
+			if (Request.Trace.Id) Request.Trace.Emit(TEXT("Save.Result"), EEFTraceOutcome::Skipped, TEXT("Blocked while queued"), This);
+#endif
 			This->FinishOperation();  // a cutscene or a fight began while it waited
 			return;
 		}
-		This->DoSave(SlotName, FString(), nullptr);
+		This->DoSave(SlotName, FString(), Request);
 	};
 	RunOrQueue(MoveTemp(Operation));
 }

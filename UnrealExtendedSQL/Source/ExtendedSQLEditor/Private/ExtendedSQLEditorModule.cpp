@@ -19,7 +19,7 @@
 #include "Window/ESQLWindow.h"
 #include "EFEditorMenu.h"
 #include "ToolMenu.h"
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 #include "Assets/EFAssetAuditSources.h"
 #endif
 
@@ -110,7 +110,7 @@ public:
 	{
 		ESQL::Bindings::SetDirectorySource([]{ return GetDefault<UESQLCookSettings>()->SourceDirectories; });
 		CookHandle = FGameDelegates::Get().GetModifyCookDelegate().AddStatic(&FExtendedSQLEditorModule::AddPackages);
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 		AuditHandle = EFAssetAudit::OnGatherSources().AddStatic(&FExtendedSQLEditorModule::GatherAuditSources);
 #endif
 		if (IsRunningCommandlet()) return;
@@ -141,7 +141,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 		EFAssetAudit::OnGatherSources().Remove(AuditHandle);
 #endif
 		FEFEditorMenu::Unregister(this);
@@ -160,7 +160,7 @@ private:
 	FDelegateHandle CookHandle;
 	FDelegateHandle StartupHandle;
 
-#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 9)
 	FDelegateHandle AuditHandle;
 
 	// Invoked only by an explicit source scan. Even when automatic builds are enabled, inspect the

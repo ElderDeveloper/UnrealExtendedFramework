@@ -7,7 +7,7 @@
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementEvaluator.h"
 #include "UnrealExtendedGameplay/Systems/Placement/Core/EGPlacementSettings.h"
 
-EF_REQUIRE_FOUNDATION_VERSION(1, 8, "UnrealExtendedGameplay");
+EF_REQUIRE_FOUNDATION_VERSION(1, 9, "UnrealExtendedGameplay");
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedGameplayModule"
 

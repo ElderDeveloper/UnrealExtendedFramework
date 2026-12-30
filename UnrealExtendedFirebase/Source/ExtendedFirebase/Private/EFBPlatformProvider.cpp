@@ -43,6 +43,56 @@ namespace EFBPlatformPrivate
 	static constexpr int32 FriendsBatchSize = 30;
 	static constexpr int32 MaxDisplayNameLength = 64;
 
+	struct FStatWrite
+	{
+		EEFStatUpdateMode Mode = EEFStatUpdateMode::Increment;
+		int64 Value = 0;
+	};
+
+	// Each mapped field gets one operation. A Set supersedes earlier operations, and an
+	// increment-only sequence stays a Firestore transform so concurrent writers still add.
+	static FEFBError FoldStatUpdates(const TArray<FEFStatUpdate>& Updates, bool bCallable, TMap<FString, FStatWrite>& Writes)
+	{
+		constexpr int64 MaxSafeJsInteger = 9007199254740991LL;
+		const int64 Upper = bCallable ? MaxSafeJsInteger : MAX_int64;
+		const int64 Lower = bCallable ? -MaxSafeJsInteger : MIN_int64;
+		if (bCallable && Updates.Num() > 50)
+		{
+			return FEFBError::InvalidArgument(EEFBService::Functions, TEXT("updatePlayerStats accepts at most 50 updates."));
+		}
+		for (const FEFStatUpdate& Update : Updates)
+		{
+			const FString Key = Update.ProviderId.IsEmpty() ? Update.Id.ToString() : Update.ProviderId;
+			const FEFBError KeyError = EFBChecks::ValidateFieldName(Key);
+			if (!KeyError.IsOk()) return KeyError;
+
+			const int64 Value = Update.Value;
+			if (Value < Lower || Value > Upper)
+			{
+				return FEFBError::InvalidArgument(EEFBService::Functions, TEXT("Stat value exceeds the callable safe integer range."));
+			}
+			FStatWrite& Write = Writes.FindOrAdd(Key);
+			if (Update.Mode == EEFStatUpdateMode::Set)
+			{
+				Write.Mode = EEFStatUpdateMode::Set;
+				Write.Value = Value;
+			}
+			else if (Update.Mode == EEFStatUpdateMode::Increment)
+			{
+				if ((Value > 0 && Write.Value > Upper - Value) || (Value < 0 && Write.Value < Lower - Value))
+				{
+					return FEFBError::InvalidArgument(EEFBService::Firestore, TEXT("Combined stat update exceeds the supported integer range."));
+				}
+				Write.Value += Value;
+			}
+			else
+			{
+				return FEFBError::InvalidArgument(EEFBService::Firestore, TEXT("Unsupported stat update mode."));
+			}
+		}
+		return FEFBError::Ok(EEFBService::Firestore);
+	}
+
 	static FString TrimSlashes(const FString& In)
 	{
 		FString Out = In;
@@ -822,19 +872,15 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 		return;
 	}
 
-	for (const FEFStatUpdate& Upd : Updates)
-	{
-		const FString StatKey = !Upd.ProviderId.IsEmpty() ? Upd.ProviderId : Upd.Id.ToString();
-		const FEFBError KeyErr = EFBChecks::ValidateFieldName(StatKey);
-		if (!KeyErr.IsOk())
-		{
-			DeferCallback([OnDone = MoveTemp(OnDone), KeyErr]() { if (OnDone) OnDone(AdaptError(KeyErr)); });
-			return;
-		}
-	}
-
 	const UEFBSettings* Settings = UEFBSettings::Get();
 	const EEFBLeaderboardWritePath WritePath = Settings ? Settings->StatsWritePath : EEFBLeaderboardWritePath::Direct;
+	TMap<FString, EFBPlatformPrivate::FStatWrite> Writes;
+	const FEFBError FoldError = EFBPlatformPrivate::FoldStatUpdates(Updates, WritePath == EEFBLeaderboardWritePath::Callable, Writes);
+	if (!FoldError.IsOk())
+	{
+		DeferCallback([OnDone = MoveTemp(OnDone), FoldError]() { if (OnDone) OnDone(AdaptError(FoldError)); });
+		return;
+	}
 
 	TSharedRef<FOnResult> CallbackBox = MakeShared<FOnResult>(MoveTemp(OnDone));
 	const int64 CallId = RegisterPendingCall([CallbackBox](const FEFResult& CancelRes)
@@ -860,11 +906,11 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 
 		TArray<FEFBValue> UpdateArr;
 		bool bAllIdempotent = true;
-		for (const FEFStatUpdate& Upd : Updates)
+		for (const auto& Pair : Writes)
 		{
-			const FString StatKey = !Upd.ProviderId.IsEmpty() ? Upd.ProviderId : Upd.Id.ToString();
+			const EFBPlatformPrivate::FStatWrite& Upd = Pair.Value;
 			TMap<FString, FEFBValue> Entry;
-			Entry.Add(TEXT("statId"), FEFBValue::MakeString(StatKey));
+			Entry.Add(TEXT("statId"), FEFBValue::MakeString(Pair.Key));
 			Entry.Add(TEXT("value"), FEFBValue::MakeInt64(Upd.Value));
 			Entry.Add(TEXT("mode"), FEFBValue::MakeString(Upd.Mode == EEFStatUpdateMode::Increment ? TEXT("increment") : TEXT("set")));
 			UpdateArr.Add(FEFBValue::MakeMap(MoveTemp(Entry)));
@@ -916,17 +962,21 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 	WriteOpts.bMerge = true;
 	WriteOpts.TimeoutSeconds = Settings ? Settings->PlatformCallTimeoutSeconds : 30.f;
 
-	for (const FEFStatUpdate& Upd : Updates)
+	// Merge all supplied fields, including native increment sentinels. A merge mask
+	// containing only the Set fields would silently omit increments on the native SDK.
+	const UEFBAppSubsystem* App = GetApp();
+	const bool bNative = App && App->GetActiveBackend() == EEFBActiveBackend::Native;
+	for (const auto& Pair : Writes)
 	{
-		const FString StatKey = !Upd.ProviderId.IsEmpty() ? Upd.ProviderId : Upd.Id.ToString();
-		if (Upd.Mode == EEFStatUpdateMode::Increment)
+		if (Pair.Value.Mode == EEFStatUpdateMode::Increment)
 		{
-			Transforms.Add(FEFBFieldTransform::Increment(StatKey, Upd.Value));
+			// Native Set takes literal map keys. REST field paths must quote IDs containing dots.
+			const FString Path = bNative ? Pair.Key : EFBChecks::EscapeFieldSegment(Pair.Key);
+			Transforms.Add(FEFBFieldTransform::Increment(Path, Pair.Value.Value));
 		}
 		else
 		{
-			SetFields.Add(StatKey, FEFBValue::MakeInt64(Upd.Value));
-			WriteOpts.MergeFields.AddUnique(StatKey);
+			SetFields.Add(Pair.Key, FEFBValue::MakeInt64(Pair.Value.Value));
 		}
 	}
 
@@ -2837,19 +2887,19 @@ void UEFBPlatformProvider::HandleAuthStateChanged(const FEFBUser& User, bool bSi
 
 	if (!bSignedIn)
 	{
-		// Foundation 1.4 / D18: discard queued writes tagged with the previous user so they can never reach the next user!
+		// Cancel only this provider's work for the previous user.
 		if (Platform && !LastSignedInUid.IsEmpty())
 		{
-			Platform->DiscardQueuedWritesForUser(LastSignedInUid);
+			Platform->DiscardQueuedWritesForProvider(GetProviderName(), LastSignedInUid);
 		}
 		LastSignedInUid.Reset();
 		StopPresenceTracking(/*bWriteOffline=*/false);
 		return;
 	}
 
-	if (!LastSignedInUid.IsEmpty() && LastSignedInUid != User.Uid && Platform)
+	if (!LastSignedInUid.IsEmpty() && !LastSignedInUid.Equals(User.Uid, ESearchCase::CaseSensitive) && Platform)
 	{
-		Platform->DiscardQueuedWritesForUser(LastSignedInUid);
+		Platform->DiscardQueuedWritesForProvider(GetProviderName(), LastSignedInUid);
 	}
 	LastSignedInUid = User.Uid;
 
