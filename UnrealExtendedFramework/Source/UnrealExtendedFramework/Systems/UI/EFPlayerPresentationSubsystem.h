@@ -32,6 +32,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Extended Framework|Presentation")
 	void ConfigureTransitionUI(bool bOfferRetry, FEFInputMappingSpec ModalInput, USoundMix* MusicDuckMix);
 
+	USoundMix* GetActiveDuckMix() const { return bMixPushed ? DuckMix.Get() : nullptr; }
+	bool IsCinematicDuck() const { return bMixPushed && bCinematic; }
+	bool IsLoadingDuck() const { return bMixPushed && LoadingId != 0; }
+
 	/** Supply an unattached widget owned by this local player. Returns zero if it cannot be added. */
 	UFUNCTION(BlueprintCallable, Category="Extended Framework|Presentation")
 	int64 PushPlayerModal(UUserWidget* Widget);

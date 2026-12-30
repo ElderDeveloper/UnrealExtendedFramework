@@ -1,6 +1,7 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 
 #include "EFModularSettingsSubsystem.h"
+#include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFModularSettingsLibrary.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CoreDelegates.h"
@@ -208,6 +209,14 @@ void UEFModularSettingsSubsystem::Initialize(FSubsystemCollectionBase& Subsystem
 					}
 				}
 			}
+		}
+
+		if (!GetGameInstance()->IsDedicatedServerInstance() && !ProjectSettings->AudioMixProfile.IsNull())
+		{
+			auto* Profile = ProjectSettings->AudioMixProfile.LoadSynchronous();
+			if (!Profile || !Profile->Install(*this))
+				UE_LOG(LogEFDeviceSettings, Error, TEXT("Audio mix profile could not be installed: %s"),
+					*ProjectSettings->AudioMixProfile.ToString());
 		}
 
 		for (const FString& Entry : ProjectSettings->DeviceScopedSettings)

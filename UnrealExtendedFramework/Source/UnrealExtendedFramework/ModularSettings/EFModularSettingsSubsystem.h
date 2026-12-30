@@ -15,6 +15,7 @@
 #include "EFModularSettingsSubsystem.generated.h"
 
 class UEFSettingsSaveGame;
+class UEFAudioMixProfile;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSettingsSaved);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSettingsLoaded);
@@ -41,6 +42,10 @@ class UNREALEXTENDEDFRAMEWORK_API UEFModularProjectSettings : public UEFDevelope
 public:
 	UPROPERTY(EditDefaultsOnly, Config, Category = "Modular Settings", meta = (AllowedClasses = "/Script/UnrealExtendedFramework.EFModularSettingsContainer"))
 	TArray<TSoftObjectPtr<UEFModularSettingsContainer>> LocalSettingsContainers;
+
+	/** Optional. Channels join local settings before device rules and sparse saves are resolved. */
+	UPROPERTY(EditDefaultsOnly, Config, Category = "Modular Settings")
+	TSoftObjectPtr<UEFAudioMixProfile> AudioMixProfile;
 
 	UPROPERTY(EditDefaultsOnly, Config, Category = "Modular Settings", meta = (AllowedClasses = "/Script/UnrealExtendedFramework.EFModularSettingsContainer"))
 	TArray<TSoftObjectPtr<UEFModularSettingsContainer>> WorldSettingsContainers;
@@ -184,6 +189,9 @@ public:
 	/** Whether a setting is saved per device family (see UEFModularProjectSettings::DeviceScopedSettings). */
 	UFUNCTION(BlueprintPure, Category = "Modular Settings|Device")
 	bool IsDeviceScoped(const UEFModularSettingsBase* Setting) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEFAudioMixProfile> InstalledAudioProfile;
 
 	/* Storage */
 	UPROPERTY()

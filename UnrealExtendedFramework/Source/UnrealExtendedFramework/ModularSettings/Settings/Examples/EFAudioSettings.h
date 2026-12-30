@@ -9,6 +9,7 @@
 #include "UnrealExtendedFramework/ModularSettings/Settings/AudioDevice/EFAudioDeviceSubsystem.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "Internationalization/StringTableRegistry.h"
+#include "Systems/Audio/EFAudioMixProfile.h"
 #include "EFAudioSettings.generated.h"
 
 UCLASS(Abstract, Blueprintable, EditInlineNew)
@@ -219,14 +220,7 @@ public:
 
 	virtual void Apply_Implementation() override
 	{
-		if (GlobalSoundMix && SoundClass)
-		{
-			UGameplayStatics::SetSoundMixClassOverride(GetWorld(), GlobalSoundMix.Get(), SoundClass.Get(), Value, 1.0f, 0.0f);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GlobalSoundMix or SoundClass is not valid!"));
-		}
+		UEFAudioMixSubsystem::ApplyVolume(*this, GlobalSoundMix.Get(), SoundClass.Get());
 	}
 };
 
@@ -253,14 +247,7 @@ public:
 	
 	virtual void Apply_Implementation() override
 	{
-		if (GlobalSoundMix && SoundClass)
-		{
-			UGameplayStatics::SetSoundMixClassOverride(GetWorld(), GlobalSoundMix.Get(), SoundClass.Get(), Value, 1.0f, 0.0f);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GlobalSoundMix or SoundClass is not valid!"));
-		}
+		UEFAudioMixSubsystem::ApplyVolume(*this, GlobalSoundMix.Get(), SoundClass.Get());
 	}
 };
 
@@ -287,14 +274,7 @@ public:
 	
 	virtual void Apply_Implementation() override
 	{
-		if (GlobalSoundMix && SoundClass)
-		{
-			UGameplayStatics::SetSoundMixClassOverride(GetWorld(), GlobalSoundMix.Get(), SoundClass.Get(), Value, 1.0f, 0.0f);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GlobalSoundMix or SoundClass is not valid!"));
-		}
+		UEFAudioMixSubsystem::ApplyVolume(*this, GlobalSoundMix.Get(), SoundClass.Get());
 	}
 };
 
@@ -321,14 +301,7 @@ public:
 
 	virtual void Apply_Implementation() override
 	{
-		if (GlobalSoundMix && SoundClass)
-		{
-			UGameplayStatics::SetSoundMixClassOverride(GetWorld(), GlobalSoundMix.Get(), SoundClass.Get(), Value, 1.0f, 0.0f);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GlobalSoundMix or SoundClass is not valid!"));
-		}
+		UEFAudioMixSubsystem::ApplyVolume(*this, GlobalSoundMix.Get(), SoundClass.Get());
 	}
 };
 
@@ -355,14 +328,7 @@ public:
 
 	virtual void Apply_Implementation() override
 	{
-		if (GlobalSoundMix && SoundClass)
-		{
-			UGameplayStatics::SetSoundMixClassOverride(GetWorld(), GlobalSoundMix.Get(), SoundClass.Get(), Value, 1.0f, 0.0f);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("GlobalSoundMix or SoundClass is not valid!"));
-		}
+		UEFAudioMixSubsystem::ApplyVolume(*this, GlobalSoundMix.Get(), SoundClass.Get());
 	}
 };	
 
