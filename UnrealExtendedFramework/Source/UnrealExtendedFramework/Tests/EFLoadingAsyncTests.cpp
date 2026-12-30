@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Assets/EFAssetLoadSubsystem.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Systems/Loading/EFAsyncWaitLoadingTransition.h"
@@ -90,6 +91,81 @@ bool FEFLoadingProfileTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("a missing standalone level does not dispatch"), Screen->FindLoadingTransition(MissingLevel, Record)
 		&& Record.Result.HasCode(TEXT("TravelFailed")) && !Screen->bAwaitingPostLoadMap);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFLoadingTrackedAssetsTest, "UnrealExtendedFramework.LoadingScreen.TrackedAssets",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFLoadingTrackedAssetsTest::RunTest(const FString& Parameters)
+{
+	EFTest::FScopedGameInstance Game;
+	UEFLoadingScreenSubsystem* Screen = Game.GetSubsystem<UEFLoadingScreenSubsystem>();
+	UEFAssetLoadSubsystem* Assets = Game.GetSubsystem<UEFAssetLoadSubsystem>();
+	UObject* Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+	if (!TestNotNull(TEXT("loading subsystem"), Screen) || !TestNotNull(TEXT("asset loader"), Assets)
+		|| !TestNotNull(TEXT("engine fixture texture"), Texture))
+	{
+		return false;
+	}
+
+	const auto GamePreload = Screen->LoadingScreenAssetsHandle;
+	UEFLoadingTransitionProfile* Profile = NewObject<UEFLoadingTransitionProfile>();
+	TestFalse(TEXT("tracked loading is opt-in"), Profile->bUseTrackedAssetLoading);
+	Profile->bUseTrackedAssetLoading = true;
+	const FSoftObjectPath Invalid(TEXT("/Game/Tests/Absent.Absent:Subobject"));
+	Profile->RequiredAssets.Emplace(Invalid);
+	const int64 Bad = Screen->BeginLoadingTransition(TEXT("L_Invalid"), Profile);
+	FEFLoadingTransition Record;
+	TestTrue(TEXT("invalid paths fail before submission with the blocker"), Screen->FindLoadingTransition(Bad, Record)
+		&& Record.Result.HasCode(EFResultCodes::InvalidArgument) && Record.Blockers.Contains(Invalid.ToString())
+		&& Assets->GetAssetSnapshot().PendingRequests == 0);
+
+	Profile->RequiredAssets.Reset();
+	Profile->OptionalVisuals.Emplace(Texture);
+	Profile->OptionalVisuals.Emplace(Invalid);
+	const int64 Empty = Screen->BeginLoadingTransition(TEXT("L_Empty"), Profile);
+	const bool bVisual = Screen->CanPresent();
+	TestTrue(TEXT("empty gate prepares inline while visuals are deferred"), Screen->IsCurrent(Empty)
+		&& Screen->ActiveTransition.bAssetsPrepared && Screen->IsFastPresentation()
+		&& !Screen->TrackedRequired.Request.IsValid() && Screen->TrackedVisuals.Request.IsValid() == bVisual);
+	Assets->PumpForTests();
+	TestTrue(TEXT("optional failure does not block, valid visual survives"), Screen->IsCurrent(Empty)
+		&& Screen->TrackedVisuals.Lease.IsValid() == bVisual);
+	Screen->CancelLoadingTransition(Empty);
+	TestEqual(TEXT("visual lease released"), Assets->GetAssetSnapshot().ActiveLeases, 0);
+
+	Profile->RequiredAssets.Emplace(Texture);
+	Profile->RequiredAssets.Emplace(Texture);
+	Profile->OptionalVisuals.Pop(); // Only the duplicate remains.
+	const int64 First = Screen->BeginLoadingTransition(TEXT("L_First"), Profile);
+	TestTrue(TEXT("cache hit defers once and wins over duplicate visuals"), !Screen->ActiveTransition.bAssetsPrepared
+		&& Screen->TrackedRequired.Request.IsValid() && !Screen->TrackedVisuals.Request.IsValid()
+		&& Screen->RequiredPaths.Num() == 1 && !Screen->RequiredHandle && !Screen->VisualHandle);
+	const int64 Retry = Screen->BeginLoadingTransition(NAME_None, Profile);
+	Assets->PumpForTests();
+	TestTrue(TEXT("superseded cancellation cannot affect retry"), Screen->FindLoadingTransition(First, Record)
+		&& Record.Result.IsCancelled() && Screen->IsCurrent(Retry) && Screen->ActiveTransition.bAssetsPrepared
+		&& Screen->TrackedRequired.Lease.IsValid() && Assets->GetAssetSnapshot().ActiveLeases == 1);
+	Screen->RequestTransitionHold(Retry, TEXT("Travel"));
+	TestTrue(TEXT("lease survives handoff while a hold remains"), Screen->CompleteLoadingTravel(Retry)
+		&& Screen->IsCurrent(Retry) && Assets->GetAssetSnapshot().ActiveLeases == 1);
+	Screen->CancelLoadingTransition(Retry);
+
+	// Simulate a missing required result without requesting a nonexistent package from disk.
+	const int64 Missing = Screen->BeginLoadingTransition(TEXT("L_Missing"), Profile);
+	FEFAssetBatchResult Failed;
+	FEFAssetItemResult& Item = Failed.Items.AddDefaulted_GetRef();
+	Item.Path = FSoftObjectPath(Texture);
+	Item.Result = FEFResult::Failure(TEXT("Assets"), TEXT("NotFound"), TEXT("Missing"));
+	Failed.Result = Item.Result;
+	Screen->RequiredAssetsLoaded(Missing, &Failed);
+	Assets->PumpForTests();
+	TestTrue(TEXT("required failure preserves loading error and path"), Screen->FindLoadingTransition(Missing, Record)
+		&& Record.Result.HasCode(TEXT("MissingRequiredAsset")) && Record.Blockers.Contains(Item.Path.ToString()));
+	const FEFAssetSnapshot Final = Assets->GetAssetSnapshot();
+	TestTrue(TEXT("transition work retired without touching startup preload"), !Final.ActiveLeases
+		&& !Final.PendingRequests && Screen->LoadingScreenAssetsHandle == GamePreload);
 	return true;
 }
 

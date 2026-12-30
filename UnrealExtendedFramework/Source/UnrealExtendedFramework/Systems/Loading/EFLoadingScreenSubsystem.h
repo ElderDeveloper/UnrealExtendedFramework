@@ -5,6 +5,7 @@
 
 #include "Containers/Ticker.h"
 #include "CoreMinimal.h"
+#include "Assets/EFAssetLoadTypes.h"
 #include "Async/EFPendingCalls.h"
 #include "Delegates/Delegate.h"
 #include "Engine/StreamableManager.h"
@@ -15,6 +16,7 @@
 
 class SWidget;
 class SEFLoadingScreenWidget;
+class UEFAssetLoadSubsystem;
 class UMaterialInterface;
 class UTexture2D;
 class UWorld;
@@ -179,11 +181,13 @@ private:
 	friend class FEFLoadingScreenTravelFailureTest;
 	friend class FEFLoadingTransitionTest;
 	friend class FEFLoadingProfileTest;
+	friend class FEFLoadingTrackedAssetsTest;
 
 	int64 StartTransition(FName TargetMap, UEFLoadingTransitionProfile* Profile, bool bOpenLevel);
 	void StartImplicitTransition();
 	void PrepareTransitionAssets(int64 Id);
-	void RequiredAssetsLoaded(int64 Id);
+	void StartTrackedGroup(int64 Id, const TArray<FSoftObjectPath>& Paths, bool bRequired);
+	void RequiredAssetsLoaded(int64 Id, const FEFAssetBatchResult* Batch = nullptr);
 	void SetPhase(EEFLoadingPhase Phase);
 	void SetReadiness(bool bReady, TArray<FString> Blockers, TArray<FEFLoadingQueryCheck> Checks);
 	void FinishTransition(const FEFResult& Result, bool bKeepHolds = false);
@@ -191,7 +195,7 @@ private:
 	bool PollPreparation(double Now);
 	void StopPresentation();
 	bool CanPresent() const;
-	bool IsFastPresentation() const { return ActiveProfile && ActiveProfile->bFastPresentation; }
+	bool IsFastPresentation() const { return ActiveProfile && ActiveProfile->UsesResidentVisuals(); }
 	bool IsCurrent(int64 Id) const { return Id > 0 && ActiveTransition.TransitionId == Id; }
 	static bool MatchesMap(const FString& Expected, const FString& Actual);
 	static FString MapPackage(FString Map);
@@ -213,6 +217,15 @@ private:
 	TArray<FSoftObjectPath> RequiredPaths;
 	TSharedPtr<FStreamableHandle> RequiredHandle;
 	TSharedPtr<FStreamableHandle> VisualHandle;
+	struct FTrackedAssetGroup
+	{
+		TWeakObjectPtr<UEFAssetLoadSubsystem> Loader;
+		FEFAssetRequestId Request;
+		FEFAssetLease Lease;
+		void Retire() const;
+	};
+	FTrackedAssetGroup TrackedRequired;
+	FTrackedAssetGroup TrackedVisuals;
 	struct FWaiter
 	{
 		int64 TransitionId;

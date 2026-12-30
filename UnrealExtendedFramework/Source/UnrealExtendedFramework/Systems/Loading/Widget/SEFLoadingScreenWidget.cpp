@@ -26,7 +26,7 @@ void SEFLoadingScreenWidget::Construct(const FArguments& InArgs)
 
 	const UEFLoadingScreenSettings* Settings = GetDefault<UEFLoadingScreenSettings>();
 	const UEFLoadingTransitionProfile* Profile = InArgs._Profile;
-	const bool bFast = Profile && Profile->bFastPresentation;
+	const bool bFast = Profile && Profile->UsesResidentVisuals();
 	const bool bContrast = Profile && Profile->bHighContrast;
 	const bool bReduceMotion = Profile && Profile->bReduceMotion;
 	const FSlateColor FillColor = Settings && !bContrast ? FSlateColor(Settings->BackgroundColor) : FSlateColor(FLinearColor::Black);

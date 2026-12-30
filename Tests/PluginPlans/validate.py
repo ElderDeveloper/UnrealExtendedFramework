@@ -17,7 +17,7 @@ SUITES = {
     "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Json History",
     "UnrealExtendedFramework.LoadingScreen": (
-        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput"
+        "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
     "UnrealExtendedDebug": (
         "Disabled Cheats Watches Input Scenario Runner GameplayTrace Recording Inspection VisualComparison"

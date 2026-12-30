@@ -15,6 +15,10 @@ class UNREALEXTENDEDFRAMEWORK_API UEFLoadingTransitionProfile : public UDataAsse
 	GENERATED_BODY()
 
 public:
+	/** Track requests and retain assets through travel. Implies resident-only presentation. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preparation")
+	bool bUseTrackedAssetLoading = false;
+
 	/** Any unset or unresolved entry fails the transition before automatic travel. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Preparation")
 	TArray<TSoftObjectPtr<UObject>> RequiredAssets;
@@ -26,6 +30,8 @@ public:
 	/** Use only resident visuals, with solid colour and the Slate font as fallbacks. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	bool bFastPresentation = false;
+
+	bool UsesResidentVisuals() const { return bFastPresentation || bUseTrackedAssetLoading; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	TSoftObjectPtr<UTexture2D> BackgroundImage;
