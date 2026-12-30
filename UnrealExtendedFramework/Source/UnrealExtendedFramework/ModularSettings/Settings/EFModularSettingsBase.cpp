@@ -129,6 +129,28 @@ TArray<APlayerController*> UEFModularSettingsBase::GetAffectedPlayerControllers(
   return Controllers;
 }
 
+void UEFModularSettingsBase::AdjustViews(TFunctionRef<void(FEFViewAdjustments&)> Change) const
+{
+  if (!CanRefreshLocally())
+  {
+    return;
+  }
+
+  UEFModularSettingsSubsystem* Subsystem = ModularSettingsSubsystem;
+  if (!Subsystem)
+  {
+    // A player or world setting.
+    const UWorld* World = GetWorld();
+    const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
+    Subsystem = GameInstance ? GameInstance->GetSubsystem<UEFModularSettingsSubsystem>() : nullptr;
+  }
+
+  if (Subsystem)
+  {
+    Subsystem->AdjustViews(Change);
+  }
+}
+
 void UEFModularSettingsBase::ProcessEvent(UFunction* Function, void* Parms)
 {
   const FName FunctionName = Function ? Function->GetFName() : NAME_None;

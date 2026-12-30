@@ -274,6 +274,30 @@ TArray<FIntPoint> UEFMonitorLibrary::GetCurrentMonitorSupportedResolutions()
 	return FilteredResolutions;
 }
 
+bool UEFMonitorLibrary::MoveGameWindowToMonitor(int32 MonitorIndex)
+{
+	FDisplayMetrics DisplayMetrics;
+	FDisplayMetrics::RebuildDisplayMetrics(DisplayMetrics);
+	if (!DisplayMetrics.MonitorInfo.IsValidIndex(MonitorIndex) || !FSlateApplication::IsInitialized() || !GEngine || !GEngine->GameViewport)
+	{
+		return false;
+	}
+
+	const TSharedPtr<SWindow> GameWindow = GEngine->GameViewport->GetWindow();
+	if (!GameWindow.IsValid() || GameWindow->GetWindowMode() != EWindowMode::Windowed)
+	{
+		return false;
+	}
+
+	// A window that is larger than the work area starts at its corner, which keeps the title bar in reach.
+	const auto& WorkArea = DisplayMetrics.MonitorInfo[MonitorIndex].WorkArea;
+	const FSlateRect Bounds = GameWindow->GetRectInScreen();
+	const float FreeWidth = FMath::Max(0.0f, (WorkArea.Right - WorkArea.Left) - (Bounds.Right - Bounds.Left));
+	const float FreeHeight = FMath::Max(0.0f, (WorkArea.Bottom - WorkArea.Top) - (Bounds.Bottom - Bounds.Top));
+	GameWindow->MoveWindowTo(FVector2D(WorkArea.Left + FreeWidth * 0.5f, WorkArea.Top + FreeHeight * 0.5f));
+	return true;
+}
+
 bool UEFMonitorLibrary::IsGameOnPrimaryMonitor()
 {
 	int32 MonitorIndex = GetGameWindowMonitorIndex();

@@ -60,7 +60,7 @@ namespace EFUpscalerInternal
 				const FDelegateHandle Bound = *SelfSlot;
 				SelfSlot->Reset();
 				IPluginManager::Get().OnLoadingPhaseComplete().Remove(Bound);
-				Self->Apply();
+				Self->RefreshAndApply();
 			});
 	}
 
@@ -102,6 +102,7 @@ namespace EFUpscalerInternal
 		return TEXT("None");
 	}
 
+#if WITH_DLSS
 	static bool GetDLSSRayReconstructionValueFromSubsystem(const UObject* WorldContext)
 	{
 		if (!WorldContext)
@@ -118,6 +119,32 @@ namespace EFUpscalerInternal
 		}
 
 		return false;
+	}
+#endif
+
+	/** Turns DLSS on or off, with ray reconstruction where that is on in the settings and this machine has it. */
+	static void SetDLSSEnabled([[maybe_unused]] const UObject* WorldContext, [[maybe_unused]] bool bEnabled)
+	{
+#if WITH_DLSS
+		if (!UDLSSLibrary::IsDLSSSupported())
+		{
+			return;
+		}
+
+		UDLSSLibrary::EnableDLSS(bEnabled);
+		UDLSSLibrary::EnableDLSSRR(bEnabled && GetDLSSRayReconstructionValueFromSubsystem(WorldContext)
+			&& UEFUpscalerDLSSRRSetting::IsDLSSRayReconstructionAvailable());
+#endif
+	}
+
+	/** Applies the local setting with this tag, if the project has it. */
+	static void ApplySetting(const UObject* WorldContext, const TCHAR* TagName)
+	{
+		if (UEFModularSettingsBase* Setting = UEFModularSettingsLibrary::GetModularSetting(
+			WorldContext, FGameplayTag::RequestGameplayTag(TagName), EEFSettingsSource::Local))
+		{
+			Setting->RefreshAndApply();
+		}
 	}
 
 	static void SetFSREnabled(bool bEnabled)
@@ -311,7 +338,7 @@ bool UEFUpscalerDLSSModeSetting::IsSupportedOnThisMachine() const
 bool UEFUpscalerDLSSRRSetting::IsSupportedOnThisMachine() const
 {
 #if WITH_DLSS
-	return !EFUpscalerInternal::AreUpscalerModulesLoaded() || UDLSSLibrary::IsDLSSSupported();
+	return !EFUpscalerInternal::AreUpscalerModulesLoaded() || IsDLSSRayReconstructionAvailable();
 #else
 	return false;
 #endif
@@ -468,15 +495,8 @@ void UEFUpscalerSelectSetting::Apply_Implementation()
 	// Step 1: Reset screen percentage to 100% (upscalers will set their own)
 	EFUpscalerInternal::SetScreenPercentage(100.0f);
 
-	// Step 2: Disable unselected upscalers. DLSS enable/disable is driven by DLSS.RayReconstruction.
-#if WITH_DLSS
-	if (UDLSSLibrary::IsDLSSSupported() && AppliedUpscaler != TEXT("DLSS"))
-	{
-		UDLSSLibrary::EnableDLSS(false);
-		UDLSSLibrary::EnableDLSSRR(false);
-	}
-#endif
-
+	// Step 2: Enable the selected upscaler and disable the others.
+	EFUpscalerInternal::SetDLSSEnabled(this, AppliedUpscaler == TEXT("DLSS"));
 	EFUpscalerInternal::SetFSREnabled(AppliedUpscaler == TEXT("FSR"));
 	EFUpscalerInternal::SetXeSSEnabled(AppliedUpscaler == TEXT("XeSS"));
 
@@ -484,66 +504,28 @@ void UEFUpscalerSelectSetting::Apply_Implementation()
 	// This ensures the upscaler is fully initialized before we configure it.
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, AppliedUpscaler](float)
 	{
-		// Trigger sub-setting apply by looking them up from the subsystem
 		if (AppliedUpscaler == TEXT("DLSS"))
 		{
-			// DLSS.RayReconstruction is the driver for DLSS enable/disable.
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.DLSS.RayReconstruction")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
-
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.DLSS.Mode")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.DLSS.RayReconstruction"));
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.DLSS.Mode"));
 		}
 		else if (AppliedUpscaler == TEXT("FSR"))
 		{
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.FSR.Mode")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.FSR.Sharpness")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.FSR.Mode"));
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.FSR.Sharpness"));
 		}
 		else if (AppliedUpscaler == TEXT("XeSS"))
 		{
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.XeSS.QualityMode")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.XeSS.QualityMode"));
 		}
-		else // Fallback: no recognized upscaler is active
+		else
 		{
-			// Apply manual resolution scale when no upscaler is active.
-			if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.ResolutionScale")),
-				EEFSettingsSource::Local))
-			{
-				Setting->Apply();
-			}
+			// The manual resolution scale counts while no upscaler is active.
+			EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.ResolutionScale"));
 		}
 
 		// Always re-apply frame gen (it depends on active upscaler)
-		if (auto* Setting = UEFModularSettingsLibrary::GetModularSetting(this,
-			FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.FrameGeneration")),
-			EEFSettingsSource::Local))
-		{
-			Setting->Apply();
-		}
+		EFUpscalerInternal::ApplySetting(this, TEXT("Settings.Graphics.Upscaler.FrameGeneration"));
 
 		return false; // Don't tick again
 	}), 0.0f);
@@ -565,14 +547,6 @@ void UEFUpscalerDLSSModeSetting::Apply_Implementation()
 	const FString ActiveUpscaler = EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this);
 	if (ActiveUpscaler != TEXT("DLSS") || !UDLSSLibrary::IsDLSSSupported())
 	{
-		return;
-	}
-
-	// DLSS.RayReconstruction is the DLSS on/off driver.
-	if (!EFUpscalerInternal::GetDLSSRayReconstructionValueFromSubsystem(this))
-	{
-		EFUpscalerInternal::SetScreenPercentage(100.0f);
-		UE_LOG(LogTemp, Verbose, TEXT("DLSS Mode skipped because DLSS.RayReconstruction is disabled."));
 		return;
 	}
 
@@ -628,35 +602,11 @@ void UEFUpscalerDLSSRRSetting::Apply_Implementation()
 		return;
 	}
 
-	const FString ActiveUpscaler = EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this);
-	const bool bDLSSSelected = ActiveUpscaler == TEXT("DLSS");
-	const bool bEnableDLSS = bDLSSSelected && Value;
-	const bool bEnableRR = bEnableDLSS && IsDLSSRayReconstructionAvailable();
-
-	UDLSSLibrary::EnableDLSS(bEnableDLSS);
-	UDLSSLibrary::EnableDLSSRR(bEnableRR);
-
-	if (!bDLSSSelected)
-	{
-		UE_LOG(LogTemp, Verbose, TEXT("DLSS disabled because active upscaler is '%s'."), *ActiveUpscaler);
-		return;
-	}
-
-	if (bEnableDLSS)
-	{
-		if (bEnableRR)
-		{
-			UE_LOG(LogTemp, Log, TEXT("Enabled DLSS and DLSS Ray Reconstruction"));
-		}
-		else
-		{
-			UE_LOG(LogTemp, Log, TEXT("Enabled DLSS Super Resolution"));
-		}
-	}
-	else
-	{
-		UE_LOG(LogTemp, Log, TEXT("Disabled DLSS (DLSS.RayReconstruction is off)"));
-	}
+	// DLSS itself follows the upscaler choice; this is a part of it.
+	const bool bEnable = Value && IsDLSSRayReconstructionAvailable()
+		&& EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this) == TEXT("DLSS");
+	UDLSSLibrary::EnableDLSSRR(bEnable);
+	UE_LOG(LogTemp, Log, TEXT("Applied DLSS Ray Reconstruction: %s"), bEnable ? TEXT("Enabled") : TEXT("Disabled"));
 #endif
 }
 
@@ -892,7 +842,7 @@ void UEFUpscalerFrameGenSetting::SetFrameGenerationHeld(const UObject* Holder, b
 		UEFUpscalerFrameGenSetting* Setting = EFUpscalerInternal::AppliedFrameGenerationSetting.Get();
 		if (Setting && Setting->GetWorld())
 		{
-			Setting->Apply();
+			Setting->RefreshAndApply();
 		}
 	}
 }
@@ -910,14 +860,11 @@ bool UEFUpscalerFrameGenSetting::IsFrameGenerationHeld()
 // ─────────────────────────────────────────────────────────────────────────────
 void UEFUpscalerResolutionScaleSetting::Apply_Implementation()
 {
+	// An upscaler manages r.ScreenPercentage itself. One that is selected but cannot run on this machine leaves it to this
+	// setting, which the upscaler selection applies again once the vendor modules have loaded and that is known.
 	const FString ActiveUpscaler = EFUpscalerInternal::GetActiveUpscalerFromSubsystem(this);
-	const bool bDLSSActive = ActiveUpscaler == TEXT("DLSS") &&
-		EFUpscalerInternal::GetDLSSRayReconstructionValueFromSubsystem(this);
-	const bool bAnyUpscalerActive = bDLSSActive || ActiveUpscaler == TEXT("FSR") || ActiveUpscaler == TEXT("XeSS");
-
-	// Only apply manual resolution scale when no upscaler is active.
-	// Upscalers manage r.ScreenPercentage themselves.
-	if (bAnyUpscalerActive)
+	if (ActiveUpscaler != TEXT("None")
+		&& (!EFUpscalerInternal::AreUpscalerModulesLoaded() || UEFUpscalerSelectSetting::IsUpscalerAvailable(ActiveUpscaler)))
 	{
 		UE_LOG(LogTemp, Verbose, TEXT("Resolution Scale ignored - upscaler '%s' manages r.ScreenPercentage"), *ActiveUpscaler);
 		return;

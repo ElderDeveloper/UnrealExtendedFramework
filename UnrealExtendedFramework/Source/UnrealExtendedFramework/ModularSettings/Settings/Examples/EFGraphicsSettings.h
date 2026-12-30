@@ -29,16 +29,6 @@ namespace EFGraphicsSettingsInternal
 		return DefaultValue;
 	}
 
-	inline float GetConsoleFloatValue(const TCHAR* Name, float DefaultValue)
-	{
-		if (const IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name))
-		{
-			return CVar->GetFloat();
-		}
-
-		return DefaultValue;
-	}
-
 	inline int32 MapMaxAnisotropyToIndex(int32 MaxAnisotropy)
 	{
 		if (MaxAnisotropy <= 0)
@@ -1082,58 +1072,66 @@ public:
 	/** "Custom" is locked against the player only; a saved one is taken like any other value. */
 	virtual bool CanApplyLoadedValue(const FString& Value) const override { return true; }
 
+	/**
+	 * Takes the engine's quality levels into the settings, for a game that has set them itself (a hardware benchmark,
+	 * the console). They become changes like the player's own, to apply or revert.
+	 */
 	void SyncFromCurrentEngineState()
 	{
-		RefreshSubSettingsFromEngine();
-
-		for (int32 PresetIndex = 0; PresetIndex < 4; ++PresetIndex)
+		TGuardValue<bool> Updating(bIsUpdating, true);
+		for (const FGameplayTag& Tag : GetGraphicsSettingTags())
 		{
-			if (MatchesPreset(PresetIndex))
+			const UEFModularSettingsMultiSelect* Setting = FindSubSetting(Tag);
+			const FName Group = Setting ? Setting->GetEffectiveScalabilityGroup() : NAME_None;
+			if (!Group.IsNone())
 			{
-				CaptureResolvedPresetSnapshotFromEngine(PresetIndex);
-				SetSelectedIndexDirect(PresetIndex);
-				return;
+				// Engine level maps 1:1 to our index for standard 4-option settings
+				StageSubSetting(Tag, EFGraphicsSettingsInternal::GetConsoleIntValue(*Group.ToString(), INDEX_NONE));
 			}
 		}
 
-		SetSelectedIndexDirect(GetCustomQualityIndex());
+		// Texture filtering, reflections and bloom have no group of their own. They go with the preset the groups make
+		// up, if they do: what the engine's scalability gives them is not what a preset stands for here.
+		const int32 PresetIndex = FindMatchingPreset(/*bGroupsOnly*/ true);
+		for (const FGameplayTag& Tag : { GetTextureFilteringTag(), GetScreenSpaceReflectionTag(), GetBloomTag() })
+		{
+			StageSubSetting(Tag, PresetIndex != INDEX_NONE ? GetExpectedSubSettingIndex(Tag, PresetIndex) : ResolveCurrentEngineIndexForTag(Tag));
+		}
+
+		SetSelectedIndexDirect(PresetIndex != INDEX_NONE ? PresetIndex : GetCustomQualityIndex());
 	}
 	
 	virtual void Apply_Implementation() override
 	{
-		// Apply overall scalability only for presets Low..Ultra; skip for Custom
-		if (!GEngine || SelectedIndex < 0)
+		// Only a preset, Low..Ultra, has levels to apply. Custom is whatever the quality settings hold, and they
+		// apply themselves.
+		if (!GEngine || !IsPresetIndex(SelectedIndex))
 		{
 			return;
 		}
 
-		if (SelectedIndex <= 3)
+		if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
 		{
-			if (UGameUserSettings* UserSettings = GEngine->GetGameUserSettings())
-			{
-				UserSettings->SetOverallScalabilityLevel(SelectedIndex);
+			UserSettings->SetOverallScalabilityLevel(SelectedIndex);
 
-				// A device that hides an option of a group (a Steam Deck without Low textures) means "this
-				// preset with that group on its nearest offered option". SetOverallScalabilityLevel alone
-				// would put the hidden level back, so every group whose adjusted level differs is set again
-				// before anything is applied.
-				const int32 AdjustedGroups = ApplyAdjustedGroupLevels(UserSettings, SelectedIndex);
+			// A device that hides an option of a group (a Steam Deck without Low textures) means "this
+			// preset with that group on its nearest offered option". SetOverallScalabilityLevel alone
+			// would put the hidden level back, so every group whose adjusted level differs is set again
+			// before anything is applied.
+			const int32 AdjustedGroups = ApplyAdjustedGroupLevels(UserSettings, SelectedIndex);
 
-				UserSettings->ApplySettings(false);
-				UserSettings->SaveSettings();
-				CaptureResolvedPresetSnapshotFromEngine(SelectedIndex);
-				UE_LOG(LogTemp, Log, TEXT("Applied & saved Overall Scalability Level via GameUserSettings: %s (Level %d, %d group(s) adjusted to this device)"), *Values[SelectedIndex], SelectedIndex, AdjustedGroups);
-			}
+			UserSettings->ApplySettings(false);
+			UserSettings->SaveSettings();
+			UE_LOG(LogTemp, Log, TEXT("Applied & saved Overall Scalability Level via GameUserSettings: %s (Level %d, %d group(s) adjusted to this device)"), *Values[SelectedIndex], SelectedIndex, AdjustedGroups);
+		}
 
-			// Sync modular sub-setting objects to match the engine state.
-			// Without this, the UI keeps showing stale values and saving
-			// those stale values later overwrites the engine state.
-			// Skipped while the subsystem applies every setting in order: the
-			// sub-settings then apply their own (saved or default) values next.
-			if (!bSuppressSubSettingSync)
-			{
-				RefreshSubSettingsFromEngine();
-			}
+		// The scalability level does not reach texture filtering, reflections and bloom once those settings have
+		// been applied: they write their console variables with a higher priority. So every quality setting takes
+		// its value from the preset and applies it itself. Skipped while the subsystem applies every setting in
+		// order, each with its own (saved, chosen or default) value.
+		if (!bSuppressSubSettingSync)
+		{
+			ApplySubSettings(SelectedIndex);
 		}
 	}
 
@@ -1152,7 +1150,7 @@ public:
 		Super::ResetToDefault();
 	}
 
-	/** Set by the subsystem around its ordered startup apply; see Apply_Implementation. */
+	/** Set by the subsystem while it applies every setting itself; see Apply_Implementation. */
 	void SetSubSettingSyncSuppressed(bool bSuppressed) { bSuppressSubSettingSync = bSuppressed; }
 
 	/** The preset index (0 Low .. 3 Ultra) of an option id, or INDEX_NONE for Custom or an unknown id. */
@@ -1263,37 +1261,29 @@ public:
 	{
 		Super::SetSelectedIndex_Implementation(Index);
 
-		if (Index >= Values.Num())
-		{
-			return;
-		}
-
-		if (Index == Values.Num() - 1) // Custom option
+		// Refused (hidden on this device), or Custom, which has no levels of its own.
+		if (SelectedIndex != Index || !IsPresetIndex(Index))
 		{
 			return;
 		}
 		
 		// Update individual settings based on quality level
-		bIsUpdating = true;
+		TGuardValue<bool> Updating(bIsUpdating, true);
 		for (const FGameplayTag& Tag : GetGraphicsSettingTags())
 		{
-			const int32 TargetIndex = GetExpectedSubSettingIndex(Tag, Index);
-			UEFModularSettingsLibrary::SetModularSelectedIndex(this, Tag, TargetIndex, EEFSettingsSource::Local, nullptr, bUpdateSettingsImmediately);
+			StageSubSetting(Tag, GetExpectedSubSettingIndex(Tag, Index), bUpdateSettingsImmediately);
 		}
-		SyncResolutionScaleForPresetPreview(Index);
-		bIsUpdating = false;
 	}
 	
 	virtual void OnRegistered() override
 	{
 		if (ModularSettingsSubsystem)
 		{
-			ModularSettingsSubsystem->OnSettingsChanged.AddDynamic(this, &UEFOverallQualitySetting::OnSettingChanged);
+			ModularSettingsSubsystem->OnSettingsChanged.AddUniqueDynamic(this, &UEFOverallQualitySetting::OnSettingChanged);
 		}
 
 		// A container asset saves its own copy of the option list, and one saved before Custom existed has only the four
-		// presets. The last option is read as Custom (GetCustomQualityIndex), so Ultra was taken for it, and a mix of
-		// levels had no value to be saved as.
+		// presets, which leaves a mix of levels without a value to be saved as.
 		if (!Values.Contains(CustomOption))
 		{
 			Values.Add(CustomOption);
@@ -1312,57 +1302,43 @@ public:
 	UFUNCTION()
 	void OnSettingChanged(UEFModularSettingsBase* ChangedSetting)
 	{
-		if (bIsUpdating || !ChangedSetting) return;
-
-		if (GetGraphicsSettingTags().Contains(ChangedSetting->SettingTag))
+		if (bIsUpdating || !ChangedSetting || !GetGraphicsSettingTags().Contains(ChangedSetting->SettingTag))
 		{
-			// Check if we match any preset
-			int32 MatchedPreset = -1;
-			
-			// Check Low(0), Medium(1), High(2), Ultra(3)
-			for (int32 i = 0; i < 4; ++i)
-			{
-				if (MatchesPreset(i))
-				{
-					MatchedPreset = i;
-					break;
-				}
-			}
+			return;
+		}
 
-			bIsUpdating = true;
-			if (MatchedPreset != -1)
-			{
-				if (SelectedIndex != MatchedPreset)
-				{
-					SetSelectedIndex(MatchedPreset);
-					
-					if (ModularSettingsSubsystem)
-					{
-						ModularSettingsSubsystem->OnSettingsChanged.Broadcast(this);
-					}
-				}
-			}
-			else
-			{
-				// Custom — assign directly to bypass the lock check
-				if (SelectedIndex != 4)
-				{
-					SelectedIndex = 4;
-					MarkDirty();
-					if (ModularSettingsSubsystem)
-					{
-						ModularSettingsSubsystem->OnSettingsChanged.Broadcast(this);
-					}
-				}
-			}
-			bIsUpdating = false;
+		// The quality settings have their values already, so this only names what they make up: a preset or a mix.
+		// Assigned directly, because Custom is locked against the player.
+		TGuardValue<bool> Updating(bIsUpdating, true);
+		const int32 PresetIndex = FindMatchingPreset(/*bGroupsOnly*/ false);
+		const int32 NewIndex = PresetIndex != INDEX_NONE ? PresetIndex : GetCustomQualityIndex();
+		const bool bChanged = SelectedIndex != NewIndex;
+		SetSelectedIndexDirect(NewIndex);
+
+		// Nor is there anything left to apply or revert once none of them has a change waiting.
+		if (!HasPendingSubSetting())
+		{
+			SaveCurrentValue();
+		}
+
+		if (bChanged && ModularSettingsSubsystem)
+		{
+			ModularSettingsSubsystem->OnSettingsChanged.Broadcast(this);
 		}
 	}
 	
 private:
+	/** Low, Medium, High and Ultra, in the engine's scalability order. */
+	static constexpr int32 PresetCount = 4;
+
 	int32 GetCustomQualityIndex() const
 	{
-		return Values.Num() > 0 ? Values.Num() - 1 : INDEX_NONE;
+		return Values.IndexOfByPredicate([](const FString& Option) { return Option.Equals(CustomOption, ESearchCase::IgnoreCase); });
+	}
+
+	bool IsPresetIndex(int32 Index) const
+	{
+		return Index >= 0 && Index < PresetCount && Index < Values.Num() && Index != GetCustomQualityIndex();
 	}
 
 	void SetSelectedIndexDirect(int32 Index)
@@ -1379,16 +1355,52 @@ private:
 		}
 	}
 
-	struct FResolvedPresetSnapshot
-	{
-		TMap<FGameplayTag, int32> ResolvedIndices;
-		bool bHasResolutionScale = false;
-		float ResolutionScale = 100.0f;
-	};
-
 	bool bIsUpdating = false;
 	bool bSuppressSubSettingSync = false;
-	TMap<int32, FResolvedPresetSnapshot> ResolvedPresetSnapshots;
+
+	UEFModularSettingsMultiSelect* FindSubSetting(const FGameplayTag& Tag) const
+	{
+		return Cast<UEFModularSettingsMultiSelect>(UEFModularSettingsLibrary::GetModularSetting(this, Tag, EEFSettingsSource::Local));
+	}
+
+	/** Shows a value on a quality setting as a change that waits for Apply, or applies it at once. */
+	void StageSubSetting(const FGameplayTag& Tag, int32 Index, bool bApplyImmediately = false)
+	{
+		UEFModularSettingsLibrary::SetModularSelectedIndex(this, Tag, Index, EEFSettingsSource::Local, nullptr, bApplyImmediately);
+	}
+
+	/** Gives every quality setting its value from the preset, as its saved one, and applies it. */
+	void ApplySubSettings(int32 PresetIndex)
+	{
+		TGuardValue<bool> Updating(bIsUpdating, true);
+		for (const FGameplayTag& Tag : GetGraphicsSettingTags())
+		{
+			UEFModularSettingsMultiSelect* Setting = FindSubSetting(Tag);
+			const int32 Index = Setting ? GetExpectedSubSettingIndex(Tag, PresetIndex) : INDEX_NONE;
+			if (!Setting || !Setting->Values.IsValidIndex(Index))
+			{
+				continue;
+			}
+
+			Setting->SetSelectedIndex(Index);
+			Setting->SaveCurrentValue();
+			Setting->RefreshAndApply();
+			Setting->ClearDirty();
+			if (ModularSettingsSubsystem)
+			{
+				ModularSettingsSubsystem->OnSettingsChanged.Broadcast(Setting);
+			}
+		}
+	}
+
+	bool HasPendingSubSetting() const
+	{
+		return GetGraphicsSettingTags().ContainsByPredicate([this](const FGameplayTag& Tag)
+		{
+			const UEFModularSettingsMultiSelect* Setting = FindSubSetting(Tag);
+			return Setting && Setting->IsDirty() && Setting->GetValueAsString() != Setting->GetSavedValueAsString();
+		});
+	}
 
 	/**
 	 * Sets every scalability group whose device-adjusted level for the preset differs from the preset
@@ -1436,47 +1448,6 @@ private:
 		return FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Bloom"));
 	}
 
-	static FGameplayTag GetResolutionScaleTag()
-	{
-		return FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.ResolutionScale"));
-	}
-
-	static FGameplayTag GetUpscalerTag()
-	{
-		return FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler"));
-	}
-
-	static FGameplayTag GetDLSSRayReconstructionTag()
-	{
-		return FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Upscaler.DLSS.RayReconstruction"));
-	}
-
-	bool ShouldSyncResolutionScaleFromEngine() const
-	{
-		const UEFModularSettingsMultiSelect* UpscalerSetting = Cast<UEFModularSettingsMultiSelect>(
-			UEFModularSettingsLibrary::GetModularSetting(this, GetUpscalerTag(), EEFSettingsSource::Local));
-
-		if (!UpscalerSetting)
-		{
-			return true;
-		}
-
-		const FString ActiveUpscaler = UpscalerSetting->GetValueAsString();
-		if (ActiveUpscaler == TEXT("FSR") || ActiveUpscaler == TEXT("XeSS"))
-		{
-			return false;
-		}
-
-		if (ActiveUpscaler == TEXT("DLSS"))
-		{
-			const UEFModularSettingsBool* DLSSRayReconstructionSetting = Cast<UEFModularSettingsBool>(
-				UEFModularSettingsLibrary::GetModularSetting(this, GetDLSSRayReconstructionTag(), EEFSettingsSource::Local));
-			return !DLSSRayReconstructionSetting || !DLSSRayReconstructionSetting->Value;
-		}
-
-		return true;
-	}
-
 	int32 ResolveCurrentEngineIndexForTag(const FGameplayTag& Tag) const
 	{
 		if (Tag == GetTextureFilteringTag())
@@ -1500,50 +1471,9 @@ private:
 		return INDEX_NONE;
 	}
 
-	void CaptureResolvedPresetSnapshotFromEngine(int32 PresetIndex)
-	{
-		if (PresetIndex < 0 || PresetIndex > 3)
-		{
-			return;
-		}
-
-		FResolvedPresetSnapshot& Snapshot = ResolvedPresetSnapshots.FindOrAdd(PresetIndex);
-		Snapshot.ResolvedIndices.Reset();
-		Snapshot.ResolvedIndices.Add(GetTextureFilteringTag(), ResolveCurrentEngineIndexForTag(GetTextureFilteringTag()));
-		Snapshot.ResolvedIndices.Add(GetScreenSpaceReflectionTag(), ResolveCurrentEngineIndexForTag(GetScreenSpaceReflectionTag()));
-		Snapshot.ResolvedIndices.Add(GetBloomTag(), ResolveCurrentEngineIndexForTag(GetBloomTag()));
-
-		Snapshot.bHasResolutionScale = false;
-		if (ShouldSyncResolutionScaleFromEngine())
-		{
-			if (const UEFModularSettingsFloat* ResolutionScaleSetting = Cast<UEFModularSettingsFloat>(
-				UEFModularSettingsLibrary::GetModularSetting(this, GetResolutionScaleTag(), EEFSettingsSource::Local)))
-			{
-				Snapshot.ResolutionScale = FMath::Clamp(
-					EFGraphicsSettingsInternal::GetConsoleFloatValue(TEXT("r.ScreenPercentage"), ResolutionScaleSetting->Value),
-					ResolutionScaleSetting->Min,
-					ResolutionScaleSetting->Max);
-				Snapshot.bHasResolutionScale = true;
-			}
-		}
-	}
-
-	const FResolvedPresetSnapshot* GetResolvedPresetSnapshot(int32 PresetIndex) const
-	{
-		return ResolvedPresetSnapshots.Find(PresetIndex);
-	}
-
 	// The preset's index for a sub-setting before this device's mask is applied.
 	int32 GetRawExpectedSubSettingIndex(const FGameplayTag& Tag, int32 PresetIndex) const
 	{
-		if (const FResolvedPresetSnapshot* Snapshot = GetResolvedPresetSnapshot(PresetIndex))
-		{
-			if (const int32* ResolvedIndex = Snapshot->ResolvedIndices.Find(Tag))
-			{
-				return *ResolvedIndex;
-			}
-		}
-
 		// SSR and Bloom have an extra "Off" at index 0, so Low=1, Med=2, High=3, Ultra=4
 		if (Tag == GetScreenSpaceReflectionTag() || Tag == GetBloomTag())
 		{
@@ -1567,144 +1497,38 @@ private:
 		return PresetIndex;
 	}
 
-	void SyncResolutionScaleFromEngine()
+	/**
+	 * The preset every registered quality setting is on, or INDEX_NONE for a mix. One this device hides is not an
+	 * answer. bGroupsOnly leaves out the settings that drive no scalability group.
+	 */
+	int32 FindMatchingPreset(bool bGroupsOnly) const
 	{
-		if (!ShouldSyncResolutionScaleFromEngine())
+		for (int32 PresetIndex = 0; PresetIndex < PresetCount; ++PresetIndex)
 		{
-			return;
-		}
-
-		if (UEFModularSettingsFloat* ResolutionScaleSetting = Cast<UEFModularSettingsFloat>(
-			UEFModularSettingsLibrary::GetModularSetting(this, GetResolutionScaleTag(), EEFSettingsSource::Local)))
-		{
-			const float ScreenPercentage = FMath::Clamp(
-				EFGraphicsSettingsInternal::GetConsoleFloatValue(TEXT("r.ScreenPercentage"), ResolutionScaleSetting->Value),
-				ResolutionScaleSetting->Min,
-				ResolutionScaleSetting->Max);
-			UEFModularSettingsLibrary::SetModularFloat(this,
-				GetResolutionScaleTag(),
-				ScreenPercentage,
-				EEFSettingsSource::Local,
-				nullptr,
-				false);
-		}
-	}
-
-	void SyncResolutionScaleForPresetPreview(int32 PresetIndex)
-	{
-		if (!ShouldSyncResolutionScaleFromEngine())
-		{
-			return;
-		}
-
-		if (const FResolvedPresetSnapshot* Snapshot = GetResolvedPresetSnapshot(PresetIndex))
-		{
-			if (Snapshot->bHasResolutionScale)
+			if (IsPresetIndex(PresetIndex) && IsIndexOffered(PresetIndex) && MatchesPreset(PresetIndex, bGroupsOnly))
 			{
-				UEFModularSettingsLibrary::SetModularFloat(this,
-					GetResolutionScaleTag(),
-					Snapshot->ResolutionScale,
-					EEFSettingsSource::Local,
-					nullptr,
-					bUpdateSettingsImmediately);
+				return PresetIndex;
 			}
 		}
-	}
-
-	// After the engine's scalability level is set, read back the engine state
-	// and update every modular sub-setting object so the UI stays in sync.
-	void RefreshSubSettingsFromEngine()
-	{
-		if (!GEngine) return;
-		UGameUserSettings* UserSettings = GEngine->GetGameUserSettings();
-		if (!UserSettings) return;
-
-		// Map engine scalability getters to our setting tags.
-		// The engine returns 0-3 for each category after SetOverallScalabilityLevel.
-		struct FEngineSettingMapping
-		{
-			FGameplayTag Tag;
-			int32 EngineLevel;
-		};
-
-		TArray<FEngineSettingMapping> Mappings = {
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.AntiAliasingQuality")), UserSettings->GetAntiAliasingQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.TextureQuality")), UserSettings->GetTextureQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.FoliageQuality")), UserSettings->GetFoliageQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.ShadowQuality")), UserSettings->GetShadowQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.ShadingQuality")), UserSettings->GetShadingQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.VFXQuality")), UserSettings->GetVisualEffectQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.PostProcessQuality")), UserSettings->GetPostProcessingQuality() },
-			{ FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.ViewDistance")), UserSettings->GetViewDistanceQuality() },
-		};
-
-		bIsUpdating = true;
-
-		for (const FEngineSettingMapping& Mapping : Mappings)
-		{
-			// Engine level maps 1:1 to our index for standard 4-option settings
-			UEFModularSettingsLibrary::SetModularSelectedIndex(this, Mapping.Tag, Mapping.EngineLevel, EEFSettingsSource::Local, nullptr, false);
-		}
-
-		for (const FGameplayTag& Tag : { GetScreenSpaceReflectionTag(), GetBloomTag(), GetTextureFilteringTag() })
-		{
-			const int32 ResolvedIndex = ResolveCurrentEngineIndexForTag(Tag);
-			if (ResolvedIndex != INDEX_NONE)
-			{
-				UEFModularSettingsLibrary::SetModularSelectedIndex(this, Tag, ResolvedIndex, EEFSettingsSource::Local, nullptr, false);
-			}
-		}
-
-		SyncResolutionScaleFromEngine();
-
-		bIsUpdating = false;
-	}
-
-	bool DoesResolutionScaleMatchPreset(int32 PresetIndex) const
-	{
-		if (!ShouldSyncResolutionScaleFromEngine())
-		{
-			return true;
-		}
-
-		const UEFModularSettingsFloat* ResolutionScaleSetting = Cast<UEFModularSettingsFloat>(
-			UEFModularSettingsLibrary::GetModularSetting(this, GetResolutionScaleTag(), EEFSettingsSource::Local));
-		if (!ResolutionScaleSetting)
-		{
-			return true;
-		}
-
-		if (const FResolvedPresetSnapshot* Snapshot = GetResolvedPresetSnapshot(PresetIndex))
-		{
-			if (Snapshot->bHasResolutionScale)
-			{
-				return FMath::IsNearlyEqual(ResolutionScaleSetting->Value, Snapshot->ResolutionScale, 0.5f);
-			}
-		}
-
-		return true;
+		return INDEX_NONE;
 	}
 
 	// Check if all current sub-setting indices match the expected values for a preset.
-	bool MatchesPreset(int32 PresetIndex)
+	bool MatchesPreset(int32 PresetIndex, bool bGroupsOnly) const
 	{
 		for (const FGameplayTag& Tag : GetGraphicsSettingTags())
 		{
-			UEFModularSettingsMultiSelect* Setting = Cast<UEFModularSettingsMultiSelect>(
-				UEFModularSettingsLibrary::GetModularSetting(this, Tag, EEFSettingsSource::Local));
-
-			if (!Setting)
+			const UEFModularSettingsMultiSelect* Setting = FindSubSetting(Tag);
+			if (!Setting || (bGroupsOnly && Setting->GetEffectiveScalabilityGroup().IsNone()))
 			{
 				continue; // Setting not registered yet; don't block preset detection
 			}
 
-			const int32 ExpectedIndex = GetExpectedSubSettingIndex(Tag, PresetIndex);
-			if (Setting->SelectedIndex != ExpectedIndex)
+			if (Setting->SelectedIndex != GetExpectedSubSettingIndex(Tag, PresetIndex))
 			{
 				return false;
 			}
 		}
-
-		return DoesResolutionScaleMatchPreset(PresetIndex);
+		return true;
 	}
 };

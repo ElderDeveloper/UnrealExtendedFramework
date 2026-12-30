@@ -18,6 +18,8 @@
 #include "DeviceProfiles/DeviceProfileManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Interfaces/IPluginManager.h"
+#include "Misc/App.h"
+#include "Rendering/EFSettingsViewExtension.h"
 #include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
 
 static const int32 SettingsUserIndex = 0;
@@ -301,6 +303,8 @@ void UEFModularSettingsSubsystem::Deinitialize()
 	FCoreDelegates::OnPostEngineInit.Remove(EngineStartedHandle);
 	EngineStartedHandle.Reset();
 
+	ViewExtension.Reset();
+
 	UnregisterConsoleCommands();
 	Super::Deinitialize();
 }
@@ -311,6 +315,31 @@ void UEFModularSettingsSubsystem::HandleEngineStarted()
 	if (UGameUserSettings* UserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 	{
 		UserSettings->ApplyNonResolutionSettings();
+	}
+
+	UpdateViewExtension();
+}
+
+
+void UEFModularSettingsSubsystem::AdjustViews(TFunctionRef<void(FEFViewAdjustments&)> Change)
+{
+	Change(ViewAdjustments);
+	UpdateViewExtension();
+}
+
+
+void UEFModularSettingsSubsystem::UpdateViewExtension()
+{
+	// The saved settings are applied while the engine still starts; HandleEngineStarted comes back here.
+	if (!ViewExtension.IsValid() && ViewAdjustments.ChangesAnything()
+		&& FApp::CanEverRender() && GEngine && GEngine->ViewExtensions.IsValid())
+	{
+		ViewExtension = FSceneViewExtensions::NewExtension<FEFSettingsViewExtension>(GetGameInstance());
+	}
+
+	if (ViewExtension.IsValid())
+	{
+		ViewExtension->Adjustments = ViewAdjustments;
 	}
 }
 
@@ -576,12 +605,20 @@ TArray<UEFModularSettingsBase*> UEFModularSettingsSubsystem::GetSettingsInApplyO
 }
 
 
+/** Overall Quality's preset rewrites every scalability group, and what the quality settings without one drive. */
+static bool IsRewrittenByPreset(const UEFModularSettingsBase& Setting)
+{
+	return Setting.GetEffectiveScalabilityGroup() != NAME_None
+		|| UEFOverallQualitySetting::GetGraphicsSettingTags().Contains(Setting.SettingTag);
+}
+
+
 void UEFModularSettingsSubsystem::ApplyAlone(UEFModularSettingsBase& Setting)
 {
 	if (UEFOverallQualitySetting* Overall = Cast<UEFOverallQualitySetting>(&Setting))
 	{
-		// The quality settings apply their own values right after; syncing them from the engine now
-		// would replace a saved value with the preset's before it is applied.
+		// The quality settings apply their own values right after; taking them from the preset now
+		// would replace a saved value before it is applied.
 		Overall->SetSubSettingSyncSuppressed(true);
 		Overall->RefreshAndApply();
 		Overall->SetSubSettingSyncSuppressed(false);
@@ -857,9 +894,9 @@ void UEFModularSettingsSubsystem::ReapplyDeviceRules(const TCHAR* Reason, bool b
 	else
 	{
 		// Capabilities only: re-applying unchanged display settings would resize the window for nothing.
-		// Overall Quality's preset rewrites every scalability group, so when it is applied again each
-		// quality setting is applied after it too, or one whose value differs from the preset (or that
-		// maps its options to other engine levels, such as a game's shadow floor) would be lost.
+		// Overall Quality's preset rewrites the quality settings' levels, so when it is applied again each
+		// of them is applied after it too, or one whose value differs from the preset (or that maps its
+		// options to other engine levels, such as a game's shadow floor) would be lost.
 		const bool bOverallReapplied = Changed.ContainsByPredicate([](const UEFModularSettingsBase* Setting)
 		{
 			return Setting->IsA<UEFOverallQualitySetting>();
@@ -867,7 +904,7 @@ void UEFModularSettingsSubsystem::ReapplyDeviceRules(const TCHAR* Reason, bool b
 
 		for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 		{
-			if (!Changed.Contains(Setting) && !(bOverallReapplied && Setting->GetEffectiveScalabilityGroup() != NAME_None))
+			if (!Changed.Contains(Setting) && !(bOverallReapplied && IsRewrittenByPreset(*Setting)))
 			{
 				continue;
 			}
@@ -1154,24 +1191,20 @@ void UEFModularSettingsSubsystem::ApplyAllChanges()
 	}
 
 	// Overall Quality first (GetApplyPriority), so its preset is in place before the individual quality
-	// settings apply their own values on top. Its preset rewrites every scalability group, so once it has
-	// been applied each quality setting is applied again, changed or not: a setting that maps its options
-	// to other engine levels (a game's shadow floor) would otherwise be left on the preset's level.
+	// settings apply their own values on top. Once it has been applied each of them is applied again,
+	// changed or not: a setting that maps its options to other engine levels (a game's shadow floor)
+	// would otherwise be left on the preset's level.
 	bool bOverallApplied = false;
 	for (UEFModularSettingsBase* Setting : GetSettingsInApplyOrder())
 	{
 		if (Setting->IsDirty())
 		{
-			// Refreshed first, so the value that counts as saved is the one that is applied.
-			Setting->EnsureFresh();
-			Setting->SaveCurrentValue();
-			Setting->RefreshAndApply();
-			Setting->ClearDirty();
+			CommitAndApply(*Setting);
 			bAnyChanged = true;
 			bOverallApplied |= Setting->IsA<UEFOverallQualitySetting>();
 			OnSettingsChanged.Broadcast(Setting);
 		}
-		else if (bOverallApplied && Setting->GetEffectiveScalabilityGroup() != NAME_None)
+		else if (bOverallApplied && IsRewrittenByPreset(*Setting))
 		{
 			Setting->RefreshAndApply();
 		}

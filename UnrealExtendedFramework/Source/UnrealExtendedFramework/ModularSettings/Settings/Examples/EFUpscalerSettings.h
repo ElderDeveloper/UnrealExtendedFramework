@@ -214,7 +214,7 @@ public:
 
 	virtual void Apply_Implementation() override;
 
-	/** Hidden on a machine without DLSS. This switch also turns DLSS itself on, so it stays while DLSS works. */
+	/** Hidden on a machine without it: no RTX graphics card, or a project without hardware ray tracing. */
 	virtual bool IsSupportedOnThisMachine() const override;
 
 	UFUNCTION(BlueprintPure, Category = "DLSS")

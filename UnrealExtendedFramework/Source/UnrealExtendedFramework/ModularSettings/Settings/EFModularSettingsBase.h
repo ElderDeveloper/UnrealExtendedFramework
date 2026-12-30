@@ -10,6 +10,7 @@
 
 class APlayerController;
 class UEFModularSettingsSubsystem;
+struct FEFViewAdjustments;
 
 UCLASS(Abstract, Blueprintable, EditInlineNew, DefaultToInstanced)
 class UNREALEXTENDEDFRAMEWORK_API UEFModularSettingsBase : public UObject
@@ -264,6 +265,12 @@ protected:
 
 	/** What the value's OnRep does: remembers the server's value and announces it, unless it is older than a change made here. */
 	void HandleReplicatedValue();
+
+	/**
+	 * Changes this machine's views on top of the game's cameras and volumes, for the Apply() of a picture setting. A
+	 * player setting changes only its own player's machine. See UEFModularSettingsSubsystem::AdjustViews.
+	 */
+	void AdjustViews(TFunctionRef<void(FEFViewAdjustments&)> Change) const;
 
 	FString PreviousValue;
 

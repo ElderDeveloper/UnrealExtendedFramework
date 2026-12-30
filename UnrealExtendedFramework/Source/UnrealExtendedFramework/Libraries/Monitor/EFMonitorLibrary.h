@@ -135,6 +135,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Extended|Monitor")
 	static TArray<FIntPoint> GetCurrentMonitorSupportedResolutions();
 
+	/**
+	 * Moves the game window to a monitor, centred in its work area. Only a window in Windowed mode can be moved; the Display
+	 * Monitor setting (UEFDisplayMonitorSetting) also takes a borderless or fullscreen game there.
+	 * @param MonitorIndex Zero-based monitor index
+	 * @return False when there is no such monitor, or no game window that can be moved
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Extended|Monitor")
+	static bool MoveGameWindowToMonitor(int32 MonitorIndex);
+
 	/** Returns true if the game window is on the primary monitor. */
 	UFUNCTION(BlueprintPure, Category = "Extended|Monitor")
 	static bool IsGameOnPrimaryMonitor();

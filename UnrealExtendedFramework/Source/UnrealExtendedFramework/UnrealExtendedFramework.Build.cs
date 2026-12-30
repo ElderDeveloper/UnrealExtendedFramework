@@ -261,6 +261,8 @@ public class UnrealExtendedFramework : ModuleRules
 				// Systems/Loading: blocking loading screen during map travel.
 				"MoviePlayer",
 				"Projects",
+				// ModularSettings/Rendering: the view extension behind brightness, contrast and saturation.
+				"RenderCore",
 				"RHI",
 				// Voice routing uses the active provider registered with Foundation.
 				"Voice"

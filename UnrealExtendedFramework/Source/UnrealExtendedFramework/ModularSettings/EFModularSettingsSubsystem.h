@@ -12,8 +12,10 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Settings/EFModularSettingsBase.h"
 #include "UnrealExtendedFramework/ModularSettings/Device/EFModularSettingsDeviceRules.h"
+#include "UnrealExtendedFramework/ModularSettings/Rendering/EFViewAdjustments.h"
 #include "EFModularSettingsSubsystem.generated.h"
 
+class FEFSettingsViewExtension;
 class UEFSettingsSaveGame;
 class UEFAudioMixProfile;
 
@@ -204,6 +206,9 @@ public:
 	 */
 	void RetryHeldValue(UEFModularSettingsBase* Setting);
 
+	/** Changes this game's views on top of its cameras and volumes: what Brightness, Contrast and Saturation do. */
+	void AdjustViews(TFunctionRef<void(FEFViewAdjustments&)> Change);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UEFAudioMixProfile> InstalledAudioProfile;
 
@@ -292,6 +297,12 @@ private:
 	void ScheduleDeviceRulesReapply(const TCHAR* Reason, bool bSaveCurrentFamilyFirst);
 
 	void HandleDeviceDumpCommand(const TArray<FString>& Args);
+
+	/** Hands ViewAdjustments to the view extension, which exists from the first adjustment on. */
+	void UpdateViewExtension();
+
+	FEFViewAdjustments ViewAdjustments;
+	TSharedPtr<FEFSettingsViewExtension, ESPMode::ThreadSafe> ViewExtension;
 
 	/** Resolved device rules for the active device profile. */
 	FEFResolvedDeviceRules DeviceRules;

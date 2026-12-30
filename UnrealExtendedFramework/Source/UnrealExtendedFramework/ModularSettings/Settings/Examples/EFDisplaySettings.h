@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
+#include "Misc/Optional.h"
 #include "UnrealExtendedFramework/ModularSettings/Settings/EFModularSettingsBase.h"
 #include "UnrealExtendedFramework/ModularSettings/EFModularSettingsLibrary.h"
 #include "UnrealExtendedFramework/Libraries/Monitor/EFMonitorLibrary.h"
@@ -89,7 +91,7 @@ public:
 
 				// false = don't check "command line overrides" as authoritative
 				UserSettings->ApplySettings(false);
-				SyncResolutionSettingToAppliedMode(WindowMode, UserSettings);
+				SyncResolutionSetting(*this, WindowMode);
 
 				// Writes to GameUserSettings.ini
 				UserSettings->SaveSettings();
@@ -138,75 +140,22 @@ public:
 		return TEXT("Windowed");
 	}
 
-private:
-	FString GetAppliedResolutionString(EWindowMode::Type WindowMode, UGameUserSettings* UserSettings) const
-	{
-		if (WindowMode == EWindowMode::WindowedFullscreen)
-		{
-			int32 MonitorWidth = 0;
-			int32 MonitorHeight = 0;
-			UEFMonitorLibrary::GetCurrentMonitorResolution(MonitorWidth, MonitorHeight);
-			if (MonitorWidth > 0 && MonitorHeight > 0)
-			{
-				return FString::Printf(TEXT("%dx%d"), MonitorWidth, MonitorHeight);
-			}
-		}
-
-		if (GEngine && GEngine->GameViewport)
-		{
-			FVector2D ViewportSize;
-			GEngine->GameViewport->GetViewportSize(ViewportSize);
-			if (ViewportSize.X > 0.0f && ViewportSize.Y > 0.0f)
-			{
-				return FString::Printf(TEXT("%.0fx%.0f"), ViewportSize.X, ViewportSize.Y);
-			}
-		}
-
-		if (UserSettings)
-		{
-			const FIntPoint Resolution = UserSettings->GetScreenResolution();
-			if (Resolution.X > 0 && Resolution.Y > 0)
-			{
-				return FString::Printf(TEXT("%dx%d"), Resolution.X, Resolution.Y);
-			}
-		}
-
-		return TEXT("");
-	}
-
-	void SyncResolutionSettingToAppliedMode(EWindowMode::Type WindowMode, UGameUserSettings* UserSettings)
-	{
-		UEFModularSettingsMultiSelect* ResolutionSetting = Cast<UEFModularSettingsMultiSelect>(
-			UEFModularSettingsLibrary::GetModularSetting(
-				this,
-				FGameplayTag::RequestGameplayTag(TEXT("Settings.Graphics.Resolution")),
-				EEFSettingsSource::Local));
-
-		if (!ResolutionSetting)
-		{
-			return;
-		}
-
-		ResolutionSetting->RefreshValues();
-
-		const FString AppliedResolution = GetAppliedResolutionString(WindowMode, UserSettings);
-		if (AppliedResolution.IsEmpty())
-		{
-			return;
-		}
-
-		ResolutionSetting->SetValueFromString(AppliedResolution);
-		ResolutionSetting->SaveCurrentValue();
-		ResolutionSetting->ClearDirty();
-
-		if (ModularSettingsSubsystem)
-		{
-			ModularSettingsSubsystem->OnSettingsChanged.Broadcast(ResolutionSetting);
-		}
-	}
+	/**
+	 * Gives the Resolution setting beside Setting the size the game window has now, and the resolutions of the screen it is
+	 * on. For a setting that changes the window some other way.
+	 */
+	static void SyncResolutionSetting(const UEFModularSettingsBase& Setting, EWindowMode::Type WindowMode);
 };
 
-// Display Monitor Setting (formerly Display Mode)
+/**
+ * Display Monitor Setting (formerly Display Mode): the screen the game window is on.
+ *
+ * The options are "Primary" and every other screen attached when the setting is refreshed. While a chosen screen is
+ * unplugged the window is on the primary one, and the save keeps the choice.
+ *
+ * The engine opens the window on the primary screen, or where the command line says (-WinX, -WinY). "Primary" leaves it
+ * there until this setting has moved it. The editor's windows are never moved.
+ */
 UCLASS(Blueprintable,EditInlineNew,  DisplayName = "Extended Display Monitor")
 class UNREALEXTENDEDFRAMEWORK_API UEFDisplayMonitorSetting : public UEFModularSettingsMultiSelect
 {
@@ -219,39 +168,56 @@ public:
 		DisplayName = LOCTABLE("ExtendedFramework", "Settings.DisplayMonitor");
 		ConfigCategory = TEXT("Display");
 		DefaultValue = TEXT("Primary");
+		bRefreshBeforeApply = true;
 		
-		Values = { 
-			TEXT("Primary"), 
-			TEXT("Secondary"), 
-			TEXT("Extended"),
-			TEXT("Mirrored")
-		};
-		
-		DisplayNames = {
-			LOCTABLE("ExtendedFramework", "Settings.DisplayPrimary"),
-			LOCTABLE("ExtendedFramework", "Settings.DisplaySecondary"),
-			LOCTABLE("ExtendedFramework", "Settings.DisplayExtended"),
-			LOCTABLE("ExtendedFramework", "Settings.DisplayMirrored")
-		};
-		
-		int32 DefaultIndex = Values.Find(DefaultValue);
-		SelectedIndex = DefaultIndex != INDEX_NONE ? DefaultIndex : 0;
+		Values = { DefaultValue };
+		DisplayNames = { LOCTABLE("ExtendedFramework", "Settings.DisplayPrimary") };
+		SelectedIndex = 0;
 	}
-	
-	virtual void Apply_Implementation() override
-	{
-		if (Values.IsValidIndex(SelectedIndex))
-		{
-			FString MonitorMode = Values[SelectedIndex];
-			
-			// This would need platform-specific implementation
-			// For now, we'll just log the intended behavior
-			UE_LOG(LogTemp, Log, TEXT("Applied Display Monitor: %s"), *MonitorMode);
-		}
-	}
+
+	virtual void OnRegistered() override { ListMonitors(); }
+	virtual void RefreshValues_Implementation() override;
+	virtual void SetSelectedIndex_Implementation(int32 Index) override;
+	virtual FString GetValueToSave() const override;
+
+	/** "Secondary", which older versions saved, is the first screen that is not the primary one. */
+	virtual FString AdjustValueToDevice(const FString& InValue) const override;
+
+	/** Hidden where the player cannot have a second screen (consoles, phones). */
+	virtual bool IsSupportedOnThisMachine() const override { return PLATFORM_DESKTOP != 0; }
+
+	/** Moves the window within the next few frames, or once the game has one. */
+	virtual void Apply_Implementation() override;
+
+private:
+	void ListMonitors();
+
+	/** The chosen screen as an index into FDisplayMetrics::MonitorInfo; INDEX_NONE while it is not attached. */
+	int32 FindSelectedMonitor() const;
+
+	/** One step per frame, so the window has followed one change before the next. False once done. */
+	bool TickMove();
+
+	enum class EMoveStep : uint8 { LeaveFullscreen, Move, RestoreMode };
+	EMoveStep MoveStep = EMoveStep::LeaveFullscreen;
+	FTSTicker::FDelegateHandle MoveHandle;
+
+	/** The mode to go back to after a window that fills its screen was moved. */
+	TOptional<EWindowMode::Type> ModeToRestore;
+
+	/** Whether the window may be on another screen than the one the engine opened it on. */
+	bool bHasMovedWindow = false;
+
+	/** The screen the player chose, while it is unplugged. */
+	FString MissingMonitor;
 };
 
-// Brightness Setting
+/**
+ * Brightness Setting: lifts (above 1) or deepens (below 1) the scene's midtones and shadows. 1 is the game's own look.
+ *
+ * Like contrast and saturation it is multiplied into the final colour grading of this game's views, so it works on top of
+ * the post-process volumes and leaves the UI alone (see FEFSettingsViewExtension).
+ */
 UCLASS(Blueprintable,EditInlineNew,  DisplayName = "Extended Brightness")
 class UNREALEXTENDEDFRAMEWORK_API UEFBrightnessSetting : public UEFModularSettingsFloat
 {
@@ -272,21 +238,11 @@ public:
 	
 	virtual void Apply_Implementation() override
 	{
-		if (GetWorld())
-		{
-			FString Command = FString::Printf(TEXT("r.Tonemapper.Sharpen %f"), Value);
-			GEngine->Exec(GetWorld(), *Command);
-			
-			// Also apply gamma correction
-			FString GammaCommand = FString::Printf(TEXT("r.Gamma %f"), Value);
-			GEngine->Exec(GetWorld(), *GammaCommand);
-			
-			UE_LOG(LogTemp, Log, TEXT("Applied Brightness: %.2f"), Value);
-		}
+		AdjustViews([this](FEFViewAdjustments& Views) { Views.Brightness = Value; });
 	}
 };
 
-// Contrast Setting
+/** Contrast Setting: 1 is the game's own look. */
 UCLASS(Blueprintable,EditInlineNew,  DisplayName = "Extended Contrast")
 class UNREALEXTENDEDFRAMEWORK_API UEFContrastSetting : public UEFModularSettingsFloat
 {
@@ -307,18 +263,11 @@ public:
 	
 	virtual void Apply_Implementation() override
 	{
-		if (GetWorld())
-		{
-			// Apply contrast through post-process settings
-			FString Command = FString::Printf(TEXT("r.Color.Contrast %f"), Value);
-			GEngine->Exec(GetWorld(), *Command);
-			
-			UE_LOG(LogTemp, Log, TEXT("Applied Contrast: %.2f"), Value);
-		}
+		AdjustViews([this](FEFViewAdjustments& Views) { Views.Contrast = Value; });
 	}
 };
 
-// Saturation Setting
+/** Saturation Setting: 1 is the game's own look, 0 is black and white. */
 UCLASS(Blueprintable,EditInlineNew,  DisplayName = "Extended Saturation")
 class UNREALEXTENDEDFRAMEWORK_API UEFSaturationSetting : public UEFModularSettingsFloat
 {
@@ -339,14 +288,7 @@ public:
 	
 	virtual void Apply_Implementation() override
 	{
-		if (GetWorld())
-		{
-			// Apply saturation through post-process settings
-			FString Command = FString::Printf(TEXT("r.Color.Saturation %f"), Value);
-			GEngine->Exec(GetWorld(), *Command);
-			
-			UE_LOG(LogTemp, Log, TEXT("Applied Saturation: %.2f"), Value);
-		}
+		AdjustViews([this](FEFViewAdjustments& Views) { Views.Saturation = Value; });
 	}
 };
 
