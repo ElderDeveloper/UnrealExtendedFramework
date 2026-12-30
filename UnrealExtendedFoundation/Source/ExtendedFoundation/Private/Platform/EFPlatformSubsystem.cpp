@@ -124,6 +124,7 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			return Status;
 		}
 
+		This->DescribeWrites(Status.Details);
 		const TArray<UEFPlatformProviderSubsystem*> Registered = This->GetProviders();
 		if (Registered.Num() == 0)
 		{
@@ -158,10 +159,9 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 					Available.Add(EFPlatform::FeatureToString(Feature));
 				}
 			}
-			const FEFPlatformUser User = Provider->GetLocalUser();
-			Status.Details.Add(Provider->GetProviderName().ToString(), FString::Printf(TEXT("%s; user %s"),
+			Status.Details.Add(Provider->GetProviderName().ToString(), FString::Printf(TEXT("%s, %s"),
 				Available.Num() ? *FString::Join(Available, TEXT(", ")) : TEXT("nothing available now"),
-				User.bSignedIn ? *User.DisplayName : TEXT("not signed in")));
+				Provider->GetLocalUser().bSignedIn ? TEXT("signed in") : TEXT("not signed in")));
 		}
 		if (This->GetQueuedWriteCount() > 0)
 		{
@@ -196,6 +196,8 @@ void UEFPlatformSubsystem::Deinitialize()
 	}
 
 	Providers.Reset();
+	PendingWrites.Reset();
+	WriteCounters.Reset();
 	OnProvidersChanged.Clear();
 	CatalogPreloadHandle.Reset();
 	Super::Deinitialize();
@@ -411,6 +413,87 @@ FEFResult UEFPlatformSubsystem::NoProvider(EEFPlatformFeature Feature) const
 		EFPlatform::FeatureToString(Feature), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
 }
 
+UEFPlatformSubsystem::FOnResult UEFPlatformSubsystem::TrackWrite(FName Name, const FQueuedWrite& Write, FOnResult Done)
+{
+	const uint64 Id = ++NextWriteId;
+	PendingWrites.Add(Id, FDispatchedWrite{ Name, Write.Started, Write.Control });
+	return [Weak = TWeakObjectPtr<UEFPlatformSubsystem>(this), Id, Name, Done = MoveTemp(Done)](const FEFResult& Result)
+	{
+		if (UEFPlatformSubsystem* Self = Weak.Get())
+		{
+			FDispatchedWrite Sent;
+			FWriteCounters& Counts = Self->WriteCounters.FindOrAdd(Name);
+			if (!Self->PendingWrites.RemoveAndCopyValue(Id, Sent))
+			{
+				// Cancellation already recorded the unknown outcome.
+				++Counts.Late;
+			}
+			else if (Sent.Control && !Sent.Control->CanDispatch())
+			{
+				++Counts.Unknown;
+				++Counts.Late;
+			}
+			else if (Result.IsTimedOut() || Result.IsCancelled() || Result.HasCode(TEXT("DeadlineExceeded"))
+				|| Result.HasCode(TEXT("ConnectionFailure")) || Result.HasCode(TEXT("Unavailable"))
+				|| Result.HttpStatus == 408 || Result.HttpStatus >= 500)
+			{
+				++Counts.Unknown;
+			}
+		}
+		if (Done) Done(Result);
+	};
+}
+
+void UEFPlatformSubsystem::MarkAbandoned(const TSharedPtr<FEFPlatformWriteControl>& Control)
+{
+	for (auto It = PendingWrites.CreateIterator(); It; ++It)
+	{
+		if (It.Value().Control == Control)
+		{
+			++WriteCounters.FindOrAdd(It.Value().Provider).Unknown;
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void UEFPlatformSubsystem::RecordCancellation(FName ProviderName)
+{
+	++WriteCounters.FindOrAdd(ProviderName).Cancelled;
+}
+
+bool UEFPlatformSubsystem::SkipCancelled(const FQueuedWrite& Write)
+{
+	if (Write.Control && !Write.Control->CanDispatch())
+	{
+		RecordCancellation(Write.ProviderName);
+		return true;
+	}
+	return false;
+}
+
+void UEFPlatformSubsystem::DescribeWrites(TMap<FString, FString>& Details) const
+{
+	// Take a snapshot on demand. No account, stat, score or other request data in the report.
+	const double Now = FPlatformTime::Seconds();
+	TMap<FName, FWriteCounters> Snapshot = WriteCounters;
+	auto Count = [&Snapshot, Now](FName Provider, double Started)
+	{
+		FWriteCounters& Totals = Snapshot.FindOrAdd(Provider);
+		++Totals.Pending;
+		Totals.OldestSeconds = FMath::Max(Totals.OldestSeconds, Now - Started);
+	};
+	for (const FQueuedWrite& Write : QueuedWrites) Count(Write.ProviderName, Write.Started);
+	for (const auto& Pair : PendingWrites) Count(Pair.Value.Provider, Pair.Value.Started);
+	for (const auto& Pair : Snapshot)
+	{
+		const FWriteCounters& Totals = Pair.Value;
+		const FString Name = Pair.Key.IsNone() ? FString(TEXT("Unassigned")) : Pair.Key.ToString();
+		Details.Add(TEXT("Writes / ") + Name, FString::Printf(
+			TEXT("pending %d, oldest %.1fs, cancelled before dispatch %d, unknown after dispatch %d, late replies %d"),
+			Totals.Pending, Totals.OldestSeconds, Totals.Cancelled, Totals.Unknown, Totals.Late));
+	}
+}
+
 void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
 {
 	if (QueuedWrites.ContainsByPredicate([Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature; }))
@@ -421,6 +504,7 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 	}
 
 	FQueuedWrite Write;
+	Write.Started = FPlatformTime::Seconds();
 	Write.Feature = Feature;
 	if (Owner) Write.Control = Owner->WriteControl;
 	Write.Description = Description;
@@ -462,7 +546,7 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 {
 	// Recheck after resolving the provider. A prior callback may have cancelled
 	// this write while it was detached from the queue for dispatch.
-	if (Write.Control && !Write.Control->CanDispatch()) return;
+	if (SkipCancelled(Write)) return;
 	const FName Name = Provider.GetProviderName();
 	if (Write.SentTo.IsValid())
 	{
@@ -487,6 +571,7 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 			}
 		};
 	}
+	Done = TrackWrite(Name, Write, MoveTemp(Done));
 	const TSharedRef<bool> bReturned = MakeShared<bool>(false);
 	Write.Send(Provider, !Write.bExtra, Deferred<const FEFResult&>(MoveTemp(Done), bReturned));
 	*bReturned = true;
@@ -494,7 +579,7 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 
 void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 {
-	if (Write.Control && !Write.Control->CanDispatch()) return;
+	if (SkipCancelled(Write)) return;
 	if (UEFPlatformProviderSubsystem* Provider = FindTarget(Write))
 	{
 		SendNow(*Provider, MoveTemp(Write));
@@ -575,7 +660,7 @@ void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 			}
 		}
 	}
-	if (Write.Control && !Write.Control->CanDispatch()) return;
+	if (SkipCancelled(Write)) return;
 	QueuedWrites.Add(MoveTemp(Write));
 	EnsureQueueTicker();
 }
@@ -583,7 +668,11 @@ void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 void UEFPlatformSubsystem::CancelQueuedWrite(const UEFPlatformAsyncWriteBase* Owner)
 {
 	// Cancel/HandleTimeout already answers the node. Never cancel sibling writes.
-	QueuedWrites.RemoveAll([Owner](const FQueuedWrite& Write) { return Write.Control == Owner->WriteControl; });
+	QueuedWrites.RemoveAll([this, Owner](const FQueuedWrite& Write)
+	{
+		return Write.Control == Owner->WriteControl && SkipCancelled(Write);
+	});
+	MarkAbandoned(Owner->WriteControl);
 	StopQueueTickerWhenIdle();
 }
 
@@ -618,6 +707,7 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, c
 
 	for (FQueuedWrite& Write : Discarded)
 	{
+		RecordCancellation(Write.ProviderName);
 		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
 	}
 	StopQueueTickerWhenIdle();
@@ -636,6 +726,7 @@ int32 UEFPlatformSubsystem::DiscardAllQueuedWrites()
 	StopQueueTickerWhenIdle();
 	for (FQueuedWrite& Write : Discarded)
 	{
+		RecordCancellation(Write.ProviderName);
 		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
 	}
 	return Discarded.Num();
@@ -654,14 +745,14 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 	for (FQueuedWrite& Write : Pending)
 	{
 		const bool bReady = FindTarget(Write) != nullptr;
-		if (Write.Control && !Write.Control->CanDispatch()) continue;
+		if (SkipCancelled(Write)) continue;
 		(bReady ? Ready : QueuedWrites).Add(MoveTemp(Write));
 	}
 
 	for (FQueuedWrite& Write : Ready)
 	{
 		UEFPlatformProviderSubsystem* Provider = FindTarget(Write);
-		if (Write.Control && !Write.Control->CanDispatch()) continue;
+		if (SkipCancelled(Write)) continue;
 		if (!Provider)
 		{
 			QueuedWrites.Add(MoveTemp(Write));
@@ -670,7 +761,7 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		if (!Write.UserId.IsEmpty())
 		{
 			const FEFPlatformUser CurrentUser = Provider->GetLocalUser();
-			if (Write.Control && !Write.Control->CanDispatch()) continue;
+			if (SkipCancelled(Write)) continue;
 			if (!CurrentUser.bSignedIn || CurrentUser.UserId.IsEmpty())
 			{
 				QueuedWrites.Add(MoveTemp(Write));
@@ -680,6 +771,7 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 			if (!CurrentUser.UserId.Equals(Write.UserId, ESearchCase::CaseSensitive))
 			{
 				UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: discarding queued %s because the active user changed."), *Write.Description);
+				RecordCancellation(Write.ProviderName);
 				AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
 				continue;
 			}

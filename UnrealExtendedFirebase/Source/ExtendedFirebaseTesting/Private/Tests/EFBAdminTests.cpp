@@ -189,7 +189,7 @@ bool FEFBAdminCredentialsAndTokensTest::RunTest(const FString& Parameters)
 		TEXT("{\"error\":\"invalid_grant\",\"error_description\":\"Invalid JWT: Token must be a short-lived token (60 minutes) and in a reasonable timeframe. Check your iat and exp values.\"}"),
 		{ { TEXT("Date"), TEXT("Thu, 10 Dec 2026 12:10:00 GMT") } }, /*bOnce=*/true);
 	Mock->AddResponse(EEFHttpVerb::Post, TEXT("oauth2.googleapis.com/token"), 200,
-		TEXT("{\"access_token\":\"ya29.test-access-token\",\"expires_in\":3600,\"token_type\":\"Bearer\"}"), {}, /*bOnce=*/false);
+		TEXT("{\"access_token\":\"ya29.test-access-token\",\"expires_in\":3600,\"token_type\":\"Bearer\",\"scope\":\"private-test-scope\"}"), {}, /*bOnce=*/false);
 
 	// Concurrent callers share one exchange (single-flight)
 	FString Tok1, Tok2;
@@ -213,6 +213,9 @@ bool FEFBAdminCredentialsAndTokensTest::RunTest(const FString& Parameters)
 	const FEFServiceStatus Status = Mgr->BuildStatus();
 	TestEqual(TEXT("Status state Ready"), Status.State, EEFServiceState::Ready);
 	TestFalse(TEXT("Status summary has no token"), Status.Summary.Contains(TEXT("ya29.test-access-token")));
+	TestEqual(TEXT("Project remains visible in status"), Status.Details.FindRef(TEXT("ProjectId")), Cred.ProjectId);
+	TestFalse(TEXT("No token expiration in status"), Status.Details.Contains(TEXT("TokenExpiresUtc")));
+	TestFalse(TEXT("No scopes in status"), Status.Details.Contains(TEXT("Scopes")));
 	for (const TPair<FString, FString>& Detail : Status.Details)
 	{
 		TestFalse(TEXT("Status details never leak token"), Detail.Value.Contains(TEXT("ya29.test-access-token")));

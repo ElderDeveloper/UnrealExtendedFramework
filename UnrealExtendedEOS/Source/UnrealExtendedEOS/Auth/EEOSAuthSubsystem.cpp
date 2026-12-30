@@ -52,15 +52,10 @@ void UEEOSAuthSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		}
 
 		Status.Summary = bLoggedIn
-			? FString::Printf(TEXT("Logged in as %s"), *This->GetDisplayName())
-			: (bConnected ? FString(TEXT("Connected to game services without an Epic account")) : FString(TEXT("Not logged in")));
+			? TEXT("Logged in")
+			: (bConnected ? TEXT("Connected to game services without an Epic account") : TEXT("Not logged in"));
 		Status.Details.Add(TEXT("Epic account"), bLoggedIn ? TEXT("logged in") : TEXT("not logged in"));
 		Status.Details.Add(TEXT("Game services (Connect)"), bConnected ? TEXT("connected") : TEXT("not connected"));
-		const FString ProductUserId = This->GetProductUserId();
-		if (!ProductUserId.IsEmpty())
-		{
-			Status.Details.Add(TEXT("Product user id"), ProductUserId);
-		}
 		return Status;
 	});
 

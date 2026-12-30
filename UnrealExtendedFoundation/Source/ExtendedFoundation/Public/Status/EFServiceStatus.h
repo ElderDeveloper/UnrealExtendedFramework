@@ -36,7 +36,7 @@ struct EXTENDEDFOUNDATION_API FEFServiceStatus
 	UPROPERTY(BlueprintReadOnly, Category = "Status")
 	EEFServiceState State = EEFServiceState::Unavailable;
 
-	/** One line: "Logged in as Ada (PlayFabId 1234)", "2 requests in flight". No secrets. */
+	/** One line such as "Signed in" or "2 requests in flight". Omit credentials and player identifiers. */
 	UPROPERTY(BlueprintReadOnly, Category = "Status")
 	FString Summary;
 

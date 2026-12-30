@@ -132,6 +132,14 @@ cancellation. Check the current value before repeating an increment. The `bRetry
 flag indicates that a later call may succeed. It does not guarantee that repeating a
 write is safe.
 
+`Extended.Status` shows each provider's achievement, stat and score writes under
+`Platform`. Pending includes queued and dispatched copies. The oldest age runs from
+the original request. Unassigned writes have no store yet. The counters cover the
+current game instance and distinguish cancellations before dispatch, uncertain
+outcomes after dispatch (including transport failures and timeouts), and replies
+received after cancellation or expiry. A late reply can also count as an uncertain
+outcome. These counters contain no player or request data.
+
 **Presence:** a property such as `connect` goes to every store. Put a provider's name in front to reach
 that one alone: `Steam:connect` arrives at Steam as `connect`. Discord gets only properties that name
 it, such as `Discord:state`.

@@ -14,6 +14,7 @@
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformSubsystem.h"
+#include "Status/EFServiceStatus.h"
 #include "Testing/EFTestHelpers.h"
 #include "EFTestAsyncAction.h"
 #include "EFTestPlatformProvider.h"
@@ -508,6 +509,43 @@ bool FEFPlatformDiscardQueueTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("discarded write answered Cancelled"), State->DiscardedResult->IsCancelled());
 		State->Game.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformWriteReportTest, "ExtendedFoundation.Platform.WriteStatus",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformWriteReportTest::RunTest(const FString& Parameters)
+{
+	const auto Test = MakeShared<EFPlatformTestPrivate::FTestPlatform>();
+	auto* Store = Test->Add(TEXT("TestWriteStatus"), { EEFPlatformFeature::Stats }, false);
+	Store->Account = TEXT("sensitive-account");
+	auto Read = []()
+	{
+		for (const FEFServiceStatus& Status : FEFServiceStatusRegistry::Collect())
+		{
+			if (const FString* Detail = Status.Details.Find(TEXT("Writes / TestWriteStatus"))) return *Detail;
+		}
+		return FString();
+	};
+	auto* Queued = UEFAsyncUpdateStat::UpdateStat(Test->Game.Get(), TEXT("PrivateStat"), 123);
+	Queued->Activate();
+	const FString Waiting = Read();
+	TestTrue(TEXT("queued item and age"), Waiting.Contains(TEXT("pending 1, oldest ")));
+	TestFalse(TEXT("no account or request data"), Waiting.Contains(Store->Account) || Waiting.Contains(TEXT("PrivateStat")));
+	Queued->Cancel();
+	TestTrue(TEXT("pre-dispatch cancellation"), Read().Contains(TEXT("cancelled before dispatch 1")));
+
+	Store->bReady = true;
+	auto* Dispatched = UEFAsyncUpdateStat::UpdateStat(Test->Game.Get(), TEXT("PrivateStat"), 123);
+	Dispatched->Activate();
+	// The provider callback is deferred until the next tick. Cancel before it reaches the node.
+	Dispatched->Cancel();
+	TestTrue(TEXT("outcome unknown"), Read().Contains(TEXT("unknown after dispatch 1, late replies 0")));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("late reply counted"), [Test, Read]()
+	{
+		return Test->Get()->GetQueuedWriteCount() == 0 && Read().Contains(TEXT("unknown after dispatch 1, late replies 1"));
 	}));
 	return true;
 }

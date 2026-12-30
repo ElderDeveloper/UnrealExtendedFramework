@@ -188,6 +188,7 @@ private:
 		/** Who has got this write already. Its copies share the set: an extra provider may turn out to be the one that serves the feature. */
 		TSharedPtr<TSet<FName>> SentTo;
 		TSharedPtr<FEFPlatformWriteControl> Control;
+		double Started = 0.;
 		FString Description;
 		FWriteCall Send;
 		FOnResult OnDone;
@@ -217,6 +218,30 @@ private:
 
 	TArray<TWeakObjectPtr<UEFPlatformProviderSubsystem>> Providers;
 	TArray<FQueuedWrite> QueuedWrites;
+
+	/** One record per provider copy, from dispatch until completion or cancellation. */
+	struct FDispatchedWrite
+	{
+		FName Provider;
+		double Started = 0.;
+		TSharedPtr<FEFPlatformWriteControl> Control;
+	};
+	struct FWriteCounters
+	{
+		int32 Cancelled = 0;
+		int32 Unknown = 0;
+		int32 Late = 0;
+		int32 Pending = 0;
+		double OldestSeconds = 0.;
+	};
+	uint64 NextWriteId = 0;
+	TMap<uint64, FDispatchedWrite> PendingWrites;
+	TMap<FName, FWriteCounters> WriteCounters;
+	FOnResult TrackWrite(FName Name, const FQueuedWrite& Write, FOnResult Done);
+	void MarkAbandoned(const TSharedPtr<FEFPlatformWriteControl>& Control);
+	void RecordCancellation(FName ProviderName);
+	bool SkipCancelled(const FQueuedWrite& Write);
+	void DescribeWrites(TMap<FString, FString>& Details) const;
 
 	/** The latest presence, kept for extra providers that were not ready for it: those in PresenceDue. */
 	FString PresenceStatus;

@@ -240,14 +240,6 @@ FEFServiceStatus FEFBAdminTokenManager::BuildStatus() const
 		return St;
 	}
 
-	if (AccessTokenCache.ExpiresAtUtc.GetTicks() > 0)
-	{
-		St.Details.Add(TEXT("TokenExpiresUtc"), AccessTokenCache.ExpiresAtUtc.ToIso8601());
-	}
-	if (!AccessTokenCache.GrantedScopes.IsEmpty())
-	{
-		St.Details.Add(TEXT("Scopes"), AccessTokenCache.GrantedScopes);
-	}
 	if (!LastErrorSummary.IsEmpty())
 	{
 		St.Details.Add(TEXT("LastError"), LastErrorSummary);

@@ -626,17 +626,11 @@ FEFServiceStatus UEFBAppSubsystem::BuildStatus() const
 	}
 
 	bool bSignedIn = false;
-	FString Provider = TEXT("none");
 	if (const UGameInstance* GI = GetGameInstance())
 	{
 		if (const UEFBAuthSubsystem* Auth = GI->GetSubsystem<UEFBAuthSubsystem>())
 		{
 			bSignedIn = Auth->IsSignedIn();
-			if (bSignedIn)
-			{
-				Provider = Auth->GetCurrentUser().bIsAnonymous ? TEXT("anonymous") : Auth->GetCurrentUser().ProviderId;
-				if (Provider.IsEmpty()) Provider = TEXT("signed-in");
-			}
 		}
 	}
 
@@ -653,7 +647,7 @@ FEFServiceStatus UEFBAppSubsystem::BuildStatus() const
 		*EnvironmentName,
 		EFBAppPrivate::BackendToString(ActiveBackend),
 		EmulatorConfig.bEnabled ? TEXT("+emulator") : TEXT(""),
-		bSignedIn ? *Provider : TEXT("none"),
+		bSignedIn ? TEXT("signed in") : TEXT("signed out"),
 		TotalPending);
 
 	St.Details.Add(TEXT("AppName"), AppName);
@@ -661,7 +655,6 @@ FEFServiceStatus UEFBAppSubsystem::BuildStatus() const
 	St.Details.Add(TEXT("Environment"), EnvironmentName);
 	St.Details.Add(TEXT("Emulator"), EmulatorConfig.bEnabled ? TEXT("true") : TEXT("false"));
 	St.Details.Add(TEXT("SignedIn"), bSignedIn ? TEXT("true") : TEXT("false"));
-	St.Details.Add(TEXT("AuthProvider"), Provider);
 	St.Details.Add(TEXT("ActiveListeners"), LexToString(ActiveListenerCount));
 	St.Details.Add(TEXT("PendingCalls"), LexToString(TotalPending));
 	if (RestClient.IsValid())

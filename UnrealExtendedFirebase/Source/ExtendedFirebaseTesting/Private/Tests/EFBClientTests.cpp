@@ -678,15 +678,24 @@ bool FEFBPrivacyZeroSecretLeakageTest::RunTest(const FString& Parameters)
 	}
 
 	// Collect Extended.Status (while Admin reporter is still active) and Doctor report
+	bool bSawSignedInStatus = false;
 	FString StatusAndDoctor = App->BuildRuntimeDoctorReport();
 	for (const FEFServiceStatus& St : FEFServiceStatusRegistry::Collect())
 	{
+		if (St.Service == FName(TEXT("Firebase")) && St.Summary.Contains(TEXT("demo-efb-test")))
+		{
+			bSawSignedInStatus = bSawSignedInStatus || St.Details.FindRef(TEXT("SignedIn")) == TEXT("true");
+			TestFalse(TEXT("No auth provider in status"), St.Details.Contains(TEXT("AuthProvider")));
+			TestTrue(TEXT("Environment remains visible in status"), St.Details.Contains(TEXT("Environment")));
+			TestTrue(TEXT("App name remains visible in status"), St.Details.Contains(TEXT("AppName")));
+		}
 		StatusAndDoctor += St.Summary + TEXT(" ");
 		for (const auto& Pair : St.Details)
 		{
 			StatusAndDoctor += Pair.Key + TEXT("=") + Pair.Value + TEXT(" ");
 		}
 	}
+	TestTrue(TEXT("Status shows sign-in state"), bSawSignedInStatus);
 	if (AdminClient.IsValid())
 	{
 		AdminClient->GetTokenManager()->UnregisterStatusReporter();
