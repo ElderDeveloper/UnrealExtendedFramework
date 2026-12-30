@@ -35,6 +35,9 @@ namespace EMetaQuest
         FEMetaQuestStatus Status;
         FString User;
         TArray<FEMetaQuestJoin> Joins;
+        // Queried at the point of use, including between SDK callbacks and our next tick.
+        TFunction<bool()> StillOwner;
+        bool CanUse() const { return Status.bAccountReady && StillOwner && StillOwner(); }
         bool Take(FEMetaQuestJoin& Join);
     };
 

@@ -40,6 +40,16 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(self.apk(True))
     def test_autostart(self):
         self.assertTrue(self.apk(unsafe='<provider android:name="com.facebook.internal.FacebookInitProvider"/>'))
+    def test_duplicate_metadata(self):
+        self.assertTrue(self.apk(unsafe='<meta-data android:name="com.facebook.sdk.AutoInitEnabled" android:value="false"/>'))
+    def test_mixed_encoding_secret(self):
+        path = self.root/"CustomEngine.ini"
+        path.write_text("[/Script/ExtendedMeta.EMetaSettings]\nAccessToken=not-real",encoding="utf-16")
+        self.assertTrue(audit.config_issues(self.root))
+        path.write_text("[Game]\nEMETA_COMMERCE_KEY=not-real")
+        self.assertTrue(audit.config_issues(self.root))
+        path.write_text("[Game]\nEMETA_COMMERCE_KEY=\nName=public")
+        self.assertFalse(audit.config_issues(self.root))
     def test_binary_leak(self):
         self.assertTrue(self.apk(bad=True))
     def test_split_ad_bridge(self):
@@ -82,6 +92,12 @@ class PackageTest(unittest.TestCase):
         self.assertIn("FBSDKCoreKit binary or privacy manifest missing",audit.audit(path,"Mobile","com.game.test","123"))
     def test_tracking_and_callbacks(self):
         self.plist.update(FacebookAutoLogAppEventsEnabled=True, CFBundleURLTypes=[])
+        errors=set()
+        audit.ios(plistlib.dumps(self.plist),"com.game.test",errors,True,"123",True)
+        self.assertEqual(len(errors),2)
+    def test_ios_aem_and_duplicate_scheme(self):
+        self.plist.pop("FBSDKAemAutoSetupEnabled")
+        self.plist["CFBundleURLTypes"].append({"CFBundleURLSchemes":["fb123"]})
         errors=set()
         audit.ios(plistlib.dumps(self.plist),"com.game.test",errors,True,"123",True)
         self.assertEqual(len(errors),2)

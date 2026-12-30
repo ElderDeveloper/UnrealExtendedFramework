@@ -11,6 +11,7 @@ namespace EMetaMobile
     bool Submit(int64 Ticket, const FString& Operation, const FEMetaArgs& Args, const FEMetaArgs& Parameters);
     bool SubmitTestAd(int64 Ticket, bool bShow, bool bRewarded, const FString& Placement);
     void ResetTestAds();
+    void CancelQueuedAndroid(int64 Ticket);
     void Attach();
     void Detach();
 }

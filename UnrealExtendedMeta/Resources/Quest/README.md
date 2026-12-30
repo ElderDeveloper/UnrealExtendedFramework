@@ -11,7 +11,14 @@ This adapter uses one Extended plugin and Meta's external [UE5 Platform SDK](htt
 5. In a dedicated Android Game target set `CustomConfig = "MetaQuest";` and `EnablePlugins.Add("OculusPlatform");`. Disable the vendor plugin on other Android targets. Leave any competing OnlineSubsystemOculus message handling disabled. Only `UOvrPlatformSubsystem` may initialize and pump the service. Exclude mobile measurement services.
 
 ```sh
-python3 UnrealExtendedMeta/Resources/Quest/check_sdk.py /path/to/Unreal5PlatformSDKPlugin.210.0.zip
+python3 UnrealExtendedMeta/Resources/Quest/check_sdk.py /path/to/Unreal5PlatformSDKPlugin.210.0.zip --cxx g++
+```
+
+The optional `--cxx` argument requires a host C++17 compiler. It compiles the API assertions against the local SDK headers and runs the same identity, age, callback and group membership checks used in the adapter with simulated platform responses. It never loads a headset library or sends requests. For just the portable account, callback and lobby guards, run the following from the repository root without the SDK.
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror UnrealExtendedMeta/Resources/Quest/quest_guard_tests.cpp -o /tmp/quest_guard_tests
+/tmp/quest_guard_tests
 ```
 
 Place this in the host project's `Config/Custom/MetaQuest/DefaultEngine.ini`. Replace the app ID and each API name. Remove any feature lists that have no approvals. Verify the final staged config and retest Android manifest rules for the submission date.
@@ -72,7 +79,7 @@ void RecordFirstWin()
 }
 ```
 
-Bind **On State Changed** and also query **Get Quest Status** immediately in case the event already ran. Access to protected game content requires a successful entitlement result. Account operations additionally require an active nonzero user and the age policy check. Close protected content on loss of entitlement, backgrounding or account transition. The game determines whether to show a demo, retry or exit. **Quest.Retry** repeats verification after a failed check. Failed SDK initialization needs a fresh launch. Test the [entitlement](https://developers.meta.com/vr/documentation/unreal/ps-entitlement-check/) request within **10 seconds from process launch**, including Unreal load time. The internal timeout cannot prove that deadline.
+Bind **On State Changed** and also query **Get Quest Status** immediately in case the event already ran. Access to protected game content requires a successful entitlement result. Account operations additionally require an active nonzero user and the age policy check. Close protected content on loss of entitlement, backgrounding or account transition. The game determines whether to show a demo, retry or exit. **Quest.Retry** repeats verification after a failed check. Failed SDK initialization needs a fresh launch. Test the [entitlement](https://developers.meta.com/vr/documentation/unreal/ps-entitlement-check/) request within **10 seconds from process launch**, including Unreal load time. The internal timeout cannot prove that deadline. If the headset initially reports an unknown user and then resolves a valid user, ownership is checked again for that identity before account access opens.
 
 In Blueprint after **Quest.Ready**, select `MetaQuest` in Foundation for achievements and leaderboards. Map the game IDs once in the Platform Catalog, call **Unlock Achievement** and **Submit Score**, then read back through **Query Achievements** and **Query Leaderboard**. Foundation can choose another available provider and replay anonymous queued writes after sign-in. For a strict destination, submit directly through the Meta request node while ready, using the case-sensitive Horizon API name. Pass `ExpectedUser` for requests spanning a game account boundary. No generic store result grants access to content or purchases.
 
@@ -87,7 +94,7 @@ Each operation below is prefixed with `Quest.`. Arguments and fields are strings
 | AddCount, AddFields | Use Id and a positive Count delta, or Id and a binary Bits string matching the configured width. After a timeout read progress and reconcile against game state before a further delta. Never automatically retry an increment. |
 | SubmitScore, Leaderboard | Use Id and signed 64-bit Score. For queries use Id, Count between 1 and 100, and Range of Top, AroundUser or Friends. Friends filters mutual followers. For the next page use Id and the returned one-use Cursor. Only eight live cursors are retained. |
 | SetPresence, ClearPresence, Invite | Set Destination, Lobby, optional Match and Joinable. For Foundation leave Status empty and use those property keys. Empty properties clear presence. Check Sent after the invite panel closes. It does not prove a recipient joined. |
-| TakeJoin | After Quest.Join, drain the queue using this call or the **Take Quest Join** Blueprint function. Destination, Lobby and Match are untrusted. Authorize the session with your game service before travel. Update Group Presence after acceptance. Quest.Leave requests a departure. Clear presence on normal leave. |
+| TakeJoin | After Quest.Join, drain the queue using this call or the **Take Quest Join** Blueprint function. Destination, Lobby and Match are untrusted. Authorize the session with your game service before travel. Update Group Presence after acceptance. Quest.Leave requests a departure only for the active destination, lobby and match. Stale leave notifications cannot close a newer lobby. Clear presence on normal leave. |
 | Products, Checkout | Specify one approved Sku. Display FormattedPrice from the live product query. Use checkout only after a user action. Cancellation returns Cancelled. Subscriptions are excluded pending separate approval and renewals. |
 | Purchases | Pages through durables and unconsumed purchases. AllowCached=1 requests durable-only fallback on initial service failure. Cached rows are display-only. |
 | UserProof | Returns UserId, AppId and a fresh Nonce for the trusted server. Never persist or log these. |

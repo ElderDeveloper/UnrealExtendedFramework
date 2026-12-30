@@ -13,6 +13,17 @@ namespace EMetaMobile
     void Attach() {}
     void Detach() {}
 
+    void CancelQueuedAndroid(int64 Ticket)
+    {
+        JNIEnv* Env = FAndroidApplication::GetJavaEnv();
+        if (!Env || Env->PushLocalFrame(4) != JNI_OK) return;
+        jclass Bridge = FAndroidApplication::FindJavaClass("com/moonpunch/extendedmeta/MetaMobile");
+        jmethodID Method = Bridge ? Env->GetStaticMethodID(Bridge, "cancel", "(J)V") : nullptr;
+        if (Method) Env->CallStaticVoidMethod(Bridge, Method, static_cast<jlong>(Ticket));
+        if (Env->ExceptionCheck()) Env->ExceptionClear();
+        Env->PopLocalFrame(nullptr);
+    }
+
     static jstring ToJava(JNIEnv* Env, const FString& Value)
     {
         FTCHARToUTF16 Text(*Value);

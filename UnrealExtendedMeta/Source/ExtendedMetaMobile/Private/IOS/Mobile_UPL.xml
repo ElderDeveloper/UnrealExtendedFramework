@@ -9,6 +9,7 @@
             <key>FacebookAdvertiserIDCollectionEnabled</key><false/>
             <key>FBSDKAutoLogMetaDataEnabled</key><false/>
             <key>FBSDKAutoLogProductImprovementEnabled</key><false/>
+            <key>FBSDKAemAutoSetupEnabled</key><false/>
         </addElements>
         <!-- Append to the existing URL types and query schemes without replacing another login provider. -->
         <setBool result="first" value="__DIALOGS__"/>

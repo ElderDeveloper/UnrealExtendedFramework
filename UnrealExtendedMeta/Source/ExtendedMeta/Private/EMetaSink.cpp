@@ -23,8 +23,12 @@ bool FEMetaSink::Map(const FEFAnalyticsEvent& Event, FName& Operation, FEMetaArg
     auto Field = [&Event](const TCHAR* Key) { return Event.Attributes.FindRef(Key); };
     auto Safe = [](const FString& Value)
     {
-        return Value.Len() == FCString::Strlen(*Value) && EMetaPolicy::Identifier(TCHAR_TO_UTF8(*Value));
+        return Value.Len() <= 64 && Value.Len() == FCString::Strlen(*Value) && EMetaPolicy::Identifier(TCHAR_TO_UTF8(*Value));
     };
+    using EEvent = EMetaPolicy::EEvent;
+    if (Event.Name.Len() != FCString::Strlen(*Event.Name)) return false;
+    const EEvent Type = EMetaPolicy::EventType(TCHAR_TO_UTF8(*Event.Name));
+    if (Type == EEvent::Reject) return false;
     Operation = TEXT("Mobile.Event");
     const FString Key = Field(TEXT("event_id"));
     if (!Key.IsEmpty())
@@ -32,7 +36,7 @@ bool FEMetaSink::Map(const FEFAnalyticsEvent& Event, FName& Operation, FEMetaArg
         if (!Safe(Key)) return false;
         Args.Add(TEXT("EventId"), Key);
     }
-    if (Event.Name.Equals(TEXT("tutorial_completed"), ESearchCase::CaseSensitive))
+    if (Type == EEvent::Tutorial)
     {
         const FString Tutorial = Field(TEXT("tutorial_id"));
         if (!Safe(Tutorial)) return false;
@@ -40,45 +44,47 @@ bool FEMetaSink::Map(const FEFAnalyticsEvent& Event, FName& Operation, FEMetaArg
         Args.Add(TEXT("Success"), TEXT("1"));
         Args.Add(TEXT("ContentID"), Tutorial);
     }
-    else if (Event.Name == TEXT("level_achieved") || Event.Name == TEXT("level_end"))
+    else if (Type == EEvent::Level || Type == EEvent::LevelEnd)
     {
         const FString Level = Field(TEXT("level"));
         if (!Safe(Level)) return false;
         Args.Add(TEXT("Level"), Level);
-        if (Event.Name == TEXT("level_end"))
+        if (Type == EEvent::LevelEnd)
         {
             const FString Difficulty = Field(TEXT("difficulty"));
             const FString Success = Field(TEXT("success"));
-            if (!Safe(Difficulty) || !(Success == TEXT("1") || Success == TEXT("0"))) return false;
+            if (!Safe(Difficulty) || Success.Len() != 1 || !(Success == TEXT("1") || Success == TEXT("0"))) return false;
             Args.Add(TEXT("Name"), TEXT("fb_mobile_level_end"));
             Args.Add(TEXT("Difficulty"), Difficulty);
             Args.Add(TEXT("Success"), Success);
         }
         else Args.Add(TEXT("Name"), TEXT("fb_mobile_level_achieved"));
     }
-    else if (Event.Name == TEXT("registration_completed"))
+    else if (Type == EEvent::Registration)
     {
         const FString Method = Field(TEXT("method"));
-        if (Method != TEXT("email") && Method != TEXT("social") && Method != TEXT("guest")) return false;
+        if (!Safe(Method) || (!Method.Equals(TEXT("email"), ESearchCase::CaseSensitive)
+            && !Method.Equals(TEXT("social"), ESearchCase::CaseSensitive)
+            && !Method.Equals(TEXT("guest"), ESearchCase::CaseSensitive))) return false;
         Args.Add(TEXT("Name"), TEXT("fb_mobile_complete_registration"));
         Args.Add(TEXT("RegistrationMethod"), Method);
     }
-    else if (Event.Name == TEXT("subscription_confirmed"))
+    else if (Type == EEvent::Subscription)
     {
         if (Key.IsEmpty()) return false;
         Args.Add(TEXT("Name"), TEXT("Subscribe"));
     }
-    else if (Event.Name == TEXT("purchase_confirmed"))
+    else if (Type == EEvent::Purchase)
     {
         const FString Amount = Field(TEXT("amount")), Currency = Field(TEXT("currency"));
-        if (Key.IsEmpty() || Amount.Len() != FCString::Strlen(*Amount) || Currency.Len() != 3
+        if (Key.IsEmpty() || Amount.Len() > 17 || Amount.Len() != FCString::Strlen(*Amount) || Currency.Len() != 3
             || !EMetaPolicy::Amount(TCHAR_TO_UTF8(*Amount)) || !EMetaPolicy::Currency(TCHAR_TO_UTF8(*Currency))) return false;
         Args.Add(TEXT("Amount"), Amount);
         Args.Add(TEXT("Currency"), Currency);
         Operation = TEXT("Mobile.Purchase");
     }
     else return false;
-    if (Operation == TEXT("Mobile.Purchase") || Event.Name == TEXT("subscription_confirmed"))
+    if (Type == EEvent::Purchase || Type == EEvent::Subscription)
     {
         // Fail closed if an untrusted source floods the session. The backend owns durable idempotency.
         if (Purchases.Contains(Key) || Purchases.Num() >= 4096) return false;

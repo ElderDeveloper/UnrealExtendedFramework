@@ -1,8 +1,8 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "OVR_Platform.h"
 #include <type_traits>
-template<class R, class ... Args> constexpr int count(R (*f)(Args...)) {return sizeof...(Args);}
-static_assert(count(ovr_GetLoggedInUserID)==0);
+template<class R, class ... Args> constexpr int count(R (*)(Args...)) {return sizeof...(Args);}
+static_assert(std::is_enum_v<decltype(ovrLaunchType_Deeplink)>);
 static_assert(count(ovr_GroupPresence_Clear)==0);
 static_assert(count(ovr_GroupPresence_Clear)==0);
 static_assert(count(ovr_GetLoggedInUserID)==0);
@@ -114,7 +114,7 @@ static_assert(std::is_enum_v<decltype(ovrAccountAgeCategory_Ad)>);
 static_assert(std::is_enum_v<decltype(ovrAchievement_TypeBitfield)>);
 static_assert(std::is_enum_v<decltype(ovrAchievement_TypeCount)>);
 static_assert(std::is_enum_v<decltype(ovrAchievement_TypeSimple)>);
-static_assert(std::is_enum_v<decltype(ovrLaunchType_Normal)>);
+static_assert(std::is_enum_v<decltype(ovrLaunchType_Invite)>);
 static_assert(std::is_enum_v<decltype(ovrLeaderboard_FilterFriends)>);
 static_assert(std::is_enum_v<decltype(ovrLeaderboard_FilterNone)>);
 static_assert(std::is_enum_v<decltype(ovrLeaderboard_StartAtCenteredOnViewer)>);
@@ -124,3 +124,13 @@ static_assert(std::is_enum_v<decltype(ovrMessage_Notification_GroupPresence_Join
 static_assert(std::is_enum_v<decltype(ovrMessage_Notification_GroupPresence_LeaveIntentReceived)>);
 static_assert(std::is_enum_v<decltype(ovrProductType_CONSUMABLE)>);
 static_assert(std::is_enum_v<decltype(ovrProductType_DURABLE)>);
+static_assert(std::is_same_v<decltype(ovr_Message_GetGroupPresenceLeaveIntent(nullptr)), ovrGroupPresenceLeaveIntentHandle>);
+static_assert(std::is_same_v<decltype(ovr_GroupPresenceLeaveIntent_GetDestinationApiName(nullptr)), const char*>);
+static_assert(std::is_same_v<decltype(ovr_GroupPresenceLeaveIntent_GetLobbySessionId(nullptr)), const char*>);
+static_assert(std::is_same_v<decltype(ovr_GroupPresenceLeaveIntent_GetMatchSessionId(nullptr)), const char*>);
+static_assert(std::is_same_v<decltype(ovr_IAP_GetProductsBySKU(static_cast<const char**>(nullptr), 1)), ovrRequest>);
+static_assert(std::is_same_v<decltype(ovr_Purchase_GetPurchaseStrID(nullptr)), const char*>);
+static_assert(std::is_same_v<decltype(ovr_Leaderboard_WriteEntry("board", 0LL, nullptr, 0, false)), ovrRequest>);
+static_assert(std::is_same_v<decltype(ovr_Leaderboard_GetEntries("board", 1, ovrLeaderboard_FilterFriends, ovrLeaderboard_StartAtTop)), ovrRequest>);
+static_assert(std::is_same_v<decltype(ovr_LeaderboardEntry_GetScore(nullptr)), long long>);
+static_assert(std::is_same_v<decltype(ovr_Achievements_GetDefinitionsByName(static_cast<const char**>(nullptr), 1)), ovrRequest>);

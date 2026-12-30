@@ -66,3 +66,31 @@ Before any future bidding release verify Meta eligibility, configure the approve
 ### Dependency verification
 
 [Android.sha256](Android.sha256) records the AARs used in the source compatibility check. Compare the resolved artifacts with these digests and lock transitive versions in the consuming project before publishing. Retain the [Android](Facebook-android-LICENSE.txt) and [iOS](Facebook-ios-LICENSE.txt) license notices with redistributed SDK code. Update SDK versions, checksums and platform settings together. Rebuild and rerun the denied-startup and revocation tests after an upgrade. The mobile SDKs and test advertisements remain independent of the Quest target.
+
+## Reproducible offline checks
+
+Use a local cache outside the plugin. The scripts below make no network requests. Both SDK arguments to `verify_sdk.py` are optional when the other is supplied.
+
+```sh
+python3 -B check_mobile.py
+python3 -B verify_sdk.py --android-cache /path/to/cache --ios-sdk "$EXTENDED_META_IOS_SDK"
+```
+
+The Android check uses Java 21 and the files below. Keep the archives unchanged and use the listed local names. The script checks digests, extracts each AAR's classes in a temporary directory and compiles five combinations independently. Those combinations cover events, login, sharing, test ads and all four together. It runs the same startup queue used by the Java adapter on a plain JVM to exercise timeouts, late callbacks, failed startup, cancellation, admission limits and event ordering.
+
+| Local cache names | Artifacts |
+|---|---|
+| `ecj.jar`, `kotlin.jar` | Eclipse ECJ 3.42.0 and Kotlin stdlib 2.1.21 |
+| `android-platform.jar` | Android SDK platform jar. If absent, `android-modern.jar` from Robolectric android-all 5.0.2_r3-robolectric-r0 provides stripped Android and JSON signatures for the offline check |
+| `facebook-core.aar`, `facebook-common.aar`, `facebook-login.aar`, `facebook-share.aar` | Corresponding Facebook Android SDK 19.1.0 modules |
+| `activity.aar`, `fragment.aar` | AndroidX Activity 1.8.2 and Fragment 1.6.2 |
+| `ads-api.aar`, `play-services-ads.aar`, `play-services-basement.aar` | Google Play Services Ads API and Ads 25.6.0, Basement 18.8.0 |
+| `mediation.aar`, `fan.aar` | Google Meta mediation adapter 6.22.1.0 and Meta Audience Network 6.22.1 |
+
+The iOS check uses the full SDK installation with both optional kits. It compares Objective-C imports and selected selectors in the adapter against the SDK headers and parses each device framework's privacy manifest. This does not cover Apple compilation, Android Gradle resolution, final UPL merging, native callback dispatch, signing or device behavior.
+
+### Startup and cancellation behavior
+
+- Android retains up to 128 requests during startup and fails pending work if setup does not answer within 30 seconds. The queue ignores late setup callbacks. A canceled request loses its queued closure. When another component already owns the SDK or a previous setup partially initialized it, the adapter refuses to take ownership. Correct configuration and restart the process before trying again.
+- On iOS the bridge validates the packaged privacy booleans and checks for persisted opt-ins before it initializes CoreKit. A stale affirmative setting blocks initialization. Resolve it with a reviewed upgrade migration. Automatic AEM setup is disabled. Runtime setters run after the application delegate configures its dependencies, consistent with SDK 19.1.0's debug precondition.
+- Android SDK dialogs reuse request codes. After cancellation the adapter retains the callback manager until the original result is returned. A second request can receive `Busy` while the native dialog owns the callback. If the OS discards that result, restart the process before retrying. Recheck the platform account and backend session after any interrupted login. Never assume cancellation undoes a remote action.

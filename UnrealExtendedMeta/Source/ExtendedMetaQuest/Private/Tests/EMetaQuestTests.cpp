@@ -29,6 +29,10 @@ bool FEMetaQuestBoundaryTest::RunTest(const FString&)
     FEMetaQuestJoin Value;
     TestFalse(TEXT("Withheld until ready"), Session.Take(Value));
     Session.Status.bAccountReady = true;
+    TestFalse(TEXT("Missing binding stays closed"), Session.Take(Value));
+    Session.StillOwner = [] { return false; };
+    TestFalse(TEXT("Switched account cannot drain the queue"), Session.Take(Value));
+    Session.StillOwner = [] { return true; };
     TestTrue(TEXT("Delivered once"), Session.Take(Value) && Value.Lobby == TEXT("Lobby123"));
     TestFalse(TEXT("Cannot re-read"), Session.Take(Value));
     return true;

@@ -2,6 +2,7 @@
 #include "EMetaQuestNative.h"
 
 #if WITH_EMETA_QUEST
+#include "EMetaQuestIdentity.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Misc/ConfigCacheIni.h"
@@ -97,13 +98,20 @@ bool FQuestBridge::Tick(float)
         const FCall* Pending = InFlight.Find(Answer.NativeId);
         if (!Pending || bStopping || bSuspended) continue;
         FCall Call = *Pending;
+        if (!Call->Submission.Accepts(Answer.Submission, Generation)) continue;
+        if (Account && !SameAccount(Account, ovr_GetLoggedInUserID()))
+        {
+            Revoke();
+            bCheckRequested = true;
+            break;
+        }
         InFlight.Remove(Answer.NativeId);
-        if (Call->Generation == Generation) Receive(Call, Answer);
+        Receive(Call, Answer);
     }
     if (IsReady() && bClearPresence)
     {
         bClearPresence = false;
-        bJoinable = false;
+        Group.Reset();
         ovr_GroupPresence_Clear();
         if (bLeaveRequested)
         {
@@ -162,7 +170,9 @@ void FQuestBridge::Resume()
 void FQuestBridge::Revoke()
 {
     ++Generation;
-    if (Platform.IsValid() && Session->Policy.Social() && Session->Status.bAccountReady) ovr_GroupPresence_Clear();
+    // Platform calls use the current headset user. Never clear presence under a replacement user.
+    if (Platform.IsValid() && Group.bActive && Session->CanUse()) ovr_GroupPresence_Clear();
+    Session->StillOwner = nullptr;
     Deadline = 0;
     Session->Status.bAccountReady = false;
     Session->Status.bEntitled = false;
@@ -171,7 +181,8 @@ void FQuestBridge::Revoke()
     RecentJoins.Reset();
     bNotifyJoin = false;
     Account = VerifiedAtLaunch = 0;
-    bJoinable = bReadLaunch = bClearPresence = bLeaveRequested = false;
+    Group.Reset();
+    bReadLaunch = bClearPresence = bLeaveRequested = false;
     Cursors.Reset();
     Answers.Reset();
     TArray<ovrRequest> Keys;
@@ -205,15 +216,24 @@ void FQuestBridge::CheckOwnership()
 {
     bCheckRequested = false;
     VerifiedAtLaunch = ovr_GetLoggedInUserID();
+    Session->StillOwner = [Bound = VerifiedAtLaunch, SDK = Platform]()
+    {
+        return SDK.IsValid() && Bound == ovr_GetLoggedInUserID();
+    };
     Session->Status.Failure.Reset();
     Deadline = FPlatformTime::Seconds() + 10.0;
     FCall Check = MakeShared<FRequest>();
-    Check->Generation = Generation;
+    Check->Submission.AccountGeneration = Generation;
     Send(Check, EStep::Ownership, ovr_Entitlement_GetIsViewerEntitled());
 }
 
-void FQuestBridge::SetReady()
+void FQuestBridge::SetReady(bool bAdult)
 {
+    if (!AccountAllowed(Session->Status.bEntitled, Session->Policy.bMixedAges, bAdult, Account, ovr_GetLoggedInUserID()))
+    {
+        Session->Status.bEntitled = false;
+        return Block(TEXT("QuestUserChanged"));
+    }
     Deadline = 0;
     Session->Status.bAccountReady = true;
     Session->User = LexToString(static_cast<uint64>(Account));
@@ -232,11 +252,12 @@ void FQuestBridge::Send(FCall Call, EStep Step, ovrRequest Id)
     if (Step == EStep::Progress && !Call->Pages) Call->Revision = LastCountChange;
     if (Step == EStep::Purchases && !Call->Pages) Call->Revision = LastPurchaseChange;
     Call->Step = Step;
+    Call->Submission.Serial = ++NextSerial;
     InFlight.Add(Id, Call);
     Platform->AddRequestDelegate(Id, FOvrPlatformMessageOnComplete::CreateLambda(
-        [Weak = TWeakPtr<FQuestBridge>(AsShared()), Id](TOvrMessageHandlePtr Message, bool bError)
+        [Weak = TWeakPtr<FQuestBridge>(AsShared()), Id, Stamp = Call->Submission](TOvrMessageHandlePtr Message, bool bError)
         {
-            if (const auto Bridge = Weak.Pin()) Bridge->Answers.Add(FAnswer{Id, MoveTemp(Message), bError});
+            if (const auto Bridge = Weak.Pin()) Bridge->Answers.Add(FAnswer{Id, Stamp, MoveTemp(Message), bError});
         }));
 }
 
@@ -250,7 +271,12 @@ void FQuestBridge::Forget(ovrRequest Id)
     if (Call->Step == EStep::Checkout) { ++LastPurchaseChange; UncertainCheckouts.Add(Call->Get(TEXT("Sku"))); }
     // Cancelling a set is not a platform leave notification. Do not carry a
     // compensating clear across a user switch or into the next foreground session.
-    if (Call->Step == EStep::Presence && Call->Generation == Generation) bClearPresence = true;
+    if (Call->Step == EStep::Presence && Call->Submission.AccountGeneration == Generation
+        && Call->Revision == Group.Revision)
+    {
+        Group.Reset();
+        bClearPresence = true;
+    }
     if (Platform.IsValid()) Platform->RemoveRequestDelegate(Id);
     InFlight.Remove(Id);
 }
@@ -288,6 +314,11 @@ void FQuestBridge::Receive(FCall Call, const FAnswer& Answer)
             return Block(Error && ovr_Error_GetHttpCode(Error) == 403 ? TEXT("EntitlementDenied") : TEXT("EntitlementFailed"));
         if (Call->Step == EStep::User) return Block(TEXT("QuestUserUnavailable"));
         if (Call->Step == EStep::Age) return Block(TEXT("AgeUnavailable"));
+        if (Call->Step == EStep::Presence && Call->Revision == Group.Revision)
+        {
+            Group.Reset();
+            bClearPresence = true;
+        }
         if (Call->Step == EStep::Checkout)
         {
             if (UserCancelled(Error)) return Reject(Call, EFResultCodes::Cancelled);
@@ -307,31 +338,45 @@ void FQuestBridge::Receive(FCall Call, const FAnswer& Answer)
         return Send(Call, EStep::User, ovr_User_GetLoggedInUser());
     case EStep::User:
     {
-        const auto User = ovr_Message_GetUser(Message);
-        if (!User || !ovr_User_GetID(User)) return Block(TEXT("QuestUserUnavailable"));
-        if (ovr_User_GetID(User) != ovr_GetLoggedInUserID()
-            || (VerifiedAtLaunch && VerifiedAtLaunch != ovr_User_GetID(User)))
+        switch (VerifyIdentity(Message, VerifiedAtLaunch, Account))
         {
+        case EIdentity::Missing: return Block(TEXT("QuestUserUnavailable"));
+        case EIdentity::Changed:
             Session->Status.bEntitled = false;
             return Block(TEXT("QuestUserChanged"));
+        case EIdentity::Recheck:
+            Revoke();
+            bReadLaunch = true;
+            bCheckRequested = true;
+            return;
+        case EIdentity::Verified: break;
         }
-        Account = ovr_User_GetID(User);
+        // Intermediate recovery state belongs to exactly one user. It can be
+        // reused after a suspend/resume, but never after another user signs in.
+        if (RecoveryOwner != Account)
+        {
+            UncertainCounts.Reset();
+            UncertainCheckouts.Reset();
+            RecoveryOwner = Account;
+        }
         if (Session->Policy.bMixedAges) return Send(Call, EStep::Age, ovr_UserAgeCategory_Get());
         return SetReady();
     }
     case EStep::Age:
     {
-        const auto Age = ovr_Message_GetUserAccountAgeCategory(Message);
         // This integration has no approved minor-specific feature policy. Unknown also stays closed.
-        if (!Age || ovr_UserAccountAgeCategory_GetAgeCategory(Age) != ovrAccountAgeCategory_Ad)
+        if (!IsAdult(Message))
             return Block(TEXT("AgeRestricted"));
-        return SetReady();
+        return SetReady(true);
     }
     case EStep::Definitions: return Definitions(Call, Message);
     case EStep::Progress: return Progress(Call, Message);
     case EStep::Board: return Board(Call, Handle);
-    case EStep::Presence: bJoinable = Call->Get(TEXT("Joinable")) == TEXT("1"); break;
-    case EStep::Clear: bJoinable = false; break;
+    case EStep::Presence:
+        if (!Group.Confirm(Call->Revision, Call->Get(TEXT("Joinable")) == TEXT("1")))
+            return Reject(Call, EFResultCodes::Cancelled);
+        break;
+    case EStep::Clear: Group.Reset(); break;
     case EStep::Proof:
     {
         const auto Proof = ovr_Message_GetUserProof(Message);

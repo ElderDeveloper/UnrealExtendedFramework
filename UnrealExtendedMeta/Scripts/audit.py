@@ -14,13 +14,13 @@ import zipfile
 
 P = pathlib.Path
 NS = "{http://schemas.android.com/apk/res/android}"
-BAD_KEYS = re.compile(rb"(?im)^\s*(?:(?:Meta|Oculus|Facebook)?AppSecret|OculusPassword|(?:Meta|Capi|Graph)AccessToken|PrivateKey|ServerBearer)\s*=\s*[^\s;#]")
+BAD_KEYS = re.compile(rb"(?im)^[ \t]*(?:(?:Meta|Oculus|Facebook)?AppSecret|OculusPassword|(?:Meta|Capi|Graph)AccessToken|PrivateKey|ServerBearer|EMETA_(?:(?:COMMERCE|DECISION|EVENTS)_KEY|QUEST_SECRET|GRAPH_TOKEN|SERVER_BEARER))\s*=[ \t]*[^\s;#]")
 SECRET = re.compile(rb"(?i)OC\|[0-9]{3,}\|[A-Za-z0-9_-]{10,}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|EMETA_DUMMY_SERVER_CREDENTIAL|EMETA_TEST_APP_ID|ca-app-pub-3940256099942544")
 SERVER = (b"graph.oculus.com/user_nonce_validate", b"EMETA_SERVER_BEARER",
           b"EMETA_COMMERCE_KEY", b"EMETA_DECISION_KEY", b"EMETA_EVENTS_KEY",
           b"EMETA_QUEST_SECRET", b"EMETA_GRAPH_TOKEN")
 IOS_FLAGS = ("FacebookAutoLogAppEventsEnabled", "FacebookAdvertiserIDCollectionEnabled",
-             "FBSDKAutoLogMetaDataEnabled", "FBSDKAutoLogProductImprovementEnabled")
+             "FBSDKAutoLogMetaDataEnabled", "FBSDKAutoLogProductImprovementEnabled", "FBSDKAemAutoSetupEnabled")
 ANDROID_FLAGS = ("AutoInitEnabled", "AutoLogAppEventsEnabled", "AdvertiserIDCollectionEnabled",
                  "AutoLogMetaDataEnabled", "AutoLogProductImprovementEnabled")
 
@@ -50,6 +50,20 @@ def config_issues(folder):
         found = True
         with path.open("rb") as stream:
             check_stream(stream, path.name, errors, client=False)
+        raw = path.read_bytes()
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe",b"\xfe\xff")) else "utf-8-sig"
+        section = ""
+        for line in raw.decode(encoding,errors="replace").splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                section = line.lower()
+                continue
+            if line.startswith((";","#")):
+                continue
+            key, _, value = line.partition("=")
+            if ("extendedmeta" in section or "onlinesubsystemoculus" in section) and value.strip() and any(
+                    marker in key.lower() for marker in ("secret", "password", "accesstoken", "privatekey", "bearer")):
+                errors.add(f"{path.name}: credential in Meta settings")
     if not found:
         errors.add("No config files inspected")
     return errors
@@ -81,9 +95,9 @@ def android(xml, profile, package, errors, facebook):
         if not facebook and name.startswith("com.facebook."):
             errors.add("Facebook manifest declarations excluded")
     if facebook:
-        values = {n.get(NS+"name"):n.get(NS+"value") for n in app.findall("meta-data")}
         for flag in ANDROID_FLAGS:
-            if values.get("com.facebook.sdk."+flag) != "false":
+            values = [n.get(NS+"value") for n in app.findall("meta-data") if n.get(NS+"name")=="com.facebook.sdk."+flag]
+            if values != ["false"]:
                 errors.add(f"Android unsafe or missing {flag}")
 
 def ios(data, package, errors, facebook, app_id, callbacks):
@@ -144,6 +158,8 @@ def audit(artifact, profile, package, app_id=None, callbacks=False, bundletool=N
                     if facebook and (present or sdk not in ("FBSDKLoginKit", "FBSDKShareKit")):
                         if directory+sdk not in names or directory+"PrivacyInfo.xcprivacy" not in names:
                             errors.add(f"{sdk} binary or privacy manifest missing")
+                        elif not isinstance(plistlib.loads(z.read(directory+"PrivacyInfo.xcprivacy")),dict):
+                            errors.add(f"{sdk} invalid privacy manifest")
                     elif present:
                         errors.add("Unexpected iOS Facebook framework")
         else:

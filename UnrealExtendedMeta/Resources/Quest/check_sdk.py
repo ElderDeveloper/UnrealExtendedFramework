@@ -35,13 +35,23 @@ def check(archive, readelf, cxx=None):
                         (Path(directory)/Path(name).name).write_bytes(package.read(name))
                 probe = Path(__file__).with_name("platform_api.cpp.txt")
                 subprocess.run([cxx,"-std=c++17","-x","c++","-fsyntax-only","-I",directory,str(probe)], check=True)
-                print("Quest Platform SDK argument counts and enum checks passed.")
+                print("Quest Platform SDK argument counts and enum checks passed.", flush=True)
+                executable = Path(directory) / "quest_guard_tests"
+                guards = Path(__file__).with_name("quest_guard_tests.cpp")
+                subprocess.run([cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-DEMETA_TEST_SDK",
+                                "-I", directory, str(guards), "-o", str(executable)], check=True)
+                subprocess.run([str(executable)], check=True)
     code = "\n".join(
         file.read_text(encoding="utf-8")
         for file in SOURCE.rglob("*")
         if file.suffix in (".h", ".cpp")
     )
     functions = set(re.findall(r"\b(ovr_\w+)\s*\(", code))
+    probe_source = Path(__file__).with_name("platform_api.cpp.txt").read_text(encoding="utf-8")
+    enums = set(re.findall(r"\bovr[A-Za-z]\w+_\w+", code))
+    unchecked = (functions | enums) - set(re.findall(r"\bovr\w+", probe_source))
+    if unchecked:
+        raise ValueError(f"Add API assertions for {sorted(unchecked)}")
     forbidden = functions.intersection({"ovr_PopMessage", "ovr_FreeMessage", "ovr_IAP_ConsumePurchase"})
     if forbidden or len(functions) < 50:
         raise ValueError(f"Unexpected native surface ({len(functions)} calls), forbidden {sorted(forbidden)}")
@@ -61,6 +71,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--readelf", default="readelf", help="GNU readelf or NDK llvm-readelf")
-    parser.add_argument("--cxx", help="Optional compiler for the C header assertions")
+    parser.add_argument("--cxx", help="Optional host C++ compiler for C header assertions and offline guard tests")
     args = parser.parse_args()
     check(args.archive, args.readelf, args.cxx)

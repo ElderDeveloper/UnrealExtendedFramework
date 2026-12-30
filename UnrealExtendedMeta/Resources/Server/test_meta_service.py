@@ -144,9 +144,27 @@ class Commerce(Fixture):
         self.quest = self.new_quest()
         self.assertEqual(self.grant(), "review")
         self.quest.resolve("90", "Gems", "p-one", "granted")
+        self.assertEqual(self.quest.inventory("90", "Gems"), 0)
         self.consume = Mock(return_value={"success": True})
         self.assertEqual(self.grant(), "consumed")
         self.assertEqual(self.quest.inventory("90", "Gems"), 50)
+
+    def test_grant_is_reserved_until_consume_confirmed(self):
+        def consume():
+            observer = self.new_quest()
+            with observer.db.transaction() as db:
+                row = db.execute("SELECT units,state FROM grants WHERE purchase='p-one'").fetchone()
+                self.assertEqual(tuple(row), (50, "consuming"))
+            self.assertEqual(observer.inventory("90","Gems"), 0)
+            return {"success": True}
+        self.consume = consume
+        self.assertEqual(self.grant(), "consumed")
+        self.assertEqual(self.new_quest().inventory("90","Gems"), 50)
+
+    def test_changing_product_kind_cannot_reinterpret_credits(self):
+        self.grant()
+        self.products["Gems"] = {"kind":"durable", "units":1}
+        self.assertEqual(self.new_quest().inventory("90","Gems"), 0)
 
     def test_concurrent_same_user_and_sku(self):
         def overlapping():
@@ -170,6 +188,21 @@ class Commerce(Fixture):
 
 
 class Measurement(Fixture):
+    def test_lost_decision_ack_and_conflicting_retry(self):
+        self.allow()
+        self.assertEqual(self.mobile.decide(self.decision), "updated")
+        self.assertEqual(self.mobile.submit(self.event), "sent")
+        with self.assertRaises(Rejected):
+            self.mobile.decide(dict(self.decision, authorized=False))
+        revoked = dict(self.decision, authorized=False, revision=2)
+        self.mobile.decide(revoked)
+        self.assertEqual(self.mobile.decide(revoked), "updated")
+        with self.assertRaises(Rejected):
+            self.mobile.decide(self.decision)
+        with self.assertRaises(Rejected):
+            self.mobile.submit(dict(self.event,event_id=uid(),revision=2))
+        self.send.assert_called_once()
+
     def test_app_event_and_deduplication(self):
         self.allow()
         self.assertEqual(self.mobile.submit(self.event), "sent")

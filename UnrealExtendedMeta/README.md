@@ -79,17 +79,20 @@ For Quest, wire **OvrPlatformSubsystemStarted** on GameInstance to **Platform St
 
 ## Automation
 
-From this folder on Linux, run the offline tests with Python 3.11+, a C++17 compiler and optional GNU readelf.
+From this folder on Linux, use Python 3.11+ and a C++20 compiler with the Foundation plugin in the same parent directory. The basic pass compiles the portable policies and uses [small Unreal substitutes](Tests/Runtime/) to run the real sink and selected request methods. The optional checks use .NET 8 for the actual module rule constructors, Java 17 for the mobile variants and GNU readelf for the Quest binary.
 
 ```sh
 python3 -B Scripts/validate.py
 python3 -m pip install -r Resources/Identity/requirements.txt
-python3 -B Scripts/validate.py --identity
+python3 -B Scripts/validate.py --identity --rules --sanitize
+python3 -B Scripts/validate.py --android-cache "$ANDROID_CHECK_CACHE" --ios-sdk "$EXTENDED_META_IOS_SDK"
 python3 -B Scripts/validate.py --quest-archive /path/to/Unreal5PlatformSDKPlugin.210.0.zip
-python3 -B Scripts/trial.py /outside/repo/MetaTrial --engine /path/to/UE_5.8
+python3 -B Scripts/trial.py /outside/repo/MetaTrial --profile Off
 ```
 
-The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all three trial profiles without credentials. The trial generator uses a fresh directory and snapshots both plugins. Its default Off build targets Editor, Development and Shipping on the host. It runs the editor suite with NullRHI and requires named tests to pass. Use `--profile Mobile` or `--profile Quest` to generate separate consuming projects with isolated build directories. Configure the overlay before running UAT. Use a real game or a configured XR test map for headset certification. The generated Entry map only provides a minimal host.
+The manual [offline workflow](../.github/workflows/extended-meta.yml) runs the portable tests and generates all four trial profiles without credentials. See the [verification record](../META_PLAN.md#reproduce-the-local-pass) for a single command that includes the local vendor inputs. The trial generator snapshots both plugins into a fresh directory. Generate separate snapshots with `--profile Mobile`, `--profile Quest` and `--profile Server`. The dedicated server trial uses `MetaTrialServer` and leaves both remote operations disabled.
+
+When an engine is available, pass `--existing --engine /path/to/UE_5.8` to the same trial directory. Add `--print-only` to preview commands. This builds the host Editor plus Development and Shipping game or server targets, then runs the Editor suite with NullRHI. The dedicated server mock has [separate instructions](Resources/Server/README.md#checks). Configure the client overlay before running UAT. The Entry map is a minimal host. Use a configured XR map for headset certification.
 
 Run the following from distinct generated trial directories. Configure packaging format, signing and distribution settings in the project first. Use `RunUAT.bat` on Windows. Run Mobile → Quest → Mobile and retain each receipt, manifest, package hash, audit output and device log separately.
 

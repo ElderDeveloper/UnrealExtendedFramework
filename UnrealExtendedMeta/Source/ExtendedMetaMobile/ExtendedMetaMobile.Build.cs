@@ -55,7 +55,8 @@ public class ExtendedMetaMobile : ModuleRules
                 AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(Android, "Share_UPL.xml"));
                 string Template = Path.Combine(Android, "Photo_UPL.xml");
                 ExternalDependencies.Add(Template);
-                string Generated = Path.Combine(Target.ProjectFile!.Directory.FullName, "Intermediate", "ExtendedMeta", Target.Name, Target.Configuration.ToString());
+                string Generated = Path.Combine(Target.ProjectFile!.Directory.FullName, "Intermediate", "ExtendedMeta",
+                    Target.Name, Target.Platform.ToString(), Target.Configuration.ToString(), Target.CustomConfig!);
                 Directory.CreateDirectory(Generated);
                 string Receipt = Path.Combine(Generated, "MetaPhoto_UPL.xml");
                 string Xml = File.ReadAllText(Template).Replace("__APP_ID__", AppId);
@@ -73,8 +74,13 @@ public class ExtendedMetaMobile : ModuleRules
             void Link(string Name)
             {
                 string DirectoryName = Path.Combine(Root, Name + ".xcframework");
-                if (!File.Exists(Path.Combine(DirectoryName, "ios-arm64", Name + ".framework", Name)))
+                string Device = Path.Combine(DirectoryName, "ios-arm64", Name + ".framework");
+                string Privacy = Path.Combine(Device, "PrivacyInfo.xcprivacy");
+                if (!File.Exists(Path.Combine(Device, Name)))
                     throw new BuildException("Missing " + Name + " device framework in EXTENDED_META_IOS_SDK.");
+                if (!File.Exists(Privacy))
+                    throw new BuildException("Missing " + Name + " PrivacyInfo.xcprivacy in EXTENDED_META_IOS_SDK.");
+                ExternalDependencies.Add(Privacy);
                 PublicAdditionalFrameworks.Add(new Framework(Name, DirectoryName, Framework.FrameworkMode.LinkAndCopy));
             }
             Link("FBSDKCoreKit_Basics");
@@ -91,7 +97,8 @@ public class ExtendedMetaMobile : ModuleRules
             // UPL copies XML element text literally. Resolve the template from the same target settings as C++.
             string Template = Path.Combine(ModuleDirectory, "Private", "IOS", "Mobile_UPL.xml");
             ExternalDependencies.Add(Template);
-            string Generated = Path.Combine(Target.ProjectFile!.Directory.FullName, "Intermediate", "ExtendedMeta", Target.Name, Target.Configuration.ToString());
+            string Generated = Path.Combine(Target.ProjectFile!.Directory.FullName, "Intermediate", "ExtendedMeta",
+                    Target.Name, Target.Platform.ToString(), Target.Configuration.ToString(), Target.CustomConfig!);
             Directory.CreateDirectory(Generated);
             string Receipt = Path.Combine(Generated, "MetaPhone_UPL.xml");
             string Xml = File.ReadAllText(Template).Replace("__APP_ID__", AppId).Replace("__CLIENT_TOKEN__", ClientToken)

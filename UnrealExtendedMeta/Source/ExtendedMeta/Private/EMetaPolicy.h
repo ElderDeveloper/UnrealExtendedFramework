@@ -1,5 +1,6 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -14,7 +15,7 @@ namespace EMetaPolicy
 
     constexpr bool Digit(char C) { return C >= '0' && C <= '9'; }
 
-    constexpr bool Identifier(std::string_view Value, size_t Limit = 64)
+    constexpr bool Identifier(std::string_view Value, std::size_t Limit = 64)
     {
         if (Value.empty() || Value.size() > Limit) return false;
         for (char C : Value)
@@ -29,7 +30,7 @@ namespace EMetaPolicy
     constexpr bool Amount(std::string_view Value)
     {
         if (Value.empty() || Value.size() > 17 || !Digit(Value.front()) || !Digit(Value.back())) return false;
-        size_t Before = 0, After = 0;
+        std::size_t Before = 0, After = 0;
         bool Point = false, NonZero = false;
         for (char C : Value)
         {
@@ -54,6 +55,28 @@ namespace EMetaPolicy
             "STN SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XCG XOF "
             "XPF YER ZAR ZMW ZWG";
         return Codes.find(Value) != std::string_view::npos;
+    }
+
+    enum class ECompletion { Current, Stale, TimedOut };
+
+    // A callback can arrive after its deadline but before the next ticker iteration.
+    constexpr ECompletion Completion(bool Stopping, bool SameAccount, double Deadline, double Now)
+    {
+        if (Stopping || !SameAccount) return ECompletion::Stale;
+        return Now < Deadline ? ECompletion::Current : ECompletion::TimedOut;
+    }
+
+    enum class EEvent { Reject, Tutorial, Registration, Level, LevelEnd, Purchase, Subscription };
+
+    constexpr EEvent EventType(std::string_view Name)
+    {
+        if (Name == "tutorial_completed") return EEvent::Tutorial;
+        if (Name == "registration_completed") return EEvent::Registration;
+        if (Name == "level_achieved") return EEvent::Level;
+        if (Name == "level_end") return EEvent::LevelEnd;
+        if (Name == "purchase_confirmed") return EEvent::Purchase;
+        if (Name == "subscription_confirmed") return EEvent::Subscription;
+        return EEvent::Reject;
     }
 
     struct FWindow

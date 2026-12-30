@@ -16,7 +16,7 @@ AD_KEYS = ("AD_ID", "ACCESS_ADSERVICES_AD_ID", "ACCESS_ADSERVICES_ATTRIBUTION",
 ANDROID_KEYS = ("AutoInitEnabled", "AutoLogAppEventsEnabled", "AdvertiserIDCollectionEnabled",
                 "AutoLogMetaDataEnabled", "AutoLogProductImprovementEnabled")
 APPLE_KEYS = ("FacebookAutoLogAppEventsEnabled", "FacebookAdvertiserIDCollectionEnabled",
-              "FBSDKAutoLogMetaDataEnabled", "FBSDKAutoLogProductImprovementEnabled")
+              "FBSDKAutoLogMetaDataEnabled", "FBSDKAutoLogProductImprovementEnabled", "FBSDKAemAutoSetupEnabled")
 
 
 def check(ok, what):
@@ -58,6 +58,22 @@ def main():
     settings = {key.text: value.tag for key, value in zip(children[::2], children[1::2])}
     for key in APPLE_KEYS:
         check(settings.get(key) == "false", key)
+    ios = (MODULE / "Private" / "IOS" / "EMetaIOS.mm").read_text()
+    # 19.1.0 rejects mutation of SDK Settings before the application delegate configures dependencies.
+    setup = ios.index("didFinishLaunchingWithOptions:nil")
+    check(ios.index("NSUserDefaults.standardUserDefaults") < setup < ios.index("FBSDKSettings.sharedSettings"),
+          "CoreKit initialization must be between persisted-default checks and runtime setters")
+    for key in APPLE_KEYS:
+        check(f'@"{key}"' in ios[:setup], f"missing startup preflight for {key}")
+    java_entry = (ANDROID / "MetaMobile.java").read_text()
+    bootstrap = java_entry.index("FacebookSdk.sdkInitialize(")
+    for key in ANDROID_KEYS:
+        check(java_entry.index(f"FacebookSdk.set{key}(false)") < bootstrap, f"late privacy setting {key}")
+    check(java_entry.index("FacebookSdk.fullyInitialize()") > bootstrap, "Android initialization order")
+    check("if (!starting || generation != attempt) return;" in java_entry and "UI.postDelayed" in java_entry,
+          "Android initialization callbacks need an expiry guard")
+    check("void cancel(long id)" in java_entry and '"cancel", "(J)V"' in (ANDROID / "EMetaAndroid.cpp").read_text(),
+          "missing native cancellation hook")
     for name in ("MetaMobile", "MetaTestAds"):
         java = (ANDROID / f"{name}.java").read_text()
         cpp = (ANDROID / ("EMetaAndroid.cpp" if name == "MetaMobile" else "EMetaTestAds.cpp")).read_text()
@@ -86,9 +102,14 @@ def main():
             schemes = [s for item in data.get("CFBundleURLTypes", []) for s in item.get("CFBundleURLSchemes", [])]
             check(schemes.count("fb" + data["FacebookAppID"]) == 1, "missing or duplicate callback scheme")
         frameworks = args.ios / "Frameworks"
-        for name in ("FBAEMKit", "FBSDKCoreKit_Basics", "FBSDKCoreKit"):
+        names = ["FBAEMKit", "FBSDKCoreKit_Basics", "FBSDKCoreKit"]
+        optional = [name for name in ("FBSDKLoginKit", "FBSDKShareKit") if (frameworks / (name + ".framework")).exists()]
+        if args.dialogs:
+            check(bool(optional), "missing login or sharing framework")
+        for name in names + optional:
             directory = frameworks / (name + ".framework")
             check((directory / name).is_file() and (directory / "PrivacyInfo.xcprivacy").is_file(), name)
+            check(isinstance(plistlib.loads((directory / "PrivacyInfo.xcprivacy").read_bytes()), dict), name)
     print("Mobile source checks passed", "plus decoded Android" if args.android else "", "plus iOS bundle" if args.ios else "")
 
 

@@ -51,11 +51,15 @@ public:
 #endif
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FEMetaLifecycleTest;
+#endif
     struct FRequest
     {
         int64 Id;
         double Deadline;
         uint64 Generation;
+        float TimeoutSeconds;
     };
 
     UFUNCTION()
@@ -71,6 +75,7 @@ private:
 
     TEFPendingCalls<FEMetaReply> Pending;
     TMap<FGuid, FRequest> Requests;
+    FGuid IdentityRequest;
     TSharedPtr<IEMetaBridge> Bridge;
     TSharedPtr<FEMetaSink> Sink;
     TWeakObjectPtr<UEFAnalyticsSubsystem> Analytics;

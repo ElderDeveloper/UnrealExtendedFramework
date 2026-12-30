@@ -1,11 +1,36 @@
 // Copyright Moon Punch Games. All Rights Reserved.
 #include "../Source/ExtendedMeta/Private/EMetaPolicy.h"
 #include <cassert>
+#include <limits>
 #include <string>
 
 int main()
 {
     using namespace EMetaPolicy;
+    static_assert(Completion(false,true,10,9) == ECompletion::Current);
+    static_assert(Completion(false,true,10,10) == ECompletion::TimedOut);
+    static_assert(Completion(false,true,10,11) == ECompletion::TimedOut);
+    static_assert(Completion(false,false,10,11) == ECompletion::Stale);
+    static_assert(Completion(true,true,10,9) == ECompletion::Stale);
+    static_assert(Completion(false,true,std::numeric_limits<double>::quiet_NaN(),2) == ECompletion::TimedOut);
+    static_assert(EventType("tutorial_completed") == EEvent::Tutorial);
+    static_assert(EventType("registration_completed") == EEvent::Registration);
+    static_assert(EventType("level_achieved") == EEvent::Level);
+    static_assert(EventType("level_end") == EEvent::LevelEnd);
+    static_assert(EventType("purchase_confirmed") == EEvent::Purchase);
+    static_assert(EventType("subscription_confirmed") == EEvent::Subscription);
+    for (auto Bad : {"Tutorial_Completed", "Purchase", "level_end ", "Extended.Meta.State",
+                     "Quest.UserProof", "Mobile.Event", "Mobile.Start", "purchase_refunded", ""})
+        assert(EventType(Bad) == EEvent::Reject);
+    assert(EventType(std::string_view("level_end\0forged", 16)) == EEvent::Reject);
+    for (unsigned N = 0; N < 256; ++N)
+    {
+        const char C = static_cast<char>(N);
+        const bool Good = (N >= 48 && N <= 57) || (N >= 65 && N <= 90) || (N >= 97 && N <= 122)
+            || N == 45 || N == 95;
+        assert(Identifier(std::string_view(&C, 1)) == Good);
+    }
+    assert(Identifier(std::string(64, 'x')));
     // Cover every consent, age, region, tracking requirement and authorization combination.
     for (unsigned Decisions = 0; Decisions < 32; ++Decisions)
     {

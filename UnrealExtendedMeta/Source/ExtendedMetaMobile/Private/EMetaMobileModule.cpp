@@ -93,11 +93,15 @@ namespace EMetaMobile
             if (Op == TEXT("Mobile.Share"))
             {
                 const FString Url = Args.FindRef(TEXT("Url"));
+                if (Args.Num() != 1 || Url.Len() != FCString::Strlen(*Url)) return false;
+                for (TCHAR C : Url) if (C <= 0x20 || C == 0x7f) return false;
                 return Url.StartsWith(TEXT("https://"), ESearchCase::CaseSensitive) && Url.Len() > 8 && Url.Len() <= 2048
                     && !Url.Contains(TEXT("@")) && !Url.Contains(TEXT("\\")) && !Url.Contains(TEXT("\n")) && !Url.Contains(TEXT("\r"));
             }
             if (Op == TEXT("Mobile.Login"))
             {
+                for (const auto& Pair : Args)
+                    if (Pair.Key != TEXT("Tracking") && Pair.Key != TEXT("RawNonce")) return false;
                 const FString Mode = Args.FindRef(TEXT("Tracking"));
                 if (const FString* Raw = Args.Find(TEXT("RawNonce")))
                 {
@@ -107,6 +111,7 @@ namespace EMetaMobile
                 }
                 return Mode.IsEmpty() || Mode == TEXT("Classic") || (PLATFORM_IOS && Mode == TEXT("Limited"));
             }
+            if (Op == TEXT("Mobile.Logout") || Op == TEXT("Mobile.Restore")) return Args.IsEmpty();
             if (!IsEvent(*Op)) return true;
             if (Op == TEXT("Mobile.Event"))
             {
@@ -143,6 +148,9 @@ namespace EMetaMobile
         {
             FCall Call;
             if (!Take(Ticket, Call)) return;
+#if PLATFORM_ANDROID && EMETA_FACEBOOK
+            if (!IsAd(Call.Operation)) CancelQueuedAndroid(Ticket);
+#endif
 #if EMETA_ADS && !PLATFORM_ANDROID
             if (IsAd(Call.Operation))
                 if (IEMetaTestMediation* Ads = Mediation()) Ads->CancelTestAd(Call.Request);
@@ -219,7 +227,9 @@ namespace EMetaMobile
             }
             virtual void SetMeasurementAllowed(bool Enabled, bool RequiresTracking) override
             {
-                if (!bStarted || !EMETA_EVENTS || bAllowed == Enabled) return;
+                if (!bStarted || !EMETA_EVENTS) return;
+                if (bAllowed == Enabled && (!Enabled || bTrackingRequired == RequiresTracking)) return;
+                if (bAllowed && Enabled) DiscardPending(); // A change of tracking policy invalidates queued work.
                 bTrackingRequired = RequiresTracking;
                 bAllowed = Enabled;
                 if (!Enabled)

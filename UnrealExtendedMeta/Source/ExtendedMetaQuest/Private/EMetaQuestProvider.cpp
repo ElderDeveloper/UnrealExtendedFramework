@@ -49,7 +49,7 @@ bool UEMetaQuestProvider::SupportsFeature(EEFPlatformFeature Feature) const
 bool UEMetaQuestProvider::IsFeatureAvailable(EEFPlatformFeature Feature) const
 {
     const auto Session = EMetaQuest::SessionFor(GetGameInstance());
-    return !bStopping && Session && Session->Status.bAccountReady && SupportsFeature(Feature);
+    return !bStopping && Session && Session->CanUse() && SupportsFeature(Feature);
 }
 
 FEFPlatformUser UEMetaQuestProvider::GetLocalUser() const
@@ -57,7 +57,7 @@ FEFPlatformUser UEMetaQuestProvider::GetLocalUser() const
     FEFPlatformUser User;
     User.Provider = GetProviderName();
     const auto Session = EMetaQuest::SessionFor(GetGameInstance());
-    if (!bStopping && Session && Session->Status.bAccountReady)
+    if (!bStopping && Session && Session->CanUse())
     {
         User.bSignedIn = true;
         User.UserId = Session->User;
@@ -69,7 +69,7 @@ void UEMetaQuestProvider::Run(FName Operation, FEMetaArgs Args, FEMetaDone Done)
 {
     UEMetaSubsystem* Runtime = GetGameInstance()->GetSubsystem<UEMetaSubsystem>();
     const auto Session = EMetaQuest::SessionFor(GetGameInstance());
-    if (bStopping || !Runtime || !Session || !Session->Status.bAccountReady)
+    if (bStopping || !Runtime || !Session || !Session->CanUse())
     {
         FEMetaReply Reply;
         Reply.Result = FEFResult::NotAvailable(GetProviderName(), TEXT("Quest account unavailable"));

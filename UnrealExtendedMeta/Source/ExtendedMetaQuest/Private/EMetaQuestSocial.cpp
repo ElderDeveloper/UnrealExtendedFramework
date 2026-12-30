@@ -15,7 +15,7 @@ void FQuestBridge::Presence(FCall Call)
     }
     if (Call->Operation == TEXT("Quest.Invite"))
     {
-        if (!bJoinable || bClearPresence) return Reject(Call, TEXT("JoinableLobbyRequired"));
+        if (!Group.bJoinable || bClearPresence) return Reject(Call, TEXT("JoinableLobbyRequired"));
         const auto Options = ovr_InviteOptions_Create();
         if (!Options) return Reject(Call, TEXT("MissingInviteOptions"));
         const auto Native = ovr_GroupPresence_LaunchInvitePanel(Options);
@@ -25,7 +25,7 @@ void FQuestBridge::Presence(FCall Call)
 
     if (Call->Operation == TEXT("Quest.ClearPresence"))
     {
-        bJoinable = false;
+        Group.bJoinable = false;
         return Send(Call, EStep::Clear, ovr_GroupPresence_Clear());
     }
 
@@ -44,7 +44,8 @@ void FQuestBridge::Presence(FCall Call)
     ovr_GroupPresenceOptions_SetIsJoinable(Options, Joinable == TEXT("1"));
     const auto Native = ovr_GroupPresence_Set(Options);
     ovr_GroupPresenceOptions_Destroy(Options);
-    bJoinable = false;
+    if (!Native) return Reject(Call, TEXT("QuestDispatchFailed"));
+    Call->Revision = Group.Begin({Destination, Lobby, Match});
     Send(Call, EStep::Presence, Native);
 }
 
@@ -53,9 +54,13 @@ void FQuestBridge::OnLaunch(TOvrMessageHandlePtr, bool bError)
     if (!bError && !bStopping) bReadLaunch = true;
 }
 
-void FQuestBridge::OnLeave(TOvrMessageHandlePtr, bool bError)
+void FQuestBridge::OnLeave(TOvrMessageHandlePtr Message, bool bError)
 {
-    if (!bError && !bStopping && !bSuspended && IsReady())
+    if (bError || !Message || bStopping || bSuspended || !IsReady()) return;
+    const auto Details = ovr_Message_GetGroupPresenceLeaveIntent(*Message);
+    if (Details && Group.Leave({String(ovr_GroupPresenceLeaveIntent_GetDestinationApiName(Details)),
+        String(ovr_GroupPresenceLeaveIntent_GetLobbySessionId(Details)),
+        String(ovr_GroupPresenceLeaveIntent_GetMatchSessionId(Details))}))
     {
         bLeaveRequested = true;
         bClearPresence = true;
@@ -64,7 +69,13 @@ void FQuestBridge::OnLeave(TOvrMessageHandlePtr, bool bError)
 
 void FQuestBridge::OnIntent(TOvrMessageHandlePtr Message, bool bError)
 {
-    if (bError || !Message || bStopping) return;
+    if (bError || !Message || bStopping || bSuspended || !Session->Policy.bInvites) return;
+    if (!IsReady())
+    {
+        // Let the SDK retain cold-launch details until the account passes its checks.
+        if (Session->Status.Failure.IsEmpty()) bReadLaunch = true;
+        return;
+    }
     if (const auto Details = ovr_Message_GetGroupPresenceJoinIntent(*Message))
     {
         Join(String(ovr_GroupPresenceJoinIntent_GetDestinationApiName(Details)),
@@ -77,7 +88,9 @@ void FQuestBridge::ReadLaunch()
 {
     if (!Session->Policy.Social()) return;
     const auto Details = ovr_ApplicationLifecycle_GetLaunchDetails();
-    if (!Details || ovr_LaunchDetails_GetLaunchType(Details) == ovrLaunchType_Normal) return;
+    if (!Details) return;
+    const auto Type = ovr_LaunchDetails_GetLaunchType(Details);
+    if (Type != ovrLaunchType_Deeplink && !(Type == ovrLaunchType_Invite && Session->Policy.bInvites)) return;
     Join(String(ovr_LaunchDetails_GetDestinationApiName(Details)),
         String(ovr_LaunchDetails_GetLobbySessionID(Details)), String(ovr_LaunchDetails_GetMatchSessionID(Details)));
 }

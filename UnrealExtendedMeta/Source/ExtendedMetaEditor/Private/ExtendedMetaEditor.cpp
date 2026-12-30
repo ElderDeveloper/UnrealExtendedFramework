@@ -49,6 +49,11 @@ namespace EMetaDoctor
                 Key.TrimStartAndEndInline();
                 const bool Global = Key.Equals(TEXT("FacebookAppSecret"), ESearchCase::IgnoreCase)
                     || Key.Equals(TEXT("MetaAppSecret"), ESearchCase::IgnoreCase)
+                    || Key.Equals(TEXT("EMETA_COMMERCE_KEY"), ESearchCase::IgnoreCase)
+                    || Key.Equals(TEXT("EMETA_DECISION_KEY"), ESearchCase::IgnoreCase)
+                    || Key.Equals(TEXT("EMETA_EVENTS_KEY"), ESearchCase::IgnoreCase)
+                    || Key.Equals(TEXT("EMETA_QUEST_SECRET"), ESearchCase::IgnoreCase)
+                    || Key.Equals(TEXT("EMETA_GRAPH_TOKEN"), ESearchCase::IgnoreCase)
                     || Key.Equals(TEXT("OculusPassword"), ESearchCase::IgnoreCase);
                 if (Global || (InMeta && (Key.Contains(TEXT("Secret")) || Key.Contains(TEXT("Password")) ||
                     Key.Contains(TEXT("AccessToken")) || Key.Contains(TEXT("PrivateKey")) || Key.Contains(TEXT("Bearer")))))

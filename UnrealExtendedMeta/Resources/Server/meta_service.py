@@ -260,18 +260,23 @@ class Quest:
                     self.set_state(db, key, state)
                     return state
                 if not row:
+                    # Persist the grant and the consume intent in one commit. A crash
+                    # must never expose spendable units for an unconfirmed consume.
+                    initial = "consuming" if kind == "consumable" else "granted"
                     db.execute("INSERT INTO grants VALUES (?,?,?,?,?,?,?,?,?)",
-                               (*key, user, sku, kind, units, expires, "granted", self.db.now()))
+                               (*key, user, sku, kind, units, expires, initial, self.db.now()))
                 else:
+                    if row["state"] == "consuming":
+                        self.set_state(db, key, "review")
+                        return "review"
                     db.execute("UPDATE grants SET expires=? WHERE app=? AND purchase=?", (expires, *key))
+                    if kind == "consumable":
+                        self.set_state(db, key, "consuming")
+                require(not expires or expires > self.db.now(), 409)
             if kind == "durable":
                 return "granted"
             # Grant already committed. Fresh proof + exact single-ID read on every
             # reconciliation. Never automatically retry an ambiguous consume.
-            if row and row["state"] == "consuming":
-                return "review"
-            with self.db.transaction() as db:
-                self.set_state(db, key, "consuming")
             try:
                 confirmed = self.call("consume_entitlement", user, sku=sku).get("success") is True
             except Rejected:
@@ -290,8 +295,10 @@ class Quest:
         with closing(self.db.connect()) as db:
             total = db.execute("""
                 SELECT COALESCE(SUM(units),0) FROM grants
-                WHERE app=? AND account=? AND sku=? AND state IN ('granted','consumed')
-                  AND (expires=0 OR expires>?)""", (self.app, user, sku, self.db.now())).fetchone()[0]
+                WHERE app=? AND account=? AND sku=? AND kind=?
+                  AND ((kind='durable' AND state='granted') OR (kind='consumable' AND state='consumed'))
+                  AND (expires=0 OR expires>?)""",
+                (self.app, user, sku, self.products[sku][0], self.db.now())).fetchone()[0]
             return min(1, total) if self.products[sku][0] == "durable" else total
 
     def resolve(self, user, sku, purchase, state):
@@ -329,6 +336,12 @@ class Mobile:
         key, enabled = self.subject(body), body["authorized"]
         require(type(enabled) is bool)
         with self.db.transaction() as db:
+            # A timed-out acknowledgement can be retried with a fresh HTTP request
+            # ID. Only the identical decision may reuse a revision. Keep its cutoff.
+            previous = db.execute("SELECT revision,enabled FROM decisions WHERE app=? AND subject=?",key).fetchone()
+            if previous and previous["revision"] == body["revision"]:
+                require(previous["enabled"] == enabled, 409)
+                return "updated"
             updated = db.execute("""
                 INSERT INTO decisions VALUES (?,?,?,?,?)
                 ON CONFLICT(app,subject) DO UPDATE SET

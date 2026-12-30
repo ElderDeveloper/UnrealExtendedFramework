@@ -35,8 +35,11 @@ def prepare(folder, profile, root=PLUGIN.parent):
         "Plugins":[{"Name":n,"Enabled":True} for n in plugins]
     },indent=2))
     source = folder/"Source"
-    for suffix,target in [("Editor","Editor"),("","Game")]:
-        variant = {"Off":"","Mobile":"MetaPhone","Quest":"MetaQuest"}[profile]
+    targets = [("Editor","Editor"),("","Game")]
+    if profile == "Server":
+        targets.append(("Server","Server"))
+    for suffix,target in targets:
+        variant = {"Off":"","Mobile":"MetaPhone","Quest":"MetaQuest","Server":""}[profile]
         rules = ""
         if not suffix:
             rules = """
@@ -45,6 +48,8 @@ def prepare(folder, profile, root=PLUGIN.parent):
             CustomConfig = "%s";
             %sPlugins.Add("OculusPlatform");
         }""" % (variant,"Enable" if profile=="Quest" else "Disable")
+        elif suffix=="Server":
+            rules = '\n        CustomConfig = "MetaServer";'
         write(source/("MetaTrial"+suffix+".Target.cs"),f'''using UnrealBuildTool;
 public class MetaTrial{suffix}Target : TargetRules
 {{
@@ -63,17 +68,22 @@ public class MetaTrial : ModuleRules
     public MetaTrial(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-        PublicDependencyModuleNames.AddRange(new[] { "Core","CoreUObject","Engine","ExtendedMeta","ExtendedMetaQuest" });
+        PublicDependencyModuleNames.AddRange(new[] { "Core","CoreUObject","Engine","ExtendedMeta" });
+        PrivateDependencyModuleNames.Add(Target.Type == TargetType.Server ? "ExtendedMetaServer" : "ExtendedMetaQuest");
     }
 }
 ''')
     write(module/"MetaTrial.cpp",'''#include "MetaTrialInstance.h"
 #include "Modules/ModuleManager.h"
+#if !UE_SERVER
 #include "EMetaQuestLibrary.h"
+#endif
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, MetaTrial, "MetaTrial");
 void UMetaTrialInstance::OvrPlatformSubsystemStarted(bool bSuccess)
 {
+#if !UE_SERVER
     UEMetaQuestLibrary::PlatformStarted(this,bSuccess);
+#endif
 }
 ''')
     write(module/"MetaTrialInstance.h",'''#pragma once
@@ -98,7 +108,12 @@ GameDefaultMap=/Engine/Maps/Entry
 [/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]
 bBuildForArm64=True
 ''')
-    if profile != "Off":
+    if profile == "Server":
+        write(folder/"Config/Custom/MetaServer/DefaultEngine.ini", """[/Script/ExtendedMeta.EMetaSettings]
+bVerifyPurchases=False
+bConversions=False
+""")
+    elif profile != "Off":
         template = "Phone" if profile == "Mobile" else "Quest"
         settings = (root/"UnrealExtendedMeta"/"Resources/Targets"/(template+".ini.example")).read_text(encoding="utf-8")
         write(folder/"Config"/"Custom"/("Meta"+template)/"DefaultEngine.ini",settings)
@@ -110,7 +125,7 @@ def check_report(index):
     passed = {r["fullTestPath"] for r in tests if r.get("state")=="Success"}
     missing = TESTS - passed
     bad = [r.get("fullTestPath","unnamed") for r in tests if r.get("state")!="Success"]
-    if missing or bad or doc.get("failed") or doc.get("notRun"):
+    if missing or bad or len(passed)!=len(tests) or doc.get("failed") or doc.get("notRun") or doc.get("skipped"):
         raise ValueError(f"Missing or unsuccessful tests {sorted(missing)} {bad}")
     return len(passed)
 
@@ -119,15 +134,16 @@ def commands(engine,project,output,system):
                          "Darwin":("Mac","","Mac/Build.sh")}[system]
     build = str(engine/"Engine/Build/BatchFiles"/script)
     cmd = str(engine/"Engine/Binaries"/osname/("UnrealEditor"+("-Cmd" if system=="Windows" else "")+ext))
-    return [[build,project.stem+suffix,osname,config,"-Project="+str(project),"-WaitMutex","-NoHotReload"]
-            for suffix,config in [("Editor","Development"),("","Development"),("","Shipping")]] + [
+    suffix = "Server" if (project.parent/"Source"/(project.stem+"Server.Target.cs")).is_file() else ""
+    return [[build,project.stem+target,osname,config,"-Project="+str(project),"-WaitMutex","-NoHotReload"]
+            for target,config in [("Editor","Development"),(suffix,"Development"),(suffix,"Shipping")]] + [
         [cmd,str(project),"-unattended","-nop4","-NullRHI","-nosound","-ExecCmds=Automation RunTests UnrealExtendedMeta",
          "-TestExit=Automation Test Queue Empty","-ReportExportPath="+str(output)]]
 
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("directory",type=Path)
-    args.add_argument("--profile",choices=["Off","Mobile","Quest"],default="Off")
+    args.add_argument("--profile",choices=["Off","Mobile","Quest","Server"],default="Off")
     args.add_argument("--engine",type=Path,help="UE_5.8 installation containing Engine/")
     args.add_argument("--existing",action="store_true",help="Keep the snapshot in an existing trial directory")
     args.add_argument("--print-only",action="store_true",help="Print commands without running the engine")

@@ -38,19 +38,23 @@ UEMetaAsyncAction* UEMetaAsyncAction::MetaSharePhoto(UObject* WorldContextObject
 
 void UEMetaAsyncAction::ExecuteAction()
 {
+    FEMetaArgs Inputs = MoveTemp(Values);
     UEMetaSubsystem* Meta = RequireGameInstanceSubsystem<UEMetaSubsystem>();
     if (!Meta) return;
     OwnerSubsystem = Meta;
-    Id = Meta->Execute(OperationName, Values, MakeWeakCallback<FEMetaReply>([this](FEMetaReply Reply)
+    Id = Meta->Execute(OperationName, Inputs, MakeWeakCallback<FEMetaReply>([this](FEMetaReply Reply)
     {
         if (!FinishAction()) return;
         if (Reply.Result.IsSuccess()) OnSuccess.Broadcast(Reply);
         else OnFailure.Broadcast(Reply.Result);
     }));
-    Values.Reset();
+    // A login can synchronously cancel older requests whose listeners cancel this node
+    // before Execute returns its ID. A completed synchronous call has already been removed.
+    if (IsFinished() && Id.IsValid() && OwnerSubsystem.IsValid()) OwnerSubsystem->CancelRequest(Id);
 }
 
 void UEMetaAsyncAction::CancelWork()
 {
-    if (OwnerSubsystem.IsValid()) OwnerSubsystem->CancelRequest(Id);
+    Values.Reset();
+    if (Id.IsValid() && OwnerSubsystem.IsValid()) OwnerSubsystem->CancelRequest(Id);
 }

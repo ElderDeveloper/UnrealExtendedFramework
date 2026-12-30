@@ -25,7 +25,8 @@ namespace EMeta
     bool Register(FName Profile, FFactory Factory)
     {
         check(IsInGameThread());
-        if (!Factory || Profile != BuildProfile() || Factories.Contains(Profile)) return false;
+        if ((Profile != TEXT("Mobile") && Profile != TEXT("Quest")) || !Factory ||
+            Profile != BuildProfile() || Factories.Contains(Profile)) return false;
         Factories.Add(Profile, MoveTemp(Factory));
         return true;
     }
@@ -62,7 +63,8 @@ namespace EMeta
 
     static bool MeasurementOperation(FName Op)
     {
-        return Op == TEXT("Mobile.Event") || Op == TEXT("Mobile.Purchase");
+        return Op == TEXT("Mobile.Event") || Op == TEXT("Mobile.Purchase")
+            || Op == TEXT("Mobile.Start") || Op == TEXT("Mobile.Flush");
     }
 
     static FEMetaReply Failure(const FEFResult& Result)
@@ -128,7 +130,9 @@ void UEMetaSubsystem::Attach(TSharedPtr<IEMetaBridge> InBridge)
     {
         if (Weak.IsValid()) Weak->RefreshMeasurement();
     });
-    Bridge->Start(GetGameInstance(), [Weak](FName Kind, FEMetaReply)
+    // Startup and measurement changes can synchronously trigger teardown via a notification.
+    const TSharedPtr<IEMetaBridge> Owner = Bridge;
+    Owner->Start(GetGameInstance(), [Weak](FName Kind, FEMetaReply)
     {
         check(IsInGameThread());
         if (Weak.IsValid()) Weak->Receive(Kind);
@@ -167,7 +171,8 @@ EEMetaCapability UEMetaSubsystem::GetCapability(FName Operation) const
 {
     if (!bConfigured) return EEMetaCapability::Misconfigured;
     if (!Bridge || !Bridge->Supports(Operation)) return EEMetaCapability::Excluded;
-    if (bStopping || bChangingAccount || (EMeta::MeasurementOperation(Operation) && !IsMeasurementActive()))
+    if (bStopping || bChangingAccount || (IdentityRequest.IsValid() && Operation != TEXT("Mobile.Logout"))
+        || (EMeta::MeasurementOperation(Operation) && !IsMeasurementActive()))
         return EEMetaCapability::Unavailable;
     return Bridge->IsReady() ? EEMetaCapability::Ready : EEMetaCapability::Initializing;
 }
@@ -176,21 +181,24 @@ FGuid UEMetaSubsystem::Execute(FName Operation, const FEMetaArgs& Args, FEMetaDo
 {
     check(IsInGameThread());
     if (bStopping || bChangingAccount || !Bridge || EMeta::MeasurementOperation(Operation)
+        || (IdentityRequest.IsValid() && Operation != TEXT("Mobile.Logout"))
         || !Bridge->Supports(Operation))
     {
         if (Done) Done(EMeta::Failure(FEFResult::NotAvailable(TEXT("Meta"), TEXT("Operation unavailable in this profile"))));
         return FGuid();
     }
-    if (Operation == TEXT("Mobile.Logout") || Operation == TEXT("Mobile.Login") || Operation == TEXT("Mobile.Restore"))
-        InvalidateAccount();
+    const bool bIdentity = Operation == TEXT("Mobile.Logout") || Operation == TEXT("Mobile.Login") || Operation == TEXT("Mobile.Restore");
+    if (bIdentity) InvalidateAccount();
     if (bStopping || !Bridge)
     {
         if (Done) Done(EMeta::Failure(FEFResult::Cancelled(TEXT("Meta"))));
         return FGuid();
     }
     const FGuid RequestId = FGuid::NewGuid();
-    const double Limit = FMath::Clamp(GetDefault<UEMetaSettings>()->RequestTimeoutSeconds, 1.f, 600.f);
-    Requests.Add(RequestId, FRequest{Pending.Add(MoveTemp(Done)), FPlatformTime::Seconds() + Limit, Generation});
+    if (bIdentity) IdentityRequest = RequestId;
+    const float Configured = GetDefault<UEMetaSettings>()->RequestTimeoutSeconds;
+    const float Limit = FMath::IsFinite(Configured) ? FMath::Clamp(Configured, 1.f, 600.f) : 90.f;
+    Requests.Add(RequestId, FRequest{Pending.Add(MoveTemp(Done)), FPlatformTime::Seconds() + Limit, Generation, Limit});
     const TSharedPtr<IEMetaBridge> Owner = Bridge;
     Owner->Execute(RequestId, Operation, Args, [Weak = TWeakObjectPtr<UEMetaSubsystem>(this), RequestId](FEMetaReply Reply)
     {
@@ -204,8 +212,12 @@ void UEMetaSubsystem::Complete(FGuid RequestId, FEMetaReply Reply)
 {
     FRequest Request;
     if (!Requests.RemoveAndCopyValue(RequestId, Request)) return;
-    if (Request.Generation != Generation || bStopping)
+    if (IdentityRequest == RequestId) IdentityRequest.Invalidate();
+    const auto Outcome = EMetaPolicy::Completion(bStopping, Request.Generation == Generation, Request.Deadline, FPlatformTime::Seconds());
+    if (Outcome == EMetaPolicy::ECompletion::Stale)
         Reply = EMeta::Failure(FEFResult::Cancelled(TEXT("Meta")));
+    else if (Outcome == EMetaPolicy::ECompletion::TimedOut)
+        Reply = EMeta::Failure(FEFResult::TimedOut(TEXT("Meta"), Request.TimeoutSeconds));
     Pending.Complete(Request.Id, MoveTemp(Reply));
 }
 
@@ -213,6 +225,7 @@ void UEMetaSubsystem::Abort(FGuid RequestId, const FEFResult& Failure)
 {
     FRequest Request;
     if (!Requests.RemoveAndCopyValue(RequestId, Request)) return;
+    if (IdentityRequest == RequestId) IdentityRequest.Invalidate();
     const TSharedPtr<IEMetaBridge> Owner = Bridge;
     if (Owner) Owner->Cancel(RequestId);
     Pending.Complete(Request.Id, EMeta::Failure(Failure));
@@ -244,19 +257,27 @@ bool UEMetaSubsystem::Tick(float)
     for (const auto& Pair : Requests)
         if (Pair.Value.Deadline <= Now) Expired.Add(Pair.Key);
     for (const FGuid& Id : Expired)
-        Abort(Id, FEFResult::TimedOut(TEXT("Meta"), GetDefault<UEMetaSettings>()->RequestTimeoutSeconds));
-    if (Sink && !Sink->Active()) SetMeasurementAllowed(false);
+        if (const FRequest* Request = Requests.Find(Id))
+            Abort(Id, FEFResult::TimedOut(TEXT("Meta"), Request->TimeoutSeconds));
+    if (Sink && !IsMeasurementActive()) SetMeasurementAllowed(false);
     return !bStopping;
 }
 
-bool UEMetaSubsystem::IsMeasurementActive() const { return Sink && Sink->Active(); }
+bool UEMetaSubsystem::IsMeasurementActive() const
+{
+    if (!Sink || !Sink->Active()) return false;
+    for (const auto& Existing : Analytics->GetSinks())
+        if (&Existing.Get() == Sink.Get()) return true;
+    return false;
+}
 
 void UEMetaSubsystem::SetMeasurementAllowed(bool bAllowed, bool bAgePermits, bool bRegionPermits, bool bRequiresTracking)
 {
     check(IsInGameThread());
     if (bTrackingRequired != bRequiresTracking) StopMeasurement();
     bTrackingRequired = bRequiresTracking;
-    bPermission = !bStopping && !bChangingAccount && Bridge &&
+    bPermission = !bStopping && !bChangingAccount && !IdentityRequest.IsValid() && Bridge &&
+        Analytics.IsValid() && Analytics->GetConsent() != EEFAnalyticsConsent::Denied &&
         EMetaPolicy::MayMeasure(bAllowed, bAgePermits, bRegionPermits, bRequiresTracking,
             bAllowed && bRequiresTracking && Bridge->TrackingPermitted());
     RefreshMeasurement();
@@ -294,9 +315,19 @@ void UEMetaSubsystem::RefreshMeasurement()
     }
     if (IsMeasurementActive()) return;
     StopMeasurement();
+    // Foundation replaces an existing sink of the same name. Never evict another owner.
+    for (const auto& Existing : Analytics->GetSinks())
+    {
+        if (Existing->GetSinkName() == TEXT("MetaAppEvents"))
+        {
+            bPermission = false;
+            return;
+        }
+    }
     Sink = MakeShared<FEMetaSink>(*Analytics.Get(), Bridge.ToSharedRef(), bTrackingRequired);
     Analytics->AddSink(Sink.ToSharedRef());
-    Bridge->SetMeasurementAllowed(true, bTrackingRequired);
+    const TSharedPtr<IEMetaBridge> Owner = Bridge;
+    Owner->SetMeasurementAllowed(true, bTrackingRequired);
 }
 
 void UEMetaSubsystem::Deinitialize()

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "EMetaQuestSession.h"
+#include "EMetaQuestGuards.h"
 
 #if WITH_EMETA_QUEST
 #include "Containers/Ticker.h"
@@ -44,7 +45,7 @@ namespace EMetaQuest
         TMap<FString,FEMetaRow> DefinitionsById;
         EStep Step = EStep::Ownership;
         int32 Pages = 0;
-        uint64 Generation = 0;
+        FSubmission Submission;
         uint64 Revision = 0;
         FString Get(const TCHAR* Key) const { return Args.FindRef(Key); }
     };
@@ -53,8 +54,23 @@ namespace EMetaQuest
     struct FAnswer
     {
         ovrRequest NativeId;
+        FSubmission Submission;
         TOvrMessageHandlePtr Message;
         bool bError;
+    };
+
+    struct FGroupKey
+    {
+        FString Destination;
+        FString Lobby;
+        FString Match;
+
+        bool operator==(const FGroupKey& Other) const
+        {
+            return Destination.Equals(Other.Destination, ESearchCase::CaseSensitive)
+                && Lobby.Equals(Other.Lobby, ESearchCase::CaseSensitive)
+                && Match.Equals(Other.Match, ESearchCase::CaseSensitive);
+        }
     };
 
     struct FPage
@@ -68,7 +84,7 @@ namespace EMetaQuest
     public:
         virtual void Start(UGameInstance* Game, FEMetaNotify Notify) override;
         virtual bool Supports(FName Operation) const override;
-        virtual bool IsReady() const override { return Session->Status.bAccountReady; }
+        virtual bool IsReady() const override { return Session->CanUse(); }
         virtual void Execute(FGuid RequestId, FName Operation, const FEMetaArgs& Args, FEMetaDone Done) override;
         virtual void Cancel(FGuid RequestId) override;
         virtual void Stop() override;
@@ -80,7 +96,7 @@ namespace EMetaQuest
         void Resume();
         void Revoke();
         void CheckOwnership();
-        void SetReady();
+        void SetReady(bool bAdult = false);
         void Block(const TCHAR* Reason);
         void Emit(FName Event, FEMetaReply Reply);
         void Send(FCall Call, EStep Step, ovrRequest Id);
@@ -117,16 +133,18 @@ namespace EMetaQuest
         TSet<FString> UncertainCheckouts;
         FString AppId;
         uint64 Generation = 1;
+        uint64 NextSerial = 0;
         uint64 LastCountChange = 0;
         uint64 LastPurchaseChange = 0;
         ovrID Account = 0;
+        ovrID RecoveryOwner = 0;
         double Deadline = 0;
         bool bStopping = false;
         bool bPumping = false;
         bool bAwaitingStart = false;
         bool bCheckRequested = false;
         bool bSuspended = false;
-        bool bJoinable = false;
+        TGroupGate<FGroupKey> Group;
         bool bReadLaunch = true;
         bool bNotifyJoin = false;
         ovrID VerifiedAtLaunch = 0;

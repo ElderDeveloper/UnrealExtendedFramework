@@ -38,8 +38,8 @@ void FQuestBridge::Execute(FGuid RequestId, FName Op, const FEMetaArgs& Args, FE
     {
         auto Reply = Success();
         Reply.Data.Add(TEXT("Initialized"), Status.bInitialized ? TEXT("1") : TEXT("0"));
-        Reply.Data.Add(TEXT("Entitled"), Status.bEntitled ? TEXT("1") : TEXT("0"));
-        Reply.Data.Add(TEXT("Ready"), Status.bAccountReady ? TEXT("1") : TEXT("0"));
+        Reply.Data.Add(TEXT("Entitled"), Status.bEntitled && (!Session->StillOwner || Session->StillOwner()) ? TEXT("1") : TEXT("0"));
+        Reply.Data.Add(TEXT("Ready"), IsReady() ? TEXT("1") : TEXT("0"));
         Reply.Data.Add(TEXT("Failure"), Status.Failure);
         return Done(MoveTemp(Reply));
     }
@@ -65,7 +65,10 @@ void FQuestBridge::Execute(FGuid RequestId, FName Op, const FEMetaArgs& Args, FE
     if (bSuspended || !Platform.IsValid() || !Status.bInitialized) return Done(Failure(EFResultCodes::NotAvailable));
     if (Op == TEXT("Quest.Retry"))
     {
-        if (Deadline > 0 || IsReady() || bCheckRequested) return Done(Failure(TEXT("InvalidRetryState")));
+        // A switch can invalidate the live identity before Tick revokes pending
+        // operations. Retry must never bypass that revocation or its generation change.
+        if (Deadline > 0 || Status.bAccountReady || Status.Failure.IsEmpty() || bCheckRequested)
+            return Done(Failure(TEXT("InvalidRetryState")));
         Session->Status.bEntitled = false;
         Account = VerifiedAtLaunch = 0;
         bCheckRequested = true;
@@ -79,7 +82,7 @@ void FQuestBridge::Execute(FGuid RequestId, FName Op, const FEMetaArgs& Args, FE
     Call->Id = RequestId;
     Call->Operation = Op;
     Call->Args = Args;
-    Call->Generation = Generation;
+    Call->Submission.AccountGeneration = Generation;
     Call->Done = MoveTemp(Done);
     if (Op == TEXT("Quest.UserProof")) return Send(Call, EStep::Proof, ovr_User_GetUserProof());
     if (Op == TEXT("Quest.Achievements") || Op == TEXT("Quest.Unlock") || Op == TEXT("Quest.AddCount")

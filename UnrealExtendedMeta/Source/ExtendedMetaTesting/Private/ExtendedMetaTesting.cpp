@@ -55,8 +55,10 @@ namespace EMetaTest
             // Simulate a vendor delivering duplicate results even after cancellation.
             FEMetaReply Response;
             Response.Result = FEFResult::Success(TEXT("Test"));
-            InFlight.FindChecked(Id)(Response);
-            InFlight.FindChecked(Id)(Response);
+            Response.Data.Add(TEXT("Token"), TEXT("synthetic-reply"));
+            FEMetaDone Deliver = InFlight.FindChecked(Id);
+            Deliver(Response);
+            Deliver(Response);
         }
     };
 }
@@ -92,6 +94,32 @@ bool FEMetaLifecycleTest::RunTest(const FString&)
         const FGuid Old = A->Execute(TEXT("Quest.State"),{},CatchCancel);
         First->Notify(TEXT("AccountChanged"), FEMetaReply());
         First->Reply(Old);
+        int32 Timeouts = 0;
+        auto CountTimeout = [&Timeouts](FEMetaReply Reply)
+        {
+            if (Reply.Result.IsTimedOut() && Reply.Data.IsEmpty()) ++Timeouts;
+        };
+        const FGuid Late = A->Execute(TEXT("Quest.State"), {}, CountTimeout);
+        A->Requests.FindChecked(Late).Deadline = 0.0;
+        First->Reply(Late);
+        const FGuid Expired = A->Execute(TEXT("Quest.State"), {}, CountTimeout);
+        A->Requests.FindChecked(Expired).Deadline = 0.0;
+        A->Tick(0.f);
+        First->Reply(Expired);
+        TestEqual(TEXT("Late replies and ticker each time out once"), Timeouts, 2);
+        UEMetaAsyncAction* Node = UEMetaAsyncAction::MetaRequest(One.Get(), TEXT("Quest.State"), {});
+        Node->Activate();
+        TestTrue(TEXT("Blueprint proxy owns an active request"), Node->IsActive());
+        Node->Cancel();
+        TestTrue(TEXT("Blueprint cancellation released request"), Node->IsFinished() && A->Requests.IsEmpty());
+        UEMetaAsyncAction* LoginNode = UEMetaAsyncAction::MetaLogin(One.Get());
+        A->Execute(TEXT("Quest.State"), {}, [LoginNode](FEMetaReply) { LoginNode->Cancel(); });
+        LoginNode->Activate();
+        TestTrue(TEXT("Reentrant Blueprint cancellation released login"),
+            LoginNode->IsFinished() && !A->IdentityRequest.IsValid() && A->Requests.IsEmpty());
+        UEMetaAsyncAction* InvalidPhoto = UEMetaAsyncAction::MetaSharePhoto(One.Get(), {});
+        InvalidPhoto->Activate();
+        TestTrue(TEXT("Invalid photo fails before dispatch"), InvalidPhoto->IsFinished() && A->Requests.IsEmpty());
         B->Execute(TEXT("Quest.State"),{},CatchCancel);
     }
     TestEqual(TEXT("Cancel, user transition and shutdown"),Cancelled,3);
@@ -155,6 +183,7 @@ bool FEMetaConsentTest::RunTest(const FString&)
     TestEqual(TEXT("No replay"),Fake->Sent.Num(),2);
     Source->SetConsent(EEFAnalyticsConsent::Denied);
     TestFalse(TEXT("Denied closes native gate"),Fake->bAllowed);
+    Meta->SetMeasurementAllowed(true, true, true, false);
     Source->SetConsent(EEFAnalyticsConsent::Granted);
     TestFalse(TEXT("No implied measurement permission"),Fake->bAllowed);
     Meta->SetMeasurementAllowed(true, true, true, false);
@@ -186,13 +215,28 @@ bool FEMetaConsentTest::RunTest(const FString&)
     TestEqual(TEXT("Reentrant flush stops old batch and skips gap"), Fake->Sent.Num(), 3);
     const FGuid Login = Meta->Execute(TEXT("Mobile.Login"),{},[](FEMetaReply){});
     TestFalse(TEXT("Login closes prior account window"), Fake->bAllowed);
+    Meta->SetMeasurementAllowed(true, true, true, false);
+    TestFalse(TEXT("No grants during an account change"), Fake->bAllowed);
+    TestFalse(TEXT("No overlapping login"), Meta->Execute(TEXT("Mobile.Login"), {}, [](FEMetaReply){}).IsValid());
     Fake->Reply(Login);
+    TestFalse(TEXT("No queued measurement decision inherited by new account"), Fake->bAllowed);
+    Meta->SetMeasurementAllowed(true, true, true, false);
+    Source->RecordEvent(TEXT("TUTORIAL_COMPLETED"), Tutorial);
+    Source->RecordEvent(TEXT("registration_completed"), {{TEXT("method"),TEXT("EMAIL")}});
+    Source->Flush();
+    TestEqual(TEXT("Allowlist is case-sensitive"), Fake->Sent.Num(), 3);
+    Source->RemoveSink(TEXT("MetaAppEvents"));
+    TestFalse(TEXT("Detect externally removed sink"), Meta->IsMeasurementActive());
+    Meta->SetMeasurementAllowed(false);
     Settings->DisabledSinks.Add(TEXT("MetaAppEvents"));
     Meta->SetMeasurementAllowed(true, true, true, false);
     TestFalse(TEXT("Disabled sink"),Fake->bAllowed);
-    bool bFailed = false;
-    Meta->Execute(TEXT("Mobile.Event"),Tutorial,[&bFailed](FEMetaReply R){ bFailed = !R.Result.bSuccess; });
-    TestTrue(TEXT("No direct reporting"),bFailed);
+    for (const TCHAR* Command : {TEXT("Mobile.Event"), TEXT("Mobile.Purchase"), TEXT("Mobile.Start"), TEXT("Mobile.Flush")})
+    {
+        bool bFailed = false;
+        Meta->Execute(Command, Tutorial, [&bFailed](FEMetaReply R){ bFailed = R.Result.HasCode(EFResultCodes::NotAvailable); });
+        TestTrue(TEXT("No direct reporting or SDK startup"), bFailed);
+    }
     return true;
 }
 #endif

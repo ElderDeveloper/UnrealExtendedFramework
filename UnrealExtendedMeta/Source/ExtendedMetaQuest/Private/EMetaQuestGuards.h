@@ -1,0 +1,72 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+#pragma once
+
+#include <cstdint>
+
+namespace EMetaQuest
+{
+    // Native request IDs may be reused after cancellation or between pages. Match
+    // the specific submission as well as the account that issued the operation.
+    struct FSubmission
+    {
+        std::uint64_t AccountGeneration = 0;
+        std::uint64_t Serial = 0;
+
+        constexpr bool Accepts(FSubmission Received, std::uint64_t CurrentGeneration) const
+        {
+            return Serial != 0 && Serial == Received.Serial &&
+                AccountGeneration == Received.AccountGeneration && AccountGeneration == CurrentGeneration;
+        }
+    };
+
+    constexpr bool SameAccount(std::uint64_t Owner, std::uint64_t Current)
+    {
+        return Owner != 0 && Owner == Current;
+    }
+
+    constexpr bool AccountAllowed(bool Entitled, bool RequiresAgeCheck, bool Adult,
+        std::uint64_t Owner, std::uint64_t Current)
+    {
+        return Entitled && (!RequiresAgeCheck || Adult) && SameAccount(Owner, Current);
+    }
+
+    // Keep the desired session while a set is outstanding. A leave for an old
+    // destination cannot clear a new one, even if the replies arrive out of order.
+    template<class KeyType>
+    struct TGroupGate
+    {
+        KeyType Key{};
+        std::uint64_t Revision = 0;
+        bool bActive = false;
+        bool bJoinable = false;
+
+        void Reset()
+        {
+            ++Revision;
+            Key = KeyType{};
+            bActive = bJoinable = false;
+        }
+
+        std::uint64_t Begin(const KeyType& Group)
+        {
+            Reset();
+            Key = Group;
+            bActive = true;
+            return Revision;
+        }
+
+        bool Confirm(std::uint64_t Submission, bool Joinable)
+        {
+            if (!bActive || Submission != Revision) return false;
+            bJoinable = Joinable;
+            return true;
+        }
+
+        bool Leave(const KeyType& Group)
+        {
+            if (!bActive || !(Group == Key)) return false;
+            Reset();
+            return true;
+        }
+    };
+}

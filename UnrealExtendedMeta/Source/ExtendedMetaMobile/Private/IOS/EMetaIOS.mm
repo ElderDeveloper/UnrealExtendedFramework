@@ -51,14 +51,22 @@ namespace EMetaMobile
                                  @"FBSDKAutoLogMetaDataEnabled", @"FBSDKAutoLogProductImprovementEnabled"])
         {
             if (![[Bundle objectForInfoDictionaryKey:Key] isEqual:@(NO)]) return false;
+            // Settings+PersistedProperties.swift reads saved booleans ahead of Info.plist.
+            // A stale opt-in on upgrade must not open a collection window at initialization.
+            id Saved = [NSUserDefaults.standardUserDefaults objectForKey:Key];
+            if (Saved && ![Saved isEqual:@(NO)]) return false;
         }
+        if (![[Bundle objectForInfoDictionaryKey:@"FBSDKAemAutoSetupEnabled"] isEqual:@(NO)]) return false;
+        // SDK 19.1.0 configures dependencies synchronously here. Settings setters before this can
+        // trigger the SDK's debug precondition. The delegate return value describes URL handling.
+        [FBSDKApplicationDelegate.sharedInstance application:UIApplication.sharedApplication didFinishLaunchingWithOptions:nil];
         FBSDKSettings* Settings = FBSDKSettings.sharedSettings;
         Settings.isAutoLogAppEventsEnabled = NO;
         Settings.isAdvertiserIDCollectionEnabled = NO;
         Settings.isMetaDataCollectionEnabled = NO;
         Settings.isAutoLogProductImprovementEnabled = NO;
-        // Defer initialization until the first authorized measurement or user-initiated dialog.
-        [FBSDKApplicationDelegate.sharedInstance application:UIApplication.sharedApplication didFinishLaunchingWithOptions:nil];
+        if (Settings.isAutoLogAppEventsEnabled || Settings.isAdvertiserIDCollectionEnabled ||
+            Settings.isMetaDataCollectionEnabled || Settings.isAutoLogProductImprovementEnabled) return false;
         bInitialized = true;
         return true;
     }
@@ -141,6 +149,7 @@ namespace EMetaMobile
             LoginManager = nil;
             if (Error || !Result) { Complete(Ticket, TEXT("LoginFailed")); return; }
             if (Result.isCancelled) { Complete(Ticket, TEXT("Cancelled")); return; }
+            if (Classic && !AppleTrackingPermitted()) { Complete(Ticket, TEXT("TrackingDenied")); return; }
             if (Classic && Result.token && !Result.token.isExpired && !Result.token.isDataAccessExpired)
             {
                 Complete(Ticket, {}, UTF8_TO_TCHAR(Result.token.tokenString.UTF8String));
@@ -220,12 +229,14 @@ namespace EMetaMobile
     static void RunOnMain(int64 Ticket, const FString& Op, const FEMetaArgs& Args, const FEMetaArgs& Parameters)
     {
         if (!IsLive(Ticket)) return;
-        if (Args.Contains(TEXT("RequiresATT")) && !AppleTrackingPermitted())
+        const bool ClassicLogin = Op == TEXT("Mobile.Login") && Args.FindRef(TEXT("Tracking")) == TEXT("Classic");
+        if ((ClassicLogin || Args.Contains(TEXT("RequiresATT"))) && !AppleTrackingPermitted())
         {
             Complete(Ticket, TEXT("TrackingDenied"));
             return;
         }
         if (!Prepare()) { Complete(Ticket, TEXT("InvalidConfiguration")); return; }
+        if (!IsLive(Ticket)) return;
         if (Op == TEXT("Mobile.Start")) { Complete(Ticket); return; }
 #if EMETA_EVENTS
         if (Op == TEXT("Mobile.Flush")) { [FBSDKAppEvents.shared flush]; Complete(Ticket); return; }

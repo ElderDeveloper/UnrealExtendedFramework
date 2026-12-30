@@ -10,7 +10,7 @@ import com.facebook.CallbackManager;
 import com.facebook.FacebookSdk;
 import com.facebook.appevents.AppEventsLogger;
 import java.math.BigDecimal;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Currency;
 import java.util.Iterator;
 import org.json.JSONObject;
@@ -19,8 +19,34 @@ import org.json.JSONObject;
 public final class MetaMobile {
     private MetaMobile() {}
     private static final Handler UI = new Handler(Looper.getMainLooper());
-    private static final ArrayList<Runnable> waiting = new ArrayList<>();
-    private static boolean starting, ready;
+    private static final StartupQueue startup = new StartupQueue();
+
+    /** UI-thread only. Superseded callbacks can never drain a later initialization attempt. */
+    static final class StartupQueue {
+        private final LinkedHashMap<Long, Runnable> waiting = new LinkedHashMap<>();
+        private long generation;
+        private boolean starting, ready;
+
+        boolean ready() { return ready; }
+        void cancel(long id) { waiting.remove(id); }
+        long enqueue(long id, Runnable task) {
+            if (ready) { task.run(); return 0; }
+            if (waiting.size() >= 128 || waiting.containsKey(id)) return -1;
+            waiting.put(id, task);
+            if (starting) return 0;
+            starting = true;
+            return ++generation;
+        }
+        void resolve(long attempt, boolean success) {
+            if (!starting || generation != attempt) return;
+            starting = false;
+            ready = success;
+            Runnable[] current = waiting.values().toArray(new Runnable[0]);
+            waiting.clear();
+            for (Runnable task : current) task.run();
+        }
+    }
+    private static final long INIT_TIMEOUT_MS = 30000;
     private static CallbackManager callbacks;
     private static long showing;
 
@@ -44,8 +70,7 @@ public final class MetaMobile {
     }
 
     @SuppressWarnings("deprecation") // 19.1.0 does not expose an alternate manual bootstrap after removing its provider.
-    private static void begin(Activity host, String appId, String clientToken) {
-        starting = true;
+    private static void begin(Activity host, String appId, String clientToken, long attempt) {
         if (FacebookSdk.isInitialized()) throw new IllegalStateException("Another SDK owner");
         FacebookSdk.setApplicationId(appId);
         FacebookSdk.setClientToken(clientToken);
@@ -55,17 +80,21 @@ public final class MetaMobile {
         FacebookSdk.setAutoLogMetaDataEnabled(false);
         FacebookSdk.setAutoLogProductImprovementEnabled(false);
         FacebookSdk.sdkInitialize(host.getApplicationContext(), () -> UI.post(() -> {
-            starting = false;
-            ready = true;
-            drain();
+            try {
+                startup.resolve(attempt, !FacebookSdk.getAutoLogAppEventsEnabled() &&
+                    !FacebookSdk.getAdvertiserIDCollectionEnabled() &&
+                    !FacebookSdk.getAutoLogMetaDataEnabled() &&
+                    !FacebookSdk.getAutoLogProductImprovementEnabled());
+            } catch (RuntimeException | LinkageError failure) { startup.resolve(attempt, false); }
         }));
         FacebookSdk.fullyInitialize();
+        UI.postDelayed(() -> startup.resolve(attempt, false), INIT_TIMEOUT_MS);
     }
 
-    private static void drain() {
-        ArrayList<Runnable> current = new ArrayList<>(waiting);
-        waiting.clear();
-        for (Runnable task : current) task.run();
+    public static void cancel(long id) {
+        // Keep a displayed dialog's callback manager until its result arrives. LoginManager
+        // reuses request codes, so reassigning it early can send an old result to a new login.
+        UI.post(() -> startup.cancel(id));
     }
 
     public static void submit(Activity host, long id, String op, String json, String appId, String clientToken) {
@@ -73,22 +102,18 @@ public final class MetaMobile {
             if (!active(id)) return;
             Runnable work = () -> {
                 if (!active(id)) return;
-                if (!ready || host == null || host.isFinishing() || host.isDestroyed()) {
+                if (!startup.ready() || host == null || host.isFinishing() || host.isDestroyed()) {
                     finish(id, "NotAvailable", "");
                     return;
                 }
                 try { execute(host, id, op, new JSONObject(json)); }
                 catch (Exception | LinkageError error) { finish(id, "NativeFailed", ""); }
             };
-            if (ready) { work.run(); return; }
-            if (waiting.size() >= 128) { finish(id, "Busy", ""); return; }
-            waiting.add(work);
-            if (!starting) {
-                try { begin(host, appId, clientToken); }
-                catch (RuntimeException | LinkageError failure) {
-                    starting = false;
-                    drain();
-                }
+            long attempt = startup.enqueue(id, work);
+            if (attempt < 0) { finish(id, "Busy", ""); return; }
+            if (attempt > 0) {
+                try { begin(host, appId, clientToken, attempt); }
+                catch (RuntimeException | LinkageError failure) { startup.resolve(attempt, false); }
             }
         });
     }
@@ -98,6 +123,7 @@ public final class MetaMobile {
         if (op.equals("Mobile.Flush") || op.equals("Mobile.Event") || op.equals("Mobile.Purchase")) {
             AppEventsLogger logger = AppEventsLogger.newLogger(host.getApplicationContext());
             if (op.equals("Mobile.Flush")) {
+                if (!active(id)) return;
                 logger.flush();
             } else {
                 Bundle params = new Bundle();
@@ -107,6 +133,7 @@ public final class MetaMobile {
                     String key = keys.next();
                     params.putString(key, fields.getString(key));
                 }
+                if (!active(id)) return;
                 if (op.equals("Mobile.Purchase")) {
                     logger.logPurchase(new BigDecimal(args.getString("Amount")), Currency.getInstance(args.getString("Currency")), params);
                 } else {

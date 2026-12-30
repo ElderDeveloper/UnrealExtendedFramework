@@ -3,7 +3,7 @@
 
 #include "EMetaSubsystem.h"
 #include "Engine/GameInstance.h"
-#include "Kismet/GameplayStatics.h"
+#include "Subsystems/EFSubsystems.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Modules/ModuleManager.h"
 
@@ -29,7 +29,9 @@ namespace EMetaQuest
 
     void FPolicy::Read()
     {
-        GConfig->GetBool(Section, TEXT("bMixedAges"), bMixedAges, GEngineIni);
+        // Only an explicit False opts an adult-only app out of the age check.
+        bMixedAges = !GConfig->GetStr(Section, TEXT("bMixedAges"), GEngineIni)
+            .Equals(TEXT("False"), ESearchCase::IgnoreCase);
         GConfig->GetBool(Section, TEXT("bFollowers"), bFollowers, GEngineIni);
         GConfig->GetBool(Section, TEXT("bImmersive"), bImmersive, GEngineIni);
         GConfig->GetBool(Section, TEXT("bInvites"), bInvites, GEngineIni);
@@ -55,7 +57,7 @@ namespace EMetaQuest
 
     bool FSession::Take(FEMetaQuestJoin& Join)
     {
-        if (!Status.bAccountReady || Joins.IsEmpty()) return false;
+        if (!CanUse() || Joins.IsEmpty()) return false;
         Join = MoveTemp(Joins[0]);
         Joins.RemoveAt(0);
         return true;
@@ -72,14 +74,15 @@ void UEMetaQuestLibrary::PlatformStarted(const UObject* WorldContextObject, bool
 
 FEMetaQuestStatus UEMetaQuestLibrary::GetQuestStatus(const UObject* WorldContextObject)
 {
-    const auto Session = EMetaQuest::SessionFor(UGameplayStatics::GetGameInstance(WorldContextObject));
-    return Session ? Session->Status : FEMetaQuestStatus();
+    const auto Session = EMetaQuest::SessionFor(EF::GetGameInstance(WorldContextObject));
+    if (!Session || (Session->StillOwner && !Session->StillOwner())) return {};
+    return Session->Status;
 }
 
 bool UEMetaQuestLibrary::TakeQuestJoin(const UObject* WorldContextObject, FEMetaQuestJoin& Join)
 {
     Join = {};
-    const auto Session = EMetaQuest::SessionFor(UGameplayStatics::GetGameInstance(WorldContextObject));
+    const auto Session = EMetaQuest::SessionFor(EF::GetGameInstance(WorldContextObject));
     return Session && Session->Take(Join);
 }
 
@@ -89,7 +92,7 @@ namespace EMetaQuest
     {
         UEMetaSubsystem* Meta = UEMetaSubsystem::Get(Context);
         const auto Session = Meta ? SessionFor(Meta->GetGameInstance()) : nullptr;
-        if (!Session || !Session->Status.bAccountReady)
+        if (!Session || !Session->CanUse())
         {
             FEMetaReply Reply;
             Reply.Result = FEFResult::NotAvailable(Source, TEXT("Quest account unavailable"));
