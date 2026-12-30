@@ -1,0 +1,19 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "0.1.0",
+    "FriendlyName": "Unreal Extended Analytics",
+    "Description": "Inspect Foundation JSONL sessions locally and record explicit gameplay events through Foundation.",
+    "Category": "Extended",
+    "CreatedBy": "Moon Punch Games",
+    "EnabledByDefault": false,
+    "IsExperimentalVersion": true,
+    "CanContainContent": false,
+    "Modules": [
+        { "Name": "ExtendedAnalytics", "Type": "Runtime", "LoadingPhase": "Default" },
+        { "Name": "ExtendedAnalyticsEditor", "Type": "Editor", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "UnrealExtendedFoundation", "Enabled": true }
+    ]
+}

@@ -1,14 +1,29 @@
 # UnrealExtendedAnalytics implementation plan
 
-**Status** · Design only · Branch `feature/unreal-extended-analytics` · Branch base [c78b9cd](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/c78b9cd3cc2351c743cf0da31c502cd6fbf41a53) · Foundation 1.10.0 · UE 5.8 reference host
+**Status** · 0.1.0 experimental source preview · Branch `feature/unreal-extended-analytics-implementation` · [Verified plan base df78994](https://github.com/ElderDeveloper/UnrealExtendedFramework/commit/df78994db34be8bd34528cc07c2ad27011babbf4) · Foundation 1.10.0 · UE 5.8 reference host
 
 **First release goal** — Run an offline playtest, open **Extended Framework → Analytics → Analytics Studio**, find the level with the highest failure rate, inspect the attempts behind that number and compare two builds. Close Unreal, reopen the project and reproduce the same report without a network connection, account or vendor SDK.
 
 Start with a read-only view of existing Foundation sessions. Add an opt-in recorder for packaged games, then build the reports on the same data contract. Projects already recording Foundation events can open them without changing gameplay code. Projects using only GameAnalytics must also emit selected actions to Foundation to record them locally. A future studio-owned web service can consume explicitly authorized events through a separate module.
 
+## Implementation progress
+
+The [walkthrough](UnrealExtendedAnalytics/README.md) covers the sample, local PIE settings, gameplay helpers, cleanup and test commands. Checked source tasks below have code or documentation in this branch. Unreal compilation, interaction and packaging are still open. The diagram and A–H describe the full target.
+
+| Area | Available in 0.1.0 | Remaining evidence or implementation |
+|---|---|---|
+| A · Playback | Two opt-in modules, project settings, shared menu, asynchronous read-only tab, paged timeline, per-window counts and visible diagnostics | Build a clean host, verify settings and tab lifecycle, reopen real concurrent PIE sessions, inspect staged receipts |
+| B · Contract | [Accepted formats](UnrealExtendedAnalytics/Docs/EventFormat.md), signed 64-bit ordering, conflict rejection, legacy isolation, approved fields and explicit [gameplay helpers](UnrealExtendedAnalytics/Source/ExtendedAnalytics/Public/EAStudioLibrary.h) | Capture metadata, versioned writer and mappings, account transitions, Blueprint execution and world travel |
+| C–E · Local tools | Existing Foundation File output, memory-only preview, matched attempts and two rates per window | Private opt-in journal, recovery, persistent index, cross-session dashboard and comparison reports |
+| F · Verification | [Portable test runner](UnrealExtendedAnalytics/Scripts/validate.py), synthetic sample and four Unreal automation tests in source | Run the Unreal suite and complete the host, platform and performance matrix |
+
+**Portable results · 2026-12-30** — Linux, GCC 14, C++20 with exceptions and RTTI disabled. Reader, importer and [sample assertions](UnrealExtendedAnalytics/Tests/Preview.cpp) passed optimized and ASan/UBSan runs. Leak detection was disabled under sandbox tracing. The sample accepted 11 events across two windows. The first had one failure and one win. The second had one unfinished attempt, a gap and no end marker. Loading the sample twice retained 11 events and counted 11 duplicates.
+
+**Next verification** — Run A1.4 and A2.5 in an isolated UE 5.8 project. Keep the existing Foundation File sink limited to synthetic playtests. It stores original fields. End instrumentation before changing accounts. A separate consent-aware recorder and optional future service remain open.
+
 ## Documentation review
 
-**Reviewed 2026-12-30.** The offline goal is feasible with the existing Foundation event stream, a portable journal and an editor index. The checks below cover published APIs, SDK source and metric definitions. The checkboxes track future implementation and tests. No Unreal build or device run is implied.
+**Reviewed 2026-12-30.** The offline goal is feasible with the existing Foundation event stream, a portable journal and an editor index. The checks below cover published APIs, SDK source and metric definitions. The checkboxes track implementation and tests. No Unreal build or device run is implied.
 
 **Decision** — Start with A1 and A2, bringing forward the read-only parts of B1 and the C1.5 field policy. A–F require neither the GameAnalytics SDK nor a web service. Keep existing projects' analytics providers intact. Use the definitions below when comparing results across systems.
 
@@ -76,17 +91,17 @@ The new recorder needs no database. Only sealed, authorized journals or explicit
 
 ### A1. Plugin boundaries
 
-- [ ] **A1.1** Create `UnrealExtendedAnalytics/UnrealExtendedAnalytics.uplugin`, experimental and disabled by default. Declare Foundation as the only required Extended plugin. Use the branch’s 1.10 baseline and check 1.9 and 1.11 in F1.3. Guard the oldest verified release with `EF_REQUIRE_FOUNDATION_VERSION`.
+- [x] **A1.1** Create `UnrealExtendedAnalytics/UnrealExtendedAnalytics.uplugin`, experimental and disabled by default. Declare Foundation as the only required Extended plugin. Use the branch’s 1.10 baseline and check 1.9 and 1.11 in F1.3. Guard the oldest verified release with `EF_REQUIRE_FOUNDATION_VERSION`.
 - [ ] **A1.2** Put event definitions, validation, Blueprint functions and the local sink in `ExtendedAnalytics` (Runtime). Put the reader, index, query engine and Slate views in `ExtendedAnalyticsEditor` (Editor). Follow [Epic's module rules][uemodules] and [plugin dependency rules][ueplugins]. Keep tests and fixtures out of packaged content.
 - [ ] **A1.3** Use `UEFDeveloperSettings` for project policy and per-user editor preferences for recent files, layout and filters. Verify the new settings page is distinct from Foundation's **Extended Analytics** page.
 - [ ] **A1.4** Build a minimal host with only Foundation and Analytics from the suite. Diff the dependency graph and staged receipts against the same host with Analytics disabled. Reject new packaged editor, SQLite, sync or vendor dependencies introduced by Analytics. Confirm existing Foundation calls still work with the plugin disabled.
 
 ### A2. First playback
 
-- [ ] **A2.1** Add a sanitized two-session fixture and a short guide to generating a real session with Foundation's File sink in PIE. Include a level start, failure, retry and completion. Use a test project with external destinations disabled.
-- [ ] **A2.2** Use [`FGlobalTabmanager`][ueui2] to register a hidden Nomad tab spawner. Expose it through `FEFEditorMenu::Register` and `AddTab`. Skip UI registration in commandlets. On [tab close][uedock], cancel work and invalidate callbacks. Handle refused closure safely. Unregister the menu before releasing commands and spawners.
-- [ ] **A2.3** Provide **Open session** and **Open sample**. Parse selected UTF-8 JSONL incrementally on a worker. Show the source, imported count, rejected count, session ID, sequence, UTC time, name and permitted fields. Keep this first view in memory.
-- [ ] **A2.4** Within a session, order by numeric sequence. Show missing markers, gaps and rejected records without inferring loss from a gap alone. Defer an incomplete live tail. For a sealed import, parse a valid final row without a newline or count a malformed tail once. Never modify the source.
+- [x] **A2.1** Add a sanitized two-session fixture and a short guide to generating a real session with Foundation's File sink in PIE. Include a level start, failure, retry and completion. Use a test project with external destinations disabled.
+- [x] **A2.2** Use [`FGlobalTabmanager`][ueui2] to register a hidden Nomad tab spawner. Expose it through `FEFEditorMenu::Register` and `AddTab`. Skip UI registration in commandlets. On [tab close][uedock], cancel work and invalidate callbacks. Handle refused closure safely. Unregister the menu before releasing commands and spawners.
+- [x] **A2.3** Provide **Open session** and **Open sample**. Parse selected UTF-8 JSONL incrementally on a worker. Show the source, imported count, rejected count, session ID, sequence, UTC time, name and permitted fields. Keep this first view in memory.
+- [x] **A2.4** Within a session, order by numeric sequence. Show missing markers, gaps and rejected records without inferring loss from a gap alone. Defer an incomplete live tail. For a sealed import, parse a valid final row without a newline or count a malformed tail once. Never modify the source.
 - [ ] **A2.5** Open two simultaneous PIE recordings, select one session, inspect its retry and reopen the source after restarting the editor. Confirm records from the other game instance never appear in that timeline.
 
 ## B. Event contract
@@ -97,10 +112,10 @@ The new recorder needs no database. Only sealed, authorized journals or explicit
 - [ ] **B1.2** Use `(projectId, sessionId, sequence)` as the immutable event key across recording, indexing, export and future delivery. Write sequence as canonical decimal text in 1…9,223,372,036,854,775,807. Parse and sort as a signed 64-bit integer. Reject signs, leading zeroes, overflow and non-integers. Never identify an event by timestamp or filename.
 - [ ] **B1.3** Separate the local capture window from event identity. Record a new random `captureId` on each authorized interval. Keep a small, versioned local manifest with window bounds, monotonic elapsed time, dropped counts and seal state. Treat missing closure metadata as interrupted. Exclude the manifest from event totals and uploads. Split timelines on account or permission changes even when Foundation retains the same game-instance session ID. Never join two windows into one attempt or funnel.
 - [ ] **B1.4** Specify approved names, types, units, size and cardinality budgets. Cap input sizes before parsing or indexing. Reject helper names beyond [Foundation's 128-character limit](UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Analytics/EFAnalyticsSubsystem.cpp#L307-L329) to avoid truncation collisions. Map vendor hierarchies separately. Reject non-finite values, duplicate JSON member names, malformed timestamps, nested payloads and oversize rows. Count rejections by reason. Apply [cardinality guidance][glimits] by separating bounded dimensions from measurements and unique IDs.
-- [ ] **B1.5** Use a strict import reader for unversioned [Foundation File JSONL](UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Analytics/EFAnalyticsSinks.cpp). Require a valid session ID, UTC timestamp and a positive numeric sequence at most 9,007,199,254,740,991 per the [JSON interoperability range][rfc]. Verify the original token before floating-point conversion. Prompt for missing project identity. Reject unsupported versions and report unknown optional fields.
+- [x] **B1.5** Use a strict import reader for unversioned [Foundation File JSONL](UnrealExtendedFoundation/Source/ExtendedFoundation/Private/Analytics/EFAnalyticsSinks.cpp). Require a valid session ID, UTC timestamp and a positive numeric sequence at most 9,007,199,254,740,991 per the [JSON interoperability range][rfc]. Verify the original token before floating-point conversion. Prompt for missing project identity. Reject unsupported versions and report unknown optional fields.
 - [ ] **B1.6** Give each legacy session a deterministic, unverified window. Never infer player continuity from it. Allow event counts and timelines. Require reliable attempt keys for attempt metrics and known window boundaries for conversion reports. Show exclusion reasons and keep field mappings versioned.
 
-Example of a proposed local row. The sequence uses decimal text on disk to preserve full precision.
+Example of an accepted version 1 row. The sequence uses decimal text on disk to preserve full precision.
 
 ```json
 {
@@ -244,7 +259,7 @@ Registration can miss `session_start` and teardown can miss `session_end`. Show 
 ### F2. Handoff
 
 - [ ] **F2.1** Publish installation, Blueprint and C++ examples, event dictionary, local-only configuration, storage paths, privacy and erasure guide, troubleshooting and rollback procedure. Include screenshots and the expected fixture report.
-- [ ] **F2.2** Update the suite README, architecture table, module list and editor menu once the plugin exists. Document coexistence with Foundation File, HTTP and third-party analytics, including how to avoid parallel copies.
+- [x] **F2.2** Update the suite README, architecture table, module list and editor menu once the plugin exists. Document coexistence with Foundation File, HTTP and third-party analytics, including how to avoid parallel copies.
 - [ ] **F2.3** Have a second project follow the guide from a clean checkout. Import an existing Foundation session, record a new one, compare builds, restart the editor and erase the sample. Archive sanitized results and list remaining platform gaps before tagging a local release.
 
 ## G. Further local work

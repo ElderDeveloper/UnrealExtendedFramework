@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 17 plugin descriptors declare 68 modules across runtime, editor and uncooked targets.
+The 18 plugin descriptors declare 70 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -17,6 +17,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
 | EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| Analytics | Foundation | Explicit gameplay instrumentation and a read-only editor for local playtest recordings |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -76,6 +77,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | `EEOS` | EOS |
 | `ESteam` | Steam |
 | `EFB` | Firebase |
+| `EAStudio` | Analytics Studio |
 | `EMeta` | Meta |
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
@@ -101,6 +103,7 @@ its original notice.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
+  Analytics targets the Foundation 1.10 baseline of its implementation branch.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Input and audio ownership
@@ -227,6 +230,20 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   subsystem) or as an analytics sink, in addition to its own detailed API. Answer every provider
   call once, return `SupportsFeature` false for what the store can never do, and register through
   the base class.
+
+### Analytics Studio
+
+[UnrealExtendedAnalytics](UnrealExtendedAnalytics/README.md) adds two modules. `ExtendedAnalytics`
+provides game-instance attempt handles, project settings and a Blueprint library. An explicit
+host scope and granted Foundation consent gate helper calls. End the scope before switching
+accounts. Events enter Foundation once and can reach any of its enabled sinks. For local PIE
+use File alone and avoid overlapping gameplay-tag forwarding or provider calls.
+
+`ExtendedAnalyticsEditor` registers the **Analytics** submenu and a hidden Nomad tab outside
+commandlets. It checks the project's file policy before opening a selection, reads on a worker
+and gives Slate an in-memory [filtered snapshot](UnrealExtendedAnalytics/Docs/EventFormat.md).
+The module cancels discarded reads and joins outstanding work at shutdown. No persistent index,
+private recorder, vendor provider or network client is added in this first milestone.
 
 ### Meta profiles
 
