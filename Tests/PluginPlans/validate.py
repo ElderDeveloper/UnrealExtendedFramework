@@ -14,16 +14,16 @@ import time
 
 # Keep a floor for each suite. A stale editor or a disabled plugin can otherwise look green.
 SUITES = {
-    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint",
+    "ExtendedFoundation.Assets": "LegacyContract LegacyStream SyncMetrics EngineStream Batch Lifetime Deadlines Scope Reentry Blueprint Diagnostics",
     "ExtendedFoundation.GameplayTrace": "Dispatch Playtest Json History",
     "UnrealExtendedFramework.LoadingScreen": (
         "HoldsAndReadiness TravelFailure TransitionLifecycle BlueprintWait Profile PlayerNotices ProfileValidation ModalInput TrackedAssets"
     ),
     "UnrealExtendedDebug": (
-        "Disabled Cheats Watches Input Scenario Runner GameplayTrace Recording Inspection VisualComparison"
+        "Disabled Cheats Watches Input Scenario Runner GameplayTrace AssetTrace Recording Inspection VisualComparison"
     ),
     "PerfSentinel": (
-        "Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
+        "Telemetry.FoundationAssets Settings.CaptureProfiles Settings.BudgetProfiles Analysis.BaselineScenario "
         "Analysis.ReportBudgetRows Analysis.DashboardNavigation Analysis.StudyInputs"
     ),
 }
@@ -198,10 +198,13 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--require-profiles", action="store_true")
     parser.add_argument("--playtests", action="store_true", help="Run standalone PlanTrial games using a real viewport")
+    parser.add_argument("--asset-trace", action="store_true", help="Record instance-scoped asset activity for each standalone playtest")
     parser.add_argument("--gameplay-trace", action="store_true", help="Save local Gameplay Event Inspector traces for each standalone playtest")
     parser.add_argument("--capture-inventory", action="store_true", help="Add a separate PerfSentinel capture to --playtests")
     parser.add_argument("--game-timeout", type=positive, default=180)
     args = parser.parse_args(argv)
+    if args.asset_trace and not args.playtests:
+        parser.error("--asset-trace requires --playtests")
     if args.gameplay_trace and not args.playtests:
         parser.error("--gameplay-trace requires --playtests")
     if args.capture_inventory and not args.playtests:
@@ -260,6 +263,8 @@ def main(argv=None):
         if args.playtests:
             report["rendering"] = "NullRHI automation and standalone game viewport"
             for name, command in trial_games(project, engine, host, args.game_timeout, args.capture_inventory):
+                if args.asset_trace:
+                    command.append("--asset-trace")
                 if args.gameplay_trace:
                     command.append("--gameplay-trace")
                 steps.append(dict(name=name, status="skipped", reason="earlier interruption", command=command,

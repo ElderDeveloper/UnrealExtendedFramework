@@ -69,6 +69,10 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry")
 	bool bEnableTelemetryHistory = true;
 
+	/** Opt into Foundation 1.8+ asset counters and timings. Non-Shipping only. Restart to apply. */
+	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ConfigRestartRequired = true))
+	bool bEnableFoundationAssetMetrics = false;
+
 	UPROPERTY(EditAnywhere, Config, Category = "Telemetry", meta = (ClampMin = "1", ClampMax = "16384"))
 	int32 TelemetryHistoryCapacity = 2048;
 

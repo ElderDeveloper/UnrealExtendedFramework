@@ -170,6 +170,37 @@ def verify_trace(report, folder, run_id):
     print(path, len(events), "rows,", info["dropped"], "dropped")
 
 
+def verify_asset_trace(report, folder, run_id):
+    info = report.get("asset_trace")
+    require(isinstance(info, dict) and info.get("file") == "asset-trace.json",
+            "Missing tracked asset artifact")
+    path = folder / "asset-trace.json"
+    trace = read_json(path, 4 * 1024 * 1024)
+    events = trace.get("events")
+    # A scenario can legitimately issue no tracked asset requests.
+    require(trace.get("schema") == "Extended.Assets.1" and isinstance(events, list) and len(events) <= 256
+            and equivalent(info.get("rows"), len(events))
+            and type(info.get("dropped")) is int and info["dropped"] >= 0
+            and equivalent(trace.get("droppedEvents"), info["dropped"]), "Invalid asset trace counts or schema")
+    session = None
+    for row in events:
+        require(isinstance(row, dict) and row.get("playtest") == run_id
+                and type(row.get("attempt")) is int and 0 <= row["attempt"] <= report["scenario"]["repeats"]
+                and type(row.get("step")) is int and 0 <= row["step"] <= len(report["scenario"]["steps"])
+                and (row["attempt"] or not row["step"]), "Wrong asset trace context")
+        require(row.get("stage") in ("Requested", "Completed", "Released", "Abandoned")
+                and isinstance(row.get("session"), str) and row["session"]
+                and row["session"] == (session or row["session"])
+                and re.fullmatch(r"[1-9][0-9]*", row.get("requestId", "")), "Invalid asset request or session")
+        session = row["session"]
+        items = row.get("items")
+        require(isinstance(items, list) and len(items) <= 64
+                and type(row.get("totalItems")) is int and row["totalItems"] >= len(items)
+                and equivalent(row.get("omittedItems"), row["totalItems"] - len(items)),
+                "Invalid asset item counts")
+    print(path, len(events), "events,", info["dropped"], "dropped")
+
+
 def launch(args):
     root = args.saved.resolve() / "ExtendedDebug"
     scenario = root / "Scenarios" / (args.scenario + ".json")
@@ -217,6 +248,8 @@ def launch(args):
         command.append("-EDbgDoorFault")
     if args.gameplay_trace:
         command.append("-EDbgGameplayTrace")
+    if args.asset_trace:
+        command.append("-EDbgAssetTrace")
     print("Starting", run_id, flush=True)
     result = subprocess.run(command, timeout=args.timeout, check=False)
     report_path = folder / "result.json"
@@ -226,6 +259,8 @@ def launch(args):
         verify_capture(root.parent, run_id, args.scenario)
     if args.gameplay_trace:
         verify_trace(report, folder, run_id)
+    if args.asset_trace:
+        verify_asset_trace(report, folder, run_id)
     print(report_path, report["outcome"])
     return status
 
@@ -245,6 +280,8 @@ def main(argv=None):
     parser.add_argument("--inject-door-fault", action="store_true")
     parser.add_argument("--gameplay-trace", action="store_true",
                         help="Save local Gameplay Event Inspector evidence and check run correlation")
+    parser.add_argument("--asset-trace", action="store_true",
+                        help="Save and verify the local tracked asset trace for this run")
     args = parser.parse_args(argv)
     if args.timeout <= 0:
         parser.error("Timeout must be positive")

@@ -59,26 +59,34 @@ namespace EDbgScenarioPanel
 			Button(Bar, TEXT("Validate"), ECommand::Validate);
 			Button(Bar, TEXT("Run"), ECommand::Run);
 			Button(Bar, TEXT("Cancel"), ECommand::Cancel);
-			Body->AddSlot().AutoHeight().Padding(0, 4)
-			[
-				SNew(SCheckBox)
-				.IsEnabled_Lambda([Weak = Session]()
-				{
-					const auto Test = Weak.Pin();
-					return Test && Test->IsConfigured() && !Test->IsRunning();
-				})
-				.IsChecked_Lambda([Weak = Session]()
-				{
-					const auto Test = Weak.Pin();
-					return Test && Test->IsGameplayTraceEnabled() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
-				})
-				.OnCheckStateChanged_Lambda([Weak = Session](ECheckBoxState State)
-				{
-					if (const auto Test = Weak.Pin()) Test->SetGameplayTraceEnabled(State == ECheckBoxState::Checked);
-				})
-				.ToolTipText(FText::FromString(TEXT("Save gameplay-trace.json alongside each report for this profile. Review actor and asset names before sharing.")))
-				[SNew(STextBlock).Text(FText::FromString(TEXT("Save Gameplay Event Inspector trace locally")))]
-			]
+			auto TraceOption = [this, &Body](const TCHAR* Label, const TCHAR* File, auto Getter, auto Setter)
+			{
+				Body->AddSlot().AutoHeight().Padding(0, 3)
+				[
+					SNew(SCheckBox)
+					.IsEnabled_Lambda([Weak = Session]()
+					{
+						const auto Test = Weak.Pin();
+						return Test && Test->IsConfigured() && !Test->IsRunning();
+					})
+					.IsChecked_Lambda([Weak = Session, Getter]()
+					{
+						const auto Test = Weak.Pin();
+						return Test && (Test.Get()->*Getter)() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked;
+					})
+					.OnCheckStateChanged_Lambda([Weak = Session, Setter](ECheckBoxState State)
+					{
+						if (const auto Test = Weak.Pin()) (Test.Get()->*Setter)(State == ECheckBoxState::Checked);
+					})
+					.ToolTipText(FText::FromString(FString::Printf(
+						TEXT("Save %s with this profile's run reports. Review actor and asset names before sharing."), File)))
+					[SNew(STextBlock).Text(FText::FromString(Label))]
+				];
+			};
+			TraceOption(TEXT("Save Gameplay Event Inspector trace locally"), TEXT("gameplay-trace.json"),
+				&FEDbgPlaytest::IsGameplayTraceEnabled, &FEDbgPlaytest::SetGameplayTraceEnabled);
+			TraceOption(TEXT("Save asset trace locally"), TEXT("asset-trace.json"),
+				&FEDbgPlaytest::IsAssetTraceEnabled, &FEDbgPlaytest::SetAssetTraceEnabled);
 			Body->AddSlot().AutoHeight().Padding(0, 4)[SNew(STextBlock).AutoWrapText(true).Text(this, &SScenarioEditor::Preview)];
 			Bar = Row();
 			Button(Bar, TEXT("Previous"), ECommand::Back);

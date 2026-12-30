@@ -44,6 +44,7 @@ namespace EDbgRun
 		case EFile::Scenario: return Root / TEXT("Scenarios") / (Id + TEXT(".json"));
 		case EFile::Recording: return Root / TEXT("Recordings") / (Id + TEXT(".json"));
 		case EFile::GameplayTrace: return Root / TEXT("Runs") / Id / TEXT("gameplay-trace.json");
+		case EFile::AssetTrace: return Root / TEXT("Runs") / Id / TEXT("asset-trace.json");
 		default: return Root / TEXT("Runs") / Id / TEXT("result.json");
 		}
 	}
@@ -77,7 +78,7 @@ namespace EDbgRun
 	{
 		const FString Target = Path(File, Id);
 		if (!Allowed(Target, true) || FPaths::FileExists(Target)
-			|| ((File == EFile::Result || File == EFile::GameplayTrace) && FPaths::DirectoryExists(FPaths::GetPath(Target))))
+			|| ((File == EFile::Result || File == EFile::GameplayTrace || File == EFile::AssetTrace) && FPaths::DirectoryExists(FPaths::GetPath(Target))))
 		{
 			Error = TEXT("Use a fresh identifier and allow writes to Saved/ExtendedDebug.");
 			return false;
@@ -153,29 +154,35 @@ namespace EDbgRun
 		return MakeShared<FJsonValueObject>(Object);
 	}
 
-	static bool WriteGameplayTrace(const FEDbgRun& Run, FEDbgRunResult& Result, FString& Error)
+	// Both traces are bounded rings. Only the oldest rows may be dropped to fit the UTF-8 budget.
+	template<typename T>
+	static TSharedPtr<FJsonObject> WriteTrace(EFile File, const FString& Id, const TArray<T>& Entries, int32 Dropped,
+		FString (*Serialize)(const TArray<T>&, int32), int32& OutRows, int32& OutDropped)
 	{
-		TArray<FEFGameplayTraceEntry> Ordered;
-		Ordered.Reserve(Run.Gameplay.Num());
-		for (int32 Index = 0; Index < Run.Gameplay.Num(); ++Index)
+		TArray<T> Ordered;
+		Ordered.Reserve(Entries.Num());
+		for (int32 Index = 0; Index < Entries.Num(); ++Index)
 		{
-			Ordered.Add(Run.Gameplay[(Run.GameplayDropped + Index) % FEDbgRun::GameplayCapacity]);
+			Ordered.Add(Entries[(Dropped + Index) % Entries.Num()]);
 		}
-		int32 Dropped = Run.GameplayDropped;
-		FString Json = EFGameplayTrace::ToJson(Ordered, Dropped);
-		// Escaped UTF-8 can exceed the file budget even with a bounded row count.
-		while (Ordered.Num() > 1 && FTCHARToUTF8(*Json).Length() > MaxBytes(EFile::GameplayTrace))
+		FString Json = Serialize(Ordered, Dropped);
+		while (Ordered.Num() > 1 && FTCHARToUTF8(*Json).Length() > MaxBytes(File))
 		{
 			const int32 Remove = Ordered.Num() / 2;
 			Ordered.RemoveAt(0, Remove);
 			Dropped += Remove;
-			Json = EFGameplayTrace::ToJson(Ordered, Dropped);
+			Json = Serialize(Ordered, Dropped);
 		}
-		if (!Publish(EFile::GameplayTrace, Result.RunId, Json, Error)) return false;
-		Result.bGameplayTraceWritten = true;
-		Result.GameplayEvents = Ordered.Num();
-		Result.DroppedGameplayEvents = Dropped;
-		return true;
+		// The containing run directory was checked once, before either trace was written.
+		FString Error;
+		if (!PublishFile(File, Id, Json, Error)) return nullptr;
+		OutRows = Ordered.Num();
+		OutDropped = Dropped;
+		const TSharedRef<FJsonObject> Trace = MakeShared<FJsonObject>();
+		Trace->SetStringField(TEXT("file"), FPaths::GetCleanFilename(Path(File, Id)));
+		Trace->SetNumberField(TEXT("rows"), OutRows);
+		Trace->SetNumberField(TEXT("dropped"), OutDropped);
+		return Trace;
 	}
 
 	bool WriteResult(const FEDbgRun& Run, FEDbgRunResult& Result)
@@ -217,15 +224,22 @@ namespace EDbgRun
 		Root->SetArrayField(TEXT("timeline"), Events);
 		FString Error;
 		if (!CanPublish(EFile::Result, Result.RunId, Error)) return false;
+		// Publish the report last so a partial export never looks complete.
 		if (Run.bTraceRequested)
 		{
-			// Commit the report last. A partial export cannot be mistaken for a complete run.
-			if (!WriteGameplayTrace(Run, Result, Error)) return false;
-			const TSharedRef<FJsonObject> Trace = MakeShared<FJsonObject>();
-			Trace->SetStringField(TEXT("file"), TEXT("gameplay-trace.json"));
-			Trace->SetNumberField(TEXT("rows"), Result.GameplayEvents);
-			Trace->SetNumberField(TEXT("dropped"), Result.DroppedGameplayEvents);
+			const auto Trace = WriteTrace(EFile::GameplayTrace, Result.RunId, Run.Gameplay, Run.GameplayDropped,
+				EFGameplayTrace::ToJson, Result.GameplayEvents, Result.DroppedGameplayEvents);
+			if (!Trace) return false;
+			Result.bGameplayTraceWritten = true;
 			Root->SetObjectField(TEXT("gameplay_trace"), Trace);
+		}
+		if (Run.bAssetTraceRequested)
+		{
+			const auto Trace = WriteTrace(EFile::AssetTrace, Result.RunId, Run.AssetEvents, Run.AssetDropped,
+				EFAssets::ToJson, Result.AssetEvents, Result.DroppedAssetEvents);
+			if (!Trace) return false;
+			Result.bAssetTraceWritten = true;
+			Root->SetObjectField(TEXT("asset_trace"), Trace);
 		}
 		return PublishFile(EFile::Result, Result.RunId, EFJson::ObjectToString(Root), Error);
 	}

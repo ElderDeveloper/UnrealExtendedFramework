@@ -70,6 +70,8 @@ struct FEDbgTestBindings
 	FString MappingId;
 	/** Include a local Gameplay Event Inspector artifact. Use an isolated profile with non-sensitive identifiers. */
 	bool bCaptureGameplayEvents = false;
+	/** Capture tracked asset events for this game instance in an independent local file. */
+	bool bCaptureAssetEvents = false;
 };
 
 enum class EEDbgOutcome : uint8 { Idle, Running, Passed, Mismatch, Timeout, Rejected, Cancelled, SetupError, CleanupError, WriteError };
@@ -86,6 +88,9 @@ struct FEDbgRunResult
 	bool bGameplayTraceWritten = false;
 	int32 GameplayEvents = 0;
 	int32 DroppedGameplayEvents = 0;
+	bool bAssetTraceWritten = false;
+	int32 AssetEvents = 0;
+	int32 DroppedAssetEvents = 0;
 };
 
 /** One development-only test session per game instance. Public operations are game-thread only. */
@@ -105,6 +110,8 @@ public:
 	/** Changes the current profile only. The scenario file cannot enable an export. */
 	bool SetGameplayTraceEnabled(bool bEnabled);
 	bool IsGameplayTraceEnabled() const { return Bindings.bCaptureGameplayEvents; }
+	bool SetAssetTraceEnabled(bool bEnabled);
+	bool IsAssetTraceEnabled() const { return Bindings.bCaptureAssetEvents; }
 
 	/** No paths accepted. Scenario IDs resolve under Saved/ExtendedDebug/Scenarios. Never overwrites a run. */
 	bool Load(const FString& Id, FEDbgScenario& Out, FString& Error) const;
@@ -130,6 +137,7 @@ private:
 	friend class UEDbgSubsystem;
 	friend class FEDbgRunnerTest;
 	friend class FEDbgGameplayTraceTest;
+	friend class FEDbgAssetTraceTest;
 	friend class FEDbgRecordingTest;
 	void Tick(double Now);
 	void Shutdown();

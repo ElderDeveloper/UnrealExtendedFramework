@@ -131,6 +131,13 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(report["steps"][-1]["status"], "skipped")
         self.assertEqual(report["steps"][3]["status"], "failed")
 
+    def test_asset_trace_is_independent_of_gameplay_trace(self):
+        self.use_trial()
+        report, _ = self.invoke("success", "--playtests", "--asset-trace")
+        for step in report["steps"]:
+            self.assertEqual("--asset-trace" in step["command"], bool(step.get("game")))
+            self.assertNotIn("--gameplay-trace", step["command"])
+
     def test_gameplay_trace_uses_each_standalone_run(self):
         self.use_trial()
         report, _ = self.invoke("success", "--playtests", "--capture-inventory", "--gameplay-trace")

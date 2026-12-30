@@ -6,6 +6,7 @@
 
 #if EXTENDED_DEBUG_ENABLED
 
+#include "Assets/EFAssetDiagnostics.h"
 #include "Messages/EFGameplayTrace.h"
 
 class UWorld;
@@ -53,6 +54,7 @@ struct FEDbgRun
 	void UpdateTraceContext() const;
 	void StopTrace();
 	void ObserveGameplay(const UGameInstance* Source, const FEFGameplayTraceEntry& Entry);
+	void ObserveAsset(const UGameInstance* Source, const FEFAssetLoadEvent& Entry);
 
 	FEDbgScenario Plan;
 	FEDbgActionContext Context;
@@ -67,6 +69,12 @@ struct FEDbgRun
 	static constexpr int32 GameplayCapacity = 1024;
 	int32 GameplayDropped = 0;
 	bool bTraceRequested = false;
+	// A burst of requests must not displace gameplay evidence.
+	FDelegateHandle AssetTraceHandle;
+	TArray<FEFAssetLoadEvent> AssetEvents;
+	static constexpr int32 AssetCapacity = 256;
+	int32 AssetDropped = 0;
+	bool bAssetTraceRequested = false;
 	int32 Sequence = 0;
 	double Start = 0.0;
 	double Deadline = 0.0;
@@ -89,7 +97,7 @@ struct FEDbgRun
 namespace EDbgRun
 {
 	const TCHAR* OutcomeName(EEDbgOutcome Outcome);
-	enum class EFile { Scenario, Recording, Result, GameplayTrace };
+	enum class EFile { Scenario, Recording, Result, GameplayTrace, AssetTrace };
 	bool Read(EFile File, const FString& Id, FString& Json, FString& Error);
 	bool Publish(EFile File, const FString& Id, const FString& Json, FString& Error);
 	bool CanPublish(EFile File, const FString& Id, FString& Error);

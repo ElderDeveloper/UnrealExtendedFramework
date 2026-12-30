@@ -152,6 +152,50 @@ class PlaytestTests(unittest.TestCase):
                     with self.subTest(fault=fault):
                         self.assertEqual(cli.main(args), 2 if fault else 0)
 
+    def test_asset_trace_contract(self):
+        with tempfile.TemporaryDirectory() as folder:
+            args = ["--executable", sys.executable, "--saved", folder, "--scenario", "DepotDoor",
+                    "--map", "L_DepotTest", "--depot-example", "--asset-trace"]
+
+            def launch(command, timeout, check):
+                self.assertIn("-EDbgAssetTrace", command)
+                self.assertNotIn("-EDbgGameplayTrace", command)
+                run_id = next(arg.split("=")[1] for arg in command if arg.startswith("-EDbgRunId="))
+                out = Path(folder) / "ExtendedDebug" / "Runs" / run_id
+                out.mkdir(parents=True)
+                row = {"playtest": run_id, "attempt": 1, "step": 2, "stage": "Requested", "session": "Test",
+                       "requestId": "1", "totalItems": 0, "omittedItems": 0, "items": []}
+                events = [] if case == "empty" else [row, row | {"stage": "Completed"}]
+                info = {"file": "asset-trace.json", "rows": len(events), "dropped": 0}
+                report = self.report | {"run_id": run_id, "asset_trace": info}
+                data = {"schema": "Extended.Assets.1", "droppedEvents": 0, "events": events}
+                if case == "foreign":
+                    row["playtest"] = "Other"
+                if case == "session":
+                    row["session"] = "Another"
+                if case == "process":
+                    row["stage"] = "Sync"
+                if case == "step":
+                    row["step"] = 3
+                if case == "items":
+                    row["totalItems"] = 1
+                if case == "dropped":
+                    info["dropped"] = 1
+                if case == "rows":
+                    info["rows"] = 0
+                if case == "redirect":
+                    info["file"] = "../asset-trace.json"
+                (out / "result.json").write_text(json.dumps(report), encoding="utf-8")
+                if case != "missing":
+                    (out / "asset-trace.json").write_text(json.dumps(data), encoding="utf-8")
+                return subprocess.CompletedProcess(command, 0)
+
+            with patch.object(cli.subprocess, "run", side_effect=launch):
+                for case in ("valid", "empty", "foreign", "session", "process", "step", "items",
+                             "dropped", "rows", "redirect", "missing"):
+                    with self.subTest(case=case):
+                        self.assertEqual(cli.main(args), 0 if case in ("valid", "empty") else 2)
+
     def test_inventory_examples(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder) / "PlanTrial.uproject"
@@ -212,6 +256,7 @@ class PlaytestTests(unittest.TestCase):
 
             def success(command, timeout, check):
                 self.assertEqual(timeout, 3)
+                self.assertNotIn("-EDbgAssetTrace", command)
                 self.assertNotIn("-EDbgGameplayTrace", command)
                 run_id = next(arg.split("=")[1] for arg in command if arg.startswith("-EDbgRunId="))
                 out = Path(folder) / "ExtendedDebug" / "Runs" / run_id

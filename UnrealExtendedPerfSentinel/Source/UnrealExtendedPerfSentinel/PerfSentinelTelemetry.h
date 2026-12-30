@@ -60,6 +60,9 @@ public:
 	/** Emits an explicitly measured metric. Aggregation is gauge, counter, or duration; counts never imply CPU/GPU costs. */
 	UFUNCTION(BlueprintCallable, Category = "PerfSentinel | Telemetry")
 	static bool ReportMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, UObject* Owner = nullptr);
+
+	/** Native counterpart for an opaque instance identity, without object, class or content paths. */
+	static bool ReportInstanceMetric(FName MetricId, FName Domain, double Value, FName Unit, FName Aggregation, FGuid InstanceId);
 };
 
 /** Bounded process-local history independent of Trace writer ownership. Native reporting is thread safe. */

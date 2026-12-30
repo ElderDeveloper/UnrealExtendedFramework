@@ -78,6 +78,11 @@ void FEDbgRun::StopTrace()
 		EFGameplayTrace::OnRecord().Remove(TraceHandle);
 		TraceHandle.Reset();
 	}
+	if (AssetTraceHandle.IsValid())
+	{
+		EFAssets::OnAssetEvent().Remove(AssetTraceHandle);
+		AssetTraceHandle.Reset();
+	}
 	if (UGameInstance* Game = TraceOwner.Get()) EFGameplayTrace::ClearPlaytest(Game);
 	TraceOwner.Reset();
 }
@@ -87,6 +92,21 @@ void FEDbgRun::ObserveGameplay(const UGameInstance* Source, const FEFGameplayTra
 	if (!Source || Source != TraceOwner.Get() || Entry.Playtest != Context.RunId) return;
 	if (Gameplay.Num() < GameplayCapacity) Gameplay.Add(Entry);
 	else Gameplay[GameplayDropped++ % GameplayCapacity] = Entry;
+}
+
+void FEDbgRun::ObserveAsset(const UGameInstance* Source, const FEFAssetLoadEvent& Entry)
+{
+	// Null identifies process-wide synchronous loads. Late completions keep their original run.
+	if (!Source || Source != TraceOwner.Get() || Entry.Playtest != Context.RunId) return;
+	if (AssetEvents.Num() < AssetCapacity) AssetEvents.Add(Entry);
+	else AssetEvents[AssetDropped++ % AssetCapacity] = Entry;
+}
+
+bool FEDbgPlaytest::SetAssetTraceEnabled(bool bEnabled)
+{
+	if (!IsConfigured() || Run || bAdvancing) return false;
+	Bindings.bCaptureAssetEvents = bEnabled;
+	return true;
 }
 
 bool FEDbgPlaytest::SetGameplayTraceEnabled(bool bEnabled)
@@ -234,6 +254,7 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	const FString Id = RunId.IsEmpty() ? TEXT("Run_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) : RunId;
 	if (!EDbgRun::CanPublish(EDbgRun::EFile::Result, Id, Error)
 		|| (Bindings.bCaptureGameplayEvents && !EDbgRun::CanPublish(EDbgRun::EFile::GameplayTrace, Id, Error))
+		|| (Bindings.bCaptureAssetEvents && !EDbgRun::CanPublish(EDbgRun::EFile::AssetTrace, Id, Error))
 		|| !IsConfigured()) return false;
 	Next->World = Debug->GetGameInstance()->GetWorld();
 	Next->Start = FPlatformTime::Seconds();
@@ -253,6 +274,11 @@ bool FEDbgPlaytest::Start(const FEDbgScenario& Draft, int32 Player, FString& Err
 	if (Run->bTraceRequested)
 	{
 		Run->TraceHandle = EFGameplayTrace::OnRecord().AddSP(Next, &FEDbgRun::ObserveGameplay);
+	}
+	Run->bAssetTraceRequested = Bindings.bCaptureAssetEvents;
+	if (Run->bAssetTraceRequested)
+	{
+		Run->AssetTraceHandle = EFAssets::OnAssetEvent().AddSP(Next, &FEDbgRun::ObserveAsset);
 	}
 	TravelHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddSP(AsShared(), &FEDbgPlaytest::OnMapLoaded);
 	Debug->CloseMenu();
@@ -276,6 +302,7 @@ void FEDbgPlaytest::CheckCommandLine()
 	if (!FParse::Value(FCommandLine::Get(), TEXT("EDbgScenario="), ScenarioId)) return;
 	const bool bQuit = FParse::Param(FCommandLine::Get(), TEXT("EDbgQuit"));
 	if (FParse::Param(FCommandLine::Get(), TEXT("EDbgGameplayTrace"))) SetGameplayTraceEnabled(true);
+	if (FParse::Param(FCommandLine::Get(), TEXT("EDbgAssetTrace"))) SetAssetTraceEnabled(true);
 	FString Error;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("EDbgRunId="), Id) || Id.IsEmpty() || !StartFile(ScenarioId, 0, Error, Id))
 	{
@@ -583,6 +610,10 @@ FString FEDbgPlaytest::Describe() const
 				Status += TEXT("  |  ") + Last.Stage + TEXT("  ") + Last.Detail.Left(120);
 			}
 		}
+		if (Run->bAssetTraceRequested)
+		{
+			Status += FString::Printf(TEXT("\nAsset trace  |  %d rows, %d dropped"), Run->AssetEvents.Num(), Run->AssetDropped);
+		}
 		return Status;
 	}
 	FString Status = FString::Printf(TEXT("%s  %s  |  %d attempts, %d failed, %d dropped events\n%s"),
@@ -591,6 +622,10 @@ FString FEDbgPlaytest::Describe() const
 	if (Result.bGameplayTraceWritten)
 	{
 		Status += FString::Printf(TEXT("\ngameplay-trace.json  |  %d rows, %d dropped"), Result.GameplayEvents, Result.DroppedGameplayEvents);
+	}
+	if (Result.bAssetTraceWritten)
+	{
+		Status += FString::Printf(TEXT("\nasset-trace.json  |  %d rows, %d dropped"), Result.AssetEvents, Result.DroppedAssetEvents);
 	}
 	return Status;
 }

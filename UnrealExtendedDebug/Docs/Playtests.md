@@ -92,6 +92,14 @@ The independent trace buffer keeps the latest 1,024 rows from this game instance
 
 Use non-sensitive actors, assets, publisher IDs and context names in traced profiles. These identifiers, visible objective text and gameplay details may be visible in the trace. Review the local files before sharing. The runner sends no trace or capture request over the network.
 
+## Inspect tracked asset loads
+
+Enable **Save asset trace locally** in **F10 → Scenarios** before a run. C++ profiles can set `FEDbgTestBindings::bCaptureAssetEvents` or call `SetAssetTraceEnabled(true)` after configuration. Use `--asset-trace` in the Python runner or `-EDbgAssetTrace` with the game’s scenario arguments. The option defaults to off, works independently of gameplay tracing and cannot be enabled from scenario JSON. Shipping builds exclude this feature.
+
+The local file `Saved/ExtendedDebug/Runs/<RunId>/asset-trace.json` records tracked Foundation requests for the selected game instance. Match `session` and `requestId` to follow an operation. The run ID, attempt and step identify where the request started, even when a later step releases its lease. Use `transitionId` to connect loading groups. Process-wide synchronous loads lack an instance and are excluded. An empty `events` array is valid when a run issues no tracked requests.
+
+The independent buffer keeps the newest 256 events. The 4 MiB file limit may discard additional old events. Check `asset_trace.dropped` in `result.json` and `omittedItems` within each event before inferring a missing request or asset. The runner verifies the schema, run, session and counts. Both optional trace files publish before the result. Review asset paths and owner names before sharing.
+
 ## Evidence and privacy
 
 The fixed subdirectories under `Saved/ExtendedDebug/` are `Scenarios`, `Recordings` and `Runs/<RunId>`. Never share a writable test root with untrusted users. Only IDs are accepted as game inputs. Foundation checks file access before reads and writes, including the temporary and final output paths. Files publish by moving a complete temporary file in the destination directory.

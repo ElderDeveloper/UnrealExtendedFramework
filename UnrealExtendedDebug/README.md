@@ -105,6 +105,11 @@ load `gameplay-trace.json` from the same run folder in the editor's Gameplay Eve
 Inspector. [Trace controls and limits](Docs/Playtests.md#inspect-gameplay-events)
 also apply to the `--gameplay-trace` runner flag.
 
+Select **Save asset trace locally** or add `--asset-trace` to capture tracked Foundation
+loads during a run. The [asset trace](Docs/Playtests.md#inspect-tracked-asset-loads)
+works independently of gameplay tracing and records requests, steps and transitions
+in `asset-trace.json`.
+
 The [playtest guide](Docs/Playtests.md) covers game bindings, the editor, action recording,
 command-line execution and the CI verifier. The [Turkish development plan](Docs/DevelopmentPlan.md)
 tracks engine and host-project acceptance checks.

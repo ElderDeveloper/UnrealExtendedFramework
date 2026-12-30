@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && EXTENDED_DEBUG_ENABLED
 
+#include "Assets/EFAssetLoadSubsystem.h"
 #include "EDbgDepotExample.h"
 #include "EDbgPlaytest.h"
 #include "EDbgRun.h"
@@ -35,6 +36,7 @@ namespace EDbgPlaytestTests
 				const FString Directory = Root / TEXT("Runs") / Id;
 				Files.Delete(*(Directory / TEXT("result.json")));
 				Files.Delete(*(Directory / TEXT("gameplay-trace.json")), false, false, true);
+				Files.Delete(*(Directory / TEXT("asset-trace.json")), false, false, true);
 				Files.DeleteDirectory(*Directory, false, false);
 			}
 			for (const FString& Id : Clips) Files.Delete(*(Root / TEXT("Recordings") / (Id + TEXT(".json"))));
@@ -103,6 +105,7 @@ bool FEDbgRunnerTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("A subsequent clean attempt has no mismatch"), Attempts[2]->AsObject()->GetStringField(TEXT("first_mismatch")).IsEmpty());
 		TestTrue(TEXT("Complete"), Root->GetBoolField(TEXT("complete")));
 		TestFalse(TEXT("No automatic gameplay export"), Result.bGameplayTraceWritten || Root->HasField(TEXT("gameplay_trace")));
+		TestFalse(TEXT("No automatic asset export"), Result.bAssetTraceWritten || Root->HasField(TEXT("asset_trace")));
 		TestFalse(TEXT("Never overwrite a run"), Session->Start(Draft, 0, Error, OriginalId));
 		TestFalse(TEXT("No path traversal"), Session->Start(Draft, 0, Error, TEXT("../wrong")));
 		const FString CopyId = TEXT("Copy_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -338,6 +341,95 @@ bool FEDbgGameplayTraceTest::RunTest(const FString& Parameters)
 		&& EFGameplayTrace::FromJson(Json, Rows, Dropped) && Dropped == 0 && !Rows.IsEmpty()
 		&& Rows.Last().Playtest == Result.RunId && Rows.Last().Detail == TEXT("cancelled")
 		&& !Rows.ContainsByPredicate([](const FEFGameplayTraceEntry& E) { return E.Stage == TEXT("Action"); }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEDbgAssetTraceTest, "UnrealExtendedDebug.AssetTrace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEDbgAssetTraceTest::RunTest(const FString& Parameters)
+{
+	EDbgPlaytestTests::FOutputs Outputs;
+	EFTest::FScopedGameInstance Game, Other;
+	auto* Debug = Game.GetSubsystem<UEDbgSubsystem>();
+	auto* Assets = Game.GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!TestNotNull(TEXT("Debug subsystem"), Debug) || !TestNotNull(TEXT("Asset loader"), Assets)
+		|| !Game.GetWorld() || !Other.GetWorld()) return false;
+	Game.GetWorld()->SetGameInstance(Game.Get());
+	Other.GetWorld()->SetGameInstance(Other.Get());
+	auto Session = Debug->GetPlaytest();
+	Session->TestMap = TEXT("L_DepotTest");
+	FEDbgTestBindings Project = EDbgPlaytestTests::Bindings();
+	Project.Actions.Add(TEXT("Interact"), [Assets](const FEDbgActionContext& C, FEDbgAcknowledge Ack)
+	{
+		FEFAssetRequestOptions Options;
+		Options.Scope = EEFAssetLoadScope::GameInstance;
+		Options.TransitionId = 42;
+		Options.Group = TEXT("Test.Door");
+		// Empty groups give deterministic Requested and Completed events without touching disk.
+		const int32 Count = C.Attempt == 1 ? FEDbgRun::AssetCapacity / 2 : 1;
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			Assets->RequestAssets(Assets, {}, Options, [](const FEFAssetBatchResult&) {});
+		}
+		Assets->PumpForTests();
+		Ack(true);
+		return FEDbgDetach();
+	});
+	if (!Session->Configure(Game.Get(), MoveTemp(Project)) || !Session->SetAssetTraceEnabled(true)) return false;
+	auto& Plan = Session->EditDraft();
+	Plan.Id = TEXT("AssetDoor");
+	Plan.Repeats = 2;
+	auto& Step = Plan.Steps.AddDefaulted_GetRef();
+	Step.Action = TEXT("Interact");
+	Step.Expect.Add(TEXT("Door.Open"), FEDbgValue::Boolean(true));
+	FString Error, Json;
+	if (!TestTrue(TEXT("Start asset-only trace"), Session->Start(Plan, 0, Error))) return false;
+	const auto Active = Session->Run;
+	TestTrue(TEXT("Only asset capture enabled and fixed"), Active->AssetTraceHandle.IsValid()
+		&& !Active->TraceHandle.IsValid() && !Session->SetAssetTraceEnabled(false));
+
+	FEFAssetLoadEvent Foreign;
+	Foreign.Playtest = Active->Context.RunId;
+	Active->ObserveAsset(nullptr, Foreign);
+	Active->ObserveAsset(Other.Get(), Foreign);
+	Foreign.Playtest = TEXT("PreviousRun");
+	Active->ObserveAsset(Game.Get(), Foreign);
+	TestTrue(TEXT("Ignore process, other PIE and stale run events"), Active->AssetEvents.IsEmpty());
+
+	for (int32 Frame = 0; Frame < 8 && Session->IsRunning(); ++Frame) Session->Tick(FPlatformTime::Seconds());
+	const auto& Result = Session->GetResult();
+	Outputs.Runs.Add(Result.RunId);
+	if (!TestTrue(TEXT("Asset sidecar independent of gameplay and assertions"), Result.bReportWritten
+		&& Result.bAssetTraceWritten && !Result.bGameplayTraceWritten && !Result.DroppedEvents
+		&& Result.Outcome == EEDbgOutcome::Passed && Result.AssetEvents == FEDbgRun::AssetCapacity
+		&& Result.DroppedAssetEvents == 2)) return false;
+
+	FString RunId;
+	int32 Attempt = 0, Block = 0;
+	EFGameplayTrace::GetPlaytest(Game.Get(), RunId, Attempt, Block);
+	TestTrue(TEXT("Observer and context removed before publication"), !Active->AssetTraceHandle.IsValid()
+		&& !Active->TraceOwner.IsValid() && RunId.IsEmpty());
+	TSharedPtr<FJsonObject> Root;
+	if (!TestTrue(TEXT("Read local trace"), EDbgRun::Read(EDbgRun::EFile::AssetTrace, Result.RunId, Json, Error)
+		&& EFJson::ParseObject(Json, Root) && Root->GetNumberField(TEXT("droppedEvents")) == 2)) return false;
+	const auto& Rows = Root->GetArrayField(TEXT("events"));
+	if (Rows.Num() != FEDbgRun::AssetCapacity) return false;
+	const auto Last = Rows.Last()->AsObject();
+	TestTrue(TEXT("Chronological rows carry request context through completion"), Last->GetStringField(TEXT("playtest")) == Result.RunId
+		&& Last->GetStringField(TEXT("transitionId")) == TEXT("42") && Last->GetNumberField(TEXT("attempt")) == 2
+		&& Last->GetNumberField(TEXT("step")) == 1 && Last->GetStringField(TEXT("stage")) == TEXT("Completed"));
+	TestFalse(TEXT("No overwrite"), EDbgRun::CanPublish(EDbgRun::EFile::AssetTrace, Result.RunId, Error));
+
+	if (!Session->SetGameplayTraceEnabled(true) || !Session->Start(Plan, 0, Error)) return false;
+	Outputs.Runs.Add(Result.RunId);
+	Session->Cancel();
+	Session->Tick(FPlatformTime::Seconds());
+	TestTrue(TEXT("Both traces and fresh empty asset log on cancellation"), Result.Outcome == EEDbgOutcome::Cancelled
+		&& Result.bReportWritten && Result.bGameplayTraceWritten && Result.bAssetTraceWritten
+		&& !Result.AssetEvents && !Result.DroppedAssetEvents
+		&& EDbgRun::Read(EDbgRun::EFile::Result, Result.RunId, Json, Error) && EFJson::ParseObject(Json, Root)
+		&& Root->HasField(TEXT("gameplay_trace")) && Root->HasField(TEXT("asset_trace")));
 	return true;
 }
 

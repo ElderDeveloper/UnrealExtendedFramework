@@ -8,6 +8,14 @@ The native investigation skill is discoverable through Unreal's `AgentSkillTools
 
 The plugin targets UE 5.6 and 5.8. Some pieces need 5.8: the agent toolset and skill (Unreal's ToolsetRegistry), the `raw_ping_ms` network field, and the analyzer's object snapshots and stack samples (TraceServices' object provider and stack frames). On older engines those are left out: the agent toolset is not built, and the report marks `objects` and `stack_samples` coverage `not_applicable` rather than empty.
 
+## Foundation asset metrics
+
+With Foundation 1.8 or newer, enable **Project Settings → Extended Perf Sentinel → Telemetry → Enable Foundation Asset Metrics** and restart the editor or game. This observer defaults to off and is excluded from Shipping. It uses the standard telemetry history and capture settings.
+
+In the `FoundationAssets` domain, process-wide `SyncFallbackCount` counts every synchronous attempt. `SyncFallbackMs`, `SyncFallbackSuccessMs` and `SyncFallbackFailureMs` record total and outcome-specific samples. `LegacyPreloadCount` measures submissions only. Tracked requests have an opaque game-instance identifier. They report request and outcome counts, `RequestMs`, and `QueueMs` only when measured. `PendingRequests`, `ActiveLeases`, `HeldPaths` and `OldestWaitMs` sample the live subsystem at event time. Counters are increments, gauges are current values. Metric names come from a fixed list. Asset paths, owner names and group labels stay out of the metrics.
+
+Run `PerfSentinel.Telemetry.FoundationAssets` to check counting, queue omission, timing units and gauge scope.
+
 ## Capture a useful play session
 
 1. Use separate server/client processes for multiplayer investigations. Each process records its own capture; one client's capture cannot describe every server connection.
