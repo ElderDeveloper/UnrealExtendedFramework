@@ -15,7 +15,7 @@ DEFINE_LOG_CATEGORY(LogExtendedSave);
 void FExtendedSaveModule::StartupModule()
 {
 #if WITH_DEV_AUTOMATION_TESTS
-	TestStartHandle = FAutomationTestFramework::Get().OnTestStartEvent.AddLambda([bFirst = true](FAutomationTestBase*) mutable
+	TestStartHandle = FAutomationTestFramework::Get().OnTestStartEvent.AddLambda([bFirst = true](auto&&...) mutable
 	{
 		if (bFirst)
 		{
@@ -23,7 +23,7 @@ void FExtendedSaveModule::StartupModule()
 			bFirst = false;
 		}
 	});
-	TestEndHandle = FAutomationTestFramework::Get().OnTestEndEvent.AddLambda([](FAutomationTestBase*) { ESavePrivate::DeleteTestSaves(/*bAlways*/ false); });
+	TestEndHandle = FAutomationTestFramework::Get().OnTestEndEvent.AddLambda([](auto&&...) { ESavePrivate::DeleteTestSaves(/*bAlways*/ false); });
 #endif
 }
 

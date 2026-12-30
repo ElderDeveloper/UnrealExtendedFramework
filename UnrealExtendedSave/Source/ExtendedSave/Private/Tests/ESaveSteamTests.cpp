@@ -90,6 +90,7 @@ namespace ESaveTest
 		{
 			DeleteFiles(UserPrefix + Slot);
 			DeleteFiles(UserPrefix + Settings->IndexSlot);
+			DeleteFiles(UserPrefix + GetDefault<UESaveSettings>()->ProfileSlotName);
 		}
 
 		void Finish()
@@ -468,6 +469,41 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("the newer save stays on Steam, though the one here is more recent"), State->CloudFile.GetValue() == *NewerFile);
 		TestTrue(TEXT("the one here still loads"), State->Loaded->IsSuccess());
 		TestEqual(TEXT("with its values"), ESaveTest::Step(State->GetSave()), FString(TEXT("here")));
+		State->Finish();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESaveSteamProfileTest, "UnrealExtendedSave.SteamProfileOfTwoComputers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FESaveSteamProfileTest::RunTest(const FString& Parameters)
+{
+	const TSharedRef<ESaveTest::FSteamState> State = MakeShared<ESaveTest::FSteamState>();
+	State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Hat"));
+	State->GetSave()->SaveProfile([State](const FEFResult& Result) { State->Saved = Result; });
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the profile of the first computer"), [State]() { return State->Saved.IsSet() && !State->GetSave()->IsBusy(); }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("the profile is saved"), State->Saved->IsSuccess());
+
+		// The second computer has a profile of its own from an evening without Steam.
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = false;
+		State->Restart(/*bElsewhere*/ true);
+		TestEqual(TEXT("without Steam it starts empty"), State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Num(), 0);
+		State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks.Add(TEXT("Scarf"));
+		TestTrue(TEXT("and is saved"), State->GetSave()->SaveNow(State->Slot).IsSuccess());
+
+		GetMutableDefault<UEFPlatformSettings>()->bLocalProviderCloudStorage = true;
+		State->Restart(/*bElsewhere*/ false);
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the sync"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		const TSet<FName>& Unlocks = State->GetSave()->GetProfileObject<UESaveTestUnlocks>()->Unlocks;
+		TestTrue(TEXT("the player has what both computers had"), Unlocks.Num() == 2 && Unlocks.Contains(TEXT("Hat")) && Unlocks.Contains(TEXT("Scarf")));
 		State->Finish();
 	}));
 	return true;
