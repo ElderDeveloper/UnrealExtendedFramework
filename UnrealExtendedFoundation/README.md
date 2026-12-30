@@ -93,8 +93,8 @@ automatically. The payload's fields become attributes.
 ## Platform layer
 
 `UEFPlatformSubsystem` routes each feature to one provider: achievements, stats, leaderboards,
-per-user cloud files, and presence. Settings are under **Project Settings → Extended Framework →
-Extended Platform**.
+per-user cloud files, presence and lobbies. Settings are under **Project Settings → Extended
+Framework → Extended Platform**.
 
 **Providers:**
 - Steam, EOS, PlayFab and Firebase come from their plugins.
@@ -148,8 +148,18 @@ it, such as `Discord:state`.
 Achievements / Stats / Leaderboard, and Read / Write / Delete / List Cloud File. Every call answers
 once, never before it returns, with an `FEFResult`.
 
-**Messages:** unlocks and submitted scores are announced as `Extended.Platform.AchievementUnlocked`
-and `Extended.Platform.ScoreSubmitted`.
+**Lobbies:** `UEFLobbySubsystem` creates, finds and joins lobbies on Steam and EOS with the same calls,
+and in Play In Editor without a store. It covers join codes, invites, member attributes, kicking,
+changing the owner and sending everyone to the game server. See the [lobby guide](Docs/Lobbies.md).
+
+```cpp
+FEFLobbySettings Settings;
+Settings.bUseJoinCode = true;
+UEFLobbySubsystem::Get(this)->CreateLobby(Settings, [](const FEFResult& Result, const FEFLobbyInfo& Lobby) { /* ... */ });
+```
+
+**Messages:** unlocks, submitted scores and what happens in the lobby are announced under
+`Extended.Platform.*`; `Platform/EFPlatformMessages.h` lists the channels.
 
 **Adding a store:** subclass `UEFPlatformProviderSubsystem`. It registers itself; see the header
 for the rules.
@@ -175,6 +185,8 @@ for the rules.
 | `Analytics/EFAnalyticsSubsystem.h`, `Analytics/EFAnalyticsTypes.h` | Analytics events, consent, `IEFAnalyticsSink` |
 | `Platform/EFPlatformSubsystem.h`, `Platform/EFPlatformProvider.h` | Store-neutral platform calls; base class for providers |
 | `Platform/EFPlatformAsyncActions.h`, `Platform/EFPlatformCatalog.h` | Platform Blueprint nodes; id mapping |
+| `Platform/EFLobbySubsystem.h`, `Platform/EFLobbyTypes.h` | [Lobbies](Docs/Lobbies.md) on any store; their data and limits |
+| `Platform/EFLobbyAsyncActions.h` | Lobby Blueprint nodes |
 | `Messages/EFGameplayTrace.h` | Local non-Shipping action observations and trace interchange |
 | `Testing/EFTestHelpers.h` | Test game instance, wait-until latent command, fixtures |
 | `EFFoundationVersion.h` | `EF_REQUIRE_FOUNDATION_VERSION` compile-time check |
@@ -188,4 +200,6 @@ The rules for using these across the suite are in [ARCHITECTURE.md](../ARCHITECT
 - message routing and re-entrancy;
 - analytics consent, batching, forwarding, the HTTP sink against the mock, and persistence of
   unsent batches;
-- the Local provider end to end, id mapping, the write queue, and writes to several providers.
+- the Local provider end to end, id mapping, the write queue, and writes to several providers;
+- lobbies between three players on the Local provider, also when it behaves like a store that knows
+  less (`ExtendedFoundation.Platform.Lobbies`).

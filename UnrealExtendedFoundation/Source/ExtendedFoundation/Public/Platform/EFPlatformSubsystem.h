@@ -17,7 +17,8 @@ struct FStreamableHandle;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEFOnAchievementUnlocked, FName, AchievementId, FName, Provider);
 
 /**
- * One API for achievements, stats, leaderboards, cloud storage and presence on every store.
+ * One API for achievements, stats, leaderboards, cloud storage and presence on every store. Lobbies
+ * have their own subsystem, UEFLobbySubsystem, on top of the same providers.
  *
  *     UEFPlatformSubsystem::Get(this)->UnlockAchievement(TEXT("FirstBlood"));
  *     UEFPlatformSubsystem::Get(this)->SubmitScore(TEXT("HighScore"), Score, [](const FEFResult& Result) { ... });
@@ -81,6 +82,9 @@ public:
 	 * included; it gets the write once it can.
 	 */
 	TArray<UEFPlatformProviderSubsystem*> GetExtraProviders(EEFPlatformFeature Feature) const;
+
+	/** The NotAvailable result to answer with when GetProvider(Feature) is null. Names the registered providers. */
+	FEFResult NoProvider(EEFPlatformFeature Feature) const;
 
 	/** Name of the provider that serves Feature now, or None. */
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Platform")
@@ -209,7 +213,6 @@ private:
 	/** Calls OnDone with Result on the next tick. */
 	void AnswerLater(FOnResult OnDone, const FEFResult& Result);
 
-	FEFResult NoProvider(EEFPlatformFeature Feature) const;
 	void BroadcastAchievementUnlocked(FName AchievementId, FName ProviderName);
 	void BroadcastScoreSubmitted(FName LeaderboardId, int64 Score, FName ProviderName);
 	void EnsureQueueTicker();

@@ -3,6 +3,7 @@
 #include "Platform/EFPlatformProvider.h"
 
 #include "Engine/GameInstance.h"
+#include "Platform/EFLobbySubsystem.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
@@ -13,6 +14,12 @@ namespace EFPlatformMessages
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(AchievementUnlocked, "Extended.Platform.AchievementUnlocked", "An achievement was unlocked through the Extended platform layer.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ScoreSubmitted, "Extended.Platform.ScoreSubmitted", "A leaderboard score was submitted through the Extended platform layer.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyEntered, "Extended.Platform.Lobby.Entered", "The local user created or joined a lobby.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyLeft, "Extended.Platform.Lobby.Left", "The local user is no longer in their lobby.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyMemberJoined, "Extended.Platform.Lobby.MemberJoined", "Another player joined the local user's lobby.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyMemberLeft, "Extended.Platform.Lobby.MemberLeft", "Another player is no longer in the local user's lobby.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyServerAnnounced, "Extended.Platform.Lobby.ServerAnnounced", "The lobby's owner announced a game server for the members to join.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(LobbyInviteAccepted, "Extended.Platform.Lobby.InviteAccepted", "The local user accepted a lobby invite in the store's own UI.");
 }
 
 const TCHAR* EFPlatform::FeatureToString(EEFPlatformFeature Feature)
@@ -24,6 +31,7 @@ const TCHAR* EFPlatform::FeatureToString(EEFPlatformFeature Feature)
 	case EEFPlatformFeature::Leaderboards: return TEXT("Leaderboards");
 	case EEFPlatformFeature::CloudStorage: return TEXT("CloudStorage");
 	case EEFPlatformFeature::Presence:     return TEXT("Presence");
+	case EEFPlatformFeature::Lobbies:      return TEXT("Lobbies");
 	default:                               return TEXT("Unknown");
 	}
 }
@@ -36,12 +44,21 @@ TConstArrayView<EEFPlatformFeature> EFPlatform::AllFeatures()
 		EEFPlatformFeature::Stats,
 		EEFPlatformFeature::Leaderboards,
 		EEFPlatformFeature::CloudStorage,
-		EEFPlatformFeature::Presence
+		EEFPlatformFeature::Presence,
+		EEFPlatformFeature::Lobbies
 	};
 	return MakeArrayView(Features);
 }
 
 // UEFPlatformProviderSubsystem
+
+namespace EFPlatformProviderPrivate
+{
+	UEFLobbySubsystem* GetLobbies(const UEFPlatformProviderSubsystem& Provider)
+	{
+		return Provider.GetGameInstance() ? Provider.GetGameInstance()->GetSubsystem<UEFLobbySubsystem>() : nullptr;
+	}
+}
 
 void UEFPlatformProviderSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -50,10 +67,16 @@ void UEFPlatformProviderSubsystem::Initialize(FSubsystemCollectionBase& Collecti
 	{
 		Platform->RegisterProvider(this);
 	}
+	// A game started from an invite has the invite before anything else happens; the lobby subsystem must be there to keep it.
+	Collection.InitializeDependency<UEFLobbySubsystem>();
 }
 
 void UEFPlatformProviderSubsystem::Deinitialize()
 {
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		Lobbies->HandleProviderShutdown(*this);
+	}
 	if (UEFPlatformSubsystem* Platform = GetGameInstance() ? GetGameInstance()->GetSubsystem<UEFPlatformSubsystem>() : nullptr)
 	{
 		Platform->UnregisterProvider(this);
@@ -148,6 +171,111 @@ void UEFPlatformProviderSubsystem::ListCloudFiles(FOnCloudFiles OnDone)
 void UEFPlatformProviderSubsystem::SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone)
 {
 	OnDone(NotSupported(TEXT("SetPresence")));
+}
+
+// Lobbies
+
+void UEFPlatformProviderSubsystem::CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone)
+{
+	OnDone(NotSupported(TEXT("CreateLobby")), FEFLobbyInfo());
+}
+
+void UEFPlatformProviderSubsystem::FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone)
+{
+	OnDone(NotSupported(TEXT("FindLobbies")), TArray<FEFLobbyInfo>());
+}
+
+void UEFPlatformProviderSubsystem::QueryLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	OnDone(NotSupported(TEXT("QueryLobby")), FEFLobbyInfo());
+}
+
+void UEFPlatformProviderSubsystem::JoinLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	OnDone(NotSupported(TEXT("JoinLobby")), FEFLobbyInfo());
+}
+
+void UEFPlatformProviderSubsystem::LeaveLobby(const FString& LobbyId, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("LeaveLobby")));
+}
+
+void UEFPlatformProviderSubsystem::UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("UpdateLobby")));
+}
+
+void UEFPlatformProviderSubsystem::SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("SetLobbyMemberAttributes")));
+}
+
+void UEFPlatformProviderSubsystem::KickLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("KickLobbyMember")));
+}
+
+void UEFPlatformProviderSubsystem::PromoteLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("PromoteLobbyMember")));
+}
+
+void UEFPlatformProviderSubsystem::InviteToLobby(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("InviteToLobby")));
+}
+
+void UEFPlatformProviderSubsystem::ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone)
+{
+	OnDone(NotSupported(TEXT("ShowLobbyInviteUI")));
+}
+
+void UEFPlatformProviderSubsystem::NotifyLobbyChanged(const FString& LobbyId)
+{
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		Lobbies->HandleLobbyChanged(FEFLobbyId(GetProviderName(), LobbyId));
+	}
+}
+
+void UEFPlatformProviderSubsystem::NotifyLobbyMemberLeft(const FString& LobbyId, const FString& UserId, EEFLobbyLeaveReason Reason)
+{
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		Lobbies->HandleLobbyMemberLeft(FEFLobbyId(GetProviderName(), LobbyId), UserId, Reason);
+	}
+}
+
+void UEFPlatformProviderSubsystem::NotifyLobbyEnded(const FString& LobbyId, EEFLobbyLeaveReason Reason)
+{
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		Lobbies->HandleLobbyEnded(FEFLobbyId(GetProviderName(), LobbyId), Reason);
+	}
+}
+
+void UEFPlatformProviderSubsystem::NotifyLobbyInviteReceived(const FString& LobbyId, const FString& FromUserId, const FString& FromName)
+{
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		FEFLobbyInvite Invite;
+		Invite.LobbyId = FEFLobbyId(GetProviderName(), LobbyId);
+		Invite.FromUserId = FromUserId;
+		Invite.FromName = FromName;
+		Lobbies->HandleInviteReceived(Invite);
+	}
+}
+
+void UEFPlatformProviderSubsystem::NotifyLobbyInviteAccepted(const FString& LobbyId, const FString& FromUserId, const FString& FromName)
+{
+	if (UEFLobbySubsystem* Lobbies = EFPlatformProviderPrivate::GetLobbies(*this))
+	{
+		FEFLobbyInvite Invite;
+		Invite.LobbyId = FEFLobbyId(GetProviderName(), LobbyId);
+		Invite.FromUserId = FromUserId;
+		Invite.FromName = FromName;
+		Lobbies->HandleInviteAccepted(Invite);
+	}
 }
 
 // UEFPlatformCatalog

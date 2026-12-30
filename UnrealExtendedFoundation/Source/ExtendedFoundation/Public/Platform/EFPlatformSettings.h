@@ -24,7 +24,7 @@ struct EXTENDEDFOUNDATION_API FEFPlatformExtraProvider
 
 /**
  * Project Settings > Extended Framework > Extended Platform: which store serves achievements,
- * stats, leaderboards, cloud storage and presence.
+ * stats, leaderboards, cloud storage, presence and lobbies.
  */
 UCLASS(config = Game, defaultconfig, meta = (DisplayName = "Extended Platform"))
 class EXTENDEDFOUNDATION_API UEFPlatformSettings : public UEFDeveloperSettings
@@ -57,7 +57,7 @@ public:
 	 * while Steam serves them, so that both unlock. A provider that cannot take a write yet gets it once
 	 * it can. Reads and a call's own result still come from the provider that serves the feature.
 	 *
-	 * Companions such as Discord need no entry here. Cloud storage always stays with one provider.
+	 * Companions such as Discord need no entry here. Cloud storage and lobbies always stay with one provider.
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Providers", meta = (TitleProperty = "{Feature}: {Provider}"))
 	TArray<FEFPlatformExtraProvider> AlsoSendTo;
@@ -80,6 +80,13 @@ public:
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Local Provider")
 	bool bLocalProviderCloudStorage = false;
+
+	/**
+	 * Lets the Local provider serve lobbies in the editor, shared by the players of one Play In Editor
+	 * session that run under one process. They live in memory only, so packaged builds never use them.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Local Provider")
+	bool bLocalProviderLobbies = true;
 
 	/**
 	 * In the editor, lets the Local provider serve a feature whose store is enabled but not running
@@ -105,7 +112,27 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Writes", meta = (ClampMin = "0.5", Units = "Seconds", EditCondition = "bQueueWritesWhileUnavailable"))
 	float QueueRetryIntervalSeconds = 5.f;
 
-	/** Broadcasts Extended.Platform.* messages (achievement unlocked, score submitted) on the message bus. */
+	/**
+	 * Players only find and join lobbies made with the same version. Empty uses the engine's network
+	 * version, which differs between projects, project versions and engine versions that cannot play
+	 * together. Set your own when several builds can.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Lobbies")
+	FString LobbyVersion;
+
+	/** Characters in a join code. Longer codes make it less likely that two lobbies share one. */
+	UPROPERTY(config, EditAnywhere, Category = "Lobbies", meta = (ClampMin = "4", ClampMax = "12"))
+	int32 JoinCodeLength = 6;
+
+	/**
+	 * Joins a lobby as soon as the user accepts an invite or chooses Join Game in the store's own UI.
+	 * Off, the game does it when it is ready: listen to OnInviteAccepted, and check GetAcceptedInvite
+	 * when the main menu opens for games started from an invite.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Lobbies")
+	bool bJoinAcceptedInvites = false;
+
+	/** Broadcasts Extended.Platform.* messages (achievement unlocked, score submitted, lobby entered) on the message bus. */
 	UPROPERTY(config, EditAnywhere, Category = "Messages")
 	bool bBroadcastMessages = true;
 };

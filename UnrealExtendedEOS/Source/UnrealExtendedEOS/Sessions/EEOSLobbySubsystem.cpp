@@ -63,6 +63,8 @@ struct FEEOSLateLobbyCleanup : TSharedFromThis<FEEOSLateLobbyCleanup>
 	int32 ExpectedNative = 0, NativeCompleted = 0;
 	bool bMembershipPending = false, bUpdatePending = false, bBackendPending = false;
 	bool bArmed = false, bCleanupStarted = false, bFinished = false, bWarned = false;
+	/** The lobby goes on without the player, even when they own it (SetHandOverOnExit). */
+	bool bHandOver = false;
 	double Started = 0;
 
 	void Arm(bool bCreate, bool bJoin, bool bUpdate, bool bExit, bool bBackend, int32 Expected, int32 Completed)
@@ -141,7 +143,7 @@ struct FEEOSLateLobbyCleanup : TSharedFromThis<FEEOSLateLobbyCleanup>
 		const FString Puid = LocalUser.IsValid() ? UEEOSBlueprintLibrary::ExtractProductUserId(LocalUser->ToString()) : FString();
 		EOS_HLobby Lobby = Platform ? EOS_Platform_GetLobbyInterface(Platform) : nullptr;
 		const bool bOwner = LocalUser.IsValid() && Native->OwningUserId.IsValid() && *LocalUser == *Native->OwningUserId;
-		if (!bOwner || !Lobby || Puid.IsEmpty()) { BeginLocalCleanup(); return; }
+		if (!bOwner || bHandOver || !Lobby || Puid.IsEmpty()) { BeginLocalCleanup(); return; }
 		bBackendPending = true;
 		EOS_Lobby_DestroyLobbyOptions Options = {};
 		Options.ApiVersion = EOS_LOBBY_DESTROYLOBBY_API_LATEST;
@@ -249,7 +251,7 @@ bool UEEOSLobbySubsystem::ShutdownLobby(float MaxSeconds)
 		if (!IsMembershipOperationInFlight() && Session && !bExitAttempted)
 		{
 			bExitAttempted = true;
-			StartLobbyExit(Sessions, IsLobbyOwner(), FEEOSLobbyExitRequest::EContinuation::None);
+			StartLobbyExit(Sessions, DeletesLobbyOnExit(), FEEOSLobbyExitRequest::EContinuation::None);
 		}
 		if (!IsMembershipOperationInFlight() && !Sessions->GetNamedSession(LOBBY_SESSION_NAME)) return true;
 		if (!Platform || FPlatformTime::Seconds() >= Deadline) break;
@@ -271,6 +273,7 @@ bool UEEOSLobbySubsystem::ShutdownLobby(float MaxSeconds)
 	ExitDrain = MakeShared<FEEOSLateLobbyCleanup>();
 			ExitDrain->Sessions = Sessions; ExitDrain->PlatformOwner = GetOwningEOSPlatform(); ExitDrain->Platform = Platform;
 			ExitDrain->Instance = GetOwningEOSInstanceName(); ExitDrain->LobbyId = CurrentLobbyId;
+			ExitDrain->bHandOver = !HandOverLobbyId.IsEmpty() && HandOverLobbyId == CurrentLobbyId;
 			ExitDrain->Lease = MembershipLease.IsValid() ? MembershipLease : UpdateLease;
 			const auto Identity = EOSSub->GetIdentityInterface();
 			ExitDrain->LocalUser = Identity.IsValid() ? Identity->GetUniquePlayerId(0) : nullptr;
@@ -289,6 +292,8 @@ void UEEOSLobbySubsystem::Deinitialize()
 	ShutdownLobby(2.0f);
 	if (LobbyOwnerTickerHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(LobbyOwnerTickerHandle);
 	LobbyOwnerTickerHandle.Reset();
+	RemoveLobbyEvents();
+	EndLobbyLookup();
 	if (GEngine)
 	{
 		GEngine->OnNetworkFailure().Remove(NetworkFailureHandle);
@@ -490,6 +495,7 @@ FString UEEOSLobbySubsystem::ResetLobbyState()
 	FString PreviousLobbyId = CurrentLobbyId;
 	if (!PreviousLobbyId.IsEmpty()) ++LobbyGeneration;
 	CurrentLobbyId.Empty();
+	HandOverLobbyId.Empty();
 	bInLobby = false;
 	JoinedLobbyAwaitingMemberList.Empty();
 	ConfirmedVisibility = FEEOSLobbyVisibilitySnapshot();
@@ -507,6 +513,16 @@ FString UEEOSLobbySubsystem::ResetLobbyState()
 
 bool UEEOSLobbySubsystem::CreateLobby(int32 MaxMembers, bool bIsPublic, bool bUseVoiceChat)
 {
+	FEEOSLobbyOptions Options;
+	Options.MaxMembers = MaxMembers;
+	Options.Permission = bIsPublic ? EEOSLobbyPermission::Public : EEOSLobbyPermission::Presence;
+	Options.bVoiceChat = bUseVoiceChat;
+	return CreateLobbyWithOptions(Options);
+}
+
+bool UEEOSLobbySubsystem::CreateLobbyWithOptions(const FEEOSLobbyOptions& Options)
+{
+	const int32 MaxMembers = Options.MaxMembers;
 	if (IsMembershipOperationInFlight() || bShuttingDown)
 	{
 		RejectOperation(TEXT("CreateLobby"), EEOSOperationCode::Busy, TEXT("Lobby membership/update work is in flight."));
@@ -526,6 +542,15 @@ bool UEEOSLobbySubsystem::CreateLobby(int32 MaxMembers, bool bIsPublic, bool bUs
 		OnLobbyCreated.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome);
 		return false;
 	}
+	for (const auto& Attribute : Options.Attributes)
+	{
+		if (IsWritableLobbyAttribute(Attribute.Key)) continue;
+		const auto Outcome = CompleteOperation(TEXT("CreateLobby"), false, EEOSOperationCode::InvalidInput,
+			FString::Printf(TEXT("Attribute name '%s' is empty, reserved, or exceeds the SDK limit."), *FEEOSNativeOperationLease::SafeField(Attribute.Key)), CurrentLobbyId);
+		FEEOSOutcomeDispatchScope Dispatch(this, Outcome);
+		OnLobbyCreated.Broadcast(false, CurrentLobbyId); OnOperationCompleted.Broadcast(Outcome);
+		return false;
+	}
 	if (const IOnlineSessionPtr Sessions = OSS ? OSS->GetSessionInterface() : IOnlineSessionPtr())
 	{
 		// A lobby we were removed from is still being released (HandleSessionParticipantLeft), or the owner closed
@@ -539,20 +564,26 @@ bool UEEOSLobbySubsystem::CreateLobby(int32 MaxMembers, bool bIsPublic, bool bUs
 	}
 	if (!AcquireLobbyMembership(TEXT("CreateLobby"))) return false;
 	FOnlineSessionSettings Settings;
-	Settings.NumPublicConnections = MaxMembers;
 	const bool bCanAdvertisePresence = GetEOSReadiness().bHasEpicAccount;
-	Settings.bShouldAdvertise = bIsPublic; Settings.bUsesPresence = bCanAdvertisePresence;
-	Settings.bAllowJoinInProgress = true; Settings.bAllowJoinViaPresence = bCanAdvertisePresence;
+	// The engine turns the flags into the permission level: advertised is public, joinable via presence is Presence,
+	// neither is InviteOnly. The slots of an invite-only lobby are private ones (see EEOSCapacity::Read).
+	const bool bInviteOnly = Options.Permission != EEOSLobbyPermission::Public && Options.Permission != EEOSLobbyPermission::Presence;
+	Settings.NumPublicConnections = bInviteOnly ? 0 : MaxMembers;
+	Settings.NumPrivateConnections = bInviteOnly ? MaxMembers : 0;
+	Settings.bShouldAdvertise = Options.Permission == EEOSLobbyPermission::Public; Settings.bUsesPresence = bCanAdvertisePresence;
+	Settings.bAllowJoinInProgress = true; Settings.bAllowJoinViaPresence = bCanAdvertisePresence && !bInviteOnly;
 	Settings.bAllowInvites = true; Settings.bUseLobbiesIfAvailable = true;
-	Settings.bUseLobbiesVoiceChatIfAvailable = bUseVoiceChat;
+	Settings.bUseLobbiesVoiceChatIfAvailable = Options.bVoiceChat;
 	const UEEOSSettings* Defaults = GetEOSSettings();
-	Settings.Set(SETTING_HOST_MIGRATION, !Defaults || Defaults->bAllowLobbyHostMigration, EOnlineDataAdvertisementType::DontAdvertise);
+	Settings.Set(SETTING_HOST_MIGRATION, Options.bHostMigration.Get(!Defaults || Defaults->bAllowLobbyHostMigration), EOnlineDataAdvertisementType::DontAdvertise);
+	for (const auto& Attribute : Options.Attributes)
+		Settings.Set(FName(*Attribute.Key), Attribute.Value, EOnlineDataAdvertisementType::ViaOnlineService);
 	PendingCreateLobbySettings = Settings;
 	if (OperationSessions->GetNamedSession(LOBBY_SESSION_NAME))
 	{
 		RefreshLobbyState(OperationSessions->GetNamedSession(LOBBY_SESSION_NAME));
 		SetOperationPhase(TEXT("CreateLobby"), TEXT("ClosingExisting"));
-		if (!StartLobbyExit(OperationSessions, IsLobbyOwner(), FEEOSLobbyExitRequest::EContinuation::Create))
+		if (!StartLobbyExit(OperationSessions, DeletesLobbyOnExit(), FEEOSLobbyExitRequest::EContinuation::Create))
 		{
 			FinishLobbyCreation(false, EEOSOperationCode::ExistingLobbyCloseFailed, TEXT("Could not close the existing lobby."));
 			return false;
@@ -675,14 +706,14 @@ bool UEEOSLobbySubsystem::JoinLobbyById(const FString& LobbyId)
 	return JoinLobby(Index);
 }
 
-bool UEEOSLobbySubsystem::JoinLobbyResult(const FOnlineSessionSearchResult& SearchResult)
+bool UEEOSLobbySubsystem::JoinLobbyResult(const FOnlineSessionSearchResult& SearchResult, bool bAuthorized)
 {
 	if (bShuttingDown || IsMembershipOperationInFlight())
 	{
 		RejectOperation(TEXT("JoinLobby"), EEOSOperationCode::Busy, TEXT("Lobby membership/update work is pending."));
 		return false;
 	}
-	bJoinTargetAuthorizedDetails = true; // Caller retained native invite/details; native backend still enforces authorization.
+	bJoinTargetAuthorizedDetails = bAuthorized; // Caller retained native invite/details; native backend still enforces authorization.
 	return BeginJoinLobby(SearchResult);
 }
 
@@ -1812,7 +1843,7 @@ bool UEEOSLobbySubsystem::TickLobbyOwner(float)
 			*FEEOSNativeOperationLease::SafeField(PendingOperation.ToString()), Active.RequestId, *FEEOSNativeOperationLease::SafeField(Active.Phase.ToString()), *FEEOSNativeOperationLease::SafeField(CurrentLobbyId), *FEEOSNativeOperationLease::SafeField(Active.TargetId),
 			Active.ElapsedMilliseconds, NativeExitCompletions, ExpectedNativeExitCompletions, ExitRequest.IsBackendPending());
 	}
-	if (!bShuttingDown) TryRegisterLifetimeNotifications();
+	if (!bShuttingDown) { TryRegisterLifetimeNotifications(); EnsureLobbyEvents(); ExpireLobbyLookup(); }
 	if (!bShuttingDown && bInLobby && !IsEOSContextCurrent(LobbyContext))
 	{
 		ResetLobbyState();
@@ -2546,7 +2577,16 @@ void UEEOSLobbySubsystem::HandleJoinCapacityPreflight(int64 RequestId, const FSt
 	const FEEOSCapacitySnapshot& Capacity, const FString& SDKResult)
 {
 	if (bShuttingDown || !JoinRequest.IsActive() || MembershipLease.GetRequestId() != RequestId)
-	{ LogCallbackDisposition(TEXT("JoinLobbyPreflight"), RequestId, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner"), int64(LobbyGeneration)); return; }
+	{
+		LogCallbackDisposition(TEXT("JoinLobbyPreflight"), RequestId, bShuttingDown ? TEXT("ShutdownInternalOnly") : TEXT("DifferentOwner"), int64(LobbyGeneration));
+		if (bShuttingDown && JoinRequest.IsActive() && MembershipLease.GetRequestId() == RequestId)
+		{
+			// Nothing was left or joined yet. End the request here, or ShutdownLobby waits for it until its time
+			// is up and does not leave the lobby the player is still in.
+			JoinRequest.Reset(); MembershipLease.Reset(); OperationSessions.Reset();
+		}
+		return;
+	}
 	if (!IsEOSContextCurrent(MembershipContext))
 	{ LogCallbackDisposition(TEXT("JoinLobbyPreflight"), RequestId, TEXT("StaleGeneration"), int64(LobbyGeneration)); FinishJoiningLobby(false, TEXT("Identity/platform changed during target preflight; current membership preserved."), EEOSOperationCode::Canceled); return; }
 	LogCallbackDisposition(TEXT("JoinLobbyPreflight"), RequestId, TEXT("Consumed"), int64(LobbyGeneration));
@@ -2568,7 +2608,7 @@ void UEEOSLobbySubsystem::HandleJoinCapacityPreflight(int64 RequestId, const FSt
 	JoinRequest.CompletePreflight(Existing != nullptr); RefreshLobbyState(Existing);
 	if (!Existing) { StartJoiningLobby(); return; }
 	SetOperationPhase(TEXT("JoinLobby"), TEXT("ClosingExisting"));
-	if (!StartLobbyExit(OperationSessions, IsLobbyOwner(), FEEOSLobbyExitRequest::EContinuation::Join))
+	if (!StartLobbyExit(OperationSessions, DeletesLobbyOnExit(), FEEOSLobbyExitRequest::EContinuation::Join))
 		FinishJoiningLobby(false, TEXT("Could not start closing the existing lobby after capacity refresh."), EEOSOperationCode::ExistingLobbyCloseFailed);
 }
 

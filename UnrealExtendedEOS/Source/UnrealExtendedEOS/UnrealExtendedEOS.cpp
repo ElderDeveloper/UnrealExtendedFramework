@@ -8,8 +8,8 @@
 #include "Voice/EEOSVoiceRouteProvider.h"
 #endif
 
-// 1.1: the platform layer (UEEOSPlatformProvider implements UEFPlatformProviderSubsystem).
-EF_REQUIRE_FOUNDATION_VERSION(1, 2, "UnrealExtendedEOS");
+// 1.12: the lobbies of the platform layer (UEFPlatformProviderSubsystem) that UEEOSPlatformProvider implements.
+EF_REQUIRE_FOUNDATION_VERSION(1, 12, "UnrealExtendedEOS");
 
 #define LOCTEXT_NAMESPACE "FUnrealExtendedEOSModule"
 

@@ -49,7 +49,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 ## ✨ Why Extended Framework?
 
 - **Shared foundation** — logging, HTTP, JSON, async actions, messaging and analytics work without the core Framework.
-- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it, and Discord shows the same presence next to them.
+- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it, and Discord shows the same presence next to them. Lobbies work the same way on Steam and EOS.
 - **Blueprint-friendly** — subsystems, async actions, actor components, settings, and data types are exposed where appropriate.
 - **C++ ready** — explicit module boundaries and reusable public APIs for native projects.
 - **Runtime + editor workflows** — gameplay systems are paired with validation, authoring, reporting, and debugging tools.
@@ -62,7 +62,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.11.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer with [lobbies](UnrealExtendedFoundation/Docs/Lobbies.md), test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.12.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -83,7 +83,7 @@ The **18 plugins** in this repository declare **69 modules**. Start with the fea
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.11 or later in the 1.x series for Discord and 1.10 or later for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.12 or later in the 1.x series for Steam and EOS, 1.11 or later for Discord and 1.10 or later for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -169,6 +169,7 @@ The small shared base every plugin builds on. It uses only engine modules that e
 - **Message bus**: `UEFMessageSubsystem` sends any USTRUCT on gameplay-tag channels, with exact or parent-channel listening and payload-type filters. Blueprint has **Broadcast Message** and **Listen For Message**. One "enemy killed" message can feed quests, achievements, the HUD and analytics without any of them referencing the others.
 - **Analytics**: `UEFAnalyticsSubsystem` batches events to every sink: log, JSON-lines file, an HTTP endpoint with offline persistence, PlayFab. It handles opt-in consent, session ids, sequence numbers and build attributes, and can forward message bus channels as events automatically.
 - **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, one write can reach several stores (**Also Send To**), and every call has a matching async Blueprint node. Discord shows the presence next to the store's own.
+- **Lobbies**: `UEFLobbySubsystem` creates, finds and joins lobbies on Steam and EOS with one API, and in Play In Editor without a store: search filters, join codes, invites, member attributes, kicking, changing the owner, and sending everyone to the game server. [Guide](UnrealExtendedFoundation/Docs/Lobbies.md).
 - **Logging**: the `UnrealExtendedFrameworkLog` module (`EF_LOG` category log files and the Extended Log settings).
 - **Testing**: a test game instance with initialized subsystems, a wait-until latent command, and plugin fixture loading.
 
@@ -635,7 +636,7 @@ Find the following settings under **Project Settings → Extended Framework**.
 | Atlassian | Extended Framework → Extended Atlassian | `UExtendedAtlassianSettings` |
 | Extended Log | Extended Framework → Extended Log | `UEFLogSettings` |
 | File access | Extended Framework → Extended File Access | `UEFFileAccessSettings` |
-| Platform layer (provider order, several stores at once, catalog, Local provider) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
+| Platform layer (provider order, several stores at once, catalog, Local provider, lobbies) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
 | Analytics (consent, sinks, forwarded channels) | Extended Framework → Extended Analytics | `UEFAnalyticsSettings` |
 | Save games | Extended Framework → Extended Save | `UESaveSettings` |
 | Debug tools | Extended Framework → Extended Debug | `UEDbgSettings` |

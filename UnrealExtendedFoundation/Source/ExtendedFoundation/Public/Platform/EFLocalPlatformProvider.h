@@ -10,7 +10,7 @@ class FJsonObject;
 
 /**
  * The "Local" provider: achievements, stats, leaderboards and (optionally) cloud storage kept on
- * this machine under Saved/ExtendedPlatform.
+ * this machine under Saved/ExtendedPlatform, and lobbies kept in memory while playing in the editor.
  *
  * It lets the platform layer work in the editor and in builds sold without a store, and makes
  * every platform call testable offline. Leaderboards hold the local user's best scores (higher is
@@ -19,6 +19,9 @@ class FJsonObject;
  * Calls answer on the next tick, like a real service; calls still waiting when the provider shuts
  * down finish then, so no write is lost. Enabled with bEnableLocalProvider; cloud storage only
  * with bLocalProviderCloudStorage.
+ *
+ * Lobbies (bLocalProviderLobbies, editor only) are shared by every game instance of the process, so
+ * the players of a Play In Editor session meet in them. Each of those players is a different user.
  */
 UCLASS()
 class EXTENDEDFOUNDATION_API UEFLocalPlatformProvider : public UEFPlatformProviderSubsystem
@@ -34,6 +37,7 @@ public:
 
 	virtual FName GetProviderName() const override { return ProviderName; }
 	virtual bool IsFeatureAvailable(EEFPlatformFeature Feature) const override;
+	virtual bool SupportsFeature(EEFPlatformFeature Feature) const override { return true; }
 	virtual bool IsFallbackProvider() const override { return true; }
 	virtual FEFPlatformUser GetLocalUser() const override;
 
@@ -49,6 +53,31 @@ public:
 	virtual void DeleteCloudFile(const FString& FileName, FOnResult OnDone) override;
 	virtual void ListCloudFiles(FOnCloudFiles OnDone) override;
 	virtual void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone) override;
+
+	// Lobbies, in EFLocalLobbies.cpp
+
+	virtual int32 GetMaxLobbyMembers() const override { return 250; }
+	virtual void CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone) override;
+	virtual void FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone) override;
+	virtual void QueryLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void JoinLobby(const FString& LobbyId, FOnLobby OnDone) override;
+	virtual void LeaveLobby(const FString& LobbyId, FOnResult OnDone) override;
+	virtual void UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone) override;
+	virtual void SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone) override;
+	virtual void KickLobbyMember(const FString& LobbyId, const FString& MemberId, FOnResult OnDone) override;
+	virtual void PromoteLobbyMember(const FString& LobbyId, const FString& MemberId, FOnResult OnDone) override;
+	virtual void InviteToLobby(const FString& LobbyId, const FString& MemberId, FOnResult OnDone) override;
+	/** There is no window to open, so this invites every other player of the Play In Editor session. */
+	virtual void ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone) override;
+	virtual bool GetLobby(const FString& LobbyId, FEFLobbyInfo& OutLobby) const override;
+	virtual FString GetListenServerAddress() const override;
+
+	/**
+	 * Which store the lobbies behave like. False, the default: like EOS, the store itself removes a kicked
+	 * member and closes a lobby that ends with its owner. True: like Steam on a bad day, it does neither,
+	 * and does not know the names of the other members, so that is left to the members' games.
+	 */
+	static void SetBareLobbyStoreForTests(bool bBare);
 
 	/** Folder holding Profile.json and the Cloud folder. */
 	static FString GetStorageRoot();
@@ -79,6 +108,7 @@ private:
 	{
 		int64 Id = 0;
 		TFunction<void(UEFLocalPlatformProvider& This)> Work;
+		TFunction<void()> Cancel;
 	};
 
 	void LoadProfile();
@@ -87,14 +117,21 @@ private:
 	FString GetCloudFolder() const;
 	bool IsValidCloudFileName(const FString& FileName) const;
 
-	/** Runs Work on the next tick, or in Deinitialize when the provider shuts down first. */
-	void Later(TFunction<void(UEFLocalPlatformProvider& This)> Work);
+	/** Runs Work on the next tick. When the provider shuts down first, runs Cancel instead, or Work when there is no Cancel. */
+	void Later(TFunction<void(UEFLocalPlatformProvider& This)> Work, TFunction<void()> Cancel = nullptr);
 
 	FEFResult Ok() const;
 	FEFResult Fail(const FString& Code, const FString& Message) const;
 
+	/** Takes the lowest number no other game instance of the process has. */
+	void TakeSeat();
+	/** Leaves every lobby and gives the number back. */
+	void LeaveSeat();
+
 	FString StorageRoot;
 	FString UserId;
+	/** 0 for the first game instance of the process, 1 for the next. Makes the players of a Play In Editor session different users. */
+	int32 Seat = 0;
 	TMap<FString, FAchievement> Achievements;
 	TMap<FString, int64> Stats;
 	TMap<FString, TArray<FScore>> Leaderboards;

@@ -6,6 +6,8 @@
 #include "Async/EFCallContext.h"
 #include "Auth/EEOSAuthSubsystem.h"
 #include "Auth/EEOSConnectSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Interfaces/OnlineAchievementsInterface.h"
 #include "Interfaces/OnlineLeaderboardInterface.h"
@@ -14,6 +16,9 @@
 #include "Interfaces/OnlineUserCloudInterface.h"
 #include "Leaderboards/EEOSLeaderboardSubsystem.h"
 #include "OnlineSubsystem.h"
+#include "Platform/EEOSPlatformLobbies.h"
+#include "Sessions/EEOSLobbySubsystem.h"
+#include "Sessions/EEOSSessionSubsystem.h"
 #include "Shared/EEOSBlueprintLibrary.h"
 #include "Shared/EEOSLog.h"
 #include "Shared/EEOSNativeOperation.h"
@@ -21,6 +26,7 @@
 #include "Social/EEOSPresenceSubsystem.h"
 #include "Stats/EEOSStatsSubsystem.h"
 #include "Storage/EEOSPlayerStorageSubsystem.h"
+#include "UI/EEOSUISubsystem.h"
 #include "UserInfo/EEOSUserInfoSubsystem.h"
 #include "UObject/Class.h"
 
@@ -167,6 +173,10 @@ void UEEOSPlatformProvider::Initialize(FSubsystemCollectionBase& Collection)
 	AuthSubsystem = Collection.InitializeDependency<UEEOSAuthSubsystem>();
 	ConnectSubsystem = Collection.InitializeDependency<UEEOSConnectSubsystem>();
 	UserInfoSubsystem = Collection.InitializeDependency<UEEOSUserInfoSubsystem>();
+	LobbySubsystem = Collection.InitializeDependency<UEEOSLobbySubsystem>();
+	SessionSubsystem = Collection.InitializeDependency<UEEOSSessionSubsystem>();
+	Lobbies = NewObject<UEEOSPlatformLobbies>(this);
+	Lobbies->Start(*this, LobbySubsystem.Get(), SessionSubsystem.Get(), Collection.InitializeDependency<UEEOSUISubsystem>());
 
 	TickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UEEOSPlatformProvider::TickCalls), EEOSPlatformPrivate::TickIntervalSeconds);
 }
@@ -218,6 +228,11 @@ void UEEOSPlatformProvider::Deinitialize()
 			FailCall(CallId, FEFResult::Cancelled(ProviderName));
 		}
 	}
+	if (Lobbies)
+	{
+		Lobbies->Stop();
+		Lobbies = nullptr;
+	}
 
 	AchievementSubsystem.Reset();
 	StatsSubsystem.Reset();
@@ -227,6 +242,8 @@ void UEEOSPlatformProvider::Deinitialize()
 	AuthSubsystem.Reset();
 	ConnectSubsystem.Reset();
 	UserInfoSubsystem.Reset();
+	LobbySubsystem.Reset();
+	SessionSubsystem.Reset();
 
 	Super::Deinitialize();
 }
@@ -253,6 +270,7 @@ const UEEOSSubsystem* UEEOSPlatformProvider::GetFeatureSubsystem(EEFPlatformFeat
 	case EEFPlatformFeature::Leaderboards: return LeaderboardSubsystem.Get();
 	case EEFPlatformFeature::CloudStorage: return StorageSubsystem.Get();
 	case EEFPlatformFeature::Presence:     return PresenceSubsystem.Get();
+	case EEFPlatformFeature::Lobbies:      return LobbySubsystem.Get();
 	default:                               return nullptr;
 	}
 }
@@ -303,6 +321,7 @@ EEOSPlatform::EFeatureState UEEOSPlatformProvider::GetFeatureState(EEFPlatformFe
 	case EEFPlatformFeature::Leaderboards: bHasInterface = OnlineSubsystem->GetLeaderboardsInterface().IsValid(); break;
 	case EEFPlatformFeature::CloudStorage: bHasInterface = OnlineSubsystem->GetUserCloudInterface().IsValid(); break;
 	case EEFPlatformFeature::Presence:     bHasInterface = OnlineSubsystem->GetPresenceInterface().IsValid(); break;
+	case EEFPlatformFeature::Lobbies:      bHasInterface = OnlineSubsystem->GetSessionInterface().IsValid(); break;
 	default: break;
 	}
 	return bHasInterface ? EEOSPlatform::EFeatureState::Ready : EEOSPlatform::EFeatureState::NoInterface;
@@ -654,7 +673,205 @@ void UEEOSPlatformProvider::SetPresence(const FString& Status, const TMap<FStrin
 	StartCall(AddCall(MoveTemp(Call)));
 }
 
+// ── Lobbies ─────────────────────────────────────────────────────────────────
+
+UEEOSPlatformLobbies* UEEOSPlatformProvider::RequireLobbies(FEFResult& OutProblem) const
+{
+	OutProblem = CheckFeature(EEFPlatformFeature::Lobbies);
+	if (!OutProblem.IsSuccess())
+	{
+		return nullptr;
+	}
+	if (!Lobbies)
+	{
+		OutProblem = FEFResult::Cancelled(ProviderName);
+	}
+	return Lobbies;
+}
+
+int32 UEEOSPlatformProvider::GetMaxLobbyMembers() const
+{
+	// EOS_LOBBY_MAX_LOBBY_MEMBERS (eos_lobby_types.h).
+	return 64;
+}
+
+void UEEOSPlatformProvider::CreateLobby(const FEFLobbySettings& Settings, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Create(Settings, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem, FEFLobbyInfo());
+	}
+}
+
+void UEEOSPlatformProvider::FindLobbies(const FEFLobbySearch& Search, FOnLobbies OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Find(Search, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem, TArray<FEFLobbyInfo>());
+	}
+}
+
+void UEEOSPlatformProvider::QueryLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Query(LobbyId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem, FEFLobbyInfo());
+	}
+}
+
+void UEEOSPlatformProvider::JoinLobby(const FString& LobbyId, FOnLobby OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Join(LobbyId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem, FEFLobbyInfo());
+	}
+}
+
+void UEEOSPlatformProvider::LeaveLobby(const FString& LobbyId, FOnResult OnDone)
+{
+	// Also without a login: then the user is out already, which the helper knows.
+	if (Lobbies)
+	{
+		Lobbies->Leave(LobbyId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(FEFResult::Cancelled(ProviderName));
+	}
+}
+
+void UEEOSPlatformProvider::UpdateLobby(const FString& LobbyId, const FEFLobbyUpdate& Update, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Update(LobbyId, Update, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+void UEEOSPlatformProvider::SetLobbyMemberAttributes(const FString& LobbyId, const TMap<FString, FString>& Attributes, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->SetMemberAttributes(LobbyId, Attributes, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+void UEEOSPlatformProvider::KickLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Kick(LobbyId, UserId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+void UEEOSPlatformProvider::PromoteLobbyMember(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Promote(LobbyId, UserId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+void UEEOSPlatformProvider::InviteToLobby(const FString& LobbyId, const FString& UserId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->Invite(LobbyId, UserId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+void UEEOSPlatformProvider::ShowLobbyInviteUI(const FString& LobbyId, FOnResult OnDone)
+{
+	FEFResult Problem;
+	if (UEEOSPlatformLobbies* Helper = RequireLobbies(Problem))
+	{
+		Helper->ShowInviteUI(LobbyId, MoveTemp(OnDone));
+	}
+	else
+	{
+		OnDone(Problem);
+	}
+}
+
+bool UEEOSPlatformProvider::GetLobby(const FString& LobbyId, FEFLobbyInfo& OutLobby) const
+{
+	return Lobbies && Lobbies->Get(LobbyId, OutLobby);
+}
+
+FString UEEOSPlatformProvider::GetListenServerAddress() const
+{
+	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	const FString UserId = GetLocalUser().UserId;
+	if (!World || UserId.IsEmpty() || !EFLobby::IsGameNetDriver(TEXT("EOS")))
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("EOS:%s:%d"), *UserId, World->URL.Port);
+}
+
+FString UEEOSPlatformProvider::ResolveListenServerAddress(const FString& HostUserId, const FString& Address) const
+{
+	int32 Colon = INDEX_NONE;
+	if (!Address.StartsWith(TEXT("EOS:")) || !Address.FindLastChar(TEXT(':'), Colon))
+	{
+		return Address;
+	}
+	const UEEOSSessionSubsystem* Sessions = SessionSubsystem.Get();
+	const FString EngineAddress = Sessions ? Sessions->GetResolvedConnectString(UEEOSLobbySubsystem::GetLobbySessionName().ToString()) : FString();
+	return UEEOSPlatformLobbies::MakeTravelAddress(EngineAddress, HostUserId, FCString::Atoi(*Address.RightChop(Colon + 1)));
+}
+
 // ── Call bookkeeping ────────────────────────────────────────────────────────
+
+int32 UEEOSPlatformProvider::GetPendingCallCount() const
+{
+	return Calls.Num() + (Lobbies ? Lobbies->GetPendingCallCount() : 0);
+}
 
 int64 UEEOSPlatformProvider::AddCall(EEOSPlatform::FCall&& Call)
 {
@@ -1077,6 +1294,10 @@ bool UEEOSPlatformProvider::TickCalls(float)
 		{
 			StartCall(CallId);
 		}
+	}
+	if (Lobbies)
+	{
+		Lobbies->Tick();
 	}
 	return true;
 }

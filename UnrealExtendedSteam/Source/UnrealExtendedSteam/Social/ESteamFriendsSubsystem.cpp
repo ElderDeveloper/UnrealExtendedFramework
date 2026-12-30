@@ -742,6 +742,20 @@ void UESteamFriendsSubsystem::ActivateGameOverlayInviteDialog(const FString& Con
 #endif
 }
 
+void UESteamFriendsSubsystem::ActivateGameOverlayInviteToLobby(FESteamId LobbyId)
+{
+#if WITH_EXTENDEDSTEAM_SDK
+	if (!IsSteamAvailable() || !SteamFriends() || !LobbyId.IsValid())
+	{
+		LogSteamUnavailable(TEXT("ActivateGameOverlayInviteToLobby"));
+		return;
+	}
+	SteamFriends()->ActivateGameOverlayInviteDialog(CSteamID(LobbyId.Value));
+#else
+	LogSteamUnavailable(TEXT("ActivateGameOverlayInviteToLobby"));
+#endif
+}
+
 bool UESteamFriendsSubsystem::SetRichPresence(const FString& Key, const FString& Value)
 {
 #if WITH_EXTENDEDSTEAM_SDK

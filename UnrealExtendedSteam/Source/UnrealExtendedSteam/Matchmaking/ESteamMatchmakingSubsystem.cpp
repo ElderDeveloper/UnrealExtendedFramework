@@ -58,6 +58,25 @@ namespace
 		return EESteamChatMemberStateChange::Entered;
 	}
 
+	EESteamLobbyEnterResponse ToLobbyEnterResponse(const uint32 Response)
+	{
+		switch (Response)
+		{
+		case k_EChatRoomEnterResponseSuccess:           return EESteamLobbyEnterResponse::Success;
+		case k_EChatRoomEnterResponseDoesntExist:       return EESteamLobbyEnterResponse::DoesntExist;
+		case k_EChatRoomEnterResponseNotAllowed:        return EESteamLobbyEnterResponse::NotAllowed;
+		case k_EChatRoomEnterResponseFull:              return EESteamLobbyEnterResponse::Full;
+		case k_EChatRoomEnterResponseBanned:            return EESteamLobbyEnterResponse::Banned;
+		case k_EChatRoomEnterResponseLimited:           return EESteamLobbyEnterResponse::Limited;
+		case k_EChatRoomEnterResponseClanDisabled:      return EESteamLobbyEnterResponse::ClanDisabled;
+		case k_EChatRoomEnterResponseCommunityBan:      return EESteamLobbyEnterResponse::CommunityBan;
+		case k_EChatRoomEnterResponseMemberBlockedYou:  return EESteamLobbyEnterResponse::MemberBlockedYou;
+		case k_EChatRoomEnterResponseYouBlockedMember:  return EESteamLobbyEnterResponse::YouBlockedMember;
+		case k_EChatRoomEnterResponseRatelimitExceeded: return EESteamLobbyEnterResponse::RateLimitExceeded;
+		default:                                        return EESteamLobbyEnterResponse::Error;
+		}
+	}
+
 	/** Parses "a.b.c.d" into a host-byte-order uint32 (the format ISteamMatchmaking expects). */
 	bool ParseIPv4(const FString& Ip, uint32& OutHostOrderIp)
 	{
@@ -264,6 +283,7 @@ private:
 		if (UESteamMatchmakingSubsystem* Subsystem = Owner.Get())
 		{
 			const bool bSuccess = !bIOFailure && Data->m_EChatRoomEnterResponse == k_EChatRoomEnterResponseSuccess;
+			Subsystem->LastLobbyEnterResponse = bIOFailure ? EESteamLobbyEnterResponse::Error : ToLobbyEnterResponse(Data->m_EChatRoomEnterResponse);
 			Subsystem->OnLobbyEntered.Broadcast(bSuccess, FESteamId(Data->m_ulSteamIDLobby));
 		}
 		bJoinLobbyBusy = false;
@@ -284,6 +304,7 @@ private:
 				EFCallContext::FScope RequestScope(Request.CallContext);
 				if (UESteamMatchmakingSubsystem* Subsystem = Owner.Get())
 				{
+					Subsystem->LastLobbyEnterResponse = EESteamLobbyEnterResponse::Error;
 					Subsystem->OnLobbyEntered.Broadcast(false, Request.LobbyId);
 				}
 			}

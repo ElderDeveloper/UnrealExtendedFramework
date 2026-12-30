@@ -7,59 +7,18 @@
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/Optional.h"
 #include "Platform/EFPlatformAsyncActions.h"
-#include "Platform/EFPlatformWriteControl.h"
+#include "Platform/EFPlatformCallbacks.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
+#include "Platform/EFPlatformWriteControl.h"
 #include "Status/EFServiceStatus.h"
 #include "Subsystems/EFSubsystems.h"
-#include "Templates/Tuple.h"
-#include <type_traits>
 
 namespace EFPlatformPrivate
 {
 	const TCHAR* const Source = TEXT("Platform");
 	constexpr int32 MaxLeaderboardEntries = 100;
-
-	/** Keeps a function parameter out of template argument deduction. */
-	template <typename T>
-	struct TNonDeduced
-	{
-		using Type = T;
-	};
-
-	/**
-	 * Wraps a callback so that an answer arriving before the call that started it returned
-	 * (bCallReturned still false) waits for the next tick. No caller then ever sees its callback
-	 * run inside the call. The callback parameter is not deduced: callers name ArgTypes and may
-	 * pass a lambda.
-	 */
-	template <typename... ArgTypes>
-	TFunction<void(ArgTypes...)> Deferred(typename TNonDeduced<TFunction<void(ArgTypes...)>>::Type OnDone, TSharedRef<bool> bCallReturned)
-	{
-		return [OnDone = MoveTemp(OnDone), bCallReturned](ArgTypes... Args) mutable
-		{
-			if (!OnDone)
-			{
-				return;
-			}
-			TFunction<void(ArgTypes...)> Callback = MoveTemp(OnDone);
-			OnDone = nullptr;
-			if (*bCallReturned)
-			{
-				Callback(Args...);
-				return;
-			}
-
-			TTuple<std::decay_t<ArgTypes>...> Saved(Args...);
-			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-				[Callback = MoveTemp(Callback), Saved = MoveTemp(Saved)](float) mutable
-				{
-					Saved.ApplyAfter(Callback);
-					return false;
-				}));
-		};
-	}
 
 	/**
 	 * The properties meant for Provider. "Discord:large_image" is for Discord alone, which gets it as
@@ -325,9 +284,9 @@ UEFPlatformProviderSubsystem* UEFPlatformSubsystem::GetProvider(EEFPlatformFeatu
 TArray<UEFPlatformProviderSubsystem*> UEFPlatformSubsystem::GetExtraProviders(EEFPlatformFeature Feature) const
 {
 	TArray<UEFPlatformProviderSubsystem*> Extras;
-	if (Feature == EEFPlatformFeature::CloudStorage)
+	if (Feature == EEFPlatformFeature::CloudStorage || Feature == EEFPlatformFeature::Lobbies)
 	{
-		return Extras;  // the same file in two clouds would drift apart
+		return Extras;  // the same file in two clouds would drift apart, and a player is in one lobby
 	}
 
 	const UEFPlatformSettings* Settings = UEFPlatformSettings::Get();

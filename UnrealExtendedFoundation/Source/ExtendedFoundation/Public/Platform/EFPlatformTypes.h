@@ -14,7 +14,9 @@ enum class EEFPlatformFeature : uint8
 	Stats,
 	Leaderboards,
 	CloudStorage,
-	Presence
+	Presence,
+	/** Finding other players and gathering with them (UEFLobbySubsystem). */
+	Lobbies
 };
 
 /** How a stat update changes the stat. */
