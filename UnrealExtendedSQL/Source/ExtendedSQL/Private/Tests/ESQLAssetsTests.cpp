@@ -4,9 +4,15 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "EFFoundationVersion.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/Actor.h"
 #include "Testing/EFTestHelpers.h"
+
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+#include "Assets/EFAssetLoadSubsystem.h"
+#include "Engine/World.h"
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetsTest, "UnrealExtendedSQL.Assets.Resolve",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -148,4 +154,68 @@ bool FESQLAssetPolicyTest::RunTest(const FString&)
 	return true;
 }
 
-#endif
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FESQLAssetLeaseTest, "UnrealExtendedSQL.Assets.FoundationLease",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FESQLAssetLeaseTest::RunTest(const FString&)
+{
+	const auto Game = MakeShared<EFTest::FScopedGameInstance>();
+	if (!TestNotNull(TEXT("Test world"), Game->GetWorld())) return false;
+	Game->GetWorld()->SetGameInstance(Game->Get());
+	auto* Resolver = Game->GetSubsystem<UESQLAssetSubsystem>();
+	auto* Loader = Game->GetSubsystem<UEFAssetLoadSubsystem>();
+	if (!TestTrue(TEXT("Both asset services initialized"), Resolver && Loader)) return false;
+
+	const FName Scope(TEXT("shared"));
+	const FSoftObjectPath A(AActor::StaticClass()), B(UTexture2D::StaticClass()), C(UObject::StaticClass());
+	const TArray<FESQLValue> Paths{FESQLValue::Text(A.ToString()), FESQLValue::Text(B.ToString()), FESQLValue::Text(C.ToString())};
+	FESQLAssetOptions Options;
+	Options.Scope = Scope;
+	Options.bClassReference = true;
+	const auto Ready = MakeShared<bool>(false);
+	Resolver->Preload(Paths, Options, [this, Ready](const auto&, const FEFResult& Result)
+	{
+		TestTrue(TEXT("SQL preload succeeded"), Result.IsSuccess());
+		*Ready = true;
+	});
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("SQL class preload"), [Ready] { return *Ready; }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Game, Resolver, Loader, Scope, A, B, C]
+	{
+		TestTrue(TEXT("Pin C in SQL"), Resolver->SetPinned(Scope, C, true));
+		TestNotNull(TEXT("Refresh A so B is oldest"), Resolver->FindCached(Scope, A));
+		const auto Before = Resolver->GetCacheStats(Scope);
+
+		FEFAssetItem Oldest, Pinned;
+		Oldest.Path = B;
+		Pinned.Path = C;
+		Oldest.bClassReference = Pinned.bClassReference = true;
+		FEFAssetRequestOptions Request;
+		Request.Group = Scope;
+		const auto Leases = MakeShared<TArray<FEFAssetLease>>();
+		auto Save = [Leases](const FEFAssetBatchResult& Batch) { Leases->Add(Batch.Lease); };
+		Loader->RequestAssets(Game->Get(), { Oldest, Pinned }, Request, Save);
+		Loader->RequestAssets(Game->Get(), { Oldest, Pinned }, Request, Save);
+		Loader->PumpForTests();
+		if (!TestTrue(TEXT("Two independent leases"), Leases->Num() == 2 &&
+			(*Leases)[0].IsValid() && (*Leases)[1].IsValid())) return;
+		TestTrue(TEXT("Release one lease"), Loader->ReleaseLease((*Leases)[0]));
+		const auto After = Resolver->GetCacheStats(Scope);
+		TestTrue(TEXT("Foundation leaves SQL pins and lookups untouched"), After.Pinned == 1 && After.Entries == 3 &&
+			After.Hits == Before.Hits && After.Misses == Before.Misses);
+		TestTrue(TEXT("Limit SQL to two entries"), Resolver->ConfigureScope(Scope, 2, 0));
+		TestNull(TEXT("Foundation did not refresh B in SQL"), Resolver->FindCached(Scope, B));
+		TestNotNull(TEXT("A remains cached"), Resolver->FindCached(Scope, A));
+		TestNotNull(TEXT("C remains pinned"), Resolver->FindCached(Scope, C));
+		Resolver->ReleaseScope(Scope);
+		TestEqual(TEXT("SQL release leaves both Foundation paths held"), Loader->GetAssetSnapshot().HeldPaths, 2);
+		TestTrue(TEXT("Last lease still releasable"), Loader->ReleaseLease((*Leases)[1]));
+		TestEqual(TEXT("No Foundation paths remain"), Loader->GetAssetSnapshot().HeldPaths, 0);
+	}));
+	return true;
+}
+
+#endif // EF_FOUNDATION_VERSION_AT_LEAST(1, 8)
+
+#endif // WITH_DEV_AUTOMATION_TESTS

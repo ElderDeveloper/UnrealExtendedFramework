@@ -109,6 +109,13 @@ bool FEFAssetBatchTest::RunTest(const FString&)
 	TestTrue(TEXT("First required error wins in input order"), Results[2].Result.HasCode(TEXT("TypeMismatch")) &&
 		Results[2].Items[2].Result.HasCode(EFResultCodes::InvalidArgument));
 	TestTrue(TEXT("Partial failure grants no lease"), !Results[2].Lease.IsValid() && Loader->GetAssetSnapshot().HeldPaths == 0);
+
+	FEFAssetItem Subobject;
+	Subobject.Path = FSoftObjectPath(TEXT("/Game/ExtendedFoundationTests/Outer.Outer:Child"));
+	Loader->RequestAssets(F.Game.Get(), { Subobject }, {}, Collect);
+	F.Tick();
+	TestTrue(TEXT("A subobject is rejected before starting the loader"), Results.Num() == 4 &&
+		Results[3].Result.HasCode(EFResultCodes::InvalidArgument) && F.Starts.IsEmpty());
 	return true;
 }
 
@@ -168,6 +175,10 @@ bool FEFAssetDeadlinesTest::RunTest(const FString&)
 	F.Tick();
 	TestTrue(TEXT("Deadline wins over late transport"), Results.Num() == 1 && Results[0].Result.IsTimedOut());
 	TestEqual(TEXT("One timeout"), Loader->GetAssetSnapshot().Timeouts, 1);
+	F.Replies[0](true);
+	F.Tick();
+	TestTrue(TEXT("Late cancel ignored after timeout"), Results.Num() == 1 && Loader->GetAssetSnapshot().PendingRequests == 0 &&
+		Loader->GetAssetSnapshot().ActiveLeases == 0);
 
 	Options.TimeoutSeconds = 0.f;
 	Loader->RequestAssets(F.Game.Get(), { Pending }, Options, Collect);
@@ -234,13 +245,11 @@ bool FEFAssetScopeTest::RunTest(const FString&)
 	TestTrue(TEXT("Game instance lease survives"), F.Loader->ReleaseLease(Persistent));
 	TestTrue(TEXT("Other game survives"), Other.Loader->ReleaseLease(Foreign));
 
-	AActor* Owner = Other.Game.GetWorld()->SpawnActor<AActor>();
-	if (!TestNotNull(TEXT("Transient owner"), Owner)) return false;
+	UObject* Owner = NewObject<UObject>(Other.Game.Get());
 	Other.Loader->RequestAssets(Owner, { Actor }, Travel, Reply);
 	Other.Tick();
 	if (!TestTrue(TEXT("Owner holds a lease"), Deliveries == 1 && Other.Loader->GetAssetSnapshot().ActiveLeases == 1)) return false;
 	Other.Loader->RequestAssets(Owner, { Pending }, Travel, Reply, Abandon);
-	Owner->Destroy();
 	Owner->MarkAsGarbage();
 	Other.Tick();
 	TestTrue(TEXT("Loss of owner ends both work and retention"), Deliveries == 1 && Abandoned == 2 &&

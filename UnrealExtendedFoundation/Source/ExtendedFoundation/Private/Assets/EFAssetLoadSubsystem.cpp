@@ -37,7 +37,8 @@ namespace EFAssetLoadPrivate
 
 	static bool ValidPath(const FSoftObjectPath& Path)
 	{
-		return Path.IsValid() && !Path.IsSubobject() && FPackageName::IsValidObjectPath(Path.ToString());
+		return Path.IsValid() && !Path.GetAssetPath().GetAssetName().IsNone() && !Path.IsSubobject() &&
+			FPackageName::IsValidObjectPath(Path.ToString());
 	}
 }
 

@@ -21,8 +21,8 @@ struct EXTENDEDFOUNDATION_API FEFAssetRequestId
 {
 	GENERATED_BODY()
 
-	UPROPERTY(Transient) FGuid Session;
-	UPROPERTY(Transient) int64 Id = 0;
+	UPROPERTY(Transient, NotReplicated) FGuid Session;
+	UPROPERTY(Transient, NotReplicated) int64 Id = 0;
 
 	bool IsValid() const { return Id > 0 && Session.IsValid(); }
 	bool operator==(const FEFAssetRequestId& Other) const { return Session == Other.Session && Id == Other.Id; }
@@ -35,8 +35,8 @@ struct EXTENDEDFOUNDATION_API FEFAssetLease
 {
 	GENERATED_BODY()
 
-	UPROPERTY(Transient) FGuid Session;
-	UPROPERTY(Transient) int64 Id = 0;
+	UPROPERTY(Transient, NotReplicated) FGuid Session;
+	UPROPERTY(Transient, NotReplicated) int64 Id = 0;
 
 	bool IsValid() const { return Id > 0 && Session.IsValid(); }
 };
