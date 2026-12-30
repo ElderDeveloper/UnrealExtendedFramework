@@ -650,6 +650,7 @@ void UEEOSVoiceSubsystem::TearDownVoiceUser()
 	AppliedInputVolume.Reset(); AppliedOutputVolume.Reset();
 	bInputDevicesCached = bOutputDevicesCached = false; CachedInputDevices.Empty(); CachedOutputDevices.Empty();
 	RequestedInputDevice.Reset(); RequestedOutputDevice.Reset();
+	++VoiceRouteGeneration;
 	++VoiceUserGeneration;
 	const TSet<FString> JoinsToFail = MoveTemp(PendingJoins);
 	const TSet<FString> LeavesToFail = MoveTemp(PendingLeaves);
@@ -774,6 +775,7 @@ void UEEOSVoiceSubsystem::HandleVoiceChatLoggedIn(const FString& PlayerName)
 	AppliedInputVolume.Reset(); AppliedOutputVolume.Reset();
 	bInputDevicesCached = bOutputDevicesCached = false; CachedInputDevices.Empty(); CachedOutputDevices.Empty();
 	RequestedInputDevice.Reset(); RequestedOutputDevice.Reset();
+	++VoiceRouteGeneration;
 
 	LastSubmittedInputDevice.Reset();
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSVoiceSubsystem: Voice chat user logged in as '%s'"), *FEEOSNativeOperationLease::SafeField(PlayerName));
@@ -828,6 +830,7 @@ void UEEOSVoiceSubsystem::HandleVoiceChatLoggedOut(const FString& PlayerName)
 	AppliedInputVolume.Reset(); AppliedOutputVolume.Reset();
 	bInputDevicesCached = bOutputDevicesCached = false; CachedInputDevices.Empty(); CachedOutputDevices.Empty();
 	RequestedInputDevice.Reset(); RequestedOutputDevice.Reset();
+	++VoiceRouteGeneration;
 	LastSubmittedInputDevice.Reset();
 	ForgetMicrophoneState();
 	RefreshVoiceRouting();
@@ -926,6 +929,7 @@ void UEEOSVoiceSubsystem::HandleAvailableAudioDevicesChanged()
 
 	bInputDevicesCached = bOutputDevicesCached = false;
 	RequestedInputDevice.Reset(); RequestedOutputDevice.Reset();
+	++VoiceRouteGeneration;
 	UE_LOG(LogExtendedEOS, Log, TEXT("EEOSVoiceSubsystem: Audio devices changed (%d input, %d output)"),
 		GetInputDevices().Num(), GetOutputDevices().Num());
 	OnAudioDevicesChanged.Broadcast();
@@ -1690,7 +1694,7 @@ TArray<FEEOSVoiceDeviceInfo> UEEOSVoiceSubsystem::GetOutputDevices() const
 
 void UEEOSVoiceSubsystem::SetInputDevice(const FString& DeviceId)
 {
-	if (CachedVoiceChatUser && bVoiceUserLoggedIn && (!RequestedInputDevice.IsSet() || RequestedInputDevice.GetValue() != DeviceId))
+	if (CachedVoiceChatUser && bVoiceUserLoggedIn && (!RequestedInputDevice.IsSet() || !RequestedInputDevice.GetValue().Equals(DeviceId, ESearchCase::CaseSensitive)))
 	{
 		RequestedInputDevice = DeviceId;
 		LastSubmittedInputDevice = DeviceId;
@@ -1701,7 +1705,7 @@ void UEEOSVoiceSubsystem::SetInputDevice(const FString& DeviceId)
 
 void UEEOSVoiceSubsystem::SetOutputDevice(const FString& DeviceId)
 {
-	if (CachedVoiceChatUser && bVoiceUserLoggedIn && (!RequestedOutputDevice.IsSet() || RequestedOutputDevice.GetValue() != DeviceId))
+	if (CachedVoiceChatUser && bVoiceUserLoggedIn && (!RequestedOutputDevice.IsSet() || !RequestedOutputDevice.GetValue().Equals(DeviceId, ESearchCase::CaseSensitive)))
 	{
 		RequestedOutputDevice = DeviceId;
 		CachedVoiceChatUser->SetOutputDeviceId(DeviceId);

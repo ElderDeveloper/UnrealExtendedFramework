@@ -5,9 +5,12 @@
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "EFAudioRoutingTypes.h"
 #include "EFAudioDeviceSubsystem.generated.h"
 
-class IVoiceChatUser;
+class USoundBase;
+class USoundWaveProcedural;
+class UAudioComponent;
 struct FEFAudioOutputRoute;
 #if PLATFORM_WINDOWS
 struct FEFAudioWindowsMeterCache;
@@ -284,6 +287,59 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Audio|Devices")
 	FString ResolvePreferredDeviceID(EEFAudioDeviceType DeviceType, const FString& DeviceID) const;
 
+	/** Providers use their own logged-in session. Voice devices never reroute the game mixer. */
+	UFUNCTION(BlueprintPure, Category = "Audio|Voice")
+	TArray<FName> GetVoiceProviders() const;
+
+	/** Starts tracking this provider. The device monitor retries deferred choices on login and reconnect. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Voice")
+	FEFVoiceRouteStatus RefreshVoiceRoute(FName Provider);
+
+	UFUNCTION(BlueprintPure, Category = "Audio|Voice")
+	FEFVoiceRouteStatus GetVoiceRouteStatus(FName Provider) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Audio|Voice")
+	EEFVoiceRequestState SelectVoiceDevice(FName Provider, EEFAudioDeviceType Direction, const FString& DeviceID);
+
+	/** Affects outgoing voice only. Zero to twice unity, subject to the provider's limits. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Voice")
+	EEFVoiceRequestState SetVoiceInputGain(FName Provider, float Gain);
+
+	UPROPERTY(BlueprintAssignable, Category = "Audio|Voice")
+	FOnEFVoiceRouteChanged OnVoiceRouteChanged;
+
+	/** Explicit query, never run on the 2-second device poll. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	FEFAudioOutputHardware GetOutputCapabilities();
+
+	FEFOutputHardwareProbe OutputHardwareProbe;
+
+	/** Plays a supplied clip locally through the game mixer for at most three seconds. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	bool TestOutput(USoundBase* Clip, float Gain = 0.25f);
+
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices")
+	void StopOutputTest();
+
+	/** Local, low-volume sidetone for eight seconds. Never starts from a meter, setting or voice login.
+	 * Call only while the permission grant is current and the listener has confirmed headphones. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	bool StartMicrophoneMonitor(UObject* Consumer, bool bMicrophonePermissionGranted, bool bHeadphonesConfirmed);
+
+	/** Stop a consumer's sidetone. Pass null to cancel for the entire game instance. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	void StopMicrophoneMonitor(UObject* Consumer = nullptr);
+
+	UFUNCTION(BlueprintPure, Category = "Audio|Devices|Meter")
+	bool IsMicrophoneMonitorActive() const { return MonitorTimer.IsValid(); }
+
+	UFUNCTION(BlueprintPure, Category = "Audio|Devices|Meter")
+	bool IsInputMeterEnabled() const { return !InputMeters.IsEmpty(); }
+
+	/** Call on OS permission revocation. Stops local capture and discards meter and sidetone consent. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	void RevokeMicrophonePermission();
+
 	/** Settings rebuild their cached options before widgets receive OnAudioDevicesChanged. */
 	FEFDeviceCacheChanged OnDeviceCacheChanged;
 
@@ -301,6 +357,16 @@ public:
 	FOnAudioOutputStatusChanged OnOutputStatusChanged;
 
 private:
+	FEFVoiceRouteStatus UpdateVoiceRoute(FEFVoiceRouteStatus Route);
+	void RegisterDeviceStatus();
+	TMap<FName, FEFVoiceRouteStatus> VoiceRoutes;
+	bool bUpdatingVoiceRoute = false;
+	int32 DeviceStatusHandle = INDEX_NONE;
+	int32 VoiceSubmissions = 0;
+	int32 VoiceFailures = 0;
+	TWeakObjectPtr<UAudioComponent> OutputTest;
+	FTSTicker::FDelegateHandle OutputTestTimer;
+
 	UWorld* ResolveWorld() const;
 	void RefreshDeviceCache(bool bBroadcastChanges);
 	void StartDeviceMonitoring();
@@ -313,21 +379,19 @@ private:
 	void RememberDeviceNames();
 	void ApplyMonitoredDeviceSnapshot(const TArray<FEFAudioDeviceInfo>& PlatformDevices);
 
-	void AcquireVoiceChatUser();
-	void ReleaseVoiceChatUser();
 	void PruneInputMeters(UWorld* Closing = nullptr);
 	void OnMeterWorldCleanup(UWorld* World, bool, bool);
 	bool EnsureInputLevelCapture();
+	bool TickMicrophoneMonitor(float DeltaTime);
+	float ReadCaptureLevel(USoundWaveProcedural* LocalMonitor);
 	void ResetInputMeter();
 	void StopInputLevelCapture();
 	void EnsureOutputAnalysisStarted();
 	void StopOutputAnalysis();
-	void EnumerateVoiceChatDevices();
 	void EnumeratePlatformDevices();
 	void AddPlatformDefaultFallbacks();
 
 	EEFAudioDeviceSelectionResult SelectDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
-	bool TrySelectVoiceChatDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType);
 	void AddOrUpdateDevice(const FEFAudioDeviceInfo& DeviceInfo);
 	const FEFAudioDeviceInfo* FindDevice(const FString& DeviceID, EEFAudioDeviceType DeviceType) const;
 	FEFAudioDeviceInfo FindDefaultDevice(EEFAudioDeviceType DeviceType) const;
@@ -354,7 +418,6 @@ private:
 
 	TArray<FEFAudioDeviceInfo> OutputDevices;
 	TArray<FEFAudioDeviceInfo> InputDevices;
-	TMap<FString, FString> PreferredDeviceIdAliases;
 	/** Every device seen this session by its alias key, so one that is unplugged keeps its name. */
 	TMap<FString, FString> KnownDeviceNames;
 	/** The output in use: "Default" while the system's default plays, chosen or standing in for a missing device. */
@@ -374,9 +437,15 @@ private:
 	friend class FEFAudioMeterDemandTest;
 	friend class FEFAudioDeviceOptionsTest;
 #endif
-	IVoiceChatUser* VoiceChatUser = nullptr;
-	bool bOwnsVoiceChatUser = false;
 	bool bIsInitialized = false;
+	FTSTicker::FDelegateHandle MonitorTimer;
+	TWeakObjectPtr<UObject> MonitorOwner;
+	TWeakObjectPtr<UWorld> MonitorWorld;
+	TWeakObjectPtr<UAudioComponent> MonitorAudio;
+	UPROPERTY(Transient)
+	TObjectPtr<USoundWaveProcedural> MonitorWave;
+	double MonitorDeadline = 0.;
+	float MonitorLevel = 0.f;
 	TSharedPtr<class IVoiceCapture> InputLevelCapture;
 	double NextCaptureAttempt = 0.;
 	int32 InputLevelCaptureRetryAttempts = 0;

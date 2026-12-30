@@ -64,11 +64,6 @@
 			"Enabled": true
 		},
 		{
-			"Name": "VoiceChat",
-			"Enabled": true,
-			"Optional": true
-		},
-		{
 			"Name": "Cascade",
 			"Enabled": true,
 			"Optional": true

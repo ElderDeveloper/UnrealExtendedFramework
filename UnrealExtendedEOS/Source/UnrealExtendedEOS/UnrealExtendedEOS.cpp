@@ -3,6 +3,10 @@
 #include "UnrealExtendedEOS.h"
 #include "Shared/EEOSSettings.h"
 #include "EFFoundationVersion.h"
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
+#include "Features/IModularFeatures.h"
+#include "Voice/EEOSVoiceRouteProvider.h"
+#endif
 
 // 1.1: the platform layer (UEEOSPlatformProvider implements UEFPlatformProviderSubsystem).
 EF_REQUIRE_FOUNDATION_VERSION(1, 2, "UnrealExtendedEOS");
@@ -22,11 +26,17 @@ void FUnrealExtendedEOSModule::StartupModule()
 		Settings->ApplyLogVerbosity();
 	}
 
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
+	IModularFeatures::Get().RegisterModularFeature(IEFVoiceRouteProvider::FeatureName(), &FEEOSVoiceRouteProvider::Get());
+#endif
 	UE_LOG(LogExtendedEOS, Log, TEXT("UnrealExtendedEOS module started"));
 }
 
 void FUnrealExtendedEOSModule::ShutdownModule()
 {
+#if EF_FOUNDATION_VERSION_AT_LEAST(1, 10)
+	IModularFeatures::Get().UnregisterModularFeature(IEFVoiceRouteProvider::FeatureName(), &FEEOSVoiceRouteProvider::Get());
+#endif
 	UE_LOG(LogExtendedEOS, Log, TEXT("UnrealExtendedEOS module shutdown"));
 }
 

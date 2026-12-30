@@ -138,6 +138,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "EOS|Voice")
 	FEEOSAudioSettingsSnapshot GetAudioSettingsSnapshot() const;
 
+	/** Session generation for adapters that reapply device preferences after reconnect. */
+	uint64 GetVoiceRouteGeneration() const { return VoiceRouteGeneration; }
+
 	/** Get the current input volume */
 	UFUNCTION(BlueprintPure, Category = "EOS|Voice")
 	float GetInputVolume() const;
@@ -464,6 +467,7 @@ private:
 	TSet<FString> PendingJoins;
 	TSet<FString> PendingLeaves;
 	uint64 VoiceUserGeneration = 0;
+	uint64 VoiceRouteGeneration = 0;
 	bool bTearingDownVoiceUser = false;
 	TMap<FString, TSet<FString>> TalkingRoomsByPlayer;
 	FCriticalSection CaptureStatesMutex;

@@ -262,9 +262,8 @@ public class UnrealExtendedFramework : ModuleRules
 				"MoviePlayer",
 				"Projects",
 				"RHI",
-				// ModularSettings/Settings/AudioDevice: voice capture and voice chat device selection.
-				"Voice",
-				"VoiceChat"
+				// Voice routing uses the active provider registered with Foundation.
+				"Voice"
 			});
 
 		// ─────────────────────────────────────────────────────────────────────

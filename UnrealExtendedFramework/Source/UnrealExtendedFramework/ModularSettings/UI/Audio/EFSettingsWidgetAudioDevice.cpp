@@ -30,6 +30,7 @@ void UEFSettingsWidgetAudioDevice::NativeConstruct()
 void UEFSettingsWidgetAudioDevice::NativeDestruct()
 {
 	bMeterWidgetOpen = false;
+	SetMicrophoneMonitorEnabled(false, false, false);
 	SetInputMeterEnabled(false, false);
 	if (UWorld* World = GetWorld())
 	{
@@ -69,6 +70,22 @@ bool UEFSettingsWidgetAudioDevice::SetInputMeterEnabled(bool bEnabled, bool bMic
 		UpdateMeterVisuals(0.f);
 	}
 	return !bEnabled;
+}
+
+bool UEFSettingsWidgetAudioDevice::SetMicrophoneMonitorEnabled(bool bEnabled, bool bMicrophonePermissionGranted, bool bHeadphonesConfirmed)
+{
+	auto* Devices = GetAudioDeviceSubsystem();
+	if (!Devices) return !bEnabled;
+	if (!bEnabled)
+	{
+		Devices->StopMicrophoneMonitor(this);
+		return true;
+	}
+
+	// Require Apply first. Auditioning some other active microphone would be misleading.
+	if (!bMeterWidgetOpen || DeviceType != EEFAudioDeviceType::Input ||
+		GetSelectedDeviceID() != Devices->GetChosenDeviceID(EEFAudioDeviceType::Input)) return false;
+	return Devices->StartMicrophoneMonitor(this, bMicrophonePermissionGranted, bHeadphonesConfirmed);
 }
 
 void UEFSettingsWidgetAudioDevice::UpdateAudioMeter()

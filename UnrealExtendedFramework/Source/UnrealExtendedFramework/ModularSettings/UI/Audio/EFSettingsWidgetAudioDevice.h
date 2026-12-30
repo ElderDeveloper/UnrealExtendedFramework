@@ -25,6 +25,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
 	bool SetInputMeterEnabled(bool bEnabled, bool bMicrophonePermissionGranted);
 
+	/** Separate explicit opt-in for local sidetone. Call only from a user action with headphones. */
+	UFUNCTION(BlueprintCallable, Category = "Audio|Devices|Meter")
+	bool SetMicrophoneMonitorEnabled(bool bEnabled, bool bMicrophonePermissionGranted, bool bHeadphonesConfirmed);
+
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget), Category = "Settings")
 	UProgressBar* AudioLevelProgressBar;
 

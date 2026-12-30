@@ -51,7 +51,6 @@ bool FEFAudioDeviceOptionsTest::RunTest(const FString&)
 	Game.GetWorld()->SetGameInstance(Game.Get());
 	Devices->OutputDevices.Reset();
 	Devices->InputDevices.Reset();
-	Devices->PreferredDeviceIdAliases.Reset();
 	Devices->AddPlatformDefaultFallbacks();
 	TestFalse(TEXT("Default-only output cannot switch"), Devices->IsOutputDeviceSelectionSupported());
 	TestFalse(TEXT("Default-only input cannot switch"), Devices->IsInputDeviceSelectionSupported());
