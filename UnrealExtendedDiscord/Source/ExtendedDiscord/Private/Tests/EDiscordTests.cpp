@@ -317,11 +317,11 @@ bool FEDiscordFramesTest::RunTest(const FString& Parameters)
 	TArray<uint8> Stream = Encode(EOpcode::Ping, Text);
 	Stream.Append(Encode(EOpcode::Close, TEXT("bye")));
 	TArray<uint8> Arrived;
-	TArray<FFrame> Frames;
+	TArray<EDiscordProtocol::FFrame> Frames;
 	for (const uint8 Byte : Stream)
 	{
 		Arrived.Add(Byte);
-		FFrame Frame;
+		EDiscordProtocol::FFrame Frame;
 		if (Decode(Arrived, Frame) == ERead::Frame)
 		{
 			Frames.Add(Frame);
@@ -334,7 +334,7 @@ bool FEDiscordFramesTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("nothing is left"), Arrived.Num(), 0);
 
-	FFrame Frame;
+	EDiscordProtocol::FFrame Frame;
 	TArray<uint8> Unknown = { 'H', 'T', 'T', 'P', 0, 0, 0, 0 };
 	TestTrue(TEXT("another program's answer is recognized"), Decode(Unknown, Frame) == ERead::Broken);
 	TArray<uint8> TooLong = { 1, 0, 0, 0, 0, 0, 0, 0x80 };
