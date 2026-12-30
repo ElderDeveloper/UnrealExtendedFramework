@@ -359,7 +359,11 @@ bool FEFBPlatformRepeatedStatsTest::RunTest(const FString&)
 	Mock->AddResponse(EEFHttpVerb::Post, TEXT("updatePlayerStats"), 200, TEXT("{\"result\":{\"updated\":3}}"), {}, true);
 	Submit(Updates, true);
 	Submit({Stat(TEXT("level"), Mode::Set, 9007199254740991LL), Stat(TEXT("level"), Mode::Increment, 1)}, false);
-	const FEFBValue Items = Body(TEXT("updatePlayerStats")).AsMap().FindRef(TEXT("data")).AsMap().FindRef(TEXT("updates"));
+	const FEFBValue Payload = Body(TEXT("updatePlayerStats")).AsMap().FindRef(TEXT("data"));
+	FGuid OperationId;
+	TestTrue(TEXT("Callable batch has a receipt key"), FGuid::ParseExact(
+		Payload.AsMap().FindRef(TEXT("operationId")).AsString(), EGuidFormats::Digits, OperationId) && OperationId.IsValid());
+	const FEFBValue Items = Payload.AsMap().FindRef(TEXT("updates"));
 	TestEqual(TEXT("One callable update per key"), Items.AsArray().Num(), 3);
 	auto HasUpdate = [&](const TCHAR* Key, const TCHAR* Operation, int64 Value)
 	{
@@ -373,6 +377,44 @@ bool FEFBPlatformRepeatedStatsTest::RunTest(const FString&)
 	TestTrue(TEXT("Callable increments combine"), HasUpdate(TEXT("player.xp"), TEXT("increment"), 30));
 	TestTrue(TEXT("Callable set then increment"), HasUpdate(TEXT("level"), TEXT("set"), 55));
 	TestTrue(TEXT("Callable increment then set"), HasUpdate(TEXT("coins"), TEXT("set"), 50));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEFBPlatformLostStatsResponseTest,
+	"UnrealExtendedFirebase.Platform.LostStatsResponse",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFBPlatformLostStatsResponseTest::RunTest(const FString&)
+{
+	EFBPlatformTestPrivate::FScopedPlatformSettings Settings;
+	Settings.EnableAll();
+	FEFScopedHttpMock Mock;
+	FEFBTestGameInstance Env;
+	EFBPlatformTestPrivate::SignInMockUser(Env, Mock);
+	auto* Provider = Env.Get<UEFBPlatformProvider>();
+	if (!TestNotNull(TEXT("Firebase provider"), Provider)) return false;
+	Env.Get<UEFBAppSubsystem>()->GetRestClient()->SetDefaultMaxRetries(2);
+	FEFStatUpdate AddXp;
+	AddXp.ProviderId = TEXT("xp");
+	AddXp.Value = 10;
+	AddXp.Mode = EEFStatUpdateMode::Increment;
+	for (const auto Path : { EEFBLeaderboardWritePath::Direct, EEFBLeaderboardWritePath::Callable })
+	{
+		GetMutableDefault<UEFBSettings>()->StatsWritePath = Path;
+		const TCHAR* Url = Path == EEFBLeaderboardWritePath::Direct ? TEXT(":commit") : TEXT("updatePlayerStats");
+		for (const bool bTimeout : { false, true })
+		{
+			Mock->Reset();
+			Mock->AddFailure(EEFHttpVerb::Post, Url, bTimeout);
+			const auto Results = MakeShared<TArray<FEFResult>>();
+			Provider->UpdateStats({ AddXp }, [Results](const FEFResult& Result) { Results->Add(Result); });
+			Env.PumpTicks(32, 0.25f);
+			TestEqual(TEXT("Ambiguous increment was sent once"), Mock->CountRequests(Url), 1);
+			TestTrue(TEXT("One failure without a retry hint"), Results->Num() == 1
+				&& !(*Results)[0].IsSuccess() && !(*Results)[0].bRetryable);
+		}
+	}
 	return true;
 }
 
@@ -650,6 +692,103 @@ bool FEFBPlatformLeaderboardsTest::RunTest(const FString&)
 		TestEqual(TEXT("Rank 3 tie-breaker later updatedAt"), FriendEntries[2].UserId, TEXT("friend_1"));
 	}
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FEFBPlatformLeaderboardTiesTest,
+	"UnrealExtendedFirebase.Platform.LeaderboardTies",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FEFBPlatformLeaderboardTiesTest::RunTest(const FString&)
+{
+	EFBPlatformTestPrivate::FScopedPlatformSettings Settings;
+	Settings.EnableAll();
+	FEFScopedHttpMock Mock;
+	FEFBTestGameInstance Env;
+	EFBPlatformTestPrivate::SignInMockUser(Env, Mock, TEXT("a"));
+	auto* Provider = Env.Get<UEFBPlatformProvider>();
+	if (!TestNotNull(TEXT("Firebase provider"), Provider)) return false;
+
+	const FString Time = TEXT("2026-12-10T10:05:00.123456Z");
+	auto Doc = [&Time](const TCHAR* Id)
+	{
+		return EFBPlatformTestPrivate::MakeFirestoreEntryDocJson(TEXT("ties"), Id, Id, 500, Time);
+	};
+	auto Row = [&Doc](const TCHAR* Id) { return TEXT("{\"document\":") + Doc(Id) + TEXT("}"); };
+	auto Query = [&](EEFLeaderboardRange Range)
+	{
+		const auto Results = MakeShared<TArray<FEFLeaderboardEntry>>();
+		Provider->QueryLeaderboard(TEXT("ties"), Range, 3, [Results](const FEFResult& Result, const TArray<FEFLeaderboardEntry>& Entries)
+		{
+			if (Result.IsSuccess()) Results->Append(Entries);
+		});
+		Env.PumpTicks(16);
+		if (!TestEqual(TEXT("Whole tied window"), Results->Num(), 3)) return;
+		const TCHAR* Expected[] = { TEXT("A"), TEXT("a"), TEXT("b") };
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			const FEFLeaderboardEntry& Entry = (*Results)[Index];
+			TestTrue(TEXT("Case-sensitive UID order"), Entry.UserId.Equals(Expected[Index], ESearchCase::CaseSensitive));
+			TestEqual(TEXT("Rank within tie"), Entry.Rank, Index + 1);
+			TestEqual(TEXT("Only exact UID is local"), Entry.bIsLocalUser, Index == 1);
+		}
+	};
+
+	for (const auto Direction : { EEFBLeaderboardSortOrder::Descending, EEFBLeaderboardSortOrder::Ascending })
+	{
+		FEFBLeaderboardBoardConfig Board;
+		Board.SortOrder = Direction;
+		GetMutableDefault<UEFBSettings>()->LeaderboardBoards.Add(TEXT("ties"), Board);
+		Mock->Reset();
+		Mock->AddResponse(EEFHttpVerb::Post, TEXT(":runQuery"), 200,
+			TEXT("[") + Row(TEXT("A")) + TEXT(",") + Row(TEXT("a")) + TEXT(",") + Row(TEXT("b")) + TEXT("]"), {}, true);
+		Query(EEFLeaderboardRange::Top);
+		Mock->AddResponse(EEFHttpVerb::Get, TEXT("leaderboards/ties/entries/a"), 200, Doc(TEXT("a")), {}, true);
+		Mock->AddResponse(EEFHttpVerb::Post, TEXT(":runAggregationQuery"), 200,
+			TEXT("[{\"result\":{\"aggregateFields\":{\"ahead\":{\"integerValue\":\"1\"}}}}]"), {}, true);
+		Mock->AddResponse(EEFHttpVerb::Post, TEXT(":runQuery"), 200, TEXT("[") + Row(TEXT("A")) + TEXT("]"), {}, true);
+		Mock->AddResponse(EEFHttpVerb::Post, TEXT(":runQuery"), 200, TEXT("[") + Row(TEXT("b")) + TEXT("]"), {}, true);
+		Query(EEFLeaderboardRange::AroundUser);
+
+		// Mock responses cannot validate a cursor. Inspect the actual serialized requests too.
+		int32 Checked = 0;
+		for (const FEFHttpMockRecordedRequest& Request : Mock->GetRequests())
+		{
+			const bool bCount = Request.Url.Contains(TEXT(":runAggregationQuery"));
+			if (!bCount && !Request.Url.Contains(TEXT(":runQuery"))) continue;
+			FEFBValue Body;
+			if (!TestTrue(TEXT("Valid Firestore JSON"), EFBCodecs::DatabaseJsonStringToValue(Request.Body, Body))) return false;
+			const FEFBValue Parent = bCount ? Body.AsMap().FindRef(TEXT("structuredAggregationQuery")) : Body;
+			const FEFBValue Spec = Parent.AsMap().FindRef(TEXT("structuredQuery"));
+			const FEFBValue Order = Spec.AsMap().FindRef(TEXT("orderBy"));
+			if (!TestEqual(TEXT("Three sort keys"), Order.AsArray().Num(), 3)) return false;
+			const bool bAbove = Checked == 2;
+			const TCHAR* Keys[] = { TEXT("score"), TEXT("updatedAt"), TEXT("uid") };
+			for (int32 Index = 0; Index < 3; ++Index)
+			{
+				const auto& Sort = Order.AsArray()[Index].AsMap();
+				const bool bDescending = (Index == 0 && Direction == EEFBLeaderboardSortOrder::Descending) != bAbove;
+				TestEqual(TEXT("Ordering key"), Sort.FindRef(TEXT("field")).AsMap().FindRef(TEXT("fieldPath")).AsString(), Keys[Index]);
+				TestEqual(TEXT("Ordering direction"), Sort.FindRef(TEXT("direction")).AsString(), bDescending ? TEXT("DESCENDING") : TEXT("ASCENDING"));
+			}
+			if (++Checked == 1) continue; // Top
+			const FEFBValue Cursor = Spec.AsMap().FindRef(bCount ? TEXT("endAt") : TEXT("startAt"));
+			const FEFBValue Values = Cursor.AsMap().FindRef(TEXT("values"));
+			if (!TestEqual(TEXT("Full cursor"), Values.AsArray().Num(), 3)) return false;
+			TestTrue(TEXT("Exclusive boundary"), Cursor.AsMap().FindRef(TEXT("before")).AsBool(!bCount) == bCount);
+			TestEqual(TEXT("Cursor score"), Values.AsArray()[0].AsMap().FindRef(TEXT("integerValue")).AsString(), TEXT("500"));
+			TestEqual(TEXT("Cursor timestamp"), Values.AsArray()[1].AsMap().FindRef(TEXT("timestampValue")).AsString(), Time);
+			TestTrue(TEXT("Cursor uid"), Values.AsArray()[2].AsMap().FindRef(TEXT("stringValue")).AsString().Equals(TEXT("a"), ESearchCase::CaseSensitive));
+			if (!bCount) TestEqual(TEXT("No fixed headroom for ties"), Spec.AsMap().FindRef(TEXT("limit")).AsInt64(), int64(2));
+		}
+		TestEqual(TEXT("Top, count and two neighbors"), Checked, 4);
+	}
+
+	Provider->SetFriendsProvider([]() { return TArray<FString>{ TEXT("b"), TEXT("A") }; });
+	Mock->AddResponse(EEFHttpVerb::Post, TEXT(":runQuery"), 200,
+		TEXT("[") + Row(TEXT("b")) + TEXT(",") + Row(TEXT("a")) + TEXT(",") + Row(TEXT("A")) + TEXT("]"), {}, true);
+	Query(EEFLeaderboardRange::Friends);
 	return true;
 }
 

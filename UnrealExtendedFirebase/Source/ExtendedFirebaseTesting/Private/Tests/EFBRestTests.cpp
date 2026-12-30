@@ -361,6 +361,22 @@ bool FEFBRestReplayAndSpecialStatusTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Captive portal mapped to Unavailable"), LastResp.Error.HasCode(EFBResultCodes::Unavailable));
 	TestTrue(TEXT("Captive portal is retryable"), LastResp.Error.IsRetryable());
 
+	// A gateway may lose the response after a write was committed upstream.
+	Client->SetDefaultMaxRetries(2);
+	FnReq.RetryKind = EEFBRetryKind::NonIdempotentWrite;
+	for (const int32 Status : { 0, 408, 503 })
+	{
+		Mock->Reset();
+		if (Status == 0) Mock->AddFailure(EEFHttpVerb::Post, TEXT("/callableFn"));
+		else Mock->AddResponse(EEFHttpVerb::Post, TEXT("/callableFn"), Status, TEXT("{}"));
+		bDone = false;
+		Client->Send(FnReq, [&bDone, &LastResp](const FEFBRestResponse& R) { LastResp = R; bDone = true; });
+		PumpCoreTicker(32, 0.25f);
+		TestEqual(TEXT("No automatic replay"), Mock->CountRequests(TEXT("/callableFn")), 1);
+		TestTrue(TEXT("Ambiguous write reported once without retry advice"), bDone && LastResp.Attempts == 1
+			&& !LastResp.IsOk() && !LastResp.Error.IsRetryable() && LastResp.Error.WriteOutcome == EEFBWriteOutcome::Unknown);
+	}
+
 	Client->Shutdown();
 	return true;
 }

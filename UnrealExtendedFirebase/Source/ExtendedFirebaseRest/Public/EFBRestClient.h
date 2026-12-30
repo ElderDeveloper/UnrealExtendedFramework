@@ -192,11 +192,9 @@ private:
 		FOnRestComplete OnComplete;
 		TSharedRef<FEFHttpRequest> WorkingHttp = MakeShared<FEFHttpRequest>();
 		TSharedPtr<FEFHttpOperation> ActiveHttpOp;
-		FTSTicker::FDelegateHandle RetryTickerHandle;
 		TArray<uint8> CapturedStreamPrefix;
 		double StartTimeMonotonic = 0.0;
 		int32 TotalAttempts = 0;
-		int32 ManualRetryCount = 0;
 		bool bUsesConcurrencySlot = false;
 		bool bInWriteQueue = false;
 		bool bIsBreakerProbe = false;

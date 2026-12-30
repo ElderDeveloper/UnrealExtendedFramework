@@ -140,6 +140,10 @@ FEFBRestRequestHandle FEFBRestClient::Send(const FEFBRestRequest& Request, FOnRe
 	const TSharedRef<FRequestOp> Op = MakeShared<FRequestOp>();
 	Op->Id = ++NextRequestId;
 	Op->Spec = Request;
+	if (Request.RetryKind == EEFBRetryKind::NonIdempotentWrite)
+	{
+		Op->Spec.bIsWrite = true;
+	}
 	if (Config.bIsAdminClient)
 	{
 		Op->Spec.bIsAdmin = true;
@@ -221,11 +225,6 @@ void FEFBRestClient::Cancel(FEFBRestRequestHandle Handle)
 	}
 
 	ReadyQueue.Remove(Op);
-	if (Op->RetryTickerHandle.IsValid())
-	{
-		FTSTicker::GetCoreTicker().RemoveTicker(Op->RetryTickerHandle);
-		Op->RetryTickerHandle.Reset();
-	}
 
 	if (Op->ActiveHttpOp.IsValid())
 	{
@@ -549,34 +548,6 @@ void FEFBRestClient::HandleHttpResponse(const TSharedRef<FRequestOp>& Op, const 
 
 	const bool bStatusAccepted = HttpResponse.IsSuccess() || IsAcceptedStatus(Op->Spec, HttpResponse.StatusCode);
 
-	// Selective pre-send ConnectionError retry for NonIdempotentWrite (§11.3).
-	if (Op->Spec.RetryKind == EEFBRetryKind::NonIdempotentWrite
-		&& HttpResponse.Result == EEFHttpResult::ConnectionError)
-	{
-		const int32 MaxRetries = Op->Spec.MaxRetriesOverride >= 0 ? Op->Spec.MaxRetriesOverride : Config.DefaultMaxRetries;
-		if (Op->ManualRetryCount < MaxRetries)
-		{
-			++Op->ManualRetryCount;
-			const float Delay = EFHttp::ComputeRetryDelay(Op->ManualRetryCount, Op->WorkingHttp->RetryDelaySeconds, 0.f);
-			TWeakPtr<FEFBRestClient> WeakSelf = AsWeak();
-			Op->RetryTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
-				FTickerDelegate::CreateLambda([WeakSelf, Op](float)
-				{
-					Op->RetryTickerHandle.Reset();
-					if (TSharedPtr<FEFBRestClient> Self = WeakSelf.Pin())
-					{
-						if (!Op->bFinished && !Self->bShuttingDown)
-						{
-							Self->PrepareAndDispatchAttempt(Op);
-						}
-					}
-					return false;
-				}),
-				Delay);
-			return;
-		}
-	}
-
 	// Avoid decoding huge binary downloads (e.g. 64 MiB Storage files) into UTF-16 FString unless text is needed.
 	FString ResponseText;
 	const bool bNeedsText = !HttpResponse.Body.IsEmpty()
@@ -818,6 +789,16 @@ void FEFBRestClient::HandleHttpResponse(const TSharedRef<FRequestOp>& Op, const 
 		}
 	}
 
+	// A lost response can follow a committed write. The transport cannot prove that
+	// nothing was sent, so callers must reconcile an unknown result before resubmitting.
+	if (Op->Spec.RetryKind == EEFBRetryKind::NonIdempotentWrite && !Resp.IsOk()
+		&& (Resp.Error.WriteOutcome == EEFBWriteOutcome::Unknown || Resp.StatusCode == 408
+			|| (Resp.StatusCode >= 500 && Resp.StatusCode <= 599)))
+	{
+		Resp.Error.WriteOutcome = EEFBWriteOutcome::Unknown;
+		Resp.Error.Result.bRetryable = false;
+	}
+
 	// Update per-service circuit breaker (§11.10).
 	if (!Op->Spec.bBypassCircuitBreaker)
 	{
@@ -875,11 +856,6 @@ void FEFBRestClient::CompleteOp(const TSharedRef<FRequestOp>& Op, FEFBRestRespon
 	}
 	Op->bFinished = true;
 
-	if (Op->RetryTickerHandle.IsValid())
-	{
-		FTSTicker::GetCoreTicker().RemoveTicker(Op->RetryTickerHandle);
-		Op->RetryTickerHandle.Reset();
-	}
 	ActiveOps.Remove(Op->Id);
 	ReleaseOpSlotAndAdvanceWriteQueue(Op);
 

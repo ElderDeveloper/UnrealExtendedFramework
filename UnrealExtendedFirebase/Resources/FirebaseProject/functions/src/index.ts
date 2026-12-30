@@ -469,8 +469,35 @@ export const updatePlayerStats = onCall(
     for (const [statId, write] of writes) {
       payload[statId] = write.mode === "increment" ? FieldValue.increment(write.value) : write.value;
     }
-    const docRef = getFirestore().collection("stats").doc(request.auth.uid);
-    await docRef.set(payload, { merge: true });
+    const db = getFirestore();
+    const docRef = db.collection("stats").doc(request.auth.uid);
+    const operationId = request.data?.operationId;
+    if (operationId === undefined) {
+      // Older clients have no stable key. Never collapse two independent, identical gains.
+      await docRef.set(payload, { merge: true });
+      return { updated: writes.size };
+    }
+    if (typeof operationId !== "string" || !/^[0-9a-fA-F]{32}$/.test(operationId)) {
+      throw new HttpsError("invalid-argument", "operationId must be a GUID with 32 hexadecimal digits.");
+    }
+
+    // A receipt belongs to this player and this callable. A concurrent duplicate
+    // must observe the first commit or retry the transaction against its receipt.
+    const receipt = docRef.collection("statOperations").doc(operationId.toLowerCase());
+    const ordered = [...writes].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const fingerprint = crypto.createHash("sha256").update(JSON.stringify(ordered)).digest("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await db.runTransaction(async (tx) => {
+      const previous = await tx.get(receipt);
+      if (previous.exists) {
+        if (previous.get("fingerprint") !== fingerprint) {
+          throw new HttpsError("already-exists", "operationId was used for a different stats update.");
+        }
+        return;
+      }
+      tx.set(docRef, payload, { merge: true });
+      tx.create(receipt, { fingerprint, expiresAt });
+    });
     return { updated: writes.size };
   }
 );
@@ -525,8 +552,13 @@ export const deleteUserAndData = onCall(
       await bucket.deleteFiles({ prefix: `cloudFiles/${requestedUid}/` });
     });
 
+    const stats = db.collection("stats").doc(requestedUid);
+    await recordStep("statOperations", async () => {
+      await db.recursiveDelete(stats.collection("statOperations"));
+    });
+
     await recordStep("stats", async () => {
-      await db.collection("stats").doc(requestedUid).delete();
+      await stats.delete();
     });
 
     await recordStep("players", async () => {

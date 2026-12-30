@@ -98,13 +98,27 @@ When `UEFBSettings::bEnablePlatformProvider` is enabled, `UEFBPlatformProvider` 
 | **Achievements** | Firestore: `achievements/{uid}/items/{id}` | Monotonic progress and permanent unlock (atomic Native transaction or REST `updateTime` precondition retry loop) |
 | **Presence** | Realtime Database: `presence/{uid}` | Native backend uses `.info/connected` + `OnDisconnect`; REST backend uses periodic heartbeat + server-clock staleness (`IsPresenceEntryOnline`) |
 
+### Leaderboard ordering and rollout
+
+Deploy the [Firestore indexes](Resources/FirebaseProject/firestore.indexes.json) and wait for all four three-field indexes to become ready before upgrading clients. The two-field indexes support older builds. For imported entries, populate `uid` with the exact document ID, `score` with an integer and `updatedAt` with a Firestore timestamp. Firestore omits entries missing any ordered field. The reference rules and both score writers already use this schema.
+
+`Top` and `AroundUser` order by score in the configured direction, earliest update first, then case-sensitive UID. The rank counts entries strictly before this three-field cursor. Each neighbor query starts just past it in the corresponding direction, even when hundreds of players share a timestamp. The count and neighbor queries read independently, so concurrent score changes can still affect a window.
+
+### REST write failures
+
+The REST client does not automatically resend a non-idempotent write after a connection loss or timeout. A lost response can follow a committed write. Check `FEFBError::WriteOutcome` for `Unknown` and reconcile with the service before resubmitting. Explicit authentication rejections still support one credential refresh and replay.
+
 ### Batched stats
 
 `UpdateStats` combines updates for each mapped Firebase ID in input order, then sends one atomic merge. Two increments of 10 and 20 add 30 to the stored value. Setting 50 then adding 5 writes 55, while adding 5 then setting 50 writes 50. Other stats stay unchanged. The Direct path checks each combined value against the signed 64-bit range. Callable accepts at most 50 entries and checks JavaScript safe integers (±9,007,199,254,740,991). An invalid value rejects the entire batch before the write.
 
-Update the reference `updatePlayerStats` Cloud Function to support clients that send repeated IDs without combining them first. The offline tests below intercept the Firestore write locally.
+Deploy the updated `updatePlayerStats` function and Firestore configuration before rolling out new clients. The plugin generates one 32-hex-digit `operationId` for each callable batch. The function applies the merge and creates a private receipt under `stats/{uid}/statOperations/{operationId}` in one transaction. Replaying the same batch with the same ID returns success without applying it twice. Different updates under an existing ID fail. Budget for an extra read and receipt write per new batch. Enable Firestore TTL on `statOperations.expiresAt` for cleanup after 24 hours. Duplicates are suppressed while the receipt exists. The account deletion function also removes these receipts.
+
+Calling `UpdateStats` again starts a new operation. After an ambiguous result, reconcile with the service before starting another increment. Replays still require valid authentication and a fresh limited-use App Check token when replay protection is enabled. Older callers without an ID and Direct writes do not use receipts. The offline tests below intercept Firestore writes locally.
 
 ### Account & Data Erasure
+
+Only the server can remove private stat receipts immediately. Use the updated `deleteUserAndData` Cloud Function for this. The client erasure path deletes the parent stats document and relies on the Firestore TTL policy to remove its receipts asynchronously.
 
 Call `UEFBPlatformProvider::DeleteUserAndData` (or the **Delete Firebase User And Data** Blueprint node) to erase a signed-in user's platform data in safe order (Cloud Storage saves → Stats → Achievements → Leaderboard entries → Presence → Firebase Installations ID → Firebase Auth account) while the user's credentials are still valid. It returns a per-item `FEFBBatchResult` reporting any item that failed (e.g., `RequiresRecentLogin` on Auth deletion). For out-of-band erasure requests received by email, use `FEFBAdminClient` or the reference `deleteUserAndData` Cloud Function.
 

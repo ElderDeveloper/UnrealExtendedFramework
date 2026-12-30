@@ -107,6 +107,16 @@ namespace EFBPlatformPrivate
 		return Order == EEFBLeaderboardSortOrder::Descending ? (Candidate > Existing) : (Candidate < Existing);
 	}
 
+	// Both backends can use a string cursor for uid. Each entry stores its document ID
+	// in that field, including when multiple entries share a server timestamp.
+	static FEFBFirestoreQuery OrderedBoard(const FString& Path, EEFBOrderDirection ScoreOrder, EEFBOrderDirection TieOrder)
+	{
+		return FEFBFirestoreQuery::Collection(Path)
+			.OrderBy(TEXT("score"), ScoreOrder)
+			.OrderBy(TEXT("updatedAt"), TieOrder)
+			.OrderBy(TEXT("uid"), TieOrder);
+	}
+
 	static FEFLeaderboardEntry DocToLeaderboardEntry(const FEFBDocument& Doc, const FString& LocalUid, int32 Rank = 0)
 	{
 		FEFLeaderboardEntry Entry;
@@ -118,7 +128,7 @@ namespace EFBPlatformPrivate
 		}
 		Entry.DisplayName = Doc.GetField(TEXT("displayName")).AsString();
 		Entry.Score = Doc.GetField(TEXT("score")).AsInt64(0);
-		Entry.bIsLocalUser = !LocalUid.IsEmpty() && Entry.UserId == LocalUid;
+		Entry.bIsLocalUser = !LocalUid.IsEmpty() && Entry.UserId.Equals(LocalUid, ESearchCase::CaseSensitive);
 		return Entry;
 	}
 
@@ -882,6 +892,25 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 		return;
 	}
 
+	bool bAllIdempotent = true;
+	for (const auto& Pair : Writes)
+	{
+		if (Pair.Value.Mode == EEFStatUpdateMode::Increment)
+		{
+			bAllIdempotent = false;
+			break;
+		}
+	}
+	if (!bAllIdempotent && OnDone)
+	{
+		// A fresh UpdateStats call would get a new operation ID. This also covers
+		// platform timeouts that can arrive before the native or REST backend answers.
+		OnDone = [Done = MoveTemp(OnDone)](FEFResult Result)
+		{
+			Result.bRetryable = false;
+			Done(Result);
+		};
+	}
 	TSharedRef<FOnResult> CallbackBox = MakeShared<FOnResult>(MoveTemp(OnDone));
 	const int64 CallId = RegisterPendingCall([CallbackBox](const FEFResult& CancelRes)
 	{
@@ -905,7 +934,6 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 		}
 
 		TArray<FEFBValue> UpdateArr;
-		bool bAllIdempotent = true;
 		for (const auto& Pair : Writes)
 		{
 			const EFBPlatformPrivate::FStatWrite& Upd = Pair.Value;
@@ -914,14 +942,12 @@ void UEFBPlatformProvider::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 			Entry.Add(TEXT("value"), FEFBValue::MakeInt64(Upd.Value));
 			Entry.Add(TEXT("mode"), FEFBValue::MakeString(Upd.Mode == EEFStatUpdateMode::Increment ? TEXT("increment") : TEXT("set")));
 			UpdateArr.Add(FEFBValue::MakeMap(MoveTemp(Entry)));
-			if (Upd.Mode == EEFStatUpdateMode::Increment)
-			{
-				bAllIdempotent = false;
-			}
 		}
 
 		TMap<FString, FEFBValue> Payload;
 		Payload.Add(TEXT("updates"), FEFBValue::MakeArray(MoveTemp(UpdateArr)));
+		// Mint once per logical batch. Any transport replay carries the same payload.
+		Payload.Add(TEXT("operationId"), FEFBValue::MakeString(FGuid::NewGuid().ToString(EGuidFormats::Digits)));
 
 		FEFBCallOptions Opts;
 		Opts.TimeoutSeconds = Settings ? Settings->PlatformCallTimeoutSeconds : 30.f;
@@ -1504,10 +1530,8 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 	// ── Top ──
 	if (Range == EEFLeaderboardRange::Top)
 	{
-		const FEFBFirestoreQuery Query = FEFBFirestoreQuery::Collection(EntriesPath)
-			.OrderBy(TEXT("score"), PrimaryDir)
-			.OrderBy(TEXT("updatedAt"), EEFBOrderDirection::Ascending)
-			.Limit(ClampedCount);
+		const FEFBFirestoreQuery Query = EFBPlatformPrivate::OrderedBoard(
+			EntriesPath, PrimaryDir, EEFBOrderDirection::Ascending).Limit(ClampedCount);
 
 		Firestore->RunQuery(Query, [WeakSelf, CallId, Uid, CallbackBox](const FEFBError& Err, const FEFBQueryResult& Res)
 		{
@@ -1556,7 +1580,10 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 		UniqueUids.Add(Uid);
 		for (const FString& FriendUid : RawFriends)
 		{
-			if (!FriendUid.IsEmpty() && !UniqueUids.Contains(FriendUid))
+			if (!FriendUid.IsEmpty() && !UniqueUids.ContainsByPredicate([&FriendUid](const FString& Existing)
+			{
+				return Existing.Equals(FriendUid, ESearchCase::CaseSensitive);
+			}))
 			{
 				UniqueUids.Add(FriendUid);
 				if (UniqueUids.Num() >= EFBPlatformPrivate::MaxFriendsCount + 1)
@@ -1630,14 +1657,17 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 					}
 
 					// Deduplicate by uid & sort by (score [SortOrder], updatedAt ASC, uid ASC).
-					TMap<FString, FEFBDocument> Deduped;
+					TArray<FEFBDocument> Sorted;
 					for (const FEFBDocument& Doc : State->Docs)
 					{
-						const FString Key = !Doc.GetField(TEXT("uid")).AsString().IsEmpty() ? Doc.GetField(TEXT("uid")).AsString() : Doc.Id;
-						Deduped.Add(Key, Doc);
+						if (!Sorted.ContainsByPredicate([&Doc](const FEFBDocument& Other)
+						{
+							return Doc.Id.Equals(Other.Id, ESearchCase::CaseSensitive);
+						}))
+						{
+							Sorted.Add(Doc);
+						}
 					}
-					TArray<FEFBDocument> Sorted;
-					Deduped.GenerateValueArray(Sorted);
 					Sorted.Sort([SortOrder](const FEFBDocument& A, const FEFBDocument& B)
 					{
 						const int64 ScoreA = A.GetField(TEXT("score")).AsInt64(0);
@@ -1652,7 +1682,10 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 						{
 							return TimeA < TimeB;
 						}
-						return A.Id < B.Id;
+						// Firestore orders strings by UTF-8 bytes. UIDs are case sensitive.
+						const FTCHARToUTF8 Left(*A.Id), Right(*B.Id);
+						const int32 Prefix = FMemory::Memcmp(Left.Get(), Right.Get(), FMath::Min(Left.Length(), Right.Length()));
+						return Prefix == 0 ? Left.Length() < Right.Length() : Prefix < 0;
 					});
 
 					TArray<FEFLeaderboardEntry> Entries;
@@ -1676,7 +1709,7 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 
 	// ── AroundUser (§10.1) ──
 	const FString UserDocPath = JoinPath(EntriesPath, Uid);
-	Firestore->GetDocument(UserDocPath, [WeakSelf, CallId, ExpectedSessionGen, QueryOpts, Uid, EntriesPath, ClampedCount, Board, PrimaryDir, ReverseDir, CallbackBox](const FEFBError& DocErr, const FEFBDocument& UserDoc)
+	Firestore->GetDocument(UserDocPath, [WeakSelf, CallId, ExpectedSessionGen, QueryOpts, Uid, EntriesPath, ClampedCount, PrimaryDir, ReverseDir, CallbackBox](const FEFBError& DocErr, const FEFBDocument& UserDoc)
 	{
 		UEFBPlatformProvider* Self = WeakSelf.Get();
 		if (!Self || !Self->PendingCalls.Contains(CallId))
@@ -1724,25 +1757,22 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 			return;
 		}
 
-		const int64 UserScore = UserDoc.GetField(TEXT("score")).AsInt64(0);
-		const FEFBTimestamp UserUpdatedAt = EFBPlatformPrivate::ExtractUpdatedAt(UserDoc);
-		const FEFBValue ScoreVal = FEFBValue::MakeInt64(UserScore);
-		const FEFBValue TimeVal = FEFBValue::MakeTimestamp(UserUpdatedAt);
+		const TArray<FEFBValue> Cursor = { UserDoc.GetField(TEXT("score")), UserDoc.GetField(TEXT("updatedAt")), UserDoc.GetField(TEXT("uid")) };
+		if (!Cursor[0].IsInteger() || !Cursor[1].IsTimestamp() || !Cursor[2].IsString()
+			|| !Cursor[2].AsString().Equals(Uid, ESearchCase::CaseSensitive))
+		{
+			if (Self->ConsumePendingCall(CallId) && *CallbackBox)
+			{
+				FOnLeaderboard Cb = MoveTemp(*CallbackBox);
+				Cb(AdaptError(FEFBError::Make(EEFBService::Firestore, EFBResultCodes::DataLoss,
+					TEXT("Leaderboard entry requires an integer score, timestamp updatedAt and matching uid."))), TArray<FEFLeaderboardEntry>());
+			}
+			return;
+		}
 		const FEFLeaderboardEntry UserEntry = EFBPlatformPrivate::DocToLeaderboardEntry(UserDoc, Uid, 0);
 
-		const EEFBFilterOp BetterOp = (Board.SortOrder == EEFBLeaderboardSortOrder::Descending)
-			? EEFBFilterOp::GreaterThan
-			: EEFBFilterOp::LessThan;
-
-		const FEFBFilter AheadFilter = FEFBFilter::Or({
-			FEFBFilter::Field(TEXT("score"), BetterOp, ScoreVal),
-			FEFBFilter::And({
-				FEFBFilter::Field(TEXT("score"), EEFBFilterOp::Equal, ScoreVal),
-				FEFBFilter::Field(TEXT("updatedAt"), EEFBFilterOp::LessThan, TimeVal)
-			})
-		});
-
-		const FEFBFirestoreQuery CountQuery = FEFBFirestoreQuery::Collection(EntriesPath).Where(AheadFilter);
+		const FEFBFirestoreQuery Forward = EFBPlatformPrivate::OrderedBoard(EntriesPath, PrimaryDir, EEFBOrderDirection::Ascending);
+		const FEFBFirestoreQuery CountQuery = Forward.EndBefore(Cursor);
 
 		struct FAroundState
 		{
@@ -1812,80 +1842,44 @@ void UEFBPlatformProvider::QueryLeaderboard(const FString& LeaderboardId, EEFLea
 					return;
 				}
 				const FEFBValue* CountVal = AggRes.Values.Find(TEXT("ahead"));
-				const int64 Ahead = CountVal ? CountVal->AsInt64(0) : 0;
-				State->UserRank = static_cast<int32>(FMath::Max<int64>(0, Ahead) + 1);
+				if (!CountVal || !CountVal->IsInteger() || CountVal->AsInt64() < 0 || CountVal->AsInt64() >= MAX_int32)
+				{
+					FailAll(FEFBError::Make(EEFBService::Firestore, EFBResultCodes::DataLoss, TEXT("Invalid leaderboard count.")));
+					return;
+				}
+				State->UserRank = static_cast<int32>(CountVal->AsInt64()) + 1;
 				TryFinish();
 			});
 
 		if (bNeedNeighbors)
 		{
 			const int32 WindowSpan = ClampedCount - 1;
-			const int32 FetchLimit = WindowSpan + 4; // Headroom for self + exact (score, updatedAt) ties
-
-			// 2. Entries ahead of user (reverse order + StartAt for tie handling, filtered & reversed to best-first)
-			const FEFBFirestoreQuery AboveQuery = FEFBFirestoreQuery::Collection(EntriesPath)
-				.OrderBy(TEXT("score"), ReverseDir)
-				.OrderBy(TEXT("updatedAt"), EEFBOrderDirection::Descending)
-				.StartAt({ ScoreVal, TimeVal })
-				.Limit(FetchLimit);
-
-			Fs->RunQuery(AboveQuery, [Uid, UserScore, UserUpdatedAt, WindowSpan, State, TryFinish, FailAll](const FEFBError& Err, const FEFBQueryResult& Res)
+			// Exclusive cursors let Firestore apply the limit after resolving the entire tie.
+			const FEFBFirestoreQuery Reverse = EFBPlatformPrivate::OrderedBoard(EntriesPath, ReverseDir, EEFBOrderDirection::Descending);
+			auto FetchNeighbors = [Fs, Uid, WindowSpan, State, TryFinish, FailAll, QueryOpts, Cursor](const FEFBFirestoreQuery& Order, bool bAbove)
 			{
-				if (!Err.IsOk())
-				{
-					FailAll(Err);
-					return;
-				}
-				TArray<FEFLeaderboardEntry> Entries;
-				Entries.Reserve(WindowSpan);
-				for (const FEFBDocument& Doc : Res.Documents)
-				{
-					if (Entries.Num() >= WindowSpan) break;
-					FEFLeaderboardEntry E = EFBPlatformPrivate::DocToLeaderboardEntry(Doc, Uid);
-					if (E.UserId == Uid) continue;
-					// For exact (score, updatedAt) ties, deterministically place uid < Uid ahead of user.
-					if (E.Score == UserScore && EFBPlatformPrivate::ExtractUpdatedAt(Doc) == UserUpdatedAt && E.UserId >= Uid)
+				Fs->RunQuery(Order.StartAfter(Cursor).Limit(WindowSpan),
+					[Uid, State, TryFinish, FailAll, bAbove](const FEFBError& Err, const FEFBQueryResult& Res)
 					{
-						continue;
-					}
-					Entries.Add(MoveTemp(E));
-				}
-				Algo::Reverse(Entries);
-				State->AboveBestFirst = MoveTemp(Entries);
-				TryFinish();
-			}, QueryOpts);
-
-			// 3. Entries behind user (forward order + StartAt for tie handling)
-			const FEFBFirestoreQuery BelowQuery = FEFBFirestoreQuery::Collection(EntriesPath)
-				.OrderBy(TEXT("score"), PrimaryDir)
-				.OrderBy(TEXT("updatedAt"), EEFBOrderDirection::Ascending)
-				.StartAt({ ScoreVal, TimeVal })
-				.Limit(FetchLimit);
-
-			Fs->RunQuery(BelowQuery, [Uid, UserScore, UserUpdatedAt, WindowSpan, State, TryFinish, FailAll](const FEFBError& Err, const FEFBQueryResult& Res)
-			{
-				if (!Err.IsOk())
-				{
-					FailAll(Err);
-					return;
-				}
-				TArray<FEFLeaderboardEntry> Entries;
-				Entries.Reserve(WindowSpan);
-				for (const FEFBDocument& Doc : Res.Documents)
-				{
-					if (Entries.Num() >= WindowSpan) break;
-					FEFLeaderboardEntry E = EFBPlatformPrivate::DocToLeaderboardEntry(Doc, Uid);
-					if (E.UserId == Uid) continue;
-					// For exact (score, updatedAt) ties, deterministically place uid > Uid behind user.
-					if (E.Score == UserScore && EFBPlatformPrivate::ExtractUpdatedAt(Doc) == UserUpdatedAt && E.UserId <= Uid)
-					{
-						continue;
-					}
-					Entries.Add(MoveTemp(E));
-				}
-				State->BelowBestFirst = MoveTemp(Entries);
-				TryFinish();
-			}, QueryOpts);
+						if (!Err.IsOk())
+						{
+							FailAll(Err);
+							return;
+						}
+						TArray<FEFLeaderboardEntry>& Entries = bAbove ? State->AboveBestFirst : State->BelowBestFirst;
+						Entries.Reserve(Res.Documents.Num());
+						for (const FEFBDocument& Doc : Res.Documents)
+						{
+							FEFLeaderboardEntry Entry = EFBPlatformPrivate::DocToLeaderboardEntry(Doc, Uid);
+							// The local score could change between the initial read and this query.
+							if (!Entry.bIsLocalUser) Entries.Add(MoveTemp(Entry));
+						}
+						if (bAbove) Algo::Reverse(Entries);
+						TryFinish();
+					}, QueryOpts);
+			};
+			FetchNeighbors(Reverse, true);
+			FetchNeighbors(Forward, false);
 		}
 	}, GetOpts);
 }

@@ -22,7 +22,7 @@ void EFBRetryPolicy::ApplyToHttpRequest(FEFHttpRequest& Request, EEFBRetryKind K
 		break;
 
 	case EEFBRetryKind::NonIdempotentWrite:
-		// Never repeat after send (§11.3). Pre-send connection errors are retried selectively by FEFBRestClient.
+		// Even a connection error may mean the response was lost after the server committed.
 		Request.MaxRetries = 0;
 		Request.bRetryOnServerErrors = false;
 		Request.bAllowRetryForNonIdempotentVerbs = false;
