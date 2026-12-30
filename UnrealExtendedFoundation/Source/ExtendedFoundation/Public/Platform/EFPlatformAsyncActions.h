@@ -15,6 +15,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFPlatformLeaderboardPin, const TAr
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFPlatformCloudFilePin, const TArray<uint8>&, Data);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEFPlatformCloudFilesPin, const TArray<FEFCloudFileInfo>&, Files);
 
+class UEFPlatformSubsystem;
+struct FEFPlatformWriteControl;
+
 /** Base for platform nodes that report only success or failure. */
 UCLASS(Abstract)
 class EXTENDEDFOUNDATION_API UEFPlatformAsyncWriteBase : public UEFAsyncActionBase
@@ -22,6 +25,8 @@ class EXTENDEDFOUNDATION_API UEFPlatformAsyncWriteBase : public UEFAsyncActionBa
 	GENERATED_BODY()
 
 public:
+	virtual void BeginDestroy() override;
+
 	UPROPERTY(BlueprintAssignable)
 	FEFPlatformSuccessPin OnSuccess;
 
@@ -37,6 +42,16 @@ protected:
 
 	/** A per-call callback that finishes this node. */
 	TFunction<void(const FEFResult&)> MakeResultCallback();
+
+	/** Capture the queue owner even if the original world goes away before cancellation. */
+	UEFPlatformSubsystem* BeginQueueableWrite();
+	virtual void CancelWork() override;
+
+private:
+	friend class UEFPlatformSubsystem;
+
+	TWeakObjectPtr<UEFPlatformSubsystem> WritePlatform;
+	TSharedPtr<FEFPlatformWriteControl> WriteControl;
 };
 
 UCLASS()
@@ -90,6 +105,7 @@ public:
 
 protected:
 	virtual void ExecuteAction() override;
+	virtual void BroadcastFailure(const FEFResult& Result) override;
 
 private:
 	FName RequestedStatId;

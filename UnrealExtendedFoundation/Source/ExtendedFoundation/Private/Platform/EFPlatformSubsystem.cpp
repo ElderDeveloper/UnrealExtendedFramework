@@ -6,6 +6,8 @@
 #include "ExtendedFoundationModule.h"
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/Optional.h"
+#include "Platform/EFPlatformAsyncActions.h"
+#include "Platform/EFPlatformWriteControl.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
@@ -409,9 +411,9 @@ FEFResult UEFPlatformSubsystem::NoProvider(EEFPlatformFeature Feature) const
 		EFPlatform::FeatureToString(Feature), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
 }
 
-void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone)
+void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
 {
-	if (QueuedWrites.ContainsByPredicate([this, Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature && FindTarget(Queued); }))
+	if (QueuedWrites.ContainsByPredicate([Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature; }))
 	{
 		// A provider became available before the queue's next retry. Send the older writes first, so a
 		// queued stat Set cannot land after this newer one and overwrite it.
@@ -420,6 +422,7 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 
 	FQueuedWrite Write;
 	Write.Feature = Feature;
+	if (Owner) Write.Control = Owner->WriteControl;
 	Write.Description = Description;
 	Write.Send = MoveTemp(Call);
 
@@ -457,6 +460,9 @@ UEFPlatformProviderSubsystem* UEFPlatformSubsystem::FindTarget(const FQueuedWrit
 
 void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write)
 {
+	// Recheck after resolving the provider. A prior callback may have cancelled
+	// this write while it was detached from the queue for dispatch.
+	if (Write.Control && !Write.Control->CanDispatch()) return;
 	const FName Name = Provider.GetProviderName();
 	if (Write.SentTo.IsValid())
 	{
@@ -488,6 +494,7 @@ void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueu
 
 void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 {
+	if (Write.Control && !Write.Control->CanDispatch()) return;
 	if (UEFPlatformProviderSubsystem* Provider = FindTarget(Write))
 	{
 		SendNow(*Provider, MoveTemp(Write));
@@ -568,8 +575,16 @@ void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
 			}
 		}
 	}
+	if (Write.Control && !Write.Control->CanDispatch()) return;
 	QueuedWrites.Add(MoveTemp(Write));
 	EnsureQueueTicker();
+}
+
+void UEFPlatformSubsystem::CancelQueuedWrite(const UEFPlatformAsyncWriteBase* Owner)
+{
+	// Cancel/HandleTimeout already answers the node. Never cancel sibling writes.
+	QueuedWrites.RemoveAll([Owner](const FQueuedWrite& Write) { return Write.Control == Owner->WriteControl; });
+	StopQueueTickerWhenIdle();
 }
 
 int32 UEFPlatformSubsystem::DiscardQueuedWritesForUser(const FString& UserId)
@@ -634,17 +649,19 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		return;
 	}
 
+	TArray<FQueuedWrite> Pending = MoveTemp(QueuedWrites);
 	TArray<FQueuedWrite> Ready;
-	TArray<FQueuedWrite> Waiting;
-	for (FQueuedWrite& Write : QueuedWrites)
+	for (FQueuedWrite& Write : Pending)
 	{
-		(FindTarget(Write) ? Ready : Waiting).Add(MoveTemp(Write));
+		const bool bReady = FindTarget(Write) != nullptr;
+		if (Write.Control && !Write.Control->CanDispatch()) continue;
+		(bReady ? Ready : QueuedWrites).Add(MoveTemp(Write));
 	}
-	QueuedWrites = MoveTemp(Waiting);
 
 	for (FQueuedWrite& Write : Ready)
 	{
 		UEFPlatformProviderSubsystem* Provider = FindTarget(Write);
+		if (Write.Control && !Write.Control->CanDispatch()) continue;
 		if (!Provider)
 		{
 			QueuedWrites.Add(MoveTemp(Write));
@@ -653,6 +670,7 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		if (!Write.UserId.IsEmpty())
 		{
 			const FEFPlatformUser CurrentUser = Provider->GetLocalUser();
+			if (Write.Control && !Write.Control->CanDispatch()) continue;
 			if (!CurrentUser.bSignedIn || CurrentUser.UserId.IsEmpty())
 			{
 				QueuedWrites.Add(MoveTemp(Write));
@@ -669,6 +687,10 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: sending queued %s to %s."), *Write.Description, *Provider->GetProviderName().ToString());
 		SendNow(*Provider, MoveTemp(Write));
 	}
+
+	// A cancellation while Pending was detached could have stopped the ticker
+	// just before another provider deferred its write.
+	if (QueuedWrites.Num() > 0) EnsureQueueTicker();
 }
 
 void UEFPlatformSubsystem::EnsureQueueTicker()
@@ -785,6 +807,11 @@ FName UEFPlatformSubsystem::FromProviderId(EEFPlatformCatalogKind Kind, const FS
 
 void UEFPlatformSubsystem::UnlockAchievement(FName AchievementId, FOnResult OnDone)
 {
+	UnlockAchievementInternal(AchievementId, MoveTemp(OnDone), nullptr);
+}
+
+void UEFPlatformSubsystem::UnlockAchievementInternal(FName AchievementId, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
+{
 	if (AchievementId.IsNone())
 	{
 		AnswerLater(MoveTemp(OnDone), FEFResult::InvalidArgument(EFPlatformPrivate::Source, TEXT("AchievementId is empty")));
@@ -809,10 +836,15 @@ void UEFPlatformSubsystem::UnlockAchievement(FName AchievementId, FOnResult OnDo
 				}
 				Done(Result);
 			});
-		}, MoveTemp(OnDone));
+		}, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::SetAchievementProgress(FName AchievementId, float Progress, FOnResult OnDone)
+{
+	SetAchievementProgressInternal(AchievementId, Progress, MoveTemp(OnDone), nullptr);
+}
+
+void UEFPlatformSubsystem::SetAchievementProgressInternal(FName AchievementId, float Progress, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
 {
 	if (AchievementId.IsNone())
 	{
@@ -845,7 +877,7 @@ void UEFPlatformSubsystem::SetAchievementProgress(FName AchievementId, float Pro
 				}
 				Done(Result);
 			});
-		}, MoveTemp(OnDone));
+		}, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryAchievements(FOnAchievements OnDone)
@@ -898,6 +930,11 @@ void UEFPlatformSubsystem::UpdateStat(FName StatId, int64 Value, EEFStatUpdateMo
 
 void UEFPlatformSubsystem::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone)
 {
+	UpdateStatsInternal(Updates, MoveTemp(OnDone), nullptr);
+}
+
+void UEFPlatformSubsystem::UpdateStatsInternal(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
+{
 	if (Updates.Num() == 0 || Updates.ContainsByPredicate([](const FEFStatUpdate& Update) { return Update.Id.IsNone(); }))
 	{
 		AnswerLater(MoveTemp(OnDone), FEFResult::InvalidArgument(EFPlatformPrivate::Source, Updates.Num() == 0 ? TEXT("no stat updates") : TEXT("a stat update has no Id")));
@@ -916,7 +953,7 @@ void UEFPlatformSubsystem::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 				Update.ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Stat, Update.Id, ProviderName) : Update.Id.ToString();
 			}
 			Provider.UpdateStats(Mapped, MoveTemp(Done));
-		}, MoveTemp(OnDone));
+		}, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryStats(const TArray<FName>& StatIds, FOnStats OnDone)
@@ -960,6 +997,11 @@ void UEFPlatformSubsystem::QueryStats(const TArray<FName>& StatIds, FOnStats OnD
 
 void UEFPlatformSubsystem::SubmitScore(FName LeaderboardId, int64 Score, FOnResult OnDone)
 {
+	SubmitScoreInternal(LeaderboardId, Score, MoveTemp(OnDone), nullptr);
+}
+
+void UEFPlatformSubsystem::SubmitScoreInternal(FName LeaderboardId, int64 Score, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner)
+{
 	if (LeaderboardId.IsNone())
 	{
 		AnswerLater(MoveTemp(OnDone), FEFResult::InvalidArgument(EFPlatformPrivate::Source, TEXT("LeaderboardId is empty")));
@@ -984,7 +1026,7 @@ void UEFPlatformSubsystem::SubmitScore(FName LeaderboardId, int64 Score, FOnResu
 				}
 				Done(Result);
 			});
-		}, MoveTemp(OnDone));
+		}, MoveTemp(OnDone), Owner);
 }
 
 void UEFPlatformSubsystem::QueryLeaderboard(FName LeaderboardId, EEFLeaderboardRange Range, int32 Count, FOnLeaderboard OnDone)

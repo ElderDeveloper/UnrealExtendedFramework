@@ -10,6 +10,8 @@
 #include "EFPlatformSubsystem.generated.h"
 
 class UEFPlatformCatalog;
+class UEFPlatformAsyncWriteBase;
+struct FEFPlatformWriteControl;
 struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEFOnAchievementUnlocked, FName, AchievementId, FName, Provider);
@@ -162,6 +164,18 @@ public:
 private:
 	/** Makes the call on Provider. bServes is false for an extra provider, whose success is not announced. */
 	using FWriteCall = TFunction<void(UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)>;
+	// Public C++ calls have no owner and retain fire-and-forget semantics.
+	friend class UEFPlatformAsyncWriteBase;
+	friend class UEFAsyncUnlockAchievement;
+	friend class UEFAsyncSetAchievementProgress;
+	friend class UEFAsyncUpdateStat;
+	friend class UEFAsyncSubmitScore;
+
+	void CancelQueuedWrite(const UEFPlatformAsyncWriteBase* Owner);
+	void UnlockAchievementInternal(FName AchievementId, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
+	void SetAchievementProgressInternal(FName AchievementId, float Progress, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
+	void UpdateStatsInternal(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
+	void SubmitScoreInternal(FName LeaderboardId, int64 Score, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
 
 	struct FQueuedWrite
 	{
@@ -173,13 +187,14 @@ private:
 		bool bExtra = false;
 		/** Who has got this write already. Its copies share the set: an extra provider may turn out to be the one that serves the feature. */
 		TSharedPtr<TSet<FName>> SentTo;
+		TSharedPtr<FEFPlatformWriteControl> Control;
 		FString Description;
 		FWriteCall Send;
 		FOnResult OnDone;
 	};
 
 	/** Sends the write to Feature's provider and the extra ones, now or once they can take it. OnDone is answered asynchronously either way. */
-	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone);
+	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone, UEFPlatformAsyncWriteBase* Owner);
 
 	void SendOrQueue(FQueuedWrite&& Write);
 	void SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write);

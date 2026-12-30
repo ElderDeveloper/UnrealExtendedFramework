@@ -3,8 +3,34 @@
 #include "Platform/EFPlatformAsyncActions.h"
 
 #include "Platform/EFPlatformSubsystem.h"
+#include "Platform/EFPlatformWriteControl.h"
 
 // Write base
+
+UEFPlatformSubsystem* UEFPlatformAsyncWriteBase::BeginQueueableWrite()
+{
+	WritePlatform = RequireGameInstanceSubsystem<UEFPlatformSubsystem>();
+	const float Timeout = GetActionTimeoutSeconds();
+	WriteControl = MakeShared<FEFPlatformWriteControl>();
+	if (Timeout > 0.f) WriteControl->Deadline = FPlatformTime::Seconds() + Timeout;
+	return WritePlatform.Get();
+}
+
+void UEFPlatformAsyncWriteBase::BeginDestroy()
+{
+	if (WriteControl && !IsFinished()) WriteControl->bCancelled = true;
+	Super::BeginDestroy();
+}
+
+void UEFPlatformAsyncWriteBase::CancelWork()
+{
+	if (!WriteControl) return;
+	WriteControl->bCancelled = true;
+	if (UEFPlatformSubsystem* Platform = WritePlatform.Get())
+	{
+		Platform->CancelQueuedWrite(this);
+	}
+}
 
 void UEFPlatformAsyncWriteBase::FinishWithResult(const FEFResult& Result)
 {
@@ -12,13 +38,20 @@ void UEFPlatformAsyncWriteBase::FinishWithResult(const FEFResult& Result)
 	{
 		return;
 	}
+	// A normal primary completion disarms the node timeout. An offline extra
+	// provider can still receive its copy even after the node has been collected.
+	if (WriteControl)
+	{
+		if (Result.IsCancelled() || Result.IsTimedOut()) CancelWork();
+		else WriteControl->Deadline = 0.;
+	}
 	if (Result.IsSuccess())
 	{
 		OnSuccess.Broadcast();
 	}
 	else
 	{
-		OnFailure.Broadcast(Result);
+		BroadcastFailure(Result);
 	}
 }
 
@@ -39,9 +72,9 @@ UEFAsyncUnlockAchievement* UEFAsyncUnlockAchievement::UnlockAchievement(UObject*
 
 void UEFAsyncUnlockAchievement::ExecuteAction()
 {
-	if (UEFPlatformSubsystem* Platform = RequireGameInstanceSubsystem<UEFPlatformSubsystem>())
+	if (UEFPlatformSubsystem* Platform = BeginQueueableWrite())
 	{
-		Platform->UnlockAchievement(RequestedAchievementId, MakeResultCallback());
+		Platform->UnlockAchievementInternal(RequestedAchievementId, MakeResultCallback(), this);
 	}
 }
 
@@ -58,9 +91,9 @@ UEFAsyncSetAchievementProgress* UEFAsyncSetAchievementProgress::SetAchievementPr
 
 void UEFAsyncSetAchievementProgress::ExecuteAction()
 {
-	if (UEFPlatformSubsystem* Platform = RequireGameInstanceSubsystem<UEFPlatformSubsystem>())
+	if (UEFPlatformSubsystem* Platform = BeginQueueableWrite())
 	{
-		Platform->SetAchievementProgress(RequestedAchievementId, RequestedProgress, MakeResultCallback());
+		Platform->SetAchievementProgressInternal(RequestedAchievementId, RequestedProgress, MakeResultCallback(), this);
 	}
 }
 
@@ -76,11 +109,23 @@ UEFAsyncUpdateStat* UEFAsyncUpdateStat::UpdateStat(UObject* WorldContextObject, 
 	return Action;
 }
 
+void UEFAsyncUpdateStat::BroadcastFailure(const FEFResult& Result)
+{
+	// A store may already have accepted this increment when the node times out.
+	FEFResult Failure = Result;
+	if (RequestedMode == EEFStatUpdateMode::Increment && Failure.IsTimedOut()) Failure.bRetryable = false;
+	Super::BroadcastFailure(Failure);
+}
+
 void UEFAsyncUpdateStat::ExecuteAction()
 {
-	if (UEFPlatformSubsystem* Platform = RequireGameInstanceSubsystem<UEFPlatformSubsystem>())
+	if (UEFPlatformSubsystem* Platform = BeginQueueableWrite())
 	{
-		Platform->UpdateStat(RequestedStatId, RequestedValue, RequestedMode, MakeResultCallback());
+		FEFStatUpdate Update;
+		Update.Id = RequestedStatId;
+		Update.Value = RequestedValue;
+		Update.Mode = RequestedMode;
+		Platform->UpdateStatsInternal({ Update }, MakeResultCallback(), this);
 	}
 }
 
@@ -97,9 +142,9 @@ UEFAsyncSubmitScore* UEFAsyncSubmitScore::SubmitScore(UObject* WorldContextObjec
 
 void UEFAsyncSubmitScore::ExecuteAction()
 {
-	if (UEFPlatformSubsystem* Platform = RequireGameInstanceSubsystem<UEFPlatformSubsystem>())
+	if (UEFPlatformSubsystem* Platform = BeginQueueableWrite())
 	{
-		Platform->SubmitScore(RequestedLeaderboardId, RequestedScore, MakeResultCallback());
+		Platform->SubmitScoreInternal(RequestedLeaderboardId, RequestedScore, MakeResultCallback(), this);
 	}
 }
 

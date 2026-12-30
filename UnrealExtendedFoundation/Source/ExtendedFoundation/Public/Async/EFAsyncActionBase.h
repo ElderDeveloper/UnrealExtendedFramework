@@ -79,6 +79,8 @@ protected:
 	 */
 	void InitAsyncAction(UObject* WorldContextObject, float InTimeoutSeconds = 0.f);
 
+	float GetActionTimeoutSeconds() const { return EFTimeoutSeconds; }
+
 	/** Starts the work. Runs once, from Activate(), unless the node already failed. */
 	virtual void ExecuteAction() PURE_VIRTUAL(UEFAsyncActionBase::ExecuteAction, );
 

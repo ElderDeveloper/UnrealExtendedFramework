@@ -124,6 +124,14 @@ The older `DiscardQueuedWritesForUser(UserId)` matches that id across all provid
 A provider under `AlsoSendTo` has its own copy of the write, which waits for that provider and its
 account in the same way. No provider gets a write twice.
 
+Cancelling a Blueprint write or reaching its positive timeout removes all pending copies
+of that node's write from the Foundation queue. Other nodes and independent C++ writes
+keep their place. After the primary store succeeds, offline stores in `AlsoSendTo`
+can still receive their copies. A store may commit a request it already received before
+cancellation. Check the current value before repeating an increment. The `bRetryable`
+flag indicates that a later call may succeed. It does not guarantee that repeating a
+write is safe.
+
 **Presence:** a property such as `connect` goes to every store. Put a provider's name in front to reach
 that one alone: `Steam:connect` arrives at Steam as `connect`. Discord gets only properties that name
 it, such as `Discord:state`.

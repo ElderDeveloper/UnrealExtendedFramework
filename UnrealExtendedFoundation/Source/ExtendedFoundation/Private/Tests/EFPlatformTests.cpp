@@ -8,12 +8,14 @@
 #include "Messages/EFMessageSubsystem.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Platform/EFPlatformAsyncActions.h"
 #include "Platform/EFLocalPlatformProvider.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
 #include "Platform/EFPlatformSubsystem.h"
 #include "Testing/EFTestHelpers.h"
+#include "EFTestAsyncAction.h"
 #include "EFTestPlatformProvider.h"
 
 namespace EFPlatformTestPrivate
@@ -317,6 +319,75 @@ bool FEFPlatformQueueTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformQueueCancellationTest, "ExtendedFoundation.Platform.CancelQueuedWrite",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformQueueCancellationTest::RunTest(const FString& Parameters)
+{
+	struct FState
+	{
+		EFPlatformTestPrivate::FScopedPlatformTestSettings Settings;
+		EFTest::FScopedGameInstance Game;
+		TStrongObjectPtr<UEFTestAsyncAction> Listener{ NewObject<UEFTestAsyncAction>() };
+		TSharedRef<TOptional<FEFResult>> Retry = MakeShared<TOptional<FEFResult>>();
+		TOptional<int64> Balance;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	UEFPlatformSubsystem* Platform = State->Game.GetSubsystem<UEFPlatformSubsystem>();
+	if (!TestNotNull(TEXT("platform"), Platform)) return false;
+	UEFLocalPlatformProvider* Local = EFPlatformTestPrivate::IsolateLocalProvider(Platform, State->Game.Get());
+	if (!TestNotNull(TEXT("local"), Local)) return false;
+	Platform->UnregisterProvider(Local);
+	Platform->SetCatalogOverride(NewObject<UEFPlatformCatalog>());
+	GetMutableDefault<UEFPlatformSettings>()->MaxQueuedWrites = 8;
+
+	// Even identical writes are independent. A C++ retry must survive cancellation of the nodes.
+	UGameInstance* Context = State->Game.Get();
+	auto* Cancelled = UEFAsyncUpdateStat::UpdateStat(Context, TEXT("XP"), 10, EEFStatUpdateMode::Increment);
+	Cancelled->OnFailure.AddDynamic(State->Listener.Get(), &UEFTestAsyncAction::ReceivePlatformFailure);
+	Cancelled->Activate();
+	Platform->UpdateStat(TEXT("XP"), 10, EEFStatUpdateMode::Increment, [Retry = State->Retry](const FEFResult& Result) { *Retry = Result; });
+	auto* Expiring = UEFAsyncUpdateStat::UpdateStat(Context, TEXT("XP"), 10, EEFStatUpdateMode::Increment, 0.01f);
+	Expiring->OnFailure.AddDynamic(State->Listener.Get(), &UEFTestAsyncAction::ReceivePlatformFailure);
+	Expiring->Activate();
+	TestEqual(TEXT("three independent writes"), Platform->GetQueuedWriteCount(), 3);
+	Cancelled->Cancel();
+	Cancelled->Cancel();
+	TestEqual(TEXT("cancel takes only its own write"), Platform->GetQueuedWriteCount(), 2);
+	TestTrue(TEXT("one cancellation"), State->Listener->FailureCount == 1 && State->Listener->LastFailure.IsCancelled());
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("write timeout"), [State]()
+	{
+		return State->Listener->FailureCount >= 2;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		auto* Queue = State->Game.GetSubsystem<UEFPlatformSubsystem>();
+		TestTrue(TEXT("timeout reported"), State->Listener->LastFailure.IsTimedOut());
+		TestFalse(TEXT("no blind retry advice for an increment"), State->Listener->LastFailure.bRetryable);
+		TestEqual(TEXT("only the retry remains"), Queue->GetQueuedWriteCount(), 1);
+		Queue->RegisterProvider(State->Game.GetSubsystem<UEFLocalPlatformProvider>());
+		Queue->FlushQueuedWrites();
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("independent increment"), [State]() { return State->Retry->IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestTrue(TEXT("retry succeeded"), State->Retry->IsSet() && State->Retry->GetValue().IsSuccess());
+		auto* Queue = State->Game.GetSubsystem<UEFPlatformSubsystem>();
+		Queue->QueryStats({ TEXT("XP") }, [State](const FEFResult& Result, const TArray<FEFStatValue>& Stats)
+		{
+			State->Balance = Result.IsSuccess() && Stats.Num() == 1 ? Stats[0].Value : -1;
+		});
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("XP readback"), [State]() { return State->Balance.IsSet(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, State]()
+	{
+		TestEqual(TEXT("only one increment applied"), State->Balance.Get(-1), int64(10));
+		TestEqual(TEXT("each node failed once"), State->Listener->FailureCount, 2);
+	}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformQueueOwnerTest, "ExtendedFoundation.Platform.QueuedWriteAccounts",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -437,6 +508,40 @@ bool FEFPlatformDiscardQueueTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("discarded write answered Cancelled"), State->DiscardedResult->IsCancelled());
 		State->Game.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformCancelCopiesTest, "ExtendedFoundation.Platform.CancelQueuedCopies",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformCancelCopiesTest::RunTest(const FString& Parameters)
+{
+	const auto Test = MakeShared<EFPlatformTestPrivate::FTestPlatform>();
+	GetMutableDefault<UEFPlatformSettings>()->MaxQueuedWrites = 8;
+	GetMutableDefault<UEFPlatformSettings>()->AlsoSendTo = { { EEFPlatformFeature::Stats, TEXT("EOS") } };
+	Test->Get()->SetCatalogOverride(NewObject<UEFPlatformCatalog>());
+	auto* Steam = Test->Add(TEXT("Steam"), { EEFPlatformFeature::Stats }, false);
+	auto* Eos = Test->Add(TEXT("EOS"), { EEFPlatformFeature::Stats }, false);
+	auto* Cancelled = UEFAsyncUpdateStat::UpdateStat(Test->Game.Get(), TEXT("XP"), 1, EEFStatUpdateMode::Increment);
+	Cancelled->Activate();
+	TestEqual(TEXT("both stores waiting"), Test->Get()->GetQueuedWriteCount(), 2);
+	Cancelled->Cancel();
+	TestEqual(TEXT("both copies removed"), Test->Get()->GetQueuedWriteCount(), 0);
+
+	Steam->bReady = true;
+	const auto Node = MakeShared<TStrongObjectPtr<UEFAsyncUpdateStat>>(
+		UEFAsyncUpdateStat::UpdateStat(Test->Game.Get(), TEXT("XP"), 2, EEFStatUpdateMode::Increment, 5.f));
+	Node->Get()->Activate();
+	TestEqual(TEXT("only the second write went to Steam"), Steam->TakeCalls(), TEXT("XP 2"));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("primary completion"), [Node]() { return Node->Get()->IsFinished(); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test, Eos]()
+	{
+		TestEqual(TEXT("the extra store still has its copy"), Test->Get()->GetQueuedWriteCount(), 1);
+		Eos->bReady = true;
+		Test->Get()->FlushQueuedWrites();
+		TestEqual(TEXT("only the second write went to EOS"), Eos->TakeCalls(), TEXT("XP 2"));
+		TestEqual(TEXT("queue is empty"), Test->Get()->GetQueuedWriteCount(), 0);
 	}));
 	return true;
 }

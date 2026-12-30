@@ -33,6 +33,9 @@ public:
 		LastBatch = Batch;
 	}
 
+	UFUNCTION()
+	void ReceivePlatformFailure(const FEFResult& Result) { ++FailureCount; LastFailure = Result; }
+
 	int32 AssetReplies = 0;
 	FEFAssetBatchResult LastBatch;
 	int32 ExecuteCount = 0;
