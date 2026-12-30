@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 16 plugin descriptors declare 61 modules across runtime, editor and uncooked targets.
+The 17 plugin descriptors declare 68 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -16,7 +16,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | Animation | Foundation | Rig binding, motion playback, shaders and asset editors |
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
-| EOS, Firebase, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -76,6 +76,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | `EEOS` | EOS |
 | `ESteam` | Steam |
 | `EFB` | Firebase |
+| `EMeta` | Meta |
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
 
@@ -97,7 +98,7 @@ its original notice.
   introduced the provider-scoped queue, asynchronous trace API and optional performance report link.
   Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require 1.8. GAS uses the
   [action contract](UnrealExtendedQuest/Actions.md) introduced in 1.7.
-  Foundation 1.9 adds tracked loading for Gameplay and Framework, and asset events for Debug.
+  Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
@@ -219,6 +220,14 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   subsystem) or as an analytics sink, in addition to its own detailed API. Answer every provider
   call once, return `SupportsFeature` false for what the store can never do, and register through
   the base class.
+
+### Meta profiles
+
+[UnrealExtendedMeta](UnrealExtendedMeta/README.md) selects native bridges in target rules. The mobile sink forwards only allowed events inside a separate measurement consent window. The dedicated server client is a separate module in the same descriptor.
+
+Foundation binds queued platform writes to a provider and opaque user ID when a signed-in provider supports the feature. Unbound writes follow normal provider selection on retry. The Quest provider discards only writes for its departing user. Use direct Quest calls for entitlement, commerce and writes that must reach the current headset account.
+
+For direct unlocks and scores, an optional [catalog lookup](UnrealExtendedMeta/Resources/Quest/README.md#direct-catalog-writes) uses Foundation 1.9 tracked loading. It shares the request's deadline and cancellation, releases the asset lease before SDK dispatch and retains the Quest write allowlists. The editor contributes the active catalog to explicit Foundation dependency scans. Non-Shipping traces carry timing and fixed outcomes without request or reply fields.
 
 ## Settings and secrets
 

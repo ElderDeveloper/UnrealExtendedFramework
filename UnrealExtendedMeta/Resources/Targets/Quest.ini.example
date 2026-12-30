@@ -1,0 +1,11 @@
+; Config/Custom/MetaQuest/DefaultEngine.ini in the consuming project
+[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]
+MinSDKVersion=32
+TargetSDKVersion=34
+
+[OnlineSubsystemOculus]
+MobileAppId=
+DoAsyncInit=True
+
+[/Script/ExtendedMeta.EMetaSettings]
+bXR=False

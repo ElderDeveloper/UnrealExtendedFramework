@@ -1,0 +1,145 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+// Optional iOS-only game module sample. See README.md for registration, ARC and CocoaPods setup.
+#include "IEMetaTestMediation.h"
+#if PLATFORM_IOS && !UE_BUILD_SHIPPING
+#include "Async/Async.h"
+#include "Features/IModularFeatures.h"
+#import <GoogleMobileAds/GoogleMobileAds.h>
+
+@interface EMGoogleDemoSlot : NSObject<GADFullScreenContentDelegate>
+@property(nonatomic, copy) NSString* operation;
+@property(nonatomic, copy) NSString* placement;
+@property(nonatomic, strong) GADRewardedAd* video;
+@property(nonatomic, strong) GADInterstitialAd* page;
+@property(nonatomic, strong) id<GADFullScreenPresentingAd> presented;
+@property(nonatomic, copy) void (^done)(BOOL, BOOL);
+@property(nonatomic) BOOL earned;
+@property(nonatomic) NSTimeInterval loaded;
+@end
+
+@implementation EMGoogleDemoSlot
+- (void)finish:(BOOL)ok
+{
+    void (^complete)(BOOL, BOOL) = self.done;
+    self.done = nil;
+    self.operation = nil;
+    self.presented = nil;
+    if (complete) complete(ok, ok && self.earned);
+}
+- (void)adDidDismissFullScreenContent:(id<GADFullScreenPresentingAd>)ad
+{
+    if (self.presented == ad) [self finish:YES];
+}
+- (void)ad:(id<GADFullScreenPresentingAd>)ad didFailToPresentFullScreenContentWithError:(NSError*)error
+{
+    if (self.presented == ad) [self finish:NO];
+}
+@end
+
+namespace
+{
+    // All ownership below except callback dispatch is confined to the iOS main queue.
+    static EMGoogleDemoSlot* Slot;
+    class FGoogleTestAds final : public IEMetaTestMediation
+    {
+    public:
+        virtual bool CanUseTestInventory() const override
+        {
+            return [[NSBundle.mainBundle objectForInfoDictionaryKey:@"GADApplicationIdentifier"]
+                isEqualToString:@"ca-app-pub-3940256099942544~1458002511"];
+        }
+        virtual void RunTestAd(FGuid Id, bool Show, bool Rewarded, FString Placement, FComplete Done) override
+        {
+            NSString* Request = [NSString stringWithUTF8String:TCHAR_TO_UTF8(*Id.ToString())];
+            NSString* Name = [NSString stringWithUTF8String:TCHAR_TO_UTF8(*Placement)];
+            auto DonePtr = MakeShared<FComplete, ESPMode::ThreadSafe>(MoveTemp(Done));
+            dispatch_async(dispatch_get_main_queue(), ^{
+                void (^Complete)(BOOL, BOOL) = ^(BOOL Ok, BOOL Earned) {
+                    AsyncTask(ENamedThreads::GameThread, [DonePtr, Ok, Earned]() { (*DonePtr)(Ok, Earned); });
+                };
+                if (!Slot) Slot = [EMGoogleDemoSlot new];
+                if (Slot.presented || Slot.operation || UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+                {
+                    Complete(NO, NO);
+                    return;
+                }
+                Slot.operation = Request;
+                Slot.done = Complete;
+                Slot.earned = NO;
+                if (!Show)
+                {
+                    Slot.placement = Name;
+                    Slot.video = nil;
+                    Slot.page = nil;
+                    [GADMobileAds.sharedInstance startWithCompletionHandler:^(GADInitializationStatus* Status) {
+                        if (![Slot.operation isEqualToString:Request]) return;
+                        if (Rewarded)
+                        {
+                            [GADRewardedAd loadWithAdUnitID:@"ca-app-pub-3940256099942544/1712485313"
+                                request:[GADRequest request] completionHandler:^(GADRewardedAd* Ad, NSError* Error) {
+                                if (![Slot.operation isEqualToString:Request]) return;
+                                Slot.video = Ad;
+                                Slot.loaded = NSProcessInfo.processInfo.systemUptime;
+                                [Slot finish:Ad != nil && !Error];
+                            }];
+                        }
+                        else
+                        {
+                            [GADInterstitialAd loadWithAdUnitID:@"ca-app-pub-3940256099942544/4411468910"
+                                request:[GADRequest request] completionHandler:^(GADInterstitialAd* Ad, NSError* Error) {
+                                if (![Slot.operation isEqualToString:Request]) return;
+                                Slot.page = Ad;
+                                Slot.loaded = NSProcessInfo.processInfo.systemUptime;
+                                [Slot finish:Ad != nil && !Error];
+                            }];
+                        }
+                    }];
+                    return;
+                }
+                if (![Slot.placement isEqualToString:Name] || NSProcessInfo.processInfo.systemUptime - Slot.loaded >= 3300)
+                {
+                    [Slot finish:NO];
+                    return;
+                }
+                if (Rewarded && [Slot.video canPresentFromRootViewController:nil error:nullptr])
+                {
+                    GADRewardedAd* Ad = Slot.video;
+                    Slot.video = nil;
+                    Slot.presented = Ad;
+                    Ad.fullScreenContentDelegate = Slot;
+                    [Ad presentFromRootViewController:nil userDidEarnRewardHandler:^{
+                        if ([Slot.operation isEqualToString:Request]) Slot.earned = YES;
+                    }];
+                }
+                else if (!Rewarded && [Slot.page canPresentFromRootViewController:nil error:nullptr])
+                {
+                    GADInterstitialAd* Ad = Slot.page;
+                    Slot.page = nil;
+                    Slot.presented = Ad;
+                    Ad.fullScreenContentDelegate = Slot;
+                    [Ad presentFromRootViewController:nil];
+                }
+                else [Slot finish:NO];
+            });
+        }
+        virtual void CancelTestAd(FGuid Id) override
+        {
+            NSString* Request = [NSString stringWithUTF8String:TCHAR_TO_UTF8(*Id.ToString())];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if ([Slot.operation isEqualToString:Request]) { Slot.operation = nil; Slot.done = nil; }
+            });
+        }
+    };
+    FGoogleTestAds GoogleTestAds;
+}
+
+void RegisterMetaTestAds()
+{
+    IModularFeatures::Get().RegisterModularFeature(IEMetaTestMediation::Feature(), &GoogleTestAds);
+}
+void UnregisterMetaTestAds()
+{
+    IModularFeatures::Get().UnregisterModularFeature(IEMetaTestMediation::Feature(), &GoogleTestAds);
+    dispatch_async(dispatch_get_main_queue(), ^{ Slot = nil; });
+}
+#endif

@@ -1,0 +1,81 @@
+name: Extended Meta checks
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      artifact_name:
+        description: A trusted artifact from this run containing one final APK, AAB or IPA
+        type: string
+        required: true
+      profile:
+        type: string
+        required: true
+      package:
+        type: string
+        required: true
+      app_id:
+        type: string
+        default: ''
+      callbacks:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Validate the plugin and run the portable and server tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/identity"
+          "$RUNNER_TEMP/identity/bin/python" -m pip install --only-binary=:all: -r UnrealExtendedMeta/Resources/Identity/requirements.txt
+          "$RUNNER_TEMP/identity/bin/python" -B UnrealExtendedMeta/Scripts/validate.py --identity --rules
+      - name: Generate four isolated UE trial hosts
+        run: |
+          for profile in Off Mobile Quest Server; do
+            python3 -B UnrealExtendedMeta/Scripts/trial.py "$RUNNER_TEMP/$profile" --profile "$profile"
+            python3 -B UnrealExtendedMeta/Scripts/audit.py --config "$RUNNER_TEMP/$profile/Config"
+          done
+  package:
+    if: inputs.artifact_name != ''
+    needs: offline
+    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ${{ runner.temp }}/release
+      - name: Check final release package
+        env:
+          PROFILE: ${{ inputs.profile }}
+          PACKAGE: ${{ inputs.package }}
+          APP_ID: ${{ inputs.app_id }}
+          CALLBACKS: ${{ inputs.callbacks }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/release/*.{apk,aab,ipa})
+          [[ ${#files[@]} -eq 1 ]] || { echo "Expected exactly one final package"; exit 1; }
+          args=(--artifact "${files[0]}" --profile "$PROFILE" --package "$PACKAGE" --app-id "$APP_ID")
+          if [[ "$CALLBACKS" == true ]]; then args+=(--callbacks); fi
+          if [[ "${files[0]}" == *.aab ]]; then
+            jar="$RUNNER_TEMP/bundletool.jar"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar"
+            echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum --check
+            args+=(--bundletool "$jar")
+          fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          python3 -B UnrealExtendedMeta/Scripts/audit.py "${args[@]}"

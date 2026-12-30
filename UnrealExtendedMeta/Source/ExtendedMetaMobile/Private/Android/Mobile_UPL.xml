@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Moon Punch Games. All Rights Reserved. -->
+<root xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <androidManifestUpdates>
+        <!-- The library provider runs BEFORE GameActivity. Removing it is essential even with AutoInitEnabled=false. -->
+        <addElements tag="application">
+            <provider android:name="com.facebook.internal.FacebookInitProvider" tools:node="remove"/>
+            <meta-data android:name="com.facebook.sdk.AutoInitEnabled" android:value="false"/>
+            <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="false"/>
+            <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false"/>
+            <meta-data android:name="com.facebook.sdk.AutoLogMetaDataEnabled" android:value="false"/>
+            <meta-data android:name="com.facebook.sdk.AutoLogProductImprovementEnabled" android:value="false"/>
+        </addElements>
+    </androidManifestUpdates>
+    <prebuildCopies>
+        <copyFile src="$S(PluginDir)/MetaMobile.java" dst="$S(BuildDir)/src/com/moonpunch/extendedmeta/MetaMobile.java"/>
+    </prebuildCopies>
+    <buildGradleAdditions><insert>
+dependencies { implementation 'com.facebook.android:facebook-core:19.1.0' }
+    </insert></buildGradleAdditions>
+    <gameActivityOnActivityResultAdditions><insert>
+        com.moonpunch.extendedmeta.MetaMobile.activityResult(requestCode, resultCode, data);
+    </insert></gameActivityOnActivityResultAdditions>
+    <proguardAdditions><insert>
+-keep class com.moonpunch.extendedmeta.** { *; }
+    </insert></proguardAdditions>
+</root>

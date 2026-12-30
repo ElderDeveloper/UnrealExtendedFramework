@@ -1,0 +1,25 @@
+{
+    "FileVersion": 3,
+    "Version": 2,
+    "VersionName": "0.2.0",
+    "FriendlyName": "Unreal Extended Meta",
+    "Description": "Target-specific Facebook mobile services and Meta Quest platform services.",
+    "Category": "Extended",
+    "CreatedBy": "Moon Punch Games",
+    "EnabledByDefault": false,
+    "IsExperimentalVersion": true,
+    "CanContainContent": false,
+    "Modules": [
+        { "Name": "ExtendedMeta", "Type": "Runtime", "LoadingPhase": "PreDefault" },
+        { "Name": "ExtendedMetaBlueprints", "Type": "Runtime", "LoadingPhase": "Default" },
+        { "Name": "ExtendedMetaMobile", "Type": "Runtime", "LoadingPhase": "Default", "TargetDenyList": ["Server"] },
+        { "Name": "ExtendedMetaQuest", "Type": "Runtime", "LoadingPhase": "Default", "TargetDenyList": ["Server"] },
+        { "Name": "ExtendedMetaServer", "Type": "Runtime", "LoadingPhase": "Default", "TargetAllowList": ["Server"] },
+        { "Name": "ExtendedMetaEditor", "Type": "Editor", "LoadingPhase": "Default" },
+        { "Name": "ExtendedMetaTesting", "Type": "UncookedOnly", "LoadingPhase": "Default", "TargetAllowList": ["Editor"] }
+    ],
+    "Plugins": [
+        { "Name": "UnrealExtendedFoundation", "Enabled": true },
+        { "Name": "OculusPlatform", "Enabled": true, "Optional": true, "PlatformAllowList": ["Android"], "TargetAllowList": ["Game", "Client"] }
+    ]
+}

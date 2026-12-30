@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Moon Punch Games. All Rights Reserved. Meta's in-memory share provider, scoped to the selected Facebook app. -->
+<root xmlns:android="http://schemas.android.com/apk/res/android">
+    <androidManifestUpdates>
+        <addElements tag="application">
+            <provider android:name="com.facebook.FacebookContentProvider"
+                      android:authorities="com.facebook.app.FacebookContentProvider__APP_ID__"
+                      android:exported="true"/>
+        </addElements>
+    </androidManifestUpdates>
+</root>

@@ -1,0 +1,11 @@
+; Config/Custom/MetaPhone/DefaultEngine.ini in the consuming project
+[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]
+TargetSDKVersion=36
+
+[/Script/ExtendedMeta.EMetaSettings]
+FacebookAppId=
+FacebookClientToken=
+bEvents=True
+bLogin=False
+bSharing=False
+bAds=False
