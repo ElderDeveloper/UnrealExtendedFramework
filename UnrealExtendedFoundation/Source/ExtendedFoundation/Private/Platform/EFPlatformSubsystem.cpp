@@ -5,6 +5,7 @@
 #include "Assets/EFAssetLoading.h"
 #include "ExtendedFoundationModule.h"
 #include "Messages/EFMessageSubsystem.h"
+#include "Misc/Optional.h"
 #include "Platform/EFPlatformCatalog.h"
 #include "Platform/EFPlatformMessages.h"
 #include "Platform/EFPlatformSettings.h"
@@ -57,6 +58,36 @@ namespace EFPlatformPrivate
 				}));
 		};
 	}
+
+	/**
+	 * The properties meant for Provider. "Discord:large_image" is for Discord alone, which gets it as
+	 * "large_image". A key without a provider's name is for the stores, not for a companion.
+	 */
+	TMap<FString, FString> PropertiesFor(const UEFPlatformProviderSubsystem& Provider, const TMap<FString, FString>& Properties)
+	{
+		const FString Name = Provider.GetProviderName().ToString();
+		TMap<FString, FString> General;
+		TMap<FString, FString> Own;
+		for (const TPair<FString, FString>& Property : Properties)
+		{
+			FString Owner;
+			FString Key;
+			if (!Property.Key.Split(TEXT(":"), &Owner, &Key))
+			{
+				General.Add(Property.Key, Property.Value);
+			}
+			else if (Owner.Equals(Name, ESearchCase::IgnoreCase))
+			{
+				Own.Add(Key, Property.Value);
+			}
+		}
+		if (Provider.IsCompanion())
+		{
+			return Own;
+		}
+		General.Append(Own);  // the key that names the provider wins
+		return General;
+	}
 }
 
 using EFPlatformPrivate::Deferred;
@@ -105,7 +136,12 @@ void UEFPlatformSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			const UEFPlatformProviderSubsystem* Provider = This->GetProvider(Feature);
 			Served += Provider ? 1 : 0;
-			Routes.Add(FString::Printf(TEXT("%s: %s"), EFPlatform::FeatureToString(Feature), Provider ? *Provider->GetProviderName().ToString() : TEXT("none")));
+			FString Route = Provider ? Provider->GetProviderName().ToString() : FString(TEXT("none"));
+			for (const UEFPlatformProviderSubsystem* Extra : This->GetExtraProviders(Feature))
+			{
+				Route += TEXT(" + ") + Extra->GetProviderName().ToString();
+			}
+			Routes.Add(FString::Printf(TEXT("%s: %s"), EFPlatform::FeatureToString(Feature), *Route));
 		}
 		Status.State = Served > 0 ? EEFServiceState::Ready : EEFServiceState::Starting;
 		Status.Summary = FString::Join(Routes, TEXT(", "));
@@ -146,6 +182,7 @@ void UEFPlatformSubsystem::Deinitialize()
 	}
 
 	// Callers may be tearing down too; answer them, with a clear Cancelled.
+	PresenceDue.Reset();
 	TArray<FQueuedWrite> Pending = MoveTemp(QueuedWrites);
 	QueuedWrites.Reset();
 	for (FQueuedWrite& Write : Pending)
@@ -258,23 +295,72 @@ UEFPlatformProviderSubsystem* UEFPlatformSubsystem::GetProvider(EEFPlatformFeatu
 	// not lose writes to the Local provider; they wait in the queue instead. In the editor that store
 	// is often simply not running, so Local may stand in (bLocalFallbackInEditor).
 	const bool bEditorFallback = GIsEditor && UEFPlatformSettings::Get()->bLocalFallbackInEditor;
-	const bool bStoreSupportsFeature = !bEditorFallback && Ordered.ContainsByPredicate([Feature](const UEFPlatformProviderSubsystem* Provider)
+	const bool bStoreSupportsFeature = Ordered.ContainsByPredicate([Feature](const UEFPlatformProviderSubsystem* Provider)
 	{
-		return !Provider->IsFallbackProvider() && Provider->SupportsFeature(Feature);
+		return !Provider->IsFallbackProvider() && !Provider->IsCompanion() && Provider->SupportsFeature(Feature);
 	});
 
+	UEFPlatformProviderSubsystem* Companion = nullptr;
 	for (UEFPlatformProviderSubsystem* Provider : Ordered)
 	{
-		if (Provider->IsFallbackProvider() && bStoreSupportsFeature)
+		if ((Provider->IsFallbackProvider() && bStoreSupportsFeature && !bEditorFallback) || !Provider->IsFeatureAvailable(Feature))
 		{
 			continue;
 		}
-		if (Provider->IsFeatureAvailable(Feature))
+		if (!Provider->IsCompanion())
 		{
 			return Provider;
 		}
+		Companion = Companion ? Companion : Provider;
 	}
-	return nullptr;
+
+	// A companion stands in only where there is no store for the feature, not while one is still starting.
+	return bStoreSupportsFeature ? nullptr : Companion;
+}
+
+TArray<UEFPlatformProviderSubsystem*> UEFPlatformSubsystem::GetExtraProviders(EEFPlatformFeature Feature) const
+{
+	TArray<UEFPlatformProviderSubsystem*> Extras;
+	if (Feature == EEFPlatformFeature::CloudStorage)
+	{
+		return Extras;  // the same file in two clouds would drift apart
+	}
+
+	const UEFPlatformSettings* Settings = UEFPlatformSettings::Get();
+	auto IsListed = [Settings, Feature](const UEFPlatformProviderSubsystem* Provider)
+	{
+		return Settings->AlsoSendTo.ContainsByPredicate([Provider, Feature](const FEFPlatformExtraProvider& Entry)
+		{
+			return Entry.Feature == Feature && Entry.Provider == Provider->GetProviderName();
+		});
+	};
+
+	// When a listed provider stands in for the store that usually serves the feature, because that one is not
+	// ready yet, the usual one still has to get the write.
+	const TArray<UEFPlatformProviderSubsystem*> Ordered = GetProviders();
+	const UEFPlatformProviderSubsystem* Usual = nullptr;
+	if (Ordered.ContainsByPredicate(IsListed))
+	{
+		const FName* Preferred = Settings->FeatureProviders.Find(Feature);
+		Usual = Preferred ? FindProvider(*Preferred) : nullptr;
+		for (const UEFPlatformProviderSubsystem* Provider : Ordered)
+		{
+			if (!Usual && !Provider->IsFallbackProvider() && !Provider->IsCompanion() && !IsListed(Provider) && Provider->SupportsFeature(Feature))
+			{
+				Usual = Provider;
+			}
+		}
+	}
+
+	const UEFPlatformProviderSubsystem* Serving = GetProvider(Feature);
+	for (UEFPlatformProviderSubsystem* Provider : Ordered)
+	{
+		if (Provider != Serving && (Provider->IsCompanion() || Provider == Usual || IsListed(Provider)) && Provider->SupportsFeature(Feature))
+		{
+			Extras.Add(Provider);
+		}
+	}
+	return Extras;
 }
 
 FName UEFPlatformSubsystem::GetProviderName(EEFPlatformFeature Feature) const
@@ -285,16 +371,24 @@ FName UEFPlatformSubsystem::GetProviderName(EEFPlatformFeature Feature) const
 
 FEFPlatformUser UEFPlatformSubsystem::GetLocalUser() const
 {
-	const TArray<UEFPlatformProviderSubsystem*> Ordered = GetProviders();
-	for (const UEFPlatformProviderSubsystem* Provider : Ordered)
+	TOptional<FEFPlatformUser> First;
+	for (const UEFPlatformProviderSubsystem* Provider : GetProviders())
 	{
+		if (Provider->IsCompanion())
+		{
+			continue;  // a Discord account says nothing about the player's store account
+		}
 		const FEFPlatformUser User = Provider->GetLocalUser();
 		if (User.bSignedIn)
 		{
 			return User;
 		}
+		if (!First.IsSet())
+		{
+			First = User;
+		}
 	}
-	return Ordered.Num() > 0 ? Ordered[0]->GetLocalUser() : FEFPlatformUser();
+	return First.Get(FEFPlatformUser());
 }
 
 // Helpers
@@ -315,50 +409,138 @@ FEFResult UEFPlatformSubsystem::NoProvider(EEFPlatformFeature Feature) const
 		EFPlatform::FeatureToString(Feature), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
 }
 
-void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description,
-	TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)> Write, FOnResult OnDone)
+void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone)
 {
-	UEFPlatformProviderSubsystem* Provider = GetProvider(Feature);
-	if (Provider && QueuedWrites.ContainsByPredicate([Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature; }))
+	if (QueuedWrites.ContainsByPredicate([this, Feature](const FQueuedWrite& Queued) { return Queued.Feature == Feature && FindTarget(Queued); }))
 	{
-		// The provider became available before the queue's next retry. Send the older writes first, so a
+		// A provider became available before the queue's next retry. Send the older writes first, so a
 		// queued stat Set cannot land after this newer one and overwrite it.
 		FlushQueuedWrites();
-		Provider = GetProvider(Feature);
 	}
 
-	if (Provider)
+	FQueuedWrite Write;
+	Write.Feature = Feature;
+	Write.Description = Description;
+	Write.Send = MoveTemp(Call);
+
+	TArray<FQueuedWrite> Copies;
+	for (const UEFPlatformProviderSubsystem* Extra : GetExtraProviders(Feature))
 	{
-		const TSharedRef<bool> bReturned = MakeShared<bool>(false);
-		Write(*Provider, Deferred<const FEFResult&>(MoveTemp(OnDone), bReturned));
-		*bReturned = true;
+		if (!Write.SentTo.IsValid())
+		{
+			Write.SentTo = MakeShared<TSet<FName>>();
+		}
+		FQueuedWrite& Copy = Copies.Add_GetRef(Write);
+		Copy.bExtra = true;
+		Copy.ProviderName = Extra->GetProviderName();
+	}
+
+	Write.OnDone = MoveTemp(OnDone);
+	SendOrQueue(MoveTemp(Write));
+	for (FQueuedWrite& Copy : Copies)
+	{
+		SendOrQueue(MoveTemp(Copy));
+	}
+}
+
+UEFPlatformProviderSubsystem* UEFPlatformSubsystem::FindTarget(const FQueuedWrite& Write) const
+{
+	// Pre-login writes use the usual feature routing. Never move an account-bound
+	// write to another store, even if it happens to report the same user id.
+	if (Write.ProviderName.IsNone())
+	{
+		return GetProvider(Write.Feature);
+	}
+	UEFPlatformProviderSubsystem* Provider = FindProvider(Write.ProviderName);
+	return Provider && Provider->IsFeatureAvailable(Write.Feature) ? Provider : nullptr;
+}
+
+void UEFPlatformSubsystem::SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write)
+{
+	const FName Name = Provider.GetProviderName();
+	if (Write.SentTo.IsValid())
+	{
+		bool bHasIt = false;
+		Write.SentTo->Add(Name, &bHasIt);
+		if (bHasIt)
+		{
+			// Twice would count a stat twice.
+			AnswerLater(MoveTemp(Write.OnDone), FEFResult::Success(Name));
+			return;
+		}
+	}
+
+	FOnResult Done = MoveTemp(Write.OnDone);
+	if (Write.bExtra)
+	{
+		Done = [Description = Write.Description, Name](const FEFResult& Result)
+		{
+			if (!Result.IsSuccess() && !Result.IsCancelled())
+			{
+				UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: %s went to %s as well, which answered: %s"), *Description, *Name.ToString(), *Result.ToString());
+			}
+		};
+	}
+	const TSharedRef<bool> bReturned = MakeShared<bool>(false);
+	Write.Send(Provider, !Write.bExtra, Deferred<const FEFResult&>(MoveTemp(Done), bReturned));
+	*bReturned = true;
+}
+
+void UEFPlatformSubsystem::SendOrQueue(FQueuedWrite&& Write)
+{
+	if (UEFPlatformProviderSubsystem* Provider = FindTarget(Write))
+	{
+		SendNow(*Provider, MoveTemp(Write));
 		return;
 	}
 
 	const UEFPlatformSettings* Settings = UEFPlatformSettings::Get();
 	if (!Settings->bQueueWritesWhileUnavailable)
 	{
-		AnswerLater(MoveTemp(OnDone), NoProvider(Feature));
+		AnswerLater(MoveTemp(Write.OnDone), NoProvider(Write.Feature));
 		return;
 	}
 
-	while (QueuedWrites.Num() >= FMath::Max(Settings->MaxQueuedWrites, 1))
+	// Each extra provider has the limit to itself. One that never gets ready, such as a store the player
+	// does not sign in to, must not push out the writes that the serving provider still has to get.
+	const FName Extra = Write.bExtra ? Write.ProviderName : FName();
+	const auto SharesLimit = [Extra](const FQueuedWrite& Queued) { return (Queued.bExtra ? Queued.ProviderName : FName()) == Extra; };
+	int32 Held = 0;
+	for (const FQueuedWrite& Queued : QueuedWrites)
 	{
-		FQueuedWrite Dropped = MoveTemp(QueuedWrites[0]);
-		QueuedWrites.RemoveAt(0);
-		UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: the write queue is full; dropped %s."), *Dropped.Description);
+		Held += SharesLimit(Queued) ? 1 : 0;
+	}
+	for (; Held >= FMath::Max(Settings->MaxQueuedWrites, 1); --Held)
+	{
+		const int32 Oldest = QueuedWrites.IndexOfByPredicate(SharesLimit);
+		FQueuedWrite Dropped = MoveTemp(QueuedWrites[Oldest]);
+		QueuedWrites.RemoveAt(Oldest);
+		if (Write.bExtra)
+		{
+			UE_LOG(LogExtendedFoundation, Verbose, TEXT("Platform: too many writes wait for %s; dropped %s."), *Extra.ToString(), *Dropped.Description);
+		}
+		else
+		{
+			UE_LOG(LogExtendedFoundation, Warning, TEXT("Platform: the write queue is full; dropped %s."), *Dropped.Description);
+		}
 		AnswerLater(MoveTemp(Dropped.OnDone), FEFResult::Failure(EFPlatformPrivate::Source, EFPlatformResultCodes::QueueFull,
 			FString::Printf(TEXT("%s was queued and dropped because the queue is full"), *Dropped.Description)));
 	}
 
-	UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: no provider can serve %s now; queued %s."), EFPlatform::FeatureToString(Feature), *Description);
-	FQueuedWrite& Queued = QueuedWrites.AddDefaulted_GetRef();
-	Queued.Feature = Feature;
+	if (Write.bExtra)
+	{
+		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: %s cannot take %s now; queued %s."), *Extra.ToString(), EFPlatform::FeatureToString(Write.Feature), *Write.Description);
+	}
+	else
+	{
+		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: no provider can serve %s now; queued %s."), EFPlatform::FeatureToString(Write.Feature), *Write.Description);
+	}
+
 	// Only a store that handles this feature can own the write. A PlayFab login, for
 	// example, says nothing about the account waiting for an EOS achievement.
-	const auto TryBindAccount = [&Queued](const UEFPlatformProviderSubsystem* Candidate)
+	const auto TryBindAccount = [&Write](const UEFPlatformProviderSubsystem* Candidate)
 	{
-		if (!Candidate || Candidate->IsFallbackProvider() || !Candidate->SupportsFeature(Queued.Feature))
+		if (!Candidate || Candidate->IsFallbackProvider() || !Candidate->SupportsFeature(Write.Feature))
 		{
 			return false;
 		}
@@ -367,24 +549,26 @@ void UEFPlatformSubsystem::RouteWrite(EEFPlatformFeature Feature, const FString&
 		{
 			return false;
 		}
-		Queued.ProviderName = Candidate->GetProviderName();
-		Queued.UserId = User.UserId;
+		Write.ProviderName = Candidate->GetProviderName();
+		Write.UserId = User.UserId;
 		return true;
 	};
-	const FName* Preferred = Settings->FeatureProviders.Find(Feature);
-	if (!Preferred || !TryBindAccount(FindProvider(*Preferred)))
+	const FName* Preferred = Settings->FeatureProviders.Find(Write.Feature);
+	if (Write.bExtra)
+	{
+		TryBindAccount(FindProvider(Write.ProviderName));
+	}
+	else if (!Preferred || !TryBindAccount(FindProvider(*Preferred)))
 	{
 		for (const UEFPlatformProviderSubsystem* Candidate : GetProviders())
 		{
-			if (TryBindAccount(Candidate))
+			if (!Candidate->IsCompanion() && TryBindAccount(Candidate))
 			{
 				break;
 			}
 		}
 	}
-	Queued.Description = Description;
-	Queued.Send = MoveTemp(Write);
-	Queued.OnDone = MoveTemp(OnDone);
+	QueuedWrites.Add(MoveTemp(Write));
 	EnsureQueueTicker();
 }
 
@@ -395,7 +579,9 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForUser(const FString& UserId)
 
 int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, const FString& UserId)
 {
-	if (QueuedWrites.Num() == 0)
+	// A copy for an extra provider names it before anyone signed in there. No account owns that copy yet.
+	const bool bNoAccount = !ProviderName.IsNone() && UserId.IsEmpty();
+	if (QueuedWrites.Num() == 0 || bNoAccount)
 	{
 		return 0;
 	}
@@ -419,11 +605,7 @@ int32 UEFPlatformSubsystem::DiscardQueuedWritesForProvider(FName ProviderName, c
 	{
 		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
 	}
-	if (QueuedWrites.Num() == 0 && QueueTickerHandle.IsValid())
-	{
-		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
-		QueueTickerHandle.Reset();
-	}
+	StopQueueTickerWhenIdle();
 	return Discarded.Num();
 }
 
@@ -436,11 +618,7 @@ int32 UEFPlatformSubsystem::DiscardAllQueuedWrites()
 
 	TArray<FQueuedWrite> Discarded = MoveTemp(QueuedWrites);
 	QueuedWrites.Reset();
-	if (QueueTickerHandle.IsValid())
-	{
-		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
-		QueueTickerHandle.Reset();
-	}
+	StopQueueTickerWhenIdle();
 	for (FQueuedWrite& Write : Discarded)
 	{
 		AnswerLater(MoveTemp(Write.OnDone), FEFResult::Cancelled(EFPlatformPrivate::Source));
@@ -450,33 +628,23 @@ int32 UEFPlatformSubsystem::DiscardAllQueuedWrites()
 
 void UEFPlatformSubsystem::FlushQueuedWrites()
 {
+	SendDuePresence();
 	if (QueuedWrites.Num() == 0)
 	{
 		return;
 	}
 
-	// Pre-login writes use the usual feature routing. Never move an account-bound
-	// write to another store, even if it happens to report the same user id.
-	const auto ResolveProvider = [this](const FQueuedWrite& Write) -> UEFPlatformProviderSubsystem*
-	{
-		if (Write.ProviderName.IsNone())
-		{
-			return GetProvider(Write.Feature);
-		}
-		UEFPlatformProviderSubsystem* Provider = FindProvider(Write.ProviderName);
-		return Provider && Provider->IsFeatureAvailable(Write.Feature) ? Provider : nullptr;
-	};
 	TArray<FQueuedWrite> Ready;
 	TArray<FQueuedWrite> Waiting;
 	for (FQueuedWrite& Write : QueuedWrites)
 	{
-		(ResolveProvider(Write) ? Ready : Waiting).Add(MoveTemp(Write));
+		(FindTarget(Write) ? Ready : Waiting).Add(MoveTemp(Write));
 	}
 	QueuedWrites = MoveTemp(Waiting);
 
 	for (FQueuedWrite& Write : Ready)
 	{
-		UEFPlatformProviderSubsystem* Provider = ResolveProvider(Write);
+		UEFPlatformProviderSubsystem* Provider = FindTarget(Write);
 		if (!Provider)
 		{
 			QueuedWrites.Add(MoveTemp(Write));
@@ -499,9 +667,7 @@ void UEFPlatformSubsystem::FlushQueuedWrites()
 			}
 		}
 		UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: sending queued %s to %s."), *Write.Description, *Provider->GetProviderName().ToString());
-		const TSharedRef<bool> bReturned = MakeShared<bool>(false);
-		Write.Send(*Provider, Deferred<const FEFResult&>(MoveTemp(Write.OnDone), bReturned));
-		*bReturned = true;
+		SendNow(*Provider, MoveTemp(Write));
 	}
 }
 
@@ -514,10 +680,19 @@ void UEFPlatformSubsystem::EnsureQueueTicker()
 	}
 }
 
+void UEFPlatformSubsystem::StopQueueTickerWhenIdle()
+{
+	if (QueuedWrites.Num() == 0 && PresenceDue.Num() == 0 && QueueTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(QueueTickerHandle);
+		QueueTickerHandle.Reset();
+	}
+}
+
 bool UEFPlatformSubsystem::TickQueue(float DeltaTime)
 {
 	FlushQueuedWrites();
-	if (QueuedWrites.Num() == 0)
+	if (QueuedWrites.Num() == 0 && PresenceDue.Num() == 0)
 	{
 		QueueTickerHandle.Reset();
 		return false;
@@ -618,14 +793,14 @@ void UEFPlatformSubsystem::UnlockAchievement(FName AchievementId, FOnResult OnDo
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("UnlockAchievement %s"), *AchievementId.ToString()),
-		[WeakThis, AchievementId](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
+		[WeakThis, AchievementId](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.UnlockAchievement(ProviderId, [WeakThis, AchievementId, ProviderName, Done = MoveTemp(Done)](const FEFResult& Result)
+			Provider.UnlockAchievement(ProviderId, [WeakThis, AchievementId, ProviderName, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
 			{
-				if (Result.IsSuccess())
+				if (Result.IsSuccess() && bServes)
 				{
 					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
 					{
@@ -654,14 +829,14 @@ void UEFPlatformSubsystem::SetAchievementProgress(FName AchievementId, float Pro
 	const float Clamped = FMath::Clamp(Progress, 0.f, 1.f);
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Achievements, FString::Printf(TEXT("SetAchievementProgress %s %.2f"), *AchievementId.ToString(), Clamped),
-		[WeakThis, AchievementId, Clamped](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
+		[WeakThis, AchievementId, Clamped](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Achievement, AchievementId, ProviderName) : AchievementId.ToString();
-			Provider.SetAchievementProgress(ProviderId, Clamped, [WeakThis, AchievementId, ProviderName, Clamped, Done = MoveTemp(Done)](const FEFResult& Result)
+			Provider.SetAchievementProgress(ProviderId, Clamped, [WeakThis, AchievementId, ProviderName, Clamped, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
 			{
-				if (Result.IsSuccess() && Clamped >= 1.f)
+				if (Result.IsSuccess() && Clamped >= 1.f && bServes)
 				{
 					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
 					{
@@ -731,7 +906,7 @@ void UEFPlatformSubsystem::UpdateStats(const TArray<FEFStatUpdate>& Updates, FOn
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Stats, FString::Printf(TEXT("UpdateStats (%d)"), Updates.Num()),
-		[WeakThis, Updates](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
+		[WeakThis, Updates](UEFPlatformProviderSubsystem& Provider, bool, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
@@ -793,14 +968,14 @@ void UEFPlatformSubsystem::SubmitScore(FName LeaderboardId, int64 Score, FOnResu
 
 	TWeakObjectPtr<UEFPlatformSubsystem> WeakThis(this);
 	RouteWrite(EEFPlatformFeature::Leaderboards, FString::Printf(TEXT("SubmitScore %s %lld"), *LeaderboardId.ToString(), Score),
-		[WeakThis, LeaderboardId, Score](UEFPlatformProviderSubsystem& Provider, FOnResult Done)
+		[WeakThis, LeaderboardId, Score](UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)
 		{
 			const FName ProviderName = Provider.GetProviderName();
 			const UEFPlatformSubsystem* This = WeakThis.Get();
 			const FString ProviderId = This ? This->ToProviderId(EEFPlatformCatalogKind::Leaderboard, LeaderboardId, ProviderName) : LeaderboardId.ToString();
-			Provider.SubmitScore(ProviderId, Score, [WeakThis, LeaderboardId, Score, ProviderName, Done = MoveTemp(Done)](const FEFResult& Result)
+			Provider.SubmitScore(ProviderId, Score, [WeakThis, LeaderboardId, Score, ProviderName, bServes, Done = MoveTemp(Done)](const FEFResult& Result)
 			{
-				if (Result.IsSuccess())
+				if (Result.IsSuccess() && bServes)
 				{
 					if (UEFPlatformSubsystem* Platform = WeakThis.Get())
 					{
@@ -889,6 +1064,20 @@ void UEFPlatformSubsystem::ListCloudFiles(FOnCloudFiles OnDone)
 
 void UEFPlatformSubsystem::SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone)
 {
+	// Only the latest presence matters, so an extra provider that is not ready gets that one, not a queue of them.
+	PresenceStatus = Status;
+	PresenceProperties = Properties;
+	PresenceDue.Reset();
+	for (const UEFPlatformProviderSubsystem* Extra : GetExtraProviders(EEFPlatformFeature::Presence))
+	{
+		PresenceDue.Add(Extra->GetProviderName());
+	}
+	SendDuePresence();
+	if (PresenceDue.Num() > 0)
+	{
+		EnsureQueueTicker();
+	}
+
 	UEFPlatformProviderSubsystem* Provider = GetProvider(EEFPlatformFeature::Presence);
 	if (!Provider)
 	{
@@ -896,6 +1085,32 @@ void UEFPlatformSubsystem::SetPresence(const FString& Status, const TMap<FString
 		return;
 	}
 	const TSharedRef<bool> bReturned = MakeShared<bool>(false);
-	Provider->SetPresence(Status, Properties, Deferred<const FEFResult&>(MoveTemp(OnDone), bReturned));
+	Provider->SetPresence(Status, EFPlatformPrivate::PropertiesFor(*Provider, Properties), Deferred<const FEFResult&>(MoveTemp(OnDone), bReturned));
 	*bReturned = true;
+}
+
+void UEFPlatformSubsystem::SendDuePresence()
+{
+	const TArray<FName> Due = MoveTemp(PresenceDue);
+	PresenceDue.Reset();
+	for (const FName& Name : Due)
+	{
+		UEFPlatformProviderSubsystem* Provider = FindProvider(Name);
+		if (!Provider)
+		{
+			continue;
+		}
+		if (!Provider->IsFeatureAvailable(EEFPlatformFeature::Presence))
+		{
+			PresenceDue.AddUnique(Name);
+			continue;
+		}
+		Provider->SetPresence(PresenceStatus, EFPlatformPrivate::PropertiesFor(*Provider, PresenceProperties), [Name](const FEFResult& Result)
+		{
+			if (!Result.IsSuccess() && !Result.IsCancelled())
+			{
+				UE_LOG(LogExtendedFoundation, Log, TEXT("Platform: the presence went to %s as well, which answered: %s"), *Name.ToString(), *Result.ToString());
+			}
+		});
+	}
 }

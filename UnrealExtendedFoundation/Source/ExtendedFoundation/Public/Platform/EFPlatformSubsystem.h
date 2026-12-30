@@ -25,6 +25,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEFOnAchievementUnlocked, FName, Ac
  * ProviderOrder that is registered and can serve it now. Ids are the game's own and are mapped to
  * each store's ids through the catalog.
  *
+ * Writes also go to companions such as Discord, and to the providers listed for the feature under
+ * Also Send To. The call's result and every read still come from the provider that serves the feature.
+ *
  * - Every call answers its callback exactly once, on the game thread, never before the call
  *   returns. Callbacks may be empty for fire-and-forget writes.
  * - Achievement, stat and leaderboard writes made while no provider can take them are queued and
@@ -70,6 +73,13 @@ public:
 	/** The provider that serves Feature now, or null when none can. */
 	UEFPlatformProviderSubsystem* GetProvider(EEFPlatformFeature Feature) const;
 
+	/**
+	 * The providers that get Feature's writes in addition to GetProvider(Feature): companions such as
+	 * Discord, and those listed under Also Send To in the settings. One that cannot take a write yet is
+	 * included; it gets the write once it can.
+	 */
+	TArray<UEFPlatformProviderSubsystem*> GetExtraProviders(EEFPlatformFeature Feature) const;
+
 	/** Name of the provider that serves Feature now, or None. */
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Platform")
 	FName GetProviderName(EEFPlatformFeature Feature) const;
@@ -107,6 +117,11 @@ public:
 
 	// Presence
 
+	/**
+	 * Sets the text friends see, plus provider-specific properties. A property named "Steam:connect"
+	 * goes to Steam alone, as "connect"; one without a provider's name goes to every store. The providers
+	 * of GetExtraProviders show it too, those that are not ready yet as soon as they are.
+	 */
 	void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone = nullptr);
 
 	// Queue
@@ -145,19 +160,35 @@ public:
 	FOnProvidersChanged OnProvidersChanged;
 
 private:
+	/** Makes the call on Provider. bServes is false for an extra provider, whose success is not announced. */
+	using FWriteCall = TFunction<void(UEFPlatformProviderSubsystem& Provider, bool bServes, FOnResult Done)>;
+
 	struct FQueuedWrite
 	{
 		EEFPlatformFeature Feature = EEFPlatformFeature::Achievements;
 		/** User ids belong to one store. Both fields stay empty for writes made before sign-in. */
 		FName ProviderName;
 		FString UserId;
+		/** A copy for one of GetExtraProviders, which ProviderName names from the start. */
+		bool bExtra = false;
+		/** Who has got this write already. Its copies share the set: an extra provider may turn out to be the one that serves the feature. */
+		TSharedPtr<TSet<FName>> SentTo;
 		FString Description;
-		TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)> Send;
+		FWriteCall Send;
 		FOnResult OnDone;
 	};
 
-	/** Runs Write on Feature's provider now, or queues it; OnDone is answered asynchronously either way. */
-	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, TFunction<void(UEFPlatformProviderSubsystem& Provider, FOnResult Done)> Write, FOnResult OnDone);
+	/** Sends the write to Feature's provider and the extra ones, now or once they can take it. OnDone is answered asynchronously either way. */
+	void RouteWrite(EEFPlatformFeature Feature, const FString& Description, FWriteCall Call, FOnResult OnDone);
+
+	void SendOrQueue(FQueuedWrite&& Write);
+	void SendNow(UEFPlatformProviderSubsystem& Provider, FQueuedWrite&& Write);
+
+	/** The provider that can take Write now, or null. */
+	UEFPlatformProviderSubsystem* FindTarget(const FQueuedWrite& Write) const;
+
+	/** Shows the latest presence on the extra providers that are due and can take it. */
+	void SendDuePresence();
 
 	/** Calls OnDone with Result on the next tick. */
 	void AnswerLater(FOnResult OnDone, const FEFResult& Result);
@@ -166,10 +197,17 @@ private:
 	void BroadcastAchievementUnlocked(FName AchievementId, FName ProviderName);
 	void BroadcastScoreSubmitted(FName LeaderboardId, int64 Score, FName ProviderName);
 	void EnsureQueueTicker();
+	void StopQueueTickerWhenIdle();
 	bool TickQueue(float DeltaTime);
 
 	TArray<TWeakObjectPtr<UEFPlatformProviderSubsystem>> Providers;
 	TArray<FQueuedWrite> QueuedWrites;
+
+	/** The latest presence, kept for extra providers that were not ready for it: those in PresenceDue. */
+	FString PresenceStatus;
+	TMap<FString, FString> PresenceProperties;
+	TArray<FName> PresenceDue;
+
 	FTSTicker::FDelegateHandle QueueTickerHandle;
 
 	/** Held so the loaded catalog is not garbage collected. Written from const GetCatalog(). */

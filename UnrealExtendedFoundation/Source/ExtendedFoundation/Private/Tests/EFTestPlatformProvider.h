@@ -5,7 +5,7 @@
 #include "Platform/EFPlatformProvider.h"
 #include "EFTestPlatformProvider.generated.h"
 
-/** Manually registered by platform queue tests. Never created by a game instance. */
+/** A store or companion for the platform tests, which register it by hand. Answers at once. Never created by a game instance. */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UEFTestPlatformProvider final : public UEFPlatformProviderSubsystem
 {
@@ -14,9 +14,10 @@ class UEFTestPlatformProvider final : public UEFPlatformProviderSubsystem
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override { return false; }
 	virtual FName GetProviderName() const override { return Store; }
+	virtual bool IsCompanion() const override { return bCompanion; }
 	virtual bool SupportsFeature(EEFPlatformFeature Feature) const override
 	{
-		return Feature == EEFPlatformFeature::Achievements && bHandlesAchievements;
+		return Feature == EEFPlatformFeature::Achievements ? bHandlesAchievements : OtherFeatures.Contains(Feature);
 	}
 	virtual bool IsFeatureAvailable(EEFPlatformFeature Feature) const override
 	{
@@ -33,12 +34,50 @@ public:
 	virtual void UnlockAchievement(const FString& AchievementId, FOnResult OnDone) override
 	{
 		Unlocks.Add(AchievementId);
-		OnDone(FEFResult::Success(Store));
+		Answer(TEXT("Unlock ") + AchievementId, OnDone);
+	}
+	virtual void UpdateStats(const TArray<FEFStatUpdate>& Updates, FOnResult OnDone) override
+	{
+		TArray<FString> Parts;
+		for (const FEFStatUpdate& Update : Updates)
+		{
+			Parts.Add(FString::Printf(TEXT("%s %lld"), *Update.ProviderId, Update.Value));
+		}
+		Answer(FString::Join(Parts, TEXT(" ")), OnDone);
+	}
+	virtual void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone) override
+	{
+		TArray<FString> Parts = { Status };
+		for (const TPair<FString, FString>& Property : Properties)
+		{
+			Parts.Add(Property.Key + TEXT("=") + Property.Value);
+		}
+		Answer(FString::Join(Parts, TEXT(" ")), OnDone);
+	}
+
+	/** The calls since this was asked last. */
+	FString TakeCalls()
+	{
+		const FString Taken = FString::Join(Calls, TEXT(", "));
+		Calls.Reset();
+		return Taken;
 	}
 
 	FName Store;
 	FString Account;
 	bool bHandlesAchievements = true;
+	TArray<EEFPlatformFeature> OtherFeatures;
+	bool bCompanion = false;
 	bool bReady = false;
+	bool bFails = false;
 	TArray<FString> Unlocks;
+
+private:
+	void Answer(const FString& Call, const FOnResult& OnDone)
+	{
+		Calls.Add(Call);
+		OnDone(bFails ? FEFResult::Failure(Store, EFResultCodes::Failed, TEXT("made to fail")) : FEFResult::Success(Store));
+	}
+
+	TArray<FString> Calls;
 };

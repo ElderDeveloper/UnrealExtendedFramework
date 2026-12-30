@@ -4,7 +4,7 @@ Use this guide when adding a module or changing a public API. See the [plugin ca
 
 ## Layers
 
-The 17 plugin descriptors declare 68 modules across runtime, editor and uncooked targets.
+The 18 plugin descriptors declare 69 modules across runtime, editor and uncooked targets.
 The table lists direct dependencies within the suite. Each name omits the `UnrealExtended` prefix.
 
 | Plugins | Require | Responsibility |
@@ -16,7 +16,7 @@ The table lists direct dependencies within the suite. Each name omits the `Unrea
 | Animation | Foundation | Rig binding, motion playback, shaders and asset editors |
 | SQL | Foundation | SQLite sessions, catalogs, transactional world storage and networking |
 | SQL Gameplay | Foundation, SQL | Scope-based rules, optional features and a gameplay database editor |
-| EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
+| Discord, EOS, Firebase, Meta, PlayFab, Steam | Foundation | Platform providers and service-specific APIs |
 | Atlassian, Debug, Perf Sentinel | Foundation | Collaboration, development tools and performance analysis |
 
 Two distinctions matter when choosing a dependency. Gameplay owns the AnimGraph nodes for foot lock
@@ -31,8 +31,8 @@ run without Framework, Gameplay, Quest, GAS or Save.
 - **Shared contracts live in the foundation.** When several plugins must meet without depending on
   each other, put the contract in Foundation. Examples include a result type, a status report,
   a message channel, an analytics sink and a platform provider. Steam,
-  EOS, PlayFab and Firebase each implement `UEFPlatformProviderSubsystem`, and none of them knows the
-  others.
+  EOS, PlayFab, Firebase, Meta and Discord each implement `UEFPlatformProviderSubsystem`, and none of
+  them knows the others.
 - **Declare dependencies where they are used.** List other plugins in the consuming plugin's
   `.uplugin` and link their modules in the consuming module's `Build.cs`. Keep dependencies specific
   to a game, an editor tool or an online service out of Foundation and the core.
@@ -77,6 +77,7 @@ run without Framework, Gameplay, Quest, GAS or Save.
 | `ESteam` | Steam |
 | `EFB` | Firebase |
 | `EMeta` | Meta |
+| `EDiscord` | Discord |
 | `ExtendedAtlassian` | Atlassian |
 | `PerfSentinel` | Perf Sentinel |
 
@@ -101,6 +102,7 @@ its original notice.
   Foundation 1.9 adds tracked loading for Gameplay, Framework and Meta, and asset events for Debug.
   SQL and PerfSentinel enable optional audit and asset telemetry support with 1.9.
   Framework now requires Foundation 1.10 for the optional voice routing provider contract.
+  Discord requires 1.11, which added companions and writes to several providers to the platform layer.
   Animation and SQL runtime modules still support 1.3. The shared menu API requires 1.6.
 
 ### Input and audio ownership
@@ -227,6 +229,8 @@ See the [first-run guide](UnrealExtendedSQLGameplay/README.md#first-run) for fea
   subsystem) or as an analytics sink, in addition to its own detailed API. Answer every provider
   call once, return `SupportsFeature` false for what the store can never do, and register through
   the base class.
+- A service that runs next to the store, such as Discord, returns `IsCompanion` true. It then gets a
+  feature's writes in addition to the store and never takes its place.
 
 ### Meta profiles
 

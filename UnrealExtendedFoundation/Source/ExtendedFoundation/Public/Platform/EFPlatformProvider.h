@@ -12,7 +12,7 @@
  * Base for a store or back end that serves the platform layer: achievements, stats, leaderboards,
  * cloud storage and presence behind one API (UEFPlatformSubsystem).
  *
- * Each online plugin adds one subclass (Steam, EOS, PlayFab); the foundation ships a Local
+ * Each online plugin adds one subclass (Steam, EOS, PlayFab, Discord); the foundation ships a Local
  * provider. The subclass is a game instance subsystem, so it exists for every game instance and can
  * reach that game instance's other subsystems. It registers itself with UEFPlatformSubsystem in
  * Initialize; the platform subsystem then picks a provider per feature from the project settings.
@@ -52,7 +52,7 @@ public:
 	/** Unregisters. Subclasses that override it must call Super last. */
 	virtual void Deinitialize() override;
 
-	/** The name used in settings, the catalog and results: Steam, EOS, PlayFab, Local. */
+	/** The name used in settings, the catalog and results: Steam, EOS, PlayFab, Discord, Local. */
 	virtual FName GetProviderName() const PURE_VIRTUAL(UEFPlatformProviderSubsystem::GetProviderName, return NAME_None;);
 
 	/**
@@ -70,6 +70,14 @@ public:
 
 	/** True only for the Local provider: it serves a feature when no other registered provider supports it. */
 	virtual bool IsFallbackProvider() const { return false; }
+
+	/**
+	 * True for a service that runs next to the store instead of replacing it, such as Discord. It gets
+	 * the writes of every feature it supports in addition to the provider that serves the feature, and
+	 * serves one itself only when no other provider can. Its user is never taken for the player's store
+	 * account (Foundation 1.11).
+	 */
+	virtual bool IsCompanion() const { return false; }
 
 	/** The user the provider acts for. bSignedIn is false when there is none. */
 	virtual FEFPlatformUser GetLocalUser() const;
@@ -120,7 +128,11 @@ public:
 
 	// Presence
 
-	/** Sets the text friends see (Status) and any provider-specific key/value properties. */
+	/**
+	 * Sets the text friends see (Status) and any provider-specific key/value properties. Properties are
+	 * the ones meant for this provider: "Steam:connect" reaches Steam alone, as "connect". A companion
+	 * gets only properties that name it.
+	 */
 	virtual void SetPresence(const FString& Status, const TMap<FString, FString>& Properties, FOnResult OnDone);
 
 protected:

@@ -98,6 +98,8 @@ Extended Platform**.
 
 **Providers:**
 - Steam, EOS, PlayFab and Firebase come from their plugins.
+- **Discord** comes from its plugin too, but as a companion: it shows the presence in addition to the
+  store and never takes the store's place.
 - **Local** is built in. It keeps everything in `Saved/ExtendedPlatform`, for the editor, for
   builds sold without a store, and for offline tests.
 
@@ -107,6 +109,9 @@ Extended Platform**.
   everything else on Steam.
 - Local only takes a feature that no enabled store supports. In the editor it also takes
   features whose store isn't running (`bLocalFallbackInEditor`).
+- `AlsoSendTo` sends a feature's writes to more providers, for example achievements to EOS while Steam
+  serves them, so that both unlock. The call's result and every read still come from the provider that
+  serves the feature. Cloud files always stay with one provider.
 
 **Ids:** a **Platform Catalog** data asset maps the game's ids (`FirstBlood`) to each store's ids.
 
@@ -116,6 +121,12 @@ queued write to a signed-in account only on a store that supports the feature. T
 override has priority, followed by provider order. A bound write waits for that store and cancels
 if the account changes. On sign-out call `DiscardQueuedWritesForProvider(ProviderName, UserId)`.
 The older `DiscardQueuedWritesForUser(UserId)` matches that id across all providers.
+A provider under `AlsoSendTo` has its own copy of the write, which waits for that provider and its
+account in the same way. No provider gets a write twice.
+
+**Presence:** a property such as `connect` goes to every store. Put a provider's name in front to reach
+that one alone: `Steam:connect` arrives at Steam as `connect`. Discord gets only properties that name
+it, such as `Discord:state`.
 
 **Async nodes:** Unlock Achievement, Set Achievement Progress, Update Stat, Submit Score, Query
 Achievements / Stats / Leaderboard, and Read / Write / Delete / List Cloud File. Every call answers
@@ -161,4 +172,4 @@ The rules for using these across the suite are in [ARCHITECTURE.md](../ARCHITECT
 - message routing and re-entrancy;
 - analytics consent, batching, forwarding, the HTTP sink against the mock, and persistence of
   unsent batches;
-- the Local provider end to end, id mapping, and the write queue.
+- the Local provider end to end, id mapping, the write queue, and writes to several providers.

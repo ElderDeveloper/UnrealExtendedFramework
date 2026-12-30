@@ -8,6 +8,20 @@
 #include "Settings/EFDeveloperSettings.h"
 #include "EFPlatformSettings.generated.h"
 
+/** A provider that gets a feature's writes in addition to the provider that serves the feature. */
+USTRUCT()
+struct EXTENDEDFOUNDATION_API FEFPlatformExtraProvider
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Providers")
+	EEFPlatformFeature Feature = EEFPlatformFeature::Achievements;
+
+	/** The provider's name: Steam, EOS, PlayFab, Firebase. */
+	UPROPERTY(EditAnywhere, Category = "Providers")
+	FName Provider;
+};
+
 /**
  * Project Settings > Extended Framework > Extended Platform: which store serves achievements,
  * stats, leaderboards, cloud storage and presence.
@@ -37,6 +51,16 @@ public:
 	 */
 	UPROPERTY(config, EditAnywhere, Category = "Providers")
 	TMap<EEFPlatformFeature, FName> FeatureProviders;
+
+	/**
+	 * Sends a feature's writes to more providers than the one that serves it, e.g. Achievements to EOS
+	 * while Steam serves them, so that both unlock. A provider that cannot take a write yet gets it once
+	 * it can. Reads and a call's own result still come from the provider that serves the feature.
+	 *
+	 * Companions such as Discord need no entry here. Cloud storage always stays with one provider.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Providers", meta = (TitleProperty = "{Feature}: {Provider}"))
+	TArray<FEFPlatformExtraProvider> AlsoSendTo;
 
 	/** Maps the game's achievement, stat and leaderboard ids to each store's ids. Optional. */
 	UPROPERTY(config, EditAnywhere, Category = "Catalog")

@@ -30,12 +30,14 @@ namespace EFPlatformTestPrivate
 			SavedMaxQueued = Settings->MaxQueuedWrites;
 			SavedRetryInterval = Settings->QueueRetryIntervalSeconds;
 			SavedFeatureProviders = Settings->FeatureProviders;
+			SavedAlsoSendTo = Settings->AlsoSendTo;
 
 			Settings->bEnableLocalProvider = true;
 			Settings->bLocalProviderCloudStorage = true;
 			Settings->bQueueWritesWhileUnavailable = true;
 			Settings->QueueRetryIntervalSeconds = 0.5f;
 			Settings->FeatureProviders.Reset();
+			Settings->AlsoSendTo.Reset();
 
 			Root = FPaths::Combine(FPaths::AutomationTransientDir(), TEXT("EFPlatform"), FGuid::NewGuid().ToString());
 			UEFLocalPlatformProvider::SetStorageRootForTests(Root);
@@ -50,6 +52,7 @@ namespace EFPlatformTestPrivate
 			Settings->MaxQueuedWrites = SavedMaxQueued;
 			Settings->QueueRetryIntervalSeconds = SavedRetryInterval;
 			Settings->FeatureProviders = SavedFeatureProviders;
+			Settings->AlsoSendTo = SavedAlsoSendTo;
 			UEFLocalPlatformProvider::SetStorageRootForTests(FString());
 			IFileManager::Get().DeleteDirectory(*Root, /*RequireExists*/ false, /*Tree*/ true);
 		}
@@ -61,6 +64,7 @@ namespace EFPlatformTestPrivate
 		int32 SavedMaxQueued = 256;
 		float SavedRetryInterval = 5.f;
 		TMap<EEFPlatformFeature, FName> SavedFeatureProviders;
+		TArray<FEFPlatformExtraProvider> SavedAlsoSendTo;
 	};
 
 	/** Keeps only the Local provider, so a store plugin enabled in the test project never receives test writes. */
@@ -76,6 +80,47 @@ namespace EFPlatformTestPrivate
 		}
 		return Local;
 	}
+
+	/** A platform layer that knows only the providers a test adds. */
+	struct FTestPlatform
+	{
+		FTestPlatform()
+		{
+			for (UEFPlatformProviderSubsystem* Provider : Get()->GetProviders())
+			{
+				Get()->UnregisterProvider(Provider);
+			}
+		}
+
+		UEFPlatformSubsystem* Get() const { return Game.GetSubsystem<UEFPlatformSubsystem>(); }
+
+		UEFTestPlatformProvider* Add(const TCHAR* Name, const TArray<EEFPlatformFeature>& Features, bool bReady = true, bool bCompanion = false)
+		{
+			UEFTestPlatformProvider* Provider = NewObject<UEFTestPlatformProvider>(Game.Get());
+			Provider->Store = Name;
+			Provider->bHandlesAchievements = Features.Contains(EEFPlatformFeature::Achievements);
+			Provider->OtherFeatures = Features;
+			Provider->bReady = bReady;
+			Provider->bCompanion = bCompanion;
+			Added.Add(TStrongObjectPtr<UEFTestPlatformProvider>(Provider));
+			Get()->RegisterProvider(Provider);
+			return Provider;
+		}
+
+		/** Records Result for a call, by its order. */
+		UEFPlatformSubsystem::FOnResult Record()
+		{
+			const TSharedRef<TArray<FString>> Into = Results;
+			const int32 Index = Into->Add(TEXT("no answer"));
+			return [Into, Index](const FEFResult& Result) { (*Into)[Index] = Result.IsSuccess() ? Result.Source.ToString() : Result.Code; };
+		}
+
+		FScopedPlatformTestSettings Settings;
+		TGuardValue<TArray<FName>> RegistrationOrder{ GetMutableDefault<UEFPlatformSettings>()->ProviderOrder, TArray<FName>() };
+		EFTest::FScopedGameInstance Game;
+		TArray<TStrongObjectPtr<UEFTestPlatformProvider>> Added;
+		TSharedRef<TArray<FString>> Results = MakeShared<TArray<FString>>();
+	};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformLocalProviderTest, "ExtendedFoundation.Platform.LocalProvider",
@@ -392,6 +437,221 @@ bool FEFPlatformDiscardQueueTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("discarded write answered Cancelled"), State->DiscardedResult->IsCancelled());
 		State->Game.Reset();
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformAlsoSendToTest, "ExtendedFoundation.Platform.AlsoSendTo",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformAlsoSendToTest::RunTest(const FString& Parameters)
+{
+	using EFPlatformTestPrivate::FTestPlatform;
+	const TSharedRef<FTestPlatform> Test = MakeShared<FTestPlatform>();
+	GetMutableDefault<UEFPlatformSettings>()->AlsoSendTo = {
+		{ EEFPlatformFeature::Achievements, TEXT("EOS") }, { EEFPlatformFeature::Stats, TEXT("EOS") }, { EEFPlatformFeature::CloudStorage, TEXT("EOS") } };
+	const TArray<EEFPlatformFeature> Features = { EEFPlatformFeature::Achievements, EEFPlatformFeature::Stats, EEFPlatformFeature::CloudStorage };
+	UEFTestPlatformProvider* Steam = Test->Add(TEXT("Steam"), Features);
+	UEFTestPlatformProvider* Eos = Test->Add(TEXT("EOS"), Features);
+	UEFPlatformSubsystem* Platform = Test->Get();
+
+	const TSharedRef<TArray<FName>> Announced = MakeShared<TArray<FName>>();
+	Test->Game.GetSubsystem<UEFMessageSubsystem>()->RegisterListener<FEFAchievementUnlockedMessage>(EFPlatformMessages::AchievementUnlocked.GetTag(),
+		[Announced](FGameplayTag, const FEFAchievementUnlockedMessage& Message) { Announced->Add(Message.Provider); });
+
+	Platform->UnlockAchievement(TEXT("A"), Test->Record());
+	TestEqual(TEXT("the serving store unlocks"), Steam->TakeCalls(), TEXT("Unlock A"));
+	TestEqual(TEXT("the listed store unlocks as well"), Eos->TakeCalls(), TEXT("Unlock A"));
+	TestTrue(TEXT("one unlock is announced once"), Announced->Num() == 1 && (*Announced)[0] == FName(TEXT("Steam")));
+	TestEqual(TEXT("cloud files stay with one store"), Platform->GetExtraProviders(EEFPlatformFeature::CloudStorage).Num(), 0);
+
+	Eos->bFails = true;
+	AddExpectedMessage(TEXT("went to EOS as well, which answered"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Platform->UnlockAchievement(TEXT("B"), Test->Record());
+	Eos->bFails = false;
+	Steam->TakeCalls();
+	Eos->TakeCalls();
+
+	// The listed store is not ready: it gets every write later, in order.
+	Eos->bReady = false;
+	Platform->UpdateStat(TEXT("Kills"), 1, EEFStatUpdateMode::Increment, Test->Record());
+	Platform->UpdateStat(TEXT("Kills"), 2, EEFStatUpdateMode::Increment, Test->Record());
+	TestEqual(TEXT("the serving store does not wait for it"), Steam->TakeCalls(), TEXT("Kills 1, Kills 2"));
+	TestEqual(TEXT("it has got nothing yet"), Eos->TakeCalls(), TEXT(""));
+	Eos->bReady = true;
+	Platform->UpdateStat(TEXT("Kills"), 3, EEFStatUpdateMode::Increment, Test->Record());
+	TestEqual(TEXT("older writes go first"), Eos->TakeCalls(), TEXT("Kills 1, Kills 2, Kills 3"));
+	TestEqual(TEXT("the serving store gets nothing twice"), Steam->TakeCalls(), TEXT("Kills 3"));
+
+	// The listed store is ready first and serves the write. The usual one still gets it.
+	Steam->bReady = false;
+	Eos->bReady = false;
+	Platform->UpdateStat(TEXT("Kills"), 4, EEFStatUpdateMode::Increment, Test->Record());
+	Eos->bReady = true;
+	Platform->FlushQueuedWrites();
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("it counts once where it served"), Eos->TakeCalls(), TEXT("Kills 4"));
+	Platform->UpdateStat(TEXT("Kills"), 5, EEFStatUpdateMode::Increment, Test->Record());
+	Steam->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("and once where it arrives late"), Steam->TakeCalls(), TEXT("Kills 4, Kills 5"));
+	TestEqual(TEXT("the queue is empty"), Platform->GetQueuedWriteCount(), 0);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answers"), [Test]() { return !Test->Results->Contains(FString(TEXT("no answer"))); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
+	{
+		TestEqual(TEXT("every call hears from the store that served it"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Steam Steam Steam EOS EOS"));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformAlsoSendToLimitTest, "ExtendedFoundation.Platform.AlsoSendToLimit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformAlsoSendToLimitTest::RunTest(const FString& Parameters)
+{
+	using EFPlatformTestPrivate::FTestPlatform;
+	const TSharedRef<FTestPlatform> Test = MakeShared<FTestPlatform>();
+	GetMutableDefault<UEFPlatformSettings>()->AlsoSendTo = { { EEFPlatformFeature::Achievements, TEXT("EOS") } };
+	GetMutableDefault<UEFPlatformSettings>()->MaxQueuedWrites = 2;
+	UEFTestPlatformProvider* Steam = Test->Add(TEXT("Steam"), { EEFPlatformFeature::Achievements });
+	UEFTestPlatformProvider* Eos = Test->Add(TEXT("EOS"), { EEFPlatformFeature::Achievements }, /*bReady*/ false);
+	UEFPlatformSubsystem* Platform = Test->Get();
+
+	// The player never signs in to EOS. Its waiting copies must not push out what Steam still has to get.
+	Platform->UnlockAchievement(TEXT("A"), Test->Record());
+	Platform->UnlockAchievement(TEXT("B"), Test->Record());
+	Platform->UnlockAchievement(TEXT("C"), Test->Record());
+	TestEqual(TEXT("two copies wait"), Platform->GetQueuedWriteCount(), 2);
+	Steam->bReady = false;
+	Platform->UnlockAchievement(TEXT("D"), Test->Record());
+	Steam->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("Steam misses nothing"), Steam->TakeCalls(), TEXT("Unlock A, Unlock B, Unlock C, Unlock D"));
+	Eos->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("EOS gets the latest two"), Eos->TakeCalls(), TEXT("Unlock C, Unlock D"));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answers"), [Test]() { return !Test->Results->Contains(FString(TEXT("no answer"))); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
+	{
+		TestEqual(TEXT("no call hears of a full queue"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Steam Steam"));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformCompanionTest, "ExtendedFoundation.Platform.Companion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformCompanionTest::RunTest(const FString& Parameters)
+{
+	using EFPlatformTestPrivate::FTestPlatform;
+	const TSharedRef<FTestPlatform> Test = MakeShared<FTestPlatform>();
+	const TArray<EEFPlatformFeature> Features = { EEFPlatformFeature::Presence, EEFPlatformFeature::Achievements };
+	UEFTestPlatformProvider* Companion = Test->Add(TEXT("Discord"), Features, /*bReady*/ true, /*bCompanion*/ true);
+	UEFTestPlatformProvider* Steam = Test->Add(TEXT("Steam"), Features);
+	Companion->Account = TEXT("80351110224678912");
+	UEFPlatformSubsystem* Platform = Test->Get();
+
+	TestEqual(TEXT("a companion does not take the store's place"), Platform->GetProviderName(EEFPlatformFeature::Presence), FName(TEXT("Steam")));
+	TestFalse(TEXT("its user is not the player's store account"), Platform->GetLocalUser().bSignedIn);
+	TestEqual(TEXT("the store's user is"), Platform->GetLocalUser().Provider, FName(TEXT("Steam")));
+
+	// Nor does it take over a write that waits for the store, although its own user is known already.
+	Steam->bReady = false;
+	Platform->UnlockAchievement(TEXT("A"), Test->Record());
+	TestEqual(TEXT("the companion has it at once"), Companion->TakeCalls(), TEXT("Unlock A"));
+	Steam->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("the store gets it when it is ready"), Steam->TakeCalls(), TEXT("Unlock A"));
+
+	Platform->SetPresence(TEXT("Lobby"), { { TEXT("connect"), TEXT("1") }, { TEXT("Steam:group"), TEXT("2") }, { TEXT("discord:state"), TEXT("3") }, { TEXT("EOS:x"), TEXT("4") } }, Test->Record());
+	TestEqual(TEXT("the store gets the general properties and its own"), Steam->TakeCalls(), TEXT("Lobby connect=1 group=2"));
+	TestEqual(TEXT("the companion only its own"), Companion->TakeCalls(), TEXT("Lobby state=3"));
+
+	// Not ready: only the latest presence is worth sending.
+	Companion->bReady = false;
+	Platform->SetPresence(TEXT("Map 0"), {}, Test->Record());
+	Companion->bReady = true;
+	Platform->SetPresence(TEXT("Map 1"), {}, Test->Record());
+	TestEqual(TEXT("the store shows each"), Steam->TakeCalls(), TEXT("Map 0, Map 1"));
+	TestEqual(TEXT("the companion the latest, once"), Companion->TakeCalls(), TEXT("Map 1"));
+	Companion->bReady = false;
+	Platform->SetPresence(TEXT("Map 2"), {}, Test->Record());
+	Platform->SetPresence(TEXT("Map 3"), {}, Test->Record());
+	Steam->TakeCalls();
+	Companion->bReady = true;
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([Test, Steam]()
+	{
+		// The companion does not wait for a store that is still starting.
+		Test->Get()->FlushQueuedWrites();
+		Steam->bReady = false;
+		Test->Get()->SetPresence(TEXT("Map 4"), {}, Test->Record());
+
+		// Without a store it serves the feature itself.
+		Test->Get()->UnregisterProvider(Steam);
+		Test->Get()->SetPresence(TEXT("Map 5"), {}, Test->Record());
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answers"), [Test]() { return !Test->Results->Contains(FString(TEXT("no answer"))); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test, Companion]()
+	{
+		TestEqual(TEXT("the companion gets the latest once it is ready, then each one"), Companion->TakeCalls(), TEXT("Map 3, Map 4, Map 5"));
+		TestEqual(TEXT("answers"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Steam Steam Steam Steam NotAvailable Discord"));
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFPlatformAlsoSendToAccountsTest, "ExtendedFoundation.Platform.AlsoSendToAccounts",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFPlatformAlsoSendToAccountsTest::RunTest(const FString& Parameters)
+{
+	using EFPlatformTestPrivate::FTestPlatform;
+	const TSharedRef<FTestPlatform> Test = MakeShared<FTestPlatform>();
+	GetMutableDefault<UEFPlatformSettings>()->AlsoSendTo = { { EEFPlatformFeature::Achievements, TEXT("EOS") } };
+	UEFTestPlatformProvider* Steam = Test->Add(TEXT("Steam"), { EEFPlatformFeature::Achievements });
+	UEFTestPlatformProvider* Eos = Test->Add(TEXT("EOS"), { EEFPlatformFeature::Achievements }, /*bReady*/ false);
+	Steam->Account = TEXT("SteamId");
+	UEFPlatformSubsystem* Platform = Test->Get();
+
+	// Nobody is signed in to EOS yet: its copy goes to whoever signs in first.
+	Platform->UnlockAchievement(TEXT("A"), Test->Record());
+	TestEqual(TEXT("a copy without an account outlives a sign-out"), Platform->DiscardQueuedWritesForProvider(TEXT("EOS"), FString()), 0);
+	Eos->Account = TEXT("EosId1");
+	Eos->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("the first account gets it"), Eos->TakeCalls(), TEXT("Unlock A"));
+
+	// From then on a copy belongs to that account.
+	Eos->bReady = false;
+	Platform->UnlockAchievement(TEXT("B"), Test->Record());
+	TestEqual(TEXT("only a sign-out of EOS cancels it"), Platform->DiscardQueuedWritesForProvider(TEXT("Steam"), TEXT("EosId1")), 0);
+	TestEqual(TEXT("and does"), Platform->DiscardQueuedWritesForProvider(TEXT("EOS"), TEXT("EosId1")), 1);
+	Platform->UnlockAchievement(TEXT("C"), Test->Record());
+	Eos->Account = TEXT("EosId2");
+	Eos->bReady = true;
+	AddExpectedMessage(TEXT("because the active user changed"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("another account does not get it"), Eos->TakeCalls(), TEXT(""));
+	TestEqual(TEXT("Steam got everything"), Steam->TakeCalls(), TEXT("Unlock A, Unlock B, Unlock C"));
+
+	// The write itself waits for the Steam account, its copy only for EOS.
+	Steam->bReady = false;
+	Eos->bReady = false;
+	Platform->UnlockAchievement(TEXT("D"), Test->Record());
+	Eos->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("EOS does not wait for Steam"), Eos->TakeCalls(), TEXT("Unlock D"));
+	Steam->bReady = true;
+	Platform->FlushQueuedWrites();
+	TestEqual(TEXT("Steam gets it once"), Steam->TakeCalls(), TEXT("Unlock D"));
+	TestEqual(TEXT("the queue is empty"), Platform->GetQueuedWriteCount(), 0);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the answers"), [Test]() { return !Test->Results->Contains(FString(TEXT("no answer"))); }));
+	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([this, Test]()
+	{
+		TestEqual(TEXT("what happens to the copies stays out of the answers"), FString::Join(*Test->Results, TEXT(" ")), TEXT("Steam Steam Steam Steam"));
 	}));
 	return true;
 }

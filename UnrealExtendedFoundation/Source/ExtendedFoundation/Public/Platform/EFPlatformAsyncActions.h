@@ -277,7 +277,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Extended Framework|Platform", meta = (WorldContext = "WorldContextObject"))
 	static bool IsPlatformFeatureAvailable(const UObject* WorldContextObject, EEFPlatformFeature Feature);
 
-	/** Sets the text friends see, plus provider-specific properties. Fire and forget. */
+	/**
+	 * Sets the text friends see, plus provider-specific properties. Name a property "Steam:connect" or
+	 * "Discord:large_image" when only that provider should get it. Fire and forget.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Extended Framework|Platform", meta = (WorldContext = "WorldContextObject", AutoCreateRefTerm = "Properties"))
 	static void SetPlatformPresence(const UObject* WorldContextObject, const FString& Status, const TMap<FString, FString>& Properties);
 

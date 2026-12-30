@@ -15,7 +15,7 @@
 <p align="center">
   <img alt="Unreal Engine 5.8" src="https://img.shields.io/badge/Unreal%20Engine-5.8-0E1128?style=for-the-badge&logo=unrealengine&logoColor=white">
   <img alt="C++ and Blueprint" src="https://img.shields.io/badge/API-C%2B%2B%20%2B%20Blueprint-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
-  <img alt="Seventeen plugins" src="https://img.shields.io/badge/Suite-17%20Plugins-00A6A6?style=for-the-badge">
+  <img alt="Eighteen plugins" src="https://img.shields.io/badge/Suite-18%20Plugins-00A6A6?style=for-the-badge">
   <img alt="Mixed licensing" src="https://img.shields.io/badge/License-MIT%20%2B%20Additional%20Terms-F2C94C?style=for-the-badge">
 </p>
 
@@ -32,7 +32,7 @@
 
 ---
 
-The **17 plugins** in this repository declare **68 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 16 plugins. Only Gameplay requires the core Framework.
+The **18 plugins** in this repository declare **69 modules**. Start with the feature you need. [Foundation](UnrealExtendedFoundation/README.md) provides shared services to the other 17 plugins. Only Gameplay requires the core Framework.
 
 | I want to… | Start here |
 |:--|:--|
@@ -41,6 +41,7 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 | Save actors and objects in slots or sync them to the cloud | [Save](UnrealExtendedSave/README.md) |
 | Build SQLite catalogs and persistent worlds, then run gameplay rules | [SQL](UnrealExtendedSQL/README.md) and [SQL Gameplay](UnrealExtendedSQLGameplay/README.md) |
 | Bake motion, layer poses and preview a Motion Program | [Animation](UnrealExtendedAnimation/README.md) |
+| Show the game on players' Discord profiles and let friends join | [Discord](UnrealExtendedDiscord/README.md) |
 
 > [!IMPORTANT]
 > The main suite targets **Unreal Engine 5.8**. Check the [requirements](#-requirements) before choosing a build. The experimental Animation, SQL and SQL Gameplay plugins have separate Win64 test results on **UE 5.6.1**.
@@ -48,11 +49,11 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 ## ✨ Why Extended Framework?
 
 - **Shared foundation** — logging, HTTP, JSON, async actions, messaging and analytics work without the core Framework.
-- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it.
+- **Write once, ship on every store** — achievements, stats, leaderboards, cloud saves and presence go through one platform API. Steam, EOS, PlayFab and Firebase (or the built-in Local provider) answer behind it, and Discord shows the same presence next to them.
 - **Blueprint-friendly** — subsystems, async actions, actor components, settings, and data types are exposed where appropriate.
 - **C++ ready** — explicit module boundaries and reusable public APIs for native projects.
 - **Runtime + editor workflows** — gameplay systems are paired with validation, authoring, reporting, and debugging tools.
-- **Online-service breadth** — EOS, Firebase, PlayFab, and Steam integrations live behind dedicated modules.
+- **Online-service breadth** — Discord, EOS, Firebase, PlayFab, and Steam integrations live behind dedicated modules.
 - **Team workflow in the editor** — Jira and Confluence work, sprint boards, and annotated bug capture without leaving Unreal.
 - **Production-minded systems** — persistence, replication, diagnostics, commandlets, automation tests, and performance evidence are first-class concerns.
 - **Selective adoption** — Animation and the SQL plugins are experimental and disabled by default.
@@ -61,7 +62,7 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 
 | Plugin | Role | Highlights | Version |
 |:--|:--|:--|:--:|
-| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.10.0` |
+| [**UnrealExtendedFoundation**](UnrealExtendedFoundation/) | Shared base for every plugin | Logging, HTTP client (with streaming & log-safe URLs) and mock, JSON, shared results, async node base, settings base, per-game credential store, `Extended.Status`, [tracked loading and Asset Inspector](UnrealExtendedFoundation/Docs/AssetManagement.md), message bus, analytics, store-neutral platform layer, test helpers, shared editor menu and Gameplay Event Inspector, voice routing contract | `1.11.0` |
 | [**UnrealExtendedFramework**](UnrealExtendedFramework/) | Core runtime and editor systems | Modular settings, Blueprint libraries, async nodes, AI/EQS helpers, subtitles, object pool, localization tooling, log viewer | `1.0` |
 | [**UnrealExtendedSave**](UnrealExtendedSave/) | Save games | Slots with metadata, crash-safe backups, versioned migrations, saveable actors and objects, autosave, optional Steam saves, cloud sync | `0.2.0` beta |
 | [**UnrealExtendedDebug**](UnrealExtendedDebug/) | Debug tools for packaged development builds | Server-routed cheats, in-game debug menu, on-screen watches, live status/messages/analytics; compiled out of Shipping | `0.1.0` beta |
@@ -76,12 +77,13 @@ The **17 plugins** in this repository declare **68 modules**. Start with the fea
 | [**UnrealExtendedSteam**](UnrealExtendedSteam/) | Steamworks, OSS, sockets, and Web API | Client/server APIs, custom online subsystem, networking, async Blueprint nodes, Web API, publishing tools | `0.1.0` |
 | [**UnrealExtendedFirebase**](UnrealExtendedFirebase/) | Firebase client, server Admin, and GA4 analytics | Auth, Firestore, Realtime Database (SSE), Storage, Cloud Functions, Remote Config, App Check, Messaging, Installations, GA4 Measurement Protocol v2, server Admin on OpenSSL, platform provider, Blueprints, editor Doctor & cook security check | `0.1.0` beta |
 | [**UnrealExtendedMeta**](UnrealExtendedMeta/) | Mobile and standalone Meta Quest | Opt-in Facebook App Events, login, link and photo sharing, Quest Platform provider, catalog-based unlocks and scores, entitlement, group invites, purchase reconciliation, dedicated server relay and target checks. [Validation status](META_PLAN.md) | `0.2.0` experimental |
+| [**UnrealExtendedDiscord**](UnrealExtendedDiscord/README.md) | Discord Rich Presence and game invites | Shows the platform layer's presence on the player's Discord profile, pictures, group size, play time and buttons, joining friends from Discord; talks to the Discord app directly, without an SDK or a login | `0.1.0` beta |
 | [**UnrealExtendedPerfSentinel**](UnrealExtendedPerfSentinel/) | Performance capture and regression analysis | Trace capture, stat harvesting, deterministic analysis, budget gates, spike evidence, editor reports | `1.0.0` beta |
 | [**UnrealExtendedAtlassian**](UnrealExtendedAtlassian/) | Jira and Confluence inside the editor | Backlot workspace: docs, issues, sprint board, asset pins, inbox, annotated editor/PIE capture to Jira | `0.1.0` beta |
 
 ### Editor menu
 
-Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.10 or later in the 1.x series for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
+Open **Extended Framework** on the Level Editor menu bar. Only enabled plugins with available editor tools appear here. When updating individual plugins, use Foundation 1.11 or later in the 1.x series for Discord and 1.10 or later for Framework. Gameplay, Debug and Meta require at least 1.9. Quest, SQL Gameplay, Save, Firebase and the PerfSentinel editor require at least 1.8. GAS requires at least 1.7.
 
 | Submenu | Tools |
 |:--|:--|
@@ -109,7 +111,7 @@ flowchart TB
     S["SQL"]
     SG["SQL Gameplay"]
     Game["Animation · GAS · Quest · Save"]
-    Services["EOS · Firebase · Meta · PlayFab · Steam"]
+    Services["Discord · EOS · Firebase · Meta · PlayFab · Steam"]
     Tools["Atlassian · Debug · Perf Sentinel"]
 
     F --> C
@@ -164,7 +166,7 @@ The small shared base every plugin builds on. It uses only engine modules that e
 - **Status**: the `Extended.Status` console command reports every registered service: EOS login, PlayFab session, Steam client and game server, and HTTP requests in flight (`Extended.Status brief` for one line each). `Extended.Status.Overlay 1` draws the same on screen in development builds.
 - **Message bus**: `UEFMessageSubsystem` sends any USTRUCT on gameplay-tag channels, with exact or parent-channel listening and payload-type filters. Blueprint has **Broadcast Message** and **Listen For Message**. One "enemy killed" message can feed quests, achievements, the HUD and analytics without any of them referencing the others.
 - **Analytics**: `UEFAnalyticsSubsystem` batches events to every sink: log, JSON-lines file, an HTTP endpoint with offline persistence, PlayFab. It handles opt-in consent, session ids, sequence numbers and build attributes, and can forward message bus channels as events automatically.
-- **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, and every call has a matching async Blueprint node.
+- **Platform layer**: `UEFPlatformSubsystem` serves achievements, stats, leaderboards, per-user cloud files and presence from whichever store can serve them now. Providers come from Steam, EOS, PlayFab and Firebase, plus a built-in Local provider for the editor, store-less builds and tests. A catalog maps game ids to store ids, writes queue until a store is signed in, one write can reach several stores (**Also Send To**), and every call has a matching async Blueprint node. Discord shows the presence next to the store's own.
 - **Logging**: the `UnrealExtendedFrameworkLog` module (`EF_LOG` category log files and the Extended Log settings).
 - **Testing**: a test game instance with initialized subsystems, a wait-until latent command, and plugin fixture loading.
 
@@ -345,6 +347,17 @@ Firebase provides client, server Admin and Blueprint APIs. Its editor tools use 
 > [!NOTE]
 > See the [Firebase plugin README](UnrealExtendedFirebase/README.md) for Firebase project setup, optional C++ SDK `14.2.0` download instructions, Windows MSVC toolchain notes, emulator testing, and security guidance.
 
+### 💬 Extended Discord
+
+Discord Rich Presence and game invites, through the Discord app on the player's own computer. There is no SDK to add and no login, only an Application ID to set:
+
+- The presence a game sets through the platform layer shows on the player's Discord profile as well, without any Discord code.
+- `UEDiscordSubsystem` adds pictures, the group size, play time or a countdown, and buttons, from C++ and Blueprint.
+- Friends can join from Discord or ask to. Discord can also start the game for an invite.
+- It connects whenever the player starts Discord, keeps to Discord's limits, and does nothing where there is no Discord app: on consoles, phones and dedicated servers.
+
+See the [Discord plugin README](UnrealExtendedDiscord/README.md) for the setup.
+
 ### 📋 Extended Atlassian
 
 A native Slate **Backlot** workspace for Jira and Confluence Cloud inside the editor — no embedded browser:
@@ -432,6 +445,7 @@ YourProject/
         ├── UnrealExtendedEOS/
         ├── UnrealExtendedSteam/
         ├── UnrealExtendedFirebase/
+        ├── UnrealExtendedDiscord/
         ├── UnrealExtendedPerfSentinel/
         └── UnrealExtendedAtlassian/
 ```
@@ -489,6 +503,7 @@ These are the plugin dependencies in the `.uplugin` files. The middle column omi
 | UnrealExtendedSteam | Foundation | OnlineSubsystem, OnlineSubsystemUtils |
 | UnrealExtendedFirebase | Foundation | AndroidPermission *(optional, Android only)* |
 | UnrealExtendedMeta | Foundation | OculusPlatform (Quest Android target only, external SDK). See [build profiles](UnrealExtendedMeta/README.md#choose-the-package). |
+| UnrealExtendedDiscord | Foundation | — |
 | UnrealExtendedPerfSentinel | Foundation | ToolsetRegistry *(optional, editor only)* |
 | UnrealExtendedAtlassian | Foundation | — |
 
@@ -612,13 +627,14 @@ Find the following settings under **Project Settings → Extended Framework**.
 | Firebase client | Extended Framework → Extended Firebase | `UEFBSettings` |
 | Firebase Admin | Extended Framework → Extended Firebase Admin | `UEFBAdminSettings` |
 | Firebase build / SDK | Extended Framework → Extended Firebase Build | `UEFBBuildSettings` |
+| Discord | Extended Framework → Extended Discord | `UEDiscordSettings` |
 | Perf Sentinel | Extended Framework → Extended Perf Sentinel | `UPerfSentinelSettings` |
 | Quest editor | Extended Framework → Extended Quest | `UEGQuestPluginSettings` |
 | Subtitles | Extended Framework → Extended Subtitle Settings | `UEFSubtitleProjectSettings` |
 | Atlassian | Extended Framework → Extended Atlassian | `UExtendedAtlassianSettings` |
 | Extended Log | Extended Framework → Extended Log | `UEFLogSettings` |
 | File access | Extended Framework → Extended File Access | `UEFFileAccessSettings` |
-| Platform layer (provider order, catalog, Local provider) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
+| Platform layer (provider order, several stores at once, catalog, Local provider) | Extended Framework → Extended Platform | `UEFPlatformSettings` |
 | Analytics (consent, sinks, forwarded channels) | Extended Framework → Extended Analytics | `UEFAnalyticsSettings` |
 | Save games | Extended Framework → Extended Save | `UESaveSettings` |
 | Debug tools | Extended Framework → Extended Debug | `UEDbgSettings` |
@@ -628,7 +644,7 @@ Configure only one provider at a time, verify its authentication flow in a devel
 
 ## 🧑‍💻 C++ Module Reference
 
-The 17 descriptors list 68 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
+The 18 descriptors list 69 modules across all targets. Add the module that owns the API you include to your `Build.cs`. Platform, target and loading restrictions are in each plugin's `.uplugin`.
 
 | Capability | Module name |
 |:--|:--|
@@ -679,6 +695,7 @@ The 17 descriptors list 68 modules across all targets. Add the module that owns 
 | Meta mobile and Quest adapters | `ExtendedMetaMobile`, `ExtendedMetaQuest` |
 | Meta dedicated server only | `ExtendedMetaServer` |
 | Meta editor and automation | `ExtendedMetaEditor`, `ExtendedMetaTesting` |
+| Discord | `ExtendedDiscord` |
 | Perf Sentinel runtime | `UnrealExtendedPerfSentinel` |
 | Perf Sentinel editor | `UnrealExtendedPerfSentinelEditor` |
 | Atlassian API, models, credentials | `UnrealExtendedAtlassian` |
@@ -747,6 +764,7 @@ ExtendedFramework/
 ├── UnrealExtendedSteam/           # Steamworks, OSS, sockets, Web API, editor
 ├── UnrealExtendedMeta/            # Mobile, Quest Platform, server relay and verification
 ├── UnrealExtendedFirebase/        # Firebase client (REST + Native SDK), Admin, GA4, Blueprints, editor, emulators
+├── UnrealExtendedDiscord/         # Discord Rich Presence and game invites
 ├── UnrealExtendedPerfSentinel/    # Capture, analysis, reports, regression gates
 ├── UnrealExtendedAtlassian/       # Jira/Confluence Backlot workspace + capture (editor)
 ├── .github/workflows/             # SQL release workflow
@@ -778,6 +796,7 @@ The public API prefixes help identify ownership at a glance:
 | `ESteam` / `UESteam` | Steam integration |
 | `EFB` / `UEFB` | Firebase integration |
 | `EMeta` / `UEMeta` | Meta mobile and Quest integration |
+| `EDiscord` / `UEDiscord` | Discord integration |
 | `PerfSentinel` | Performance tooling |
 | `ExtendedAtlassian` / `SExtendedAtlassian` | Atlassian integration |
 
@@ -847,7 +866,7 @@ Licensing is intentionally called out because the repository contains multiple c
 - The repository-level code is provided under the [MIT License](LICENSE), except where a more specific license applies.
 - `UnrealExtendedSteam` is governed by its [separate proprietary license](UnrealExtendedSteam/LICENSE).
 - Third-party SDKs, sample code, fonts, icons, and libraries retain their respective owners' licenses and notices.
-- Epic Online Services, PlayFab, Steamworks, Atlassian Cloud, and optional upscaler technologies are subject to their providers' terms.
+- Epic Online Services, PlayFab, Steamworks, Discord, Atlassian Cloud, and optional upscaler technologies are subject to their providers' terms.
 
 Review every applicable license before redistributing source, binaries, SDK content, or packaged products.
 
