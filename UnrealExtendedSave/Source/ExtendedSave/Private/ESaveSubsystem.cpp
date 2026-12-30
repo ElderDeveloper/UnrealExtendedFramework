@@ -3,6 +3,7 @@
 #include "ESaveSubsystem.h"
 
 #include "Assets/EFAssetLoading.h"
+#include "CoreGlobals.h"
 #include "ESaveableComponent.h"
 #include "ESaveInternal.h"
 #include "ESaveMigration.h"
@@ -93,6 +94,13 @@ void UESaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		InstancePrefix = FString::Printf(TEXT("PIE%d__"), Context->PIEInstance);
 	}
+#if WITH_DEV_AUTOMATION_TESTS
+	if (GIsAutomationTesting)
+	{
+		ESavePrivate::UseTestSaves();
+		InstancePrefix = ESavePrivate::TestPrefix + InstancePrefix;
+	}
+#endif
 
 	PreLoadMapHandle = FCoreUObjectDelegates::PreLoadMapWithContext.AddUObject(this, &UESaveSubsystem::HandlePreLoadMap);
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UESaveSubsystem::HandlePostLoadMap);

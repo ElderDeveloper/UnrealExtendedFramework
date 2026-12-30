@@ -72,6 +72,9 @@ namespace ESaveTest
 
 		UESaveSubsystem* GetSave() const { return Game->GetSubsystem<UESaveSubsystem>(); }
 
+		/** The slot's file on Steam. */
+		FString GetCloudFileName() const { return ESavePrivate::TestPrefix + Slot + TEXT(".sav"); }
+
 		/** Ends the game and starts it again; bElsewhere on a computer that has none of the user's files. */
 		void Restart(bool bElsewhere)
 		{
@@ -312,7 +315,7 @@ bool FESaveSteamSyncTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the delete on Steam"), [State]() { return !State->GetSave()->IsBusy() && State->GetSave()->GetSteamState() == EESaveSteamState::UpToDate; }, 30.f));
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State]()
 	{
-		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->Slot + TEXT(".sav"), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
 	}));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the file on Steam"), [State]() { return State->CloudFile.IsSet(); }));
@@ -369,7 +372,7 @@ bool FESaveSteamConflictTest::RunTest(const FString& Parameters)
 		Seal.TimeUtc = Other->Info.SaveTimeUtc;
 		ESaveFile::Seal(Bytes, Seal);
 		State->Saved.Reset();
-		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->Slot + TEXT(".sav"), Bytes, [State](const FEFResult& Result) { State->Saved = Result; });
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->GetCloudFileName(), Bytes, [State](const FEFResult& Result) { State->Saved = Result; });
 	}));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the other computer's save"), [State]() { return State->Saved.IsSet(); }));
@@ -435,7 +438,7 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FEFRunLatentCommand([State, NewerFile]()
 	{
 		State->Saved.Reset();
-		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->Slot + TEXT(".sav"), *NewerFile, [State](const FEFResult& Result) { State->Saved = Result; });
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->WriteCloudFile(State->GetCloudFileName(), *NewerFile, [State](const FEFResult& Result) { State->Saved = Result; });
 	}));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FEFWaitUntilCommand(this, TEXT("the other computer's save"), [State]() { return State->Saved.IsSet(); }));
@@ -453,7 +456,7 @@ bool FESaveSteamNewerVersionTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->GetSave();
 		TestTrue(TEXT("the sync says why the slot is not in line"), State->Saved->HasCode(ESaveResultCodes::NewerVersion));
 		TestEqual(TEXT("the player is not asked about a save this game cannot load"), LatentSave->GetCloudConflicts().Num(), 0);
-		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->Slot + TEXT(".sav"), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
+		State->Game->GetSubsystem<UEFLocalPlatformProvider>()->ReadCloudFile(State->GetCloudFileName(), [State](const FEFResult&, const TArray<uint8>& Bytes) { State->CloudFile = Bytes; });
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Loaded = Result; });
 	}));
 

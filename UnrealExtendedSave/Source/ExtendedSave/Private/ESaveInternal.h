@@ -37,6 +37,19 @@ namespace ESavePrivate
 	/** In the name of a slot's second file. Slot names never hold it. */
 	inline const TCHAR* const BackupSuffix = TEXT("__backup");
 
+#if WITH_DEV_AUTOMATION_TESTS
+	/**
+	 * In front of every file name while an automation test runs. A game that a test starts reads and writes its profile
+	 * like any other, and must not do that to the developer's own.
+	 */
+	inline const TCHAR* const TestPrefix = TEXT("Test__");
+
+	/** A test starts a game. Its saves go when the test ends. */
+	void UseTestSaves();
+	/** bAlways: also those of a test that crashed the last time. */
+	void DeleteTestSaves(bool bAlways);
+#endif
+
 	/** Runs Work on the next tick, so callers never see a callback before their call returns. */
 	void NextTick(TFunction<void()> Work);
 

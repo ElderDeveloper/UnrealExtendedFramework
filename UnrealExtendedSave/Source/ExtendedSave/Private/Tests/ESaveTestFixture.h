@@ -8,6 +8,7 @@
 
 #include "CoreMinimal.h"
 #include "ESaveGameData.h"
+#include "ESaveInternal.h"
 #include "ESaveSettings.h"
 #include "ESaveSubsystem.h"
 #include "Kismet/GameplayStatics.h"
@@ -16,13 +17,19 @@
 /** Shared by the save plugin's automation tests. */
 namespace ESaveTest
 {
-	/** Deletes both copies of a slot, or of the list of slots. */
-	inline void DeleteFiles(const FString& Name)
+	/** The file of a slot or of the list of slots, as a game that a test starts names it. */
+	inline FString GetFileName(const FString& Name, int32 Copy)
+	{
+		return ESavePrivate::TestPrefix + UESaveSubsystem::GetCopyFileName(Name, Copy);
+	}
+
+	/** Deletes both files of a slot, or of the list of slots; FirstFile is the name of the first. */
+	inline void DeleteFiles(const FString& FirstFile)
 	{
 		const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
 		for (int32 Copy = 0; Copy < 2; ++Copy)
 		{
-			const FString FileName = UESaveSubsystem::GetCopyFileName(Name, Copy);
+			const FString FileName = UESaveSubsystem::GetCopyFileName(FirstFile, Copy);
 			if (UGameplayStatics::DoesSaveGameExist(FileName, UserIndex))
 			{
 				UGameplayStatics::DeleteGameInSlot(FileName, UserIndex);
@@ -31,8 +38,8 @@ namespace ESaveTest
 	}
 
 	/**
-	 * Save settings for a test, restored afterwards. The test gets its own list of slots, so real saves
-	 * are never touched, and nothing goes to a cloud.
+	 * Save settings for a test, restored afterwards. Nothing goes to a cloud. The saves of a test are never the
+	 * developer's own: see ESavePrivate::TestPrefix.
 	 */
 	struct FScopedSettings
 	{
@@ -63,15 +70,10 @@ namespace ESaveTest
 			Settings->bUploadToCloud = false;
 			Settings->CloudConflictPolicy = EESaveCloudConflictPolicy::NewestWins;
 			Settings->CloudFilePrefix.Reset();
-
-			// An empty list, so that the subsystem does not look for the project's own slots.
-			UGameplayStatics::SaveGameToSlot(NewObject<UESaveIndex>(), IndexSlot, Settings->UserIndex);
 		}
 
 		~FScopedSettings()
 		{
-			DeleteFiles(IndexSlot);
-
 			UESaveSettings* Settings = GetMutableDefault<UESaveSettings>();
 			Settings->CurrentSchemaVersion = SavedSchema;
 			Settings->Migrations = SavedMigrations;

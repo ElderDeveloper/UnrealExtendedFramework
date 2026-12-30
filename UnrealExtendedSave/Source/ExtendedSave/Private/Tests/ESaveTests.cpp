@@ -155,8 +155,8 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
 		const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
 		TestTrue(TEXT("the second save succeeds"), State->SecondSave->IsSuccess());
-		TestTrue(TEXT("both copies exist"), UGameplayStatics::DoesSaveGameExist(UESaveSubsystem::GetCopyFileName(State->Slot, 0), UserIndex)
-			&& UGameplayStatics::DoesSaveGameExist(UESaveSubsystem::GetCopyFileName(State->Slot, 1), UserIndex));
+		TestTrue(TEXT("both copies exist"), UGameplayStatics::DoesSaveGameExist(ESaveTest::GetFileName(State->Slot, 0), UserIndex)
+			&& UGameplayStatics::DoesSaveGameExist(ESaveTest::GetFileName(State->Slot, 1), UserIndex));
 
 		// Not a save game at all. The engine's reader must not even see it: it would take the first bytes
 		// for the length of a name.
@@ -165,7 +165,7 @@ bool FESaveRoundTripTest::RunTest(const FString& Parameters)
 		{
 			Garbage.Add(static_cast<uint8>(Index * 37 + 11));
 		}
-		TestTrue(TEXT("the newer copy is overwritten with something unreadable"), UGameplayStatics::SaveDataToSlot(Garbage, UESaveSubsystem::GetCopyFileName(State->Slot, 1), UserIndex));
+		TestTrue(TEXT("the newer copy is overwritten with something unreadable"), UGameplayStatics::SaveDataToSlot(Garbage, ESaveTest::GetFileName(State->Slot, 1), UserIndex));
 
 		AddExpectedMessage(TEXT("could not be read"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0, false);
 		LatentSave->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool bBackup)
@@ -288,7 +288,7 @@ bool FESaveNewerFormatTest::RunTest(const FString& Parameters)
 		TArray<uint8> ReadFile(int32 Copy) const
 		{
 			TArray<uint8> Bytes;
-			UGameplayStatics::LoadDataFromSlot(Bytes, UESaveSubsystem::GetCopyFileName(Slot, Copy), GetDefault<UESaveSettings>()->UserIndex);
+			UGameplayStatics::LoadDataFromSlot(Bytes, ESaveTest::GetFileName(Slot, Copy), GetDefault<UESaveSettings>()->UserIndex);
 			return Bytes;
 		}
 
@@ -331,7 +331,7 @@ bool FESaveNewerFormatTest::RunTest(const FString& Parameters)
 		Seal.Revision = FGuid::NewGuid();
 		Seal.TimeUtc = FDateTime::UtcNow();
 		ESaveFile::Seal(State->NewerFile, Seal);
-		TestTrue(TEXT("the newer file is written"), UGameplayStatics::SaveDataToSlot(State->NewerFile, UESaveSubsystem::GetCopyFileName(State->Slot, 1), GetDefault<UESaveSettings>()->UserIndex));
+		TestTrue(TEXT("the newer file is written"), UGameplayStatics::SaveDataToSlot(State->NewerFile, ESaveTest::GetFileName(State->Slot, 1), GetDefault<UESaveSettings>()->UserIndex));
 
 		AddExpectedMessage(TEXT("file format"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2, false);
 		State->Game->GetSubsystem<UESaveSubsystem>()->LoadSlot(State->Slot, EESaveLoadMode::ApplyToCurrentWorld, [State](const FEFResult& Result, bool) { State->Load = Result; });
@@ -482,7 +482,7 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 
 		// The game ends and loses its list of slots.
 		State->Game.Reset();
-		ESaveTest::DeleteFiles(State->Settings->IndexSlot);
+		ESaveTest::DeleteFiles(ESaveTest::GetFileName(State->Settings->IndexSlot, 0));
 		State->Game = MakeShared<EFTest::FScopedGameInstance>();
 
 		UESaveSubsystem* LatentSave = State->Game->GetSubsystem<UESaveSubsystem>();
@@ -505,9 +505,9 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 		// A crash in the middle of a write leaves the first part of a file.
 		const int32 UserIndex = GetDefault<UESaveSettings>()->UserIndex;
 		TArray<uint8> Bytes;
-		TestTrue(TEXT("the newer file is read"), UGameplayStatics::LoadDataFromSlot(Bytes, UESaveSubsystem::GetCopyFileName(State->Slot, 1), UserIndex));
+		TestTrue(TEXT("the newer file is read"), UGameplayStatics::LoadDataFromSlot(Bytes, ESaveTest::GetFileName(State->Slot, 1), UserIndex));
 		Bytes.SetNum(Bytes.Num() * 2 / 3);
-		TestTrue(TEXT("and cut short"), UGameplayStatics::SaveDataToSlot(Bytes, UESaveSubsystem::GetCopyFileName(State->Slot, 1), UserIndex));
+		TestTrue(TEXT("and cut short"), UGameplayStatics::SaveDataToSlot(Bytes, ESaveTest::GetFileName(State->Slot, 1), UserIndex));
 
 		State->Load.Reset();
 		AddExpectedMessage(TEXT("could not be read"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 0, false);
@@ -526,7 +526,6 @@ bool FESaveDamageTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("from the backup"), State->bUsedBackup);
 		TestEqual(TEXT("whole, not half of the newer save"), ESaveTest::GetValue(LatentSave, TEXT("Step")), FString(TEXT("1")));
 		State->Game.Reset();
-		ESaveTest::DeleteFiles(State->Slot);
 		State->Settings.Reset();
 	}));
 	return true;
@@ -557,16 +556,16 @@ bool FESaveOlderBuildTest::RunTest(const FString& Parameters)
 	Data->Info.SchemaVersion = 1;
 	Data->Info.SaveSequence = 7;
 	Data->Values.Add(TEXT("Step"), TEXT("old"));
-	TestTrue(TEXT("the old slot is written"), UGameplayStatics::SaveGameToSlot(Data, State->Slot, UserIndex));
+	TestTrue(TEXT("the old slot is written"), UGameplayStatics::SaveGameToSlot(Data, ESaveTest::GetFileName(State->Slot, 0), UserIndex));
 
 	UESaveIndex* Index = NewObject<UESaveIndex>();
 	Index->RecordSlot(Data->Info, 0);
-	TestTrue(TEXT("and the old list"), UGameplayStatics::SaveGameToSlot(Index, State->Settings->IndexSlot, UserIndex));
+	TestTrue(TEXT("and the old list"), UGameplayStatics::SaveGameToSlot(Index, ESaveTest::GetFileName(State->Settings->IndexSlot, 0), UserIndex));
 
 	// A newer build had run before. Its list has a second file, which the old build knows nothing of.
 	UESaveIndex* Newer = NewObject<UESaveIndex>();
 	Newer->WriteCount = 5;
-	TestTrue(TEXT("and the second file of a newer list"), UGameplayStatics::SaveGameToSlot(Newer, UESaveSubsystem::GetCopyFileName(State->Settings->IndexSlot, 1), UserIndex));
+	TestTrue(TEXT("and the second file of a newer list"), UGameplayStatics::SaveGameToSlot(Newer, ESaveTest::GetFileName(State->Settings->IndexSlot, 1), UserIndex));
 
 	State->Game = MakeShared<EFTest::FScopedGameInstance>();
 	UESaveSubsystem* Save = State->Game->GetSubsystem<UESaveSubsystem>();

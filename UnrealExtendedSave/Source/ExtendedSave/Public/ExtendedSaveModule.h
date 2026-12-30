@@ -12,4 +12,10 @@ class FExtendedSaveModule : public IModuleInterface
 public:
 	virtual void StartupModule() override;
 	virtual void ShutdownModule() override;
+
+private:
+#if WITH_DEV_AUTOMATION_TESTS
+	FDelegateHandle TestStartHandle;
+	FDelegateHandle TestEndHandle;
+#endif
 };

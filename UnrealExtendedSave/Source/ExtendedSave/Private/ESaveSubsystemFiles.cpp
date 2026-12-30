@@ -15,6 +15,37 @@
  * The save subsystem's files: the two copies of each slot, and the list of slots.
  */
 
+#if WITH_DEV_AUTOMATION_TESTS
+namespace ESavePrivate
+{
+	bool bTestSavesUsed = false;
+}
+
+void ESavePrivate::UseTestSaves()
+{
+	bTestSavesUsed = true;
+}
+
+void ESavePrivate::DeleteTestSaves(const bool bAlways)
+{
+	ISaveGameSystem* SaveSystem = bAlways || bTestSavesUsed ? IPlatformFeaturesModule::Get().GetSaveGameSystem() : nullptr;
+	const int32 UserIndex = UESaveSettings::Get()->UserIndex;
+	TArray<FString> FileNames;
+	bTestSavesUsed = false;
+	ESaveFile::WaitForWrites();
+	if (SaveSystem && SaveSystem->GetSaveGameNames(FileNames, UserIndex))
+	{
+		for (const FString& FileName : FileNames)
+		{
+			if (FileName.StartsWith(TestPrefix))
+			{
+				UGameplayStatics::DeleteGameInSlot(FileName, UserIndex);
+			}
+		}
+	}
+}
+#endif
+
 // Files
 
 bool UESaveSubsystem::DoFilesExist(const FString& SlotName) const
