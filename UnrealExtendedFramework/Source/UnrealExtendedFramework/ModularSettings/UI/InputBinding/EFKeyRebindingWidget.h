@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "InputAction.h"
+#include "ModularSettings/Settings/InputBinding/EFLocalInputBindings.h"
 #include "EFKeyRebindingWidget.generated.h"
 
 // Delegate for when rebinding is complete
@@ -26,13 +27,19 @@ class UNREALEXTENDEDFRAMEWORK_API UEFKeyRebindingWidget : public UUserWidget
     GENERATED_BODY()
 
 public:
-    // Initialize the widget
-    virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
     
     // Initialize the widget with an input action to rebind
     UFUNCTION(BlueprintCallable, Category = "Input")
     void InitializeForRebinding(UInputAction* ActionToRebind, int32 MappingGroup = 0);
     
+    /** Select a particular row when the same action occurs in several contexts or hardware families. */
+    UFUNCTION(BlueprintCallable, Category = "Input")
+    void InitializeForTarget(UInputAction* ActionToRebind, const FEFInputBindingTarget& Binding);
+
+    UFUNCTION(BlueprintPure, Category = "Input")
+    FEFInputRebindConflict GetPendingConflict() const { return PendingConflict; }
+
     // Start listening for key presses
     UFUNCTION(BlueprintCallable, Category = "Input")
     virtual void StartRebinding();
@@ -73,22 +80,20 @@ protected:
 
     // Protected so visual subclasses can add cancel/timeout behavior without
     // reimplementing the framework's conflict and persistence logic.
-    bool bIsListeningForInput;
+    bool bIsListeningForInput = false;
 
 private:
     // The input action being rebound
     UPROPERTY()
     UInputAction* TargetInputAction;
     
-    // The mapping group for the input action
-    int32 CurrentMappingGroup;
+    UPROPERTY(Transient) FEFInputBindingTarget Target;
     
     // The newly selected key
     FKey NewKey;
     
-    // Reference to the input binding subsystem
-    UPROPERTY()
-    class UEFInputBindingSubsystem* InputBindingSubsystem;
+    UEFLocalInputBindings* Bindings() const;
+    UPROPERTY(Transient) FEFInputRebindConflict PendingConflict;
     
     // Handle a new key selection
     void HandleKeySelected(const FKey& SelectedKey);

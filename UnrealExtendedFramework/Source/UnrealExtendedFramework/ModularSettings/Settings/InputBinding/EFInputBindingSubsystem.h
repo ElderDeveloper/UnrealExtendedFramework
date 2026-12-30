@@ -55,10 +55,13 @@ struct FEFInputKeyConflict
 
     UPROPERTY(BlueprintReadOnly, Category = "Input|Conflicts")
     FString ProfileId;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Input|Conflicts")
+    FName HardwareDeviceId = NAME_None;
 };
 
 /**
- * Subsystem that exposes Enhanced Input's player mappable key/profile system to Blueprint.
+ * Compatibility facade for the first player. Use UEFLocalInputBindings for player-owned UI.
  */
 UCLASS()
 class UNREALEXTENDEDFRAMEWORK_API UEFInputBindingSubsystem : public UGameInstanceSubsystem
@@ -163,6 +166,7 @@ public:
     FString DumpActiveKeyProfileToString() const;
 
 private:
+    void NotifyChanges();
     ULocalPlayer* GetLocalPlayer() const;
     UEnhancedInputLocalPlayerSubsystem* GetEnhancedInputSubsystem() const;
     UEnhancedInputUserSettings* GetUserSettings() const;

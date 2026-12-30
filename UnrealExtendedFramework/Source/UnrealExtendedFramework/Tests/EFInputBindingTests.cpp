@@ -1,0 +1,85 @@
+// Copyright Moon Punch Games. All Rights Reserved.
+
+#include "ModularSettings/Settings/InputBinding/EFInputBindingModel.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+namespace EFInputBindingTests
+{
+    EFInputBinding::FRow Make(FName Name, EPlayerMappableKeySlot Slot, FKey Key, FName Hardware = TEXT("Keyboard"))
+    {
+        EFInputBinding::FRow Row;
+        Row.Target.MappingName = Name;
+        Row.Target.ProfileId = TEXT("PlayerA");
+        Row.Target.Slot = Slot;
+        Row.Target.HardwareDeviceId = Hardware;
+        Row.Key = Key;
+        return Row;
+    }
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputBindingIdentityTest, "UnrealExtendedFramework.Input.BindingIdentity",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFInputBindingIdentityTest::RunTest(const FString&)
+{
+    using namespace EFInputBindingTests;
+    using ESlot = EPlayerMappableKeySlot;
+    const auto Primary = Make(TEXT("Jump"), ESlot::First, EKeys::J);
+    const auto Secondary = Make(TEXT("Jump"), ESlot::Second, FKey());
+    const auto OtherHardware = Make(TEXT("Jump"), ESlot::Second, EKeys::Gamepad_FaceButton_Bottom, TEXT("Gamepad"));
+    auto OtherProfile = Secondary;
+    OtherProfile.Target.ProfileId = TEXT("PlayerB");
+    OtherProfile.Key = EKeys::X;
+    const TArray<EFInputBinding::FRow> Rows{Primary, Secondary, OtherHardware, OtherProfile};
+    TestTrue(TEXT("Secondary group"), UEFLocalInputBindings::SlotForGroup(1) == ESlot::Second);
+    TestTrue(TEXT("Bad group cannot change the primary"), UEFLocalInputBindings::SlotForGroup(7) == ESlot::Unspecified);
+    TestEqual(TEXT("Unbound secondary is addressed directly"), EFInputBinding::Find(Rows, Secondary.Target), 1);
+    auto Query = Secondary.Target;
+    Query.HardwareDeviceId = NAME_None;
+    TestEqual(TEXT("Device must disambiguate"), EFInputBinding::Find(Rows, Query), INDEX_NONE);
+    Query.Slot = ESlot::Third;
+    TestEqual(TEXT("Missing slot cannot fall back to the active key"), EFInputBinding::Find(Rows, Query), INDEX_NONE);
+    TestTrue(TEXT("Ignore another profile"), EFInputBinding::Conflicts(Rows, 1, EKeys::X).IsEmpty());
+    TestTrue(TEXT("Ignore another device"), EFInputBinding::Conflicts(Rows, 1, OtherHardware.Key).IsEmpty());
+    TestTrue(TEXT("Same action, different slot still conflicts"), EFInputBinding::Conflicts(Rows, 1, EKeys::J).Contains(0));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEFInputBindingConflictTest, "UnrealExtendedFramework.Input.BindingConflicts",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEFInputBindingConflictTest::RunTest(const FString&)
+{
+    using namespace EFInputBindingTests;
+    using ESlot = EPlayerMappableKeySlot;
+    const TArray<EFInputBinding::FRow> Original{
+        Make(TEXT("Jump"), ESlot::First, EKeys::SpaceBar), Make(TEXT("Jump"), ESlot::Second, EKeys::J),
+        Make(TEXT("Use"), ESlot::First, EKeys::E), Make(TEXT("Use"), ESlot::Second, EKeys::K)};
+    FEFInputRebindConflict Conflict;
+    Conflict.Target = Original[1].Target;
+    Conflict.Existing = Original[3].Target;
+    Conflict.OriginalKey = EKeys::J;
+    Conflict.RequestedKey = EKeys::K;
+    auto Rows = Original;
+    TestTrue(TEXT("Swap secondary slots"), EFInputBinding::Resolve(Rows, Conflict, true));
+    TestTrue(TEXT("Both primary mappings survive"), Rows[0].Key == EKeys::SpaceBar && Rows[2].Key == EKeys::E);
+    TestTrue(TEXT("Secondaries swapped"), Rows[1].Key == EKeys::K && Rows[3].Key == EKeys::J);
+    TestFalse(TEXT("Stale decision refused"), EFInputBinding::Resolve(Rows, Conflict, false));
+
+    Rows = Original;
+    TestTrue(TEXT("Override"), EFInputBinding::Resolve(Rows, Conflict, false));
+    TestTrue(TEXT("Conflicting row explicitly unbound"), Rows[1].Key == EKeys::K && !Rows[3].Key.IsValid());
+    auto Live = Original;
+    int32 Calls = 0;
+    TestFalse(TEXT("Failed second write"), EFInputBinding::Write(Original, Rows, [&](const auto& Row)
+    {
+        if (++Calls == 2) return false;
+        Live[EFInputBinding::Find(Live, Row.Target)].Key = Row.Key;
+        return true;
+    }));
+    TestTrue(TEXT("Partial write restored"), Calls == 3 && Live[1].Key == EKeys::J && Live[3].Key == EKeys::K);
+    return true;
+}
+#endif

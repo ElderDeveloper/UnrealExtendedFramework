@@ -2,6 +2,7 @@
 
 #include "EFInputBindingSubsystem.h"
 
+#include "EFInputBindingModel.h"
 #include "EnhancedActionKeyMapping.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -241,7 +242,8 @@ TArray<FKey> UEFInputBindingSubsystem::GetKeysForInputAction(UInputAction* Input
         }
     }
 
-    if (Keys.Num() == 0)
+    // A filtered miss or an explicitly unbound profile slot must stay empty.
+    if (!KeyProfile && ProfileId.IsEmpty() && Slot == EPlayerMappableKeySlot::Unspecified)
     {
         if (const UEnhancedInputLocalPlayerSubsystem* EnhancedInputSubsystem = GetEnhancedInputSubsystem())
         {
@@ -254,13 +256,15 @@ TArray<FKey> UEFInputBindingSubsystem::GetKeysForInputAction(UInputAction* Input
 
 FKey UEFInputBindingSubsystem::GetCurrentKeyBinding(UInputAction* InputAction, int32 MappingGroup) const
 {
-    const TArray<FKey> Keys = GetKeysForInputAction(InputAction, MappingGroupToSlot(MappingGroup));
+    const auto Slot = MappingGroupToSlot(MappingGroup);
+    if (Slot == EPlayerMappableKeySlot::Unspecified) return {};
+    const TArray<FKey> Keys = GetKeysForInputAction(InputAction, Slot);
     return Keys.Num() > 0 ? Keys[0] : FKey();
 }
 
 bool UEFInputBindingSubsystem::SetKeyBinding(UInputAction* InputAction, FKey NewKey, int32 MappingGroup, UInputMappingContext* MappingContext, bool bSaveImmediately, bool bCreateSlotIfNeeded)
 {
-    if (!InputAction || !NewKey.IsValid())
+    if (!InputAction || !NewKey.IsValid() || MappingGroupToSlot(MappingGroup) == EPlayerMappableKeySlot::Unspecified)
     {
         return false;
     }
@@ -422,6 +426,7 @@ FEFInputKeyConflict UEFInputBindingSubsystem::FindKeyConflict(FKey Key, UInputAc
             Conflict.DisplayName = Mapping.GetDisplayName();
             Conflict.Key = Key;
             Conflict.Slot = Mapping.GetSlot();
+            Conflict.HardwareDeviceId = EFInputBinding::DeviceId(Mapping);
             Conflict.ProfileId = ProfileId.IsEmpty() ? UserSettings->GetActiveKeyProfileId() : ProfileId;
             return Conflict;
         }
@@ -448,43 +453,20 @@ bool UEFInputBindingSubsystem::IsKeyAlreadyBound(FKey Key, UInputAction*& OutBou
 
 bool UEFInputBindingSubsystem::SwapKeyBindings(UInputAction* ActionA, UInputAction* ActionB, int32 MappingGroupA, int32 MappingGroupB, bool bSaveImmediately)
 {
-    if (!ActionA || !ActionB)
+    auto* Player = GetLocalPlayer();
+    auto* Local = Player ? Player->GetSubsystem<UEFLocalInputBindings>() : nullptr;
+    FEFInputBindingTarget A, B;
+    A.Slot = MappingGroupToSlot(MappingGroupA);
+    B.Slot = MappingGroupToSlot(MappingGroupB);
+    if (!Local || !Local->ResolveTarget(ActionA, nullptr, A) || !Local->ResolveTarget(ActionB, nullptr, B)) return false;
+    FEFInputRebindConflict Conflict;
+    if (!Local->PrepareConflict(A, Local->GetBinding(B), Conflict)) return false;
+    if (!(Conflict.Existing == B))
     {
+        Local->CancelConflict(Conflict);
         return false;
     }
-
-    const EPlayerMappableKeySlot SlotA = MappingGroupToSlot(MappingGroupA);
-    const EPlayerMappableKeySlot SlotB = MappingGroupToSlot(MappingGroupB);
-    const FName MappingNameA = ResolveMappingNameForAction(ActionA);
-    const FName MappingNameB = ResolveMappingNameForAction(ActionB);
-    const FKey KeyA = GetCurrentKeyBinding(ActionA, MappingGroupA);
-    const FKey KeyB = GetCurrentKeyBinding(ActionB, MappingGroupB);
-
-    if (MappingNameA.IsNone() || MappingNameB.IsNone() || !KeyA.IsValid() || !KeyB.IsValid())
-    {
-        UE_LOG(LogExtendedFramework, Warning, TEXT("[EFInputBindingSubsystem] SwapKeyBindings failed because one or both mappings were invalid"));
-        return false;
-    }
-
-    const bool bSuccessA = SetPlayerKeyMapping(MappingNameA, KeyB, SlotA, FString(), NAME_None, false);
-    if (!bSuccessA)
-    {
-        return false;
-    }
-
-    const bool bSuccessB = SetPlayerKeyMapping(MappingNameB, KeyA, SlotB, FString(), NAME_None, false);
-    if (!bSuccessB)
-    {
-        SetPlayerKeyMapping(MappingNameA, KeyA, SlotA, FString(), NAME_None, false);
-        return false;
-    }
-
-    if (bSaveImmediately)
-    {
-        SaveKeyBindings();
-    }
-
-    return true;
+    return Local->ResolveConflict(Conflict, true, bSaveImmediately);
 }
 
 bool UEFInputBindingSubsystem::RegisterMappingContext(UInputMappingContext* MappingContext)
@@ -498,7 +480,7 @@ bool UEFInputBindingSubsystem::RegisterMappingContext(UInputMappingContext* Mapp
     const bool bRegistered = UserSettings->RegisterInputMappingContext(MappingContext);
     if (bRegistered)
     {
-        OnInputBindingsChanged.Broadcast();
+        NotifyChanges();
     }
 
     return bRegistered;
@@ -515,7 +497,7 @@ bool UEFInputBindingSubsystem::UnregisterMappingContext(UInputMappingContext* Ma
     const bool bUnregistered = UserSettings->UnregisterInputMappingContext(MappingContext);
     if (bUnregistered)
     {
-        OnInputBindingsChanged.Broadcast();
+        NotifyChanges();
     }
 
     return bUnregistered;
@@ -570,7 +552,7 @@ void UEFInputBindingSubsystem::ApplyKeyBindings(bool bForceImmediately)
     Options.bForceImmediately = bForceImmediately;
     Options.bIgnoreAllPressedKeysUntilRelease = true;
     EnhancedInputSubsystem->RequestRebuildControlMappings(Options, EInputMappingRebuildType::RebuildWithFlush);
-    OnInputBindingsChanged.Broadcast();
+    NotifyChanges();
 }
 
 bool UEFInputBindingSubsystem::SaveKeyBindings()
@@ -719,31 +701,22 @@ bool UEFInputBindingSubsystem::ApplyAndSave(UEnhancedInputLocalPlayerSubsystem* 
         UserSettings->SaveSettings();
     }
 
-    OnInputBindingsChanged.Broadcast();
+    NotifyChanges();
     return true;
 }
 
 EPlayerMappableKeySlot UEFInputBindingSubsystem::MappingGroupToSlot(int32 MappingGroup)
 {
-    switch (MappingGroup)
+    return UEFLocalInputBindings::SlotForGroup(MappingGroup);
+}
+
+void UEFInputBindingSubsystem::NotifyChanges()
+{
+    if (auto* Player = GetLocalPlayer())
     {
-    case 0:
-        return EPlayerMappableKeySlot::First;
-    case 1:
-        return EPlayerMappableKeySlot::Second;
-    case 2:
-        return EPlayerMappableKeySlot::Third;
-    case 3:
-        return EPlayerMappableKeySlot::Fourth;
-    case 4:
-        return EPlayerMappableKeySlot::Fifth;
-    case 5:
-        return EPlayerMappableKeySlot::Sixth;
-    case 6:
-        return EPlayerMappableKeySlot::Seventh;
-    default:
-        return EPlayerMappableKeySlot::First;
+        if (auto* Bindings = Player->GetSubsystem<UEFLocalInputBindings>()) Bindings->NotifyBindingsChanged();
     }
+    OnInputBindingsChanged.Broadcast();
 }
 
 int32 UEFInputBindingSubsystem::SlotToMappingGroup(EPlayerMappableKeySlot Slot)

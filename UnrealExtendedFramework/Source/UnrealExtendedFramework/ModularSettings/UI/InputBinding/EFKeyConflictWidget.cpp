@@ -4,60 +4,60 @@
 // Implementation of the EFKeyConflictWidget class
 
 #include "EFKeyConflictWidget.h"
-#include "UnrealExtendedFramework/ModularSettings/Settings/InputBinding/EFInputBindingSubsystem.h"
+#include "Engine/LocalPlayer.h"
 
-void UEFKeyConflictWidget::NativeConstruct()
+UEFLocalInputBindings* UEFKeyConflictWidget::Bindings() const
 {
-    Super::NativeConstruct();
-    
-    // Get the input binding subsystem
-    InputBindingSubsystem = GetGameInstance()->GetSubsystem<UEFInputBindingSubsystem>();
-    
-    // Initialize default values
-    NewInputAction = nullptr;
-    ExistingInputAction = nullptr;
-    ConflictingKey = FKey();
+    auto* Player = GetOwningLocalPlayer();
+    return Player ? Player->GetSubsystem<UEFLocalInputBindings>() : nullptr;
+}
+
+void UEFKeyConflictWidget::NativeDestruct()
+{
+    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    PendingConflict = {};
+    Super::NativeDestruct();
 }
 
 void UEFKeyConflictWidget::InitializeWithConflict(UInputAction* NewAction, UInputAction* ExistingAction, const FKey& ConflictKey)
 {
-    // Store the conflict information
-    NewInputAction = NewAction;
-    ExistingInputAction = ExistingAction;
-    ConflictingKey = ConflictKey;
+    // Original Blueprint pins do not carry a slot. Recover the exact identity from this player's selection.
+    auto* Local = Bindings();
+    auto Conflict = Local ? Local->GetPendingConflict() : FEFInputRebindConflict{};
+    if (Local && !Conflict.Id.IsValid())
+    {
+        FEFInputBindingTarget First;
+        if (Local->ResolveTarget(NewAction, nullptr, First)) Local->PrepareConflict(First, ConflictKey, Conflict);
+    }
+    if (Conflict.TargetAction != NewAction || Conflict.ExistingAction != ExistingAction || Conflict.RequestedKey != ConflictKey)
+        Conflict = {};
+    InitializeForConflict(Conflict);
+}
+
+void UEFKeyConflictWidget::InitializeForConflict(const FEFInputRebindConflict& Conflict)
+{
+    PendingConflict = Conflict;
+    NewInputAction = Conflict.TargetAction;
+    ExistingInputAction = Conflict.ExistingAction;
+    ConflictingKey = Conflict.RequestedKey;
 }
 
 void UEFKeyConflictWidget::ChooseSwapBindings()
 {
-    bool bSuccess = false;
-    
-    if (NewInputAction && ExistingInputAction && ConflictingKey.IsValid() && InputBindingSubsystem)
-    {
-        // Swap the key bindings between the two actions
-        bSuccess = InputBindingSubsystem->SwapKeyBindings(NewInputAction, ExistingInputAction);
-    }
-    
-    // Notify that the conflict has been resolved
-    OnConflictResolved.Broadcast(bSuccess);
+    auto* Local = Bindings();
+    OnConflictResolved.Broadcast(Local && Local->ResolveConflict(PendingConflict, true));
 }
 
 void UEFKeyConflictWidget::ChooseOverrideBinding()
 {
-    bool bSuccess = false;
-    
-    if (NewInputAction && ConflictingKey.IsValid() && InputBindingSubsystem)
-    {
-        // Set the new key binding, which will override any existing bindings
-        bSuccess = InputBindingSubsystem->SetKeyBinding(NewInputAction, ConflictingKey);
-    }
-    
-    // Notify that the conflict has been resolved
-    OnConflictResolved.Broadcast(bSuccess);
+    auto* Local = Bindings();
+    OnConflictResolved.Broadcast(Local && Local->ResolveConflict(PendingConflict, false));
 }
 
 void UEFKeyConflictWidget::ChooseCancel()
 {
-    // No changes made, just notify that the conflict resolution was cancelled
+    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    PendingConflict = {};
     OnConflictResolved.Broadcast(false);
 }
 

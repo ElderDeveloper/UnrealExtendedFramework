@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "InputAction.h"
+#include "ModularSettings/Settings/InputBinding/EFLocalInputBindings.h"
 #include "EFKeyConflictWidget.generated.h"
 
 // Delegate for when a conflict is resolved
@@ -23,13 +24,15 @@ class UNREALEXTENDEDFRAMEWORK_API UEFKeyConflictWidget : public UUserWidget
     GENERATED_BODY()
 
 public:
-    // Initialize the widget
-    virtual void NativeConstruct() override;
+    virtual void NativeDestruct() override;
     
     // Initialize the widget with conflict information
     UFUNCTION(BlueprintCallable, Category = "Input")
     void InitializeWithConflict(UInputAction* NewAction, UInputAction* ExistingAction, const FKey& ConflictKey);
     
+    UFUNCTION(BlueprintCallable, Category = "Input")
+    void InitializeForConflict(const FEFInputRebindConflict& Conflict);
+
     // Choose to swap the key bindings
     UFUNCTION(BlueprintCallable, Category = "Input")
     void ChooseSwapBindings();
@@ -70,7 +73,6 @@ private:
     // The key causing the conflict
     FKey ConflictingKey;
     
-    // Reference to the input binding subsystem
-    UPROPERTY()
-    class UEFInputBindingSubsystem* InputBindingSubsystem;
+    UEFLocalInputBindings* Bindings() const;
+    UPROPERTY(Transient) FEFInputRebindConflict PendingConflict;
 };

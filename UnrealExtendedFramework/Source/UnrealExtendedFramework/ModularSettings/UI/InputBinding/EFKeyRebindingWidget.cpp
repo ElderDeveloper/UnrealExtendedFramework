@@ -4,88 +4,80 @@
 // Implementation of the EFKeyRebindingWidget class
 
 #include "EFKeyRebindingWidget.h"
-#include "UnrealExtendedFramework/ModularSettings/Settings/InputBinding/EFInputBindingSubsystem.h"
+#include "Engine/LocalPlayer.h"
 
 
-void UEFKeyRebindingWidget::NativeConstruct()
+UEFLocalInputBindings* UEFKeyRebindingWidget::Bindings() const
 {
-    Super::NativeConstruct();
-    
-    // Get the input binding subsystem
-    InputBindingSubsystem = GetGameInstance()->GetSubsystem<UEFInputBindingSubsystem>();
-    
-    // Initialize default values
+    auto* Player = GetOwningLocalPlayer();
+    return Player ? Player->GetSubsystem<UEFLocalInputBindings>() : nullptr;
+}
+
+void UEFKeyRebindingWidget::NativeDestruct()
+{
     bIsListeningForInput = false;
-    TargetInputAction = nullptr;
-    CurrentMappingGroup = 0;
-    NewKey = FKey();
+    Super::NativeDestruct();
 }
 
 void UEFKeyRebindingWidget::InitializeForRebinding(UInputAction* ActionToRebind, int32 MappingGroup)
 {
+    FEFInputBindingTarget Binding;
+    Binding.Slot = UEFLocalInputBindings::SlotForGroup(MappingGroup);
+    InitializeForTarget(ActionToRebind, Binding);
+}
+
+void UEFKeyRebindingWidget::InitializeForTarget(UInputAction* ActionToRebind, const FEFInputBindingTarget& Binding)
+{
+    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    PendingConflict = {};
     TargetInputAction = ActionToRebind;
-    CurrentMappingGroup = MappingGroup;
-    
-    // Reset the new key
-    NewKey = FKey();
-    
-    // Not listening for input yet
+    Target = Binding;
+    NewKey = {};
     bIsListeningForInput = false;
 }
 
 void UEFKeyRebindingWidget::StartRebinding()
 {
-    if (TargetInputAction)
+    auto* Local = Bindings();
+    if (Local) Local->CancelConflict(PendingConflict);
+    PendingConflict = {};
+    NewKey = {};
+    bIsListeningForInput = Local && Local->ResolveTarget(TargetInputAction, nullptr, Target);
+    if (bIsListeningForInput)
     {
-        // Start listening for input
-        bIsListeningForInput = true;
+        SetIsFocusable(true);
+        SetFocus();
     }
+    else OnRebindingComplete.Broadcast(TargetInputAction, NewKey, false);
 }
 
 void UEFKeyRebindingWidget::CancelRebinding()
 {
-    // Stop listening for input
+    if (auto* Local = Bindings()) Local->CancelConflict(PendingConflict);
+    PendingConflict = {};
     bIsListeningForInput = false;
-    
-    // Reset the new key
-    NewKey = FKey();
-    
-    // Notify that rebinding was cancelled
+    NewKey = {};
     OnRebindingComplete.Broadcast(TargetInputAction, NewKey, false);
 }
 
 void UEFKeyRebindingWidget::ConfirmRebinding()
 {
-    if (TargetInputAction && NewKey.IsValid() && InputBindingSubsystem)
-    {
-        // Set the new key binding
-        bool bSuccess = InputBindingSubsystem->SetKeyBinding(TargetInputAction, NewKey, CurrentMappingGroup);
-        
-        // Notify that rebinding is complete
-        OnRebindingComplete.Broadcast(TargetInputAction, NewKey, bSuccess);
-    }
-    else
-    {
-        // Notify that rebinding failed
-        OnRebindingComplete.Broadcast(TargetInputAction, NewKey, false);
-    }
-    
-    // Stop listening for input
     bIsListeningForInput = false;
+    auto* Local = Bindings();
+    const bool bSuccess = Local && NewKey.IsValid() && Local->SetBinding(Target, NewKey);
+    OnRebindingComplete.Broadcast(TargetInputAction, NewKey, bSuccess);
 }
 
 FText UEFKeyRebindingWidget::GetCurrentKeyBindingText() const
 {
-    if (TargetInputAction && InputBindingSubsystem)
+    auto* Local = Bindings();
+    auto Query = Target;
+    if (Local && Local->ResolveTarget(TargetInputAction, nullptr, Query))
     {
-        FKey CurrentKey = InputBindingSubsystem->GetCurrentKeyBinding(TargetInputAction);
-        if (CurrentKey.IsValid())
-        {
-            return CurrentKey.GetDisplayName();
-        }
+        const FKey Key = Local->GetBinding(Query);
+        if (Key.IsValid()) return Key.GetDisplayName();
     }
-    
-    return FText::FromString(TEXT("Not Bound"));
+    return NSLOCTEXT("ExtendedInput", "NotBound", "Not Bound");
 }
 
 FText UEFKeyRebindingWidget::GetActionNameText() const
@@ -134,28 +126,14 @@ FReply UEFKeyRebindingWidget::NativeOnMouseButtonDown(const FGeometry& InGeometr
 
 void UEFKeyRebindingWidget::HandleKeySelected(const FKey& SelectedKey)
 {
-    if (SelectedKey.IsValid() && TargetInputAction && InputBindingSubsystem)
+    if (!SelectedKey.IsValid()) return;
+    bIsListeningForInput = false;
+    NewKey = SelectedKey;
+    auto* Local = Bindings();
+    if (Local && Local->PrepareConflict(Target, NewKey, PendingConflict))
     {
-        // Store the selected key
-        NewKey = SelectedKey;
-        
-        // Check if the key is already bound to another action
-        UInputAction* BoundAction = nullptr;
-        int32 BoundMappingGroup = 0;
-
-        if (InputBindingSubsystem->IsKeyAlreadyBound(NewKey, BoundAction, BoundMappingGroup) && 
-            BoundAction != TargetInputAction)
-        {
-            // Notify about the conflict
-            OnKeyConflictDetected.Broadcast(TargetInputAction, BoundAction, NewKey);
-        }
-        else
-        {
-            // No conflict, confirm the rebinding
-            ConfirmRebinding();
-        }
-        
-        // Stop listening for input
-        bIsListeningForInput = false;
+        OnKeyConflictDetected.Broadcast(TargetInputAction, PendingConflict.ExistingAction, NewKey);
+        return;
     }
+    ConfirmRebinding();
 }

@@ -29,7 +29,7 @@ namespace
 		// what ties this particular mapping to its player mapping.
 		for (const FPlayerKeyMapping& PlayerMapping : Row->Mappings)
 		{
-			if (PlayerMapping.GetDefaultKey() == Mapping.Key && PlayerMapping.GetCurrentKey().IsValid())
+			if (PlayerMapping.GetDefaultKey() == Mapping.Key)
 			{
 				return PlayerMapping.GetCurrentKey();
 			}
@@ -88,6 +88,10 @@ void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContex
 			continue;
 		}
 
+		// An explicit unbind must never resurrect the authored key in the HUD.
+		const FKey Current = ResolveCurrentKey(Mapping, KeyProfile);
+		if (!Current.IsValid()) continue;
+
 		FEFInputPromptEntry* Entry = OutPrompts.FindByPredicate(
 			[&Mapping](const FEFInputPromptEntry& Existing)
 			{
@@ -104,7 +108,7 @@ void UEFPlayerMappableKeySettings::CollectInputPrompts(const UInputMappingContex
 			Entry->Settings = Settings;
 		}
 
-		Entry->Keys.AddUnique(ResolveCurrentKey(Mapping, KeyProfile));
+		Entry->Keys.AddUnique(Current);
 	}
 
 	// Stable, so actions with the same order keep their mapping order.
